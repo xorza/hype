@@ -519,7 +519,7 @@ fn draws_in_parts{Gpu, Threads}(bench: &Bench, paint: &ComputePipeline) -> Resul
             let rects = pass.give(&[rect([left, -1.0, 1.0, 1.0], color)])
             pass.draw_indexed(&Root(rects:), indices, IndexedDraw(indices: 6))
         }
-        commands.draw_pass_in_parts(&Targets(colors: &[target]), 64, &draw)
+        commands.draw_pass_in_parts{Threads}(&Targets(colors: &[target]), 64, &draw)
         // What comes after finds the table still.
         commands.dispatch(paint, &PaintRoot(texture: painted.index(), blue: 1.0), [1, 1, 1])
     })?

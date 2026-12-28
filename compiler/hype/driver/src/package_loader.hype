@@ -193,7 +193,7 @@ fn share{Fs}(
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
         for dependency in stated.dependencies() {
-            let name = graph.shared_name(workspace, dependency) else { continue }
+            let name = graph.shared_name{Fs}(workspace, dependency) else { continue }
             for (at: node, item: id) in ids.iter().enumerate() {
                 if *id is Some(package) && graph.nodes[node].name() == Some(name) {
                     let label = program.symbols.intern(graph.label(dependency))
@@ -247,7 +247,7 @@ test "the files of a program are in the order its packages need each other" fn{
         )
         mut program = Program.new(heap, host())
         let loaded = with Fs = &listed {
-            match PackageGraph.asked(heap, "w/app", Reader.Command) {
+            match PackageGraph.asked{Fs}(heap, "w/app", Reader.Command) {
                 Ok(mut graph) => load(heap, &mut program, &mut graph),
                 Err(error) => Err(error.move()),
             }
@@ -321,7 +321,7 @@ test "a program is the same whichever thread parses each file" fn{
     let told = || {
         mut program = Program.new(heap, host())
         with Fs = &listed {
-            mut graph = PackageGraph.asked(heap, "app", Reader.Command) catch _ {
+            mut graph = PackageGraph.asked{Fs}(heap, "app", Reader.Command) catch _ {
                 panic("it is one")
             }
             let roots = load(heap, &mut program, &mut graph) catch _ { panic("it is one") }

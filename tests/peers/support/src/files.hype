@@ -8,9 +8,9 @@ use std.fs.{File, Fs, OpenMode}
 use tls.certified_key.CertifiedKey
 
 export fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
-    let file = File.open(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
-    defer file.close()
-    file.read_all(heap) catch why { panic("${path}: ${why}") }
+    let file = File.open{Fs}(path, OpenMode.Read) catch why { panic("${path}: ${why}") }
+    defer file.close{Fs}()
+    file.read_all{Fs}(heap) catch why { panic("${path}: ${why}") }
 }
 
 /// The certificates of one file with the key of another, both as PEM.

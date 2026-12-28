@@ -103,7 +103,7 @@ export fn run{Clock, Out, Processes, Threads}(
             }
             // Printed inside the lock, so the lines keep their order.
             let printed = report.lock(
-                move |report| print_all(heap, report.ended(at, end.move()).as_str()),
+                move |report| print_all{Out}(heap, report.ended(at, end.move()).as_str()),
             )
             if printed.move() is Err(error) {
                 failed.lock(move |failed| *failed = Some(error.move()))
@@ -121,9 +121,9 @@ export fn run{Clock, Out, Processes, Threads}(
     mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
         let end = tests[at].case_test(options).find(heap, first.move(), &mut left)
-        print_all(heap, report.ended(at, end.move()).as_str())?
+        print_all{Out}(heap, report.ended(at, end.move()).as_str())?
     }
-    print_all(heap, report.summary().as_str())?
+    print_all{Out}(heap, report.summary().as_str())?
     Ok(TestsRan(has_failed: report.into_failed()))
 }
 
@@ -141,7 +141,7 @@ impl Listed {
         report: &Mutex<TestReport>,
     ) -> Result<Outcome, IoError> {
         let case = self.case_test(options)
-        mut tell_late = || report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
+        mut tell_late = || report.lock(|report| tell{Out}(report.slow(at, SLOW_S).as_str()))
         let slow = Clock.now() + Duration.from_s(SLOW_S)
         let late = Late(at: slow, tell: &mut tell_late)
         // One that asks for no number is given none.

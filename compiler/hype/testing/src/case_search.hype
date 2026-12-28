@@ -366,7 +366,7 @@ fn least(
 /// The value that the numbers of a case make.
 @when(test)
 fn value<T: Made>(heap: Heap, numbers: &Numbers) -> T {
-    with Random = HandedRandom.new(numbers.of_values.as_slice()) { T.made(heap) }
+    with Random = HandedRandom.new(numbers.of_values.as_slice()) { T.made{Random}(heap) }
 }
 
 /// What the search ends at for each of a few seeds, by whose numbers a value breaks the rule.

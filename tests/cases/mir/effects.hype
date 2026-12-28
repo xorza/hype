@@ -32,7 +32,7 @@ fn both{dyn Out, Clock}(x: i64) {
     let t = Clock.tick()
 }
 
-fn call{Out}(f: &fn{dyn Out}(i64)) { f(1) }
+fn call{Out}(f: &fn{dyn Out}(i64)) { f{Out}(1) }
 
 fn start() {
     with Out = Quiet() {

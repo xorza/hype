@@ -101,10 +101,10 @@ export fn run{Clock, Out, Processes}(
                     failure(heap, shown, why)
                 },
             }
-            print_all(heap, text.as_str())?
+            print_all{Out}(heap, text.as_str())?
         }
     }
-    print_all(heap, summary(heap, packages, count, failed, older).as_str())?
+    print_all{Out}(heap, summary(heap, packages, count, failed, older).as_str())?
     Ok(failed == 0)
 }
 
@@ -141,7 +141,7 @@ fn turns{Clock, Out, Processes}(
         )
         let failure = |end: End| Failure(is_older: of_older is Some(_), end: end.move())
         mut tell_late = || {
-            tell(String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n").as_str())
+            tell{Out}(String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n").as_str())
             is_told.store(true)
         }
         let late = if is_told.load() { None } else { Some(Late(at:, tell: &mut tell_late)) }

@@ -200,7 +200,7 @@ impl Tree {
     ) -> Result<NewFile, ExtractError> from Fs {
         let path = self.path(place)
         let mode = if entry.is_program { OpenMode.WriteNewProgram } else { OpenMode.WriteNew }
-        let file = File.open(path.as_str(), mode) catch why {
+        let file = File.open{Fs}(path.as_str(), mode) catch why {
             if why == IoError.AlreadyExists {
                 fail ExtractError.NameTaken(String.from(self.heap, entry.name.as_str()))
             }
@@ -223,7 +223,7 @@ impl Tree {
             fail self.bad_link(entry.name.as_str(), from)
         }
         let path = self.path(earlier.as_str())
-        let source = File.open(path.as_str(), OpenMode.Read) catch why {
+        let source = File.open{Fs}(path.as_str(), OpenMode.Read) catch why {
             match why {
                 .NotFound | .NotAFolder | .IsAFolder => {
                     fail self.bad_link(entry.name.as_str(), from)
@@ -231,7 +231,7 @@ impl Tree {
                 _ => fail ExtractError.of_file(self.heap, path.as_str(), why),
             }
         }
-        defer source.close()
+        defer source.close{Fs}()
         let size = match Fs.info(path.as_str()) {
             Ok(info) => info.size,
             Err(why) => fail ExtractError.of_file(self.heap, path.as_str(), why),
@@ -240,7 +240,7 @@ impl Tree {
         mut file = self.make_file(entry, at, size)?.write(&[])?
         mut room = Vec.filled(self.heap, 65_536, 0_u8)
         while file is Some(to) {
-            let len = source.read(room.as_mut_slice()) catch why {
+            let len = source.read{Fs}(room.as_mut_slice()) catch why {
                 to.close()
                 fail ExtractError.of_file(self.heap, path.as_str(), why)
             }

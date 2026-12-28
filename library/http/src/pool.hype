@@ -91,7 +91,7 @@ impl Pool {
             heap:,
             config:,
             limits:,
-            connector: Connector.new(),
+            connector: Connector.new{Net}(),
             kept: Leases.new(heap, limits.connection_count_max),
             state: Monitor.new(state.move()),
         )
@@ -254,7 +254,7 @@ impl Pool {
     ) -> Result<TcpStream, NetError> from inner(self) {
         Tasks.timeout(
             self.limits.connect_time,
-            async || self.connector.connect(self.heap, host, port).await(),
+            async || self.connector.connect{Net, Tasks}(self.heap, host, port).await(),
         ).await()
     }
 

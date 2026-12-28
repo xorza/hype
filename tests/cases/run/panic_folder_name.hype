@@ -10,5 +10,5 @@ use std.env.Env
 use std.folder.Folder
 
 fn main{Env}(heap: Heap) {
-    Folder.Data.of(heap, "a\\b").drop()
+    Folder.Data.of{Env}(heap, "a\\b").drop()
 }

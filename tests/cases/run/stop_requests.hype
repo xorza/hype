@@ -28,7 +28,7 @@ comptime ENDED: Ended = if target.os == Os.Windows {
 }
 
 fn started{Processes}(program: &Str, args: &[&Str]) -> Result<Ended, IoError> {
-    Child.start(&Command(program:, args:, streams: Streams.Shared))?.wait()
+    Child.start{Processes}(&Command(program:, args:, streams: Streams.Shared))?.wait{Processes}()
 }
 
 unsafe extern fn AllocConsole() -> i32
@@ -53,7 +53,7 @@ async fn is_asked{Signals, Tasks}(stop: &StopRequest) -> bool {
 }
 
 async fn waited{Signals}(stop: &StopRequest) -> Result<(), TimedOut> {
-    stop.wait().await() catch _ { fail TimedOut() }
+    stop.wait{Signals}().await() catch _ { fail TimedOut() }
 }
 
 async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &Str) -> u8 {
@@ -76,14 +76,14 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
             // Each wait, whoever asks and however often.
             assert(is_asked(&stop).await())
             assert(is_asked(&stop).await())
-            stop.close()
+            stop.close{Signals}()
             return 7
         },
         "again" => {
             let stop = Signals.listen()
             ask(signal)
             assert(is_asked(&stop).await())
-            stop.close()
+            stop.close{Signals}()
             Out.print("asked, and once more")
             ask(signal)
             Tasks.sleep(LONG).await().drop()
@@ -103,15 +103,15 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 is_asked(&second).await()
             }).await()
             Out.print("both: ${left} ${right}")
-            first.close()
+            first.close{Signals}()
             // It was made before this one listened.
             let third = Signals.listen()
             let late = Tasks.timeout(SHORT, async || waited(&third).await()).await()
             Out.print("later: ${late is Err(_)} ${is_asked(&second).await()}")
-            second.close()
+            second.close{Signals}()
             ask(signal)
             Out.print("the last: ${is_asked(&third).await()}")
-            third.close()
+            third.close{Signals}()
         },
         "late" => {
             // What was made before the second listens has nothing of its go on, whether anybody was told of it yet or not.
@@ -119,10 +119,10 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 let first = Signals.listen()
                 ask(signal)
                 assert(is_asked(&first).await())
-                first.close()
+                first.close{Signals}()
                 let second = Signals.listen()
                 assert(Tasks.timeout(SHORT, async || waited(&second).await()).await() is Err(_))
-                second.close()
+                second.close{Signals}()
             }
         },
         "busy" => {
@@ -132,7 +132,7 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 ask(signal)
                 while Tasks.sleep(Duration(ns: 0)).await() is Ok(_) { }
             }).await()
-            stop.close()
+            stop.close{Signals}()
             Out.print("busy: ${left}")
         },
         "parent" => {
@@ -144,15 +144,15 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
                 let late = "sleep 0.05; kill -\"$0\" $PPID; sleep 0.05; echo done"
                 let args = ["-c", late, signal]
                 let command = Command(program: "/bin/sh", args: &args, streams: Streams.Read(&[]))
-                mut child = Child.start(&command) catch _ { panic("not started") }
+                mut child = Child.start{Processes}(&command) catch _ { panic("not started") }
                 mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
-                let read = child.read(&mut room, None)
-                let ended = child.wait()
+                let read = child.read{Processes}(&mut room, None)
+                let ended = child.wait{Processes}()
                 assert(read is Ok(.Output(5)))
                 assert(ended == Ok(Ended.Exited(0)))
                 assert(is_asked(&stop).await())
             }
-            stop.close()
+            stop.close{Signals}()
         },
         "ignores" => {
             let stop = Signals.listen()
@@ -160,7 +160,7 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
             let late = Tasks.timeout(SHORT, async || waited(&stop).await()).await()
             ask("TERM")
             let is_asked = is_asked(&stop).await()
-            stop.close()
+            stop.close{Signals}()
             ask("HUP")
             Out.print("ignored: ${late is Err(_)} ${is_asked}")
         },
@@ -214,8 +214,8 @@ async fn main{Env, Out, Processes, Signals, Tasks}() -> Result<u8, IoError> {
     }
     with Signals = Asks() {
         let stop = Signals.listen()
-        Out.print("another: ${stop.wait().await() is Ok(_)}")
-        stop.close()
+        Out.print("another: ${stop.wait{Signals}().await() is Ok(_)}")
+        stop.close{Signals}()
     }
     Ok(0)
 }

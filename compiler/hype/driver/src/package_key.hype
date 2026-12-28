@@ -254,7 +254,7 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
         let workspace = &graph.workspaces[*place]
         let stated = workspace.stated() else { continue }
         for dependency in stated.dependencies() {
-            add(dependency, graph.shared_name(workspace, dependency), workspace.source.text())
+            add(dependency, graph.shared_name{Fs}(workspace, dependency), workspace.source.text())
         }
     }
     options
@@ -440,7 +440,7 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
     let files = ListedFs.new(heap, "/", listed.as_slice())
     mut found: Map<String, Key> = Map.new(heap)
     with Fs = &files {
-        mut graph = PackageGraph.asked(
+        mut graph = PackageGraph.asked{Fs}(
             heap,
             join(heap, folder, asked).as_str(),
             Reader.Command,

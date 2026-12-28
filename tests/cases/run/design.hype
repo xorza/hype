@@ -89,7 +89,7 @@ fn names<T>{Out}(value: &T) {
 struct Handle<@unsized A, @unsized B> { call: &A, shown: &B }
 
 fn use_handle{Out}(handle: Handle<(fn{dyn Out}()), dyn Show>) {
-    (handle.call)()
+    (handle.call){Out}()
     Out.print(handle.shown)
 }
 

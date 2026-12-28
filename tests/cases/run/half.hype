@@ -156,7 +156,7 @@ fn main{Out}(heap: Heap) {
     }
 
     with Random = SeededRandom.new(1) {
-        let made: Array<f16, 12> = Made.made(heap)
+        let made: Array<f16, 12> = Made.made{Random}(heap)
         Out.print(made)
     }
 

@@ -18,7 +18,7 @@ pub fn of_program{Fs}(
     node: usize,
     target: Target,
 ) -> Result<String, LoadError> {
-    let name = graph.executable_name(node)?
+    let name = graph.executable_name{Fs}(node)?
     Ok(place(heap, graph.output_folder(node), name.as_str(), target))
 }
 

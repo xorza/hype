@@ -62,12 +62,12 @@ fn between(f: &fn(a: &i64, b: &i64, bool) -> &i64 from (a, b)) -> i64 {
 
 fn each{dyn Out}(pairs: &[(key: i64, value: i64)], f: &fn{dyn Out}((key: i64, value: i64))) {
     for pair in pairs {
-        f(*pair)
+        f{Out}(*pair)
     }
 }
 
 fn with_named{dyn Out}(named: Named, f: &fn{dyn Out}(Named) -> i64) -> i64 {
-    f(named.move())
+    f{Out}(named.move())
 }
 
 fn total(add: &fn(i64, i64) -> i64) -> i64 {

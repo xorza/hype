@@ -74,7 +74,7 @@ dependencies = (world: (path: "../world"))
 //- called/src/lib.hype
 use world.net.{Net, send_all}
 
-export fn run{Net}() { send_all() }
+export fn run{Net}() { send_all{Net}() }
 //- named/package.hype
 name = "corpus.named"
 dependencies = (world: (path: "../world"))
@@ -102,7 +102,7 @@ use world.net.{Fake, Line, Net}
 
 // What is made before the `with` asks the one in force around it.
 export fn close{Net}(line: &Line) {
-    with Net = Fake() { line.close() }
+    with Net = Fake() { line.close{Net}() }
 }
 //- reference/package.hype
 name = "corpus.reference"
@@ -111,7 +111,7 @@ dependencies = (world: (path: "../world"))
 use world.net.{Fake, Net}
 
 export fn send{Net}(net: &dyn Net) {
-    with Net = Fake() { net.send(5) }
+    with Net = Fake() { net.send{Net}(5) }
 }
 //- trusted/package.hype
 name = "corpus.trusted"

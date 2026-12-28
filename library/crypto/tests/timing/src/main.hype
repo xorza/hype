@@ -92,8 +92,8 @@ fn by_ecdsa(curve: ecdsa.Curve, scalar: &[u8]) {
     }
     key.sign_deterministic(sha256.Digest.new(), &digest).drop()
     with Random = SecretRandom.new() {
-        key.sign(&digest).drop()
-        ecdsa.PrivateKey.generate(curve).drop()
+        key.sign{Random}(&digest).drop()
+        ecdsa.PrivateKey.generate{Random}(curve).drop()
     }
 }
 
@@ -106,7 +106,9 @@ fn by_mlkem() {
     mut public_key = key.encapsulation_key().bytes()
     public(&mut public_key)
     let public_key = mlkem.EncapsulationKey.from_bytes(&public_key) else { panic("the key is one") }
-    mut ciphertext = with Random = SecretRandom.new() { public_key.encapsulate().ciphertext }
+    mut ciphertext = with Random = SecretRandom.new() {
+        public_key.encapsulate{Random}().ciphertext
+    }
     public(&mut ciphertext)
     key.decapsulate(&ciphertext).drop()
     // One that was not made for the key takes the same way.
@@ -132,6 +134,6 @@ fn by_rsa() {
     let digest = Array<u8, 32>.filled(3)
     assert(key.sign_pkcs1v15(HashName.Sha256, &digest) is Some(_))
     with Random = SecretRandom.new() {
-        assert(key.sign_pss(sha256.Digest.new(), &digest) is Some(_))
+        assert(key.sign_pss{Random}(sha256.Digest.new(), &digest) is Some(_))
     }
 }

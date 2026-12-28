@@ -34,9 +34,11 @@ comptime ABOUT: About = About(
 comptime WHILE: Duration = Duration(ns: 100_000_000)
 
 async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Result<u8, IoError> {
-    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
-    let file = File.open(asked.file.as_str(), OpenMode.Append)?
-    defer file.close()
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
+    let file = File.open{Fs}(asked.file.as_str(), OpenMode.Append)?
+    defer file.close{Fs}()
     for stream in &[Stream.Output, Stream.Error] {
         match Terminal.size(*stream) {
             Some(size) => say(heap, &file, &"${size.columns} columns, ${size.rows} rows"),
@@ -51,27 +53,27 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     }
     if asked.listens {
         let stop = Signals.listen()
-        defer stop.close()
+        defer stop.close{Signals}()
         say(heap, &file, &"listens")
-        stop.wait().await() catch _ { }
+        stop.wait{Signals}().await() catch _ { }
         say(heap, &file, &"asked to stop")
-        screen.close()
+        screen.close{Screens}()
         return Ok(0)
     }
     say(heap, &file, &"open")
     Out.print("one\ntwo")
     loop {
-        let event = screen.next().await() catch _ { panic("nobody stops it") }
+        let event = screen.next{Screens}().await() catch _ { panic("nobody stops it") }
         say(heap, &file, &event)
         match event {
             .Pressed(key: .Char('q'), held: _) | .Ended => break,
             .Pressed(key: .Char('p'), held: _) => panic("as it was asked"),
             .Pressed(key: .Char('a'), held: _) => match Screens.open(heap, options) {
-                Ok(second) => second.close(),
+                Ok(second) => second.close{Screens}(),
                 Err(error) => say(heap, &file, &error),
             },
             .Pressed(key: .Char('r'), held: _) => {
-                screen.close()
+                screen.close{Screens}()
                 say(heap, &file, &"closed")
                 screen = Screens.open(heap, options) catch error {
                     say(heap, &file, &error)
@@ -88,16 +90,16 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
             _ => { },
         }
     }
-    screen.close()
+    screen.close{Screens}()
     Ok(0)
 }
 
 async fn late{Screens}(screen: &mut Screen) -> Result<Event, TimedOut> {
-    screen.next().await() catch _ { fail TimedOut() }
+    screen.next{Screens}().await() catch _ { fail TimedOut() }
 }
 
 /// At once, as the program may end at any time.
 fn say{Fs}(heap: Heap, file: &File, what: &dyn Show) {
     let line = String.from(heap, "${what}\n")
-    file.write(line.as_str().as_bytes()) catch why { panic("${why}") }
+    file.write{Fs}(line.as_str().as_bytes()) catch why { panic("${why}") }
 }

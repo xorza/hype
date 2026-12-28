@@ -235,7 +235,7 @@ fn write_to_disk<E: From<IoError>>{Fs}(
     file: &File,
     write: &mut fn{dyn Fs}(&File) -> Result<(), E>,
 ) -> Result<(), E> {
-    write(file)?
+    write{Fs}(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
     Ok(file.fs.flush(file.number)?)
 }

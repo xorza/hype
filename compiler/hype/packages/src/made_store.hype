@@ -233,9 +233,9 @@ impl MadeStore {
         if is_recent(Fs.info(place)?.modified) {
             return Ok(())
         }
-        let file = File.open(place, OpenMode.Append)?
-        defer file.close()
-        file.set_modified(Clock.time())
+        let file = File.open{Fs}(place, OpenMode.Append)?
+        defer file.close{Fs}()
+        file.set_modified{Fs}(Clock.time())
     }
 
     fn place(self: &Self, kind: MadeKind, key: Key) -> String {
@@ -371,9 +371,9 @@ fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError>
 
 @when(test)
 fn set_modified{Fs}(path: &Str, s: i64) -> Result<(), IoError> {
-    let file = File.open(path, OpenMode.Append)?
-    defer file.close()
-    file.set_modified(Time.from_unix(s, 0))
+    let file = File.open{Fs}(path, OpenMode.Append)?
+    defer file.close{Fs}()
+    file.set_modified{Fs}(Time.from_unix(s, 0))
 }
 
 test "a use sets the time of an entry after an hour" fn{Fs}(heap: Heap) -> Result<(), IoError> {

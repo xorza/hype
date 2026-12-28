@@ -78,7 +78,7 @@ pub fn answer(heap: Heap, asked: &Request) -> Option<Vec<u8>> {
                 words[at / 8] |= u64.from(*byte) << u64.from(at % 8 * 8)
             }
             let (shared_key:, ciphertext:) = with Random = HandedRandom.new(&words) {
-                key.encapsulate()
+                key.encapsulate{Random}()
             }
             mut answer = copied(heap, shared_key.as_bytes())
             answer.push_all(&ciphertext)

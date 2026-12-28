@@ -44,12 +44,14 @@ comptime ABOUT: About = About(
 )
 
 async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
-    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     let server_name = ServerName.parse(asked.name.as_str()) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }
 
     mut trust = Trust.of(Authorities.new(heap))
-    trust.add_der(read_file(heap, asked.trusted.as_str()).as_slice()) catch _ {
+    trust.add_der(read_file{Fs}(heap, asked.trusted.as_str()).as_slice()) catch _ {
         panic("not a certificate")
     }
     mut config = ClientConfig.new(heap, &trust)
@@ -59,7 +61,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
     }
     if &asked.certificate is Some(certificate) {
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
-        let certified = certified(heap, certificate.as_str(), key.as_str())
+        let certified = certified{Fs}(heap, certificate.as_str(), key.as_str())
         config.present_certificate(certified.move())
     }
 
@@ -90,7 +92,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
     let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
         panic("cannot connect")
     }
-    let stream = TlsStream.connect(
+    let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
         heap,
         tcp.move(),
         config,
@@ -98,7 +100,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         protocols,
         Duration.from_s(10),
     ).await()?
-    defer stream.close()
+    defer stream.close{Net}()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let output = talk(heap, &stream, input).await()?
     Out.print("${stream.handshake_kind()} ${protocol}\n${output}")
@@ -119,15 +121,15 @@ async fn talk{Clock, Net, Random, Tasks}(
 }
 
 async fn write_all{Net}(stream: &TlsStream, input: &Str) -> Result<(), TlsError> {
-    stream.write(input.as_bytes()).await()?
-    stream.finish().await()
+    stream.write{Net}(input.as_bytes()).await()?
+    stream.finish{Net}().await()
 }
 
 async fn read_all{Clock, Net, Random}(heap: Heap, stream: &TlsStream) -> Result<String, TlsError> {
     mut output = Vec.new(heap)
     mut room = Array<u8, 4096>.filled(0)
     loop {
-        let count = stream.read(&mut room).await()?
+        let count = stream.read{Clock, Net, Random}(&mut room).await()?
         if count == 0 {
             return String.from_bytes(output.move()) else { panic("no text came") }
         }

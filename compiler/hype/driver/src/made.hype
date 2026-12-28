@@ -101,8 +101,8 @@ impl Made {
     pub fn open{Env, Fs}(heap: Heap) -> Made {
         // Before anything else, as the file may be replaced meanwhile.
         let compiler = of_this_compiler(heap) else { return Made.nothing(heap) }
-        let cache = Cache.open(heap) catch _ { return Made.nothing(heap) }
-        let store = cache.made() catch _ { return Made.nothing(heap) }
+        let cache = Cache.open{Env, Fs}(heap) catch _ { return Made.nothing(heap) }
+        let store = cache.made{Fs}() catch _ { return Made.nothing(heap) }
         if store.limit.bytes == 0 {
             return Made.nothing(heap)
         }
@@ -337,7 +337,7 @@ impl Made {
     /// Ends the work of a command.
     pub fn end{Clock, Fs}(self: &mut Self) {
         if self.open.as_mut() is Some(open) {
-            open.store.end()
+            open.store.end{Clock, Fs}()
         }
     }
 
@@ -350,12 +350,12 @@ impl Made {
     }
 
     fn take{Clock, Fs}(self: &Self, kind: MadeKind, key: Key) -> Option<Vec<u8>> {
-        self.open.as_ref()?.store.take(kind, key)
+        self.open.as_ref()?.store.take{Clock, Fs}(kind, key)
     }
 
     fn keep{Clock, Fs}(self: &mut Self, kind: MadeKind, key: Key, bytes: Vec<u8>) {
         if self.open.as_mut() is Some(open) {
-            open.store.keep(kind, key, bytes.move())
+            open.store.keep{Clock, Fs}(kind, key, bytes.move())
         }
     }
 }

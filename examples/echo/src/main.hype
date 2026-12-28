@@ -49,23 +49,25 @@ impl Show for StartError {
 }
 
 async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartError> {
-    let server = Server.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let server = Server.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     let address = Address.local(server.port)
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
     Out.print("listening at ${listener.address()}")
     Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
         // It is over with the connection either way.
         echo(heap, &stream).await() catch _ { }
-        stream.close()
+        stream.close{Net}()
     }).await()
-    listener.close()
+    listener.close{Net}()
     0
 }
 
 // The next connection, or `None`, after which the server ends once those it has are done.
 async fn next{Net, Tasks, Out}(listener: &TcpListener) -> Option<TcpStream> {
     loop {
-        match listener.accept().await() {
+        match listener.accept{Net}().await() {
             Ok(stream) => return Some(stream.move()),
             // Some of those there are will end.
             Err(.TooManyOpen | .OutOfMemory) => Tasks.sleep(FULL_WAIT).await() catch _ {
@@ -83,8 +85,8 @@ async fn echo{Net, Tasks}(heap: Heap, stream: &TcpStream) -> Result<(), NetError
     mut room = Vec.filled(heap, 4096, 0_u8)
     loop {
         let echoed: Result<usize, NetError> = Tasks.timeout(QUIET_MAX, async || {
-            let len = stream.read(room.as_mut_slice()).await()?
-            stream.write(&room.as_slice()[..len]).await()?
+            let len = stream.read{Net}(room.as_mut_slice()).await()?
+            stream.write{Net}(&room.as_slice()[..len]).await()?
             Ok(len)
         }).await()
         let len = echoed?

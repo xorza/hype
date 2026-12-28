@@ -40,9 +40,9 @@ fn fresh{Fs}(heap: Heap, name: &Str) -> String {
 }
 
 fn text{Fs}(heap: Heap, folder: &Str, name: &Str) -> Result<String, IoError> {
-    let file = File.open(path.join(heap, folder, name).as_str(), OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
+    let file = File.open{Fs}(path.join(heap, folder, name).as_str(), OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_text{Fs}(heap)
 }
 
 /// A line for each entry, by its kind and name: `d` for a folder, `f` for a file of `text`, `l` for a link and `s` for the same file, which
@@ -120,9 +120,9 @@ test "a tar is unpacked in each of its four ways, whole and in pieces" fn{Fs}(
         assert(text(heap, folder, "d/a")?.as_str() == "text")
         assert(text(heap, folder, "d/run")?.as_str() == "#!")
         for name in &["e/f/large", "same"] {
-            let file = File.open(path.join(heap, folder, *name).as_str(), OpenMode.Read)?
-            defer file.close()
-            let bytes = file.read_all(heap)?
+            let file = File.open{Fs}(path.join(heap, folder, *name).as_str(), OpenMode.Read)?
+            defer file.close{Fs}()
+            let bytes = file.read_all{Fs}(heap)?
             assert(bytes.len() == 200_000)
             for at in 0..bytes.len() {
                 if bytes[at] != u8.wrapping_from(at >> 3) {

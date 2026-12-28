@@ -55,7 +55,7 @@ impl Show for Problem {
 
 fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
-    defer device.close()
+    defer device.close{Gpu}()
     Desktop.run(heap, |session| turn(session, &device))
 }
 
@@ -63,8 +63,8 @@ fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
 fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Triangle"))?
     defer window.close(session)
-    mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
-    defer swapchain.close()
+    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), ColorRange.Standard)?
+    defer swapchain.close{Gpu}()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
@@ -99,7 +99,7 @@ fn draw{Gpu}(
     size: Pixels,
     angle: f64,
 ) -> Result<(), Problem> {
-    swapchain.next(size)?
+    swapchain.next{Gpu}(size)?
     // As high as it is wide, whatever the window is.
     let side = f32.from(min(size.width, size.height)) * 0.9
     let root = Root(
@@ -115,5 +115,5 @@ fn draw{Gpu}(
         pass.set_pipeline(pipeline)
         pass.draw(&root, Draw(vertices: 3))
     })
-    swapchain.present(commands.move())?
+    swapchain.present{Gpu}(commands.move())?
 }

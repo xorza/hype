@@ -50,9 +50,9 @@ fn say_list{Fs, Out}(heap: Heap, path: &Str) {
 }
 
 fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
-    let f = File.open(path, mode)?
-    defer f.close()
-    f.write("x".as_bytes())
+    let f = File.open{Fs}(path, mode)?
+    defer f.close{Fs}()
+    f.write{Fs}("x".as_bytes())
 }
 
 fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {

@@ -125,10 +125,10 @@ fn nested{Out}(heap: Heap) -> Result<(), IoError> {
     let first = Atomic.new(0_i32)
     let second = Atomic.new(0_i32)
     with Fs = Disk.new(7, &first) {
-        let file = File.open("a", OpenMode.Read)?
+        let file = File.open{Fs}("a", OpenMode.Read)?
         let used = beside_another(heap, &file, &second)
         with Fs = Disk.new(5, &second) {
-            file.close()
+            file.close{Fs}()
         }
         used?
     }
@@ -138,10 +138,10 @@ fn nested{Out}(heap: Heap) -> Result<(), IoError> {
 
 fn beside_another{Fs, Out}(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), IoError> {
     with Fs = Disk.new(5, closed) {
-        let other = File.open("b", OpenMode.Write)?
-        defer other.close()
-        file.write("text".as_bytes())?
-        Out.print("read ${file.read_text(heap)?} ${other.read_text(heap)?}")
+        let other = File.open{Fs}("b", OpenMode.Write)?
+        defer other.close{Fs}()
+        file.write{Fs}("text".as_bytes())?
+        Out.print("read ${file.read_text{Fs}(heap)?} ${other.read_text{Fs}(heap)?}")
         Out.print("the first is in force: ${Fs.info("")?.size}")
     }
     Ok(())
@@ -149,22 +149,22 @@ fn beside_another{Fs, Out}(heap: Heap, file: &File, closed: &Atomic<i32>) -> Res
 
 /// As `nested`, where the effect is a `dyn`.
 fn nested_dyn{dyn Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
-    let file = File.open("a", OpenMode.Read)?
+    let file = File.open{Fs}("a", OpenMode.Read)?
     with Fs = Disk.new(5, inner) {
-        file.close()
+        file.close{Fs}()
     }
     Ok(())
 }
 
 /// The caller's implementation, through a function that knows of no other.
 fn opened{Fs}(path: &Str) -> Result<File, IoError> from Fs {
-    let file = File.open(path, OpenMode.Append)?
+    let file = File.open{Fs}(path, OpenMode.Append)?
     Ok(file.move())
 }
 
 fn with_value<T>{Fs}(value: T, file: File, inner: &Atomic<i32>) -> T {
     with Fs = Disk.new(5, inner) {
-        file.close()
+        file.close{Fs}()
     }
     value.move()
 }
@@ -172,10 +172,10 @@ fn with_value<T>{Fs}(value: T, file: File, inner: &Atomic<i32>) -> T {
 /// A close that is deferred, past a second implementation.
 fn deferred{Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
     let file = opened("a")?
-    defer file.close()
+    defer file.close{Fs}()
     with Fs = Disk.new(5, inner) {
         let other = opened("b")?
-        defer other.close()
+        defer other.close{Fs}()
     }
     Ok(())
 }
@@ -215,7 +215,7 @@ impl Processes for Scripted {
 fn started{Processes}() -> Child from Processes {
     let args: Array<&Str, 0> = []
     let command = Command(program: "a", args: &args, streams: Streams.Read(&[]))
-    Child.start(&command) catch why { panic("${why}") }
+    Child.start{Processes}(&command) catch why { panic("${why}") }
 }
 
 fn children{Out}() -> Result<(), IoError> {
@@ -225,18 +225,18 @@ fn children{Out}() -> Result<(), IoError> {
         let one = started()
         let two = started()
         with Processes = Scripted(status: 4, waited: &waited, stopped: &stopped) {
-            let ended = one.wait()
-            let stopped = match two.stop() {
+            let ended = one.wait{Processes}()
+            let stopped = match two.stop{Processes}() {
                 Ok(stopped) => stopped,
-                Err(.NotKilled(child:, ..)) => child.wait()?,
+                Err(.NotKilled(child:, ..)) => child.wait{Processes}()?,
                 Err(.Lost(why)) => fail why,
             }
             Out.print("${ended?}, ${stopped}")
         }
     }
     with Processes = Scripted(status: 5, waited: &waited, stopped: &stopped) {
-        match started().stop() {
-            Err(.NotKilled(child:, why:)) => Out.print("${why}, ${child.wait()?}"),
+        match started().stop{Processes}() {
+            Err(.NotKilled(child:, why:)) => Out.print("${why}, ${child.wait{Processes}()?}"),
             Ok(_) | Err(.Lost(_)) => panic("it may not be killed"),
         }
     }
@@ -261,13 +261,16 @@ fn main{Out, Threads}(heap: Heap) -> Result<(), IoError> {
 
         // Threads share what a handle refers to.
         let file = opened("a")?
-        let counts = Threads.join(|| file.write("x".as_bytes()), || file.write("y".as_bytes()))
-        file.close()
+        let counts = Threads.join(
+            || file.write{Fs}("x".as_bytes()),
+            || file.write{Fs}("y".as_bytes()),
+        )
+        file.close{Fs}()
         counts.left?
         counts.right?
         Out.print("threads ${first.load()} ${second.load()}")
         match opened("") {
-            Ok(file) => file.close(),
+            Ok(file) => file.close{Fs}(),
             Err(why) => Out.print("${why}"),
         }
     }

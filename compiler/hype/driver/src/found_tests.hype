@@ -75,10 +75,10 @@ impl FoundTests {
         kind: TestKind,
         made: &mut Made,
     ) -> Option<FoundTests> from static {
-        mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+        mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
             Ok(graph) => graph.move(),
             Err(error) => {
-                tell_report(heap, &error.report(heap))
+                tell_report{Out, Terminal}(heap, &error.report(heap))
                 return None
             },
         }
@@ -131,7 +131,7 @@ impl FoundTests {
         }
         if only is Some(only) && packages.is_empty() {
             let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
-            tell_report(heap, &Report.nowhere(heap, message.move()))
+            tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move()))
             return None
         }
         Some(
@@ -243,7 +243,7 @@ impl FoundTests {
             Some(FoundPackage(name: Some(name), ..)) => Some(name.as_str()),
             _ => None,
         }
-        OlderBuild.read(heap, executable, package, only)
+        OlderBuild.read{Processes}(heap, executable, package, only)
     }
 
     fn keys(self: &Self) -> &Option<PackageKeys> {
@@ -275,7 +275,7 @@ fn declared_tests{Out, Terminal}(
                 program.sources.core == Some(*root) &&
                 program.has_tests(*root) {
             // It has no benches, as what times one is `std`'s.
-            tell_report(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
+            tell_report{Out, Terminal}(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
             return None
         }
         let package = program.package_name(*root).map(|name| String.from(heap, name))

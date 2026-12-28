@@ -92,9 +92,9 @@ fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) {
 }
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_all(heap)
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_all{Fs}(heap)
 }
 
 impl CertificateResult {
@@ -177,9 +177,9 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
 
 @when(test)
 fn write{Fs}(path: &Str, texts: &[&Str]) -> Result<(), IoError> {
-    let file = File.open(path, OpenMode.Write)?
-    defer file.close()
+    let file = File.open{Fs}(path, OpenMode.Write)?
+    defer file.close{Fs}()
     for text in texts {
-        file.write(text.as_bytes())?
+        file.write{Fs}(text.as_bytes())?
     }
 }

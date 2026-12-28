@@ -232,7 +232,7 @@ fn a_child_is_waited_for(asked: Compiler) {
 use std.process.{Child, Command, Processes, Streams}
 
 fn main{Processes}() -> Result<(), IoError> {
-    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
+    let child = Child.start{Processes}(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
 }
 "#;
     const ERROR: &str = "\
@@ -293,17 +293,17 @@ use std.input.In
 use std.out.Out
 
 fn main{Fs, In, Out}() -> Result<(), IoError> {
-    let first = File.open(\"first\", OpenMode.Write)?
-    defer first.close()
-    let second = File.open(\"second\", OpenMode.Write)?
-    defer second.close()
-    first.write(\"1\".as_bytes())?
-    second.write(\"2\".as_bytes())?
+    let first = File.open{Fs}(\"first\", OpenMode.Write)?
+    defer first.close{Fs}()
+    let second = File.open{Fs}(\"second\", OpenMode.Write)?
+    defer second.close{Fs}()
+    first.write{Fs}(\"1\".as_bytes())?
+    second.write{Fs}(\"2\".as_bytes())?
     Out.print(\"out\")
     Out.write_error(\"error\\n\".as_bytes())?
     mut room = [0_u8, 0, 0, 0]
     let read = if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }
-    first.write(read.as_bytes())
+    first.write{Fs}(read.as_bytes())
 }
 ",
     );

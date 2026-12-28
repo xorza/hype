@@ -18,14 +18,14 @@ pub fn of_this_compiler{Env, Fs}(heap: Heap) -> Option<Array<u8, ID_LEN>> {
 }
 
 fn of_executable{Fs}(heap: Heap, path: &Str) -> Option<Array<u8, ID_LEN>> {
-    let file = File.open(path, OpenMode.Read) catch _ { return None }
-    defer file.close()
+    let file = File.open{Fs}(path, OpenMode.Read) catch _ { return None }
+    defer file.close{Fs}()
     mut start: Vec<u8> = Vec.new(heap)
     mut piece = Vec.filled(heap, PIECE_LEN, 0_u8)
     mut needed = PIECE_LEN
     loop {
         while start.len() < needed {
-            let len = file.read(piece.as_mut_slice()) catch _ { return None }
+            let len = file.read{Fs}(piece.as_mut_slice()) catch _ { return None }
             if len == 0 {
                 break
             }

@@ -113,7 +113,7 @@ struct Listed { object: String, len: usize, path: String }
 
 impl Git {
     pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
-        let program = match find_program(heap, "git") {
+        let program = match find_program{Env, Fs}(heap, "git") {
             Ok(program) => program.move(),
             Err(_) => fail LoadError.Variable(String.from(heap, "PATH")),
         }
@@ -371,12 +371,12 @@ impl Git {
             vars: vars.as_slice(),
             streams: Streams.Read(&[]),
         )
-        mut child = Child.start(&command)?
+        mut child = Child.start{Processes}(&command)?
         mut output: Vec<u8> = Vec.new(heap)
         mut error: Vec<u8> = Vec.new(heap)
         mut room = Vec.filled(heap, 0x1_0000, 0_u8)
         loop {
-            match child.read(room.as_mut_slice(), None) {
+            match child.read{Processes}(room.as_mut_slice(), None) {
                 Ok(.Output(count)) => {
                     if count > BYTES_MAX - output.len() {
                         end(child.move())
@@ -393,7 +393,7 @@ impl Git {
                 },
             }
         }
-        let ended = child.wait()?
+        let ended = child.wait{Processes}()?
         Ok(Ok(Given(ended:, output: output.move(), error: readable(heap, error.as_slice()))))
     }
 }

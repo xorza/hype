@@ -47,7 +47,7 @@ pub struct Wanted {
 }
 
 pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result<(), LoadError> {
-    mut listing = Listing.read(heap, ".")?
+    mut listing = Listing.read{Fs}(heap, ".")?
     let path = listing.path(heap, listing.here)
     let by = path.as_str()
     if wanted.label is Some(label) {
@@ -60,7 +60,7 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
     mut releases = Releases.new(heap, Reader.Command)
     let at = match wanted.at {
         Some(at) => at,
-        None => match releases.newest(&wanted.repository, by)? {
+        None => match releases.newest{Clock, Env, Fs, Processes}(&wanted.repository, by)? {
             Some(version) => At.Tag(version),
             None => {
                 let repository = String.from(heap, wanted.repository.as_str())
@@ -68,20 +68,25 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
             },
         },
     }
-    let hash = releases.hash(&wanted.repository, at, by)?
+    let hash = releases.hash{Clock, Env, Fs, Out, Processes}(&wanted.repository, at, by)?
     mut origin = Origin(
         repository: wanted.repository.copy(heap),
         folder: String.new(heap),
         at:,
         hash:,
     )
-    let kept = releases.repository(&origin, by)?
+    let kept = releases.repository{Clock, Env, Fs, Out, Processes}(&origin, by)?
     let folder = match wanted.folder {
         Some(folder) => String.from(heap, folder),
         None => package_folder(heap, &mut listing.graph, kept, wanted.repository.as_str(), by)?,
     }
     origin.folder = folder.move()
-    let manifest = listing.release(heap, &mut releases, &origin, by)?
+    let manifest = listing.release{Clock, Env, Fs, Out, Processes}(
+        heap,
+        &mut releases,
+        &origin,
+        by,
+    )?
     let name = manifest.name().text.as_str()
     let label = wanted.label else manifest.name().package()
     let shared = shared_label(heap, &mut listing, label, name, by)?
@@ -113,7 +118,7 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
             "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted(text: origin.repository.as_str())}`\n",
         ),
     }
-    print_all(heap, told.as_str())
+    print_all{Out}(heap, told.as_str())
 }
 
 /// The folder of the package that is meant where none is named: the root, or the only one there is.
@@ -130,7 +135,7 @@ fn package_folder{Fs}(
     mut folders: Vec<String> = Vec.new(heap)
     // A repository says by its workspace which of its packages are for others to see.
     if kept.list.has(WORKSPACE_FILE) {
-        let place = graph.read_kept_workspace(kept, "", address)?
+        let place = graph.read_kept_workspace{Fs}(kept, "", address)?
         graph.require_workspace(place)?
         for member in graph.whole_workspace(place).members() {
             folders.push(String.from(heap, member.path.as_str()))
@@ -165,7 +170,7 @@ pub fn write_formatted{Clock, Fs}(
 ) -> Result<(), LoadError> {
     let ast = Ast.parse_manifest(heap, text)
     assert(ast.errors().is_empty())
-    replace(heap, path, before, format(heap, path, &ast, text).as_str())
+    replace{Clock, Fs}(heap, path, before, format(heap, path, &ast, text).as_str())
 }
 
 fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {
@@ -235,7 +240,7 @@ fn label_of{Fs}(
     name: &Str,
 ) -> Result<Option<String>, LoadError> {
     for nth in 0..listing.dependencies(of).len() {
-        if listing.package_name(heap, of, nth)?.as_str() == name {
+        if listing.package_name{Fs}(heap, of, nth)?.as_str() == name {
             let label = listing.graph.label(&listing.dependencies(of)[nth])
             return Ok(Some(String.from(heap, label)))
         }

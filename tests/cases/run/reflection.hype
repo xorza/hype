@@ -291,7 +291,7 @@ fn count_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
     N
 }
 fn each{dyn Out}(f: &fn{dyn Out}(i32)) {
-    f(1)
+    f{Out}(1)
 }
 
 fn by_box(b: &Box<Tower>) -> u8 {

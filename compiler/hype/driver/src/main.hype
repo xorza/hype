@@ -53,7 +53,9 @@ use update_run.update
 comptime FAILURE: u8 = 1
 
 fn main{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) -> u8 {
-    let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
+    let asked = Command.from_env{Env, Terminal}(heap, &command.about()) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     Threads.with_stack(TREE_STACK, || work(heap, &asked))
 }
 
@@ -108,7 +110,7 @@ fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap, asked
             let is_well = match asked.formatted(heap) {
                 Ok(.Package(folder:, mode:)) => format_packages(heap, folder, mode),
                 Ok(.Input) => format_input(heap),
-                Err(stop) => return stop.tell(heap),
+                Err(stop) => return stop.tell{Out, Terminal}(heap),
             }
             match is_well.move() {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
@@ -144,7 +146,7 @@ fn check_given{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(
     target: Target,
     dump: Option<Dump>,
 ) -> u8 {
-    let given = match given_files(heap) {
+    let given = match given_files{Fs, In}(heap) {
         Ok(given) => given.move(),
         Err(error) => return not_read(heap, error.move()),
     }
@@ -163,7 +165,7 @@ fn check{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
 ) -> u8 {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
-    mut graph = match PackageGraph.asked(heap, package, Reader.Command) {
+    mut graph = match PackageGraph.asked{Fs}(heap, package, Reader.Command) {
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
@@ -183,7 +185,7 @@ fn check{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
-            match Functions.build(
+            match Functions.build{Threads}(
                 heap,
                 &session.program,
                 entry,
@@ -195,14 +197,14 @@ fn check{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
                     mut told = String.new(heap)
                     error
                         .diagnostic(&session.program)
-                        .render(session.program.sources.files(), page(), &mut told)
-                    tell(told.as_str())
+                        .render(session.program.sources.files(), page{Terminal}(), &mut told)
+                    tell{Out}(told.as_str())
                     return FAILURE
                 },
             }
         }
     }
-    ended(heap, print_all(heap, form.as_str()))
+    ended(heap, print_all{Out}(heap, form.as_str()))
 }
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
@@ -215,7 +217,7 @@ fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> u8 {
 
 /// Prints what was not read or written, and gives the status of that.
 fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> u8 {
-    tell_report(heap, &error.report(heap))
+    tell_report{Out, Terminal}(heap, &error.report(heap))
     FAILURE
 }
 
@@ -229,7 +231,7 @@ fn build{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     verify: Verify,
     made: &mut Made,
 ) -> u8 {
-    match PackageGraph.asked(heap, folder, Reader.Command) {
+    match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
         Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made),
         Err(error) => not_read(heap, error.move()),
     }
@@ -245,11 +247,11 @@ fn build_programs{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
 ) -> u8 {
     mut graph = graph.move()
     let programs = match output {
-        Some(_) => match graph.program() {
+        Some(_) => match graph.program{Fs}() {
             Ok(node) => Ok(Vec.from_slice(heap, &[node])),
             Err(error) => Err(error.move()),
         },
-        None => graph.programs(),
+        None => graph.programs{Fs}(),
     }
     let programs = match programs.move() {
         Ok(programs) => programs.move(),
@@ -277,7 +279,7 @@ fn build_package{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     made: &mut Made,
 ) -> Option<String> {
     let folder = graph.nodes[node].folder.copy(heap)
-    mut alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
+    mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap), Reader.Command)
     // What is wrong with it is told after what is wrong with the package.
     let output = match output {
         Some(output) => Ok(String.from(heap, output)),
@@ -292,7 +294,10 @@ fn build_package{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
         }
         let entry = packages.session.program.entry(packages.roots[0]) else {
             let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
-            tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
+            tell_report{Out, Terminal}(
+                heap,
+                &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")),
+            )
             return None
         }
         if !is_built && &output is Ok(output) {
@@ -317,12 +322,12 @@ fn run{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     args: &[&Str],
     made: &mut Made,
 ) -> u8 {
-    let graph = PackageGraph.asked(heap, folder, Reader.Command)
+    let graph = PackageGraph.asked{Fs}(heap, folder, Reader.Command)
     mut graph = match graph.move() {
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let node = match graph.program() {
+    let node = match graph.program{Fs}() {
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move()),
     }
@@ -332,7 +337,7 @@ fn run{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     match executable.run(heap, output.as_str(), args) {
         Ok(status) => status,
         Err(error) => {
-            tell_report(heap, &error.report(heap))
+            tell_report{Out, Terminal}(heap, &error.report(heap))
             FAILURE
         },
     }
@@ -353,7 +358,12 @@ fn test{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     if found.build(heap, made) is None {
         return FAILURE
     }
-    match test_run.run(heap, found.packages.as_slice(), found.left_out, options) {
+    match test_run.run{Clock, Out, Processes, Threads}(
+        heap,
+        found.packages.as_slice(),
+        found.left_out,
+        options,
+    ) {
         Ok(ran) => {
             found.keep_passed(heap, ran.has_failed.as_slice(), options, made)
             if ran.is_passed() { 0 } else { FAILURE }
@@ -384,7 +394,7 @@ fn bench{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
     if found.build(heap, made) is None {
         return FAILURE
     }
-    match bench_run.run(heap, found.packages.as_slice(), older.as_ref()) {
+    match bench_run.run{Clock, Out, Processes}(heap, found.packages.as_slice(), older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, error.move()),
     }
@@ -393,13 +403,13 @@ fn bench{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
 /// Prints the tree of each file, after what is wrong with it.
 fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 {
     for path in files {
-        let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
+        let source = match package_files.read{Fs}(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, error.move()),
         }
         mut out = String.new(heap)
         describe(heap, source.move(), is_manifest, Page(), &mut out)
-        if print_all(heap, out.as_str()) is Err(error) {
+        if print_all{Out}(heap, out.as_str()) is Err(error) {
             return not_read(heap, error.move())
         }
     }

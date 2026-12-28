@@ -73,7 +73,7 @@ export fn run_while{Processes}(
                 },
                 None => {
                     let Run(child:, ..) = same.move()
-                    end(child.move())
+                    end{Processes}(child.move())
                     return Ok(None)
                 },
             },
@@ -102,7 +102,7 @@ impl Run {
         )
         Ok(
             Run(
-                child: Child.start(&command)?,
+                child: Child.start{Processes}(&command)?,
                 output: Tail.new(heap),
                 error: Tail.new(heap),
                 room: Vec.filled(heap, 0x2000, 0_u8),
@@ -114,20 +114,28 @@ impl Run {
     fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
         mut run = self.move()
         loop {
-            match run.child.read(run.room.as_mut_slice(), until) {
+            match run.child.read{Processes}(run.room.as_mut_slice(), until) {
                 Ok(.Output(count)) => run.output.push(&run.room[..count]),
                 Ok(.Error(count)) => run.error.push(&run.room[..count]),
                 Ok(.Late) => return Ok(Read.Late(run.move())),
                 Ok(.Ended) => break,
                 Err(cause) => {
                     let Run(child:, ..) = run.move()
-                    end(child.move())
+                    end{Processes}(child.move())
                     fail cause
                 },
             }
         }
         let Run(child:, output:, error:, ..) = run.move()
-        Ok(Read.Ended(Outcome(ended: child.wait()?, output: output.move(), error: error.move())))
+        Ok(
+            Read.Ended(
+                Outcome(
+                    ended: child.wait{Processes}()?,
+                    output: output.move(),
+                    error: error.move(),
+                ),
+            ),
+        )
     }
 }
 

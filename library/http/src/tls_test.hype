@@ -62,8 +62,8 @@ test "https goes over one connection as http does, and each end knows the other"
 ) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
-        let known = ServerConfig.new(heap, certificate(heap))
-        mut asks = ServerConfig.new(heap, certificate(heap))
+        let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+        mut asks = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         asks.ask_certificate(its_authorities(heap), ClientCertificate.Required)
         let nobody = ClientConfig.new(heap, &trust)
         mut somebody = ClientConfig.new(heap, &trust)
@@ -104,7 +104,7 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
     let of_none = Trust.of(Authorities.new(heap))
     let of_it = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         served(
             heap,
             listener,
@@ -144,7 +144,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
     heap: Heap,
 ) {
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         served(
             heap,
             listener,
@@ -153,9 +153,9 @@ test "a client that says nothing holds a place for as long as a handshake may ta
             async |request| who(heap, request.move()).await(),
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
-                defer tcp.close()
+                defer tcp.close{Net}()
                 let since = Clock.now()
-                assert(tcp.read(&mut Array<u8, 1>.filled(0)).await() == Ok(0))
+                assert(tcp.read{Net}(&mut Array<u8, 1>.filled(0)).await() == Ok(0))
                 let waited = Clock.now() - since
                 assert(waited >= ServerLimits().handshake_time)
                 assert(waited < ServerLimits().handshake_time + Duration.from_s(1))
@@ -172,21 +172,21 @@ test "a body that goes to the end of the connection has one where the server say
 ) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         let config = ClientConfig.new(heap, &trust)
         for is_whole in &[true, false] {
             Tasks.join(
                 async || {
-                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                     let tls = accepted(heap, tcp.move(), &server).await()
-                    let asked = tls.read(&mut Array<u8, 1000>.filled(0)).await()
+                    let asked = tls.read{Clock, Net, Random}(&mut Array<u8, 1000>.filled(0)).await()
                     assert(asked is Ok(_))
                     let says = "HTTP/1.1 200 OK\r\n\r\nto the end"
-                    tls.write(says.as_bytes()).await() catch why { panic("${why}") }
+                    tls.write{Net}(says.as_bytes()).await() catch why { panic("${why}") }
                     if *is_whole {
-                        tls.finish().await() catch why { panic("${why}") }
+                        tls.finish{Net}().await() catch why { panic("${why}") }
                     }
-                    tls.close()
+                    tls.close{Net}()
                 },
                 async || {
                     let client = Client.new(heap, &config, ClientLimits())
@@ -209,7 +209,7 @@ async fn accepted{Clock, Net, Random, Tasks}(
     tcp: TcpStream,
     config: &ServerConfig,
 ) -> TlsStream from (tcp, config) {
-    TlsStream.accept(
+    TlsStream.accept{Clock, Net, Random, Tasks}(
         heap,
         tcp.move(),
         config,
@@ -221,7 +221,7 @@ async fn accepted{Clock, Net, Random, Tasks}(
 test "a server says that an answer has ended only where it has" fn{Random, Tasks}(heap: Heap) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         let config = ClientConfig.new(heap, &trust)
         served(
             heap,
@@ -246,7 +246,7 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                 ] {
                     let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
                     let name = ServerName.parse("a") else { panic("it is one") }
-                    let connected = TlsStream.connect(
+                    let connected = TlsStream.connect{Clock, Net, Random, Tasks}(
                         heap,
                         tcp.move(),
                         &config,
@@ -255,8 +255,8 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                         Duration.from_s(1),
                     ).await()
                     let tls = connected catch why { panic("${why}") }
-                    defer tls.close()
-                    tls.write(asks.as_bytes()).await() catch why { panic("${why}") }
+                    defer tls.close{Net}()
+                    tls.write{Net}(asks.as_bytes()).await() catch why { panic("${why}") }
                     mut text = Vec.new(heap)
                     let last = to_the_end(&tls, &mut text).await()
                     assert(last == *end)
@@ -274,7 +274,7 @@ async fn to_the_end{Clock, Net, Random}(
 ) -> Result<(), TlsError> {
     mut room = Array<u8, 100>.filled(0)
     loop {
-        let count = tls.read(&mut room).await()?
+        let count = tls.read{Clock, Net, Random}(&mut room).await()?
         if count == 0 {
             return ()
         }
@@ -285,20 +285,22 @@ async fn to_the_end{Clock, Net, Random}(
 test "what a write that was stopped has left goes out by a flush" fn{Random, Tasks}(heap: Heap) {
     let trust = trust_in_it(heap)
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         let config = ClientConfig.new(heap, &trust)
         // How many bytes count as written.
         let written: Channel<usize> = Channel.new(heap, 1)
         Tasks.join(
             async || {
-                let tcp = listener.accept().await() catch why { panic("${why}") }
+                let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                 let tls = accepted(heap, tcp.move(), &server).await()
-                defer tls.close()
+                defer tls.close{Net}()
                 let count = written.receive().await() catch why { panic("${why}") }
                 mut room: Array<u8, 1000> = Array.filled(0)
                 mut read = 0_usize
                 while read < count {
-                    read += tls.read(&mut room).await() catch why { panic("${why}") }
+                    read += tls.read{Clock, Net, Random}(&mut room).await() catch why {
+                        panic("${why}")
+                    }
                 }
                 assert(read == count)
             },
@@ -338,7 +340,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
     // Four records, of which not all fit in the network.
     comptime COUNT = 65_530_usize
     at_home(heap, CALM, 443, async |listener| {
-        let server = ServerConfig.new(heap, certificate(heap))
+        let server = ServerConfig.new{Clock, Random}(heap, certificate(heap))
         let config = ClientConfig.new(heap, &trust)
         served(
             heap,
@@ -352,7 +354,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
             async |_| {
                 let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
                 let name = ServerName.parse("a") else { panic("it is one") }
-                let tls = TlsStream.connect(
+                let tls = TlsStream.connect{Clock, Net, Random, Tasks}(
                     heap,
                     tcp.move(),
                     &config,
@@ -360,16 +362,18 @@ test "what a slow client had no room for goes out before the answer has ended" f
                     &[],
                     Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
-                defer tls.close()
+                defer tls.close{Net}()
                 let asks = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
-                tls.write(asks.as_bytes()).await() catch why { panic("${why}") }
+                tls.write{Net}(asks.as_bytes()).await() catch why { panic("${why}") }
                 // Longer than the server waits for a piece to go out.
                 Tasks.sleep(Duration.from_s(70)).await().drop()
                 let since = Clock.now()
                 mut room: Array<u8, 1000> = Array.filled(0)
                 mut count = 0_usize
                 while count < COUNT {
-                    let read = tls.read(&mut room).await() catch why { panic("${why}") }
+                    let read = tls.read{Clock, Net, Random}(&mut room).await() catch why {
+                        panic("${why}")
+                    }
                     assert(read > 0)
                     for byte in &room[..read] {
                         if *byte == 7 {

@@ -50,7 +50,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
     heap: Heap,
     labels: &[&Str],
 ) -> Result<(), LoadError> {
-    mut listing = Listing.read(heap, ".")?
+    mut listing = Listing.read{Fs}(heap, ".")?
     for label in labels {
         let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
         if !is_known {
@@ -74,7 +74,7 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
             let repository = &origin.repository
             if newest.get(repository) is None {
-                let latest = releases.newest(repository, path.as_str())?
+                let latest = releases.newest{Clock, Env, Fs, Processes}(repository, path.as_str())?
                 newest.insert(repository.copy(heap), latest).drop()
             }
             let latest = *(newest.get(repository) else { panic("it is kept") }) else { continue }
@@ -82,7 +82,11 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 continue
             }
             if hashes.get(repository) is None {
-                let hash = releases.hash(repository, At.Tag(latest), path.as_str())?
+                let hash = releases.hash{Clock, Env, Fs, Out, Processes}(
+                    repository,
+                    At.Tag(latest),
+                    path.as_str(),
+                )?
                 hashes.insert(repository.copy(heap), hash).drop()
             }
             let hash = *(hashes.get(repository) else { panic("it is kept") })
@@ -92,7 +96,12 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
                 at: At.Tag(latest),
                 hash:,
             )
-            let manifest = listing.release(heap, &mut releases, &origin, path.as_str())?
+            let manifest = listing.release{Clock, Env, Fs, Out, Processes}(
+                heap,
+                &mut releases,
+                &origin,
+                path.as_str(),
+            )?
             let found = manifest.name().text.as_str()
             if found != name.as_str() {
                 fail LoadError.Conflict(
@@ -120,9 +129,9 @@ pub fn update{Clock, Env, Fs, Out, Processes}(
             )
         }
     }
-    tell(stays.as_str())
+    tell{Out}(stays.as_str())
     if edited.is_empty() {
-        tell("no dependency has a newer version\n")
+        tell{Out}("no dependency has a newer version\n")
     }
     write_all(heap, edited.as_slice())
 }
@@ -140,7 +149,7 @@ fn write_all{Clock, Fs, Out}(heap: Heap, edited: &[Edited]) -> Result<(), LoadEr
         }
         moves.append(one.moves.as_str())
     }
-    let printed = print_all(heap, moves.as_str())
+    let printed = print_all{Out}(heap, moves.as_str())
     if failed.move() is Some(error) {
         fail error.move()
     }
@@ -215,7 +224,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     ] {
         let path = String.from(heap, "${folder}/${*name}")
         let held = String.from(heap, "// ${*name}\n")
-        whole_file.create(path.as_str(), held.as_str().as_bytes(), OpenMode.Write)?
+        whole_file.create{Fs}(path.as_str(), held.as_str().as_bytes(), OpenMode.Write)?
         edited.push(
             Edited(
                 path: path.move(),
@@ -236,7 +245,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
         (one: 2, text: "// c\n"),
     ] {
         let path = edited[*one].path.as_str()
-        let found = read_text(heap, path)?
+        let found = read_text{Fs}(heap, path)?
         assert(found.as_str() == *text)
     }
 }

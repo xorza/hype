@@ -51,7 +51,7 @@ export fn compile{Threads}(
         .X86_64, .Windows => Os.Windows,
         _, _ => fail CodegenError.Unsupported(target),
     }
-    let functions = match Functions.build(heap, program, entry, verify, forms) {
+    let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
         Ok(functions) => functions.move(),
         Err(cause) => fail CodegenError.Unbuilt(cause),
     }

@@ -212,7 +212,7 @@ pub fn run(f: &fn() -> i64) -> i64 { f() }
 pub fn run_mut(f: fn()) { f() }
 
 pub fn under(f: &fn{dyn Fs}(&File) -> i64) -> i64 {
-    with Fs = Disk(base: 1) { f(&File.open(1)) }
+    with Fs = Disk(base: 1) { f{Fs}(&File.open(1)) }
 }
 
 pub fn over(file: &File, f: &fn(&File) -> i64) -> i64 { f(file) }

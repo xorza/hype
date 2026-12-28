@@ -27,5 +27,5 @@ fn names(heap: Heap) -> Box<fn{dyn Clock}() -> i64> {
 
 fn main{Clock}(heap: Heap) {
     let f = names(heap)
-    let n = f()
+    let n = f{Clock}()
 }

@@ -83,17 +83,19 @@ struct Asked {
 }
 
 async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap) -> u8 {
-    let line = Line.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let line = Line.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     mut trust = Trust.of(Authorities.new(heap))
     if &line.trusted is Some(trusted) {
-        trust.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
+        trust.add_der(read_file{Fs}(heap, trusted.as_str()).as_slice()) catch _ {
             panic("not a certificate")
         }
     }
     mut config = ClientConfig.new(heap, &trust)
     if &line.certificate is Some(certificate) {
         let key = line.key.as_ref() else { panic("a certificate has a key") }
-        let certified = certified(heap, certificate.as_str(), key.as_str())
+        let certified = certified{Fs}(heap, certificate.as_str(), key.as_str())
         config.present_certificate(certified.move())
     }
     let input = In.read_text(heap) catch _ { panic("no input") }
@@ -118,7 +120,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
         turn: &turn,
     )
 
-    let client = Client.new(
+    let client = Client.new{Net}(
         heap,
         &config,
         ClientLimits(packing: if line.unpack { Packing.Any } else { Packing.AsSent }),
@@ -142,7 +144,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(heap: Heap)
             }
         },
     ).await()
-    client.close()
+    client.close{Net}()
     if has_failed.load() { 1 } else { 0 }
 }
 
@@ -154,13 +156,23 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
     let headers = Headers.new(heap)
     let bytes = asked.input.as_bytes()
     let length = asked.length else {
-        let answer = client.send(asked.method, asked.url, &headers, bytes).await()?
+        let answer = client.send{Clock, Net, Random, Tasks}(
+            asked.method,
+            asked.url,
+            &headers,
+            bytes,
+        ).await()?
         let told = tell(heap, answer.status, &answer.body, asked.turn).await()
-        answer.close()
+        answer.close{Net}()
         return told
     }
-    let exchange = client.start(asked.method, asked.url, &headers, length).await()?
-    defer exchange.close()
+    let exchange = client.start{Clock, Net, Random, Tasks}(
+        asked.method,
+        asked.url,
+        &headers,
+        length,
+    ).await()?
+    defer exchange.close{Net}()
     let both = Tasks.join(
         async || write_all(&exchange, bytes).await(),
         async || tell_answer(heap, client, &exchange, asked).await(),
@@ -176,10 +188,10 @@ async fn write_all{Clock, Net, Random, Tasks}(
     mut left = bytes
     while !left.is_empty() {
         let count = min(left.len(), PIECE)
-        exchange.write(&left[..count]).await()?
+        exchange.write{Clock, Net, Random, Tasks}(&left[..count]).await()?
         left = &left[count..]
     }
-    exchange.finish().await()
+    exchange.finish{Net, Tasks}().await()
 }
 
 async fn tell_answer{Clock, Net, Out, Random, Tasks}(
@@ -188,18 +200,18 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     exchange: &Exchange,
     asked: Asked,
 ) -> Result<(), HttpError> {
-    let head = exchange.answer().await()?
+    let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
     let beside = asked.beside else {
         return tell(heap, head.status, exchange.body(), asked.turn).await()
     }
-    let answer = client.get(beside).await()?
+    let answer = client.get{Clock, Net, Random, Tasks}(beside).await()?
     let told = tell(heap, answer.status, &answer.body, asked.turn).await()
-    answer.close()
+    answer.close{Net}()
     told?
     mut room = Vec.filled(heap, LATE_PIECE, 0_u8)
     mut came: Vec<u8> = Vec.new(heap)
     loop {
-        let count = exchange.body().read(room.as_mut_slice()).await()?
+        let count = exchange.body().read{Clock, Net, Random, Tasks}(room.as_mut_slice()).await()?
         if count == 0 {
             break
         }
@@ -217,7 +229,7 @@ async fn tell{Clock, Net, Out, Random, Tasks}(
     body: &Body,
     turn: &Mutex<()>,
 ) -> Result<(), HttpError> {
-    let came = body.read_all(heap, BODY_MAX).await()?
+    let came = body.read_all{Clock, Net, Random, Tasks}(heap, BODY_MAX).await()?
     let trailers = body.trailers(heap).await()?
     print_answer(status, came.move(), &trailers, turn)
     Ok(())

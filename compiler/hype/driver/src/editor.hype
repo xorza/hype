@@ -55,7 +55,7 @@ pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
         return Some(Homed(folder: String.from(heap, above), kind:))
     }
     let folder = Folder.of_real(heap, String.from(heap, above))
-    let graph = PackageGraph.of_package(heap, folder.move(), reader)
+    let graph = PackageGraph.of_package{Fs}(heap, folder.move(), reader)
     let folder = match graph.nodes[graph.roots[0]].workspace {
         Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
         None => above,
@@ -70,7 +70,7 @@ fn package_of_module{Fs}(heap: Heap, path: &Str) -> Option<&Str> {
         let above = parent(below)?
         // One that cannot be asked about is none.
         if name(below) == Some(FOLDER) &&
-                (exists(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
+                (exists{Fs}(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
             return Some(above)
         }
         below = above
@@ -87,7 +87,7 @@ pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>
                 texts.contains(uri.of_path(heap, source.name()).as_str()) {
             continue
         }
-        let text = package_files.read_text(heap, source.name()) catch _ { return false }
+        let text = package_files.read_text{Fs}(heap, source.name()) catch _ { return false }
         if text.as_str() != source.text() {
             return false
         }
@@ -122,7 +122,7 @@ pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
         // What it is about may be a file that no editor shows, or none.
         Err(error) => {
             let workspace = package_files.workspace(heap, folder)
-            let has_workspace = exists(heap, workspace.as_str()) catch _ { false }
+            let has_workspace = exists{Fs}(heap, workspace.as_str()) catch _ { false }
             let path = if has_workspace {
                 workspace.move()
             } else {
@@ -141,7 +141,7 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     trusted: Trusted,
 ) -> Result<ReadProgram, LoadError> {
     mut session = Session.for_editor(heap, host(), before.move())
-    mut graph = PackageGraph.asked(heap, folder, reader)?
+    mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
     let texts = PackageTexts.read(heap, &mut graph)?
     let keys = match &trusted {
         .Made(made) => made.dependency_keys(&graph, &texts, host()),

@@ -1090,7 +1090,7 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
 
     // A workspace allows it for its members, which are not listed themselves.
     let own = "use a.number.send\nuse world.net.Net\n\nfn main() { }\n\nfn both{Net}() {\n    \
-               send()\n    Net.send()\n}\n";
+               send{Net}()\n    Net.send()\n}\n";
     remotes.write(&[
         (
             "app/package.hype",

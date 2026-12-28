@@ -2,8 +2,8 @@ package.hype:4:10: error: `corpus.called` uses `Net`, which this file allows onl
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 called/src/lib.hype:3:24: note: it is used here
-export fn run{Net}() { send_all() }
-                       ^^^^^^^^^^
+export fn run{Net}() { send_all{Net}() }
+                       ^^^^^^^^^^^^^^^
 package.hype:4:10: error: `corpus.far` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.far"]`
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -20,8 +20,8 @@ package.hype:4:10: error: `corpus.handle` uses `Net`, which this file allows onl
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 handle/src/lib.hype:5:25: note: it is used here
-    with Net = Fake() { line.close() }
-                        ^^^^^^^^^^^^
+    with Net = Fake() { line.close{Net}() }
+                        ^^^^^^^^^^^^^^^^^
 package.hype:4:10: error: `corpus.named` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.named"]`
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -38,8 +38,8 @@ package.hype:4:10: error: `corpus.reference` uses `Net`, which this file allows 
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 reference/src/lib.hype:4:25: note: it is used here
-    with Net = Fake() { net.send(5) }
-                        ^^^^^^^^^^^
+    with Net = Fake() { net.send{Net}(5) }
+                        ^^^^^^^^^^^^^^^^
 package.hype:4:10: error: `corpus.tested` uses `Net`, which this file allows only to the packages it lists, as `Net: ["corpus.tested"]`
     Net: ["corpus.listed", "corpus.err_effect_lists"],
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -64,3 +64,6 @@ package.hype:5:12: error: `corpus.listed` uses `Clock`, which this file allows o
 listed/src/lib.hype:4:40: note: it is used here
 export fn run{Net, Clock}() { Net.send(Clock.now()) }
                                        ^^^^^^^^^^^
+named/src/lib.hype:6:62: error: `send_all` uses `Net`, which its name alone does not say: a closure that calls it does
+export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
+                                                             ^^^^^^^^

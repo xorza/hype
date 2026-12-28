@@ -26,7 +26,7 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
     match name {
         "nobody sends" => {
             let never: Channel<u8> = Channel.new(heap, 1)
-            world.run(async || {
+            world.run{Random}(async || {
                 Tasks.join(
                     async || never.receive().await().drop(),
                     async || never.receive().await().drop(),
@@ -34,10 +34,10 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
                     .drop()
             })
         },
-        "a run in a run" => world.run(async || world.run(async || { })),
-        "the system's network" => world.run(async || {
+        "a run in a run" => world.run{Random}(async || world.run{Random}(async || { })),
+        "the system's network" => world.run{Random}(async || {
             match Net.connect_to(Address.local(1)).await() {
-                Ok(stream) => stream.close(),
+                Ok(stream) => stream.close{Net}(),
                 Err(_) => { },
             }
         }),
@@ -45,27 +45,29 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
             let other = World.new(heap, Weather.USUAL)
             with Net = other.net() {
                 let listener = Net.listen(Address.any(0)) catch _ { panic("a port is free") }
-                world.run(async || {
-                    match listener.accept().await() {
-                        Ok(stream) => stream.close(),
+                world.run{Random}(async || {
+                    match listener.accept{Net}().await() {
+                        Ok(stream) => stream.close{Net}(),
                         Err(_) => { },
                     }
                 })
-                listener.close()
+                listener.close{Net}()
             }
         },
         "the system's signals" => {
             let stop = Signals.listen()
-            world.run(async || stop.wait().await().drop())
-            stop.close()
+            world.run{Random}(async || stop.wait{Signals}().await().drop())
+            stop.close{Signals}()
         },
         "the system's files" => {
-            world.run(async || {
-                mut watch = Watch.start(heap, ".", WatchOptions()).await() catch why {
-                    panic("no watch: ${why}")
-                }
-                watch.next(heap).await().drop()
-                watch.close()
+            world.run{Random}(async || {
+                mut watch = Watch.start{Tasks, Watches}(
+                    heap,
+                    ".",
+                    WatchOptions(),
+                ).await() catch why { panic("no watch: ${why}") }
+                watch.next{Clock, Tasks, Watches}(heap).await().drop()
+                watch.close{Watches}()
             })
         },
         other => panic("no child does `${other}`"),
@@ -75,18 +77,20 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
 /// What `name` panics with.
 fn ended{Out, Processes}(heap: Heap, this: &Str, name: &Str) -> Result<(), IoError> {
     let args = [name]
-    mut child = Child.start(&Command(program: this, args: &args, streams: Streams.Read(&[])))?
+    mut child = Child.start{Processes}(
+        &Command(program: this, args: &args, streams: Streams.Read(&[])),
+    )?
     mut error: Vec<u8> = Vec.new(heap)
     mut room: Array<u8, 256> = Array.filled(0)
     loop {
-        match child.read(&mut room, None) {
+        match child.read{Processes}(&mut room, None) {
             Ok(.Error(count)) => error.push_all(&room[..count]),
             Ok(.Ended) => break,
             Ok(_) => { },
             Err(_) => panic("it cannot be read"),
         }
     }
-    assert(child.wait()? == Ended.Exited(101))
+    assert(child.wait{Processes}()? == Ended.Exited(101))
     let text = Str.from_bytes(error.as_slice()) else { panic("not UTF-8") }
     let (before: _, after:) = text.split_once("panic: ") else { panic("it did not panic") }
     Out.print("${name}: ${after.trim()}")

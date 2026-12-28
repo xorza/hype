@@ -39,7 +39,7 @@ fn met{Random, Tasks}(
             while done < steps.len() {
                 let tcp = connected().await()
                 done += follow(heap, &tcp, &steps[done..]).await()
-                tcp.close()
+                tcp.close{Net}()
             }
         }).await()
     })
@@ -496,11 +496,11 @@ test "whatever comes, each answer is one and the connection ends" fn{Random, Tas
             async |request| by_path(heap, request.move()).await(),
             async |_| {
                 let tcp = connected().await()
-                tcp.write(says.as_str().as_bytes()).await().drop()
-                tcp.finish().drop()
+                tcp.write{Net}(says.as_str().as_bytes()).await().drop()
+                tcp.finish{Net}().drop()
                 let heard = heard(heap, &tcp, 100_000).await()
                 assert(heard.as_str().is_empty() || heard.as_str().starts_with("HTTP/1.1 "))
-                tcp.close()
+                tcp.close{Net}()
             },
         ).await()
     })
@@ -587,7 +587,7 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
                 async |stop| {
                     let quiet = connected().await()
                     let busy = connected().await()
-                    busy.write(ASK.as_bytes()).await().drop()
+                    busy.write{Net}(ASK.as_bytes()).await().drop()
                     is_asked.receive().await().drop()
                     stop.close()
                     assert(follow(heap, &quiet, &[Step.Wait]).await() == 1)
@@ -600,8 +600,8 @@ test "a server that is to stop answers those there are, and takes no more" fn{Ra
                     ]
                     let start = if *is_answered { 0_usize } else { 1 }
                     follow(heap, &busy, &answered[start..]).await().drop()
-                    quiet.close()
-                    busy.close()
+                    quiet.close{Net}()
+                    busy.close{Net}()
                 },
             ).await()
             assert(Clock.now().ns / Duration.from_s(1).ns == min(*count_s, 30))
@@ -642,7 +642,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
                             Step.Hear("HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:0"),
                         ]
                         follow(heap, &tcp, &steps).await().drop()
-                        tcp.close()
+                        tcp.close{Net}()
                     },
                 ).await()
             },

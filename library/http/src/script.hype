@@ -46,10 +46,10 @@ pub async fn follow{Net, Tasks}(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> 
             },
             .Say(text) => {
                 said.append(text)
-                tcp.write(text.as_bytes()).await().drop()
+                tcp.write{Net}(text.as_bytes()).await().drop()
             },
-            .Send(bytes) => tcp.write(bytes).await().drop(),
-            .Finish => tcp.finish().drop(),
+            .Send(bytes) => tcp.write{Net}(bytes).await().drop(),
+            .Finish => tcp.finish{Net}().drop(),
             .Close => break,
             .Pause(count_s) => Tasks.sleep(Duration.from_s(count_s)).await().drop(),
             .Wait => {
@@ -128,7 +128,7 @@ pub async fn heard{Net}(heap: Heap, tcp: &TcpStream, length: usize) -> String {
     mut bytes = Vec.filled(heap, length, 0_u8)
     mut done = 0_usize
     while done < length {
-        let count = tcp.read(&mut bytes[done..]).await() catch why {
+        let count = tcp.read{Net}(&mut bytes[done..]).await() catch why {
             assert(why == NetError.Reset)
             break
         }

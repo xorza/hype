@@ -46,9 +46,9 @@ pub fn replace{Clock, Fs}(
     before: &Str,
     text: &Str,
 ) -> Result<bool, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    let now = file.read_text(heap)
-    file.close()
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    let now = file.read_text{Fs}(heap)
+    file.close{Fs}()
     let now = now.move()?
     if now.as_str() == text {
         return Ok(true)
@@ -58,16 +58,16 @@ pub fn replace{Clock, Fs}(
     }
     // The bootstrap has no `Random` of the system's, and a name that another run has is passed over.
     with Random = SeededRandom.new(u64.wrapping_from(Clock.now().ns)) {
-        Fs.replace(heap, path, |file| file.write(text.as_bytes()))?
+        Fs.replace{Random}(heap, path, |file| file.write{Fs}(text.as_bytes()))?
     }
     Ok(true)
 }
 
 /// Writes a file where nobody looks for one yet.
 export fn create{Fs}(at: &Str, bytes: &[u8], mode: OpenMode) -> Result<(), IoError> {
-    let file = File.open(at, mode)?
-    let written = file.write(bytes)
-    file.close()
+    let file = File.open{Fs}(at, mode)?
+    let written = file.write{Fs}(bytes)
+    file.close{Fs}()
     written.move()
 }
 
@@ -87,9 +87,9 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
 
 @when(test)
 fn text_of{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_text{Fs}(heap)
 }
 
 test "a file is replaced where it holds what was read" fn{Clock, Fs}(

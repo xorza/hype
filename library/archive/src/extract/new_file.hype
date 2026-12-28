@@ -21,24 +21,24 @@ impl NewFile {
         bytes: &[u8],
     ) -> Result<Option<NewFile>, ExtractError> from (self, Fs) {
         mut file = self.move()
-        let written = if bytes.is_empty() { Ok(()) } else { file.file.write(bytes) }
+        let written = if bytes.is_empty() { Ok(()) } else { file.file.write{Fs}(bytes) }
         file.left -= u64.from(bytes.len())
         if written is Ok(_) && file.left > 0 {
             return Ok(Some(file.move()))
         }
         let done = if written is Ok(_) {
-            file.file.set_modified(file.modified)
+            file.file.set_modified{Fs}(file.modified)
         } else {
             written.move()
         }
         let NewFile(heap:, file:, path:, ..) = file.move()
-        file.close()
+        file.close{Fs}()
         done.move() catch why { fail ExtractError.of_file(heap, path.as_str(), why) }
         Ok(None)
     }
 
     pub fn close{Fs}(self: Self) {
         let NewFile(file:, ..) = self
-        file.close()
+        file.close{Fs}()
     }
 }

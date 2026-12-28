@@ -66,10 +66,15 @@ fn built{Clock, Env, Fs, Out, Processes, Threads}(
         (name: "src/main.hype", text: PROGRAM),
     ] {
         let path = String.from(heap, "${folder}/${*name}")
-        let written = whole_file.write(heap, path.as_str(), text.as_bytes(), OpenMode.Write)
+        let written = whole_file.write{Clock, Fs}(
+            heap,
+            path.as_str(),
+            text.as_bytes(),
+            OpenMode.Write,
+        )
         written catch cause { panic("${path}: ${cause}") }
     }
-    mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+    mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
         Err(_) => { panic("it is one") },
     }
@@ -104,7 +109,7 @@ fn built{Clock, Env, Fs, Out, Processes, Threads}(
 /// What the executable at the path writes that is given `args`, and passes.
 fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> String {
     let place = TestPlace(executable:, folder: ".")
-    let outcome = run_to_end(heap, place, args, None) catch cause { panic("${cause}") }
+    let outcome = run_to_end{Processes}(heap, place, args, None) catch cause { panic("${cause}") }
     assert(outcome.is_passed())
     outcome.output.text(heap)
 }
@@ -118,7 +123,7 @@ test "a case is made of the numbers that it is handed" fn{Clock, Env, Fs, Out, P
     let handed = |numbers: &Numbers| {
         let args = ["main: a list", "numbers"]
         let input = numbers.input(heap)
-        let ran = run_while(
+        let ran = run_while{Processes}(
             heap,
             place,
             &args,

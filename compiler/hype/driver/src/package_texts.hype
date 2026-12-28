@@ -52,7 +52,7 @@ impl PackageTexts {
         heap: Heap,
         graph: &mut PackageGraph,
     ) -> Result<PackageTexts, LoadError> {
-        graph.resolve()?
+        graph.resolve{Clock, Env, Fs, Out, Processes}()?
         let is_read = Vec.filled(heap, graph.nodes.len(), false)
         mut reading = Reading(
             heap:,
@@ -186,7 +186,7 @@ impl Reading {
             Some((kept:, folder:)) => (modules: kept.modules(heap, folder)?, above: folder),
             None => {
                 let folder = node.folder.at.as_str()
-                (modules: package_files.modules(heap, folder)?, above: folder)
+                (modules: package_files.modules{Fs}(heap, folder)?, above: folder)
             },
         }
         self.texts.packages.push(
@@ -199,8 +199,8 @@ impl Reading {
             let shown = join(heap, node.folder.shown.as_str(), inner)
             let reader = graph.reader
             let file = match fetched {
-                Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
-                None => package_files.read_as(heap, path, shown.move(), reader)?,
+                Some((kept:, ..)) => kept.read{Fs}(heap, path, shown.move(), reader)?,
+                None => package_files.read_as{Fs}(heap, path, shown.move(), reader)?,
             }
             self.texts.modules.push(ModuleText(path: names.move(), file: file.move()))
         }
@@ -226,8 +226,8 @@ impl Reading {
 /// program all the same.
 fn core_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> String {
     if reader is .Editor(core:, ..) &&
-            Cache.open(heap) is Ok(cache) &&
-            cache.core(core) is Ok(folder) {
+            Cache.open{Env, Fs}(heap) is Ok(cache) &&
+            cache.core{Clock, Fs}(core) is Ok(folder) {
         return folder.move()
     }
     String.from(heap, CORE_PACKAGE)

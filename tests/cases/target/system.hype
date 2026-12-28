@@ -24,9 +24,9 @@ fn main{Fs, Out}() -> Result<(), IoError> {
         tell("x86_64")
     }
     let device = comptime if target.os == Os.Windows { "NUL" } else { "/dev/null" }
-    let file = File.open(device, OpenMode.Read)?
-    defer file.close()
+    let file = File.open{Fs}(device, OpenMode.Read)?
+    defer file.close{Fs}()
     mut byte = [0_u8]
-    Out.print(file.read(&mut byte)?)
+    Out.print(file.read{Fs}(&mut byte)?)
     Ok(())
 }

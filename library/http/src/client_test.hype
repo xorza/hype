@@ -49,14 +49,14 @@ fn met<R: Send>{Random, Tasks}(
             async || {
                 mut done = 0_usize
                 while done < steps.len() {
-                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                     done += follow(heap, &tcp, &steps[done..]).await()
-                    tcp.close()
+                    tcp.close{Net}()
                 }
             },
             async || {
                 let client = Client.new(heap, &config, limits)
-                let result = job(&client).await()
+                let result = job{Clock, Net, Random, Tasks}(&client).await()
                 client.close()
                 result
             },
@@ -901,10 +901,10 @@ test "a request that is stopped takes no connection from another" fn{Random, Tas
     at_home(heap, Weather.USUAL, 80, async |listener| {
         Tasks.join(
             async || {
-                let one = listener.accept().await() catch why { panic("${why}") }
-                defer one.close()
-                let two = listener.accept().await() catch why { panic("${why}") }
-                defer two.close()
+                let one = listener.accept{Net}().await() catch why { panic("${why}") }
+                defer one.close{Net}()
+                let two = listener.accept{Net}().await() catch why { panic("${why}") }
+                defer two.close{Net}()
                 for _ in 0..2_u8 {
                     for step in &[Step.Hear(ASKED), Step.Say(ONE)] {
                         follow(heap, &one, &[*step]).await().drop()

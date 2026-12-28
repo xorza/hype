@@ -42,7 +42,14 @@ impl Transport {
         name: ServerName,
         time: Duration,
     ) -> Result<Transport, HttpError> from (tcp, config) {
-        let stream = TlsStream.connect(heap, tcp.move(), config, name, &PROTOCOLS, time).await()?
+        let stream = TlsStream.connect{Clock, Net, Random, Tasks}(
+            heap,
+            tcp.move(),
+            config,
+            name,
+            &PROTOCOLS,
+            time,
+        ).await()?
         Transport.Tls(stream.move())
     }
 
@@ -58,7 +65,13 @@ impl Transport {
             .Tcp => return Transport.Plain(tcp.move()),
             .Tls(config) => config,
         }
-        let stream = TlsStream.accept(heap, tcp.move(), config, &PROTOCOLS, time).await()?
+        let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
+            heap,
+            tcp.move(),
+            config,
+            &PROTOCOLS,
+            time,
+        ).await()?
         Transport.Tls(stream.move())
     }
 
@@ -76,16 +89,16 @@ impl Transport {
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         match self {
-            .Plain(stream) => stream.read(into).await()?,
-            .Tls(stream) => stream.read(into).await()?,
+            .Plain(stream) => stream.read{Net}(into).await()?,
+            .Tls(stream) => stream.read{Clock, Net, Random}(into).await()?,
         }
     }
 
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
     pub async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, HttpError> {
         match self {
-            .Plain(stream) => stream.write_some(bytes).await()?,
-            .Tls(stream) => stream.write_some(bytes).await()?,
+            .Plain(stream) => stream.write_some{Net}(bytes).await()?,
+            .Tls(stream) => stream.write_some{Net}(bytes).await()?,
         }
     }
 
@@ -110,7 +123,7 @@ impl Transport {
     async fn flush{Net}(self: &Self) -> Result<(), HttpError> {
         match self {
             .Plain(_) => (),
-            .Tls(stream) => stream.write_some(&[]).await()?.drop(),
+            .Tls(stream) => stream.write_some{Net}(&[]).await()?.drop(),
         }
         Ok(())
     }
@@ -118,8 +131,8 @@ impl Transport {
     /// Says that no more is written.
     pub async fn finish{Net}(self: &Self) -> Result<(), HttpError> {
         match self {
-            .Plain(stream) => stream.finish()?,
-            .Tls(stream) => stream.finish().await()?,
+            .Plain(stream) => stream.finish{Net}()?,
+            .Tls(stream) => stream.finish{Net}().await()?,
         }
     }
 
@@ -140,8 +153,8 @@ impl Transport {
 
     pub fn close{Net}(self: Self) {
         match self.move() {
-            .Plain(stream) => stream.close(),
-            .Tls(stream) => stream.close(),
+            .Plain(stream) => stream.close{Net}(),
+            .Tls(stream) => stream.close{Net}(),
         }
     }
 }

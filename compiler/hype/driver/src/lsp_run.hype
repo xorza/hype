@@ -45,7 +45,7 @@ pub fn serve{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap) 
             Ok(message) => message.move(),
             Err(error) => {
                 let message = String.from(heap, "no message can be read: ${error}")
-                tell_report(heap, &Report.nowhere(heap, message.move()))
+                tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move()))
                 return GONE
             },
         }
@@ -100,7 +100,7 @@ impl Disk {
             .Text(path) => {
                 let path = path.as_str()
                 // One that cannot be read is told of where the packages are.
-                let text = match package_files.read_text(heap, path) {
+                let text = match package_files.read_text{Fs}(heap, path) {
                     Ok(text) => Some(text.move()),
                     Err(_) => None,
                 }

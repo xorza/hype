@@ -13,7 +13,7 @@ use sender.lib.send
 use world.net.Net
 
 fn send_both{Net}() {
-    send()
+    send{Net}()
     Net.send(2)
 }
 //- world/package.hype

@@ -59,7 +59,7 @@ impl ReadPackages {
                 Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
             },
             Err(error) => {
-                tell_report(heap, &error.report(heap))
+                tell_report{Out, Terminal}(heap, &error.report(heap))
                 None
             },
         }
@@ -88,8 +88,8 @@ impl ReadPackages {
             made.keep_proofs(&keys.dependencies, &session.program)
         }
         mut report = String.new(heap)
-        let error_count = session.report(page(), &mut report)
-        tell(report.as_str())
+        let error_count = session.report(page{Terminal}(), &mut report)
+        tell{Out}(report.as_str())
         if error_count > 0 {
             return None
         }
@@ -121,8 +121,8 @@ impl CheckedPackages {
             Ok(debug_path) => Some(made.keep_program(&self.keys, output, debug_path.move())),
             Err(error) => {
                 mut told = String.new(heap)
-                error.render(heap, program, page(), &mut told)
-                tell(told.as_str())
+                error.render(heap, program, page{Terminal}(), &mut told)
+                tell{Out}(told.as_str())
                 None
             },
         }

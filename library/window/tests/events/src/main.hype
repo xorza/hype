@@ -40,7 +40,9 @@ struct Asked {
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
 
 fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopError> {
-    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
             &WindowOptions(

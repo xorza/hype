@@ -124,7 +124,7 @@ impl Net {
         unsafe {
             run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
                 let job: &mut async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(T) = handed.job()
-                job(handed.take()).await()
+                job{Clock, Net, Random, Tasks}(handed.take()).await()
             }).await()
         }
     }

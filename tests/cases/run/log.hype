@@ -99,9 +99,9 @@ impl LogForm for Short {
 }
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_text{Fs}(heap)
 }
 
 fn many{Log}(long: &Str) {
@@ -119,10 +119,10 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
         long.append("0123456789")
     }
     // Empty, whatever a run that was stopped has left there.
-    File.open(path, OpenMode.Write)?.close()
+    File.open{Fs}(path, OpenMode.Write)?.close{Fs}()
     for _ in 0..2_u32 {
-        let file = File.open(path, OpenMode.Append)?
-        defer file.close()
+        let file = File.open{Fs}(path, OpenMode.Append)?
+        defer file.close{Fs}()
         with Log = FileLog.new(&file, Level.Info) {
             serve("/file", 200)
             with Log = Log.under((request: 1_u32)) {
@@ -146,8 +146,8 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     }
     told(heap, others.as_str(), start)
     Out.print("${count} long lines are whole")
-    let file = File.open(path, OpenMode.Append)?
-    defer file.close()
+    let file = File.open{Fs}(path, OpenMode.Append)?
+    defer file.close{Fs}()
     with Log = FileLog.in_form(&file, Level.Warn, &Short()) {
         Log.info("not kept", ())
         Log.warn("in a form", ())

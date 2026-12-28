@@ -102,8 +102,8 @@ fn around{Out}(f: &fn()) {
 // The effect `f` uses is this function's to give.
 fn given(f: &fn{dyn Out}(i64)) -> i64 {
     with Out = Buffer(total: 0) {
-        f(30)
-        f(12)
+        f{Out}(30)
+        f{Out}(12)
         Out.sum()
     }
 }

@@ -45,8 +45,8 @@ use std.out.Out
 test "fails" fn() -> Result<(), i64> { fail 7 }
 
 test "finds the file of its package" fn{Fs}() -> Result<(), IoError> {
-    let mark = File.open("mark", OpenMode.Read)?
-    mark.close()
+    let mark = File.open{Fs}("mark", OpenMode.Read)?
+    mark.close{Fs}()
 }
 
 test "prints" fn{Out}() { Out.print("a line\nand the start of one") }

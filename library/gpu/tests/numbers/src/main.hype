@@ -29,9 +29,11 @@ comptime ABOUT: About = About(
 )
 
 fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
-    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     let device = Gpu.open(heap)?
-    defer device.close()
+    defer device.close{Gpu}()
     let bench = Bench(heap:, device: &device, is_whole: asked.whole)
     numbers.run(&bench)?
     pixels.run(&bench)?

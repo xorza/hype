@@ -16,15 +16,15 @@ use std.out.Out
 use std.time.Time
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let f = File.open(path, OpenMode.Read)?
-    defer f.close()
-    f.read_text(heap)
+    let f = File.open{Fs}(path, OpenMode.Read)?
+    defer f.close{Fs}()
+    f.read_text{Fs}(heap)
 }
 
 fn save{Fs}(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError> {
-    let f = File.open(path, mode)?
-    defer f.close()
-    f.write(text.as_bytes())
+    let f = File.open{Fs}(path, mode)?
+    defer f.close{Fs}()
+    f.write{Fs}(text.as_bytes())
 }
 
 fn name(e: IoError) -> &Str {
@@ -176,9 +176,9 @@ fn main{Fs, Out}(heap: Heap) {
         Err(e) => Out.print(name(e)),
     }
     // Not even one opened for reading.
-    match File.open("files", OpenMode.Read) {
+    match File.open{Fs}("files", OpenMode.Read) {
         Ok(folder) => {
-            folder.close()
+            folder.close{Fs}()
             Out.print("opened")
         },
         Err(e) => Out.print(name(e)),
@@ -186,9 +186,9 @@ fn main{Fs, Out}(heap: Heap) {
     show(heap, "files/\0")
     show(heap, long.as_str())
 
-    let f = File.open(path, OpenMode.Write) catch _ { return }
-    f.write([0x61_u8, 0xff].as_slice()) catch _ { }
-    f.close()
+    let f = File.open{Fs}(path, OpenMode.Write) catch _ { return }
+    f.write{Fs}([0x61_u8, 0xff].as_slice()) catch _ { }
+    f.close{Fs}()
     show(heap, path)
 
     mut at = 0_usize

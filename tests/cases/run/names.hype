@@ -39,14 +39,14 @@ async fn is_here{Net}(heap: Heap, name: &Str) -> Result<bool, NetError> {
 // The port is taken for IPv4 alone, so the other address of the name fails, and the next is tried.
 async fn met{Net, Tasks}(heap: Heap, name: &Str) -> Result<bool, NetError> {
     let listener = Net.listen(Address.local(0))?
-    defer listener.close()
-    let near = Net.connect(heap, name, listener.address().port).await()?
-    defer near.close()
-    let far = listener.accept().await()?
-    defer far.close()
-    near.write(&[7]).await()?
+    defer listener.close{Net}()
+    let near = Net.connect{Tasks}(heap, name, listener.address().port).await()?
+    defer near.close{Net}()
+    let far = listener.accept{Net}().await()?
+    defer far.close{Net}()
+    near.write{Net}(&[7]).await()?
     mut byte = [0_u8]
-    let count = far.read(&mut byte).await()?
+    let count = far.read{Net}(&mut byte).await()?
     Ok(count == 1 && byte[0] == 7 && near.peer() == listener.address())
 }
 
@@ -66,6 +66,6 @@ async fn main{Net, Tasks, Out}(heap: Heap) {
     tell("met: ${met(heap, "localhost").await()}")
     tell("met by address: ${met(heap, "127.0.0.1").await()}")
     left(heap).await()
-    let gone = Net.connect(heap, "a..b", 80).await() catch e { return tell("gone: ${e}") }
-    gone.close()
+    let gone = Net.connect{Tasks}(heap, "a..b", 80).await() catch e { return tell("gone: ${e}") }
+    gone.close{Net}()
 }

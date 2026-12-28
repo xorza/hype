@@ -97,7 +97,7 @@ impl TlsStream {
             async || shake_hands(&mut connection, &tcp).await(),
         ).await()
         result catch error {
-            tcp.close()
+            tcp.close{Net}()
             fail error
         }
         let Connection(core:, deframer_buffer:) = connection.move()
@@ -179,7 +179,7 @@ impl TlsStream {
                 // What was handled left room: a record has its end within it, and a message whose records take more is refused.
                 unreachable()
             }
-            let count = self.tcp.read(room).await()?
+            let count = self.tcp.read{Net}(room).await()?
             if count == 0 {
                 fail TlsError.CutOff
             }
@@ -239,7 +239,7 @@ impl TlsStream {
     export async fn finish{Net}(self: &Self) -> Result<(), TlsError> {
         self.core.lock(|core| core.common_state.send_close_notify())
         self.write(&[]).await()?
-        self.tcp.finish()?
+        self.tcp.finish{Net}()?
         return ()
     }
 
@@ -259,7 +259,7 @@ impl TlsStream {
     /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
     export fn close{Net}(self: Self) {
         let TlsStream(tcp:, ..) = self.move()
-        tcp.close()
+        tcp.close{Net}()
     }
 
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
@@ -300,7 +300,7 @@ impl TlsStream {
             self.seal(queue, &[]).drop()
         }
         while !queue.is_empty() {
-            let count = self.tcp.try_write(queue.peek()) catch _ { return false }
+            let count = self.tcp.try_write{Net}(queue.peek()) catch _ { return false }
             if count == 0 {
                 return false
             }
@@ -333,7 +333,7 @@ impl TlsStream {
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
     async fn send{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), NetError> {
         while !queue.is_empty() {
-            let count = self.tcp.write_some(queue.peek()).await()?
+            let count = self.tcp.write_some{Net}(queue.peek()).await()?
             queue.consume(count)
         }
         return ()
@@ -348,7 +348,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
     loop {
         let result = shake_on(connection).await()
         while !connection.sendable().is_empty() {
-            let count = tcp.write_some(connection.sendable()).await() catch error {
+            let count = tcp.write_some{Net}(connection.sendable()).await() catch error {
                 // Why the other end is gone is told by what it sent, if that has come.
                 result?
                 fail TlsError.Net(error)
@@ -361,7 +361,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
         }
         // As in `read_in_turn`.
         let room = connection.room() else { unreachable() }
-        let count = tcp.read(room).await()?
+        let count = tcp.read{Net}(room).await()?
         if count == 0 {
             fail TlsError.CutOff
         }

@@ -106,11 +106,20 @@ pub fn write{Clock, Fs, Threads}(
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
     let folder = path.parent(debug.as_str()) else ""
     output_of(heap, folder, Fs.make_folders(folder))?
-    let written = whole_file.write(heap, debug.as_str(), linked.debug.as_slice(), OpenMode.Write)
+    let written = whole_file.write{Clock, Fs}(
+        heap,
+        debug.as_str(),
+        linked.debug.as_slice(),
+        OpenMode.Write,
+    )
     output_of(heap, debug.as_str(), written)?
     // Another run may start the one that is there.
     let bytes = linked.executable.as_slice()
-    output_of(heap, output, whole_file.write(heap, output, bytes, OpenMode.WriteProgram))?
+    output_of(
+        heap,
+        output,
+        whole_file.write{Clock, Fs}(heap, output, bytes, OpenMode.WriteProgram),
+    )?
     debug
 }
 
@@ -123,7 +132,7 @@ fn linked{Threads}(
     verify: Verify,
     forms: &mut Forms,
 ) -> Result<Linked, BuildError> {
-    let object = compile(heap, program, entry, verify, forms) catch cause {
+    let object = compile{Threads}(heap, program, entry, verify, forms) catch cause {
         fail BuildError.Codegen(cause)
     }
     let output = Output(
@@ -132,13 +141,13 @@ fn linked{Threads}(
         is_windowed: program.is_windowed(),
         macos: program.macos(),
     )
-    Ok(link(heap, &object, &output) catch cause { fail BuildError.Link(cause) })
+    Ok(link{Threads}(heap, &object, &output) catch cause { fail BuildError.Link(cause) })
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
 pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, RunError> {
-    let ended = match Child.start(&Command(program:, args:)) {
-        Ok(child) => child.wait(),
+    let ended = match Child.start{Processes}(&Command(program:, args:)) {
+        Ok(child) => child.wait{Processes}(),
         Err(cause) => Err(cause),
     }
     match ended {
@@ -170,7 +179,7 @@ fn loaded{Clock, Env, Fs, Out, Processes, Threads}(
     mut program = Program.new(heap, host())
     let files = ListedFs.new(heap, "/", files)
     let roots = with Fs = &files {
-        match PackageGraph.asked(heap, "app", Reader.Command) {
+        match PackageGraph.asked{Fs}(heap, "app", Reader.Command) {
             Ok(mut graph) => load(heap, &mut program, &mut graph),
             Err(error) => Err(error.move()),
         }
@@ -295,7 +304,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
             while !unsafe { resume(job, &mut task) } { }
         }
         fn main() {
-            run(async || { with Source = Many(held: Array.filled(reached(1)), led: None) { two().await().drop() } })
+            run(async || { with Source = Many(held: Array.filled(reached(1)), led: None) { two{Source}().await().drop() } })
             same(5_i64).drop()
         }
     "

@@ -74,7 +74,9 @@ impl List {
 }
 
 async fn main{Env, Out, Screens, Terminal}(heap: Heap) -> Result<u8, IoError> {
-    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)
+    }
     let choices = asked.choices.as_slice()
     if choices.is_empty() {
         return Ok(LEFT)
@@ -99,7 +101,7 @@ async fn pick{Out, Screens, Terminal}(
         Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
         return Ok(Done.Left)
     }
-    defer screen.close()
+    defer screen.close{Screens}()
     let paint = Terminal.paint(Stream.Error)
     loop {
         let size = match Terminal.size(Stream.Error) {
@@ -108,7 +110,7 @@ async fn pick{Out, Screens, Terminal}(
         }
         list.fit(size.rows)
         draw(heap, choices, list, size, &paint)?
-        let event = screen.next().await() catch _ { return Ok(Done.Left) }
+        let event = screen.next{Screens}().await() catch _ { return Ok(Done.Left) }
         match event {
             .Pressed(key:, held:) => if list.press(key, held.has_ctrl) is Some(done) {
                 return Ok(done.move())

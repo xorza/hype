@@ -74,12 +74,12 @@ fn meet_by{Clock, Random, Tasks}(
 ) -> Ends {
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
-        world.run(async || {
+        world.run{Random}(async || {
             let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-            defer listener.close()
+            defer listener.close{Net}()
             let both = Tasks.join(
                 async || {
-                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                     serve(heap, tcp.move(), server, protocols.server).await()
                 },
                 async || {
@@ -397,20 +397,20 @@ test "a handshake takes no longer than it may, whoever says nothing" fn{Random, 
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
         with Clock = world.clock() {
-            world.run(async || {
+            world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close()
+                defer listener.close{Net}()
                 let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
                 let silent = Net.connect_to(at).await() catch why { panic("${why}") }
-                defer silent.close()
-                let tcp = listener.accept().await() catch why { panic("${why}") }
+                defer silent.close{Net}()
+                let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                 let since = Clock.now()
                 assert(serve(heap, tcp.move(), &server, &[]).await() is Err(.Net(.TimedOut)))
                 assert(Clock.now() - since == TIME)
 
                 let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
-                let silent = listener.accept().await() catch why { panic("${why}") }
-                defer silent.close()
+                let silent = listener.accept{Net}().await() catch why { panic("${why}") }
+                defer silent.close{Net}()
                 let since = Clock.now()
                 let asked = ask(heap, tcp.move(), &client, "example.com", &[]).await()
                 assert(asked is Err(.Net(.TimedOut)))
@@ -434,12 +434,14 @@ test "what ends with no word of the other end was cut off, in either version" fn
             for is_said in &[true, false] {
                 let world = World.new(heap, Weather.USUAL)
                 with Net = world.net() {
-                    world.run(async || {
+                    world.run{Random}(async || {
                         let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                        defer listener.close()
+                        defer listener.close{Net}()
                         Tasks.join(
                             async || {
-                                let tcp = listener.accept().await() catch why { panic("${why}") }
+                                let tcp = listener.accept{Net}().await() catch why {
+                                    panic("${why}")
+                                }
                                 let accepted = TlsStream.accept(
                                     heap,
                                     tcp.move(),
@@ -525,12 +527,12 @@ test "the other end is told that a connection closes as its key wore out" fn{Ran
         let client = ClientConfig.new(heap, &trust)
         let server = cast.server("example.com", 2)
         with Net = world.net() {
-            world.run(async || {
+            world.run{Random}(async || {
                 let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                defer listener.close()
+                defer listener.close{Net}()
                 let both = Tasks.join(
                     async || {
-                        let tcp = listener.accept().await() catch why { panic("${why}") }
+                        let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                         read_whole(heap, tcp.move(), &server).await()
                     },
                     async || {
@@ -576,13 +578,13 @@ test "a read that fails waits for no room, and whoever has the turn to write say
         let world = World.new(heap, weather)
         with Net = world.net() {
             with Clock = world.clock() {
-                world.run(async || {
+                world.run{Random}(async || {
                     let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                    defer listener.close()
+                    defer listener.close{Net}()
                     let has_failed = Atomic.new(false)
                     Tasks.join(
                         async || {
-                            let tcp = listener.accept().await() catch why { panic("${why}") }
+                            let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
                             let tls = TlsStream.accept(
                                 heap,
                                 tcp.move(),
@@ -626,7 +628,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                             record[1] = 3
                             record[2] = 3
                             record[4] = 20
-                            assert(tls.beneath().write(&record).await() == Ok(()))
+                            assert(tls.beneath().write{Net}(&record).await() == Ok(()))
                             Tasks.sleep(TIME).await().drop()
                             assert(has_failed.load())
                             let why = Error.AlertReceived(AlertDescription.BadRecordMac)

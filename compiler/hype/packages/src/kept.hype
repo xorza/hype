@@ -93,7 +93,7 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(
     for path in &[deepest.as_str(), past.as_str()] {
         let at = join(heap, package, *path)
         Fs.make_folders(parent(at.as_str()) else "")?
-        File.open(at.as_str(), OpenMode.Write)?.close()
+        File.open{Fs}(at.as_str(), OpenMode.Write)?.close{Fs}()
         let files = [ContentFile(path: String.from(heap, *path), bytes: Vec.new(heap))]
         let kept = Kept(folder: String.from(heap, package), list: ContentList.of(heap, &files))
         let too_deep = (*path == past.as_str()).then(

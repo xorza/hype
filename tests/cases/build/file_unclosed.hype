@@ -10,7 +10,7 @@ use std.fs.OpenMode
 use core.io_error.IoError
 
 fn bad{Fs}() -> Result<(), IoError> {
-    let f = File.open("a.txt", OpenMode.Read)?
+    let f = File.open{Fs}("a.txt", OpenMode.Read)?
 }
 
 fn main{Fs}() { bad() catch _ { } }

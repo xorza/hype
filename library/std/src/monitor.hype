@@ -132,7 +132,7 @@ async fn sleep{Tasks}(count_ns: i64) {
 /// Runs `job` in a world, where who sleeps less goes on first.
 @when(test)
 fn in_a_world{Random, Tasks}(heap: Heap, job: &mut async fn{dyn Tasks}()) {
-    World.new(heap, Weather.USUAL).run(async || job().await())
+    World.new(heap, Weather.USUAL).run(async || job{Tasks}().await())
 }
 
 @cases(100)

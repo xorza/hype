@@ -44,7 +44,7 @@ fn through{Fs}(opens: &dyn Opens) -> i64 {
 }
 
 fn held{Fs}(open: &fn{dyn Fs}(i64) -> File from Fs) -> i64 {
-    let file = open(5)
+    let file = open{Fs}(5)
     file.close()
 }
 

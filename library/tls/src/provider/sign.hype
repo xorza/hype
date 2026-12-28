@@ -107,9 +107,18 @@ impl SigningKey {
         match self {
             .Rsa(key) => {
                 let signature = match scheme {
-                    .RsaPssSha512 => key.sign_pss(sha512.Digest.new(), &sha512.sum512(message))?,
-                    .RsaPssSha384 => key.sign_pss(sha512.Digest.new384(), &sha512.sum384(message))?,
-                    .RsaPssSha256 => key.sign_pss(sha256.Digest.new(), &sha256.sum256(message))?,
+                    .RsaPssSha512 => key.sign_pss{Random}(
+                        sha512.Digest.new(),
+                        &sha512.sum512(message),
+                    )?,
+                    .RsaPssSha384 => key.sign_pss{Random}(
+                        sha512.Digest.new384(),
+                        &sha512.sum384(message),
+                    )?,
+                    .RsaPssSha256 => key.sign_pss{Random}(
+                        sha256.Digest.new(),
+                        &sha256.sum256(message),
+                    )?,
                     .RsaPkcs1Sha512 => key.sign_pkcs1v15(HashName.Sha512, &sha512.sum512(message))?,
                     .RsaPkcs1Sha384 => key.sign_pkcs1v15(HashName.Sha384, &sha512.sum384(message))?,
                     .RsaPkcs1Sha256 => key.sign_pkcs1v15(HashName.Sha256, &sha256.sum256(message))?,
@@ -119,8 +128,8 @@ impl SigningKey {
             },
             .Ecdsa(key) => {
                 let signature = match key.public_key().curve() {
-                    .P256 => key.sign(&sha256.sum256(message)),
-                    .P384 => key.sign(&sha512.sum384(message)),
+                    .P256 => key.sign{Random}(&sha256.sum256(message)),
+                    .P384 => key.sign{Random}(&sha512.sum384(message)),
                     _ => panic("no scheme is of another curve"),
                 }
                 Some(Vec.from_slice(heap, signature.as_slice()))

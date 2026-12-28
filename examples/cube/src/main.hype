@@ -76,7 +76,7 @@ impl Show for Problem {
 
 fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
-    defer device.close()
+    defer device.close{Gpu}()
     Desktop.run(heap, |session| turn(session, heap, &device))
 }
 
@@ -84,8 +84,8 @@ fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
 fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Result<(), Problem> {
     let window = session.open(&WindowOptions(title: "Cube"))?
     defer window.close(session)
-    mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
-    defer swapchain.close()
+    mut swapchain = Swapchain.new{Gpu}(device, window.surface(session), ColorRange.Standard)?
+    defer swapchain.close{Gpu}()
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "cube",
@@ -157,7 +157,7 @@ impl Scene {
         size: Pixels,
         angle: f32,
     ) -> Result<(), Problem> {
-        swapchain.next(size)?
+        swapchain.next{Gpu}(size)?
         if self.depths.size() != size {
             self.depths = depths_of(self.device, size)?
         }
@@ -191,6 +191,6 @@ impl Scene {
                 pass.draw(&root, Draw(vertices: CORNERS))
             }
         })
-        swapchain.present(commands.move())?
+        swapchain.present{Gpu}(commands.move())?
     }
 }

@@ -242,16 +242,16 @@ export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, L
 }
 
 export fn read_text{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_text{Fs}(heap)
 }
 
 /// What the file `path` holds, whether or not that is text.
 pub fn read_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_all(heap)
+    let file = File.open{Fs}(path, OpenMode.Read)?
+    defer file.close{Fs}()
+    file.read_all{Fs}(heap)
 }
 
 /// Writes `text` over the file `path`, whose text was `before` as it was read.
@@ -281,9 +281,9 @@ test "a file that another program wrote is left as it is" fn{Clock, Fs}(
 ) -> Result<(), IoError> {
     let path = "build/written-since"
     Fs.make_folders("build")?
-    let file = File.open(path, OpenMode.Write)?
-    let is_written = file.write("theirs".as_bytes())
-    file.close()
+    let file = File.open{Fs}(path, OpenMode.Write)?
+    let is_written = file.write{Fs}("theirs".as_bytes())
+    file.close{Fs}()
     is_written?
     mut told = String.new(heap)
     match replace(heap, path, "ours", "new") {

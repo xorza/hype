@@ -29,7 +29,7 @@ async fn read_all{Net}(
     mut count = 0_u64
     mut sum = 0_u64
     loop {
-        let len = stream.read(into).await()?
+        let len = stream.read{Net}(into).await()?
         if len == 0 {
             return Ok((count:, sum:))
         }
@@ -41,20 +41,20 @@ async fn read_all{Net}(
 }
 
 async fn echo{Net}(listener: &UnixListener, into: &mut [u8]) -> Result<(), NetError> {
-    let stream = listener.accept().await()?
-    defer stream.close()
+    let stream = listener.accept{Net}().await()?
+    defer stream.close{Net}()
     loop {
-        let len = stream.read(into).await()?
+        let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return stream.finish()
+            return stream.finish{Net}()
         }
-        stream.write(&into[..len]).await()?
+        stream.write{Net}(&into[..len]).await()?
     }
 }
 
 async fn send_all{Net}(stream: &UnixStream, bytes: &[u8]) -> Result<(), NetError> {
-    stream.write(bytes).await()?
-    stream.finish()
+    stream.write{Net}(bytes).await()?
+    stream.finish{Net}()
 }
 
 // More than a socket holds goes there and back, so both ends wait.
@@ -63,7 +63,7 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(
     mut there: Vec<u8> = Vec.filled(heap, 65_536, 0)
     mut back: Vec<u8> = Vec.filled(heap, 65_536, 0)
     let stream = Net.connect_at(PATH).await()?
-    defer stream.close()
+    defer stream.close{Net}()
     let (left:, right:) = Tasks.join(
         async || echo(listener, there.as_mut_slice()).await(),
         async || Tasks.join(
@@ -81,7 +81,7 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(
 async fn failure{Net}(path: &Str) -> Option<NetError> {
     match Net.connect_at(path).await() {
         Ok(stream) => {
-            stream.close()
+            stream.close{Net}()
             None
         },
         Err(error) => Some(error),
@@ -102,7 +102,7 @@ async fn until_there{Net}(path: &Str) -> Result<(), NetError> {
 fn listen_failure{Net}(path: &Str) -> Option<NetError> {
     match Net.listen_at(path) {
         Ok(listener) => {
-            listener.close()
+            listener.close{Net}()
             None
         },
         Err(error) => Some(error),
@@ -127,9 +127,9 @@ async fn met{Net, Tasks, Out}(heap: Heap, listener: &UnixListener) -> Result<(),
 }
 
 async fn read_one{Net}(listener: &UnixListener) -> Result<usize, NetError> {
-    let stream = listener.accept().await()?
-    defer stream.close()
-    stream.read(&mut [0_u8]).await()
+    let stream = listener.accept{Net}().await()?
+    defer stream.close{Net}()
+    stream.read{Net}(&mut [0_u8]).await()
 }
 
 // The other end writes its last as it is accepted and read, so the two meet in any order.
@@ -151,7 +151,7 @@ async fn all{Net, Fs, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     tell("not there: ${failure(PATH).await()}")
     let listener = Net.listen_at(PATH)?
     let met = met(heap, &listener).await()
-    listener.close()
+    listener.close{Net}()
     met?
     // The file is there still, and is the program's to remove.
     tell("gone: ${failure(PATH).await()}")

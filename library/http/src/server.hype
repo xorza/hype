@@ -52,7 +52,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
                 async || {
                     loop {
                         let both = Tasks.race(
-                            async || listener.accept().await(),
+                            async || listener.accept{Net}().await(),
                             async || stop.wait().await(),
                         ).await()
                         match both.left {
@@ -60,7 +60,7 @@ export async fn serve{Clock, Net, Random, Tasks}(
                                 if !stop.is_on() {
                                     return Some(tcp.move())
                                 }
-                                tcp.close()
+                                tcp.close{Net}()
                                 return None
                             },
                             Err(.Stopped) => return None,
@@ -122,7 +122,7 @@ async fn attend{Clock, Net, Random, Tasks}(
     handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
 ) {
     mut is_first = true
-    Net.serve(
+    Net.serve{Clock, Random, Tasks}(
         heap,
         1,
         async || {
@@ -146,7 +146,7 @@ async fn attend_all{Clock, Net, Random, Tasks}(
 ) {
     Tasks.join(
         async || http.run(limits).await(),
-        async || Net.serve(
+        async || Net.serve{Clock, Random, Tasks}(
             heap,
             HELD_COUNT_MAX,
             async || {
