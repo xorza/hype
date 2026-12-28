@@ -19,7 +19,7 @@ use crate::SCRATCH;
 use crate::beside::copy_library;
 use crate::compiler::COMPILER;
 use crate::lsp::real;
-use crate::run::{End, Run, ended, gave, printed};
+use crate::run::{End, Run, ended, gave, printed, write_program};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
 struct Remotes {
@@ -330,7 +330,7 @@ fn a_kept_file_that_was_changed_is_an_error() {
 /// A program of the test's that `git` may run: Windows gives each file one's right.
 fn program(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
+    write_program(|| fs::write(path, text));
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;

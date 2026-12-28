@@ -6,7 +6,7 @@ use std::io::{self, Read, Write as _};
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use std::{env, mem, thread};
 
@@ -24,6 +24,18 @@ const STREAM_LIMIT: Duration = Duration::from_secs(5);
 /// reads what a person's own compiler kept.
 pub(crate) static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("cache", &[]));
 
+/// Had by many who start a program, and by one alone who writes one. A child holds each file that is open here until it is another
+/// program, and Linux starts none that anybody has open to write, `ETXTBSY`. As Go's `syscall.ForkLock`.
+static PROGRAMS: RwLock<()> = RwLock::new(());
+
+/// Has `write` write a program that this process is to start.
+pub(crate) fn write_program(write: impl FnOnce() -> io::Result<()>) {
+    let alone = PROGRAMS.write().unwrap();
+    let written = write();
+    drop(alone);
+    written.unwrap();
+}
+
 /// Starts a command, whose compilers keep what they make in [`CACHE`], where it says nothing of that.
 pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
     let is_said = command
@@ -32,6 +44,8 @@ pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
     if !is_said {
         command.env("HYPE_CACHE", &*CACHE);
     }
+    // Once this gives a child, that is the other program.
+    let _shared = PROGRAMS.read().unwrap();
     command.spawn()
 }
 

@@ -14,7 +14,7 @@ use harness::repository;
 
 use crate::SCRATCH;
 use crate::compiler::COMPILER;
-use crate::run::{CACHE, End, fed};
+use crate::run::{CACHE, End, fed, spawn};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -88,7 +88,12 @@ pub(crate) fn asked(kind: &str, uri: &str, line: usize, character: usize) -> Str
 
 /// A notice of the file `path` of `folder`, which is told of by its text.
 pub(crate) fn opened(folder: &Path, path: &str, text: &str) -> String {
-    let (uri, text) = (uri(&folder.join(path)), quoted(text));
+    opened_as(&uri(&folder.join(path)), text)
+}
+
+/// A notice of the file `uri`, which is told of by its text.
+pub(crate) fn opened_as(uri: &str, text: &str) -> String {
+    let text = quoted(text);
     format!(
         r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"hype","version":1,"text":{text}}}}}}}"#
     )
@@ -119,11 +124,11 @@ pub(crate) fn uri(path: &Path) -> String {
 }
 
 /// An error in one line: the line, where it starts and ends there, all from 0, and the message.
-type Wrong<'text> = (u32, u32, u32, &'text str);
+pub(crate) type Wrong<'text> = (u32, u32, u32, &'text str);
 
 /// The errors of a file as the server tells them: each is its line, where it starts and ends in it, and what
 /// it says.
-fn told(uri: &str, version: Option<u32>, errors: &[Wrong<'_>]) -> String {
+pub(crate) fn told(uri: &str, version: Option<u32>, errors: &[Wrong<'_>]) -> String {
     let errors: Vec<String> = errors
         .iter()
         .map(|(line, start, end, message)| {
@@ -158,13 +163,9 @@ impl Server {
 
     /// One of an editor that is able to do `workspace`, an object of its capabilities.
     pub(crate) fn with(cache: &Path, workspace: &str) -> Self {
-        let mut child = Command::new(&*COMPILER)
-            .arg("lsp")
-            .env("HYPE_CACHE", cache)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut command = Command::new(&*COMPILER);
+        command.arg("lsp").env("HYPE_CACHE", cache);
+        let mut child = spawn(command.stdin(Stdio::piped()).stdout(Stdio::piped())).unwrap();
         let mut output = BufReader::new(child.stdout.take().unwrap());
         let (sender, said) = channel();
         let reader = thread::spawn(move || {
@@ -239,6 +240,97 @@ pub(crate) fn actions(said: &str) -> impl Iterator<Item = &str> {
         let end = action[1..].find(START).unwrap_or(action.len());
         &action[..end]
     })
+}
+
+/// A place of a text as the protocol has it: a line, and a position in it in UTF-16.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Position {
+    pub(crate) line: usize,
+    pub(crate) character: usize,
+}
+
+impl Position {
+    pub(crate) fn of(text: &str, at: usize) -> Self {
+        let start = text[..at].rfind('\n').map_or(0, |end| end + 1);
+        Self {
+            line: text[..at].matches('\n').count(),
+            character: text[start..at].encode_utf16().count(),
+        }
+    }
+
+    fn offset(self, text: &str) -> usize {
+        let start: usize = text
+            .split_inclusive('\n')
+            .take(self.line)
+            .map(str::len)
+            .sum();
+        let mut left = self.character;
+        for (nth, c) in text[start..].char_indices() {
+            if left == 0 {
+                return start + nth;
+            }
+            left -= c.len_utf16();
+        }
+        text.len()
+    }
+}
+
+/// What stands after `key` in a message of the server, which writes no space.
+pub(crate) fn after<'t>(said: &'t str, key: &str) -> Option<&'t str> {
+    said.split_once(key).map(|(_, rest)| rest)
+}
+
+fn number(said: &str) -> usize {
+    let end = said.find(|c: char| !c.is_ascii_digit()).unwrap();
+    said[..end].parse().unwrap()
+}
+
+/// The text of the string of JSON that `said` starts with, past its quote, and what is after it.
+pub(crate) fn unquoted(said: &str) -> (String, &str) {
+    let mut text = String::new();
+    let mut rest = said.chars();
+    loop {
+        match rest.next().unwrap() {
+            '"' => return (text, rest.as_str()),
+            '\\' => text.push(match rest.next().unwrap() {
+                'n' => '\n',
+                't' => '\t',
+                'r' => '\r',
+                'u' => {
+                    let digits: String = rest.by_ref().take(4).collect();
+                    char::from_u32(u32::from_str_radix(&digits, 16).unwrap()).unwrap()
+                }
+                other => other,
+            }),
+            other => text.push(other),
+        }
+    }
+}
+
+/// The text with the edits of an answer, all of one file and in the order of their places.
+pub(crate) fn edited(text: &str, answer: &str) -> String {
+    let mut edits = Vec::new();
+    let mut rest = answer;
+    while let Some(edit) = after(rest, r#"{"range":{"start":{"line":"#) {
+        let start = Position {
+            line: number(edit),
+            character: number(after(edit, r#""character":"#).unwrap()),
+        };
+        let end = after(edit, r#""end":{"line":"#).unwrap();
+        let end = Position {
+            line: number(end),
+            character: number(after(end, r#""character":"#).unwrap()),
+        };
+        let (new, left) = unquoted(after(edit, r#""newText":""#).unwrap());
+        edits.push((start.offset(text)..end.offset(text), new));
+        rest = left;
+    }
+    assert!(!edits.is_empty(), "{answer}");
+    let mut written = String::from(text);
+    for (at, new) in edits.into_iter().rev() {
+        written.replace_range(at, &new);
+    }
+    written
 }
 
 /// The next message of a server's output, or `None` at its end.

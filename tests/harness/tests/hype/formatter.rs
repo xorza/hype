@@ -2,15 +2,14 @@
 //! every text there is, whose tree and comments it keeps, as it holds each result to by itself.
 
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write as _;
 use std::process::Command;
-use std::slice;
 use std::{fs, iter};
 
 use crate::SCRATCH;
 use crate::beside::workspace;
 use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype, scratch_left_in};
+use crate::lsp::{Server, asked, changed, edited, opened_as, told};
 use crate::run::{End, Run, fed, gave, printed};
 use crate::texts::{Facts, Text, deepest, facts};
 use harness::{
@@ -36,9 +35,9 @@ impl Source {
 }
 
 /// What each of the sources that parse becomes. A result is formatted already.
-pub(crate) fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
-    /// How many files a run is given.
-    const FILES_PER_RUN: usize = 64;
+pub(crate) fn formatted(sources: Vec<Source>) -> HashMap<Source, String> {
+    /// How many files a server is given.
+    const FILES_PER_SERVER: usize = 64;
 
     let mut seen = HashSet::new();
     let facts = Source::facts(&sources);
@@ -48,65 +47,47 @@ pub(crate) fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, St
         .filter(|(source, facts)| facts.parses && seen.insert(source.clone()))
         .map(|(source, _)| source)
         .collect();
-    let parts: Vec<&[Source]> = sources.chunks(FILES_PER_RUN).collect();
-    let texts = side_by_side(&parts, |nth, part| {
-        let folder = format!("formatter/{group}/{nth}");
-        texts_formatted(&folder, part).unwrap_or_else(|wrong| {
-            let alone = part
-                .iter()
-                .find_map(|source| texts_formatted(&folder, slice::from_ref(source)).err());
-            panic!("{}", alone.unwrap_or(wrong))
-        })
-    });
+    let parts: Vec<&[Source]> = sources.chunks(FILES_PER_SERVER).collect();
+    let texts = side_by_side(&parts, |_, part| texts_formatted(part));
     sources
         .into_iter()
         .zip(texts.into_iter().flatten())
         .collect()
 }
 
-/// What the files become in one run, over a workspace whose every manifest is a package's.
-fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, String> {
-    const MAIN: &[u8] = b"fn main() { }\n";
-    let mut members = String::from("members = [\n    \"modules\",\n");
-    let mut mains = vec![String::from("modules/src/main.hype")];
-    let paths: Vec<String> = (0..)
-        .zip(sources)
-        .map(|(nth, source)| {
-            if source.is_manifest {
-                writeln!(members, "    \"p{nth}\",").unwrap();
-                mains.push(format!("p{nth}/src/main.hype"));
-                format!("p{nth}/package.hype")
-            } else {
-                format!("modules/src/f{nth}.hype")
-            }
-        })
-        .collect();
-    members.push_str("]\n");
-    let mut files: Vec<(&str, &[u8])> = vec![
-        ("workspace.hype", members.as_bytes()),
-        ("modules/package.hype", b"name = \"corpus.modules\"\n"),
-    ];
-    files.extend(mains.iter().map(|path| (path.as_str(), MAIN)));
-    for (path, source) in paths.iter().zip(sources) {
-        files.push((path, source.text.as_bytes()));
+/// What the sources become by one server, which has each as a file that lies on no disk, and so asks nothing of it.
+fn texts_formatted(sources: &[Source]) -> Vec<String> {
+    let mut server = Server::start();
+    let mut texts = Vec::new();
+    for (nth, source) in sources.iter().enumerate() {
+        let name = if source.is_manifest { "package" } else { "a" };
+        let uri = format!("untitled:{nth}/{name}.hype");
+        server.send(&opened_as(&uri, &source.text));
+        let text = text_formatted(&mut server, &uri, 1, &source.text);
+        server.send(&changed(&uri, 2, &text));
+        let again = text_formatted(&mut server, &uri, 2, &text);
+        assert_eq!(again, text, "a second format changes it");
+        texts.push(text);
     }
-    let written: HashSet<_> = files.iter().map(|&(path, _)| path).collect();
-    assert_eq!(written.len(), files.len(), "a source overwrites another");
-    let folder = SCRATCH.folder(folder, &files);
-    let run = hype(&folder, &["fmt"]);
-    let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
-    let texts: Vec<String> = paths.iter().map(read).collect();
-    if run.end != End::Status(0) || !run.stderr.is_empty() {
-        return Err(format!("{run:?}\n{}", sources[0].text));
+    server.end();
+    texts
+}
+
+/// What `text` becomes, which the server was just told of as `version` of the file `uri`.
+fn text_formatted(server: &mut Server, uri: &str, version: u32, text: &str) -> String {
+    const UNCHANGED: &str = r#"{"jsonrpc":"2.0","id":1,"result":[]}"#;
+    server.send(&asked("formatting", uri, 0, 0));
+    let mut said = || {
+        let said = server.next_or_end();
+        said.unwrap_or_else(|| panic!("the server ended by:\n{text}"))
+    };
+    assert_eq!(said(), told(uri, Some(version), &[]), "{text}");
+    let answer = said();
+    if answer == UNCHANGED {
+        String::from(text)
+    } else {
+        edited(text, &answer)
     }
-    let again = hype(&folder, &["fmt", "--check"]);
-    if again != printed("") {
-        return Err(format!(
-            "a second format changes it: {again:?}\n{}",
-            texts[0]
-        ));
-    }
-    Ok(texts)
 }
 
 /// The files of a case, or of a file that is one.
@@ -138,7 +119,7 @@ fn fmt() {
     for path in corpus.cases() {
         sources.extend(sources_of("case", &fs::read_to_string(path).unwrap()));
     }
-    let formatted = formatted("suite", sources);
+    let formatted = formatted(sources);
     corpus.check(Mode::from_env(), |case, text| {
         let text = Fixture::parse(case, text).rewritten(|path, text| {
             let source = Source {
@@ -200,7 +181,7 @@ fn a_file_is_formatted_to_one_text_whatever_its_layout() {
         }
     }
     let changed = laid_out.iter().map(|(_, _, changed)| changed.clone());
-    let formatted = formatted("layouts", sources.iter().cloned().chain(changed).collect());
+    let formatted = formatted(sources.iter().cloned().chain(changed).collect());
     laid_out.retain(|(_, _, changed)| formatted.contains_key(changed));
     // Most of them parse: a sweep that formats none proves nothing.
     assert!(laid_out.len() > 600, "{}", laid_out.len());
@@ -264,7 +245,7 @@ fn a_comment_stays_where_it_is_put() {
         }
     }
     let texts = commented.iter().map(|(_, source)| source.clone()).collect();
-    let formatted = formatted("comments", texts);
+    let formatted = formatted(texts);
     assert!(formatted.len() >= 1000, "{}", formatted.len());
     for (before, source) in &commented {
         let Some(text) = formatted.get(source) else {
@@ -308,7 +289,7 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
             text: nested(count),
         }
     });
-    assert_eq!(formatted("deep", Vec::from(texts)).len(), cases.len());
+    assert_eq!(formatted(Vec::from(texts)).len(), cases.len());
 }
 
 /// The code of this repository is in the one style: all but the suites whose layout is a part
@@ -330,7 +311,7 @@ fn the_code_of_the_repository_is_formatted() {
     let mut files = every_file();
     files.retain(|(path, _)| !apart.iter().any(|folder| path.starts_with(folder)));
     let sources = files.iter().flat_map(|(path, text)| sources_of(path, text));
-    let formatted = formatted("repository", sources.collect());
+    let formatted = formatted(sources.collect());
     let mut unformatted = String::new();
     for (path, text) in &files {
         let styled = Fixture::parse(path, text).rewritten(|path, text| {
@@ -425,7 +406,6 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     assert_eq!(read("wrong/src/b.hype"), FORMATTED);
 }
 
-/// A module or a manifest, by which of the two parses.
 /// A file that two names lead to, as the manifest of two packages, is written once, and is by the other name what
 /// it is to be.
 #[cfg(unix)]

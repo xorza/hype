@@ -22,6 +22,6 @@ fn a_changed_file_that_parses_keeps_what_it_says() {
         }
         changed
     });
-    let count = formatted("changed", changed.concat()).len();
+    let count = formatted(changed.concat()).len();
     assert!(count > 300, "{count}");
 }

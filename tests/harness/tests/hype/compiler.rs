@@ -10,7 +10,7 @@ use crate::SCRATCH;
 use crate::beside::repository_beside;
 use crate::bootstrap::BOOTSTRAP;
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{Run, WELL, ended, transcript};
+use crate::run::{Run, WELL, ended, transcript, write_program};
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
 pub(crate) const PACKAGE: &str = "compiler/hype/driver";
@@ -31,7 +31,8 @@ pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let name = executable_name("hype", *HOST);
     let path = folder.join(&name);
     if let Some(given) = &*GIVEN {
-        fs::copy(given.join(*HOST).join(name), &path).unwrap();
+        let given = given.join(*HOST).join(name);
+        write_program(|| fs::copy(given, &path).map(drop));
         return path;
     }
     let kept = kept();
@@ -40,7 +41,8 @@ pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     {
         return path;
     }
-    fs::copy(BY_BOOTSTRAP.as_ref().unwrap(), &path).unwrap();
+    let built = BY_BOOTSTRAP.as_ref().unwrap();
+    write_program(|| fs::copy(built, &path).map(drop));
     path
 });
 

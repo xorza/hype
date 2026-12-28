@@ -11,7 +11,7 @@ use crate::beside::{package_beside, workspace};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
-use crate::run::{End, Run, ended, fed, gave, printed};
+use crate::run::{End, Run, ended, fed, gave, printed, spawn};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package.hype
@@ -249,8 +249,8 @@ fn a_pipe_is_no_place_for_an_executable() {
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let root = SCRATCH.folder("run/pipe", &files);
-    let made = Command::new("mkfifo").arg(root.join("pipe")).status();
-    assert!(made.unwrap().success());
+    let made = spawn(Command::new("mkfifo").arg(root.join("pipe")));
+    assert!(made.unwrap().wait().unwrap().success());
     symlink("pipe", root.join("link")).unwrap();
     for name in ["pipe", "link"] {
         let error = format!("{name}: error: is no file\n");
