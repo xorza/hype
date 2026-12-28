@@ -571,7 +571,7 @@ impl TraitError {
                 notes = note(program, "declared here", declared)
                 let message = String.from(
                     program.heap,
-                    "the functions of a type or an effect are written in the module that declares it, and `${text_at(program, at)}` is declared in another",
+                    "the functions of a type or an effect are written in the module that declares it, and `${text_at(program, declared)}` is declared in another",
                 )
                 (message: message.move(), location: at)
             },

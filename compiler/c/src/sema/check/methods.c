@@ -124,7 +124,8 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     c->indirect = true;
     const Item *target = path_item(c->module, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
-    const bool own = target && (target->node->kind == N_STRUCT || target->node->kind == N_ENUM);
+    const bool own = target && target->module == c->module &&
+                     (target->node->kind == N_STRUCT || target->node->kind == N_ENUM);
     // One of no type of the module is refused, whatever values it names.
     KeptNames names = {0};
     c->kept = own ? NULL : &names;
@@ -134,7 +135,9 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     }
     c->kept = NULL;
     const Node *early = names.associated ? names.associated : names.member;
-    if ((record_if_any(owner) || early) && !taken_in_header(c, early ? early : ty, owner, names)) {
+    const bool named = (owner.kind == STRUCT_TYPE || owner.kind == ENUM_TYPE) &&
+                       named_record(owner)->item->module == c->module;
+    if ((named || early) && !taken_in_header(c, early ? early : ty, owner, names)) {
         owner = unknown_type();
     }
     c->indirect = false;
@@ -193,16 +196,15 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         return false;
     }
     if (item && c->module != item->module) {
-        diagnose(
-            c->syntax,
-            (Problem){.span = span_of(ty),
-                      .text = combine(c->arena,
-                                      "the functions of a type or an effect are written in "
-                                      "the module that declares it, and `",
-                                      effect ? item->name : owner.name, "` is declared in another"),
-                      .note_file = &item->module->syntax->file,
-                      .note_span = item->at->span,
-                      .note = "declared here"});
+        diagnose(c->syntax,
+                 (Problem){.span = span_of(ty),
+                           .text = combine(c->arena,
+                                           "the functions of a type or an effect are written in "
+                                           "the module that declares it, and `",
+                                           item->name, "` is declared in another"),
+                           .note_file = &item->module->syntax->file,
+                           .note_span = item->at->span,
+                           .note = "declared here"});
         return false;
     }
     Generics used = fresh_arguments(c->arena, c->generics);

@@ -90,7 +90,7 @@ pub(parent) fn constant_before_dot(
     if !is_effect && !is_type_with_members(resolver, base) {
         return None
     }
-    if resolver.scope.in_bound || !resolver.program.has_read(Read.Members) {
+    if resolver.scope.in_header || !resolver.program.has_read(Read.Members) {
         let at = resolver.at(node)
         resolver.too_early(TooEarly.Value, ResolveError.ValueInHeader(at)).drop()
         return Some(Err(resolver.assert_reported()))

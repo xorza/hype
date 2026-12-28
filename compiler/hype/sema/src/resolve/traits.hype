@@ -24,7 +24,6 @@ use resolve.traits.assoc.is_wanted
 use resolve.traits.coherence.behind_references
 use resolve.types.{held_to, marked_arg, self_ty, ty_behind, value_arg}
 use syntax.node.NodeId
-use types.named_values.{is_type_named, location_named, place_named}
 
 /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
 /// `Self`: a name of what is `wanted`, which an item that `audience` sees names only where it is
@@ -51,46 +50,12 @@ pub(parent) fn trait_ref_with(
 ) -> Result[TraitRef, Reported] {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
-    for nth in 1..args.len() {
-        let written = match resolver.node(node) {
-            .Bracket(args:, ..) => resolver.nth(args, nth - 1),
-            _ => panic("what takes an argument is written with it"),
-        }
-        header_arg(resolver, args[nth], written)?
-    }
     if resolver.program.types[self_ty] == TyKind.Error {
         fail resolver.assert_reported()
     }
     let args = resolver.program.types.args.intern(args.as_slice())
     let trait_ref = resolver.program.trait_ref(def, args)
     Ok(trait_ref)
-}
-
-/// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
-/// yet to be computed: what finds the impl of a type reads it.
-pub(parent) fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
-    mut named = Vec.new(resolver.program.heap)
-    resolver.program.types.values_named(arg, &mut named)
-    if named.is_empty() {
-        return Ok(())
-    }
-    let within = resolver.at(node)
-    for value in &named {
-        if is_type_named(resolver.program, *value) {
-            // What is wrong is that it is no value, which is told where it is computed.
-            continue
-        }
-        let at = match place_named(resolver.program, *value, within) {
-            Some(nth) => {
-                // That alone is told of it here.
-                resolver.program.named_values.refuse(*value, nth).drop()
-                location_named(resolver.program, *value, nth)
-            },
-            None => within,
-        }
-        fail resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
-    }
-    fail resolver.assert_reported()
 }
 
 /// Whether a trait may be written with associated types that it states.
@@ -210,6 +175,7 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
         Some(def) => condition_of(resolver.program, def),
         None => resolver.scope.known,
     }
+    resolver.scope.in_header = true
     let header = resolver.gathering(block, stated, |resolver| {
         // A derived impl's parameters are its type's, in their order.
         if derived is Some(def) {
@@ -221,14 +187,11 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
             _ => { panic("a written block's node is its `impl`, which names a trait") },
         }
         let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
-        let known = if resolver.program.types[self_ty] == TyKind.Error {
-            Err(resolver.assert_reported())
-        } else {
-            header_arg(resolver, Arg.Ty(self_ty), ty)
-        }
         // What is wrong with the trait is told beside what is wrong with the type.
         let header = trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
-        known?
+        if resolver.program.types[self_ty] == TyKind.Error {
+            fail resolver.assert_reported()
+        }
         let header = header?
         if behind_references(resolver.program, self_ty) is .Tuple(..) {
             let at = resolver.at(ty)

@@ -203,6 +203,7 @@ fn ty_of_any_size(
             if resolver.program.defs[def].kind == DefKind.TypeName {
                 held_to(resolver, audience, def, base)
                 let named = named_ty(resolver, def)
+                let named = resolver.kept_here(named)
                 if written is Some(_) {
                     let ty = named catch _ { return not_generic(resolver, node) }
                     // What is wrong with the name may be why it is no struct's.
@@ -571,7 +572,8 @@ fn adt_ty(
         let arg: Result[Arg, Reported] = match given, param.kind {
             Some(given), _ => types.arg(resolver, def, param, given, audience),
             _, .Ty(default: Some(_), marks:) => {
-                let default = default_ty(resolver, def, nth) catch what {
+                let default = default_ty(resolver, def, nth)
+                let default = resolver.kept_here(default) catch what {
                     resolver.too_early(what, what.error(at)).drop()
                     result = Err(resolver.assert_reported())
                     break
@@ -783,8 +785,17 @@ fn comptime_arg(
         fail value_arg_error(resolver, node, ty)
     }
     let at = resolver.at(node)
+    let is_refused = resolver.scope.in_header && resolver.scope.kept is None
+    if is_refused && resolver.program.defs[def].kind == DefKind.Comptime {
+        fail resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
+    }
     if !resolver.program.has_read(Read.Structs) {
-        return Ok(named_value(resolver.program, def, ty, at))
+        let value = named_value(resolver.program, def, ty, at)
+        // Of a name for a type that it is no value is told where it is computed.
+        if is_refused {
+            fail resolver.assert_reported()
+        }
+        return Ok(value)
     }
     // One of a body was computed where it is declared, so it sees no name of its own.
     match computed_arg(resolver.program, def, ty, at)? {
@@ -831,7 +842,7 @@ pub(parent) fn default_ty(
     mut scope = Scope.of_def(resolver.program, def)
     let start = scope.generic_scope.start()
     scope.generic_scope = Run.new(start, start + nth)
-    scope.in_bound = resolver.scope.in_bound
+    scope.in_header = resolver.scope.in_header
     let ty = resolver.kept_ty(scope.move(), |resolver| {
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)

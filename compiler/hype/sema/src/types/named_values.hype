@@ -42,7 +42,7 @@ pub fn def_named(named: NamedId) -> DefId {
 }
 
 /// Whether what `value` names is a type, which is no value and is told of once values are computed.
-pub fn is_type_named(program: &Program, value: ValueId) -> bool {
+fn is_type_named(program: &Program, value: ValueId) -> bool {
     program.types.values[value] is .Named(def:, ..) &&
         program.defs[def_named(def)].kind == DefKind.TypeName
 }
@@ -92,13 +92,19 @@ pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Resul
 }
 
 /// The place `nth` of those that name `value`.
-pub fn location_named(program: &Program, value: ValueId, nth: usize) -> Location {
+fn location_named(program: &Program, value: ValueId, nth: usize) -> Location {
     program.named_values.places(value)[nth].at
 }
 
-/// Which of the places that name `value` is in `within`, if one is.
-pub fn place_named(program: &Program, value: ValueId, within: Location) -> Option[usize] {
-    program.named_values.places(value).iter().position(|place| within.holds(place.at))
+/// Whether `ty` names a value that is still to be computed. A name for a type in its place is none, which is
+/// told of where it is computed.
+pub fn names_value(program: &Program, ty: TyId) -> bool {
+    if !program.types.facts(ty).names_value {
+        return false
+    }
+    mut named = Vec.new(program.heap)
+    program.types.values_named(Arg.Ty(ty), &mut named)
+    named.iter().any(|value| !is_type_named(program, *value))
 }
 
 /// Keeps that `def`, a name for the type `ty`, is written at `at`, where it may bring the name of a

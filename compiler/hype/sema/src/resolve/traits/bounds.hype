@@ -2,7 +2,6 @@
 
 use collections.id.Run
 use core.iter.Iterator
-use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use program.Program
@@ -25,7 +24,7 @@ use resolve.{Resolver, Wanted}
 use resolve.effect_uses.{effect_bounds, read_uses}
 use resolve.scope.Scope
 use resolve.stated_types.{StatedTypes, stated_types}
-use resolve.traits.{Stating, bound_list, header_arg, trait_ref, trait_ref_with}
+use resolve.traits.{Stating, bound_list, trait_ref, trait_ref_with}
 use resolve.traits.assoc.{has_unread_bound, stated_bounds}
 use syntax.node.{NodeId, NodeList}
 use types.solve.{is_self, own_assoc_bounds, supertraits_past, with_self, with_supertraits}
@@ -286,10 +285,7 @@ pub(parent) fn asked(
     audience: Audience,
     of: BoundsOf,
 ) -> Result[Asked, Reported] {
-    let outer = replace(&mut resolver.scope.in_bound, true)
-    let asked = asked_in_bound(resolver, node, ty, audience, of)
-    resolver.scope.in_bound = outer
-    asked
+    resolver.in_header(|resolver| asked_in_bound(resolver, node, ty, audience, of))
 }
 
 fn asked_in_bound(
@@ -303,9 +299,6 @@ fn asked_in_bound(
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
         return Asked(trait_ref:, stated: NO_STATED)
-    }
-    for ty in &tys {
-        header_arg(resolver, Arg.Ty(*ty), node)?
     }
     let tys = resolver.program.types.lists.intern(tys.as_slice())
     let asked = Asked(trait_ref:, stated: Stated(items:, tys:))

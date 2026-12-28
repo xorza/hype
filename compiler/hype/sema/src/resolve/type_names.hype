@@ -227,7 +227,7 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
     mut scope = Scope.of_def(resolver.program, def)
-    scope.in_bound = resolver.scope.in_bound
+    scope.in_header = resolver.scope.in_header
     let ty = resolver.kept_ty(scope.move(), |resolver| {
         let value = match resolver.node(node) {
             .ComptimeLet(value:, ..) => value,
@@ -297,7 +297,8 @@ fn through_type_name(
         .Def(def) if resolver.program.defs[def].kind == DefKind.TypeName => def,
         _ => return Ok((named:, own: None)),
     }
-    let ty = named_ty(resolver, def) catch what {
+    let ty = named_ty(resolver, def)
+    let ty = resolver.kept_here(ty) catch what {
         let at = resolver.at(node)
         resolver.too_early(what, what.error(at)).drop()
         fail resolver.assert_reported()

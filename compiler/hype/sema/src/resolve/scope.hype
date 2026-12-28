@@ -78,9 +78,9 @@ pub struct Scope {
     /// While the header of an `impl` block is read, the condition of each item it names: the block
     /// is there where they are.
     pub gathered: Option[ConditionId],
-    /// Whether a bound is being read, which names no comptime value: what finds the impl of a type
-    /// reads it.
-    pub in_bound: bool,
+    /// Whether the header of an `impl` or a bound is being read, which names no comptime value: what
+    /// finds the impl of a type reads it.
+    pub in_header: bool,
     /// How a type that is kept wherever it is named is read, where one is being read.
     pub kept: Option[Kept],
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
@@ -117,7 +117,7 @@ impl Scope {
             instance_args: None,
             known: program.conditions.of_module(module),
             gathered: None,
-            in_bound: false,
+            in_header: false,
             kept: None,
             given: None,
             visible: Map.new(program.heap),

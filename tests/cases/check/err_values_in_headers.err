@@ -1,40 +1,58 @@
-src/blocks.hype:10:6: error: `Array[u8, LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/blocks.hype:13:6: error: `Array[u8, LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl Array[u8, LEN] { }
      ^^^^^^^^^^^^^^
-src/blocks.hype:11:6: error: `Array[u8, SMALL]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/blocks.hype:14:6: error: `Array[u8, SMALL]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl Array[u8, SMALL] { }
      ^^^^^^^^^^^^^^^^
-src/blocks.hype:11:16: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/blocks.hype:14:16: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 impl Array[u8, SMALL] { }
                ^^^^^
-src/blocks.hype:12:6: error: `Array[u8, Name]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/blocks.hype:15:6: error: `Array[u8, Name]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl Array[u8, Name] { }
      ^^^^^^^^^^^^^^^
-src/blocks.hype:12:16: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/blocks.hype:15:16: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 impl Array[u8, Name] { }
                ^^^^
-src/blocks.hype:13:6: error: `Array[u8, LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/blocks.hype:16:6: error: `Array[u8, LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl Name { }
      ^^^^
-src/blocks.hype:14:6: error: `&V[LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/blocks.hype:17:6: error: `&V[LEN]` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl &V[LEN] { }
      ^^^^^^^
-src/blocks.hype:15:16: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/blocks.hype:18:16: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Array[u8, S.NONE] { }
                ^^^^^^
-src/blocks.hype:17:12: error: `Missing` is not declared
+src/blocks.hype:19:6: error: the functions of a type or an effect are written in the module that declares it, and `Other` is declared in another
+impl Other[LEN] { }
+     ^^^^^^^^^^
+src/other.hype:1:12: note: declared here
+pub struct Other[comptime N: usize] { a: Array[u8, N] }
+           ^^^^^
+src/blocks.hype:20:6: error: the functions of a type or an effect are written in the module that declares it, and `Other` is declared in another
+impl other.Other[LEN] { }
+     ^^^^^^^^^^^^^^^^
+src/other.hype:1:12: note: declared here
+pub struct Other[comptime N: usize] { a: Array[u8, N] }
+           ^^^^^
+src/blocks.hype:21:6: error: the functions of a type or an effect are written in the module that declares it, and `Other` is declared in another
+impl Elsewhere { }
+     ^^^^^^^^^
+src/other.hype:1:12: note: declared here
+pub struct Other[comptime N: usize] { a: Array[u8, N] }
+           ^^^^^
+src/blocks.hype:23:12: error: `Missing` is not declared
 impl Array[Missing, 3] { }
            ^^^^^^^
-src/blocks.hype:18:12: error: `Missing` is not declared
+src/blocks.hype:24:12: error: `Missing` is not declared
 impl Array[Missing, LEN] { }
            ^^^^^^^
-src/blocks.hype:20:8: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/blocks.hype:26:8: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl V[LEN] { }
        ^^^
-src/blocks.hype:21:8: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/blocks.hype:27:8: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl V[S.NONE] { }
        ^^^^^^
-src/blocks.hype:22:6: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/blocks.hype:28:6: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Named { }
      ^^^^^
 src/main.hype:12:15: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
@@ -82,3 +100,39 @@ impl Show for Array[u16, Good] { }
 src/main.hype:39:31: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 fn of_good[A: Into[Array[u16, Good]]](x: A) { }
                               ^^^^
+src/main.hype:44:20: error: `Missing` is not declared
+impl Show for Grid[Missing, FINE] { }
+                   ^^^^^^^
+src/main.hype:44:29: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Show for Grid[Missing, FINE] { }
+                            ^^^^
+src/main.hype:45:19: error: `Missing` is not declared
+impl Show for (a: Missing, b: Array[u8, FINE]) { }
+                  ^^^^^^^
+src/main.hype:45:41: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Show for (a: Missing, b: Array[u8, FINE]) { }
+                                        ^^^^
+src/main.hype:46:10: error: `Missing` is not declared
+impl Two[Missing, Array[u8, FINE]] for u8 { }
+         ^^^^^^^
+src/main.hype:46:29: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Two[Missing, Array[u8, FINE]] for u8 { }
+                            ^^^^
+src/main.hype:47:11: error: `Missing` is not declared
+impl Grid[Missing, FINE] { }
+          ^^^^^^^
+src/main.hype:47:20: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Grid[Missing, FINE] { }
+                   ^^^^
+src/main.hype:48:28: error: `Missing` is not declared
+fn of_missing[T: Into[Grid[Missing, FINE]]](x: T) { }
+                           ^^^^^^^
+src/main.hype:48:37: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+fn of_missing[T: Into[Grid[Missing, FINE]]](x: T) { }
+                                    ^^^^
+src/main.hype:49:17: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+trait Has: Into[Right] { type Item: Into[Again] }
+                ^^^^^
+src/main.hype:49:42: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+trait Has: Into[Right] { type Item: Into[Again] }
+                                         ^^^^^
