@@ -69,6 +69,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
 - **The address of a value of no byte is its alignment, a constant**, where a reference is made to a field or a local, [as `DESIGN.md` has it](../../../docs/DESIGN.md). So a call that is given the `Heap` of a `Vec` does not hold the `Vec` in memory. Refused: a step that finds which parameters a
   callee does not read, which finds this case and few others.
+- **A result that is memory is made where the caller has it go**, which nothing else that the function is given leads to: the `Mir` puts the result of a call where nothing is yet, and an assignment moves it from there. As Rust, whose
+  [return place](https://github.com/rust-lang/rust/blob/main/compiler/rustc_ty_utils/src/abi.rs) is `noalias`, and C++, where a result is [constructed there](https://en.cppreference.com/w/cpp/language/copy_elision). The compiler takes [5% fewer cycles](../../../docs/research/2026-12-29-backend-measured.md) by it than with
+  a copy as the function ends. One of 8 scalars at the most stays a local's, so they are values up to the end. Refused for a function that C calls, as C may reach the memory by another pointer.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
   C's conventions ask.
 - **What a program for Linux reaches says whether it loads a library, and then glibc's threads take the place of `std`'s**, whose

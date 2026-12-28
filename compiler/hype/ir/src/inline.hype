@@ -175,6 +175,7 @@ impl Inliner {
         }
         out.clear()
         out.slots.copy_from(&function.slots)
+        out.has_result = function.has_result
         out.origins.copy_from(&function.origins)
         out.variables.copy_from(&function.variables)
         self.now.refill(function.insts.len(), ValueId.new(0))

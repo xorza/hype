@@ -11,6 +11,7 @@ by 0.3% in cycles and 0.1% in instructions. The size is that of the compiler's o
 | bytes copied by vectors | 30.18 G | 15.28 G | 144.7 M | 88.4 M | 10,240,736 |
 | a size's class by its leading zeros | 29.80 G | 15.02 G | 137.3 M | 88.3 M | 10,240,832 |
 | copies of what was just made taken apart | 29.67 G | 14.65 G | 136.8 M | 77.5 M | 10,004,736 |
+| results made where they go | 29.23 G | 13.87 G | 135.4 M | 75.8 M | 9,832,640 |
 
 Loads that missed the last cache went from 2.6 M to 3.3 M as bytes were copied by vectors, while the cycles went down. Why is not
 known: wide loads may ask for memory before the processor has fetched it ahead.

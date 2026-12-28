@@ -1,0 +1,79 @@
+//- package.hon
+Package(
+    name: "corpus.results_in_memory",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.marker.Copy
+use std.out.Out
+
+@derive(Copy)
+struct Wide { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64 }
+
+struct Holder { wide: Wide, other: Wide }
+
+// Reads the last after it wrote the first, so it would read its own result were that where `from` is.
+fn turned(from: &Wide) -> Wide {
+    Wide(
+        a: from.j,
+        b: from.i,
+        c: from.h,
+        d: from.g,
+        e: from.f,
+        f: from.e,
+        g: from.d,
+        h: from.c,
+        i: from.b,
+        j: from.a,
+    )
+}
+
+fn by_value(from: Wide) -> Wide {
+    turned(&from)
+}
+
+fn assigned(wide: &mut Wide) {
+    *wide = turned(wide)
+}
+
+fn field(holder: &mut Holder) {
+    holder.wide = turned(&holder.wide)
+}
+
+// The result is written on two ways, on one of them twice.
+fn chosen(from: &Wide, is_turned: bool) -> Wide {
+    mut wide = *from
+    if is_turned {
+        wide = turned(&wide)
+        wide.a += from.a
+        return wide
+    }
+    wide.j = 0
+    wide
+}
+
+fn say{Out}(wide: &Wide) {
+    Out.print("${wide.a} ${wide.b} ${wide.e} ${wide.f} ${wide.i} ${wide.j}")
+}
+
+fn main{Out}() {
+    mut wide = Wide(a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10)
+    wide = turned(&wide)
+    say(&wide)
+    wide = by_value(wide)
+    say(&wide)
+    assigned(&mut wide)
+    say(&wide)
+    mut holder = Holder(wide:, other: wide)
+    field(&mut holder)
+    say(&holder.wide)
+    say(&holder.other)
+    mut all = [holder.wide, wide]
+    all[1] = turned(&all[1])
+    say(&all[1])
+    wide = chosen(&all[1], true)
+    say(&wide)
+    wide = chosen(&wide, false)
+    say(&wide)
+}

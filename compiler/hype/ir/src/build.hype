@@ -273,13 +273,21 @@ impl Building {
         mut next = 0_usize
         if !is_result_apart {
             self.result = Some(ValueId.new(0))
+            // Who calls a run to go on gives where the frame is, and C may reach the memory by another pointer.
+            self.out.has_result = linkage == Linkage.Own && self.frame is None
             next = 1
         }
         for local in mir.locals.ids() {
             let ty = mir.locals[local].ty
             // The result stands before the parameters.
             if local == RESULT || local.index() > mir.param_count {
-                let home = self.slot(ty)
+                let home = match self.result {
+                    // One of values stays apart, so that they are values up to the end.
+                    Some(result) if local == RESULT &&
+                            self.out.has_result &&
+                            self.by.leaves.of(program, ty) is None => result,
+                    _ => self.slot(ty),
+                }
                 self.by.homes.push(home)
                 continue
             }
@@ -1145,7 +1153,9 @@ impl Building {
                 let to = self.result else {
                     panic("the caller gives where a result in memory goes")
                 }
-                self.copy(whole(to, ty), whole(home, ty), ty)
+                if to != home {
+                    self.copy(whole(to, ty), whole(home, ty), ty)
+                }
                 match linkage {
                     .Extern if CRules.of(self.program.target).returns_address() => {
                         let start = self.by.values.len()

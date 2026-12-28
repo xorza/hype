@@ -163,6 +163,7 @@ impl Rewriter {
         let count = old.blocks.len()
         self.is_early = false
         self.writer.clear(old.insts.len())
+        self.writer.out.has_result = old.has_result
         self.origins.refill(old.origins.len(), None)
         self.origin(old, OWN).drop()
         self.preds.find(old)

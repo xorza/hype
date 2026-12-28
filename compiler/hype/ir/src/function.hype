@@ -25,6 +25,8 @@ export struct Function {
     /// The arguments of calls and of jumps, in runs.
     export values: Vec<ValueId>,
     export slots: Table<Slot>,
+    /// Its first parameter is where the caller has the result go, memory that nothing else reaches.
+    pub has_result: bool,
     /// The first is the function's own, and one of a call is before those put in its place.
     export origins: Table<Origin>,
     /// What a debugger shows, which no instruction reads.
@@ -184,6 +186,7 @@ impl Function {
             insts: Table.new(heap),
             values: Vec.new(heap),
             slots: Table.new(heap),
+            has_result: false,
             origins: Table.new(heap),
             variables: Table.new(heap),
             marks: Vec.new(heap),
@@ -197,6 +200,7 @@ impl Function {
         self.values.clear()
         self.values.push_all(other.values.as_slice())
         self.slots.copy_from(&other.slots)
+        self.has_result = other.has_result
         self.origins.copy_from(&other.origins)
         self.variables.copy_from(&other.variables)
         self.marks.clear()
@@ -216,6 +220,7 @@ impl Function {
         self.insts.clear()
         self.values.clear()
         self.slots.clear()
+        self.has_result = false
         self.origins.clear()
         self.variables.clear()
         self.marks.clear()

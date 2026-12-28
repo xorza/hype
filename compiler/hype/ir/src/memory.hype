@@ -82,6 +82,8 @@ enum Of {
     Constant,
     /// The caller's, which is no slot of this function.
     Given,
+    /// The memory of the result, which is the caller's too and reached by nothing else it gives.
+    Out,
     Unknown,
 }
 
@@ -409,7 +411,9 @@ fn of(function: &Function, params: usize, at: Address) -> Of {
             .Text(..) | .Global(..) | .Table(..) => Of.Constant,
             _ => Of.Unknown,
         },
-        .Param if at.base.index() < params => Of.Given,
+        .Param if at.base.index() < params => {
+            if function.has_result && at.base.index() == 0 { Of.Out } else { Of.Given }
+        },
         _ => Of.Unknown,
     }
 }
@@ -436,8 +440,10 @@ fn is_apart(function: &Function, params: usize, a: Written, b: Written) -> bool 
     }
     match of(function, params, a.to), of(function, params, b.to) {
         .Slot(a), .Slot(b) => a != b,
-        .Slot(_), .Given | .Constant => true,
-        .Given | .Constant, .Slot(_) => true,
+        .Slot(_), .Given | .Out | .Constant => true,
+        .Given | .Out | .Constant, .Slot(_) => true,
+        .Out, .Given | .Constant => true,
+        .Given | .Constant, .Out => true,
         _, _ => false,
     }
 }
@@ -502,6 +508,14 @@ test "two runs of bytes are apart where no byte can be in both" fn(heap: Heap) {
         assert(is_apart(&function, 2, *a, *b) == *expected)
         assert(is_apart(&function, 2, *b, *a) == *expected)
     }
+    // Nothing else that the function is given leads to where its result goes.
+    function.has_result = true
+    assert(is_apart(&function, 2, bytes(GIVEN, 0, 8), bytes(ALSO_GIVEN, 64, 8)))
+    assert(is_apart(&function, 2, bytes(ALSO_GIVEN, 0, 8), bytes(GIVEN, 64, 8)))
+    assert(is_apart(&function, 2, bytes(GIVEN, 0, 8), bytes(SLOT, 0, 8)))
+    assert(is_apart(&function, 2, bytes(GIVEN, 0, 8), bytes(DATA, 0, 8)))
+    assert(!is_apart(&function, 2, bytes(GIVEN, 0, 8), bytes(UNKNOWN, 0, 8)))
+    function.has_result = false
     // Where the function is given one, the second is as the third.
     assert(!is_apart(&function, 1, bytes(SLOT, 0, 8), bytes(ALSO_GIVEN, 0, 8)))
     // An index may lead anywhere in the slot.
