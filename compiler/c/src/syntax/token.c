@@ -43,24 +43,36 @@ static const char *const symbols[] = {
     [T_WITH] = "with",
     [T_ELLIPSIS] = "...",
     [T_INCLUSIVE] = "..=",
-    [T_SHL_EQ] = "<<=",
     [T_DOTS] = "..",
-    [T_FAT_ARROW] = "=>",
-    [T_ARROW] = "->",
-    [T_EQ_EQ] = "==",
-    [T_NE] = "!=",
+    [T_DOT] = ".",
+    [T_SHL_EQ] = "<<=",
     [T_LE] = "<=",
-    [T_PLUS_EQ] = "+=",
+    [T_SHL] = "<<",
+    [T_LT] = "<",
+    [T_FAT_ARROW] = "=>",
+    [T_EQ_EQ] = "==",
+    [T_EQ] = "=",
+    [T_ARROW] = "->",
     [T_MINUS_EQ] = "-=",
+    [T_MINUS] = "-",
+    [T_NE] = "!=",
+    [T_BANG] = "!",
+    [T_PLUS_EQ] = "+=",
+    [T_PLUS] = "+",
     [T_STAR_EQ] = "*=",
+    [T_STAR] = "*",
     [T_SLASH_EQ] = "/=",
+    [T_SLASH] = "/",
     [T_PERCENT_EQ] = "%=",
+    [T_PERCENT] = "%",
     [T_AND] = "&&",
     [T_AMP_EQ] = "&=",
+    [T_AMP] = "&",
     [T_OR] = "||",
     [T_PIPE_EQ] = "|=",
+    [T_PIPE] = "|",
     [T_CARET_EQ] = "^=",
-    [T_SHL] = "<<",
+    [T_CARET] = "^",
     [T_LP] = "(",
     [T_RP] = ")",
     [T_LB] = "[",
@@ -71,19 +83,7 @@ static const char *const symbols[] = {
     [T_COLON] = ":",
     [T_AT] = "@",
     [T_QUESTION] = "?",
-    [T_DOT] = ".",
-    [T_EQ] = "=",
-    [T_BANG] = "!",
-    [T_LT] = "<",
     [T_GT] = ">",
-    [T_PLUS] = "+",
-    [T_MINUS] = "-",
-    [T_STAR] = "*",
-    [T_SLASH] = "/",
-    [T_PERCENT] = "%",
-    [T_AMP] = "&",
-    [T_PIPE] = "|",
-    [T_CARET] = "^",
 };
 
 Text span_text(const Syntax *s, Span span) {
@@ -96,9 +96,99 @@ const char *token_text(const Syntax *s, const Token *token) {
     return copy_text(s->arena, spelling(s, token));
 }
 
+/// The first of the symbols that start with `byte`, which follow each other.
+static Kind first_symbol(char byte) {
+    switch (byte) {
+    case '_':
+        return T_BLANK;
+    case 'a':
+        return T_ASYNC;
+    case 'b':
+        return T_BREAK;
+    case 'c':
+        return T_CATCH;
+    case 'd':
+        return T_DEFER;
+    case 'e':
+        return T_EFFECT;
+    case 'f':
+        return T_FAIL;
+    case 'i':
+        return T_IF;
+    case 'l':
+        return T_LET;
+    case 'm':
+        return T_MATCH;
+    case 'p':
+        return T_PUB;
+    case 'r':
+        return T_RETURN;
+    case 's':
+        return T_STATIC;
+    case 't':
+        return T_TRAIT;
+    case 'u':
+        return T_UNSAFE;
+    case 'w':
+        return T_WHILE;
+    case '.':
+        return T_ELLIPSIS;
+    case '<':
+        return T_SHL_EQ;
+    case '=':
+        return T_FAT_ARROW;
+    case '-':
+        return T_ARROW;
+    case '!':
+        return T_NE;
+    case '+':
+        return T_PLUS_EQ;
+    case '*':
+        return T_STAR_EQ;
+    case '/':
+        return T_SLASH_EQ;
+    case '%':
+        return T_PERCENT_EQ;
+    case '&':
+        return T_AND;
+    case '|':
+        return T_OR;
+    case '^':
+        return T_CARET_EQ;
+    case '(':
+        return T_LP;
+    case ')':
+        return T_RP;
+    case '[':
+        return T_LB;
+    case ']':
+        return T_RB;
+    case '{':
+        return T_LC;
+    case '}':
+        return T_RC;
+    case ',':
+        return T_COMMA;
+    case ':':
+        return T_COLON;
+    case '@':
+        return T_AT;
+    case '?':
+        return T_QUESTION;
+    case '>':
+        return T_GT;
+    default:
+        return T_INVALID;
+    }
+}
+
 Kind keyword(Text word) {
-    for (Kind i = T_BLANK; i <= T_WITH; ++i) {
-        if (symbols[i][0] == word.data[0] && equals(word, symbols[i])) {
+    const Kind first = first_symbol(word.data[0]);
+    if (first < T_BLANK || first > T_WITH) {
+        return T_IDENT;
+    }
+    for (Kind i = first; symbols[i][0] == word.data[0]; ++i) {
+        if (equals(word, symbols[i])) {
             return i;
         }
     }
@@ -106,17 +196,18 @@ Kind keyword(Text word) {
 }
 
 Kind punctuation(Text rest, size_t *length) {
-    for (Kind i = T_ELLIPSIS; i <= T_CARET; ++i) {
-        if (symbols[i][0] != rest.data[0]) {
-            continue;
-        }
+    *length = 1;
+    const Kind first = first_symbol(rest.data[0]);
+    if (first < T_ELLIPSIS) {
+        return T_INVALID;
+    }
+    for (Kind i = first; i <= T_GT && symbols[i][0] == rest.data[0]; ++i) {
         const size_t n = strlen(symbols[i]);
         if (n <= rest.length && memcmp(rest.data, symbols[i], n) == 0) {
             *length = n;
             return i;
         }
     }
-    *length = 1;
     return T_INVALID;
 }
 

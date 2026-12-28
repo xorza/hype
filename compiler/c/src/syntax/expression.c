@@ -20,7 +20,7 @@ typedef struct {
     Power power;
     Tag op;
 } Operator;
-static const Operator operators[T_CARET + 1] = {
+static const Operator operators[T_GT + 1] = {
     [T_STAR] = {.power = PRODUCT, .op = V_MUL},
     [T_SLASH] = {.power = PRODUCT, .op = V_DIV},
     [T_PERCENT] = {.power = PRODUCT, .op = V_REM},
@@ -805,7 +805,7 @@ static Node *function_expression(Parser *p) {
     return MAKE(p, start, CLOSURE, TAG_OF(ASYNCNESS, asyncness), TAG_OF(CAPTURE, capture),
                 LIST_OF(PARAMS, params), CHILD_OF(BODY, body));
 }
-static const NodeKind atoms[T_CARET + 1] = {
+static const NodeKind atoms[T_GT + 1] = {
     [T_IDENT] = N_NAME,  [T_BLANK] = N_WILDCARD, [T_INT] = N_INT,
     [T_FLOAT] = N_FLOAT, [T_CHAR] = N_CHAR,      [T_TRUE] = N_TRUE,
     [T_FALSE] = N_FALSE, [T_BREAK] = N_BREAK,    [T_CONTINUE] = N_CONTINUE};
