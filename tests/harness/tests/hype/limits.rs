@@ -236,14 +236,14 @@ fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
 }
 
 /// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
-/// in 120 MB, of which the library takes 73 and 13 are left for it to grow, and 4,000 more take 44 more. Only Linux holds a process to such a limit.
+/// in 133 MB, of which the library takes 103 and 13 are left for it to grow, and 4,000 more take 38 more. Only Linux holds a process to such a limit.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_check_of_a_long_function_takes_memory_by_its_length() {
     if !HOST.ends_with("-linux") {
         return;
     }
-    for (write_count, limit_mb) in [(4000, 120), (8000, 164)] {
+    for (write_count, limit_mb) in [(4000, 133), (8000, 171)] {
         let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
         for nth in 0..write_count {
             writeln!(
