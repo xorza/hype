@@ -2,7 +2,7 @@
 //! effect's operations, and `with`.
 
 use check.{Checker, call}
-use check.call.{arguments_alone, call_function, declared, forget_args, push_args}
+use check.call.{arguments_alone, call_function, declared, forget_ty, push_args}
 use check.closure.capture
 use check.expect.{Expect, MethodName, WrittenArgs}
 use check.fit.{is_same, known_or_assoc}
@@ -262,9 +262,10 @@ pub(parent) fn pass_effects(
     instance: ArgsId,
     first: usize,
     node: NodeId,
-) {
+) -> Result[(), Reported] {
     let callee = EffectCallee.Function(def)
     mut param = first
+    mut all = Ok(())
     for nth in 0..checker.names.program.types.effects[effects].len() {
         let used = checker.names.program.types.effects[effects][nth]
         let result = match used.passing {
@@ -276,26 +277,32 @@ pub(parent) fn pass_effects(
                 held
             },
             .Table => pass_pair(checker, used.def, callee, node),
-            .Direct => match effect_value(checker, used.def, callee, node) {
-                Ok(passed) => Ok({
-                    let signature = checker.names.program.signature(def)
-                    let declared = checker.names.program.types.lists[signature.params][param]
-                    let declared = call.declared(checker, declared, instance)
-                    let found = checker.ty(passed)
-                    // It is inferred here alone, or forgotten for what is told of another.
-                    if !is_same(checker, found, declared, checker.names.at(node)) {
-                        checker.names.assert_reported().drop()
-                    }
-                    checker.walk.stack.push(passed)
-                }),
-                Err(reported) => Err(reported),
+            .Direct => {
+                let signature = checker.names.program.signature(def)
+                let declared = checker.names.program.types.lists[signature.params][param]
+                let declared = call.declared(checker, declared, instance)
+                match effect_value(checker, used.def, callee, node) {
+                    Ok(passed) => Ok({
+                        let found = checker.ty(passed)
+                        // It is inferred here alone.
+                        if !is_same(checker, found, declared, checker.names.at(node)) {
+                            checker.names.assert_reported().drop()
+                        }
+                        checker.walk.stack.push(passed)
+                    }),
+                    Err(reported) => {
+                        forget_ty(checker, declared)
+                        Err(reported)
+                    },
+                }
             },
         }
         param += 1
         if result is Err(_) {
-            forget_args(checker, instance)
+            all = result
         }
     }
+    all
 }
 
 /// `Clock.now()`: a call of the operation named at `name` of `effect`, on what is in force

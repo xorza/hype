@@ -1,7 +1,9 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
 use check.Checker
-use check.call.{arguments_alone, declared, forget_args, forget_ty, item_args, unnamed_arg}
+use check.call.{
+    arguments_alone, declared, forget_args, forget_ty, item_args, stated_by_call, unnamed_arg,
+}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
 use check.expect.{Change, Expect, Reach, StatedArgs, Use}
 use check.fit.{
@@ -540,7 +542,10 @@ pub(parent) fn function_value(
     let params = Run.new(first, checker.body.hir.bindings.len())
     checker.walk.closure_frames.push(frame.move())
     let first = count
-    pass_effects(checker, def, signature.effects, generics, first, node)
+    if pass_effects(checker, def, signature.effects, generics, first, node) is Err(_) {
+        let stated = stated_by_call(checker, def, generics)
+        forget_args(checker, stated)
+    }
     let frame = checker.walk.closure_frames.pop() else unreachable()
     checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)

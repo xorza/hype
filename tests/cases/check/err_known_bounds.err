@@ -91,6 +91,12 @@ fn uncounted() { plain[u8, Other](Other(), 1) }
 src/main.hype:48:19: error: `undeclared` does not declare `Log`, which `logs` uses
 fn undeclared() { logs(Other()) }
                   ^^^^^^^^^^^^^
+src/main.hype:49:20: error: `Other` does not implement `Plain`
+fn undeclared2() { logs2(Other()) }
+                   ^^^^^^^^^^^^^^
+src/main.hype:46:13: note: required by this bound
+fn logs2[B: Plain](it: B) uses Log { }
+            ^^^^^
 src/main.hype:49:20: error: `undeclared2` does not declare `Log`, which `logs2` uses
 fn undeclared2() { logs2(Other()) }
                    ^^^^^^^^^^^^^^

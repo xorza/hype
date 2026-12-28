@@ -187,11 +187,27 @@ static void check_variadic(Checker *c, const Expr *arg) {
                             extra.name, "`"));
     }
 }
+// Of the arguments `g` of `f` those that a call states or leaves open. The type of an effect's
+// implementation is that of the `with` that gives it, which is held to it there.
+static Generics stated_by_call(const Function *f, Generics g) {
+    const bool given = is_effect(f->trait) && inferred(g);
+    g.count = given ? 0 : g.count - f->effects.direct;
+    return g;
+}
+// Leaves untold what the values passed from `arg` on leave open: something wrong beside may be why.
+static void abandon_passed(const Expr *arg) {
+    for (; arg; arg = arg->next) {
+        const Expr *value = arg->kind == IMPLEMENTATION ? arg->first : arg;
+        if (value->kind != BINDING || !value->value.binding->effect) {
+            abandon_inference(arg->type);
+        }
+    }
+}
 // Holds a call of `f` with something wrong beside to the bounds of what is known of its arguments.
 static void hold_known(Checker *c, const Node *n, const Function *f, Generics g) {
     g = substitute_arguments(c->arena, (Generics){0}, g);
     if (open_arguments(g) || !inferred(g)) {
-        (void)known_bounds_hold(c, n, g, ALL_BOUNDS);
+        (void)known_bounds_hold(c, n, stated_by_call(f, g), ALL_BOUNDS);
     } else {
         (void)check_bounds(c, n, f, g);
     }
@@ -207,8 +223,8 @@ static void settle_callee(Checker *c, Expr *e, Generics g, const Node *inference
         }
         if (!open_arguments(g)) {
             (void)check_bounds(c, e->node, f, g);
-        } else if (!known_bounds_hold(c, e->node, g, ALL_BOUNDS)) {
-            abandon_arguments(g);
+        } else if (!known_bounds_hold(c, e->node, stated_by_call(f, g), ALL_BOUNDS)) {
+            abandon_arguments(stated_by_call(f, g));
         }
         note_callee(c->checked, c->arena, f);
         e->value.callee = function_instance(c->arena, f, g);
@@ -218,9 +234,7 @@ static void settle_callee(Checker *c, Expr *e, Generics g, const Node *inference
         }
     } else {
         hold_known(c, e->node, f, g);
-        for (const Expr *arg = e->first; arg; arg = arg->next) {
-            abandon_inference(arg->type);
-        }
+        abandon_passed(e->first);
     }
 }
 // Whether the type that the call names `f` after, at `id`, is one that `f` is declared for.
@@ -300,6 +314,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (f->trait) {
         bound_arguments(f->trait, g);
     }
+    const Generics stated = stated_by_call(f, g);
     const bool misplaced = c->invalid_hint && want.kind == UNKNOWN;
     const Type box = boxed_type(n == c->returned_call ? success_type(want) : want);
     const Type held = boxed_type(f->result);
@@ -318,9 +333,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             owner.count = f->impl_count;
             (void)infer_missing(c, required(id, R_BASE), owner);
         }
-        Generics visible = g;
-        visible.count -= f->effects.direct;
-        (void)infer_missing(c, inference_site, visible);
+        (void)infer_missing(c, inference_site, stated);
     }
     bool valid_arguments = true;
     Expr *e = make_expr(c, n, CALL, unknown_type(), receiver);
@@ -389,22 +402,20 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (f->invalid_signature) {
         // What is wrong with it may be why nothing states one.
         (void)infer_missing(c, inference_site, g);
-        abandon_arguments(g);
+        abandon_arguments(stated);
     }
     if (!arity_matches) {
         (void)pass_effects(c, n, f, g, tail);
         hold_known(c, n, f, g);
-        abandon_arguments(g);
+        abandon_arguments(stated);
         // How many it takes may be why nothing states what they leave open.
-        for (const Expr *arg = e->first; arg; arg = arg->next) {
-            abandon_inference(arg->type);
-        }
+        abandon_passed(e->first);
         e->type = substitute(c->arena, g, f->result);
         return e;
     }
     if (!pass_effects(c, n, f, g, tail)) {
         // An effect that is not in force may be why nothing states one.
-        abandon_arguments(g);
+        abandon_arguments(stated);
         hold_known(c, n, f, g);
         e->type = substitute(c->arena, g, f->result);
         return e;
@@ -418,7 +429,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (abandoned) {
         // Beside a wrong type stated for what it gives, nothing that is still open is told of.
         hold_known(c, n, f, g);
-        abandon_arguments(g);
+        abandon_arguments(stated);
         e->type = substitute(c->arena, g, f->result);
         return e;
     }

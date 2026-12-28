@@ -26,7 +26,7 @@ use program.reported.Reported
 use program.trait_ref.{Asked, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, VarKind}
 use program.types.NO_ITEMS
-use program.used_effect.is_effect
+use program.used_effect.{is_effect, written_generic_count}
 use resolve.traits.conformance
 use syntax.node.NodeId
 use syntax.token.TokenId
@@ -586,7 +586,7 @@ pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[
 
 /// The arguments of the call of `obligation`, where each that is an error is one that a bound of the
 /// function states: `T` of `[T, I: Iterator[Item = T]]` is an error where `I` is no `Iterator`, which nothing
-/// tells but the bound.
+/// tells but the bound. So is one of an effect that is not in force, which no bound of another asks for.
 fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[ArgsId] {
     mut is_stated: Vec[bool] = Vec.new(checker.heap)
     mut args = Vec.new(checker.heap)
@@ -599,6 +599,9 @@ fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option[A
                 Arg.Value(checker.body.infer.resolve_value(values, value) catch _ { return None })
             },
         })
+    }
+    for nth in written_generic_count(checker.names.program, obligation.callee)..args.len() {
+        is_stated[nth] = true
     }
     let types = &checker.names.program.types
     for nth in checker.names.program.defs.bounds[obligation.callee] {

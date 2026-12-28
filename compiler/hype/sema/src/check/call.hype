@@ -32,6 +32,7 @@ use collections.id.Run
 use core.cmp.min
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.audience.{Audience, sees}
 use program.builtin.Builtin
@@ -1207,8 +1208,9 @@ pub(parent) fn call_function(
             is_param_refused(checker.names.program, def),
         Err(_) => true,
     }
+    let stated = stated_by_call(checker, def, instance)
     if is_broken {
-        forget_args(checker, instance)
+        forget_args(checker, stated)
     }
     let boxed = match signature {
         Ok(signature) => boxed_fn(checker, signature.ret, instance, expect),
@@ -1259,7 +1261,10 @@ pub(parent) fn call_function(
     }
     checker.walk.called = around
     if signature is Ok(signature) && signature.effects != NO_EFFECTS {
-        pass_effects(checker, def, signature.effects, instance, param_count + first, node)
+        let effects = signature.effects
+        if pass_effects(checker, def, effects, instance, param_count + first, node) is Err(_) {
+            forget_args(checker, stated)
+        }
     }
     let args = checker.take_list(mark)
     let ty = match signature {
@@ -1268,15 +1273,31 @@ pub(parent) fn call_function(
     }
     if is_bound_unread(checker.names.program, def) {
         // It may be what states one that the arguments do not.
-        forget_args(checker, instance)
+        forget_args(checker, stated)
     }
     oblige(checker, def, instance, node)
     if !is_counted || expect.ty() is Some(expected) && checker.kind(expected) == TyKind.Error {
         // An argument too few, or what is wrong with its place, may be why nothing states one.
-        forget_args(checker, instance)
+        forget_args(checker, stated)
     }
     let call = Expr.Call(callee: def, generics: instance, args:)
     checker.push(call, ty, node)
+}
+
+/// Of the generic arguments `instance` of a call of `def` those that the call states or leaves open. The type
+/// of an effect's implementation is that of the `with` that gives it, which is held to it there.
+pub(parent) fn stated_by_call(checker: &mut Checker, def: DefId, instance: ArgsId) -> ArgsId {
+    if operation_of(checker.names.program, def) is Some(_) {
+        return NO_ARGS
+    }
+    let effects = checker.names.program.defs.generics[def].len() -
+        written_generic_count(checker.names.program, def)
+    if effects == 0 {
+        return instance
+    }
+    let types = &mut checker.names.program.types
+    let args = Vec.from_slice(checker.heap, &types.args[instance])
+    types.args.intern(&args[..args.len() - effects])
 }
 
 /// Where the declared result `ret` of a call is a `Box` of a type no argument states yet,

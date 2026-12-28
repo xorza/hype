@@ -1,7 +1,6 @@
 # Open issues
 
 - **Of some wrong programs the two compilers tell other errors.** Each refuses all of these. Found by random changes of the cases, of which some 1 in 1,500 differ:
-  - An `effect` whose operation has a `self` of a type that is not declared, and then a `with` of an impl whose bound is not met: the bootstrap also tells of the bound.
   - `fn passes[T](i32: &T) -> i32 { plain(comptime for f in T.fields { f.name: 1 }) }`: the bootstrap also tells of the block, in each instance.
   - `async` functions that wait for themselves, beside a function whose result is `Never` in place of `Heap`: the compiler in Hype tells of each, and the bootstrap of none.
   - `fn r(a: Missing) { let x = give(r)` and then `*x = 3 }`, of `fn give[B](f: &fn(i32) -> B) -> B`: the compiler in Hype also tells that the operator does not take `()`.

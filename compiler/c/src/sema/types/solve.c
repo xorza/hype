@@ -771,10 +771,12 @@ bool wrong_argument(Generics args) {
     return false;
 }
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
-    // An effect's only argument is checked where `with` gives it, once for all its operations.
+    // The type of an effect's implementation is held where `with` gives it, once for all that use
+    // it.
     if (is_effect(function->trait)) {
         return true;
     }
+    args.count -= function->effects.direct;
     // Of one that is wrong, or that nothing states, the rest is not asked.
     if (wrong_argument(args)) {
         return true;
