@@ -156,12 +156,12 @@ test "what may be written is offered" fn(heap: Heap) {
         (text: "use shapes.Point\nfn f() { Point.| }\n", items: "'new() 'sum(|) 'go(|) <area(|)"),
         (text: "use shapes.Shape\nfn f() { Shape.| }\n", items: "Dot Line(|)"),
         (
-            text: "effect Log { fn add(self: &mut Self, n: u8) }\nfn f() uses Log { Log.| }\n",
+            text: "effect Log { fn add(self: &mut Self, n: u8) }\nfn f{Log}() { Log.| }\n",
             items: "'add(|)",
         ),
         (
             text:
-                "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f() uses Log { Log.| }\n",
+                "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f{Log}() { Log.| }\n",
             items: "'none() 'add(|)",
         ),
         // A constant is named after the type alone.
@@ -350,7 +350,7 @@ test "a call tells what it takes" fn(heap: Heap) {
         (text: "g<u8>(|)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
         // The types of a call in it hold commas of their own.
         (text: "p.go(pair<u8, u8>(2), |)", head: "go(self: &mut Self, by: u8, [to: u8])"),
-        (text: "h(|)", head: "h([a: u8]) uses Out, Fs"),
+        (text: "h(|)", head: "h{Out, Fs}([a: u8])"),
         (text: "(1, |)", head: ""),
         (text: "free({ | })", head: ""),
         (text: "p.go(1, 2)|", head: ""),
@@ -359,7 +359,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     for case in &cases {
         let marked = String.from(
             heap,
-            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g<T>(a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h(a: u8)\n        uses Out, Fs { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g<T>(a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h{Out, Fs}(a: u8) { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
         )
         let (text:, cursor:) = unmarked(heap, marked.as_str())
         mut program = unchecked(heap, text.as_str(), SHAPES)

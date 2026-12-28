@@ -79,15 +79,15 @@ impl EffectError {
                     message: match why {
                         .Extern => String.from(
                             program.heap,
-                            "an external function is passed no implementation, and names its effect alone, as `uses Out`",
+                            "an external function is passed no implementation, and names its effect alone, as `{Out}`",
                         ),
                         .Impl => String.from(
                             program.heap,
-                            "an implementation is passed no other, and names the effect that it asks alone, as `uses Fs`",
+                            "an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`",
                         ),
                         .FnTy(name) => String.from(
                             program.heap,
-                            "the effect of a `fn` type is a `dyn`, `uses dyn ${program.symbols[name]}`, as its code is reached through a table",
+                            "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
                         ),
                     },
                     location: at,

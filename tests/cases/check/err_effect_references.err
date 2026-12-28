@@ -25,7 +25,7 @@ fn in_closure(fs: &dyn Fs) -> i64 { run(|| fs.size()) }
 src/main.hype:29:39: error: expected `i64`, found a closure
 fn as_number() uses Fs { let x: i64 = opened }
                                       ^^^^^^
-src/main.hype:31:55: error: expected `fn(i64) -> &dyn Fs`, found `fn(i64) -> &dyn Fs from Fs uses dyn Fs`
+src/main.hype:31:55: error: expected `fn(i64) -> &dyn Fs`, found `fn{dyn Fs}(i64) -> &dyn Fs from Fs`
 fn as_stated() uses Fs { let f: &fn(i64) -> &dyn Fs = opened }
                                                       ^^^^^^
 src/main.hype:34:15: error: the result refers to `Disk(base: 1)`, which ends with the call
@@ -76,18 +76,18 @@ fn not_used(a: &i64) -> &i64 from Fs { a }
 src/main.hype:86:30: error: expected `&dyn Fs`, found `&Disk`
 fn made(disk: &Disk) { takes(disk) }
                              ^^^^
-src/main.hype:98:17: error: expected `fn(i64) -> &dyn Fs uses dyn Fs`, found `fn(i64) -> &dyn Fs from Fs uses dyn Fs`
+src/main.hype:98:17: error: expected `fn{dyn Fs}(i64) -> &dyn Fs`, found `fn{dyn Fs}(i64) -> &dyn Fs from Fs`
     takes_other(lent)
                 ^^^^
 src/main.hype:103:22: error: the result refers to `Fs`, and a closure's result depends on what its `fn` type says alone
     takes_other(|at| Fs)
                      ^^
-src/main.hype:110:81: error: expected `i64`, found `&Two<(fn() uses dyn Fs), &(fn() uses dyn Fs)>`
+src/main.hype:110:81: error: expected `i64`, found `&Two<fn{dyn Fs}(), &fn{dyn Fs}()>`
 fn among_arguments(two: &Two<(fn() uses dyn Fs), &(fn() uses dyn Fs)>) -> i64 { two }
                                                                                 ^^^
-src/main.hype:112:68: error: expected `i64`, found `&fn(i64) -> &(fn() uses dyn Fs)`
+src/main.hype:112:68: error: expected `i64`, found `&fn(i64) -> &(fn{dyn Fs}())`
 fn effect_of_result(f: &(fn(i64) -> &(fn() uses dyn Fs))) -> i64 { f }
                                                                    ^
-src/main.hype:114:67: error: expected `i64`, found `&fn(i64) -> &(fn()) uses dyn Fs`
+src/main.hype:114:67: error: expected `i64`, found `&fn{dyn Fs}(i64) -> &(fn())`
 fn effect_of_whole(f: &(fn(i64) -> &(fn()) uses dyn Fs)) -> i64 { f }
                                                                   ^

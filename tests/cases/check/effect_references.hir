@@ -127,14 +127,14 @@ main.generic(x: T, Fs: &impl Fs) -> (file: File, x: T)
       file: Call File.open<impl Fs>: File
         Literal 4: i64
         Binding Fs: &impl Fs
-main.held(open: &fn(i64) -> File from Fs uses dyn Fs, Fs: &impl Fs) -> i64
+main.held(open: &fn{dyn Fs}(i64) -> File from Fs, Fs: &impl Fs) -> i64
   Block: i64
     Let file: File
       CallFn: File
         Literal 5: i64
         Unsize: &dyn Fs
           Binding Fs: &impl Fs
-        Binding open: &fn(i64) -> File from Fs uses dyn Fs
+        Binding open: &fn{dyn Fs}(i64) -> File from Fs
     value: Call File.close<impl Fs>: i64
       Move: File
         Binding file: File
@@ -184,12 +184,12 @@ main.values(Fs: &impl Fs) -> i64
   Block: i64
     value: Add: i64
       Call held<impl Fs>: i64
-        Unsize: &fn(i64) -> File from Fs uses dyn Fs
+        Unsize: &fn{dyn Fs}(i64) -> File from Fs
           Ref: &main.values.{closure#0}<impl Fs>
             Closure: main.values.{closure#0}<impl Fs>
         Binding Fs: &impl Fs
       Call held<impl Fs>: i64
-        Unsize: &fn(i64) -> File from Fs uses dyn Fs
+        Unsize: &fn{dyn Fs}(i64) -> File from Fs
           Ref: &main.values.{closure#1}<impl Fs>
             Closure: main.values.{closure#1}<impl Fs>
         Binding Fs: &impl Fs

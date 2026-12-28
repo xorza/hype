@@ -22,9 +22,9 @@ comptime SHAPES: &Str = "
     pub struct Kept { }
     impl Said for Kept { fn say(self: &Self, n: u8) { } }
     pub fn run(f: fn()) { f() }
-    pub fn noted(n: u8) -> u8 uses Said { Said.say(n)
+    pub fn noted{Said}(n: u8) -> u8 { Said.say(n)
         n }
-    pub fn told(n: u8) uses Said { Said.say(n) }
+    pub fn told{Said}(n: u8) { Said.say(n) }
     pub fn limited(n: u8) -> u8 { n % LIMIT }
     pub fn capped(n: u8) -> u8 { cmp.min(n, seen(2)) }
     pub trait Twice { fn twice(self: &Self) -> u8 }
@@ -411,9 +411,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // Effects, and a wait.
         (
             text:
-                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow(a: u8) -> u8 uses Fs { a + Fs.read() }\nasync fn f(a: u8) -> u8 uses Fs { ‹let b = slow(a).await()\n    b + 1› }\n",
+                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow{Fs}(a: u8) -> u8 { a + Fs.read() }\nasync fn f{Fs}(a: u8) -> u8 { ‹let b = slow(a).await()\n    b + 1› }\n",
             written:
-                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow(a: u8) -> u8 uses Fs { a + Fs.read() }\nasync fn f(a: u8) -> u8\n        uses Fs {\n    taken_out(a).await()\n}\n\nasync fn taken_out(a: u8) -> u8\n        uses Fs {\n    let b = slow(a).await()\n    b + 1\n}\n",
+                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow{Fs}(a: u8) -> u8 { a + Fs.read() }\nasync fn f{Fs}(a: u8) -> u8 {\n    taken_out(a).await()\n}\n\nasync fn taken_out{Fs}(a: u8) -> u8 {\n    let b = slow(a).await()\n    b + 1\n}\n",
         ),
         // Beside a test.
         (
@@ -662,9 +662,9 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         // What it is read from has another value then.
         "fn f() -> u8 { mut x = 1_u8\n    let ‹a› = x.move()\n    x = 5\n    seen(a) }\n",
         // Another implementation is there of what it uses.
-        "use shapes.{Kept, Said, run}\nfn f() uses Said { let ‹show› = || Said.say(1)\n    with Said = Kept() { show() } }\n",
-        "use shapes.{Kept, Said, run}\nfn f() uses Said { let ‹show› = || Said.say(1)\n    with Said = Kept() { run(|| show()) } }\n",
-        "use shapes.{Kept, Said, noted}\nfn f() uses Said { let ‹n› = noted(1)\n    with Said = Kept() { seen(n).drop() } }\n",
+        "use shapes.{Kept, Said, run}\nfn f{Said}() { let ‹show› = || Said.say(1)\n    with Said = Kept() { show() } }\n",
+        "use shapes.{Kept, Said, run}\nfn f{Said}() { let ‹show› = || Said.say(1)\n    with Said = Kept() { run(|| show()) } }\n",
+        "use shapes.{Kept, Said, noted}\nfn f{Said}() { let ‹n› = noted(1)\n    with Said = Kept() { seen(n).drop() } }\n",
         // A comment would be lost, or be there twice.
         "fn f(a: u8) -> u8 {\n    let ‹b› = // One.\n        a\n    b\n}\n",
         "fn f(a: u8) -> bool {\n    let ‹b› = a & // One.\n        a\n    b == b\n}\n",
@@ -842,10 +842,9 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         ),
         // An effect is no argument.
         (
-            text:
-                "use shapes\nuse shapes.{Said, told}\nfn f(a: u8) uses Said { shapes.‹told›(a) }\n",
+            text: "use shapes\nuse shapes.{Said, told}\nfn f{Said}(a: u8) { shapes.‹told›(a) }\n",
             written:
-                "use shapes\nuse shapes.{Said, told}\nfn f(a: u8)\n        uses Said {\n    Said.say(a)\n}\n",
+                "use shapes\nuse shapes.{Said, told}\nfn f{Said}(a: u8) {\n    Said.say(a)\n}\n",
         ),
         // What ends the body is given away once.
         (
@@ -870,9 +869,9 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         // What an argument uses is what is there around the call.
         (
             text:
-                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f() uses Said { ‹g›(|| Said.say(1)).drop() }\n",
+                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f{Said}() { ‹g›(|| Said.say(1)).drop() }\n",
             written:
-                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f()\n        uses Said {\n    ({\n        let x = || Said.say(1)\n        let y = with Said = Kept() { few(x.move()) }\n        y.move()\n    }).drop()\n}\n",
+                "use shapes.{Few, Kept, Said, few}\nfn g<T>(x: T) -> Few<T> { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f{Said}() {\n    ({\n        let x = || Said.say(1)\n        let y = with Said = Kept() { few(x.move()) }\n        y.move()\n    }).drop()\n}\n",
         ),
         // Comments of the body stay.
         (

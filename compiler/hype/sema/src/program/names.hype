@@ -472,7 +472,7 @@ impl Show for ArgsText {
             }
             match arg {
                 .Ty(ty) => {
-                    let tail = Tail.InList
+                    let tail = Tail.Open
                     let name = TyName(program: self.program, ty:, naming: self.naming, tail:)
                     TyPart(name:).show(out)
                 },
@@ -495,14 +495,12 @@ export struct TyName {
     tail: Tail,
 }
 
-/// What stands after a type, by which a `fn` type at its end, `&fn() uses dyn Out`, takes parentheses.
+/// What stands after a type, by which a `fn` type at its end, `&fn() -> i32`, takes parentheses.
 @derive(Copy, Eq)
 enum Tail {
     /// Nothing that could be the `fn`'s.
     Open,
-    /// Another argument, which would be one more of its effects.
-    InList,
-    /// The rest of a `fn` whose result the type is, which may have a `from` and effects too.
+    /// The rest of a `fn` whose result the type is, which may have a `from` and marks too.
     OfResult,
 }
 
@@ -603,16 +601,17 @@ impl Show for TyName {
                 let is_unsaid = is_given ||
                     is_by_rule(program, sources, params, ret, ResultOf.Function)
                 let from = if is_unsaid { &sources[..0] } else { sources }
-                let is_apart = match self.tail {
-                    .Open => false,
-                    .InList => !passed.is_empty(),
-                    .OfResult => true,
-                }
+                let is_apart = self.tail == Tail.OfResult
                 out.put(if is_apart { "(" } else { "" })
                 out.put(match asyncness {
-                    .Plain => "fn(",
-                    .Async => "async fn(",
+                    .Plain => "fn",
+                    .Async => "async fn",
                 })
+                for nth in 0..passed.len() {
+                    out.put(if nth == 0 { "{" } else { ", " })
+                    self.part(program.pointee(passed[nth])).show(out)
+                }
+                out.put(if passed.is_empty() { "(" } else { "}(" })
                 for nth in 0..params.len() {
                     let param = params[nth]
                     if nth > 0 {
@@ -653,11 +652,6 @@ impl Show for TyName {
                 }
                 if from.len() > 1 {
                     out.put(")")
-                }
-                for nth in 0..passed.len() {
-                    let pair = passed[nth]
-                    out.put(if nth == 0 { " uses " } else { ", " })
-                    self.part(program.pointee(pair)).show(out)
                 }
                 threads.show(out)
                 if self.naming == Naming.Symbol {

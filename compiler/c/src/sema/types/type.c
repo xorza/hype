@@ -165,7 +165,7 @@ const char *nested_type_name(Type type) {
            : type.kind == UNBOUND_FLOAT ? "{float}"
                                         : type.name;
 }
-void write_type_part(Buffer *out, Type type, TypePosition position) {
+void write_result(Buffer *out, Type type) {
     const char *name = nested_type_name(type);
     const bool elided = unsaid(type);
     size_t prefix = 0;
@@ -173,10 +173,8 @@ void write_type_part(Buffer *out, Type type, TypePosition position) {
         prefix += strlen(reference_prefix(type.kind));
         type = *element_of(type);
     }
-    // In an argument list a comma can continue `uses`. In a result, `from` or `uses`
-    // can belong to either function. Keep any reference outside the parentheses.
-    if (!elided && type.kind == FUNCTION_TYPE &&
-        (position == FUNCTION_RESULT || signature_of(type)->effects.passed)) {
+    // A `from` can belong to either function. Keep any reference outside the parentheses.
+    if (!elided && type.kind == FUNCTION_TYPE) {
         append(out, (Text){.data = name, .length = prefix});
         repeat(out, '(', 1);
         write_string(out, name + prefix);

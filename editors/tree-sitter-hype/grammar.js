@@ -242,6 +242,7 @@ module.exports = grammar({
         $._fn_start,
         field("name", $.name),
         optional($._generics),
+        optional($._effects),
         $._params,
         optional(seq("->", field("ret", $._type), optional($._from))),
         optional($._uses),
@@ -264,6 +265,7 @@ module.exports = grammar({
       seq(
         optional(field("asyncness", "async")),
         "fn",
+        optional($._effects),
         $._params,
         optional(seq("->", field("ret", $._type))),
         optional($._uses),
@@ -386,8 +388,12 @@ module.exports = grammar({
         ),
       ),
 
+    // Above a block, which a type after `impl` may start with.
+    _effects: ($) =>
+      prec(1, seq("{", beside(field("uses", $.used_effect)), optional(","), "}")),
+
     used_effect: ($) =>
-      seq(optional(field("form", "dyn")), field("effect", $._postfix)),
+      prec(1, seq(optional(field("form", "dyn")), field("effect", $._postfix))),
 
     struct: ($) =>
       seq(
@@ -486,6 +492,7 @@ module.exports = grammar({
         optional(field("safety", "unsafe")),
         "impl",
         optional($._generics),
+        optional($._effects),
         choice(
           seq(field("implemented", $._type), "for", field("ty", $._type)),
           field("ty", $._type),
@@ -891,7 +898,7 @@ module.exports = grammar({
 
     // Rules of their own, as `_above` is one.
     _fn_type_head: ($) =>
-      seq(optional(field("asyncness", "async")), "fn", $._fn_type_params),
+      seq(optional(field("asyncness", "async")), "fn", optional($._effects), $._fn_type_params),
 
     _fn_type_params: ($) =>
       seq("(", commaList(field("params", choice($._type, $.param))), ")"),

@@ -2,7 +2,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use formatter.{Formatter, Place}
-use formatter.item.{annotation, assigned, assigned_value, is_item, item, returned, uses_of}
+use formatter.item.{annotation, assigned, assigned_value, effects, is_item, item, returned, uses_of}
 use formatter.list.{
     Brackets, Items, comma_items, comma_list, empty, end_list, index_value, start_list,
 }
@@ -188,9 +188,10 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
+            effects(f, used_effects)
             comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.FnParam).drop()
             returned(f, ret, from)
-            if !used_effects.is_empty() {
+            if !used_effects.is_empty() && f.kind() == TokenKind.KwUses {
                 f.space()
                 uses_of(f, used_effects)
             }

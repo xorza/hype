@@ -111,8 +111,7 @@ test "each name is declared at one place" fn(heap: Heap) {
             fn area(self: &Self) -> u8 { self.at.sum() }
         }
         fn first<T>(a: &T, b: &T) -> &T from a { a }
-        fn grown<comptime N: u8>(by: u8) -> u8
-                uses Log {
+        fn grown<comptime N: u8>{Log}(by: u8) -> u8 {
             Log.add(by)
             N + SIZE
         }
@@ -132,15 +131,15 @@ test "each name is declared at one place" fn(heap: Heap) {
         trait Whole { fn whole(self: &Self) }
         impl<T> Whole for T { fn whole(self: &Self) { } }
         enum Side { Left }
-        impl Log { fn twice(by: u8) uses Log { Log.add(by) } }
-        fn logged() uses Log { Log.twice(2) }
+        impl Log { fn twice{Log}(by: u8) { Log.add(by) } }
+        fn logged{Log}() { Log.twice(2) }
     "
     let program = program(heap, main, shapes)
     mut errors = String.new(heap)
     for diagnostic in &program.diagnostics() {
         diagnostic.render(program.sources.files(), Page(), &mut errors)
     }
-    let missing = "main:26:22: error: `missing` is not declared"
+    let missing = "main:25:22: error: `missing` is not declared"
     assert(errors.as_str().lines().next() == Some(missing))
     let declared = declared(&program)
     // `x` of `Point(x:)` is the field and the parameter. A tuple's names and the language's declare nothing.
@@ -155,26 +154,25 @@ test "each name is declared at one place" fn(heap: Heap) {
         8: type -, Unit 8:10, u8 -,
         9: area 9:8, self 9:13, Self 6:8, u8 -, self 9:13, at 6:18, sum shapes 3:12,
         11: first 11:4, T 11:10, a 11:13, T 11:10, b 11:20, T 11:10, T 11:10, from -, a 11:13, a 11:13,
-        12: grown 12:4, N 12:19, u8 -, by 12:26, u8 -, u8 -,
-        13: Log 5:8,
-        14: Log 5:8, add 5:17, by 12:26,
-        15: N 12:19, SIZE 3:10,
-        17: made 17:4, x 17:9, u8 -, y 17:16, u8 -, Spot 4:10, shapes shapes 1:1, Point shapes 1:12, x shapes 1:24 17:9, y shapes 1:35, y 17:16,
-        18: twice 18:4, of 18:10, u8 -, u8 -, n 18:29, u8 -, u8 -, of 18:10, of 18:10, n 18:29,
-        19: unit 19:4, A 19:9, Area shapes 6:11, unit 19:18, A 19:9, Unit shapes 7:10, unit 19:18, drop -,
-        20: used 20:4, shape 20:9, Shape shapes 5:10, p 20:23, Tile 6:8, u8 -, u8 -,
-        21: x 21:9, p 20:23, area shapes 8:8,
-        22: x 21:9, twice 18:4, n 22:16, n 22:16, x 21:9, p 20:23, at 6:18, x shapes 1:24,
-        23: a 23:10, b -, c 23:17, a -, x 21:9, b -, SIZE 3:10,
-        24: shape 20:9,
-        25: Line shapes 5:23, from_x shapes 5:28, v 25:23, to_x shapes 5:40, Line shapes 5:23, from_x shapes 5:28, to_x shapes 5:40, v 25:23, v 25:23, a 23:10, c 23:17,
-        26: Shape shapes 5:10, Dot shapes 5:18, missing -,
-        27: Line shapes 5:23, from_x shapes 5:28 27:15, from_x 27:15,
-        30: Whole 30:7, whole 30:18, self 30:24, Self 30:7,
-        31: T 31:6, Whole 30:7, T 31:6, whole 31:26, self 31:32, Self 31:6,
-        32: Side 32:6, Left 32:13,
-        33: Log 5:8, twice 33:15, by 33:21, u8 -, Log 5:8, Log 5:8, add 5:17, by 33:21,
-        34: logged 34:4, Log 5:8, Log 5:8, twice 33:15,
+        12: grown 12:4, N 12:19, u8 -, Log 5:8, by 12:31, u8 -, u8 -,
+        13: Log 5:8, add 5:17, by 12:31,
+        14: N 12:19, SIZE 3:10,
+        16: made 16:4, x 16:9, u8 -, y 16:16, u8 -, Spot 4:10, shapes shapes 1:1, Point shapes 1:12, x shapes 1:24 16:9, y shapes 1:35, y 16:16,
+        17: twice 17:4, of 17:10, u8 -, u8 -, n 17:29, u8 -, u8 -, of 17:10, of 17:10, n 17:29,
+        18: unit 18:4, A 18:9, Area shapes 6:11, unit 18:18, A 18:9, Unit shapes 7:10, unit 18:18, drop -,
+        19: used 19:4, shape 19:9, Shape shapes 5:10, p 19:23, Tile 6:8, u8 -, u8 -,
+        20: x 20:9, p 19:23, area shapes 8:8,
+        21: x 20:9, twice 17:4, n 21:16, n 21:16, x 20:9, p 19:23, at 6:18, x shapes 1:24,
+        22: a 22:10, b -, c 22:17, a -, x 20:9, b -, SIZE 3:10,
+        23: shape 19:9,
+        24: Line shapes 5:23, from_x shapes 5:28, v 24:23, to_x shapes 5:40, Line shapes 5:23, from_x shapes 5:28, to_x shapes 5:40, v 24:23, v 24:23, a 22:10, c 22:17,
+        25: Shape shapes 5:10, Dot shapes 5:18, missing -,
+        26: Line shapes 5:23, from_x shapes 5:28 26:15, from_x 26:15,
+        29: Whole 29:7, whole 29:18, self 29:24, Self 29:7,
+        30: T 30:6, Whole 29:7, T 30:6, whole 30:26, self 30:32, Self 30:6,
+        31: Side 31:6, Left 31:13,
+        32: Log 5:8, twice 32:15, Log 5:8, by 32:26, u8 -, Log 5:8, add 5:17, by 32:26,
+        33: logged 33:4, Log 5:8, Log 5:8, twice 32:15,
     "
     assert(declared.as_str() == expected)
 }
@@ -396,7 +394,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
     let main = "
         use shapes
         use shapes.{Alias, Area, COUNT, Log, Point, Shape, free}
-        fn f<T: Area, comptime N: u8>(p: Point, t: T.Unit) uses Log {
+        fn f<T: Area, comptime N: u8>{Log}(p: Point, t: T.Unit) {
             let Point(x:, ..) = p
             free(x + COUNT + N)
             Log.add()
@@ -437,7 +435,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
 
         1: shapes=Module
         2: shapes=Module Alias=TypeName Area=Interface COUNT=Constant Log=Interface Point=Struct Shape=Enum free=Function-
-        3: f=Function+ T=TypeParameter+ Area=Interface N=Constant+ p=Parameter+ Point=Struct t=Parameter+ T=TypeParameter Unit=TypeName Log=Interface
+        3: f=Function+ T=TypeParameter+ Area=Interface N=Constant+ Log=Interface p=Parameter+ Point=Struct t=Parameter+ T=TypeParameter Unit=TypeName
         4: Point=Struct x=Field p=Parameter
         5: free=Function- x=Variable COUNT=Constant N=Constant
         6: Log=Interface add=Method

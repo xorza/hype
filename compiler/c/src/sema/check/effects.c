@@ -103,18 +103,18 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
         const bool passed = of == OF_FUNCTION || of == OF_FN_TYPE;
         if (of == OF_FN_TYPE && !dyn) {
             check_error(c, use,
-                        combine(c->arena, "the effect of a `fn` type is a `dyn`, `uses dyn ",
+                        combine(c->arena, "the effect of a `fn` type is a `dyn`, `fn{dyn ",
                                 token_text(c->syntax, use->last),
-                                "`, as its code is reached through a table"));
+                                "}()`, as its code is reached through a table"));
             dyn = true;
         }
         if (!passed && dyn) {
             check_error(c, use,
                         of == OF_IMPL
                             ? "an implementation is passed no other, and names the effect that it "
-                              "asks alone, as `uses Fs`"
+                              "asks alone, as `{Fs}`"
                             : "an external function is passed no implementation, and names its "
-                              "effect alone, as `uses Out`");
+                              "effect alone, as `{Out}`");
         }
         Trait *trait = read_bound(c, unknown_type(), required(use, R_EFFECT), EFFECT_ONLY).trait;
         if (!trait) {

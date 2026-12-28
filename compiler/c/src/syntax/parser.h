@@ -86,7 +86,9 @@ Node *parse_local_constant(Parser *p);
 Node *param(Parser *p);
 Node *member(Parser *p);
 Node *borrowed(Parser *p, const Node *ret);
-Node *uses(Parser *p, Uses of);
+// `{Fs, dyn Net}` before the parameters of a function, or nothing.
+Node *effects(Parser *p);
+Node *uses(Parser *p, Node *before, Uses of);
 Node *marks(Parser *p);
 Node *statement(Parser *p);
 Node *expression(Parser *p);

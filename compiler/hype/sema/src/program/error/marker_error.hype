@@ -74,7 +74,7 @@ impl MarkerError {
             .CasesAlike(at) => (
                 message: String.from(
                     program.heap,
-                    "each run of the test is alike: it takes no value beside the heap, and has no `uses Random`",
+                    "each run of the test is alike: it takes no value beside the heap, and names no `Random`",
                 ),
                 location: at,
             ),

@@ -44,13 +44,13 @@ files.Lock.with_value(self: &Lock<T>, f: &fn(&T) -> i64) -> i64
           Deref: Lock<T>
             Binding self: &Lock<T>
       Binding f: &fn(&T) -> i64
-files.over(file: &File, f: &fn(&File) -> i64 uses dyn Fs, Fs: &impl Fs) -> i64
+files.over(file: &File, f: &fn{dyn Fs}(&File) -> i64, Fs: &impl Fs) -> i64
   Block: i64
     value: CallFn: i64
       Binding file: &File
       Unsize: &dyn Fs
         Binding Fs: &impl Fs
-      Binding f: &fn(&File) -> i64 uses dyn Fs
+      Binding f: &fn{dyn Fs}(&File) -> i64
 files.run(f: &fn() -> i64) -> i64
   Block: i64
     value: CallFn: i64
@@ -60,7 +60,7 @@ files.run_mut(f: fn()) -> ()
     value: CallFn: ()
       Move: fn()
         Binding f: fn()
-files.under(f: &fn(&File) -> i64 uses dyn Fs) -> i64
+files.under(f: &fn{dyn Fs}(&File) -> i64) -> i64
   Block: i64
     value: Match: i64
       Arm: i64
@@ -77,7 +77,7 @@ files.under(f: &fn(&File) -> i64 uses dyn Fs) -> i64
                   Binding Fs#1: &Disk
               Unsize: &dyn Fs
                 Binding Fs#1: &Disk
-              Binding f: &fn(&File) -> i64 uses dyn Fs
+              Binding f: &fn{dyn Fs}(&File) -> i64
       Struct: Disk
         base: Literal 1: i64
 main.<Notes as Log>.note(self: &Notes, file: &File) -> i64
@@ -177,7 +177,7 @@ main.declared_as_dyn(file: &File, Fs: &dyn Fs) -> i64
               Binding Fs#2: &Disk
       Struct: Disk
         base: Literal 1: i64
-main.given_by_another(f: &fn() -> i64 uses dyn Fs) -> i64
+main.given_by_another(f: &fn{dyn Fs}() -> i64) -> i64
   Block: i64
     value: Match: i64
       Arm: i64
@@ -191,13 +191,13 @@ main.given_by_another(f: &fn() -> i64 uses dyn Fs) -> i64
               CallFn: i64
                 Unsize: &dyn Fs
                   Binding Fs#1: &Disk
-                Binding f: &fn() -> i64 uses dyn Fs
+                Binding f: &fn{dyn Fs}() -> i64
               Call under: i64
-                Unsize: &fn(&File) -> i64 uses dyn Fs
+                Unsize: &fn{dyn Fs}(&File) -> i64
                   Ref: &main.given_by_another.{closure#0}
                     Closure: main.given_by_another.{closure#0}
-                      f: Ref: &&fn() -> i64 uses dyn Fs
-                        Binding f: &fn() -> i64 uses dyn Fs
+                      f: Ref: &&fn{dyn Fs}() -> i64
+                        Binding f: &fn{dyn Fs}() -> i64
       Struct: Disk
         base: Literal 1: i64
 main.given_by_another.{closure#0}(given: &File, Fs#2: &dyn Fs) -> i64
@@ -208,12 +208,12 @@ main.given_by_another.{closure#0}(given: &File, Fs#2: &dyn Fs) -> i64
       Binding Fs#2: &dyn Fs
     CallFn: i64
       Binding Fs#2: &dyn Fs
-      Binding f: &fn() -> i64 uses dyn Fs
+      Binding f: &fn{dyn Fs}() -> i64
 main.given_by_its_caller(file: &File, Fs: &impl Fs) -> i64
   Block: i64
     value: Call over<impl Fs>: i64
       Binding file: &File
-      Unsize: &fn(&File) -> i64 uses dyn Fs
+      Unsize: &fn{dyn Fs}(&File) -> i64
         Ref: &main.given_by_its_caller.{closure#0}<impl Fs>
           Closure: main.given_by_its_caller.{closure#0}<impl Fs>
             file: Ref: &&File

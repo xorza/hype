@@ -781,13 +781,14 @@ static Node *function_expression(Parser *p) {
     const Token *start = p->at;
     const Tag asyncness = eat(p, T_ASYNC) ? V_ASYNC : V_PLAIN;
     if (eat(p, T_FN)) {
+        Node *named = effects(p);
         Node *params = expect(p, T_LP) ? commas(p, T_RP, fn_type_param) : NULL;
         Node *ret = fn_type_result(p);
         Node *from = borrowed(p, ret);
-        Node *effects = uses(p, FN_TYPE_USES);
+        named = uses(p, named, FN_TYPE_USES);
         Node *traits = marks(p);
         return MAKE(p, start, FN_TYPE, TAG_OF(ASYNCNESS, asyncness), LIST_OF(PARAMS, params),
-                    CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, effects),
+                    CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, named),
                     LIST_OF(MARKS, traits));
     }
     const Tag capture = eat(p, T_MOVE) ? V_BY_VALUE : V_BY_REF;

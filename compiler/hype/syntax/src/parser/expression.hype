@@ -1019,6 +1019,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let asyncness = asyncness(parser)
     parser.skip()
+    let effects = parser.effects()
     let params = if parser.expect(TokenKind.LParen) {
         parser.comma_list(TokenKind.RParen, fn_type_param)
     } else {
@@ -1026,7 +1027,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     }
     let ret = fn_type_result(parser)
     let from = parser.from(ret)
-    let effects = parser.used_effects(UsesOf.FnType)
+    let effects = parser.used_effects(effects, UsesOf.FnType)
     let marks = parser.marks()
     parser.finish(
         start,

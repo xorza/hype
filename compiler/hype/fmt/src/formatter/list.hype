@@ -2,7 +2,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use formatter.Formatter
 use formatter.expression.{argument, arm, closure_param, field_value, value}
-use formatter.item.{borrowed_name, generic_param, member, param, variant}
+use formatter.item.{borrowed_name, generic_param, member, param, used_effect, variant}
 use layout.{GroupKind, Mark, Op}
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenKind
@@ -27,6 +27,7 @@ pub(parent) enum Items {
     Arm,
     BorrowedName,
     ClosureParam,
+    Effect,
     FieldValue,
     FnParam,
     GenericParam,
@@ -60,6 +61,7 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option<Mark> {
             closure_param(f, id)
             None
         },
+        .Effect => used_effect(f, id),
         .GenericParam => generic_param(f, id),
         .Member => member(f, id),
         .Param => param(f, id),

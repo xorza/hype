@@ -459,7 +459,13 @@ impl Taken {
             out.push(self.word(if nth == 0 { "<" } else { ", " }))
             out.push(self.kept(self.ast().span(text, generics[nth])))
         }
-        out.push(self.word(if generics.is_empty() { "(" } else { ">(" }))
+        out.push(self.word(if generics.is_empty() { "" } else { ">" }))
+        let used_effects = &self.apart.used_effects
+        for nth in 0..used_effects.len() {
+            let name = self.program.name(used_effects[nth])
+            out.push(Piece.Text(String.from(heap, "${if nth == 0 { "{" } else { ", " }}${name}")))
+        }
+        out.push(self.word(if used_effects.is_empty() { "(" } else { "}(" }))
         let inputs = &self.apart.inputs
         for nth in 0..inputs.len() {
             let input = &inputs[nth]
@@ -475,12 +481,6 @@ impl Taken {
             out.push(Piece.Text(String.from(heap, " -> ${ret}")))
         }
         self.sources(out)
-        for nth in 0..self.apart.used_effects.len() {
-            let name = self.program.name(self.apart.used_effects[nth])
-            out.push(
-                Piece.Text(String.from(heap, "${if nth == 0 { " uses " } else { ", " }}${name}")),
-            )
-        }
         out.push(self.word(" {\n"))
         self.body(out)
         self.end(out)

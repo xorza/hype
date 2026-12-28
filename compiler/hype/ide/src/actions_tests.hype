@@ -240,8 +240,8 @@ test "what else is missing is written" fn(heap: Heap) {
         }
         pub effect Out { fn put(self: &mut Self, n: u8) }
         pub effect Far { pub fn go(self: &Self, n: u8) }
-        pub fn put(n: u8) uses Out { Out.put(n) }
-        pub trait Drawn { fn drawn(self: &Self) uses Out }
+        pub fn put{Out}(n: u8) { Out.put(n) }
+        pub trait Drawn { fn drawn{Out}(self: &Self) }
         pub async fn waited() -> u8 { 1 }
     "
     let cases = [
@@ -292,35 +292,34 @@ test "what else is missing is written" fn(heap: Heap) {
         // An effect, in a closure, after another, and in a test.
         (
             text: "use shapes.put\nfn g() -> u8 { let c = || ‹put(1)\n    c()\n    1 }\n",
-            title: "Add `uses Out` to `g`",
+            title: "Add `Out` to the effects of `g`",
             written:
-                "use shapes.{Out, put}\nfn g() -> u8\n        uses Out {\n    let c = || put(1)\n    c()\n    1\n}\n",
+                "use shapes.{Out, put}\nfn g{Out}() -> u8 {\n    let c = || put(1)\n    c()\n    1\n}\n",
         ),
         (
-            text: "use shapes.put\neffect In { }\nfn g() uses In { ‹put(1) }\n",
-            title: "Add `uses Out` to `g`",
-            written:
-                "use shapes.{Out, put}\neffect In { }\nfn g()\n        uses In, Out {\n    put(1)\n}\n",
+            text: "use shapes.put\neffect In { }\nfn g{In}() { ‹put(1) }\n",
+            title: "Add `Out` to the effects of `g`",
+            written: "use shapes.{Out, put}\neffect In { }\nfn g{In, Out}() {\n    put(1)\n}\n",
         ),
         (
             text: "use shapes.put\ntest \"a\" { ‹put(1) }\n",
-            title: "Add `uses Out` to the test",
-            written: "use shapes.{Out, put}\ntest \"a\" fn()\n        uses Out {\n    put(1)\n}\n",
+            title: "Add `Out` to the effects of the test",
+            written: "use shapes.{Out, put}\ntest \"a\" fn{Out}() {\n    put(1)\n}\n",
         ),
         (
             text:
                 "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S { fn drawn(self: &Self) { ‹put(1) } }\n",
-            title: "Add `uses Out` to `drawn`",
+            title: "Add `Out` to the effects of `drawn`",
             written:
-                "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S {\n    fn drawn(self: &Self)\n            uses Out {\n        put(1)\n    }\n}\n",
+                "use shapes.{Drawn, Out, put}\nstruct S { }\nimpl Drawn for S {\n    fn drawn{Out}(self: &Self) {\n        put(1)\n    }\n}\n",
         ),
         // An operation's `impl` says it.
         (
             text:
                 "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S { fn put(self: &mut Self, n: u8) { ‹self.far.go(n) } }\n",
-            title: "Add `uses Far` to the implementation",
+            title: "Add `Far` to the effects of the implementation",
             written:
-                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl Out for S\n        uses Far {\n    fn put(self: &mut Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
+                "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl{Far} Out for S {\n    fn put(self: &mut Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
         ),
         (
             text: "use shapes.waited\nasync fn f() -> u8 { ‹waited() + 1 }\n",

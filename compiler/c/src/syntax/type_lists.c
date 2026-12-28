@@ -159,7 +159,10 @@ static void look(TypeLists *l, const Parser *p) {
             push(l, GROUP);
             break;
         case T_LC:
-            drop_types(l);
+            // The effects of a function's type are of the list.
+            if (before != T_FN) {
+                drop_types(l);
+            }
             if (l->count) {
                 push(l, GROUP);
             }

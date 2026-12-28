@@ -15,7 +15,8 @@ use sema.program.record.{Meaning, TokenKey}
 use source.location.Location
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{Node, NodeId}
+use syntax.ast.Ast
+use syntax.node.{NO_NODES, Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.{Tokens, token_text}
 
@@ -131,35 +132,45 @@ pub fn write_effect(
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let name = program.name(used)
-    let (effects:, at:, first:) = match ast.node(uses_of(program, user)) {
-        .Fn(used_effects:, body: Some(body), ..) => (
-            effects: ast.list(used_effects),
-            at: ast.span(text, body).start(),
-            first: String.from(heap, "uses ${name} "),
-        ),
-        // `test "a" { }`, with no `fn` to say it after.
-        .Test(used_effects:, body:, ..) => {
-            let is_plain = ast.tokens().kind_at(ast.first_token(body).index() - 1) ==
-                TokenKind.StrEnd
-            (
-                effects: ast.list(used_effects),
-                at: ast.span(text, body).start(),
-                first: String.from(heap, "${if is_plain { "fn() " } else { "" }}uses ${name} "),
-            )
-        },
-        .Impl(ty:, used_effects:, ..) => (
-            effects: ast.list(used_effects),
-            at: ast.span(text, ty).end(),
-            first: String.from(heap, " uses ${name}"),
+    let node = uses_of(program, user)
+    // The effects stand after the name of what uses them and after its types.
+    let (used_effects:, generics:, start:) = match ast.node(node) {
+        .Fn(used_effects:, generics:, name:, ..) => (used_effects:, generics:, start: name),
+        .Test(used_effects:, name:, ..) => (used_effects:, generics: NO_NODES, start: name),
+        .Impl(used_effects:, generics:, ..) => (
+            used_effects:,
+            generics:,
+            start: next(ast, ast.first_token(node), TokenKind.KwImpl),
         ),
         _ => panic("a body uses it"),
     }
-    let (at:, text: put) = match effects.last() {
-        Some(last) => (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}")),
-        None => (at:, text: first.move()),
+    let (at:, text: put) = if ast.list(used_effects).last() is Some(last) {
+        (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}"))
+    } else if ast.node(node) is .Test(body:, ..) &&
+            ast.tokens().kind_at(ast.first_token(body).index() - 1) == TokenKind.StrEnd {
+        // `test "a" { }`, with no `fn` to say it after.
+        (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() "))
+    } else {
+        let before = match ast.list(generics).last() {
+            Some(last) => next(ast, ast.last_token(*last), TokenKind.Gt),
+            None => match ast.node(node) {
+                .Test(..) => next(ast, start, TokenKind.KwFn),
+                _ => start,
+            },
+        }
+        (at: ast.tokens().span(text, before).end(), text: String.from(heap, "{${name}}"))
     }
     rewrite.put(Span.new(at, at), put.move())
     rewrite.name(used)
+}
+
+/// The first token of the kind `kind` from `from` on, which is there.
+fn next(ast: &Ast, from: TokenId, kind: TokenKind) -> TokenId {
+    mut at = from.index()
+    while ast.tokens().kind_at(at) != kind {
+        at += 1
+    }
+    TokenId.new(at)
 }
 
 /// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.

@@ -71,7 +71,13 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
         _ => return None,
     }
     let heap = program.heap
-    mut head = String.from(heap, "${token_text(tokens, text, written.name)}(")
+    mut head = String.from(heap, token_text(tokens, text, written.name))
+    let used_effects = of.list(used_effects)
+    for nth in 0..used_effects.len() {
+        head.append(if nth == 0 { "{" } else { ", " })
+        in_one_line(source.slice(of.span(of_text, used_effects[nth])), &mut head)
+    }
+    head.append(if used_effects.is_empty() { "(" } else { "}(" })
     mut all: Vec<Span> = Vec.new(heap)
     mut active: Option<usize> = None
     let after = written.part.index() + 1
@@ -117,13 +123,11 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
         head.append(" -> ")
         in_one_line(source.slice(of.span(of_text, ret)), &mut head)
     }
-    for (word:, names:) in &[(word: " from ", names: from), (word: " uses ", names: used_effects)] {
-        mut before = *word
-        for name in of.list(*names) {
-            head.append(before)
-            in_one_line(source.slice(of.span(of_text, *name)), &mut head)
-            before = ", "
-        }
+    mut before = " from "
+    for name in of.list(from) {
+        head.append(before)
+        in_one_line(source.slice(of.span(of_text, *name)), &mut head)
+        before = ", "
     }
     let docs = docs_text(program, node.file, docs_of(of.node(node.node)))
     Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))

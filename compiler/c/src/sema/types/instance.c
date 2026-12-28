@@ -215,7 +215,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
                 show_literal(&out, arg.type, arg.bits);
             }
         } else {
-            write_type_part(&out, arg.type, TYPE_ARGUMENT);
+            write_string(&out, nested_type_name(arg.type));
         }
     }
     repeat(&out, '>', 1);

@@ -31,7 +31,7 @@ impl Disk uses Fs { fn area(self: &Self) -> i64 { 0 } }
 src/main.hype:82:25: error: a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask
 impl Log for Start uses Fs {
                         ^^
-src/main.hype:89:25: error: an implementation is passed no other, and names the effect that it asks alone, as `uses Fs`
+src/main.hype:89:25: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
 impl Log for Forms uses dyn Fs, Fs, Shape {
                         ^^^^^^
 src/main.hype:89:33: error: this effect is already in the list

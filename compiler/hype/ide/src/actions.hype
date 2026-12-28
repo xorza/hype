@@ -276,7 +276,7 @@ impl Offers {
                     _ => String.from(heap, "`${program.name(user)}`"),
                 }
                 (
-                    title: String.from(heap, "Add `uses ${program.name(used)}` to ${of}"),
+                    title: String.from(heap, "Add `${program.name(used)}` to the effects of ${of}"),
                     fix: Fix.Effect(used:, user:),
                 )
             },

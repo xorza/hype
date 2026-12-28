@@ -138,6 +138,8 @@ export enum SyntaxErrorKind {
     TypesInBrackets,
     /// `<>`.
     EmptyTypes,
+    /// `{}` where effects stand, at the `{`.
+    EmptyEffects,
     /// `()` after a variant that has no fields, at the `(`.
     EmptyFields,
     /// A comma after one value in parentheses, which is no list.
@@ -294,12 +296,13 @@ impl SyntaxErrorKind {
             .ComptimeParam =>
                 "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
             .TypesInBrackets => "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
+            .EmptyEffects => "`{}` with no effect in it is left out",
             .EmptyTypes => "`<>` with nothing in it is left out",
             .EmptyFields => "a variant with no fields is written with no `()`",
             .CommaInParens => {
                 "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`"
             },
-            .ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
+            .ImplOfEffect => "an effect stands alone, as `{Out}`, or after `dyn`",
             .AwaitOfNoCall =>
                 "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",

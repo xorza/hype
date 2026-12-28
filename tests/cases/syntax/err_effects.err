@@ -1,0 +1,137 @@
+err_effects.hype:2:9: error: `{}` with no effect in it is left out
+fn empty{}() { }
+        ^
+err_effects.hype:4:11: error: an effect stands alone, as `{Out}`, or after `dyn`
+fn passed{impl Out, dyn}() { }
+          ^^^^
+err_effects.hype:4:24: error: expected an expression, found `}`
+fn passed{impl Out, dyn}() { }
+                       ^
+err_effects.hype:6:10: error: expected `(`, found `{`
+fn number{1}() { }
+         ^
+err_effects.hype:6:13: error: expected the end of the line, found `(`
+fn number{1}() { }
+            ^
+err_effects.hype:8:13: error: expected `(`, found `{`
+fn no_params{Out} { }
+            ^
+err_effects.hype:8:19: error: expected the end of the line, found `{`
+fn no_params{Out} { }
+                  ^
+err_effects.hype:10:24: error: expected the end of the line, found `{`
+fn after<T>(x: T){Out} { }
+                       ^
+err_effects.hype:12:15: error: `{}` with no effect in it is left out
+fn typed(x: fn{}(i32), y: Vec<fn{dyn Out}(i32)>, z: fn{dyn Out}) { }
+              ^
+err_effects.hype:12:55: error: expected `(`, found `{`
+fn typed(x: fn{}(i32), y: Vec<fn{dyn Out}(i32)>, z: fn{dyn Out}) { }
+                                                      ^
+err_effects.hype:12:64: error: expected the end of the line, found `)`
+fn typed(x: fn{}(i32), y: Vec<fn{dyn Out}(i32)>, z: fn{dyn Out}) { }
+                                                               ^
+err_effects.hype:12:66: error: expected an item, found `{`
+fn typed(x: fn{}(i32), y: Vec<fn{dyn Out}(i32)>, z: fn{dyn Out}) { }
+                                                                 ^
+err_effects.hype:14:5: error: `{}` with no effect in it is left out
+impl{} Log for File { }
+    ^
+err_effects.hype:18:17: error: `{}` with no effect in it is left out
+test "a name" fn{}() { }
+                ^
+err_effects.hype:20:17: error: expected `,` or `}`, found a name
+fn no_comma{Out Net}() { }
+                ^^^
+err_effects.hype:22:12: error: expected `(`, found `{`
+fn unclosed{Out(x: i32) { }
+           ^
+err_effects.hype:22:12: error: nothing closes this `{`
+fn unclosed{Out(x: i32) { }
+           ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=empty
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=passed
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Dyn
+          effect: Error }
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=number
+      body: Block
+        statements:
+          Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=no_params
+      body: Block
+        statements:
+          Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after
+      generics:
+        TypeParam name=T
+      params:
+        Param mutability=Shared name=x
+          ty: Name T
+      body: Block
+        statements:
+          Name Out
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=typed
+      params:
+        Param mutability=Shared name=x
+          ty: FnType asyncness=Plain
+            params:
+              Name i32
+        Param mutability=Shared name=y
+          ty: Generic
+            base: Name Vec
+            args:
+              FnType asyncness=Plain
+                params:
+                  Name i32
+                uses:
+                  UsedEffect form=Dyn
+                    effect: Name Out
+        Param mutability=Shared name=z
+          ty: FnType asyncness=Plain
+      body: Block
+        statements:
+          Dyn
+            ty: Name Out
+    Error )
+    Error
+    Impl safety=Safe
+      implemented: Name Log
+      ty: Name File
+    Impl safety=Safe
+      generics:
+        TypeParam name=T
+      implemented: Name Log
+      ty: Generic
+        base: Name Under
+        args:
+          Name T
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Plain
+          effect: Int 1
+    Test kind=Test asyncness=Plain name=a name
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=no_comma
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unclosed
+      body: Block
+        statements:
+          Call
+            callee: Name Out
+            args:
+              Labeled name=x
+                value: Name i32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=next
+      body: Block

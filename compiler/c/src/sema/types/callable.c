@@ -59,7 +59,14 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
     const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
     const bool stated = !foreign && !(same && meant <= 1) && results &&
                         (f->given_count < results || f->given[results - 1] >= results);
-    write_string(&name, foreign ? "extern fn(" : f->waits ? "async fn(" : "fn(");
+    write_string(&name, foreign ? "extern fn" : f->waits ? "async fn" : "fn");
+    for (size_t i = 0; i < f->effects.passed; i++) {
+        write_string(&name, i ? ", dyn " : "{dyn ");
+        const Item *item = f->effects.items[i].trait->item;
+        write_string(&name, qualify ? qualified_name(arena, qualify, item->module, item->name)
+                                    : item->name);
+    }
+    write_string(&name, f->effects.passed ? "}(" : "(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
         const Binding *p = &f->params[i];
         if (i) {
@@ -79,17 +86,11 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
         if (f->result.kind == UNKNOWN) {
             write_string(&name, "{error}");
         } else {
-            write_type_part(&name, f->result, FUNCTION_RESULT);
+            write_result(&name, f->result);
         }
     }
     if (stated) {
         sources(&name, f, count);
-    }
-    for (size_t i = 0; i < f->effects.passed; i++) {
-        write_string(&name, i ? ", dyn " : " uses dyn ");
-        const Item *item = f->effects.items[i].trait->item;
-        write_string(&name, qualify ? qualified_name(arena, qualify, item->module, item->name)
-                                    : item->name);
     }
     repeat(&name, 0, 1);
     return (Type){.kind = foreign ? EXTERN_FUNCTION : FUNCTION_TYPE,

@@ -277,28 +277,66 @@ Node *borrowed(Parser *p, const Node *ret) {
     }
     return names;
 }
-Node *uses(Parser *p, Uses of) {
-    if (!eat(p, T_USES)) {
-        return NULL;
+static Node *used_effect(Parser *p) {
+    const Token *start = p->at;
+    const Tag form = eat(p, T_DYN) ? V_DYN : V_PLAIN;
+    if (peek(p) == T_IMPL) {
+        problem(p, p->at, ERR_IMPL_OF_EFFECT);
+        bump(p);
     }
-    List effects = {0};
+    Node *effect = NULL;
+    if (enter(p)) {
+        effect = postfix(p);
+        --p->depth;
+    } else {
+        effect = leaf(p, p->at, N_ERROR);
+    }
+    return MAKE(p, start, USED_EFFECT, TAG_OF(FORM, form), CHILD_OF(EFFECT, effect));
+}
+static Node *effect_list(Parser *p) {
+    if (nth(p, 1) == T_RC) {
+        problem(p, p->at, ERR_EMPTY_EFFECTS);
+    }
+    return braces(p, used_effect);
+}
+// Whether the `{` here opens a list of effects: names and their types alone, up to the `}` that a
+// `(` follows.
+static bool at_effects(const Parser *p) {
+    if (peek(p) != T_LC) {
+        return false;
+    }
+    for (size_t n = 1;; ++n) {
+        switch (nth(p, n)) {
+        case T_IDENT:
+        case T_DOT:
+        case T_COMMA:
+        case T_DYN:
+        case T_IMPL:
+        case T_LT:
+        case T_GT:
+        case T_LB:
+        case T_RB:
+        case T_NL:
+            break;
+        case T_RC:
+            return nth(p, n + 1) == T_LP;
+        default:
+            return false;
+        }
+    }
+}
+Node *effects(Parser *p) {
+    return at_effects(p) ? effect_list(p) : NULL;
+}
+Node *uses(Parser *p, Node *before, Uses of) {
+    if (!eat(p, T_USES)) {
+        return before;
+    }
+    List list = {0};
     do {
-        const Token *start = p->at;
-        const Tag form = eat(p, T_DYN) ? V_DYN : V_PLAIN;
-        if (peek(p) == T_IMPL) {
-            problem(p, p->at, ERR_IMPL_OF_EFFECT);
-            bump(p);
-        }
-        Node *effect = NULL;
-        if (enter(p)) {
-            effect = postfix(p);
-            --p->depth;
-        } else {
-            effect = leaf(p, p->at, N_ERROR);
-        }
-        add(&effects, MAKE(p, start, USED_EFFECT, TAG_OF(FORM, form), CHILD_OF(EFFECT, effect)));
+        add(&list, used_effect(p));
     } while ((of == ITEM_USES || nth(p, 1) == T_DYN) && eat(p, T_COMMA));
-    return effects.head;
+    return list.head;
 }
 Node *marks(Parser *p) {
     List list = {0};
@@ -368,6 +406,7 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
         return error_line(p, start);
     }
     Node *types = generics(p);
+    Node *named = effects(p);
     const Token *variadic = NULL;
     Node *params = expect(p, T_LP)
                        ? sequence(p, COMMA_LIST, T_RP, param, (Items){.variadic = &variadic})
@@ -375,13 +414,13 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
     refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
-    Node *effects = uses(p, ITEM_USES);
+    named = uses(p, named, ITEM_USES);
     Node *body = peek(p) == T_LC ? block(p) : NULL;
     return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility),
                 TAG_OF(ASYNCNESS, w.asyncness), TAG_OF(SAFETY, w.safety),
                 TAG_OF(LINKAGE, w.linkage), TOKEN_OF(LIBRARY, w.library), TOKEN_OF(NAME, id),
                 LIST_OF(GENERICS, types), LIST_OF(PARAMS, params), TOKEN_OF(VARIADIC, variadic),
-                CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, effects),
+                CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, named),
                 CHILD_OF(BODY, body));
 }
 static Node *extern_let(Parser *p, const Token *start, Marks m, Words w) {
@@ -402,12 +441,13 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
     const Token *before = p->at;
     const Token *id = plain_text(p, kind == V_TEST ? ERR_TEST_NAME : ERR_BENCH_NAME);
     Tag asyncness = V_PLAIN;
-    Node *params = NULL, *ret = NULL, *effects = NULL;
+    Node *params = NULL, *ret = NULL, *named = NULL;
     if (peek(p) == T_FN || peek(p) == T_ASYNC) {
         if (eat(p, T_ASYNC)) {
             asyncness = V_ASYNC;
         }
         expect(p, T_FN);
+        named = effects(p);
         if (expect(p, T_LP)) {
             params = commas(p, T_RP, param);
         }
@@ -415,7 +455,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
             ret = ty(p);
             refuse_unit(p, ret);
         }
-        effects = uses(p, ITEM_USES);
+        named = uses(p, named, ITEM_USES);
     }
     if (peek(p) != T_LC) {
         expected(p, EXPECT_TOKEN, T_LC);
@@ -424,7 +464,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
     Node *body = block(p);
     return MAKE(p, start, TEST, MARKS(m), TAG_OF(KIND, kind), TAG_OF(ASYNCNESS, asyncness),
                 TOKEN_OF(NAME, id ? id : before), LIST_OF(PARAMS, params), CHILD_OF(RET, ret),
-                LIST_OF(USES, effects), CHILD_OF(BODY, body));
+                LIST_OF(USES, named), CHILD_OF(BODY, body));
 }
 
 Node *member(Parser *p) {
@@ -576,13 +616,14 @@ static Node *item_after(Parser *p, Node *doc) {
     if (eat(p, T_IMPL)) {
         // A `[` here starts a slice, as in `impl [u8]`.
         Node *types = peek(p) == T_LT ? generics(p) : NULL;
+        Node *named = peek(p) == T_LC ? effect_list(p) : NULL;
         Node *first = ty(p);
         Node *implemented = eat(p, T_FOR) ? first : NULL;
         Node *type = implemented ? ty(p) : first;
-        Node *effects = uses(p, ITEM_USES);
+        named = uses(p, named, ITEM_USES);
         Node *items = item_body(p);
         return MAKE(p, start, IMPL, MARKS(m), TAG_OF(SAFETY, safety), LIST_OF(GENERICS, types),
-                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(USES, effects),
+                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(USES, named),
                     LIST_OF(ITEMS, items));
     }
     if (at_test(p)) {

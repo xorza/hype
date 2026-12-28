@@ -89,9 +89,9 @@ bb2:
     return
 main.call
     _0: ()
-    _1: &fn(i64) uses dyn Out f
+    _1: &fn{dyn Out}(i64) f
     _2: &impl Out Out
-    _3: &fn(i64) uses dyn Out
+    _3: &fn{dyn Out}(i64)
     _4: &dyn Out
 bb0:
     StorageLive(_3)
@@ -105,9 +105,9 @@ bb1:
     return
 main.call<main.Quiet>
     _0: ()
-    _1: &fn(i64) uses dyn Out f
+    _1: &fn{dyn Out}(i64) f
     _2: &Quiet Out
-    _3: &fn(i64) uses dyn Out
+    _3: &fn{dyn Out}(i64)
     _4: &dyn Out
 bb0:
     StorageLive(_3)
@@ -175,7 +175,7 @@ main.start
     _7: &Fake
     _8: &dyn Out
     _9: ()
-    _10: &fn(i64) uses dyn Out
+    _10: &fn{dyn Out}(i64)
     _11: &main.start.{closure#0}
 bb0:
     StorageLive(_1)
@@ -214,7 +214,7 @@ bb5:
     StorageLive(_10)
     StorageLive(_11)
     _11 = &const () ""
-    _10 = Erase(_11 as fn(i64) uses dyn Out)
+    _10 = Erase(_11 as fn{dyn Out}(i64))
     _0 = call main.call<main.Quiet>(_10, _3) -> bb6
 bb6:
     StorageDead(_11)

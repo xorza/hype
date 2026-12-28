@@ -384,8 +384,9 @@ bool unbound_number(Type type);
 bool integer(Type type);
 bool numeric(Type type);
 const char *nested_type_name(Type type);
-typedef enum { TYPE_ARGUMENT, FUNCTION_RESULT } TypePosition;
-void write_type_part(Buffer *out, Type type, TypePosition position);
+// Writes `type` as the result of a type of a function, by which one of a function stands in
+// parentheses.
+void write_result(Buffer *out, Type type);
 bool same_type(Type a, Type b);
 // One for all types that `same_type` holds equal.
 uint64_t type_hash(Type type);

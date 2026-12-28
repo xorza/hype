@@ -206,7 +206,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     if (!run->draws && !values && takes) {
         diagnose(c->syntax, (Problem){.span = at->span,
                                       .text = "each run of the test is alike: it takes no value "
-                                              "beside the heap, and has no `uses Random`"});
+                                              "beside the heap, and names no `Random`"});
     }
 }
 

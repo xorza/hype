@@ -19,7 +19,7 @@ impl S { fn method(self: &Self, x: i32) uses Missing { }
 src/main.hype:14:26: error: `Missing` is not declared
  fn of_type(x: i32) uses Missing { } }
                          ^^^^^^^
-src/main.hype:28:23: error: the effect of a `fn` type is a `dyn`, `uses dyn Net`, as its code is reached through a table
+src/main.hype:28:23: error: the effect of a `fn` type is a `dyn`, `fn{dyn Net}()`, as its code is reached through a table
 fn a(f: &fn(i32) uses Net) { f(true) }
                       ^^^
 src/main.hype:28:30: error: `a` does not declare `Net`, which this `fn` uses
@@ -46,7 +46,7 @@ fn d(f: &fn(i32) uses dyn Quiet) { f(true) }
 src/main.hype:32:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 unsafe extern fn g(x: i32) uses dyn Net
                  ^
-src/main.hype:32:33: error: an external function is passed no implementation, and names its effect alone, as `uses Out`
+src/main.hype:32:33: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
 unsafe extern fn g(x: i32) uses dyn Net
                                 ^^^^^^^
 src/main.hype:33:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
@@ -103,7 +103,7 @@ impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
 src/main.hype:45:56: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none
 impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
                                                        ^^^^^^^^^
-src/main.hype:47:25: error: an implementation is passed no other, and names the effect that it asks alone, as `uses Fs`
+src/main.hype:47:25: error: an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`
 impl Net for Held2 uses dyn Out { fn go(self: &Self) { Out.put() } }
                         ^^^^^^^
 src/main.hype:47:56: error: `Out.put` takes the implementation of `Out` that is in force, and an implementation is passed none: a `with` puts one in force, and a call through a reference to one takes none

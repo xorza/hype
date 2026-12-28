@@ -230,11 +230,12 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_COMPTIME_PARAM] =
             "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
         [ERR_TYPES_IN_BRACKETS] = "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
+        [ERR_EMPTY_EFFECTS] = "`{}` with no effect in it is left out",
         [ERR_EMPTY_TYPES] = "`<>` with nothing in it is left out",
         [ERR_EMPTY_FIELDS] = "a variant with no fields is written with no `()`",
         [ERR_COMMA_IN_PARENS] =
             "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`",
-        [ERR_IMPL_OF_EFFECT] = "an effect stands alone, as `uses Out`, or after `dyn`",
+        [ERR_IMPL_OF_EFFECT] = "an effect stands alone, as `{Out}`, or after `dyn`",
         [ERR_AWAIT_OF_NO_CALL] =
             "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
         [ERR_CHAINED_COMPARISON] = "comparisons do not chain: put one of them in parentheses",

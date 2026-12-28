@@ -22,10 +22,10 @@ src/main.hype:35:1: error: `@cases(4)` is written twice
 src/main.hype:34:1: note: the first is here
 @cases(3)
 ^^^^^^^^^
-src/main.hype:39:7: error: each run of the test is alike: it takes no value beside the heap, and has no `uses Random`
+src/main.hype:39:7: error: each run of the test is alike: it takes no value beside the heap, and names no `Random`
 test "is alike" { }
       ^^^^^^^^
-src/main.hype:42:7: error: each run of the test is alike: it takes no value beside the heap, and has no `uses Random`
+src/main.hype:42:7: error: each run of the test is alike: it takes no value beside the heap, and names no `Random`
 test "is alike with the heap" fn(heap: Heap) { }
       ^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:45:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing

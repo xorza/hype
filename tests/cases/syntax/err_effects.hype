@@ -1,0 +1,24 @@
+// The effects stand in braces after the name and its types, as names alone.
+fn empty{}() { }
+
+fn passed{impl Out, dyn}() { }
+
+fn number{1}() { }
+
+fn no_params{Out} { }
+
+fn after<T>(x: T){Out} { }
+
+fn typed(x: fn{}(i32), y: Vec<fn{dyn Out}(i32)>, z: fn{dyn Out}) { }
+
+impl{} Log for File { }
+
+impl<T>{Out, 1} Log for Under<T> { }
+
+test "a name" fn{}() { }
+
+fn no_comma{Out Net}() { }
+
+fn unclosed{Out(x: i32) { }
+
+fn next() { }

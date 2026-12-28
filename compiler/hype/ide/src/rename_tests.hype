@@ -160,19 +160,19 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
         ),
         (
             text:
-                "effect Log { fn add(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn add(self: &mut Self) { } }\nfn f() uses Log { Log.a|dd() }\n",
+                "effect Log { fn add(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn add(self: &mut Self) { } }\nfn f{Log}() { Log.a|dd() }\n",
             shapes: "",
             name: "put",
             renamed:
-                "effect Log { fn put(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn put(self: &mut Self) { } }\nfn f() uses Log { Log.put() }\n--\n",
+                "effect Log { fn put(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn put(self: &mut Self) { } }\nfn f{Log}() { Log.put() }\n--\n",
         ),
         (
             text:
-                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn tw|ice() uses Log { Log.add() } }\nfn f() uses Log { Log.twice() }\n",
+                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn tw|ice{Log}() { Log.add() } }\nfn f{Log}() { Log.twice() }\n",
             shapes: "",
             name: "both",
             renamed:
-                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn both() uses Log { Log.add() } }\nfn f() uses Log { Log.both() }\n--\n",
+                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn both{Log}() { Log.add() } }\nfn f{Log}() { Log.both() }\n--\n",
         ),
         // What the default of a field names, of a struct with parameters or none, built or not.
         (
