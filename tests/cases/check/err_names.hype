@@ -42,7 +42,6 @@ fn usage() {
 trait Reserved {
     type u8
     fn i64(self: &Self)
-    fn drop(self: Self)
 }
 impl Reserved for Width { type u8 = i32 }
 

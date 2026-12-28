@@ -159,7 +159,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         14: N 12:19, SIZE 3:10,
         16: made 16:4, x 16:9, u8 -, y 16:16, u8 -, Spot 4:10, shapes shapes 1:1, Point shapes 1:12, x shapes 1:24 16:9, y shapes 1:35, y 16:16,
         17: twice 17:4, of 17:10, u8 -, u8 -, n 17:29, u8 -, u8 -, of 17:10, of 17:10, n 17:29,
-        18: unit 18:4, A 18:9, Area shapes 6:11, unit 18:18, A 18:9, Unit shapes 7:10, unit 18:18, drop -,
+        18: unit 18:4, A 18:9, Area shapes 6:11, unit 18:18, A 18:9, Unit shapes 7:10, unit 18:18,
         19: used 19:4, shape 19:9, Shape shapes 5:10, p 19:23, Tile 6:8, u8 -, u8 -,
         20: x 20:9, p 19:23, area shapes 8:8,
         21: x 20:9, twice 17:4, n 21:16, n 21:16, x 20:9, p 19:23, at 6:18, x shapes 1:24,

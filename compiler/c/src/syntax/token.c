@@ -11,6 +11,7 @@ static const char *const symbols[] = {
     [T_COMPTIME] = "comptime",
     [T_CONTINUE] = "continue",
     [T_DEFER] = "defer",
+    [T_DROP] = "drop",
     [T_DYN] = "dyn",
     [T_EFFECT] = "effect",
     [T_ELSE] = "else",

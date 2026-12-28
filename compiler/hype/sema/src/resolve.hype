@@ -385,6 +385,10 @@ impl Resolver {
         panic("the node holds a token of the kind")
     }
 
+    pub fn token_kind(self: &Self, token: TokenId) -> TokenKind {
+        self.program.sources.ast(self.scope.file).tokens().kind_at(token.index())
+    }
+
     pub fn token_text(self: &Self, token: TokenId) -> &Str {
         let text = self.program.sources.files()[self.scope.file].text()
         token_text(self.program.sources.ast(self.scope.file).tokens(), text, token)

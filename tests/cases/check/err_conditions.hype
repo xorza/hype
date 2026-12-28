@@ -27,10 +27,10 @@ fn total(id: u32) {
 fn unread(id: u32) -> bool {
     let a = find(id) is Option.Some(n)
     if !(find(id) is Option.Some(n)) || find(id) is Option.Some(m) { }
-    drop(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
+    end(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
     true
 }
-fn drop(b: bool) { }
+fn end(b: bool) { }
 
 // A name past what it holds in.
 fn past(id: u32) -> i32 {

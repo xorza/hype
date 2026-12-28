@@ -64,7 +64,7 @@ use resolve.types.{array_ty, param_before_dot}
 use source.location.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType}
-use syntax.token.TokenId
+use syntax.token.{TokenId, TokenKind}
 use types.layouts.is_c_pointer
 use types.ownership.is_destructor
 use types.subst.{subst, subst_args}
@@ -435,13 +435,13 @@ fn call_of(
                     Err(reported) => Err(reported),
                 }
             } else {
-                let is_end = checker.names.token_text(name) is "drop" | "move"
-                if is_end {
+                let word = checker.names.token_kind(name)
+                if word is .KwDrop | .KwMove {
                     if takes_none(checker, method, args, node) is Some(error) {
                         return error
                     }
-                    return if checker.names.token_text(name) == "drop" {
-                        drop(checker, base, args, node)
+                    return if word == TokenKind.KwDrop {
+                        drop_(checker, base, args, node)
                     } else {
                         move_(checker, base, args, node)
                     }
@@ -1348,7 +1348,7 @@ fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
 
 /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
 /// must-close value ends by being closed alone.
-local fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+local fn drop_(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
     no_arguments(checker, args, node)
     let value = place(checker, value, Expect.Anything)
     let ty = checker.ty(value)

@@ -45,8 +45,7 @@ bool names_variant(Checker *c, const Node *id) {
 }
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD &&
-        equals(spelling(c->syntax, token_of(id, R_NAME)), "move")) {
+    if (use != PATTERN_CONSTRUCTOR && id->kind == N_FIELD && token_of(id, R_NAME)->kind == T_MOVE) {
         return (Constructor){0};
     }
     const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;

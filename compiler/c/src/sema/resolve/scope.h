@@ -55,7 +55,6 @@ const Item *lookup_item(Module *here, const Node *path);
 void check_unsafe(Module *module, Span at);
 bool reserved_name(const char *name);
 bool check_name(Syntax *s, const Token *at, const char *name);
-bool reserved_member_name(const char *name);
 static inline bool extern_function(const Node *n) {
     return n->kind == N_FN && tag_of(n, R_LINKAGE) == V_EXTERN;
 }

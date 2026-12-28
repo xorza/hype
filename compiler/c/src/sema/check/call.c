@@ -592,8 +592,8 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
     const Text name = spelling(c->syntax, at);
-    const bool drop = equals(name, "drop");
-    if (drop || equals(name, "move")) {
+    const bool drop = at->kind == T_DROP;
+    if (drop || at->kind == T_MOVE) {
         if (base->kind == N_NAME) {
             const char *id = token_text(c->syntax, base->first);
             const Item *module = item_named(c->module, id);

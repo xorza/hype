@@ -19,9 +19,9 @@ src/main.hype:25:34: error: nothing can read `n` here: what `is` binds holds aft
 src/main.hype:25:65: error: nothing can read `m` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
     if !(find(id) is Option.Some(n)) || find(id) is Option.Some(m) { }
                                                                 ^
-src/main.hype:26:73: error: nothing can read `l` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
-    drop(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
-                                                                        ^
+src/main.hype:26:72: error: nothing can read `l` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    end(find(id) is Option.Some(k) && k > 0 && find(id) is Option.Some(l))
+                                                                       ^
 src/main.hype:33:46: error: `n` is not declared
     if find(id) is Option.Some(n) { } else { n.drop() }
                                              ^

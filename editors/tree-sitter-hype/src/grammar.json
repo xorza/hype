@@ -233,6 +233,10 @@
                     },
                     {
                       "type": "STRING",
+                      "value": "drop"
+                    },
+                    {
+                      "type": "STRING",
                       "value": "dyn"
                     },
                     {
@@ -5126,8 +5130,17 @@
                 {
                   "type": "ALIAS",
                   "content": {
-                    "type": "STRING",
-                    "value": "move"
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "STRING",
+                        "value": "move"
+                      },
+                      {
+                        "type": "STRING",
+                        "value": "drop"
+                      }
+                    ]
                   },
                   "named": true,
                   "value": "name"

@@ -97,81 +97,78 @@ src/main.hype:40:10: error: `u8` is the language's name, and a program cannot de
 src/main.hype:41:8: error: `i64` is the language's name, and a program cannot declare it
     fn i64(self: &Self)
        ^^^
-src/main.hype:42:8: error: `drop` is the language's name, and a program cannot declare it
-    fn drop(self: Self)
-       ^^^^
-src/main.hype:44:32: error: `u8` is the language's name, and a program cannot declare it
+src/main.hype:43:32: error: `u8` is the language's name, and a program cannot declare it
 impl Reserved for Width { type u8 = i32 }
                                ^^
-src/main.hype:47:14: error: `fields` is the language's name, and a program cannot declare it
+src/main.hype:46:14: error: `fields` is the language's name, and a program cannot declare it
     comptime fields = 1_i32
              ^^^^^^
-src/main.hype:48:14: error: `is_copy` is the language's name, and a program cannot declare it
+src/main.hype:47:14: error: `is_copy` is the language's name, and a program cannot declare it
     comptime is_copy = false
              ^^^^^^^
-src/main.hype:53:12: error: `Self` is the language's name, and a program cannot declare it
+src/main.hype:52:12: error: `Self` is the language's name, and a program cannot declare it
     needs(|Self| { })
            ^^^^
-src/main.hype:54:5: error: expected 1 argument, found 2
+src/main.hype:53:5: error: expected 1 argument, found 2
     f(1, i32)
     ^^^^^^^^^
-src/main.hype:54:10: error: expected a value
+src/main.hype:53:10: error: expected a value
     f(1, i32)
          ^^^
-src/main.hype:55:13: error: expected a value
+src/main.hype:54:13: error: expected a value
     let a = i32.move()
             ^^^
-src/main.hype:56:13: error: expected a value
+src/main.hype:55:13: error: expected a value
     let b = Width.move()
             ^^^^^
-src/main.hype:57:5: error: expected a value
+src/main.hype:56:5: error: expected a value
     i32.x = 2
     ^^^
-src/main.hype:58:5: error: `Self` is the type of an `impl` block, and this is in none
+src/main.hype:57:5: error: `Self` is the type of an `impl` block, and this is in none
     Self.unknown()
     ^^^^
-src/main.hype:61:9: error: `Self` is the type of an `impl` block, and this is in none
+src/main.hype:60:9: error: `Self` is the type of an `impl` block, and this is in none
 impl<T> Self<T> { }
         ^^^^
-src/main.hype:63:21: error: `Missing` is not declared
+src/main.hype:62:21: error: `Missing` is not declared
 fn unknown_type() { Missing<i32, u32>.make() }
                     ^^^^^^^
-src/main.hype:67:15: error: `Missing` is not declared
+src/main.hype:66:15: error: `Missing` is not declared
 fn invalid(f: Missing) { }
               ^^^^^^^
-src/main.hype:69:18: error: `i32` is the language's name, and a program cannot declare it
+src/main.hype:68:18: error: `i32` is the language's name, and a program cannot declare it
 fn wrongly_named(i32: i32) {
                  ^^^
-src/main.hype:70:25: error: this value is in no place, and is given away without `.move()`
+src/main.hype:69:25: error: this value is in no place, and is given away without `.move()`
     let closure: bool = value.move()
                         ^^^^^
-src/main.hype:71:13: error: expected a value
+src/main.hype:70:13: error: expected a value
     let b = i32.move()
             ^^^
-src/main.hype:72:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+src/main.hype:71:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
     let c = value[u8].go(absent)
             ^^^^^^^^^
-src/main.hype:72:26: error: `absent` is not declared
+src/main.hype:71:26: error: `absent` is not declared
     let c = value[u8].go(absent)
                          ^^^^^^
-src/main.hype:73:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:72:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let d = |arg| Unknown
              ^^^
-src/main.hype:73:19: error: `Unknown` is not declared
+src/main.hype:72:19: error: `Unknown` is not declared
     let d = |arg| Unknown
                   ^^^^^^^
-src/main.hype:74:9: error: `u8` is the language's name, and a program cannot declare it
+src/main.hype:73:9: error: `u8` is the language's name, and a program cannot declare it
     let u8 = 4_i32
         ^^
-src/main.hype:75:5: error: expected a value
+src/main.hype:74:5: error: expected a value
     u8.drop()
     ^^
-src/main.hype:76:17: error: `absent` is not declared
+src/main.hype:75:17: error: `absent` is not declared
     invalid(|n| absent)
                 ^^^^^^
-src/main.hype:77:17: error: `u16` is the language's name, and a program cannot declare it
+src/main.hype:76:17: error: `u16` is the language's name, and a program cannot declare it
     let copy = |u16: u16| u16.move()
                 ^^^
-src/main.hype:77:27: error: expected a value
+src/main.hype:76:27: error: expected a value
     let copy = |u16: u16| u16.move()
                           ^^^

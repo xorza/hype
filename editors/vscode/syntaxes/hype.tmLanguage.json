@@ -464,7 +464,7 @@
           "name": "storage.type.hype"
         },
         {
-          "match": "\\b(?:let|mut|comptime|export|pub|async|extern|unsafe|move|dyn)\\b",
+          "match": "\\b(?:let|mut|comptime|export|pub|async|extern|unsafe|move|drop|dyn)\\b",
           "name": "storage.modifier.hype"
         },
         {

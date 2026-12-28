@@ -36,6 +36,7 @@ fn pick<T>(value: T) -> T { value }
 fn main() {
     let held = Held(value: 1)
     known(held.move)
+    known(held.drop)
     let _picked = pick<i32>
     let _type = Type
     Type()

@@ -221,9 +221,13 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
-    if (equals(spelling(c->syntax, n->last), "move")) {
+    if (n->last->kind == T_MOVE || n->last->kind == T_DROP) {
         const char *path = copy_text(c->arena, span_text(c->syntax, span_of(n)));
-        check_error(c, n, combine(c->arena, "`move` is called: `", path, "()`"));
+        check_error(
+            c, n,
+            combine(c->arena,
+                    combine(c->arena, "`", token_text(c->syntax, n->last), "` is called: `"), path,
+                    "()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *constant = associated_value(c, n, AS_VALUE);

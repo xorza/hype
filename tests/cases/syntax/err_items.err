@@ -142,6 +142,18 @@ err_items.hype:68:14: error: any function may run as the program is compiled, so
 err_items.hype:72:14: error: any function may run as the program is compiled, so `comptime` stands before none
     comptime fn computed()
              ^^
+err_items.hype:74:4: error: expected a name, found `drop`
+fn drop() { }
+   ^^^^
+err_items.hype:75:12: error: expected an expression, found `drop`
+struct H { drop: i32 }
+           ^^^^
+err_items.hype:76:6: error: expected a name, found `move`
+fn e(move: i32) { drop() }
+     ^^^^
+err_items.hype:76:19: error: expected an expression, found `drop`
+fn e(move: i32) { drop() }
+                  ^^^^
 
 File
   items:
@@ -294,3 +306,15 @@ File
     Trait visibility=Private safety=Safe name=Known
       items:
         Error
+    Error
+    Struct visibility=Private name=H
+      members:
+        FieldDecl visibility=Private
+          name: Error drop
+          ty: Error drop
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=e
+      params:
+        Error move
+      body: Block
+        statements:
+          Error drop

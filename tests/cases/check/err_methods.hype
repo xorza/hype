@@ -12,7 +12,6 @@ impl Player {
     fn hp(self: &Self) -> i32 { self.hp }
     fn heal(self: &mut Self, amount: i32) { self.hp += amount }
     fn new() -> Player { Player(hp: 2) }
-    fn drop(self: Self) { }
     fn i32() { }
     fn wrong(self: i32) { }
     fn other(self: &Other) { }

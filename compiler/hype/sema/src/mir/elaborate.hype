@@ -396,13 +396,13 @@ impl Elaborator {
         // From the last step back: each goes on to the one after it.
         for nth in (steps.start()..steps.end()).rev() {
             let Step(place:, flag:) = self.steps[nth]
-            let drop = Terminator.Drop(place:, next: after)
+            let ends = Terminator.Drop(place:, next: after)
             let terminator = match flag {
-                None => drop,
+                None => ends,
                 Some(flag) => {
                     let flag = self.flag(flag)
                     let flag = flag else { panic("a path a step reads the flag of has one") }
-                    let dropped = self.add(Added(cleared: None, terminator: drop, node:))
+                    let dropped = self.add(Added(cleared: None, terminator: ends, node:))
                     let cases = self.cases.push(&[Case(value: 0, target: after)])
                     Terminator.Switch(
                         value: Operand.Copy(Place.whole(flag)),

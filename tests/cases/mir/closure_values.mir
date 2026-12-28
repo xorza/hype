@@ -19,7 +19,7 @@ bb0:
     drop _1 -> bb1
 bb1:
     return
-main.drop
+main.end
     _0: ()
     _1: fn() -> i32 f
 bb0:
@@ -134,7 +134,7 @@ bb2:
     _16 = (n: _1)
     _15 = Own(_16 as fn() -> i32)
     StorageLive(_17)
-    _17 = call main.drop(move _15) -> bb3
+    _17 = call main.end(move _15) -> bb3
 bb3:
     StorageDead(_17)
     StorageDead(_16)
@@ -148,7 +148,7 @@ bb3:
     _21 = move _19
     _20 = Own(_21 as fn() -> i32)
     StorageLive(_22)
-    _22 = call main.drop(move _20) -> bb4
+    _22 = call main.end(move _20) -> bb4
 bb4:
     StorageDead(_22)
     StorageDead(_21)

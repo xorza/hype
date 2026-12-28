@@ -456,9 +456,10 @@ local fn field(
             Err(_) => checker.error_expr(node),
         }
     }
-    if checker.names.token_text(name) == "move" {
+    if checker.names.token_kind(name) is .KwDrop | .KwMove {
+        let word = checker.names.symbol(name)
         let at = checker.names.at(node)
-        checker.names.error(SemaError.Place(PlaceError.MoveUncalled(at))).drop()
+        checker.names.error(SemaError.Place(PlaceError.EndUncalled(word:, at:))).drop()
         return checker.error_expr(node)
     }
     // `Shape.Empty`, a variant with no fields.

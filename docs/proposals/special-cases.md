@@ -26,8 +26,6 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 5. **`panic` and `assert` alone say the line of their caller**, and `test_assert` is to. A package's own `expect_ok` that panics names its own line. *Pick:* a marker for any
    function, as Rust's [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute), already in
    [`todo.md`](../todo.md).
-7. **`drop` is refused by a check of its own** as the name of a method, where `move` and `await` are keywords, so a field and a function may be called
-   `drop`. *Pick:* a keyword as the other two.
 8. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
 
 ## Decided by the user
@@ -67,4 +65,4 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 
 ## Order
 
-By the [roadmap](../roadmap.md): items 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 8 and 11 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
+By the [roadmap](../roadmap.md), all after what breaks the programs there are: items 1, 8 and 11 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.

@@ -81,6 +81,7 @@ test "every word and mark is one token" fn(heap: Heap) {
         "KwComptime comptime",
         "KwContinue continue",
         "KwDefer defer",
+        "KwDrop drop",
         "KwDyn dyn",
         "KwEffect effect",
         "KwElse else",
@@ -766,7 +767,7 @@ test "a wrong number is one token with one error" fn(heap: Heap) {
     has_kinds(
         heap,
         "5.drop() 1..2 1.5.x",
-        "Int Dot Ident LParen RParen Int DotDot Int Float Dot Ident",
+        "Int Dot KwDrop LParen RParen Int DotDot Int Float Dot Ident",
     )
 }
 

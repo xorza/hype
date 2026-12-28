@@ -60,6 +60,7 @@ const KEYWORDS = [
   "comptime",
   "continue",
   "defer",
+  "drop",
   "dyn",
   "effect",
   "else",
@@ -689,7 +690,7 @@ module.exports = grammar({
     field: ($) =>
       prec(
         POWER.POSTFIX,
-        seq(field("base", $._postfix), ".", field("name", choice($.name, alias("move", $.name)))),
+        seq(field("base", $._postfix), ".", field("name", choice($.name, alias(choice("move", "drop"), $.name)))),
       ),
 
     await: ($) =>

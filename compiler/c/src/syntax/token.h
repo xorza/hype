@@ -28,6 +28,7 @@ typedef enum {
     T_COMPTIME,
     T_CONTINUE,
     T_DEFER,
+    T_DROP,
     T_DYN,
     T_EFFECT,
     T_ELSE,

@@ -38,12 +38,9 @@ bool check_name(Syntax *s, const Token *at, const char *name) {
     }
     return true;
 }
-bool reserved_member_name(const char *name) {
-    return reserved_name(name) || !strcmp(name, "drop");
-}
 bool refused_member(Syntax *s, const Node *n) {
     const Token *token = token_of(n, R_NAME);
-    return extern_function(n) || reserved_member_name(token_text(s, token)) ||
+    return extern_function(n) || reserved_name(token_text(s, token)) ||
            (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)));
 }
 bool check_member(Syntax *s, const Node *n, const char *name) {

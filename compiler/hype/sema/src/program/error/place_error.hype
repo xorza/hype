@@ -71,7 +71,7 @@ pub enum PlaceError {
     /// `*x` of an `&Str`. `at` is all of it.
     StrValue(at: Location),
     /// `x.move` with no call. `at` is all of it.
-    MoveUncalled(at: Location),
+    EndUncalled(word: Symbol, at: Location),
     /// A must-close value that may end where it is not closed: `name` is the binding it is
     /// or is a part of, where it is one, and `at` where it ends.
     NotClosed(name: Option<Symbol>, at: Location),
@@ -274,8 +274,11 @@ impl PlaceError {
                 ),
                 location: at,
             ),
-            .MoveUncalled(at) => (
-                message: String.from(program.heap, "`move` is called: `${text_at(program, at)}()`"),
+            .EndUncalled(word:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${program.symbols[word]}` is called: `${text_at(program, at)}()`",
+                ),
                 location: at,
             ),
             .NotClosed(name:, at:) => {

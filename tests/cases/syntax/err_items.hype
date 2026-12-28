@@ -71,3 +71,6 @@ impl Known {
 trait Known {
     comptime fn computed()
 }
+fn drop() { }
+struct H { drop: i32 }
+fn e(move: i32) { drop() }

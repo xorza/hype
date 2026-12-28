@@ -7,7 +7,7 @@ struct X { }
 impl X {
     @inline comptime u8: Missing = 1
     @deprecated fn i64(a: Missing) { missing }
-    @exact fn drop() { }
+    @exact fn u16() { }
 }
 
 enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }

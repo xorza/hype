@@ -505,7 +505,7 @@ Node *postfix(Parser *p) {
                     expect(p, T_RP);
                 }
                 node = MAKE(p, start, AWAIT, CHILD_OF(VALUE, node));
-            } else if (peek(p) == T_IDENT || peek(p) == T_MOVE) {
+            } else if (peek(p) == T_IDENT || peek(p) == T_MOVE || peek(p) == T_DROP) {
                 const Token *field = bump(p);
                 node = MAKE(p, start, FIELD, CHILD_OF(BASE, node), TOKEN_OF(NAME, field));
             } else {

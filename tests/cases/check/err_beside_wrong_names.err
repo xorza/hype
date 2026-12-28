@@ -4,9 +4,9 @@ src/main.hype:5:22: error: `u8` is the language's name, and a program cannot dec
 src/main.hype:6:20: error: `i64` is the language's name, and a program cannot declare it
     @deprecated fn i64(a: Missing) { missing }
                    ^^^
-src/main.hype:7:15: error: `drop` is the language's name, and a program cannot declare it
-    @exact fn drop() { }
-              ^^^^
+src/main.hype:7:15: error: `u16` is the language's name, and a program cannot declare it
+    @exact fn u16() { }
+              ^^^
 src/main.hype:10:14: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
 enum Parts { @unknown A(@deprecated n: u8), i32(@deprecated n: u8), B(@deprecated n: u8) }
              ^^^^^^^^

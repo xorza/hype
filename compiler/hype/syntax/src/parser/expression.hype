@@ -539,8 +539,8 @@ local fn postfix(parser: &mut Parser) -> NodeId {
                     node = awaited(parser, start, node)
                     continue
                 }
-                // `move` is a keyword, and the name of the operation after a dot.
-                if !parser.at(TokenKind.Ident) && !parser.at(TokenKind.KwMove) {
+                // Two keywords are the names of operations after a dot.
+                if !(parser.kind() is .Ident | .KwMove | .KwDrop) {
                     parser.expected(Expected.Token(TokenKind.Ident))
                     return node
                 }

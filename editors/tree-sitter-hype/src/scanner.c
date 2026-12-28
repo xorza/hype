@@ -320,7 +320,7 @@ static Kind scan_word_kind(Look *look) {
         "mut", "dyn", "fn", "async", "extern", "unsafe", "static",
     };
     static const char *const OTHERS[] = {
-        "await", "break", "catch", "comptime", "continue", "defer", "effect", "else",   "enum",
+        "await", "break", "catch", "comptime", "continue", "defer", "drop", "effect", "else",   "enum",
         "export", "fail", "for",   "if",       "impl",     "in",    "is",     "let",    "loop",
         "match",  "move", "pub",   "return",   "struct",   "trait", "use",    "while",  "with",
     };

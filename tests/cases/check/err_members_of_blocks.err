@@ -196,9 +196,9 @@ src/undeclared.hype:18:2: error: an `impl` block of no trait holds functions and
 src/undeclared.hype:19:9: error: `Missing` is not declared
 impl<T> Missing { fn size_of() { }
         ^^^^^^^
-src/undeclared.hype:20:5: error: `drop` is the language's name, and a program cannot declare it
- fn drop() { }
-    ^^^^
+src/undeclared.hype:20:5: error: `u16` is the language's name, and a program cannot declare it
+ fn u16() { }
+    ^^^
 src/undeclared.hype:21:5: error: `Self` is the language's name, and a program cannot declare it
  fn Self() { } }
     ^^^^
