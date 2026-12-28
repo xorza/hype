@@ -362,6 +362,12 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
         // What is wrong there may be why it is another.
         return;
     }
+    if (holds_unknown(named) &&
+        named->arity - named->effects.passed == target->arity - target->effects.passed) {
+        // So may what is wrong in its own, which is told there.
+        abandon_inference(taken);
+        return;
+    }
     Type actual = signature_type(c->arena, named, NULL);
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
@@ -517,6 +523,14 @@ static void abandon_misread(const Function *named, Generics args) {
         abandon_arguments(args);
     }
 }
+// Makes `taken` the type that a function has, which states nothing where it is wrong.
+static bool equate_misread(Checker *c, Type taken, Type own) {
+    const bool same = equate(c->arena, taken, own);
+    if (holds_error(own, 0)) {
+        abandon_inference(taken);
+    }
+    return same;
+}
 // The call of `named` that a closure made of it is, with `args`, of which what the closure takes
 // and gives states the rest.
 static Expr *named_body(Checker *c, Function *named, Generics args, const Function *target) {
@@ -544,10 +558,10 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
         matches = matches && could_be(f->params[i + 1].type, call->params[i].type);
     }
     for (size_t i = 0; matches && i < named->arity - named->effects.passed; i++) {
-        matches = equate(c->arena, f->params[i + 1].type, call->params[i].type);
+        matches = equate_misread(c, f->params[i + 1].type, call->params[i].type);
     }
     if (matches && f->result.kind != UNKNOWN) {
-        matches = equate(c->arena, f->result, call->result);
+        matches = equate_misread(c, f->result, call->result);
     }
     // What it gives for a type parameter is held to that by the closure's body, as of any closure.
     bool is_given = false;
@@ -853,18 +867,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         if (!named->result.name || named->unread_signature) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
-        if (named->invalid_signature) {
-            bool incomplete = holds_error(named->result, 0);
-            for (size_t i = 0; i < named->arity && !incomplete; ++i) {
-                incomplete = holds_error(named->params[i].type, 0);
-            }
-            if (incomplete && target && !named->generics.count &&
-                named->arity != target->arity - target->effects.passed) {
-                other_function(c, n, named, target);
-            }
-            if (incomplete) {
-                return make_expr(c, n, CLOSURE, unknown_type(), NULL);
-            }
+        // Where no `fn` is taken, all that is known of its type is what it writes.
+        if (!target && holds_unknown(named)) {
+            return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
     }
     const bool waits = named ? named->waits : tag_of(n, R_ASYNCNESS) == V_ASYNC;

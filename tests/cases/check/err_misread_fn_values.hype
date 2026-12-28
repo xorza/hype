@@ -1,0 +1,76 @@
+//- package.hype
+name = "corpus.err_misread_fn_values"
+//- src/main.hype
+// A function with something wrong in what it states, given as a value: the rest of what it states is held
+// to what takes it, and of what the wrong part would have stated nothing is asked.
+fn give[B](f: &fn(i32) -> B) -> B { f(1) }
+fn p(x: i32) -> i32 { x }
+fn r(a: Missing) { let x = give(r)
+ *x = 3 }
+fn r1(a: Missing) { let x = give(p)
+ *x = 3 }
+fn r2(a: Missing) { let x = give(r2)
+ x = 3 }
+fn r3(a: Missing) { let x = give(r3)
+ let y = *x }
+fn r4(a: Missing) { let x = give(r4)
+ let y = -x }
+fn r5(a: Missing) { let x = r5(1)
+ let y = -x }
+fn r6(a: Missing) { let x = give(r6)
+ let y: i32 = x }
+fn r7(a: Missing) { let x = give(q)
+ let y: i32 = x }
+fn q(a: Missing) { }
+fn q2(a: Missing) -> i32 { 1 }
+fn r8(a: Missing) { let x = give(q2)
+ let y: i64 = x }
+fn r9(a: i32) { let x = give(q2)
+ let y: i64 = x
+ let f = q2
+ let g: i64 = f(1) }
+fn s1() { let x: i64 = give(q3) }
+fn q3(a: i32, b: Missing) -> i32 { 1 }
+fn s2() { let x: i64 = give(q4) }
+fn q4[T: Missing](a: i32) -> i32 { 1 }
+fn s3() { let x: i64 = give(q5) }
+fn q5(a: i32) -> i32 uses Missing { 1 }
+fn s4() { let x: i64 = give(q6) }
+fn q6(a: i32, a: i32) -> i32 { 1 }
+fn s5() { let x: i64 = give(q7) }
+fn q7(a: Missing) -> Missing { 1 }
+fn s6() { let f = q2
+ let x: i64 = give(f) }
+fn s7() { let f = q2
+ let x: i64 = give(&f) }
+fn takes(f: &fn(i32) -> i64) { }
+fn s8() { takes(q2) }
+fn s9() { takes(q4) }
+fn s10() { takes(q3) }
+fn s11() { let f = q2
+ takes(f) }
+fn s12() { let f: fn(i32) -> i64 = q2 }
+fn t1() { takes(q8) }
+fn q8(a: Missing, b: i32) -> i32 { 1 }
+fn t2() { let x = give(q8) }
+fn t3() { let x: i64 = give(q9) }
+fn q9() -> Missing { 1 }
+fn give2[A, B](f: &fn(A) -> B) -> B { loop { } }
+fn t4() { let x: i64 = give2(q2) }
+fn t5() { let x = give2(q2) }
+fn t6() { let x = give2(q7) }
+fn give3[A, B](f: &fn(A) -> A) -> B { loop { } }
+fn t7() { let x: i64 = give3(q2) }
+fn t8() { let x: i64 = give3(q10) }
+fn q10[T](a: Missing) -> T { loop { } }
+fn q11[T](a: T) -> Missing { loop { } }
+fn t9() { let x: i64 = give(q11) }
+fn t10() { let x: i64 = give(q10) }
+fn t11() { let x: fn(i32) = q11 }
+fn t12() { let x: fn(i32) = q10 }
+fn t13() { let x = q10 }
+fn t14() { let x = q11 }
+fn t15(o: Option[i32]) { let x: Option[i64] = o.map(q2) }
+fn t16(o: Option[i32]) { let x: Option[i64] = o.map(q8) }
+
+fn main() { }

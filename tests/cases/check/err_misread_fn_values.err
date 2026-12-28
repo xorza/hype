@@ -1,0 +1,135 @@
+src/main.hype:5:9: error: `Missing` is not declared
+fn r(a: Missing) { let x = give(r)
+        ^^^^^^^
+src/main.hype:6:3: error: this operator does not take `()`
+ *x = 3 }
+  ^
+src/main.hype:7:10: error: `Missing` is not declared
+fn r1(a: Missing) { let x = give(p)
+         ^^^^^^^
+src/main.hype:8:3: error: this operator does not take `i32`
+ *x = 3 }
+  ^
+src/main.hype:9:10: error: `Missing` is not declared
+fn r2(a: Missing) { let x = give(r2)
+         ^^^^^^^
+src/main.hype:10:2: error: `x` is not declared `mut`
+ x = 3 }
+ ^
+src/main.hype:9:25: note: declared here
+fn r2(a: Missing) { let x = give(r2)
+                        ^
+src/main.hype:10:6: error: expected `()`, found an integer
+ x = 3 }
+     ^
+src/main.hype:11:10: error: `Missing` is not declared
+fn r3(a: Missing) { let x = give(r3)
+         ^^^^^^^
+src/main.hype:12:11: error: this operator does not take `()`
+ let y = *x }
+          ^
+src/main.hype:13:10: error: `Missing` is not declared
+fn r4(a: Missing) { let x = give(r4)
+         ^^^^^^^
+src/main.hype:14:10: error: `()` does not implement `Neg`
+ let y = -x }
+         ^^
+src/main.hype:15:10: error: `Missing` is not declared
+fn r5(a: Missing) { let x = r5(1)
+         ^^^^^^^
+src/main.hype:16:10: error: `()` does not implement `Neg`
+ let y = -x }
+         ^^
+src/main.hype:17:10: error: `Missing` is not declared
+fn r6(a: Missing) { let x = give(r6)
+         ^^^^^^^
+src/main.hype:18:15: error: expected `i32`, found `()`
+ let y: i32 = x }
+              ^
+src/main.hype:19:10: error: `Missing` is not declared
+fn r7(a: Missing) { let x = give(q)
+         ^^^^^^^
+src/main.hype:20:15: error: expected `i32`, found `()`
+ let y: i32 = x }
+              ^
+src/main.hype:21:9: error: `Missing` is not declared
+fn q(a: Missing) { }
+        ^^^^^^^
+src/main.hype:22:10: error: `Missing` is not declared
+fn q2(a: Missing) -> i32 { 1 }
+         ^^^^^^^
+src/main.hype:23:10: error: `Missing` is not declared
+fn r8(a: Missing) { let x = give(q2)
+         ^^^^^^^
+src/main.hype:24:15: error: expected `i64`, found `i32`
+ let y: i64 = x }
+              ^
+src/main.hype:26:15: error: expected `i64`, found `i32`
+ let y: i64 = x
+              ^
+src/main.hype:29:29: error: expected `fn(i32) -> _`, found `fn(i32, {error}) -> i32`
+fn s1() { let x: i64 = give(q3) }
+                            ^^
+src/main.hype:30:18: error: `Missing` is not declared
+fn q3(a: i32, b: Missing) -> i32 { 1 }
+                 ^^^^^^^
+src/main.hype:31:24: error: expected `i64`, found `i32`
+fn s2() { let x: i64 = give(q4) }
+                       ^^^^^^^^
+src/main.hype:32:10: error: `Missing` is not declared
+fn q4[T: Missing](a: i32) -> i32 { 1 }
+         ^^^^^^^
+src/main.hype:34:27: error: `Missing` is not declared
+fn q5(a: i32) -> i32 uses Missing { 1 }
+                          ^^^^^^^
+src/main.hype:35:29: error: expected `fn(i32) -> _`, found `fn(i32, i32) -> i32`
+fn s4() { let x: i64 = give(q6) }
+                            ^^
+src/main.hype:36:15: error: `a` is already declared
+fn q6(a: i32, a: i32) -> i32 { 1 }
+              ^
+src/main.hype:36:7: note: declared here
+fn q6(a: i32, a: i32) -> i32 { 1 }
+      ^
+src/main.hype:38:10: error: `Missing` is not declared
+fn q7(a: Missing) -> Missing { 1 }
+         ^^^^^^^
+src/main.hype:38:22: error: `Missing` is not declared
+fn q7(a: Missing) -> Missing { 1 }
+                     ^^^^^^^
+src/main.hype:45:17: error: expected `fn(i32) -> i64`, found `fn(i32) -> i32`
+fn s9() { takes(q4) }
+                ^^
+src/main.hype:46:18: error: expected `fn(i32) -> i64`, found `fn(i32, {error}) -> i32`
+fn s10() { takes(q3) }
+                 ^^
+src/main.hype:50:17: error: expected `fn(i32) -> i64`, found `fn({error}, i32) -> i32`
+fn t1() { takes(q8) }
+                ^^
+src/main.hype:51:10: error: `Missing` is not declared
+fn q8(a: Missing, b: i32) -> i32 { 1 }
+         ^^^^^^^
+src/main.hype:52:24: error: expected `fn(i32) -> _`, found `fn({error}, i32) -> i32`
+fn t2() { let x = give(q8) }
+                       ^^
+src/main.hype:53:29: error: expected `fn(i32) -> _`, found `fn() -> {error}`
+fn t3() { let x: i64 = give(q9) }
+                            ^^
+src/main.hype:54:12: error: `Missing` is not declared
+fn q9() -> Missing { 1 }
+           ^^^^^^^
+src/main.hype:56:24: error: expected `i64`, found `i32`
+fn t4() { let x: i64 = give2(q2) }
+                       ^^^^^^^^^
+src/main.hype:62:14: error: `Missing` is not declared
+fn q10[T](a: Missing) -> T { loop { } }
+             ^^^^^^^
+src/main.hype:63:20: error: `Missing` is not declared
+fn q11[T](a: T) -> Missing { loop { } }
+                   ^^^^^^^
+src/main.hype:70:47: error: expected `Option[i64]`, found `Option[i32]`
+fn t15(o: Option[i32]) { let x: Option[i64] = o.map(q2) }
+                                              ^^^^^^^^^
+src/main.hype:71:53: error: expected `fn(i32) -> _`, found `fn({error}, i32) -> i32`
+fn t16(o: Option[i32]) { let x: Option[i64] = o.map(q8) }
+                                                    ^^
