@@ -590,3 +590,36 @@ File
         args:
           Name K
           Name V
+    Struct visibility=Private name=Marked
+      attributes:
+        Attribute
+          value: Call
+            callee: Generic
+              base: Name Of
+              args:
+                Name u8
+            args:
+              Int 1
+      members:
+        FieldDecl visibility=Private
+          attributes:
+            Attribute
+              value: Generic
+                base: Name Of
+                args:
+                  Name Own
+          name: Name a
+          ty: Name i32
+        FieldDecl visibility=Private
+          attributes:
+            Attribute
+              value: Generic
+                base: Field name=Of
+                  base: Name mod
+                args:
+                  Generic
+                    base: Name Pair
+                    args:
+                      Name i32
+          name: Name b
+          ty: Name i32

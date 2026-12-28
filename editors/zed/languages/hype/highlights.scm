@@ -96,12 +96,21 @@
 (attribute
   value: (name) @attribute)
 
+(attribute
+  value: (generic
+    base: (name) @attribute))
+
 (when
   ["@" "when"] @attribute)
 
 (attribute
   value: (call
     callee: (name) @attribute))
+
+(attribute
+  value: (call
+    callee: (generic
+      base: (name) @attribute)))
 
 [
   (int)

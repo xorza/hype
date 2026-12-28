@@ -64,7 +64,10 @@ static Marks annotations(Parser *p, Node *doc) {
             }
         } else {
             bump(p);
+            const Reads around = p->reads;
+            p->reads = READS_TYPE;
             Node *value = postfix(p);
+            p->reads = around;
             add(&attributes, MAKE(p, start, ATTRIBUTE, CHILD_OF(VALUE, value)));
         }
         newlines(p);

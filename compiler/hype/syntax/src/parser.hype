@@ -778,7 +778,7 @@ impl Parser {
                 }
             } else {
                 self.skip()
-                let value = expression.postfix(self)
+                let value = self.reading(Reads.Type, expression.postfix)
                 let attribute = self.finish(start, Node.Attribute(value))
                 self.scratch.push(attribute)
             }

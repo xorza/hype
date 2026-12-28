@@ -453,7 +453,9 @@ EXPECTATIONS = r"""
 (float) @p02.constant.numeric.float
 (attribute "@" @p03.punctuation.definition.attribute)
 (attribute value: (name) @p03.entity.other.attribute-name)
+(attribute value: (generic base: (name) @p03.entity.other.attribute-name))
 (attribute value: (call callee: (name) @p03.entity.other.attribute-name))
+(attribute value: (call callee: (generic base: (name) @p03.entity.other.attribute-name)))
 (when "@" @p03.punctuation.definition.attribute)
 (when "when" @p03.entity.other.attribute-name)
 (file "module" @p03.keyword.other)

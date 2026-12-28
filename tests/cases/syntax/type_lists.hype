@@ -62,3 +62,4 @@ impl<T: Show> From<Pair<A, B>> for Vec<T> {
     comptime EMPTY: Vec<T> = Vec<T>.new()
 }
 comptime Alias = Map<K, V>
+@Of<u8>(1) struct Marked { @Of<Own> a: i32, @mod.Of<Pair<i32>> b: i32 }
