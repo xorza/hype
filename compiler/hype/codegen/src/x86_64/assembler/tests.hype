@@ -336,3 +336,30 @@ test "a known float is stored as its bits" fn(heap: Heap) {
     let store = Inst.StoreImm(width: Width.W, imm: 0x3f80_0000, to:)
     assert(is_written(heap, &[store], &[], |asm, site| asm.write(step, site.move())))
 }
+
+test "a place of the frame is named in the fewest bytes" fn(heap: Heap) {
+    // One register saved and 600 bytes below it, so the stack pointer is 608 below the frame pointer.
+    mut asm = X64Assembler.new(heap)
+    asm.enter(&[AnyReg.general(RBX)], 600)
+    let named = |offset: i64| asm.nearest(address.Address.past(RSP, offset))
+    // 127 is the last that the stack pointer reaches by a byte, and 608 - 128 the first that the frame pointer does.
+    assert(named(0) == address.Address.past(RSP, 0))
+    assert(named(127) == address.Address.past(RSP, 127))
+    assert(named(128) == address.Address.past(RBP, -480))
+    assert(named(479) == address.Address.past(RBP, -129))
+    assert(named(480) == address.Address.past(RBP, -128))
+    // An argument that came on the stack, above the frame pointer and the address to return to.
+    assert(named(624) == address.Address.past(RBP, 16))
+    // Where both reach it by a byte, the frame pointer takes one less.
+    asm.enter(&[], 32)
+    assert(asm.nearest(address.Address.past(RSP, 8)) == address.Address.past(RBP, -24))
+    // The last offset of 32 bits that is one from both, and the first that is not: 32 bytes apart.
+    let last = -0x8000_0000_i64 + 32
+    assert(asm.nearest(address.Address.past(RSP, last)) == address.Address.past(RBP, -0x8000_0000))
+    assert(asm.nearest(address.Address.past(RSP, last - 1)) == address.Address.past(RSP, last - 1))
+    // The index stays, and what is not of the frame.
+    let index = Some(address.Index(reg: RAX, by: 8))
+    let at = asm.nearest(address.Address(base: RSP, index:, offset: 16))
+    assert(at == address.Address(base: RBP, index:, offset: -16))
+    assert(asm.nearest(address.Address.past(RAX, 8)) == address.Address.past(RAX, 8))
+}

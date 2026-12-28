@@ -28,6 +28,8 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   function around a plain one, a jump and a move of each argument for each call. A thread's start and the handler of a fault are
   no such functions and stay the backend's.
 - **On x86-64 a function gives its frame back by a sum**, and not by an address from the frame pointer, after which the processor waits for the stack pointer: [25% of `fib`](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). So nothing else in a function moves the stack pointer.
+- **On x86-64 a place of the frame is named from the frame pointer**, but where only the stack pointer reaches it by an offset of a byte: the encoding of the stack pointer takes a byte more. That is [3.7% of the code](../../../docs/research/2026-12-29-backend-measured.md) and costs no time. Refused: from
+  the stack pointer alone, as Go and LLVM have it where a function has no frame pointer; every function here has one.
 - **Each slot has memory of its own**, also where two are never alive at once: to share it would save [1.1% of the code at the most](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built). Refused too: the smallest slots first, which brought no more of them near; functions that are the same written
   once, 1.1 to 2.5% of the code and two names for one place in a debugger.
 - **A call that does not return loses no register**, as nothing is read after it: the last one of a block that ends so, and

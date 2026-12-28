@@ -33,7 +33,7 @@ use target.platform.Os
 use width.Width
 use x86_64.{address, vector}
 use x86_64.address.Index
-use x86_64.encoding.{Size, is_imm32}
+use x86_64.encoding.{Size, is_imm32, is_short}
 use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Inst, RoundMode, ShiftOp, UnaryOp}
 use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
@@ -48,6 +48,8 @@ pub struct X64Assembler {
     stretches: Stretches,
     /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
     masked: Option<(reg: Reg, at: usize)>,
+    /// How far the stack pointer is below the frame pointer.
+    frame: u64,
 }
 
 /// What an instruction needs on its way, which no value is in.
@@ -134,7 +136,7 @@ fn system_v(heap: Heap) -> Convention {
 
 impl Machine for X64Assembler {
     fn new(heap: Heap) -> Self {
-        X64Assembler(code: Code.new(heap), stretches: Stretches.new(heap), masked: None)
+        X64Assembler(code: Code.new(heap), stretches: Stretches.new(heap), masked: None, frame: 0)
     }
 
     fn registers(heap: Heap, system: Os) -> Registers {
@@ -320,6 +322,7 @@ impl Machine for X64Assembler {
     }
 
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64) {
+        self.frame = size + 8 * u64.from(saved.len())
         self.push(Inst.Push(RBP))
         self.mov(RBP, RSP)
         for nth in 0..saved.len() {
@@ -611,7 +614,7 @@ impl Machine for X64Assembler {
     }
 
     fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) {
-        let from = address.Address.past(RSP, i64.from(offset))
+        let from = self.nearest(address.Address.past(RSP, i64.from(offset)))
         if to.is_float() {
             self.load_fp(to.fp(), from, bytes)
         } else {
@@ -620,7 +623,7 @@ impl Machine for X64Assembler {
     }
 
     fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) {
-        let to = address.Address.past(RSP, i64.from(offset))
+        let to = self.nearest(address.Address.past(RSP, i64.from(offset)))
         if from.is_float() {
             self.store_fp(from.fp(), to, bytes)
         } else {
@@ -640,7 +643,8 @@ impl Machine for X64Assembler {
     }
 
     fn frame_address(self: &mut Self, to: Reg, offset: u64) {
-        self.address(to, Mem(base: RSP, offset: i64.from(offset)))
+        let of = self.nearest(address.Address.past(RSP, i64.from(offset)))
+        self.push(Inst.Lea(rd: to, of:))
     }
 
     fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
@@ -858,6 +862,17 @@ impl X64Assembler {
         }
     }
 
+    /// The same place of the frame in as few bytes as name it: from the frame pointer, which takes one less than the stack pointer, but
+    /// where the other alone reaches it by an offset of 8 bits.
+    local fn nearest(self: &Self, at: address.Address) -> address.Address {
+        let below = at.offset - i64.from(self.frame)
+        // An index may lead back into the frame from an offset far below it.
+        if at.base != RSP || !is_imm32(below) || is_short(at.offset) && !is_short(below) {
+            return at
+        }
+        address.Address(base: RBP, index: at.index, offset: below)
+    }
+
     /// An address of the form with its values in registers. `TEMP` is lost where the offset is past an
     /// instruction's.
     fn reached(self: &mut Self, of: Address, places: Places) -> address.Address {
@@ -873,7 +888,7 @@ impl X64Assembler {
             at.base = TEMP
             at.offset = 0
         }
-        at
+        self.nearest(at)
     }
 
     /// `rd` is the low bits of `rn` as an integer of the type `ty` holds them.
@@ -1344,13 +1359,13 @@ impl X64Assembler {
     }
 
     fn copy_block(self: &mut Self, block: Block, to: address.Address, from: address.Address) {
-        self.push(Inst.LoadBlock(block:, rd: FP_TEMP, from:))
-        self.push(Inst.StoreBlock(block:, rn: FP_TEMP, to:))
+        self.push(Inst.LoadBlock(block:, rd: FP_TEMP, from: self.nearest(from)))
+        self.push(Inst.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(to)))
     }
 
     fn copy_chunk(self: &mut Self, width: Width, to: address.Address, from: address.Address) {
-        self.push(Inst.Load(width:, extension: Extension.Zero, rd: TEMP, from:))
-        self.push(Inst.Store(width:, rn: TEMP, to:))
+        self.push(Inst.Load(width:, extension: Extension.Zero, rd: TEMP, from: self.nearest(from)))
+        self.push(Inst.Store(width:, rn: TEMP, to: self.nearest(to)))
     }
 }
 
