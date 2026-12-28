@@ -94,6 +94,18 @@ src/main.hype:21:10: error: `turn` is private to `world` and the modules under i
 src/world/map.hype:11:20: note: declared here
     pub(parent) fn turn(self: &Self) -> Own { Own() }
                    ^^^^
+src/main.hype:25:9: error: `hush` is private to its package
+    Say.hush()
+        ^^^^
+lib/src/api.hype:10:12: note: declared here
+    pub fn hush(self: &Self)
+           ^^^^
+src/main.hype:26:9: error: `hush` is private to its package
+    say.hush()
+        ^^^^
+lib/src/api.hype:10:12: note: declared here
+    pub fn hush(self: &Self)
+           ^^^^
 src/world.hype:1:15: warning: nothing in this file reads `count`
 use world.map.count
               ^^^^^

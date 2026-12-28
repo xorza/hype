@@ -477,7 +477,6 @@ static bool called_on_owner(Checker *c, const Node *n, const Function *f, const 
 static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
     Expr *base = site.receiver;
     signature(c->checked, f);
-    const bool held = !is_effect(f->trait) || hold_operation(c, n, f);
     if (!f->trait || is_effect(f->trait)) {
         if (!check_visibility(c->module, at, f->module, f->node, token_of(f->node, R_NAME))) {
             return failed_call(c, n);
@@ -487,6 +486,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         const Token *named = token_of(f->node, R_NAME);
         note_use(c->module, at, f->module, named, token_text(f->module->syntax, named));
     }
+    const bool held = !is_effect(f->trait) || hold_operation(c, n, f);
     if (!f->result.name || f->unread_signature) {
         if (base) {
             (void)called_on_owner(c, n, f, base, site);
@@ -684,8 +684,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         signature(c->checked, operation_fn);
         note_use(c->module, at, operation_fn->module, token_of(operation_fn->node, R_NAME),
                  token_text(c->syntax, at));
-        check_visibility(c->module, at, operation_fn->module, operation_fn->node,
-                         token_of(operation_fn->node, R_NAME));
+        if (!check_visibility(c->module, at, operation_fn->module, operation_fn->node,
+                              token_of(operation_fn->node, R_NAME))) {
+            return failed_call(c, n);
+        }
         Expr *object = effect_receiver(c, n, operation_fn);
         if (!object) {
             c->function->invalid = true;

@@ -24,6 +24,11 @@ fn names{Say}() {
     let Grid(kept:, ..) = grid
     grid.turn()
 }
+// What a call that may not be made uses is not asked.
+fn undeclared(say: &dyn Say) {
+    Say.hush()
+    say.hush()
+}
 //- src/world.hype
 use world.map.count
 use world.map.tile.{Tile, near}
