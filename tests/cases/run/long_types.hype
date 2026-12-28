@@ -1,0 +1,35 @@
+//- package.hype
+name = "corpus.long_types"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+// Two types that differ far inside have each an instance of its own, however a message writes them.
+use core.marker.Copy
+use core.mem.size_of
+use std.out.Out
+
+struct Of[T] { it: T }
+
+fn size[T](x: &T) -> usize {
+    size_of[T]()
+}
+
+/// The size of three times 2^9 values of the type of `first`.
+fn doubled[T: Copy](first: T) -> usize {
+    let t = (a: first, b: first)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    size(&t) + size(&Of(it: t)) + size(&[t])
+}
+
+fn main()
+        uses Out {
+    Out.print(doubled(1_u8))
+    Out.print(doubled(1_u16))
+}

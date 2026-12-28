@@ -1,0 +1,54 @@
+src/main.hype:14:18: error: expected `i32`, found `&Option[(a: (a: (a: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))), b: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))))), b: (a: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))), b: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))))), b: (a: (a: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))), b: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))))), b: (a: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))), b: (a: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8))), b: (a: (a: (a: u8, b: u8), b: (a: u8, b: u8)), b: (a: (a: u8, b: u8), b: (a: u8, b: u8)))))))]`
+    let x: i32 = &Some(t)
+                 ^^^^^^^^
+src/main.hype:15:18: error: expected `i32`, found `&…`
+    let x: i32 = &&Some(t)
+                 ^^^^^^^^^
+src/main.hype:18:18: error: expected `i32`, found `(a: …, b: …)`
+    let x: i32 = t
+                 ^
+src/main.hype:19:18: error: expected `i32`, found `Of[…]`
+    let x: i32 = Of(it: t)
+                 ^^^^^^^^^
+src/main.hype:20:18: error: expected `i32`, found `&…`
+    let x: i32 = &t
+                 ^^
+src/main.hype:21:18: error: expected `i32`, found `Array[…, 1]`
+    let x: i32 = [t]
+                 ^^^
+src/main.hype:22:18: error: expected `i32`, found a closure
+    let x: i32 = |y: i32| t
+                 ^^^^^^^^^^
+src/main.hype:23:18: error: expected `i32`, found `Option[…]`
+    let x: i32 = Some(t)
+                 ^^^^^^^
+src/main.hype:24:27: error: expected `Array[u8, 3]`, found `(a: …, b: …)`
+    let u: Array[u8, 3] = t
+                          ^
+src/main.hype:25:31: error: this value is not used: `.drop()` discards it
+    let v: fn(i32) = |y: i32| t
+                              ^
+src/main.hype:26:25: error: expected `Option[u8]`, found `Option[…]`
+    let o: Option[u8] = Some(t)
+                        ^^^^^^^
+src/main.hype:27:22: error: expected `u8`, found `(a: …, b: …)`
+    let r: &[u8] = &[t, t]
+                     ^
+src/main.hype:27:25: error: expected `u8`, found `(a: …, b: …)`
+    let r: &[u8] = &[t, t]
+                        ^
+src/main.hype:28:9: error: the field `b` is missing
+    let (a: b) = t
+        ^^^^^^
+src/main.hype:29:14: error: expected `i32`, found `(a: …, b: …)`
+    give(|x| t)
+             ^
+src/main.hype:30:7: error: `(a: …, b: …)` has no method `missing`
+    t.missing()
+      ^^^^^^^
+src/main.hype:31:7: error: `(a: …, b: …)` has no field `missing`
+    t.missing
+      ^^^^^^^
+src/main.hype:32:5: error: `(a: …, b: …)` does not implement `Add[…]`
+    t + t
+    ^^^^^

@@ -151,13 +151,23 @@ bool needs_drop(Type type) {
     return type.kind == FUNCTION_TYPE || type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE ||
            type.kind == ENUM_TYPE;
 }
+// The most types that a part of one is written with: a reader needs no more, and one that doubles
+// each time a function calls itself is megabytes of text.
+enum { SAID_MAX = 256 };
+static bool unsaid(Type type) {
+    return nested_count(type.nested) >= SAID_MAX;
+}
 const char *nested_type_name(Type type) {
+    if (unsaid(type)) {
+        return "…";
+    }
     return type.kind == UNBOUND_INT     ? "{integer}"
            : type.kind == UNBOUND_FLOAT ? "{float}"
                                         : type.name;
 }
 void write_type_part(Buffer *out, Type type, TypePosition position) {
     const char *name = nested_type_name(type);
+    const bool elided = unsaid(type);
     size_t prefix = 0;
     while (reference(type) || pointer(type)) {
         prefix += strlen(reference_prefix(type.kind));
@@ -165,7 +175,7 @@ void write_type_part(Buffer *out, Type type, TypePosition position) {
     }
     // In an argument list a comma can continue `uses`. In a result, `from` or `uses`
     // can belong to either function. Keep any reference outside the parentheses.
-    if (type.kind == FUNCTION_TYPE &&
+    if (!elided && type.kind == FUNCTION_TYPE &&
         (position == FUNCTION_RESULT || signature_of(type)->effects.passed)) {
         append(out, (Text){.data = name, .length = prefix});
         repeat(out, '(', 1);
