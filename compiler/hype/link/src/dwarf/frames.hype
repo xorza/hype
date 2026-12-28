@@ -105,7 +105,7 @@ impl Frames {
 }
 
 /// DWARF's number of a register, by an instruction's.
-pub(parent) fn number(arch: Arch, kind: RegKind, reg: u8) -> usize {
+local fn number(arch: Arch, kind: RegKind, reg: u8) -> usize {
     match arch, kind {
         .X86_64, .General => usize.from(X64_NUMBERS[usize.from(reg)]),
         .X86_64, .Float => 17 + usize.from(reg),
@@ -115,7 +115,7 @@ pub(parent) fn number(arch: Arch, kind: RegKind, reg: u8) -> usize {
 }
 
 /// The section's bytes, for an object whose code is at `text` in memory.
-pub(parent) fn section(
+local fn section(
     heap: Heap,
     object: &Object,
     arch: Arch,

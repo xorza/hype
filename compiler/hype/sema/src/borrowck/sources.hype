@@ -10,14 +10,14 @@ use core.vec.Vec
 use mir.{ENTRY, Point}
 
 /// The constraints of a body by the region that is outlived.
-pub(parent) struct Sources {
+local struct Sources {
     /// Where the regions of `longs` start that outlive each, by its index, then how many there are.
     starts: Vec<usize>,
     longs: Vec<RegionId>,
 }
 
 impl Sources {
-    pub(parent) fn new(heap: Heap, region_count: usize, constraints: &[Outlives]) -> Self {
+    local fn new(heap: Heap, region_count: usize, constraints: &[Outlives]) -> Self {
         // Each holds the end of its run, and goes down to its start as the run is filled.
         mut starts = Vec.filled(heap, region_count + 1, 0_usize)
         for constraint in constraints {
@@ -39,7 +39,7 @@ impl Sources {
 
     /// The regions a value in a place of any of `to` may have come through, those of the place among
     /// them. It comes through no other that `is_passed` refuses.
-    pub(parent) fn of(
+    local fn of(
         self: &Self,
         heap: Heap,
         to: &[RegionId],

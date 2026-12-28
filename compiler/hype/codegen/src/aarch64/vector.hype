@@ -118,7 +118,7 @@ fn single(op: VectorOp, lanes: Lanes) -> (is_turned: bool, word: u64) {
 struct Writer { asm: &mut A64Assembler }
 
 /// Writes an instruction whose result or first operand is a vector.
-pub(parent) fn write(asm: &mut A64Assembler, step: Step) {
+local fn write(asm: &mut A64Assembler, step: Step) {
     let Step(op:, result:, places:, ..) = step
     mut writer = Writer(asm:)
     match op {
@@ -159,7 +159,7 @@ pub(parent) fn write(asm: &mut A64Assembler, step: Step) {
 }
 
 /// `mov` of a whole register to another.
-pub(parent) fn mov_vector(asm: &mut A64Assembler, rd: FpReg, rn: FpReg) {
+local fn mov_vector(asm: &mut A64Assembler, rd: FpReg, rn: FpReg) {
     if rd != rn {
         asm.push(Inst.Parts(word: ORR, rd:, rn:, rm: rn))
     }

@@ -15,7 +15,7 @@ use value.ValueId
 use value.bin_op.BinOp
 
 /// How many cases patterns side by side have: a choice of a case of each.
-pub(parent) fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
+local fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
     mut count = 1_usize
     for pat in pats {
         count *= cases_of(hir, *pat)
@@ -43,7 +43,7 @@ fn cases_of(hir: &Hir, pat: PatId) -> usize {
 
 /// Chooses the sides of the `|`s of the case at a position of patterns side by side, into
 /// `choices`: the last one's vary fastest, as in the check of which case a value reaches.
-pub(parent) fn choose_all(lowerer: &mut Lowerer, pats: &[PatId], mut case: usize) {
+local fn choose_all(lowerer: &mut Lowerer, pats: &[PatId], mut case: usize) {
     mut count = cases_of_all(lowerer.hir, pats)
     for pat in pats {
         count /= cases_of(lowerer.hir, *pat)
@@ -91,7 +91,7 @@ fn chosen(lowerer: &Lowerer, or: PatId) -> PatId {
 
 /// The bindings of a pattern, into `pat_bindings`: each once, as every side of an `|`
 /// binds the same.
-pub(parent) fn bindings_of(lowerer: &mut Lowerer, pat: PatId) {
+local fn bindings_of(lowerer: &mut Lowerer, pat: PatId) {
     let hir = lowerer.hir
     match hir.tables.pats[pat] {
         .Binding(binding) | .Lent(binding:, ..) => lowerer.pat_bindings.push(binding),
@@ -143,7 +143,7 @@ fn text_equals(
 }
 
 /// Lends what the case chosen of a pattern binds of `place` to the guard of its arm.
-pub(parent) fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) {
+local fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) {
     let hir = lowerer.hir
     match hir.tables.pats[pat] {
         .Wild | .Literal(..) | .Text(..) => { },
@@ -176,13 +176,7 @@ pub(parent) fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: 
 
 /// Writes what the case chosen of a pattern binds of `place`: copied where it is read,
 /// moved out where what is not copied is taken apart.
-pub(parent) fn bind(
-    lowerer: &mut Lowerer,
-    pat: PatId,
-    place: Place,
-    read_node: NodeId,
-    taking: Taking,
-) {
+local fn bind(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId, taking: Taking) {
     let hir = lowerer.hir
     let fields = match hir.tables.pats[pat] {
         .Wild | .Literal(..) | .Text(..) => return,
@@ -238,7 +232,7 @@ pub(parent) fn bind(
 /// Ends what the case chosen of a pattern that takes `place` apart leaves of it: a part
 /// matched by `_` ends, and the place holds nothing after. `is_top` where the place is
 /// the scrutinee's, which nothing around ends.
-pub(parent) fn end_taken(
+local fn end_taken(
     lowerer: &mut Lowerer,
     pat: PatId,
     place: Place,
@@ -276,7 +270,7 @@ pub(parent) fn end_taken(
 /// Goes on where the case chosen of a pattern matches what `place` holds, and to `fail`
 /// where it does not: outer tests first, as a part of a variant is read only where the
 /// enum holds it.
-pub(parent) fn test_pattern(
+local fn test_pattern(
     lowerer: &mut Lowerer,
     pat: PatId,
     place: Place,

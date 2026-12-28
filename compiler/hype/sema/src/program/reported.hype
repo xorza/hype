@@ -11,7 +11,7 @@ export struct Reported { evidence: () }
 
 impl Reported {
     /// That an error is told, by who knows of one: `is_told` says so.
-    pub(parent) fn of(is_told: bool) -> Reported {
+    local fn of(is_told: bool) -> Reported {
         assert(is_told)
         Reported(evidence: ())
     }

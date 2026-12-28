@@ -102,7 +102,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
+local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
     unsafe {
         let path = posix.zero_ended(root.as_bytes())
         // A `struct statfs`, 2168 bytes, the marks from the 64th on.
@@ -244,7 +244,7 @@ impl Told {
     }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     let task = this_task().await()
     unsafe {
         let watched = at(number)
@@ -268,7 +268,7 @@ pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     }
 }
 
-pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
     unsafe {
         (*at(number)).told.lock(|told| unsafe {
             if told.is_lost {
@@ -292,7 +292,7 @@ pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
     }
 }
 
-pub(parent) unsafe fn end(number: usize) {
+local unsafe fn end(number: usize) {
     unsafe {
         let watched = at(number)
         FSEventStreamStop((*watched).stream)

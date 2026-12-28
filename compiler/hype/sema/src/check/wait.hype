@@ -12,12 +12,7 @@ use resolve.signatures.signature
 use syntax.node.{Asyncness, NodeId}
 
 /// `f(a).await()`, whose call is written at `value`.
-pub(parent) fn await_(
-    checker: &mut Checker,
-    value: NodeId,
-    node: NodeId,
-    expect: Expect,
-) -> ExprId {
+local fn await_(checker: &mut Checker, value: NodeId, node: NodeId, expect: Expect) -> ExprId {
     let called = match checker.names.node(value) {
         .Call(callee:, used_effects:, args:) => {
             call(checker, callee, used_effects, args, value, expect)
@@ -47,7 +42,7 @@ pub(parent) fn await_(
 }
 
 /// Reports the call `called`, written at `node` with no `.await()`, where it may wait.
-pub(parent) fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId) -> ExprId {
+local fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId) -> ExprId {
     if callee_of(checker, called) is Some((callee:, asyncness: .Async)) {
         let at = checker.names.at(node)
         let error = match refusal(checker) {

@@ -29,7 +29,7 @@ pub struct FnShape {
 
 impl FnShape {
     /// Writes its name, what it takes and what it gives.
-    pub(parent) fn write_head(self: &Self, shapes: &LangShapes, out: &mut Writer) {
+    local fn write_head(self: &Self, shapes: &LangShapes, out: &mut Writer) {
         out.put(shapes.text(self.name))
         if self.own > 0 {
             out.write("<${shapes.text(self.generics)}>")
@@ -53,22 +53,19 @@ impl FnShape {
 @derive(Copy, Eq)
 pub struct FnKind { pub safety: Safety, pub asyncness: Asyncness }
 
-pub(parent) comptime SAFE: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Plain)
+local comptime SAFE: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Plain)
 
-pub(parent) comptime UNSAFE: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Plain)
+local comptime UNSAFE: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Plain)
 
-pub(parent) comptime SAFE_ASYNC: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Async)
+local comptime SAFE_ASYNC: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Async)
 
-pub(parent) comptime UNSAFE_ASYNC: FnKind = FnKind(
-    safety: Safety.Unsafe,
-    asyncness: Asyncness.Async,
-)
+local comptime UNSAFE_ASYNC: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Async)
 
 /// A function the compiler supplies, and where the library declares it.
 @derive(Copy)
 pub struct IntrinsicShape {
-    pub(parent) intrinsic: Intrinsic,
-    pub(parent) place: IntrinsicPlace,
+    local intrinsic: Intrinsic,
+    local place: IntrinsicPlace,
     pub shape: FnShape,
 }
 
@@ -89,7 +86,7 @@ pub enum IntrinsicPlace {
 
 impl IntrinsicPlace {
     /// Whether the block of `owner`, or a module where it is `None`, is there.
-    pub(parent) fn holds(self: Self, owner: Option<Owner>) -> bool {
+    local fn holds(self: Self, owner: Option<Owner>) -> bool {
         match self, owner {
             .Module, None => true,
             .Pointers, Some(.Ptr(_)) => true,
@@ -103,7 +100,7 @@ impl IntrinsicPlace {
     }
 
     /// The names of the block's parameters.
-    pub(parent) fn names(self: Self) -> &[&Str] from static {
+    local fn names(self: Self) -> &[&Str] from static {
         match self {
             .Module | .Text => &[],
             .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText => &["T"],
@@ -126,10 +123,10 @@ pub enum Within {
 /// A shape as a message tells it: a pointer's function as that of `*T`, which `*mut T` declares with `*mut`
 /// for `*`.
 @derive(Copy)
-pub(parent) struct FnText { shapes: &LangShapes, shape: &FnShape }
+local struct FnText { shapes: &LangShapes, shape: &FnShape }
 
 impl FnText {
-    pub(parent) fn new(shapes: &LangShapes, shape: &FnShape) -> FnText from (shapes, shape) {
+    local fn new(shapes: &LangShapes, shape: &FnShape) -> FnText from (shapes, shape) {
         FnText(shapes:, shape:)
     }
 }

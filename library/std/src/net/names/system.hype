@@ -72,7 +72,7 @@ struct Info {
     next: usize,
 }
 
-pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
+local async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
     let task = this_task().await()
     unsafe {
         let size = size_of<Lookup>()

@@ -16,7 +16,7 @@ use syntax.tokens.token_text
 
 /// The result and the parameters of a closure: what it captures, then its own, each
 /// binding it captures reached through the first. Its value.
-pub(parent) fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId {
+local fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId {
     lowerer.builder.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
     let signature = lowerer.program.signature(closure.def)
     let env_ty = lowerer.program.types.lists[signature.params][0]
@@ -50,7 +50,7 @@ pub(parent) fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> E
 }
 
 /// Where a binding is: its local, or where a closure being lowered holds it.
-pub(parent) fn binding_place(lowerer: &Lowerer, binding: BindingId) -> Place {
+local fn binding_place(lowerer: &Lowerer, binding: BindingId) -> Place {
     match lowerer.elsewhere.iter().find(|held| held.binding == binding) {
         Some((place:, ..)) => *place,
         None => Place.whole(local_of(lowerer, binding)),
@@ -84,7 +84,7 @@ fn known_after(lowerer: &Lowerer, bindings: &[BindingId], end: usize) -> Span {
 }
 
 /// The same of a `let` at `node`, whose value does not know them, or of the `for` that it was made for.
-pub(parent) fn known_after_let(
+local fn known_after_let(
     lowerer: &Lowerer,
     bindings: &[BindingId],
     node: NodeId,
@@ -97,7 +97,7 @@ pub(parent) fn known_after_let(
 }
 
 /// The local of a binding, which is declared here, and whose name stands for it in `known`.
-pub(parent) fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> LocalId {
+local fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> LocalId {
     let Binding(name:, ty:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let name = match role {
         .Pattern => LocalName.Pattern(name),
@@ -116,7 +116,7 @@ pub(parent) fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -
 
 /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
 /// begins where it matches. Their names stand for them up to `end`.
-pub(parent) fn declare_bindings(
+local fn declare_bindings(
     lowerer: &mut Lowerer,
     pat: PatId,
     scrutinee: ExprId,
@@ -138,7 +138,7 @@ pub(parent) fn declare_bindings(
 }
 
 /// Has `binding` be at `place`, which is in no local of its own.
-pub(parent) fn hold_elsewhere(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
+local fn hold_elsewhere(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
     lowerer.elsewhere.push((binding:, place:))
     note_given(lowerer, binding, place)
 }
@@ -160,12 +160,12 @@ fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
 }
 
 /// The local of a binding that is declared.
-pub(parent) fn local_of(lowerer: &Lowerer, binding: BindingId) -> LocalId {
+local fn local_of(lowerer: &Lowerer, binding: BindingId) -> LocalId {
     let local = lowerer.binding_locals[binding.index() - lowerer.first_binding]
     local else { panic("a binding is declared before it is read") }
 }
 
 /// Where a node of the body is written.
-pub(parent) fn span_of(lowerer: &Lowerer, node: NodeId) -> Span {
+local fn span_of(lowerer: &Lowerer, node: NodeId) -> Span {
     lowerer.program.node_location(lowerer.file, node).span
 }

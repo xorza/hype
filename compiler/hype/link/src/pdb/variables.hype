@@ -67,7 +67,7 @@ comptime FIRST_XMM: usize = 154
 comptime FIRST_HIGH_XMM: usize = 252
 
 /// What writes them, with its buffers.
-pub(parent) struct Variables {
+local struct Variables {
     spans: Spans,
     /// The parts of the variable that is written.
     parts: Vec<Bytes>,
@@ -99,7 +99,7 @@ enum Pointer {
 }
 
 impl Variables {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Variables(
             spans: Spans.new(heap),
             parts: Vec.new(heap),
@@ -110,7 +110,7 @@ impl Variables {
 
     /// One of a function, whose type has the number `ty`, as it is in runs of its scope's
     /// code, or in all of the function's.
-    pub(parent) fn put(
+    local fn put(
         self: &mut Self,
         object: &Object,
         function: &Function,

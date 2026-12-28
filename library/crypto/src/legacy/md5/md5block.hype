@@ -10,7 +10,7 @@ fn step(f: u32, a: u32, x: u32, k: u32, by: u32, b: u32) -> u32 {
     b.wrapping_add(rotate_left_32(f.wrapping_add(a).wrapping_add(x).wrapping_add(k), by))
 }
 
-pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
+local fn block(dig: &mut Digest, p: &[u8]) {
     // load state
     mut a = dig.s[0]
     mut b = dig.s[1]

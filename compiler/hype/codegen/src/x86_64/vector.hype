@@ -14,7 +14,7 @@ use x86_64.inst.{Block, Inst, ShiftOp}
 use x86_64.reg.{XMM0, XMM14}
 
 /// What an instruction of two vectors needs besides `FP_TEMP`.
-pub(parent) comptime SECOND_TEMP: FpReg = XMM14
+local comptime SECOND_TEMP: FpReg = XMM14
 
 comptime ONES: u64 = 0xffff_ffff_ffff_ffff
 
@@ -34,25 +34,25 @@ comptime FOUR_REVERSED: u8 = 0x1b
 comptime PAIRS_SWAPPED: u8 = 0xb1
 
 /// `vcvtph2ps`: the `f32` of each `f16` of the lower half of a register, or of its first ones.
-pub(parent) comptime TO_F32: Vex = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x13)
+local comptime TO_F32: Vex = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x13)
 
 /// `vcvtps2ph`, as a store: the `f16` nearest each `f32`, of two the even one where it is given a 0.
-pub(parent) comptime TO_F16: Vex = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x1d)
+local comptime TO_F16: Vex = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x1d)
 
 comptime XOR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xef)
 
 comptime OR: Vex = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0xeb)
 
 /// The instructions of a table that have the prefix 0x66.
-pub(parent) fn common(opcode: u8) -> Vex {
+local fn common(opcode: u8) -> Vex {
     Vex(table: Table.X0f, prefix: Prefix.X66, opcode:)
 }
 
-pub(parent) fn second(opcode: u8) -> Vex {
+local fn second(opcode: u8) -> Vex {
     Vex(table: Table.X0f38, prefix: Prefix.X66, opcode:)
 }
 
-pub(parent) fn third(opcode: u8) -> Vex {
+local fn third(opcode: u8) -> Vex {
     Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
 }
 
@@ -153,7 +153,7 @@ fn block_of(class: Class) -> Block {
 struct Writer { asm: &mut X64Assembler, lanes: Lanes, block: Block }
 
 /// Writes an instruction whose result or first operand is a vector.
-pub(parent) fn write(asm: &mut X64Assembler, step: Step) {
+local fn write(asm: &mut X64Assembler, step: Step) {
     let Step(function:, op:, class:, result:, places:) = step
     let block = block_of(class)
     match op {

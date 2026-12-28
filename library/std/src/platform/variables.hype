@@ -17,7 +17,7 @@ pub fn value_of(text: &[u8], name: &[u8]) -> Option<&[u8]> from text {
 }
 
 /// Gives each variable of this program that a command's child gets too.
-pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
+local fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
     unsafe {
         let texts: *mut *mut Option<*mut u8> = system.start_words().add(system.VARS).cast()
         mut next = texts.read()

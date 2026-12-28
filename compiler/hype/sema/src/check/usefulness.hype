@@ -50,7 +50,7 @@ comptime ARMS_MAX: usize = 100
 
 /// What the check finds.
 @derive(Eq)
-pub(parent) enum Finding {
+local enum Finding {
     /// A value no arm matches, as a pattern is written, and the enum it is of where that is one
     /// that may gain it. `arms` are what would cover all, where they are asked for.
     Missing(value: String, grows: Option<DefId>, arms: Option<MissingArms>),
@@ -62,7 +62,7 @@ pub(parent) enum Finding {
 
 /// What a check looks for beside what is wrong.
 @derive(Copy, Eq)
-pub(parent) enum Wanted {
+local enum Wanted {
     Errors,
     /// The arms that a `match` lacks too.
     Arms,
@@ -70,7 +70,7 @@ pub(parent) enum Wanted {
 
 /// What values reach.
 @derive(Copy, Eq)
-pub(parent) enum Side {
+local enum Side {
     /// The arm at a position.
     Arm(value: usize),
     /// A side of an `|`.
@@ -79,10 +79,10 @@ pub(parent) enum Side {
 
 /// An arm of a `match`: a pattern for each value matched. One with a guard covers none.
 @derive(Copy)
-pub(parent) struct Arm { pub pats: &[PatId], pub is_guarded: bool }
+local struct Arm { pub pats: &[PatId], pub is_guarded: bool }
 
 /// The patterns of one body, read for the check of each of its `match`es and `let`s.
-pub(parent) struct Usefulness {
+local struct Usefulness {
     pub program: &Program,
     /// The bounds in force in the body.
     pub env: Run,
@@ -327,7 +327,7 @@ impl Usefulness {
     /// `tys`: each arm and each side of `|` in it no value reaches, then values none of the arms
     /// matches. The arms from `looped` on may be reached by none, and a loop's variants are those
     /// an enum gains, too.
-    pub(parent) fn check(
+    local fn check(
         self: &Self,
         heap: Heap,
         arms: &[Arm],

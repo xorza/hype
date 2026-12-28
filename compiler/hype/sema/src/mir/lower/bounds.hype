@@ -13,7 +13,7 @@ use value.panic_kind.PanicKind
 
 /// The range of the array, the slice or the text `of` from `start` to `end`, one of which may
 /// be left to `of`, checked as [`check_range`] does.
-pub(parent) fn range_of(
+local fn range_of(
     lowerer: &mut Lowerer,
     of: Place,
     start: Option<LocalId>,
@@ -80,7 +80,7 @@ fn usize_const(lowerer: &mut Lowerer, bits: u64) -> Operand {
 
 /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
 /// the body goes on where its positions are inside `of`, and panics where they are not.
-pub(parent) fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, node: NodeId) {
+local fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, node: NodeId) {
     let len = len_of(lowerer, of, node)
     match step {
         .Index(index) => check(lowerer, BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
@@ -145,7 +145,7 @@ fn check_edge(lowerer: &mut Lowerer, of: Place, position: LocalId, len: LocalId,
 /// Checks each index and range of a slice in `place` again, written at `node`: where code
 /// ran since it was found that may have changed the reference to the slice. An array's
 /// number of values is its type's, which no code changes.
-pub(parent) fn check_again(lowerer: &mut Lowerer, place: Place, node: NodeId) {
+local fn check_again(lowerer: &mut Lowerer, place: Place, node: NodeId) {
     let steps = lowerer.builder.projections[place.projection].len()
     let outer = lowerer.builder.wait_reads()
     mut of = Place.whole(place.local)

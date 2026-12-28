@@ -74,7 +74,7 @@ use value.symbol.Symbol
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw
 /// pointer or an `Option` of one.
-pub(parent) fn check_variadic(checker: &mut Checker) {
+local fn check_variadic(checker: &mut Checker) {
     for expr in checker.body.hir.exprs.ids() {
         let (callee:, args:) = match checker.body.hir.exprs[expr] {
             .Call(callee:, args:, ..) => (callee:, args:),
@@ -106,7 +106,7 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
 
 /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
 /// parameters.
-pub(parent) fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
+local fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
     if checker.names.program.types.args[args].is_empty() {
         return ty
     }
@@ -116,7 +116,7 @@ pub(parent) fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
 /// The generic arguments of `def` where it is named at `node`, with the arguments
 /// `written`: each after them is inferred by the end of the body, as an expression
 /// takes no default.
-pub(parent) fn item_args(
+local fn item_args(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -246,7 +246,7 @@ fn args_of_header(
 /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
 /// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
 /// a variable; on an error, `arg_stack` is as it was.
-pub(parent) fn push_args(
+local fn push_args(
     checker: &mut Checker,
     def: DefId,
     params: Run,
@@ -312,7 +312,7 @@ pub(parent) fn push_args(
 
 /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
 /// `node`: where any is a variable, it is to be known by the end of the body.
-pub(parent) fn take_args(
+local fn take_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
@@ -329,7 +329,7 @@ pub(parent) fn take_args(
 
 /// Binds each variable of `args` that is free to the error: what is reported says why
 /// nothing states it.
-pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
+local fn forget_args(checker: &mut Checker, args: ArgsId) {
     for nth in 0..checker.names.program.types.args[args].len() {
         match checker.names.program.types.args[args][nth] {
             .Ty(ty) => forget_ty(checker, ty),
@@ -340,7 +340,7 @@ pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
 
 /// As [`forget_args`](forget_args), of each variable in `ty`, but for those of an associated type: what is
 /// wrong states no argument of one.
-pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
+local fn forget_ty(checker: &mut Checker, ty: TyId) {
     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         .Infer(var) => checker.body.infer.bind(var, checker.error),
@@ -390,7 +390,7 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
 }
 
 /// A call, written where `expect` says what takes its result.
-pub(parent) fn call(
+local fn call(
     checker: &mut Checker,
     callee: NodeId,
     used_effects: NodeList,
@@ -664,7 +664,7 @@ fn call_on_type(
 }
 
 /// The argument at `nth` of a call that takes none by a name, and whether it is written with one, which is reported.
-pub(parent) fn unnamed_arg(
+local fn unnamed_arg(
     checker: &mut Checker,
     args: NodeList,
     nth: usize,
@@ -681,7 +681,7 @@ pub(parent) fn unnamed_arg(
 }
 
 /// Checks the arguments of a call that nothing states the parameters of, each by itself.
-pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
+local fn arguments_alone(checker: &mut Checker, args: NodeList) {
     for nth in 0..args.len() {
         let arg = match checker.names.node(checker.names.nth(args, nth)) {
             .Labeled(value:, ..) => value,
@@ -700,7 +700,7 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
 /// does and no value, with the generic arguments written after it: a name that is no
 /// binding, or a member of a module. Anything else such a name stands for has no
 /// function to call, and is reported.
-pub(parent) fn type_before_dot(
+local fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
 ) -> Option<Result<(before: BeforeDot, stated: StatedArgs), Reported>> {
@@ -770,7 +770,7 @@ fn args_before_dot(
 
 /// The constant `name` of the type or the effect `named`, written at `base` with the arguments
 /// `written`: `None` where its blocks have none.
-pub(parent) fn constant_of(
+local fn constant_of(
     checker: &mut Checker,
     named: Named,
     written: StatedArgs,
@@ -808,7 +808,7 @@ fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
 }
 
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
-pub(parent) fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
+local fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
     let kind = match named {
         .Def(def) => {
             return match checker.names.program.defs[def].kind {
@@ -896,7 +896,7 @@ fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol)
 }
 
 /// Whether the module being checked may name the function `def`.
-pub(parent) fn may_call(checker: &Checker, def: DefId) -> bool {
+local fn may_call(checker: &Checker, def: DefId) -> bool {
     let named = checker.names.program.defs[def]
     sees(checker.names.program, checker.names.scope.module, named.module, named.visibility)
 }
@@ -1161,7 +1161,7 @@ fn method_of(
 /// A call of the function `def`, with the generic arguments `instance`, and the
 /// arguments written, after `receiver` where it is a method called on one, where `expect`
 /// takes the result.
-pub(parent) fn call_function(
+local fn call_function(
     checker: &mut Checker,
     def: DefId,
     receiver: Option<ExprId>,
@@ -1300,7 +1300,7 @@ pub(parent) fn call_function(
 
 /// Of the generic arguments `instance` of a call of `def` those that the call states or leaves open. The type
 /// of an effect's implementation is that of the `with` that gives it, which is held to it there.
-pub(parent) fn stated_by_call(checker: &mut Checker, def: DefId, instance: ArgsId) -> ArgsId {
+local fn stated_by_call(checker: &mut Checker, def: DefId, instance: ArgsId) -> ArgsId {
     if operation_of(checker.names.program, def) is Some(_) {
         return NO_ARGS
     }
@@ -1348,7 +1348,7 @@ fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
 
 /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
 /// must-close value ends by being closed alone.
-pub(parent) fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+local fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
     no_arguments(checker, args, node)
     let value = place(checker, value, Expect.Anything)
     let ty = checker.ty(value)

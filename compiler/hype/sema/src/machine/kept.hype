@@ -25,7 +25,7 @@ comptime ALIGN_MAX = 8_u64
 
 /// The result of a run and each block of the heap that it refers to, through however many others: as
 /// much of one as the references to it say.
-pub(parent) struct Kept {
+local struct Kept {
     memory: &Memory,
     program: &Program,
     /// The result, and then the blocks as they were found.
@@ -63,7 +63,7 @@ enum State { New, Open, Done }
 
 impl Kept {
     /// Finds what the value of the type `ty` at `at` refers to.
-    pub(parent) fn new(
+    local fn new(
         memory: &Memory,
         program: &Program,
         at: Pointer,
@@ -110,17 +110,17 @@ impl Kept {
     }
 
     /// The result.
-    pub(parent) fn value(self: &Self) -> Result<Constant, Unkept> {
+    local fn value(self: &Self) -> Result<Constant, Unkept> {
         self.constant(&self.parts[0])
     }
 
     /// The types of the values in the blocks, each once.
-    pub(parent) fn types(self: &Self) -> &[TyId] {
+    local fn types(self: &Self) -> &[TyId] {
         self.types.as_slice()
     }
 
     /// The blocks, in their order.
-    pub(parent) fn blocks(self: &Self) -> Result<Vec<BlockData>, Unkept> {
+    local fn blocks(self: &Self) -> Result<Vec<BlockData>, Unkept> {
         mut blocks = Vec.new(self.program.heap)
         for place in &self.order {
             let part = &self.parts[*place]

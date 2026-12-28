@@ -56,7 +56,7 @@ impl FieldsIn {
     }
 
     /// What has the fields as a message names it: `Shape.Circle` for a variant.
-    pub(parent) fn name(self: Self, program: &Program) -> String {
+    local fn name(self: Self, program: &Program) -> String {
         match self {
             .Ty(ty) => String.from(program.heap, ty_name(program, ty)),
             .Variant(of:, nth:) => {

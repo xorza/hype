@@ -87,7 +87,7 @@ pub struct Commands {
 
 impl Segment {
     /// The segment of a part of the file: its pages, loaded as they are.
-    pub(parent) fn of(name: &Str, part: Part, protection: usize, flags: usize) -> Self {
+    local fn of(name: &Str, part: Part, protection: usize, flags: usize) -> Self {
         Segment(
             name:,
             addr: BASE + part.offset,
@@ -102,7 +102,7 @@ impl Segment {
 
 impl Section {
     /// The section of a part of the file.
-    pub(parent) fn of(name: &Str, part: Part, align: usize, flags: usize) -> Self {
+    local fn of(name: &Str, part: Part, align: usize, flags: usize) -> Self {
         Section(
             name:,
             addr: BASE + part.offset,
@@ -134,7 +134,7 @@ fn name16(file: &mut File, name: &Str) {
 }
 
 /// Which power of two `align` is.
-pub(parent) fn bits_of(align: usize) -> usize {
+local fn bits_of(align: usize) -> usize {
     usize.from(align.trailing_zeros())
 }
 
@@ -215,12 +215,12 @@ impl Commands {
     }
 
     /// A command that names a run of `__LINKEDIT`.
-    pub(parent) fn linkedit(self: &mut Self, command: usize, part: Part) {
+    local fn linkedit(self: &mut Self, command: usize, part: Part) {
         self.numbers(command, &[part.offset, part.size])
     }
 
     /// A command of a few numbers and a text after them.
-    pub(parent) fn named(self: &mut Self, command: usize, numbers: &[usize], name: &Str) {
+    local fn named(self: &mut Self, command: usize, numbers: &[usize], name: &Str) {
         let start = self.begin(command)
         for number in numbers {
             self.file.put_u32(*number)
@@ -231,7 +231,7 @@ impl Commands {
 }
 
 /// A name of a C function as a library has it: after an underscore.
-pub(parent) fn put_c_name(names: &mut File, name: &Str) {
+local fn put_c_name(names: &mut File, name: &Str) {
     names.put_bytes("_".as_bytes())
     names.put_text(name)
 }
@@ -260,7 +260,7 @@ impl Symbols {
     }
 
     /// A symbol an import, for the loader.
-    pub(parent) fn of_imports(heap: Heap, object: &Object, libraries: &Libraries) -> Self {
+    local fn of_imports(heap: Heap, object: &Object, libraries: &Libraries) -> Self {
         mut Symbols(table:, names:) = Symbols.new(heap)
         for import in &object.imports {
             table.put_u32(names.len())

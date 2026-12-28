@@ -54,7 +54,7 @@ comptime DW_LLE_BASE_ADDRESS: u8 = 6
 comptime BASE_COUNT_MIN: usize = 3
 
 /// Where all of a variable of `size` bytes is.
-pub(parent) fn put(placed: Placed, pieces: &[Piece], size: usize, file: &mut File) {
+local fn put(placed: Placed, pieces: &[Piece], size: usize, file: &mut File) {
     if pieces.first() is Some(only) && only.bytes.offset == 0 && only.bytes.size == size {
         return put_place(placed, only.place, file)
     }
@@ -142,7 +142,7 @@ fn put_known(placed: Placed, at: usize, offset: i64, file: &mut File) {
 }
 
 /// The places of a variable of a function whose code is `start` bytes into the program's.
-pub(parent) fn put_list(
+local fn put_list(
     placed: Placed,
     spans: &[Span],
     pieces: &[Piece],

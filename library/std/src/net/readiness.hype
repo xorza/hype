@@ -18,7 +18,7 @@ use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
 /// The next connection, and who made it to `from`.
-pub(parent) async unsafe fn accept(
+local async unsafe fn accept(
     source: *mut Source,
     from: &mut RawAddress,
 ) -> Result<*mut Source, NetError> {
@@ -35,12 +35,12 @@ pub(parent) async unsafe fn accept(
     }
 }
 
-pub(parent) async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
+local async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
     let family = to.ip.family()
     unsafe { connect_to(&mut RawAddress.of(to, family), family).await() }
 }
 
-pub(parent) async unsafe fn connect_to(
+local async unsafe fn connect_to(
     to: &mut RawAddress,
     family: Family,
 ) -> Result<*mut Source, NetError> {
@@ -78,7 +78,7 @@ async unsafe fn connected(source: *mut Source) -> Result<(), NetError> {
     }
 }
 
-pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result<usize, NetError> {
+local async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -91,7 +91,7 @@ pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result
     }
 }
 
-pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(), NetError> {
+local async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -110,10 +110,7 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(
 }
 
 /// Writes the first of the bytes, once the system takes any, and gives how many.
-pub(parent) async unsafe fn write_some(
-    source: *mut Source,
-    bytes: &[u8],
-) -> Result<usize, NetError> {
+local async unsafe fn write_some(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
@@ -127,10 +124,7 @@ pub(parent) async unsafe fn write_some(
 }
 
 /// The next message. One with no room for all of it is lost.
-pub(parent) async unsafe fn receive(
-    source: *mut Source,
-    into: &mut [u8],
-) -> Result<Received, NetError> {
+local async unsafe fn receive(source: *mut Source, into: &mut [u8]) -> Result<Received, NetError> {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
@@ -149,11 +143,7 @@ pub(parent) async unsafe fn receive(
     }
 }
 
-pub(parent) async unsafe fn send(
-    source: *mut Source,
-    bytes: &[u8],
-    to: Address,
-) -> Result<(), NetError> {
+local async unsafe fn send(source: *mut Source, bytes: &[u8], to: Address) -> Result<(), NetError> {
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)

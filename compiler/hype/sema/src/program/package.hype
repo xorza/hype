@@ -20,13 +20,13 @@ export comptime PackageId = Id<Package>
 
 /// A folder with a manifest and the modules under its `src/`.
 export struct Package {
-    pub(parent) manifest: Result<Manifest, Reported>,
+    local manifest: Result<Manifest, Reported>,
     /// The file of its manifest.
     export manifest_file: FileId,
     export modules: Map<PathId, ModuleId>,
     /// The packages its manifest depends on, by the names its `use` paths start with.
     export dependencies: Map<Symbol, PackageId>,
-    pub(parent) place: PackagePlace,
+    local place: PackagePlace,
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
     export entry: Option<InstanceId>,
@@ -57,7 +57,7 @@ export enum Role {
 }
 
 /// The rules that a build of `package` goes by: its workspace's, or its own.
-pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result<&RootRules, Reported> {
+local fn rules_of(program: &Program, package: PackageId) -> Result<&RootRules, Reported> {
     let package = &program.sources.packages[package]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.rules()),

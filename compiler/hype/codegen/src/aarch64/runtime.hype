@@ -18,7 +18,7 @@ use target.platform.Os
 use width.Width
 
 /// One function of the runtime as it is written.
-pub(parent) struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: Os }
+local struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: Os }
 
 /// What is still to write, in registers a call keeps: the system may be asked by one.
 comptime BYTES: Reg = X19
@@ -27,7 +27,7 @@ comptime LEN: Reg = X20
 
 impl Runtime {
     /// The system starts the program here, with the stack it made.
-    pub(parent) fn start(self: &mut Self, start: Start) {
+    local fn start(self: &mut Self, start: Start) {
         let Start(words:, then:) = start
         let not_moved = self.asm.code.label()
         let lacking = self.asm.code.label()
@@ -73,7 +73,7 @@ impl Runtime {
 
     /// Prints the line at `x0`, its length before it, to the standard error and ends the program, once `lock`
     /// returns.
-    pub(parent) fn panic(self: &mut Self, lock: Option<Id<Named>>) {
+    local fn panic(self: &mut Self, lock: Option<Id<Named>>) {
         // What a debugger shows of the caller is right with the two that this writes to.
         self.asm.enter(&[AnyReg.general(BYTES), AnyReg.general(LEN)], 0)
         self.read_line()
@@ -102,7 +102,7 @@ impl Runtime {
 
     /// Where the C library starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run`
     /// has, which ends the thread. A function of Hype keeps every register C's convention has kept.
-    pub(parent) fn thread_entry(self: &mut Self, run: Id<Named>) {
+    local fn thread_entry(self: &mut Self, run: Id<Named>) {
         self.asm.enter(&[], 0)
         self.asm.call(run)
         self.asm.mov_imm(X0, 0)
@@ -111,7 +111,7 @@ impl Runtime {
 
     /// What the system calls at a fault, on a stack that has room, with the number of the signal, what is said
     /// of it, and the registers. It returns to what has those as they were.
-    pub(parent) fn fault_entry(self: &mut Self, run: Id<Named>) {
+    local fn fault_entry(self: &mut Self, run: Id<Named>) {
         self.asm.enter(&[], 0)
         self.asm.push(mov(X0, X1))
         self.asm.push(mov(X1, X2))

@@ -18,8 +18,8 @@ library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` 
     let same = linux.now_ns()
                      ^^^^^^
 {repo}/library/std/src/platform/linux.hype:LL:COL: note: declared here
-pub(parent) unsafe fn now_ns() -> i64 {
-                      ^^^^^^
+local unsafe fn now_ns() -> i64 {
+                ^^^^^^
 library_internals/src/main.hype:23:12: error: `shared_word` is private to its package
     system.shared_word(system.FREE).add(1).drop()
            ^^^^^^^^^^^

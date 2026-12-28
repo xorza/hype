@@ -23,13 +23,13 @@ impl Trees {
     }
 
     /// Adds the tree of the module `file`.
-    pub(parent) fn push(self: &mut Self, heap: Heap, file: SourceFile, ast: Ast) {
+    local fn push(self: &mut Self, heap: Heap, file: SourceFile, ast: Ast) {
         let name = String.from(heap, file.name())
         self.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
     }
 
     /// The tree of the module `file`, which is gone from here then, where the text is the same.
-    pub(parent) fn take(self: &mut Self, file: &SourceFile) -> Option<Ast> {
+    local fn take(self: &mut Self, file: &SourceFile) -> Option<Ast> {
         if self.files.remove(file.name()) is Some((file: known, ast:)) {
             if known.text() == file.text() {
                 return Some(ast.move())

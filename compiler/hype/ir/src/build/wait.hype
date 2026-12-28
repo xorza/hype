@@ -27,7 +27,7 @@ use variable.Shown
 /// What `run` is given: where the frame is, and the task it runs for.
 comptime FRAME: ValueId = ValueId.new(0)
 
-pub(parent) comptime TASK: ValueId = ValueId.new(1)
+local comptime TASK: ValueId = ValueId.new(1)
 
 /// Where a frame holds its state, in `STATE_ACCESS`: 0 before it runs, then the number of a wait.
 comptime STATE: u64 = 0
@@ -40,7 +40,7 @@ comptime STATE_ACCESS: Access = Access.U32
 struct Target { frame: Option<ValueId>, table: Option<ValueId> }
 
 /// The wait a block of the `Mir` ends with.
-pub(parent) fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option<WaitOf> {
+local fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option<WaitOf> {
     match mir.blocks[block].terminator {
         .Call(callee:, args:, ..) => wait_of(program, mir, callee, mir.operands(args)),
         _ => None,
@@ -49,12 +49,12 @@ pub(parent) fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Opti
 
 /// How many blocks a wait takes after the one it ends: where the run goes on, the call of the callee's
 /// `run`, the end of the turn, and what follows the callee's end. The end of a turn calls nothing.
-pub(parent) fn wait_block_count(of: WaitOf) -> usize {
+local fn wait_block_count(of: WaitOf) -> usize {
     if of is .Turn { 2 } else { 4 }
 }
 
 /// The blocks that give each local its memory and go on from the frame's state.
-pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
+local fn start_run(b: &mut Building, frame: &Frame) {
     let program = b.program
     let body = b.mir
     let params = program.signature_types(b.instance).params
@@ -153,7 +153,7 @@ fn after(b: &Building, block: mir.BlockId, nth: usize) -> BlockId {
 }
 
 /// The end of the function: its result where its caller reads it.
-pub(parent) fn end_run(b: &mut Building) {
+local fn end_run(b: &mut Building) {
     let ty = b.mir.locals[RESULT].ty
     let to = b.past(FRAME, result_offset(b.program, ty))
     let from = b.by.homes[RESULT.index()]
@@ -175,7 +175,7 @@ fn give(b: &mut Building, is_over: u64) {
 ///
 /// Where it goes on is the function's own code, as the tests are that lead there: were it the call's, the
 /// waits would cut the code of each block of the source, and there may be as many blocks as waits.
-pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
+local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
     let origin = b.origin
     let (callee:, args:, dest:, next:) = match b.mir.blocks[block].terminator {
         .Call(callee:, args:, dest:, next:) => (callee:, args: b.mir.operands(args), dest:, next:),
@@ -385,7 +385,7 @@ fn both(b: &mut Building, frame: &Frame, local: LocalId) -> (home: ValueId, room
 }
 
 /// `start_run`: the run of a closure is ready to begin in the room after its captures.
-pub(parent) fn begin(b: &mut Building, job: Operand) {
+local fn begin(b: &mut Building, job: Operand) {
     let (first:, second: table) = b.pair(job)
     let room = room_of(b, first, table)
     let start = b.word(0)
@@ -394,7 +394,7 @@ pub(parent) fn begin(b: &mut Building, job: Operand) {
 }
 
 /// `resume`: whether the run in that room ends in this turn.
-pub(parent) fn resume(b: &mut Building, job: Operand, task: Operand) -> ValueId {
+local fn resume(b: &mut Building, job: Operand, task: Operand) -> ValueId {
     let (first:, second: table) = b.pair(job)
     let room = room_of(b, first, table)
     let task = b.scalar(task).value

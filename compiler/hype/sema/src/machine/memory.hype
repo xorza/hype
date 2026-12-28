@@ -28,12 +28,12 @@ use value.undefined.Undefined
 /// interpreter, a value is its bytes and a place a slot, whose bytes they are, and an offset in it, so each
 /// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
 /// to, so what it points to is known wherever it is copied.
-pub(parent) struct Memory {
+local struct Memory {
     /// Whose data it reads where it is: the texts of its literals and its values known at compile time.
     program: &Program,
     /// Where its own buffers are.
     on: Heap,
-    pub(parent) stack: Stack,
+    local stack: Stack,
     /// The bytes written that no step was taken for yet.
     work: u64,
     /// How many lives have begun, the next one's number.
@@ -55,17 +55,17 @@ comptime STEP_BYTES: u64 = 64
 /// The bytes the heap's blocks take together. An executable's heap may take as many
 /// more as the system gives; here each byte is a byte of the host, and one more that
 /// says whether it is set.
-pub(parent) comptime HEAP_BYTES_MAX: u64 = 1024 * 1024 * 1024
+local comptime HEAP_BYTES_MAX: u64 = 1024 * 1024 * 1024
 
 /// What a block of the heap takes beside its bytes, as an allocator keeps its size: so
 /// blocks of no byte are bounded too.
 comptime BLOCK_BYTES: u64 = 16
 
 /// The largest alignment a block of the heap is given: a page's.
-pub(parent) comptime HEAP_ALIGN_MAX: u64 = 4096
+local comptime HEAP_ALIGN_MAX: u64 = 4096
 
 impl Memory {
-    pub(parent) fn new(program: &Program) -> Self {
+    local fn new(program: &Program) -> Self {
         let heap = program.heap
         Memory(
             program:,
@@ -82,7 +82,7 @@ impl Memory {
 
     /// Begins a call with a slot for each of `locals`, none of its bytes set, the first of them the one
     /// returned. Where the call does not fit, none begins.
-    pub(parent) fn enter(self: &mut Self, locals: &Table<Local>) -> Result<usize, Full> {
+    local fn enter(self: &mut Self, locals: &Table<Local>) -> Result<usize, Full> {
         let first = self.stack.enter()?
         for local in locals {
             let layout = layout(self.program, local.ty) else {
@@ -98,19 +98,19 @@ impl Memory {
 
     /// Ends the innermost call, whose slots are those from `first` on. A pointer to one of them
     /// reaches nothing from here.
-    pub(parent) fn leave(self: &mut Self, first: usize) {
+    local fn leave(self: &mut Self, first: usize) {
         self.stack.leave(first)
     }
 
     /// How many steps the next one costs: one, and one more for each [`STEP_BYTES`] written since the last.
-    pub(parent) fn take_cost(self: &mut Self) -> u64 {
+    local fn take_cost(self: &mut Self) -> u64 {
         let cost = 1 + self.work / STEP_BYTES
         self.work %= STEP_BYTES
         cost
     }
 
     /// Begins a slot of `layout` in the innermost call, none of its bytes set.
-    pub(parent) fn push(self: &mut Self, layout: Layout) -> Result<SlotId, Full> {
+    local fn push(self: &mut Self, layout: Layout) -> Result<SlotId, Full> {
         let life = self.begin_life()
         let slot = self.stack.push(layout, life)?
         self.work += layout.size
@@ -126,7 +126,7 @@ impl Memory {
     }
 
     /// Where a live slot of the calls starts, in its life now.
-    pub(parent) fn start(self: &Self, slot: SlotId) -> Pointer {
+    local fn start(self: &Self, slot: SlotId) -> Pointer {
         assert(slot.index() < self.stack.live_count)
         Pointer(base: Base.Stack(slot), life: self.stack.slots[slot.index()].life, offset: 0)
     }
@@ -134,7 +134,7 @@ impl Memory {
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
     /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
     ///
-    pub(parent) fn heap_alloc(self: &mut Self, layout: Layout) -> Result<Pointer, Full> {
+    local fn heap_alloc(self: &mut Self, layout: Layout) -> Result<Pointer, Full> {
         let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
         if !is_power || layout.align > HEAP_ALIGN_MAX {
             fail Full()
@@ -165,11 +165,7 @@ impl Memory {
     /// `layout`: a pointer to it reaches nothing from here.
     ///
     /// [`heap_alloc`]: Memory.heap_alloc
-    pub(parent) fn heap_free(
-        self: &mut Self,
-        at: Pointer,
-        layout: Layout,
-    ) -> Result<(), Undefined> {
+    local fn heap_free(self: &mut Self, at: Pointer, layout: Layout) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
         let id = match at.base {
             .Heap(id) => id,
@@ -193,7 +189,7 @@ impl Memory {
 
     /// Ends what a live slot of the calls holds, and begins its next life: none of its bytes is
     /// set, and a pointer to it reaches nothing.
-    pub(parent) fn renew(self: &mut Self, slot: SlotId) {
+    local fn renew(self: &mut Self, slot: SlotId) {
         let life = self.begin_life()
         self.stack.renew(slot, life)
         self.work += self.stack.slots[slot.index()].size
@@ -315,7 +311,7 @@ impl Memory {
 
     /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
     /// pointer among them, whose address the run has not.
-    pub(parent) fn bytes(self: &Self, at: Pointer, size: u64) -> Result<&[u8], Undefined> {
+    local fn bytes(self: &Self, at: Pointer, size: u64) -> Result<&[u8], Undefined> {
         let range = self.set_range(at, size)?
         if self.has_pointers(at, size) {
             fail Undefined.PointerRead
@@ -335,7 +331,7 @@ impl Memory {
 
     /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
     /// it, and the slot's start is aligned to it at the least.
-    pub(parent) fn aligned(self: &Self, at: Pointer, align: u64) -> Result<(), Undefined> {
+    local fn aligned(self: &Self, at: Pointer, align: u64) -> Result<(), Undefined> {
         self.range(at, 0)?.drop()
         let is_aligned = at.base == Base.Number || self.align(at) >= align
         if !is_aligned || at.offset % align != 0 {
@@ -347,7 +343,7 @@ impl Memory {
     /// `at` moved by `bytes`, forward or back as `step` says: a place of its slot or
     /// the one past its end. One moved by nothing is `at` wherever it is, as Rust's `add`
     /// asks nothing of a pointer it moves by no byte.
-    pub(parent) fn moved(
+    local fn moved(
         self: &Self,
         at: Pointer,
         bytes: Option<u64>,
@@ -376,11 +372,7 @@ impl Memory {
     }
 
     /// How many bytes `pointer` is past `origin`, both in one live slot's life.
-    pub(parent) fn distance(
-        self: &Self,
-        pointer: Pointer,
-        origin: Pointer,
-    ) -> Result<i64, Undefined> {
+    local fn distance(self: &Self, pointer: Pointer, origin: Pointer) -> Result<i64, Undefined> {
         self.range(pointer, 0)?.drop()
         self.range(origin, 0)?.drop()
         if pointer.base != origin.base ||
@@ -395,7 +387,7 @@ impl Memory {
     }
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
-    pub(parent) fn read(self: &Self, at: Pointer, size: u64) -> Result<u64, Undefined> {
+    local fn read(self: &Self, at: Pointer, size: u64) -> Result<u64, Undefined> {
         let bytes = self.bytes(at, size)?
         mut bits = 0_u64
         for nth in (0..bytes.len()).rev() {
@@ -405,12 +397,7 @@ impl Memory {
     }
 
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
-    pub(parent) fn write(
-        self: &mut Self,
-        at: Pointer,
-        size: u64,
-        bits: u64,
-    ) -> Result<(), Undefined> {
+    local fn write(self: &mut Self, at: Pointer, size: u64, bits: u64) -> Result<(), Undefined> {
         self.put(at, size, bits, &[])
     }
 
@@ -433,7 +420,7 @@ impl Memory {
 
     /// The `size` bytes from `at` on, one that is not set, as the padding of a struct, as zero,
     /// and one of a pointer too.
-    pub(parent) fn copied_out(self: &Self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
+    local fn copied_out(self: &Self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
         let range = self.range(at, size)?
         mut out = Vec.from_slice(self.on, &self.bytes_of(at.base)[range.start()..range.end()])
         if self.is_set_of(at.base) is Some(is_set) {
@@ -455,13 +442,13 @@ impl Memory {
     }
 
     /// Whether the `size` bytes from `at` on are there, or what is wrong with them.
-    pub(parent) fn check(self: &Self, at: Pointer, size: u64) -> Result<(), Undefined> {
+    local fn check(self: &Self, at: Pointer, size: u64) -> Result<(), Undefined> {
         self.range(at, size)?.drop()
         Ok(())
     }
 
     /// What the start of what `at` points into is aligned to.
-    pub(parent) fn align(self: &Self, at: Pointer) -> u64 {
+    local fn align(self: &Self, at: Pointer) -> u64 {
         match at.base {
             .Stack(_) | .Heap(_) => self.slot(at.base).align,
             .Global(global) => known_layout(self.program, self.program.data.get(global).ty).align,
@@ -472,7 +459,7 @@ impl Memory {
 
     /// The program's data that `at` points into, or `None` for another place, whose life has not
     /// ended.
-    pub(parent) fn data_at(self: &Self, at: Pointer) -> Result<Option<LinkTarget>, Undefined> {
+    local fn data_at(self: &Self, at: Pointer) -> Result<Option<LinkTarget>, Undefined> {
         self.range(at, 0)?.drop()
         Ok(match at.base {
             .Text(text) => Some(LinkTarget.Text(text)),
@@ -482,14 +469,14 @@ impl Memory {
     }
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
-    pub(parent) fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
+    local fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
         mut is_found = false
         self.each_pointer(at, size, |_| is_found = true)
         is_found
     }
 
     /// The position of the variant the enum at `at`, of the type `ty`, holds.
-    pub(parent) fn variant(self: &Self, at: Pointer, ty: TyId) -> Result<usize, Undefined> {
+    local fn variant(self: &Self, at: Pointer, ty: TyId) -> Result<usize, Undefined> {
         let program = self.program
         match tag(program, ty) {
             .Stated(ty: tag, offset:) => {
@@ -512,7 +499,7 @@ impl Memory {
 
     /// Has the enum at `at` hold `variant`, whose fields are written apart: where one has the tag
     /// in it, that says the variant.
-    pub(parent) fn write_variant(
+    local fn write_variant(
         self: &mut Self,
         at: Pointer,
         tag: Tag,
@@ -528,7 +515,7 @@ impl Memory {
 
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
     /// a pointer is none.
-    pub(parent) fn read_pointer(self: &Self, at: Pointer) -> Result<Pointer, Undefined> {
+    local fn read_pointer(self: &Self, at: Pointer) -> Result<Pointer, Undefined> {
         self.set_range(at, POINTER_SIZE)?.drop()
         mut first: Option<Written> = None
         self.each_pointer(at, POINTER_SIZE, |pointer| first = Some(first else { pointer }))
@@ -542,7 +529,7 @@ impl Memory {
     }
 
     /// Writes `pointer` at `at`.
-    pub(parent) fn write_pointer(
+    local fn write_pointer(
         self: &mut Self,
         at: Pointer,
         pointer: Pointer,
@@ -556,12 +543,7 @@ impl Memory {
 
     /// Copies `size` bytes, whether each is set, and the pointers among them: a byte that is
     /// not set, as the padding of a struct, is copied as not set.
-    pub(parent) fn copy(
-        self: &mut Self,
-        from: Pointer,
-        to: Pointer,
-        size: u64,
-    ) -> Result<(), Undefined> {
+    local fn copy(self: &mut Self, from: Pointer, to: Pointer, size: u64) -> Result<(), Undefined> {
         let source = self.range(from, size)?
         let dest = self.written(to, size)?
         if size == 0 {

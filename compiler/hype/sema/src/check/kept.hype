@@ -39,7 +39,7 @@ use types.subst.fill
 use value.symbol.Symbol
 
 /// Says that the check of `def`, with `closures` in it, asked for the number of a type.
-pub(parent) fn note_asked(program: &mut Program, def: DefId, closures: &[DefId]) {
+local fn note_asked(program: &mut Program, def: DefId, closures: &[DefId]) {
     // The check of an instance has a definition of its own, and a call names the function.
     if program.defs.specialized.get(&def) is Some(instance) {
         program.type_ids.note_function(program.instances[*instance].def)
@@ -95,7 +95,7 @@ fn packages_of(program: &Program, arg: Arg, then: &mut fn(PackageId)) {
 
 /// Leaves the body of the function `def`, which is right, with `closures` in it, where the program leaves those of its
 /// package. One that has what no other program knows stays out, and is checked by each.
-pub(parent) fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
+local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
     if program.bodies.left is None {
         return
     }
@@ -176,7 +176,7 @@ fn instance_of(program: &Program, def: DefId) -> InstanceId {
 }
 
 /// Takes the body of the function `def` from those that a program before this one left. Gives whether it is there.
-pub(parent) fn take_body(program: &mut Program, def: DefId) -> bool {
+local fn take_body(program: &mut Program, def: DefId) -> bool {
     if program.bodies.taken.is_empty() {
         return false
     }

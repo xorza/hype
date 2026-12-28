@@ -142,7 +142,7 @@ fn headers_of(resolver: &Resolver, def: DefId) -> Vec<(block: ImplId, header: Tr
 }
 
 /// What `ty` is, a `&T` standing for its `T`.
-pub(parent) fn behind_references(program: &Program, ty: TyId) -> TyKind {
+local fn behind_references(program: &Program, ty: TyId) -> TyKind {
     mut ty = ty
     loop {
         match program.types[ty] {

@@ -33,10 +33,10 @@ use value.symbol.Symbol
 /// What reading the fields of one type of a derived struct holds.
 struct Reading {
     /// The type, and the definition that gets its fields.
-    pub(parent) ty: TyId,
+    local ty: TyId,
     shape: DefId,
-    pub(parent) turn_count: usize,
-    pub(parent) regions: ShapeRegions,
+    local turn_count: usize,
+    local regions: ShapeRegions,
     /// The name of each `comptime for` around the member being read, the innermost last, with
     /// the regions of the field it stands for, by their positions among the type's.
     around: Vec<(name: Symbol, regions: Vec<OfRegion<usize>>)>,
@@ -44,7 +44,7 @@ struct Reading {
 
 /// Reads the members of the derived struct `def` as they are declared, whatever its
 /// arguments: those of every branch, and of a loop once.
-pub(parent) fn declared_members(
+local fn declared_members(
     resolver: &mut Resolver,
     def: DefId,
     members: NodeList,

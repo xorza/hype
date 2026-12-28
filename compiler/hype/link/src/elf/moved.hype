@@ -21,15 +21,15 @@ comptime MARKS: usize = 63
 
 /// Where the table is, which is read-only.
 @derive(Copy)
-pub(parent) struct Moved { pub(parent) part: Part }
+local struct Moved { local part: Part }
 
 /// What the program makes writable to move it, from the start of a page of the smallest size on. The larger page that this is
 /// in, where the system has such, holds nothing else of the program.
 @derive(Copy)
-pub(parent) struct Protected { pub(parent) addr: usize, pub(parent) size: usize }
+local struct Protected { local addr: usize, local size: usize }
 
 /// The table of `words` words that starts at `offset` in the file, a multiple of 8.
-pub(parent) fn table_at(offset: usize, words: usize) -> Moved {
+local fn table_at(offset: usize, words: usize) -> Moved {
     let size = HEADER_LEN + WORD_LEN * words
     // The file's first byte is at address 0.
     Moved(part: Part(offset:, addr: offset, size:, align: 8))
@@ -38,7 +38,7 @@ pub(parent) fn table_at(offset: usize, words: usize) -> Moved {
 /// The addresses at `places`, in order and each a multiple of 8, in the form of
 /// [RELR](https://maskray.me/blog/2021-10-31-relative-relocations-and-relr): one that is even is where an
 /// address is, and one that is odd has a bit for each of the 63 eights of bytes that follow the last.
-pub(parent) fn relr(heap: Heap, places: &[usize]) -> Vec<usize> {
+local fn relr(heap: Heap, places: &[usize]) -> Vec<usize> {
     mut words = Vec.new(heap)
     mut at = 0_usize
     while at < places.len() {
@@ -63,7 +63,7 @@ pub(parent) fn relr(heap: Heap, places: &[usize]) -> Vec<usize> {
 }
 
 impl Moved {
-    pub(parent) fn put(self: Self, file: &mut File, protected: Protected, words: &[usize]) {
+    local fn put(self: Self, file: &mut File, protected: Protected, words: &[usize]) {
         file.pad_to(self.part.offset)
         file.put_u64(self.part.addr)
         file.put_u64(protected.addr)
@@ -76,7 +76,7 @@ impl Moved {
     }
 
     /// Adds the section of the words, which a tool reads.
-    pub(parent) fn add_section(self: Self, sections: &mut Vec<Section>, names: &mut File) {
+    local fn add_section(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         let Part(offset:, addr:, size:, align:) = self.part
         let words = Part(
             offset: offset + HEADER_LEN,

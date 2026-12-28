@@ -16,7 +16,7 @@ use vectors.{Vectors, vectors}
 comptime LEAST = 16_u64
 
 /// Builds a call of `called`, which `intrinsic` is, where the compiler has instructions for it: whether it does.
-pub(parent) fn call(
+local fn call(
     b: &mut Building,
     intrinsic: VectorIntrinsic,
     called: InstanceId,

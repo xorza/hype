@@ -20,7 +20,7 @@ use tasks.Tasks
 use tasks.source.Source
 
 /// What asks a server a question, so that whom the resolver asks, for what and in which order, is tested with no network.
-pub(parent) trait Exchange {
+local trait Exchange {
     /// What a server says to `question`. The addresses go to `into`. A server that is silent is waited for without end.
     async fn ask(
         self: &Self,
@@ -31,10 +31,10 @@ pub(parent) trait Exchange {
 }
 
 /// Asks over UDP, and over TCP where an answer is cut.
-pub(parent) struct SystemExchange { heap: Heap }
+local struct SystemExchange { heap: Heap }
 
 impl SystemExchange {
-    pub(parent) fn new(heap: Heap) -> SystemExchange {
+    local fn new(heap: Heap) -> SystemExchange {
         SystemExchange(heap:)
     }
 

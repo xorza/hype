@@ -15,7 +15,7 @@ use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
 /// [manual](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html),
 /// volume 2.
 @derive(Copy, Eq)
-pub(parent) enum Inst {
+local enum Inst {
     /// `mov rd, imm`, in the shortest of its three forms, and `xor` where that is 0. The flags say nothing after it.
     MovImm(rd: Reg, imm: u64),
     /// `mov rd, rn`.
@@ -155,17 +155,17 @@ fn packed(opcode: u8) -> Vex {
 
 /// How much one instruction copies.
 @derive(Copy, Eq)
-pub(parent) enum Block { B16, B32 }
+local enum Block { B16, B32 }
 
 impl Block {
-    pub(parent) fn bytes(self: Self) -> u64 {
+    local fn bytes(self: Self) -> u64 {
         match self {
             .B16 => 16,
             .B32 => 32,
         }
     }
 
-    pub(parent) fn size(self: Self) -> Size {
+    local fn size(self: Self) -> Size {
         match self {
             .B16 => Size.Least,
             .B32 => Size.Long,
@@ -175,7 +175,7 @@ impl Block {
 
 /// A count of the bits of a register.
 @derive(Copy, Eq)
-pub(parent) enum CountOp { Ones, LeadingZeros, TrailingZeros }
+local enum CountOp { Ones, LeadingZeros, TrailingZeros }
 
 impl CountOp {
     fn opcode(self: Self) -> u8 {
@@ -189,7 +189,7 @@ impl CountOp {
 
 /// Which way a float goes to a whole number.
 @derive(Copy, Eq)
-pub(parent) enum RoundMode { Down, Up, TowardZero }
+local enum RoundMode { Down, Up, TowardZero }
 
 impl RoundMode {
     fn number(self: Self) -> u8 {
@@ -216,7 +216,7 @@ comptime NOPS: Array<Array<u8, 9>, 9> = [
 
 /// An operation of two operands.
 @derive(Copy, Eq)
-pub(parent) enum BinaryOp {
+local enum BinaryOp {
     Add,
     Or,
     And,
@@ -228,7 +228,7 @@ pub(parent) enum BinaryOp {
 
 /// An operation of one operand.
 @derive(Copy, Eq)
-pub(parent) enum UnaryOp {
+local enum UnaryOp {
     /// The carry flag is set but where the operand is zero.
     Neg,
     /// `rdx:rax = rax * rd`, and the carry flag where the high half is not zero.
@@ -240,11 +240,11 @@ pub(parent) enum UnaryOp {
 }
 
 @derive(Copy, Eq)
-pub(parent) enum ShiftOp { Shl, Shr, Sar }
+local enum ShiftOp { Shl, Shr, Sar }
 
 /// A condition on the flags.
 @derive(Copy, Eq)
-pub(parent) enum Cond {
+local enum Cond {
     /// A signed overflow.
     O,
     No,
@@ -305,7 +305,7 @@ impl ShiftOp {
 
 impl Cond {
     /// The one that holds of two words as this one of a function in the form does.
-    pub(parent) fn of(cond: inst.Cond) -> Self {
+    local fn of(cond: inst.Cond) -> Self {
         match cond {
             .Eq => Cond.E,
             .Ne => Cond.Ne,
@@ -321,7 +321,7 @@ impl Cond {
     }
 
     /// The one that holds exactly where this does not.
-    pub(parent) fn negated(self: Self) -> Self {
+    local fn negated(self: Self) -> Self {
         match self {
             .O => Cond.No,
             .No => Cond.O,
@@ -405,7 +405,7 @@ fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second:
 impl Inst {
     /// Appends the bytes of the instruction. A distance the linker or a label fills in is its
     /// last four.
-    pub(parent) fn encode(self: Self, bytes: &mut Vec<u8>) {
+    local fn encode(self: Self, bytes: &mut Vec<u8>) {
         mut out = Encoding.of(bytes)
         match self {
             .MovImm(rd:, imm:) => {

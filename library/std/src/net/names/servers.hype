@@ -14,22 +14,22 @@ use net.address.{Address, Ip}
 
 /// Whom to ask.
 @derive(Copy, Eq)
-pub(parent) struct Server {
-    pub(parent) address: Address,
+local struct Server {
+    local address: Address,
     /// The number of the link that the address is of, where it is one that each link has for itself, and else 0.
-    pub(parent) scope: u32,
+    local scope: u32,
 }
 
-pub(parent) struct Servers {
-    pub(parent) servers: Vec<Server>,
+local struct Servers {
+    local servers: Vec<Server>,
     /// The ends to try a short name with.
-    pub(parent) search: Vec<String>,
+    local search: Vec<String>,
     /// How many dots a name has that is tried as it is first.
-    pub(parent) dots: usize,
+    local dots: usize,
     /// How long an answer is waited for.
-    pub(parent) wait: Duration,
+    local wait: Duration,
     /// How often each is asked.
-    pub(parent) attempts: u32,
+    local attempts: u32,
 }
 
 /// The most that are asked, as the C library's.
@@ -38,7 +38,7 @@ comptime SERVERS_MAX = 3_usize
 comptime PORT = 53_u16
 
 /// What the text of the file says. Without any it is this machine that is asked. `link_of` gives the number of a link by its name.
-pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option<u32>) -> Servers {
+local fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option<u32>) -> Servers {
     mut servers = Servers(
         servers: Vec.new(heap),
         search: Vec.new(heap),

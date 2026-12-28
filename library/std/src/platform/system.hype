@@ -105,7 +105,7 @@ pub unsafe fn start() {
 /// What a fault is told on, as the thread's own stack may be full. The system writes every register there,
 /// [11 KiB on some x86-64](https://docs.kernel.org/arch/x86/elf_auxvec.html), and pages that nothing is
 /// written to take no memory.
-pub(parent) comptime FAULT_STACK = 0x10000_usize
+local comptime FAULT_STACK = 0x10000_usize
 
 /// Makes this thread able to say that its stack is full, with the stack it gives, for `leave_thread`. Where the
 /// system has no pages for one, such a thread ends the program with no word.
@@ -363,7 +363,7 @@ pub unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     Ok(info)
 }
 
-pub(parent) unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
+local unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
     Ok(unsafe { info(path) }?.kind == FileKind.Folder)
 }
 
@@ -428,7 +428,7 @@ pub unsafe fn remove(path: &Str) -> Result<(), IoError> {
 
 /// What came of a move that puts nothing in the place of anything.
 @derive(Copy, Eq)
-pub(parent) enum Tried {
+local enum Tried {
     Moved,
     Taken,
     /// The disk has no such move.
@@ -696,7 +696,7 @@ pub unsafe fn set_mask(mask: usize) {
 }
 
 /// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.
-pub(parent) comptime REAL_PATH_TRIES_MAX = 100_u32
+local comptime REAL_PATH_TRIES_MAX = 100_u32
 
 /// How often it is asked what is where a file is to be put, where that is gone by the next step.
 comptime OPEN_FOR_TRIES_MAX = 100_u32
@@ -916,7 +916,7 @@ pub unsafe fn asks_for_stack(thread: *mut u64) -> bool {
 }
 
 /// How large a stack the thread at `thread` is to have, in bytes.
-pub(parent) unsafe fn stack_size(thread: *mut u64) -> usize {
+local unsafe fn stack_size(thread: *mut u64) -> usize {
     unsafe { if asks_for_stack(thread) { usize.from(thread.add(2).read()) } else { STACK } }
 }
 

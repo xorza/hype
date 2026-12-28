@@ -83,7 +83,7 @@ comptime DW_ATE_UNSIGNED: u8 = 0x07
 comptime DW_ATE_UTF: u8 = 0x10
 
 /// What the entry of each kind holds.
-pub(parent) fn put_abbreviations(file: &mut File) {
+local fn put_abbreviations(file: &mut File) {
     let name = (name: DW_AT_NAME, form: DW_FORM_STRING)
     let size = (name: DW_AT_BYTE_SIZE, form: DW_FORM_UDATA)
     let ty = (name: DW_AT_TYPE, form: DW_FORM_REF4)
@@ -122,7 +122,7 @@ struct Types {
 }
 
 /// Writes the types, and gives where each starts in the unit, by its index.
-pub(parent) fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>, LinkError> {
+local fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>, LinkError> {
     mut starts = Vec.new(heap)
     mut types = Types(object:, file: &mut *file, waiting: Vec.new(heap), held: Vec.new(heap))
     for ty in &object.types {

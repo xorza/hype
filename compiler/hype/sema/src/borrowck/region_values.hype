@@ -48,7 +48,7 @@ struct Solver {
 
 impl RegionValues {
     /// What `count` regions hold: each what `own` adds for it, and what every one it outlives does.
-    pub(parent) fn solve(
+    local fn solve(
         heap: Heap,
         count: usize,
         constraints: &[Outlives],
@@ -90,12 +90,12 @@ impl RegionValues {
     }
 
     /// The runs of a region, in the order of the elements.
-    pub(parent) fn runs(self: &Self, region: RegionId) -> &[Run] {
+    local fn runs(self: &Self, region: RegionId) -> &[Run] {
         let run = self.ranges[region.index()]
         &self.runs[run.start()..run.end()]
     }
 
-    pub(parent) fn contains(self: &Self, region: RegionId, element: Id<Element>) -> bool {
+    local fn contains(self: &Self, region: RegionId, element: Id<Element>) -> bool {
         let runs = self.runs(region)
         let after = runs.count_before(|run| run.end() <= element.index())
         after < runs.len() && runs[after].start() <= element.index()

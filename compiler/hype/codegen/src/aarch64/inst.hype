@@ -10,7 +10,7 @@ use width.Width
 
 /// A register of the system that code reads or writes.
 @derive(Copy, Eq)
-pub(parent) enum SystemReg {
+local enum SystemReg {
     /// Whether instructions take the same time for all data: its bit [`DIT_BIT`].
     Dit,
     /// What the processor has, whose four bits from [`HAS_DIT_BIT`] on are not zero where that is `Dit`. Linux
@@ -18,9 +18,9 @@ pub(parent) enum SystemReg {
     Features,
 }
 
-pub(parent) comptime DIT_BIT: u64 = 24
+local comptime DIT_BIT: u64 = 24
 
-pub(parent) comptime HAS_DIT_BIT: u64 = 48
+local comptime HAS_DIT_BIT: u64 = 48
 
 impl SystemReg {
     fn field(self: Self) -> u64 {
@@ -34,7 +34,7 @@ impl SystemReg {
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise.
 @derive(Copy, Eq)
-pub(parent) enum Inst {
+local enum Inst {
     /// `movz rd, #imm, lsl #(16 * word)`: the register is `imm` at one of its four 16-bit
     /// words and zero elsewhere.
     MovZ(rd: Reg, imm: u64, word: u64),
@@ -165,21 +165,21 @@ pub(parent) enum Inst {
 
 /// An operation on one float, the last three to a whole number.
 @derive(Copy, Eq)
-pub(parent) enum FloatUnaryOp { Neg, Sqrt, Floor, Ceil, Trunc }
+local enum FloatUnaryOp { Neg, Sqrt, Floor, Ceil, Trunc }
 
 @derive(Copy, Eq)
-pub(parent) enum ImmOp { Add, Adds, Sub, Subs }
+local enum ImmOp { Add, Adds, Sub, Subs }
 
 @derive(Copy, Eq)
-pub(parent) enum LogicalOp { And, Orr, Eor, Ands }
+local enum LogicalOp { And, Orr, Eor, Ands }
 
 /// A number that a logical instruction holds: a run of ones, turned round in an element of 2, 4, 8,
 /// 16, 32 or 64 bits that fills the register.
 @derive(Copy, Eq)
-pub(parent) struct Mask { immr: u64, imms: u64, is_whole: bool }
+local struct Mask { immr: u64, imms: u64, is_whole: bool }
 
 @derive(Copy, Eq)
-pub(parent) enum BinaryOp {
+local enum BinaryOp {
     Add,
     Adds,
     Sub,
@@ -201,11 +201,11 @@ pub(parent) enum BinaryOp {
 }
 
 @derive(Copy, Eq)
-pub(parent) enum MulAddOp { Madd, Msub }
+local enum MulAddOp { Madd, Msub }
 
 /// A condition on the flags.
 @derive(Copy, Eq)
-pub(parent) enum Cond {
+local enum Cond {
     Eq,
     Ne,
     /// Unsigned at least, and a carry.
@@ -230,47 +230,47 @@ pub(parent) enum Cond {
 
 /// How many bytes of a floating-point register a load or a store moves: 1, 2, 4, 8 or 16.
 @derive(Copy, Eq)
-pub(parent) enum FpWidth { B, H, S, D, Q }
+local enum FpWidth { B, H, S, D, Q }
 
 /// How far a `b` and a `bl` reach, in instructions: 26 bits with a sign.
-pub(parent) comptime BRANCH_REACH: i64 = 1 << 25
+local comptime BRANCH_REACH: i64 = 1 << 25
 
 /// How far a `b.cond` reaches, in instructions: 19 bits with a sign.
-pub(parent) comptime COND_REACH: i64 = 1 << 18
+local comptime COND_REACH: i64 = 1 << 18
 
 /// The largest number an `Imm` takes, and one more than the largest offset it reaches
 /// in two instructions.
-pub(parent) comptime IMM_END: u64 = 1 << 24
+local comptime IMM_END: u64 = 1 << 24
 
 /// `mov rd, rm`.
-pub(parent) fn mov(rd: Reg, rm: Reg) -> Inst {
+local fn mov(rd: Reg, rm: Reg) -> Inst {
     Inst.Binary(op: BinaryOp.Orr, rd:, rn: ZR, rm:)
 }
 
 /// `cmp rn, rm`: the flags of `rn - rm`.
-pub(parent) fn cmp(rn: Reg, rm: Reg) -> Inst {
+local fn cmp(rn: Reg, rm: Reg) -> Inst {
     Inst.Binary(op: BinaryOp.Subs, rd: ZR, rn:, rm:)
 }
 
 /// `cmp rn, #imm`.
-pub(parent) fn cmp_imm(rn: Reg, imm: u64) -> Inst {
+local fn cmp_imm(rn: Reg, imm: u64) -> Inst {
     Inst.Imm(op: ImmOp.Subs, rd: ZR, rn:, imm:)
 }
 
 /// `rd` is the low `bits` bits of `rn`, the rest filled as `extension` says: `sbfx` and
 /// `ubfx` from bit 0.
-pub(parent) fn extend(extension: Extension, rd: Reg, rn: Reg, bits: u64) -> Inst {
+local fn extend(extension: Extension, rd: Reg, rn: Reg, bits: u64) -> Inst {
     assert(bits >= 1 && bits <= 64)
     Inst.Bitfield(extension:, rd:, rn:, immr: 0, imms: bits - 1)
 }
 
 /// `asr rd, rn, #63`: every bit is the sign of `rn`.
-pub(parent) fn sign_of(rd: Reg, rn: Reg) -> Inst {
+local fn sign_of(rd: Reg, rn: Reg) -> Inst {
     Inst.Bitfield(extension: Extension.Sign, rd:, rn:, immr: 63, imms: 63)
 }
 
 /// Whether a load or a store of `bytes` reaches `offset` from its base by itself.
-pub(parent) fn reaches(offset: i64, bytes: u64) -> bool {
+local fn reaches(offset: i64, bytes: u64) -> bool {
     let bytes = i64.from(bytes)
     offset >= 0 && offset % bytes == 0 && offset / bytes < 1 << 12
 }
@@ -308,7 +308,7 @@ fn unsigned_bit(extension: Extension) -> u64 {
 
 impl ImmOp {
     /// The one that adds where this takes away.
-    pub(parent) fn turned(self: Self) -> Self {
+    local fn turned(self: Self) -> Self {
         match self {
             .Add => ImmOp.Sub,
             .Adds => ImmOp.Subs,
@@ -320,7 +320,7 @@ impl ImmOp {
 
 impl Mask {
     /// The one of a number, or `None` where there is none: of all zeros, all ones and most others.
-    pub(parent) fn new(bits: u64) -> Option<Self> {
+    local fn new(bits: u64) -> Option<Self> {
         if bits == 0 || bits == 0xffff_ffff_ffff_ffff {
             return None
         }
@@ -363,7 +363,7 @@ impl Mask {
 
 impl Cond {
     /// The one that holds of two words as this one of a function in the form does.
-    pub(parent) fn of(cond: inst.Cond) -> Self {
+    local fn of(cond: inst.Cond) -> Self {
         match cond {
             .Eq => Cond.Eq,
             .Ne => Cond.Ne,
@@ -379,7 +379,7 @@ impl Cond {
     }
 
     /// The one that holds exactly where this does not.
-    pub(parent) fn negated(self: Self) -> Self {
+    local fn negated(self: Self) -> Self {
         match self {
             .Eq => Cond.Ne,
             .Ne => Cond.Eq,
@@ -431,7 +431,7 @@ fn size_field(size: FloatSize) -> u64 {
 
 impl FpWidth {
     /// That of a value stored in `size` bytes.
-    pub(parent) fn of(size: u64) -> Self {
+    local fn of(size: u64) -> Self {
         match size {
             1 => FpWidth.B,
             2 => FpWidth.H,
@@ -443,7 +443,7 @@ impl FpWidth {
     }
 
     /// The widest that is in `size` bytes.
-    pub(parent) fn within(size: u64) -> Self {
+    local fn within(size: u64) -> Self {
         assert(size > 0)
         if size >= 16 {
             FpWidth.Q
@@ -458,7 +458,7 @@ impl FpWidth {
         }
     }
 
-    pub(parent) fn bytes(self: Self) -> u64 {
+    local fn bytes(self: Self) -> u64 {
         match self {
             .B => 1,
             .H => 2,
@@ -482,7 +482,7 @@ impl FpWidth {
 
 impl Inst {
     /// The four bytes of the instruction, as a number low byte first.
-    pub(parent) fn word(self: Self) -> u32 {
+    local fn word(self: Self) -> u32 {
         u32.from(self.fields())
     }
 

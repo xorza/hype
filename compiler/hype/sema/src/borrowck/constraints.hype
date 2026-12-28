@@ -53,7 +53,7 @@ pub struct Outlives {
 pub struct TypedPlace { pub ty: TyId, pub regions: PlaceRegions }
 
 /// The regions and the loans of a body and what outlives what, while they are gathered.
-pub(parent) struct Constraints {
+local struct Constraints {
     pub regions: Regions,
     /// The locals', the loans' and the calls'.
     pub region_count: usize,
@@ -68,12 +68,12 @@ pub(parent) struct Constraints {
     /// a read holds them to each other: the first does, for every other.
     pub parts: Map<Place, TypedPlace>,
     /// What each region of the part being read is of.
-    pub(parent) found: Vec<OfRegion<usize>>,
+    local found: Vec<OfRegion<usize>>,
 }
 
 impl Constraints {
     /// The regions of the locals' types, with no constraint.
-    pub(parent) fn new(of: CheckedBody) -> Self {
+    local fn new(of: CheckedBody) -> Self {
         let heap = of.program.heap
         let regions = Regions.new(of.program, of.mir)
         Constraints(
@@ -88,19 +88,19 @@ impl Constraints {
     }
 
     /// A region of its own, for a loan or a generic argument of a call.
-    pub(parent) fn add(self: &mut Self) -> RegionId {
+    local fn add(self: &mut Self) -> RegionId {
         self.region_count += 1
         RegionId.new(self.region_count - 1)
     }
 
-    pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
+    local fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
         if long != short && long != CONSTANT {
             self.all.push(Outlives(long:, short:, at:))
         }
     }
 
     /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
-    pub(parent) fn relate_one(
+    local fn relate_one(
         self: &mut Self,
         long: RegionId,
         short: RegionId,
@@ -115,7 +115,7 @@ impl Constraints {
 
     /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
     /// the regions `place`, as a subtype under `outer`.
-    pub(parent) fn relate(
+    local fn relate(
         self: &mut Self,
         of: CheckedBody,
         ty: TyId,
@@ -138,7 +138,7 @@ impl Constraints {
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
     /// part's regions, which are among them, or the constant data's. Those that one of the part's
     /// is of are one, `at` which the part is read or written.
-    pub(parent) fn part(
+    local fn part(
         self: &mut Self,
         of: CheckedBody,
         ty: TyId,
@@ -190,7 +190,7 @@ impl Constraints {
 
     /// The type of a place and its regions. Each reference the place is reached through goes
     /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
-    pub(parent) fn place(
+    local fn place(
         self: &mut Self,
         of: CheckedBody,
         place: Place,

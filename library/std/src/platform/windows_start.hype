@@ -11,7 +11,7 @@ comptime TAB = 0x9_u16
 
 /// Texts one after another, each ended by a zero, and where each starts. They are never given
 /// back.
-pub(parent) struct Texts { pub starts: *mut *mut u8, pub count: usize, writer: Utf8Writer }
+local struct Texts { pub starts: *mut *mut u8, pub count: usize, writer: Utf8Writer }
 
 impl Texts {
     /// Room for `count` texts of `units` units in all.
@@ -43,7 +43,7 @@ impl Texts {
 /// The arguments a command line holds, the program's name the first, by the
 /// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments),
 /// which whoever starts a program writes one for.
-pub(parent) unsafe fn args_of(line: *u16) -> Texts {
+local unsafe fn args_of(line: *u16) -> Texts {
     unsafe {
         mut len = 0_usize
         while line.add(len).read() != 0 {
@@ -121,7 +121,7 @@ unsafe fn read_arg(from: *u16, texts: &mut Texts) -> *u16 {
 
 /// The texts of a block of them, each ended by a zero and the last by another, and a null after
 /// their pointers.
-pub(parent) unsafe fn vars_of(from: *u16) -> *mut Option<*mut u8> {
+local unsafe fn vars_of(from: *u16) -> *mut Option<*mut u8> {
     unsafe {
         mut len = 0_usize
         mut count = 0_usize

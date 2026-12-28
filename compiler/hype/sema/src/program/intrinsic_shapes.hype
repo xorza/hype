@@ -8,7 +8,7 @@ use syntax.node.Mutability
 use syntax.number_type.{IntType, U64}
 
 /// Adds a row for each intrinsic, in the order declared.
-pub(parent) fn declare_intrinsics(shapes: &mut LangShapes) {
+local fn declare_intrinsics(shapes: &mut LangShapes) {
     let KnownTys(word:, bytes:, read_bytes:, text:, job:, byte_slice:, ..) = KnownTys.new(shapes)
     let size = LangTy.Int(IntType.Usize)
     let number = LangTy.Int(U64)

@@ -9,7 +9,7 @@ use sema.program.instance.InstanceId
 use sema.value.scalar.Scalar
 
 /// Builds a call of `called` where the compiler has instructions for it: whether it does.
-pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
+local fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
     let target = b.program.target
     match b.program.bodied_intrinsic_of(called) {
         None => return false,

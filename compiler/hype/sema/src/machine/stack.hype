@@ -13,28 +13,28 @@ use value.layout.Layout
 /// What a call takes beside its locals: the two registers an aarch64 frame saves at the
 /// least. So calls that hold no local are bounded too, and a program recurses about as
 /// deep here as its executable does.
-pub(parent) comptime CALL_BYTES: u64 = 16
+local comptime CALL_BYTES: u64 = 16
 
 /// More bytes than there is room for.
 @derive(Copy, Eq)
-pub(parent) struct Full { }
+local struct Full { }
 
 /// The locals of the calls that run, one after another in one buffer, so what it takes is what the
 /// deepest calls took together.
-pub(parent) struct Stack {
+local struct Stack {
     on: Heap,
     /// Those of the live slots, one's after another's.
-    pub(parent) buffer: Buffer,
+    local buffer: Buffer,
     /// The live ones first. One that ended waits for the next to begin, so a call allocates nothing
     /// once the stack has been as deep.
-    pub(parent) slots: Vec<Slot>,
-    pub(parent) live_count: usize,
+    local slots: Vec<Slot>,
+    local live_count: usize,
     /// How many calls run.
     call_count: u64,
 }
 
 impl Stack {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Stack(
             on: heap,
             buffer: Buffer.new(heap),
@@ -50,7 +50,7 @@ impl Stack {
     }
 
     /// Begins a call, which has no local yet, and gives the first slot it will have.
-    pub(parent) fn enter(self: &mut Self) -> Result<usize, Full> {
+    local fn enter(self: &mut Self) -> Result<usize, Full> {
         if self.room() < CALL_BYTES {
             fail Full()
         }
@@ -60,7 +60,7 @@ impl Stack {
 
     /// Begins a local of the innermost call, of `layout` and in the life `life`: none of its bytes is
     /// set.
-    pub(parent) fn push(self: &mut Self, layout: Layout, life: u64) -> Result<SlotId, Full> {
+    local fn push(self: &mut Self, layout: Layout, life: u64) -> Result<SlotId, Full> {
         if layout.size > self.room() {
             fail Full()
         }
@@ -80,7 +80,7 @@ impl Stack {
     }
 
     /// Ends the innermost call, whose slots are those from `first` on.
-    pub(parent) fn leave(self: &mut Self, first: usize) {
+    local fn leave(self: &mut Self, first: usize) {
         assert(first <= self.live_count)
         if first < self.live_count {
             self.buffer.resize(self.slots[first].start)
@@ -93,7 +93,7 @@ impl Stack {
     }
 
     /// Ends what a live slot holds, and begins its next life: none of its bytes is set.
-    pub(parent) fn renew(self: &mut Self, slot: SlotId, life: u64) {
+    local fn renew(self: &mut Self, slot: SlotId, life: u64) {
         assert(slot.index() < self.live_count)
         let slot = &mut self.slots[slot.index()]
         slot.forget(self.on)

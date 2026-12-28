@@ -33,15 +33,15 @@ use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
-pub(parent) comptime PRESENT: usize = 0
+local comptime PRESENT: usize = 0
 
 /// The one that holds none: `None`, or `Err` with the error.
-pub(parent) comptime ABSENT: usize = 1
+local comptime ABSENT: usize = 1
 
 /// A type that is the library's `Option` or `Result`, as the forms that take one apart read
 /// it.
 @derive(Copy)
-pub(parent) struct Fallible {
+local struct Fallible {
     pub item: LangItem,
     pub ty: TyId,
     /// `T`, what `Some` and `Ok` hold.
@@ -65,7 +65,7 @@ enum Absent {
 
 /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
 /// compiler knows, as one of another shape is reported.
-pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
+local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
     let ty = resolved(checker, ty)
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
@@ -101,7 +101,7 @@ fn returned(checker: &mut Checker) -> Option<TyId> {
 /// such type: a value that may be the result is returned as it is, and any other is held to what
 /// that holds, as a value given to a place of its type is, and wrapped once. `None` where it is not
 /// wrapped.
-pub(parent) fn wrapped(
+local fn wrapped(
     checker: &mut Checker,
     expr: ExprId,
     found: TyId,
@@ -123,7 +123,7 @@ pub(parent) fn wrapped(
 }
 
 /// As [`wrapped`], where the function returns `fallible`.
-pub(parent) fn wrapped_in(
+local fn wrapped_in(
     checker: &mut Checker,
     expr: ExprId,
     found: TyId,
@@ -146,7 +146,7 @@ pub(parent) fn wrapped_in(
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
 /// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none: which one
 /// it is depends on the enum.
-pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
+local fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
     checker.body.hir.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
         returned(checker) == Some(expected) &&
@@ -166,7 +166,7 @@ fn is_of_named_variant(checker: &mut Checker, expr: ExprId) -> bool {
 /// What the place of an expression states of one that is no `Option` and no `Result` by itself, as an
 /// operator, an array and a closure are none: where the function returns it, what its `Option` or
 /// `Result` holds, as the value is wrapped.
-pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
+local fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     match expect {
         .Returned(ty) => match returned(checker) {
             Some(ret) if ret == resolved(checker, ty) => match fallible(checker, ty) {
@@ -182,7 +182,7 @@ pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
 /// holds one.
-pub(parent) fn variant_of(
+local fn variant_of(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
@@ -197,7 +197,7 @@ pub(parent) fn variant_of(
 }
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
-pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.first_token(node)
     jump_from_defer(checker, EVERY_LOOP, token).drop()
     let at = checker.names.at_token(token)
@@ -218,7 +218,7 @@ pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> Expr
 
 /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
 /// error, an error of another type converted through `From`, as `DESIGN.md` says.
-pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+local fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.last_token(node)
     let (expr: scrutinee, fallible: held) = taken_apart(checker, value, FallibleForm.Try) else {
         return checker.error_expr(node)
@@ -272,12 +272,7 @@ fn exit_result(
 }
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
-pub(parent) fn else_(
-    checker: &mut Checker,
-    value: NodeId,
-    otherwise: NodeId,
-    node: NodeId,
-) -> ExprId {
+local fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.token_after(value, TokenKind.KwElse)
     let (expr: scrutinee, fallible:) = taken_apart(checker, value, FallibleForm.Else) else {
         checker.expr(otherwise, Expect.Ty(checker.error)).drop()
@@ -288,7 +283,7 @@ pub(parent) fn else_(
 
 /// `value catch name { handler }`: what `Ok` holds, or the handler's value, the error
 /// bound to `name` in it, or dropped where there is none.
-pub(parent) fn catch_(
+local fn catch_(
     checker: &mut Checker,
     value: NodeId,
     name: Option<TokenId>,
@@ -420,7 +415,7 @@ fn bound_variant(
 
 /// The pattern of the variant at `variant` of `fallible`, with `held` for what it holds
 /// where it holds anything.
-pub(parent) fn variant_pat(
+local fn variant_pat(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
@@ -460,7 +455,7 @@ fn converted(
 }
 
 /// The error `value` as `From.from` makes it one of the type `ret_error`.
-pub(parent) fn converted_by_from(
+local fn converted_by_from(
     checker: &mut Checker,
     value: ExprId,
     ret_error: TyId,

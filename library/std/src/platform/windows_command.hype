@@ -14,7 +14,7 @@ use platform.windows_start.args_of
 use process.{Command, Variable}
 
 /// Text as UTF-16, in a block of its own.
-pub(parent) struct WideText { pub start: *mut u16, pub len: usize, room: usize }
+local struct WideText { pub start: *mut u16, pub len: usize, room: usize }
 
 impl WideText {
     /// Room for `room` units.
@@ -26,7 +26,7 @@ impl WideText {
         WideText(start:, len: 0, room:)
     }
 
-    pub(parent) fn of(bytes: &[u8]) -> WideText {
+    local fn of(bytes: &[u8]) -> WideText {
         // A byte is a unit at most.
         mut text = WideText.new(bytes.len())
         text.push_text(bytes)
@@ -178,7 +178,7 @@ fn name_of(text: &[u8]) -> &[u8] {
 
 /// Whether the system runs `cmd.exe` for a program: by the end of its path, less the spaces and full
 /// stops that no name ends with.
-pub(parent) fn is_batch(program: &[u16]) -> bool {
+local fn is_batch(program: &[u16]) -> bool {
     mut len = program.len()
     while len > 0 && (program[len - 1] == 0x20 || program[len - 1] == 0x2e) {
         len -= 1

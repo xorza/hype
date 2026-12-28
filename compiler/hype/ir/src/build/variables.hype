@@ -18,7 +18,7 @@ use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
 pub struct Given { pub slot: Id<Slot>, pub bytes: Bytes, pub value: ValueId }
 
 /// Adds them, once each local has its memory.
-pub(parent) fn add(b: &mut Building) {
+local fn add(b: &mut Building) {
     let mir = b.mir
     for id in mir.locals.ids() {
         let local = mir.locals[id]
@@ -122,7 +122,7 @@ fn mark(b: &mut Building, before: usize, slot: Id<Slot>, bytes: Bytes, shown: Sh
 }
 
 /// What the function is given is in its slots only once the block that stores it there ends.
-pub(parent) fn mark_given(b: &mut Building) {
+local fn mark_given(b: &mut Building) {
     let start = b.out.blocks[ENTRY].insts.start()
     let end = b.out.insts.len()
     for nth in 0..b.by.given.len() {
@@ -136,7 +136,7 @@ pub(parent) fn mark_given(b: &mut Building) {
 }
 
 /// Says from the next instruction on what all of a local is, whose memory is at `address`.
-pub(parent) fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) {
+local fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) {
     if b.out.insts[address].op is .Slot(slot) {
         let bytes = Bytes(offset: 0, size: b.out.slots[slot].size)
         mark(b, b.out.insts.len(), slot, bytes, shown)

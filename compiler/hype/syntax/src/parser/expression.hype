@@ -66,7 +66,7 @@ fn infix(kind: TokenKind) -> Option<BinaryOp> {
     })
 }
 
-pub(parent) fn statement(parser: &mut Parser) -> NodeId {
+local fn statement(parser: &mut Parser) -> NodeId {
     // Read whole, so the one mistake is one error and the body goes on after it.
     if parser.at_item() {
         parser.error(SyntaxErrorKind.ItemInBody)
@@ -209,7 +209,7 @@ fn binding(parser: &mut Parser, start: usize, pattern: NodeId) -> NodeId {
     parser.finish(start, Node.Let(pattern:, ty:, value:))
 }
 
-pub(parent) fn expression(parser: &mut Parser) -> NodeId {
+local fn expression(parser: &mut Parser) -> NodeId {
     let value = binary(parser, ELSE)
     refuse_assignment(parser, value)
 }
@@ -246,7 +246,7 @@ fn refuse_assignment(parser: &mut Parser, mut value: NodeId) -> NodeId {
 
 /// A type is written in the grammar of expressions. It holds no comparison and no shift, as a `>` may close the list of types
 /// that it is in, and nothing that binds as loosely.
-pub(parent) fn ty(parser: &mut Parser) -> NodeId {
+local fn ty(parser: &mut Parser) -> NodeId {
     let ty = parser.reading(Reads.Type, |parser| binary(parser, SHIFT.tighter()))
     refuse_parens(parser, ty)
     ty
@@ -493,7 +493,7 @@ fn unary(parser: &mut Parser) -> NodeId {
 
 /// A primary expression and what follows it without a space of meaning: calls, brackets,
 /// fields, `.await()` and `?`.
-pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
+local fn postfix(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     mut node = primary(parser)
     if is_block(parser, node) {
@@ -759,7 +759,7 @@ fn starts_expression(kind: TokenKind) -> bool {
             .AmpAmp
 }
 
-pub(parent) fn string(parser: &mut Parser) -> NodeId {
+local fn string(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let is_block = parser.at(TokenKind.BlockStart)
     parser.skip()
@@ -841,7 +841,7 @@ fn only_plain(parser: &Parser, fields: NodeList) -> Option<NodeId> {
     }
 }
 
-pub(parent) fn block(parser: &mut Parser) -> NodeId {
+local fn block(parser: &mut Parser) -> NodeId {
     parser.nested(block_unguarded)
 }
 
@@ -883,7 +883,7 @@ fn body(parser: &mut Parser, of: Body) -> NodeId {
 }
 
 /// `comptime if`, `comptime for` or `comptime match`, at the `comptime`.
-pub(parent) fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
+local fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
     let start = parser.pos()
     parser.skip()
     let inner = match parser.kind() {

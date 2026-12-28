@@ -6,72 +6,72 @@ use core.panic.assert
 use reg.{FpReg, Reg}
 
 /// The first argument and the result.
-pub(parent) comptime X0: Reg = Reg(number: 0)
+local comptime X0: Reg = Reg(number: 0)
 
-pub(parent) comptime X1: Reg = Reg(number: 1)
+local comptime X1: Reg = Reg(number: 1)
 
-pub(parent) comptime X2: Reg = Reg(number: 2)
+local comptime X2: Reg = Reg(number: 2)
 
-pub(parent) comptime X3: Reg = Reg(number: 3)
+local comptime X3: Reg = Reg(number: 3)
 
-pub(parent) comptime X4: Reg = Reg(number: 4)
+local comptime X4: Reg = Reg(number: 4)
 
-pub(parent) comptime X5: Reg = Reg(number: 5)
+local comptime X5: Reg = Reg(number: 5)
 
-pub(parent) comptime X6: Reg = Reg(number: 6)
+local comptime X6: Reg = Reg(number: 6)
 
 /// Where a caller passes the address of a result that is returned in memory, and the
 /// number of a system call.
-pub(parent) comptime X8: Reg = Reg(number: 8)
+local comptime X8: Reg = Reg(number: 8)
 
 /// `x9` to `x15` are a function's own between two calls.
-pub(parent) comptime X9: Reg = Reg(number: 9)
+local comptime X9: Reg = Reg(number: 9)
 
-pub(parent) comptime X10: Reg = Reg(number: 10)
+local comptime X10: Reg = Reg(number: 10)
 
-pub(parent) comptime X11: Reg = Reg(number: 11)
+local comptime X11: Reg = Reg(number: 11)
 
-pub(parent) comptime X14: Reg = Reg(number: 14)
+local comptime X14: Reg = Reg(number: 14)
 
 /// `x16` and `x17` are a function's own too, and a linker's between a call and its
 /// function.
-pub(parent) comptime X16: Reg = Reg(number: 16)
+local comptime X16: Reg = Reg(number: 16)
 
-pub(parent) comptime X17: Reg = Reg(number: 17)
+local comptime X17: Reg = Reg(number: 17)
 
 /// `x19` to `x28` are kept by a call.
-pub(parent) comptime X19: Reg = Reg(number: 19)
+local comptime X19: Reg = Reg(number: 19)
 
-pub(parent) comptime X20: Reg = Reg(number: 20)
+local comptime X20: Reg = Reg(number: 20)
 
 /// The frame pointer, `x29`.
-pub(parent) comptime FP: Reg = Reg(number: 29)
+local comptime FP: Reg = Reg(number: 29)
 
 /// The link register, `x30`: where a call returns to.
-pub(parent) comptime LR: Reg = Reg(number: 30)
+local comptime LR: Reg = Reg(number: 30)
 
-pub(parent) comptime ZR: Reg = Reg(number: 31)
+local comptime ZR: Reg = Reg(number: 31)
 
-pub(parent) comptime SP: Reg = Reg(number: 32)
+local comptime SP: Reg = Reg(number: 32)
 
-pub(parent) comptime V0: FpReg = FpReg(number: 0)
+local comptime V0: FpReg = FpReg(number: 0)
 
-pub(parent) comptime V1: FpReg = FpReg(number: 1)
+local comptime V1: FpReg = FpReg(number: 1)
 
 /// The number in a place where 31 is the register that reads as zero.
-pub(parent) fn or_zr(reg: Reg) -> u64 {
+local fn or_zr(reg: Reg) -> u64 {
     assert(reg != SP)
     u64.from(reg.number)
 }
 
 /// The number in a place where 31 is the stack pointer.
-pub(parent) fn or_sp(reg: Reg) -> u64 {
+local fn or_sp(reg: Reg) -> u64 {
     assert(reg != ZR)
     if reg == SP { 31 } else { u64.from(reg.number) }
 }
 
 /// The number of `v0` to `v31`.
-pub(parent) fn fp(reg: FpReg) -> u64 {
+local fn fp(reg: FpReg) -> u64 {
     assert(reg.number <= 31)
     u64.from(reg.number)
 }

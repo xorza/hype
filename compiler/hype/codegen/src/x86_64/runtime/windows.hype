@@ -14,7 +14,7 @@ use x86_64.reg.{R8, R9, RAX, RCX, RDX, RSP}
 
 /// The frame of a function that calls [`write_error`]: what the call has to itself, its fifth
 /// argument, and how many bytes it says were written.
-pub(parent) comptime FRAME_SIZE: u64 = 48
+local comptime FRAME_SIZE: u64 = 48
 
 comptime OVERLAPPED: Mem = Mem(base: RSP, offset: 32)
 
@@ -26,11 +26,11 @@ comptime STDERR: u64 = 0xffff_fff4
 comptime STACK_OVERFLOW: u64 = 0xc000_00fd
 
 /// What a handler of exceptions returns to have the next one handle it: `EXCEPTION_CONTINUE_SEARCH`.
-pub(parent) comptime CONTINUE_SEARCH: u64 = 0
+local comptime CONTINUE_SEARCH: u64 = 0
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to the standard error: 0
 /// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
-pub(parent) fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
+local fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
     asm.mov_imm(RCX, STDERR)
     asm.call_system(names.import("GetStdHandle", None))
     asm.mov(RCX, RAX)
@@ -46,20 +46,20 @@ pub(parent) fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg
 }
 
 /// The status is in `rax`, whose low half the system takes.
-pub(parent) fn exit(asm: &mut X64Assembler, names: &mut Names) {
+local fn exit(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov(RCX, RAX)
     asm.call_system(names.import("ExitProcess", None))
 }
 
 /// Ends this thread alone.
-pub(parent) fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
+local fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov_imm(RCX, 0)
     asm.call_system(names.import("ExitThread", None))
 }
 
 /// Goes to `other` where the exception that `rcx` leads to is no `STATUS_STACK_OVERFLOW`. No register that
 /// Windows has kept is lost.
-pub(parent) fn if_no_overflow(asm: &mut X64Assembler, other: Label) {
+local fn if_no_overflow(asm: &mut X64Assembler, other: Label) {
     asm.load(Width.X, Extension.Zero, RAX, Mem(base: RCX, offset: 0))
     asm.load(Width.W, Extension.Zero, RAX, Mem(base: RAX, offset: 0))
     asm.mov_imm(RDX, STACK_OVERFLOW)

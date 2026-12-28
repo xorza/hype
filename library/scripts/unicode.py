@@ -257,7 +257,7 @@ def hype(version, runs):
         "use terminal.width.Run",
         "",
         "/// Each run of characters that are not one cell wide, in order.",
-        "pub(parent) comptime RUNS = [",
+        "local comptime RUNS = [",
         *(
             f"    Run(first: '\\u{{{first:X}}}', last: '\\u{{{last:X}}}', cells: {cells}),"
             for first, last, cells in runs

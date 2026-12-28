@@ -28,7 +28,7 @@ use value.un_op.UnOp
 
 /// A function that a value of a number type has.
 @derive(Copy)
-pub(parent) enum ValueFunction {
+local enum ValueFunction {
     /// `x.wrapping_add(y)` and the like of integers.
     Wrapping(op: BinOp),
     /// `x.count_ones()` and the like of an integer.
@@ -40,7 +40,7 @@ pub(parent) enum ValueFunction {
 }
 
 /// The function `name` that a value of `ty` has as a number.
-pub(parent) fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option<ValueFunction> {
+local fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option<ValueFunction> {
     let function = match name {
         "wrapping_add" => ValueFunction.Wrapping(BinOp.AddWrapping),
         "wrapping_sub" => ValueFunction.Wrapping(BinOp.SubWrapping),
@@ -74,7 +74,7 @@ fn convert_ty(checker: &Checker, ty: TyId) -> ConvertTy {
 
 /// Whether a value of `ty` is an integer: of an integer type, or a literal with no
 /// point whose type is not known yet.
-pub(parent) fn is_integer(checker: &Checker, ty: TyId) -> bool {
+local fn is_integer(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Int(..) => true,
         .Infer(var) => var.kind == VarKind.Int,
@@ -85,7 +85,7 @@ pub(parent) fn is_integer(checker: &Checker, ty: TyId) -> bool {
 /// `T.function(value)` of the type `to`, written at `owner`, the function named
 /// at `name`, with `args` written: the conversion, and for `checked_from` the `Option` of
 /// it, `None` where it does not fit.
-pub(parent) fn conversion(
+local fn conversion(
     checker: &mut Checker,
     function: NumberFunction,
     to: TyId,
@@ -194,7 +194,7 @@ fn checked(
 }
 
 /// `receiver.function(args)` of a number `receiver` of the type `ty`, which has the function.
-pub(parent) fn value_call(
+local fn value_call(
     checker: &mut Checker,
     function: ValueFunction,
     receiver: ExprId,

@@ -19,10 +19,10 @@ export struct Read {
 }
 
 /// Where a body reads a binding.
-pub(parent) struct Uses { code: &Code, binding: BindingId, pub(parent) exprs: Vec<ExprId> }
+local struct Uses { code: &Code, binding: BindingId, local exprs: Vec<ExprId> }
 
 impl Uses {
-    pub(parent) fn new(code: &Code, binding: BindingId) -> Uses {
+    local fn new(code: &Code, binding: BindingId) -> Uses {
         let hir = &code.body.hir
         mut exprs: Vec<ExprId> = Vec.new(code.program.heap)
         for expr in hir.tables.exprs.ids() {
@@ -34,7 +34,7 @@ impl Uses {
         Uses(code:, binding:, exprs: exprs.move())
     }
 
-    pub(parent) fn reads(self: &Self) -> Vec<Read> {
+    local fn reads(self: &Self) -> Vec<Read> {
         mut reads: Vec<Read> = Vec.new(self.code.program.heap)
         for expr in &self.exprs {
             let read = Read(
@@ -50,7 +50,7 @@ impl Uses {
     }
 
     /// Whether a value may stand for the binding as often as it is read, wherever that is.
-    pub(parent) fn may_be(self: &Self, moved: Motion) -> bool {
+    local fn may_be(self: &Self, moved: Motion) -> bool {
         let code = self.code
         let ty = code.body.hir.tables.bindings[self.binding].ty
         let is_part = self.exprs.iter().any(|one| code.use_of(*one) == Use.GivesPart)
@@ -67,7 +67,7 @@ impl Uses {
 }
 
 /// Whether a value is taken for one of another type, which the place it is written in alone states.
-pub(parent) fn is_taken_for_another(hir: &Hir, value: ExprId) -> bool {
+local fn is_taken_for_another(hir: &Hir, value: ExprId) -> bool {
     hir.tables.exprs[value] is .Unsize(_) | .Own(_) | .Unmark(_) | .Pointer(_) | .Implementation(_)
 }
 

@@ -49,48 +49,48 @@ pub enum Branches {
 /// deferred calls run, the last written first, after what its statement was made with and
 /// before its bindings end, as `DESIGN.md` orders them.
 pub struct Lowerer {
-    pub(parent) program: &mut Program,
+    local program: &mut Program,
     /// Where the body's nodes are.
-    pub(parent) file: FileId,
-    pub(parent) hir: &Hir,
+    local file: FileId,
+    local hir: &Hir,
     /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
     /// parameter bounded by `Copy` is copied.
-    pub(parent) env: Run,
-    pub(parent) builder: BodyBuilder,
-    pub(parent) scopes: Scopes,
+    local env: Run,
+    local builder: BodyBuilder,
+    local scopes: Scopes,
     /// The local of each binding declared so far, by the binding's index from the first that the body
     /// has: a closure's lie together, and a function with many has none of them.
-    pub(parent) binding_locals: Vec<Option<LocalId>>,
-    pub(parent) first_binding: usize,
+    local binding_locals: Vec<Option<LocalId>>,
+    local first_binding: usize,
     /// The choice of a side of each `|` of the case of a pattern being lowered: the `|`
     /// and the side.
-    pub(parent) choices: Vec<(pat: PatId, side: PatId)>,
+    local choices: Vec<(pat: PatId, side: PatId)>,
     /// The bindings of the pattern being lowered.
-    pub(parent) pat_bindings: Vec<BindingId>,
+    local pat_bindings: Vec<BindingId>,
     /// The operands of the lists being built, the innermost last.
-    pub(parent) operand_stack: Vec<Operand>,
+    local operand_stack: Vec<Operand>,
     /// The positions of the places that are put off, the innermost last.
-    pub(parent) positions: Vec<LocalId>,
+    local positions: Vec<LocalId>,
     /// The operands on the stack that are lent of a place that is put off, the innermost last.
-    pub(parent) lent_late: Vec<LentLate>,
+    local lent_late: Vec<LentLate>,
     /// How many parameters the body has, a closure's captures among them.
-    pub(parent) param_count: usize,
+    local param_count: usize,
     /// Where each binding is that is in no local of its own: one of its function that a closure
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
-    pub(parent) elsewhere: Vec<(binding: BindingId, place: Place)>,
-    pub(parent) captured: Vec<Captured>,
+    local elsewhere: Vec<(binding: BindingId, place: Place)>,
+    local captured: Vec<Captured>,
     /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
-    pub(parent) given: Vec<Given>,
-    pub(parent) implementations: Vec<Implementation>,
-    pub(parent) uncopied: Vec<LocalId>,
-    pub(parent) branches: Branches,
-    pub(parent) has_unchosen: bool,
+    local given: Vec<Given>,
+    local implementations: Vec<Implementation>,
+    local uncopied: Vec<LocalId>,
+    local branches: Branches,
+    local has_unchosen: bool,
 }
 
 /// Where the value of an expression goes.
 @derive(Copy)
-pub(parent) enum Dest {
+local enum Dest {
     /// Nowhere: the expression runs for what it does.
     Discard,
     /// To a place nothing in the expression reads, as it holds no value yet, or that an
@@ -99,7 +99,7 @@ pub(parent) enum Dest {
 }
 
 impl Dest {
-    pub(parent) fn place(self: Self) -> Option<Place> {
+    local fn place(self: Self) -> Option<Place> {
         match self {
             .Discard => None,
             .Init(place) => Some(place),
@@ -193,7 +193,7 @@ impl Lowerer {
 
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
     /// value that is discarded and still has to be made.
-    pub(parent) fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
+    local fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
         match dest.place() {
             Some(place) => place,
             None => temp(self, self.ty(expr), self.hir.tables.nodes[expr]),
@@ -202,19 +202,19 @@ impl Lowerer {
 
     /// Leaves the block after `expr`, where it is a call that does not come back or a place of
     /// `Never`: what is written after it is reached no other way.
-    pub(parent) fn stop_after_never(self: &mut Self, expr: ExprId) {
+    local fn stop_after_never(self: &mut Self, expr: ExprId) {
         if self.program.types[self.ty(expr)] == TyKind.NeverTy {
             self.builder.stop(self.hir.tables.nodes[expr])
         }
     }
 
-    pub(parent) fn ty(self: &Self, expr: ExprId) -> TyId {
+    local fn ty(self: &Self, expr: ExprId) -> TyId {
         self.hir.tables.tys[expr]
     }
 
     /// Writes the `()` of an expression that gives it by no statement of its own, so that a local
     /// has its value on each way to where it is read. The result is read by nothing in the body.
-    pub(parent) fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
+    local fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
         if dest.place() is Some(place) &&
                 place.local != RESULT &&
                 self.program.types[self.ty(expr)] == TyKind.Unit {
@@ -224,7 +224,7 @@ impl Lowerer {
     }
 
     /// Lowers an expression, its value going to `dest`.
-    pub(parent) fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
+    local fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         match hir.tables.exprs[expr] {
@@ -483,22 +483,16 @@ impl Lowerer {
     }
 
     /// `&pointee`.
-    pub(parent) fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
+    local fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
         self.reference_ty(pointee, Mutability.Shared)
     }
 
-    pub(parent) fn reference_ty(self: &mut Self, pointee: TyId, mutability: Mutability) -> TyId {
+    local fn reference_ty(self: &mut Self, pointee: TyId, mutability: Mutability) -> TyId {
         self.program.types.intern(TyKind.Ref(mutability:, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
-    pub(parent) fn lend_to(
-        self: &mut Self,
-        lent: Place,
-        place: Place,
-        read_node: NodeId,
-        node: NodeId,
-    ) {
+    local fn lend_to(self: &mut Self, lent: Place, place: Place, read_node: NodeId, node: NodeId) {
         self.builder.note_read(place, read_node)
         self.builder.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place:), node)
     }

@@ -71,7 +71,7 @@ struct Started {
 /// Finds the `fn main` of each package of `part`, in its module `main`, and makes the instance of it its
 /// run starts at, or reports why there is none. Then as much for the tests and the benches: those of a
 /// dependency, and what is not built of the two, are held to their shape and never run.
-pub(parent) fn entries(program: &mut Program, part: Part) {
+local fn entries(program: &mut Program, part: Part) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
     for package in program.sources.packages.ids() {
@@ -383,7 +383,7 @@ fn start_cases(
 /// The function a run starts at that ends as `called`, an `entry`, does: it takes nothing,
 /// calls it, and returns the status. An error of the type `error` is shown first. Of a test that is
 /// given values or random numbers it takes what makes them, a reference to a `cases`.
-pub(parent) fn start(
+local fn start(
     program: &mut Program,
     entry: Entry,
     called: InstanceId,

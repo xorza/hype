@@ -55,7 +55,7 @@ use value.symbol.Symbol
 
 /// What a pattern matches: a value, or a part of one.
 @derive(Copy)
-pub(parent) struct Part {
+local struct Part {
     pub ty: TyId,
     /// How a name binds it where a reference leads to it: as such a reference.
     pub lent: Option<Mutability>,
@@ -63,14 +63,14 @@ pub(parent) struct Part {
 
 impl Part {
     /// A whole value of the type `ty`.
-    pub(parent) fn given(ty: TyId) -> Self {
+    local fn given(ty: TyId) -> Self {
         Part(ty:, lent: None)
     }
 }
 
 /// A name a pattern bound, and how a reference to it is what it binds, where one is.
 @derive(Copy, Eq)
-pub(parent) struct Bound { pub binding: BindingId, pub lent: Option<Mutability> }
+local struct Bound { pub binding: BindingId, pub lent: Option<Mutability> }
 
 /// A binding of the pattern being checked, which a second binding of its name is reported
 /// against.
@@ -84,14 +84,14 @@ pub struct OrName {
     name: Symbol,
     binding: BindingId,
     /// Where the side being checked binds it, once it does.
-    pub(parent) seen: Option<TokenId>,
+    local seen: Option<TokenId>,
 }
 
 /// An `A | B` being checked.
 @derive(Copy)
 pub struct OrFrame {
     /// Where the names its first side binds start in `or_names`.
-    pub(parent) first: usize,
+    local first: usize,
     /// Where they end, once the first side is checked: each side after it binds them.
     first_end: Option<usize>,
 }
@@ -99,12 +99,12 @@ pub struct OrFrame {
 /// What a struct or a variant pattern names, with the generic arguments written after the
 /// type.
 @derive(Copy)
-pub(parent) enum Constructor {
+local enum Constructor {
     Struct(def: DefId, written: StatedArgs),
     Variant(def: DefId, variant: usize, written: StatedArgs),
 }
 
-pub(parent) fn push_pat(checker: &mut Checker, pat: Pat, ty: TyId, node: NodeId) -> PatId {
+local fn push_pat(checker: &mut Checker, pat: Pat, ty: TyId, node: NodeId) -> PatId {
     let id = checker.body.hir.pats.push(pat)
     let ty_row = checker.body.hir.pat_tys.push(ty)
     assert(ty_row == id)
@@ -115,7 +115,7 @@ pub(parent) fn push_pat(checker: &mut Checker, pat: Pat, ty: TyId, node: NodeId)
 
 /// Checks a whole pattern against `part`, the value it matches. What it binds is
 /// visible from here on, until the block it is in ends.
-pub(parent) fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
+local fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     let mark = checker.walk.pat_names.len()
     let pat = pattern_beside(checker, node, part)
     checker.walk.pat_names.truncate(mark)
@@ -123,7 +123,7 @@ pub(parent) fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> P
 }
 
 /// Checks a pattern of an arm, which binds no name the ones before it do.
-pub(parent) fn pattern_beside(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
+local fn pattern_beside(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     assert(checker.walk.or_frames.is_empty())
     let part = Part(ty: resolved(checker, part.ty), lent: part.lent)
     let pat = pattern(checker, node, part)
@@ -152,7 +152,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
 
 /// What the references that `part` is behind lead to, and the types of those passed, the
 /// first one first.
-pub(parent) fn behind_references(
+local fn behind_references(
     checker: &mut Checker,
     mut part: Part,
 ) -> (part: Part, passed: Vec<TyId>) {
@@ -177,7 +177,7 @@ pub(parent) fn behind_references(
 
 /// `pat`, of what stands behind references of the types `layers`, as a pattern of the
 /// first of them.
-pub(parent) fn through_layers(
+local fn through_layers(
     checker: &mut Checker,
     mut pat: PatId,
     layers: &[TyId],
@@ -450,7 +450,7 @@ fn pattern_constructor(
 }
 
 /// Whether the pattern at `node` names a variant, whatever it matches.
-pub(parent) fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
+local fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
     match checker.names.node(node) {
         .VariantName(..) => true,
         .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
@@ -481,7 +481,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
 /// `Shape.Circle` or `geometry.Shape.Circle`, with the generic arguments written after
 /// the type: `Point<i32>`, `Shape<f64>.Circle`.
-pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructor, Reported> {
+local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructor, Reported> {
     let (callee:, written:) = match checker.names.node(callee) {
         .Generic(base:, args:) => {
             (callee: base, written: Some(WrittenArgs(args:, node: callee)))
@@ -543,7 +543,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Cons
 }
 
 /// The position of the variant of the enum `def` that is named at `name`.
-pub(parent) fn variant_named(
+local fn variant_named(
     checker: &mut Checker,
     def: DefId,
     name: TokenId,
@@ -931,7 +931,7 @@ fn bound_ty(
 
 /// Keeps that the pattern being checked, or the parameters it is one of, bind the name at `token`,
 /// which none of what they bound before has: one that has it is reported, and hidden by this.
-pub(parent) fn bound_beside(checker: &mut Checker, token: TokenId) {
+local fn bound_beside(checker: &mut Checker, token: TokenId) {
     let name = checker.names.symbol(token)
     mut first = None
     for bound in &checker.walk.pat_names {
@@ -1131,7 +1131,7 @@ fn bind(
 
 /// Whether a pattern takes its value apart: names a struct, a tuple or a variant, on
 /// every side of an `|` or some.
-pub(parent) fn destructures(checker: &Checker, pat: PatId) -> bool {
+local fn destructures(checker: &Checker, pat: PatId) -> bool {
     match checker.body.hir.pats[pat] {
         .Fields(..) | .Variant(..) => true,
         .Or(sides) => checker.body.hir.pat_lists
@@ -1145,7 +1145,7 @@ pub(parent) fn destructures(checker: &Checker, pat: PatId) -> bool {
 /// A pattern, at `node`, of the values `pat` does not match: of the variants it leaves out,
 /// where it matches others whole and the type is must-close, as one that holds nothing to
 /// close may end. Of any value else.
-pub(parent) fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId {
+local fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId {
     let ty = checker.body.hir.pat_tys[pat]
     mut named = Vec.new(checker.heap)
     let is_split = is_must_close(checker.names.program, ty) &&
@@ -1217,7 +1217,7 @@ fn is_total(checker: &Checker, pat: PatId) -> bool {
 
 /// Which patterns the names are of that [`bound_by`] finds.
 @derive(Copy, Eq)
-pub(parent) enum BoundIn {
+local enum BoundIn {
     /// Every pattern.
     Any,
     /// Those that match a value of a known type.
@@ -1226,7 +1226,7 @@ pub(parent) enum BoundIn {
 
 /// The names a pattern binds in those `of`, after those in `bound`. The sides of an `|` may bind a
 /// name each in its own way.
-pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut Vec<Bound>) {
+local fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut Vec<Bound>) {
     if of == BoundIn.Known && checker.body.hir.pat_tys[pat] == checker.error {
         return
     }
@@ -1251,7 +1251,7 @@ pub(parent) fn bound_by(checker: &Checker, pat: PatId, of: BoundIn, bound: &mut 
 /// owns of a must-close type that a pattern takes apart ends with it, as written `.move()`;
 /// any other place is read, so what a pattern binds of it is copied, or lent where a reference
 /// leads to it.
-pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
+local fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> ExprId {
     let ty = checker.ty(scrutinee)
     let ty = resolved(checker, ty)
     mut names: Vec<Bound> = Vec.new(checker.heap)
@@ -1296,7 +1296,7 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
 
 /// The error of a part of the type `ty`, which is not copied, that a pattern binds at
 /// `at` out of the place reached as `reach` says.
-pub(parent) fn not_bound(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
+local fn not_bound(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
     match reach {
         // To capture it by value is not enough: it is not given with `.move()`.
         .Owned | .Captured(..) => SemaError.Pattern(PatternError.MoveInPattern(ty:, at:)),

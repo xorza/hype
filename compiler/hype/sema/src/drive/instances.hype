@@ -148,7 +148,7 @@ impl Reach {
     }
 
     /// Takes each instance that was made since the last time and is not walked for a root of `part`.
-    pub(parent) fn begin(self: &mut Self, program: &mut Program, part: Part) {
+    local fn begin(self: &mut Self, program: &mut Program, part: Part) {
         if self.is_full {
             return
         }
@@ -184,7 +184,7 @@ impl Reach {
 
     /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then. What has
     /// an error is left out, and the walk goes on.
-    pub(parent) fn run(
+    local fn run(
         self: &mut Self,
         program: &mut Program,
         pause: &mut fn() -> bool,
@@ -646,7 +646,7 @@ fn passed_params(program: &mut Program, signature: Signature) -> TysId {
 /// the impl states that the function holds for the type, as a derive of it does. One of an
 /// impl with generic parameters is checked where an instance of it is reached. It starts at the one at
 /// `from`, and gives the one it stopped before, as `pause` said, asked before each.
-pub(parent) fn check_defaults(
+local fn check_defaults(
     program: &mut Program,
     part: Part,
     from: usize,

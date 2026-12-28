@@ -43,14 +43,14 @@ use value.int.value
 
 /// Checks an expression that stays where it is, for what is written around it to read,
 /// change, lend or take: an operand, what stands before a dot, what is assigned to.
-pub(parent) fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> ExprId {
+local fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> ExprId {
     let expr = checker.infer_expr(node, expect)
     held_to(checker, expr, expect)
 }
 
 /// How an expression names a place, where it does: a value of its own is in none, and a
 /// field of one is a place of the body's own, as the value is a temporary.
-pub(parent) fn reach(checker: &mut Checker, mut expr: ExprId) -> Option<Reach> {
+local fn reach(checker: &mut Checker, mut expr: ExprId) -> Option<Reach> {
     mut is_field = false
     loop {
         match checker.body.hir.exprs[expr] {
@@ -87,12 +87,12 @@ fn is_guarded(checker: &Checker, binding: BindingId) -> bool {
 }
 
 /// The error of a binding of an arm that its guard takes, at `at`.
-pub(parent) fn taken_in_guard(checker: &Checker, binding: BindingId, at: Location) -> SemaError {
+local fn taken_in_guard(checker: &Checker, binding: BindingId, at: Location) -> SemaError {
     SemaError.Pattern(PatternError.GuardTakes(name: checker.body.hir.bindings[binding].name, at:))
 }
 
 /// `&operand` or `&mut operand`
-pub(parent) fn reference(
+local fn reference(
     checker: &mut Checker,
     mutability: Mutability,
     operand: NodeId,
@@ -148,7 +148,7 @@ pub(parent) fn reference(
 }
 
 /// `*operand`
-pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
+local fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
     mut reference = place(checker, operand, Expect.Anything)
     let ty = checker.ty(reference)
     if boxed(checker, ty) is Some(_) {
@@ -176,7 +176,7 @@ pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Ex
 }
 
 /// A name of the variable `def` of a library, written at `node`: the place its address points to.
-pub(parent) fn library_variable(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+local fn library_variable(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if checker.walk.unsafe_depth == 0 {
         let at = checker.names.at(node)
@@ -188,7 +188,7 @@ pub(parent) fn library_variable(checker: &mut Checker, def: DefId, node: NodeId)
 }
 
 /// What an expression refers to through every reference, and itself where it is none.
-pub(parent) fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
+local fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
     loop {
         let ty = checker.ty(expr)
         let pointee = match checker.kind(ty) {
@@ -201,10 +201,10 @@ pub(parent) fn through_references(checker: &mut Checker, mut expr: ExprId) -> Ex
 
 /// The arguments of a type that is the library's `Box`.
 @derive(Copy)
-pub(parent) struct Boxed { pub value: TyId, pub alloc: TyId }
+local struct Boxed { pub value: TyId, pub alloc: TyId }
 
 /// What `ty` holds and by which allocator, where it is the library's `Box`.
-pub(parent) fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
+local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
     let (def:, args:) = match checker.kind(ty) {
         .Adt(def:, args:) => (def:, args:),
         _ => { return None },
@@ -222,7 +222,7 @@ pub(parent) fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
 /// Where `expr` is a `Box`, or refers to one: a `&` to its value, the call of the
 /// library's `box_get`, which [`changeable`] turns into `box_get_mut`'s
 /// where the value is changed.
-pub(parent) fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
+local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     let def = checker.names.program.lang.get(LangItem.BoxGet)?
     mut ty = checker.ty(expr)
     loop {
@@ -254,7 +254,7 @@ fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
 }
 
 /// Whether `ty`, a struct or a tuple, has a field `name`.
-pub(parent) fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool {
+local fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool {
     let name = checker.names.symbol(name)
     let program = &*checker.names.program
     match checker.kind(ty) {
@@ -266,7 +266,7 @@ pub(parent) fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool
 
 /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
 /// to one.
-pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<ExprId> {
+local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<ExprId> {
     mut ty = checker.ty(base)
     loop {
         match checker.kind(ty) {
@@ -312,14 +312,14 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
 /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
 /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as `&mut`,
 /// and the value of a `Box` likewise.
-pub(parent) fn changeable(checker: &mut Checker, place: ExprId, change: Change) {
+local fn changeable(checker: &mut Checker, place: ExprId, change: Change) {
     let at = checker.names.at(checker.node(place))
     changeable_from(checker, place, change, false, at)
 }
 
 /// Reports, at `at`, what `holder` or a part of it, a `&mut`, leads to and is lent as
 /// `&mut`, where a `&` stands on the way.
-pub(parent) fn changeable_through(checker: &mut Checker, holder: ExprId, at: Location) {
+local fn changeable_through(checker: &mut Checker, holder: ExprId, at: Location) {
     changeable_from(checker, holder, Change.Borrow, true, at)
 }
 
@@ -435,7 +435,7 @@ fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
     }
 }
 
-pub(parent) fn field(
+local fn field(
     checker: &mut Checker,
     base: NodeId,
     name: TokenId,
@@ -502,7 +502,7 @@ pub(parent) fn field(
 
 /// The field `name` of `base`, through every reference and every `Box` whose module this
 /// is not, as a place.
-pub(parent) fn field_of(
+local fn field_of(
     checker: &mut Checker,
     mut base: ExprId,
     name: FieldName,
@@ -539,7 +539,7 @@ pub(parent) fn field_of(
 /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
 /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
 /// its `Index` gives.
-pub(parent) fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -> ExprId {
+local fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -> ExprId {
     if checker.named_before_dot(base) is Some((named:, ..)) {
         match named {
             Ok(_) => {

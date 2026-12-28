@@ -41,7 +41,7 @@ enum Read {
 
 /// The value of a marker, written at `value`: a struct's, and one with no fields by its name
 /// alone.
-pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
+local fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
     let (callee:, args:) = match checker.names.node(value) {
         .Call(callee:, args:, ..) => (callee:, args:),
         _ => (callee: value, args: NO_NODES),
@@ -63,7 +63,7 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 }
 
 /// Computes every marker, read or not, and holds each item to one of a type.
-pub(parent) fn markers(checker: &mut Checker, part: Part) {
+local fn markers(checker: &mut Checker, part: Part) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
     for (value: item, ..) in program.markers.runs() {
@@ -92,7 +92,7 @@ pub(parent) fn markers(checker: &mut Checker, part: Part) {
 /// `base.has<X>()` and `base.attr<X>()`, where `base` is a field or a variant of a type, or a type with no
 /// function of its own or of a bound under the name: whether it has a marker that is an
 /// `X`, and the marker.
-pub(parent) fn marker_read(
+local fn marker_read(
     checker: &mut Checker,
     base: NodeId,
     method: MethodName,

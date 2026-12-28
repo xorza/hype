@@ -37,7 +37,7 @@ pub struct CheckedBody {
 
 impl CheckedBody {
     /// The type of the closure that the body is of.
-    pub(parent) fn closure_ty(self: Self) -> TyId {
+    local fn closure_ty(self: Self) -> TyId {
         let ty = self.mir.locals[Mir.param(0)].ty
         match self.program.types[ty] {
             .Ref(pointee:, ..) => pointee,
@@ -45,7 +45,7 @@ impl CheckedBody {
         }
     }
 
-    pub(parent) fn location(self: Self, node: NodeId) -> Location {
+    local fn location(self: Self, node: NodeId) -> Location {
         self.program.node_location(self.file, node)
     }
 }

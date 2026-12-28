@@ -8,7 +8,7 @@ use platform.variables.each_kept
 use process.Command
 
 /// A list of pointers, `None` after them, each to a text that a zero ends.
-pub(parent) struct TextList {
+local struct TextList {
     pub start: *mut Option<*mut u8>,
     count: usize,
     /// How many pointers there is room for, less the `None`.
@@ -32,7 +32,7 @@ impl TextList {
     }
 
     /// The arguments of a command, the program's name the first.
-    pub(parent) fn args(command: &Command) -> TextList {
+    local fn args(command: &Command) -> TextList {
         mut bytes = command.program.len() + 1
         for arg in command.args {
             bytes += arg.len() + 1
@@ -48,7 +48,7 @@ impl TextList {
 
     /// The environment a command's child gets: this program's, less what the command has a variable of
     /// the name of, and the command's.
-    pub(parent) fn vars(command: &Command) -> TextList {
+    local fn vars(command: &Command) -> TextList {
         mut bytes = 0_usize
         for one in command.vars {
             if one.value is Some(value) {

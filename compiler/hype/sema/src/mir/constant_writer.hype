@@ -29,7 +29,7 @@ struct NotConstant { }
 
 /// The data `expr` is, where it is a constant of a type that names no type parameter: a
 /// binding's own, or new. `env` is the bounds the body of `hir` holds to.
-pub(parent) fn constant_data(
+local fn constant_data(
     program: &mut Program,
     hir: &Hir,
     env: Run,

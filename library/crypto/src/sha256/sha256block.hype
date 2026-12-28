@@ -17,7 +17,7 @@ comptime K: Array<u32, 64> = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]
 
-pub(parent) fn block(dig: &mut Digest, p: &[u8]) {
+local fn block(dig: &mut Digest, p: &[u8]) {
     mut w = Array<u32, 64>.filled(0)
     mut p = p
     while p.len() >= CHUNK {

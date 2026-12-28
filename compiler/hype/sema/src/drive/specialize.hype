@@ -15,7 +15,7 @@ use types.closure.subst_tys
 use types.subst.{subst, subst_args}
 
 /// The signature of `def` with the arguments `args` put in, or the error it is.
-pub(parent) fn signature_with(
+local fn signature_with(
     program: &mut Program,
     def: DefId,
     args: ArgsId,
@@ -30,11 +30,7 @@ pub(parent) fn signature_with(
 
 /// Declares the function with no generic parameters, of `signature`, whose body is that of `instance`, of
 /// one that reflects.
-pub(parent) fn declare_own(
-    program: &mut Program,
-    instance: InstanceId,
-    signature: Signature,
-) -> DefId {
+local fn declare_own(program: &mut Program, instance: InstanceId, signature: Signature) -> DefId {
     let Instance(def:, args:) = program.instances[instance]
     let trait_fn = match program.defs.trait_fns.get(&def) {
         Some(of_trait) => {

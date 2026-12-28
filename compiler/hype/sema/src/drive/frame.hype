@@ -39,7 +39,7 @@ comptime SAVED_MAX: u64 = 64
 /// What an awaited call under `dyn` runs is known of a program and not of a dependency, whose implementations are any
 /// that the program has: so the rest of a dependency has no room for it, and what is wrong with a dependency does not
 /// depend on the program it is in.
-pub(parent) fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reported> {
+local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reported> {
     mut laid = Ok(())
     mut waiting: Vec<InstanceId> = Vec.new(program.heap)
     let made = program.instances.made()
@@ -69,7 +69,7 @@ pub(parent) fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), R
 
 /// Leaves out the frames of what is there by now, as something in it has an error and none is asked for. The packages that
 /// these are of are not known to be right.
-pub(parent) fn leave_out_frames(program: &mut Program) {
+local fn leave_out_frames(program: &mut Program) {
     let made = program.instances.made()
     for nth in program.frames.made_count..made.len() {
         let def = program.instances[made[Id.new(nth)].instance].def

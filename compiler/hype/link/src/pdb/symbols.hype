@@ -42,7 +42,7 @@ comptime CHANGE_CODE_AND_LINE_OFFSET: usize = 11
 ///   a debugger takes the first of two of one name there, wherever it stands.
 /// - **The blocks of such a call are none here**, as Windows' debugger finds nothing in one: their variables are the
 ///   call's, those of the innermost first, so that of two with one name none is shown for the other.
-pub(parent) struct Symbols {
+local struct Symbols {
     object: &Object,
     /// The number of each type.
     types: &[usize],
@@ -63,11 +63,7 @@ pub(parent) struct Symbols {
 struct Block { scope: Id<Scope>, run: usize, start: usize, end: usize }
 
 impl Symbols {
-    pub(parent) fn new(
-        heap: Heap,
-        object: &Object,
-        types: &[usize],
-    ) -> Symbols from (object, types) {
+    local fn new(heap: Heap, object: &Object, types: &[usize]) -> Symbols from (object, types) {
         Symbols(
             object:,
             types:,
@@ -81,7 +77,7 @@ impl Symbols {
     }
 
     /// Puts those of a function, whose own starts at `outside`.
-    pub(parent) fn put(
+    local fn put(
         self: &mut Self,
         function: &Function,
         rows: &[Row],
@@ -227,7 +223,7 @@ impl Symbols {
 }
 
 /// Ends the symbol at `start`, which what follows it was in.
-pub(parent) fn end_symbol(file: &mut File, start: usize, kind: usize) {
+local fn end_symbol(file: &mut File, start: usize, kind: usize) {
     let end = u32.from(file.len())
     put_u32_at(file.bytes.as_mut_slice(), start + 8, end)
     file.put_u16(2)
@@ -235,7 +231,7 @@ pub(parent) fn end_symbol(file: &mut File, start: usize, kind: usize) {
 }
 
 /// The number of an inlined function among the ids.
-pub(parent) fn id_of(function: Id<Inlinee>) -> usize {
+local fn id_of(function: Id<Inlinee>) -> usize {
     FIRST_TYPE + function.index()
 }
 

@@ -8,7 +8,7 @@ use program.warning.{Warning, WarningKind, warn}
 
 /// Warns of each. A parameter is none, as its function's caller names what it gives. What is assigned to
 /// is not read by that.
-pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
+local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
     let result = checker.names.program.lang.get(LangItem.ResultTy)
     mut unread = BitSet.new(checker.heap, hir.tables.bindings.len())
     mut is_any = false

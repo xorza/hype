@@ -15,7 +15,7 @@ struct Derive { traits: Vec<NodeId>, line: RunLine }
 
 /// The attributes of an item and its condition, as they are written among one another, a line each
 /// but for neighbouring derives, which are one.
-pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<NodeId>) {
+local fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option<NodeId>) {
     let attributes = f.ast.list(attributes)
     let heap = f.heap
     mut when = when
@@ -64,7 +64,7 @@ fn write_when(f: &mut Formatter, marker: NodeId) {
 }
 
 /// `@when(condition)`.
-pub(parent) fn when(f: &mut Formatter, marker: NodeId) {
+local fn when(f: &mut Formatter, marker: NodeId) {
     let condition = match f.node(marker) {
         .When(condition) => condition,
         _ => panic("a condition's node is its marker"),

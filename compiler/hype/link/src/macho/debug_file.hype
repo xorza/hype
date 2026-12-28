@@ -104,7 +104,7 @@ fn tool_segment(name: &Str, addr: usize, part: Part) -> Segment {
 }
 
 /// `segments` are those of the program, which end at `end` in memory.
-pub(parent) fn write{Threads}(
+local fn write{Threads}(
     heap: Heap,
     placed: Placed,
     segments: &[Loaded],

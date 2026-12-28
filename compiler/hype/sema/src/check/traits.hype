@@ -41,14 +41,14 @@ use value.symbol.Symbol
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
 @derive(Copy, Eq)
-pub(parent) struct Candidate { pub def: DefId, pub args: Option<ArgsId> }
+local struct Candidate { pub def: DefId, pub args: Option<ArgsId> }
 
 /// The method named at `name` that a trait gives the type `ty`, which has none of its
 /// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
 /// bounds; for another type, a trait in the module's scope with an impl for it, as
 /// Rust's [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
 /// takes them. `None` where no trait gives one.
-pub(parent) fn trait_method(
+local fn trait_method(
     checker: &mut Checker,
     ty: TyId,
     method: MethodName,
@@ -94,12 +94,7 @@ pub(parent) fn trait_method(
 }
 
 /// Reports that a value of `ty`, or the type, has no function named at `name`, `of` as an error names it.
-pub(parent) fn no_method(
-    checker: &mut Checker,
-    ty: TyId,
-    of: FieldsOwner,
-    name: TokenId,
-) -> Reported {
+local fn no_method(checker: &mut Checker, ty: TyId, of: FieldsOwner, name: TokenId) -> Reported {
     let at = checker.names.at_token(name)
     if checker.names.program.editor is Some(_) {
         let symbol = checker.names.symbol(name)
@@ -117,13 +112,13 @@ pub(parent) fn no_method(
 }
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
-pub(parent) fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<Candidate> {
+local fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<Candidate> {
     traits_of(checker, ty, Sought.Method(symbol))
 }
 
 /// Which traits of a type are asked for.
 @derive(Copy, Eq)
-pub(parent) enum Sought {
+local enum Sought {
     /// Those in the module's scope that have a function of this name.
     Method(name: Symbol),
     /// Each, also where a module has to bring it in first.
@@ -143,7 +138,7 @@ impl Sought {
     }
 }
 
-pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec<Candidate> {
+local fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec<Candidate> {
     let module_id = checker.names.scope.module
     mut found: Vec<Candidate> = Vec.new(checker.heap)
     let bounds = bounds_on(checker, ty)
@@ -201,13 +196,13 @@ fn all_traits(program: &Program) -> Vec<DefId> {
 
 /// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
 /// its arguments not known yet is: `false` where every one is known.
-pub(parent) fn may_have_method(checker: &mut Checker, ty: TyId, symbol: Symbol) -> bool {
+local fn may_have_method(checker: &mut Checker, ty: TyId, symbol: Symbol) -> bool {
     !fitting_impls(checker, ty, symbol).is_empty()
 }
 
 /// As [`trait_method`], of a type named at `base` before the dot, which may leave arguments out: the impls
 /// that may be of it state each one that they agree on.
-pub(parent) fn trait_method_of_type(
+local fn trait_method_of_type(
     checker: &mut Checker,
     ty: TyId,
     base: NodeId,
@@ -293,7 +288,7 @@ fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec<TyId> {
 
 /// The impls of the trait `def` that may be the one of `ty`, as far as its arguments are known, each with
 /// its type, whose arguments nothing states yet.
-pub(parent) fn impls_that_may_be(
+local fn impls_that_may_be(
     checker: &mut Checker,
     def: DefId,
     ty: TyId,
@@ -334,7 +329,7 @@ fn fresh_args(checker: &mut Checker, block: ImplId) -> Option<ArgsId> {
 }
 
 /// Whether a bound of `ty`, or a trait one builds on, is the trait `item`.
-pub(parent) fn is_bounded_by(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
+local fn is_bounded_by(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let bounds = bounds_on(checker, ty)
     let program = &mut *checker.names.program
     let def = program.lang.get(item)
@@ -343,7 +338,7 @@ pub(parent) fn is_bounded_by(checker: &mut Checker, ty: TyId, item: LangItem) ->
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`
 /// gives a method `name`: the function means that one, whatever others the argument has.
-pub(parent) fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
+local fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
     if !checker.names.is_in_instance() {
         return false
     }
@@ -436,7 +431,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec<TraitRef>) {
 
 /// `Eq.eq(a, b)`: the function `method` of the trait `def`, with the trait's arguments
 /// `written`, and its `Self` inferred from the call.
-pub(parent) fn trait_call(
+local fn trait_call(
     checker: &mut Checker,
     trait_def: DefId,
     written: Option<WrittenArgs>,
@@ -529,7 +524,7 @@ fn own_args(
 /// the body's types are known. One that nothing meets, whatever those not known yet are, is
 /// reported at once, as a number with no type would else be told of in its place, and so is an associated
 /// type that is another than a bound states. What is not known yet of either becomes what the other says.
-pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
+local fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
     let is_open = match resolved_args(checker, args) {
         Ok(args) => checker.names.program.types.args_facts(args).holds_infer,
         Err(_) => false,
@@ -570,7 +565,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option<Unmet> 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
 /// where one is an error, which is reported, but for one [that a bound states](args_beside_stated),
 /// and where it asks for an effect, which what is in force for it implements, as its `with` is held to.
-pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Asked> {
+local fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Asked> {
     let args = match resolved_args(checker, obligation.args) {
         Ok(args) => args,
         Err(_) => args_beside_stated(checker, obligation)?,
@@ -623,7 +618,7 @@ fn args_beside_stated(checker: &mut Checker, obligation: Obligation) -> Option<A
 /// either: `T` of `<T, I: Iterator<Item = T>>` is what `I`, which an argument has told, gives, and so
 /// it is where a trait that `I` is bounded by is built on such an `Iterator`. What differs is told of
 /// once the call is whole. Gives whether it made a type known.
-pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
+local fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
     if !checker.names.program.traits.has_stated {
         return false
     }
@@ -684,7 +679,7 @@ fn is_of_own_trait(program: &Program, obligation: Obligation) -> bool {
 
 /// Reports that the bound `obligation` is not met, and where it is written, but for one the goal
 /// names.
-pub(parent) fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
+local fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
     let program = &*checker.names.program
     let bound = program.defs.predicates[obligation.bound]
     let is_with = obligation.callee == bound.trait_ref.def
@@ -696,7 +691,7 @@ pub(parent) fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet:
 }
 
 /// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it, has as another type.
-pub(parent) fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option<StatedPair> {
+local fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option<StatedPair> {
     if dyn_ty.stated == NO_ITEMS {
         return None
     }
@@ -730,7 +725,7 @@ fn has_function(program: &Program, def: DefId, name: Symbol) -> bool {
 }
 
 /// Whether the module `module` declares or imports `def`.
-pub(parent) fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
+local fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
     if program.defs[def].module == module {
         return true
     }

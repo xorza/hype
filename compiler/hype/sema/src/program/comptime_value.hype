@@ -45,11 +45,11 @@ pub enum ComptimeOf {
 export struct Global {
     /// The binding, where it is one's.
     pub def: Option<DefId>,
-    pub(parent) ty: TyId,
+    local ty: TyId,
     /// Its run of the bytes of the program's data, padding as zeros.
-    pub(parent) bytes: Run,
+    local bytes: Run,
     /// Its run of the references in it.
-    pub(parent) links: Run,
+    local links: Run,
 }
 
 /// A reference in data, eight of its bytes, which are zeros there.

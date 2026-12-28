@@ -72,8 +72,8 @@ comptime ENTRY_COUNT: usize = 11
 comptime C_LIBRARIES: Array<&Str, 2> = ["libpthread.so.0", "libc.so.6"]
 
 /// The tables, and where those are that are only read.
-pub(parent) struct Dynamic {
-    pub(parent) tables: Tables,
+local struct Dynamic {
+    local tables: Tables,
     arch: Arch,
     /// The loader's path.
     loader: &Str,
@@ -89,23 +89,23 @@ pub(parent) struct Dynamic {
 
 /// Where each table is that is only read: they stand one after another among the headers.
 @derive(Copy)
-pub(parent) struct Tables {
+local struct Tables {
     relocations: Part,
     symbols: Part,
     hash: Part,
     names: Part,
-    pub(parent) loader: Part,
+    local loader: Part,
 }
 
 /// Where what the loader writes is: its table, then the eight bytes of each import.
 @derive(Copy)
-pub(parent) struct Written { pub(parent) entries: Part, pub(parent) slots: Part }
+local struct Written { local entries: Part, local slots: Part }
 
 impl Dynamic {
     /// Of an object with an import, each of which names its library.
     /// The tables that are only read start at `offset` in the file, a
     /// multiple of 8.
-    pub(parent) fn new(heap: Heap, object: &Object, target: Target, offset: usize) -> Self {
+    local fn new(heap: Heap, object: &Object, target: Target, offset: usize) -> Self {
         let import_count = object.imports.len()
         mut names = File.new(heap)
         names.put_u8(0)
@@ -177,14 +177,14 @@ impl Dynamic {
     }
 
     /// How many bytes the loader writes to.
-    pub(parent) fn written_len(self: &Self) -> usize {
+    local fn written_len(self: &Self) -> usize {
         let folder_entries = if self.folders is Some(_) { 1_usize } else { 0 }
         let entry_count = self.libraries.len() + folder_entries + ENTRY_COUNT
         ENTRY_LEN * entry_count + SLOT_LEN * self.import_count
     }
 
     /// Where what the loader writes is in the part of the file that holds it alone.
-    pub(parent) fn written(self: &Self, part: Part) -> Written {
+    local fn written(self: &Self, part: Part) -> Written {
         let slots_len = SLOT_LEN * self.import_count
         let entries = Part(
             offset: part.offset,
@@ -196,7 +196,7 @@ impl Dynamic {
     }
 
     /// Puts the tables that are only read. `slots` is where the eight bytes of each import are.
-    pub(parent) fn put_tables(self: &Self, file: &mut File, slots: &[usize]) {
+    local fn put_tables(self: &Self, file: &mut File, slots: &[usize]) {
         file.pad_to(self.tables.relocations.offset)
         let kind = match self.arch {
             // R_AARCH64_GLOB_DAT and R_X86_64_GLOB_DAT: the address of a symbol.
@@ -217,7 +217,7 @@ impl Dynamic {
     }
 
     /// Puts what the loader writes to, as the file has it.
-    pub(parent) fn put_written(self: &Self, file: &mut File, written: Written) {
+    local fn put_written(self: &Self, file: &mut File, written: Written) {
         file.pad_to(written.entries.offset)
         for library in &self.libraries {
             file.put_u64(DT_NEEDED)
@@ -254,7 +254,7 @@ impl Tables {
     }
 
     /// Adds a section a table.
-    pub(parent) fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
+    local fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         assert(sections.len() == SYMBOLS_SECTION - 1)
         let name = add_name(names, "", ".rela.dyn")
         mut relocations = self.relocations.section(name, SHF_ALLOC)
@@ -281,7 +281,7 @@ impl Tables {
 }
 
 impl Written {
-    pub(parent) fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
+    local fn add_sections(self: Self, sections: &mut Vec<Section>, names: &mut File) {
         let flags = SHF_ALLOC | SHF_WRITE
         mut entries = self.entries.section(add_name(names, "", ".dynamic"), flags)
         entries.kind = SHT_DYNAMIC

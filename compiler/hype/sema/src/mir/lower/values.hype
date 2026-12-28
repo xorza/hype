@@ -23,13 +23,7 @@ use value.bin_op.BinOp
 
 /// A struct, tuple or variant value: its fields' values in the order written, then the
 /// value from them in the order declared.
-pub(parent) fn lower_struct(
-    lowerer: &mut Lowerer,
-    heap: Heap,
-    expr: ExprId,
-    inits: &[Init],
-    dest: Dest,
-) {
+local fn lower_struct(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, inits: &[Init], dest: Dest) {
     let hir = lowerer.hir
     let node = hir.tables.nodes[expr]
     let mark = lowerer.operand_stack.len()
@@ -76,7 +70,7 @@ pub(parent) fn lower_struct(
 }
 
 /// An array of `items`. One that nothing takes is made too: what is moved into it has left its place.
-pub(parent) fn lower_array(
+local fn lower_array(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,
@@ -94,7 +88,7 @@ pub(parent) fn lower_array(
 
 /// An operation on what is read, which one statement writes. It runs with nowhere for its value to go
 /// too, as it may panic.
-pub(parent) fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: Dest) {
+local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: Dest) {
     let node = lowerer.hir.tables.nodes[expr]
     let value = match lowerer.hir.tables.exprs[expr] {
         .Unmark(value) => Rvalue.Use(lower_operand(lowerer, heap, value)),
@@ -142,13 +136,7 @@ fn unsized_as(lowerer: &mut Lowerer, reference: Operand, pointee: TyId) -> Rvalu
 }
 
 /// A reference, a pointer or a `Box`, `of`, as one to a type of no size.
-pub(parent) fn lower_unsize(
-    lowerer: &mut Lowerer,
-    heap: Heap,
-    expr: ExprId,
-    of: ExprId,
-    dest: Dest,
-) {
+local fn lower_unsize(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, of: ExprId, dest: Dest) {
     let ty = lowerer.ty(expr)
     if lowerer.program.types[ty] is .Adt(args:, ..) {
         lower_box_unsized(lowerer, heap, of, ty, args, dest, expr)
@@ -198,13 +186,7 @@ fn lower_box_unsized(
 }
 
 /// The `fn` that keeps `closure`.
-pub(parent) fn lower_own(
-    lowerer: &mut Lowerer,
-    heap: Heap,
-    expr: ExprId,
-    closure: ExprId,
-    dest: Dest,
-) {
+local fn lower_own(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, closure: ExprId, dest: Dest) {
     let hir = lowerer.hir
     let node = hir.tables.nodes[expr]
     let is_closure = is_closure_written(lowerer, closure)
@@ -236,7 +218,7 @@ pub(parent) fn lower_own(
 }
 
 /// A loan of the place `of`, or of the program's data that has its value.
-pub(parent) fn lower_ref(
+local fn lower_ref(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,
@@ -271,7 +253,7 @@ pub(parent) fn lower_ref(
 }
 
 /// Writes the loan of `place`, which `of` names, to `dest`.
-pub(parent) fn lend_place(
+local fn lend_place(
     lowerer: &mut Lowerer,
     borrow: Borrow,
     place: Place,
@@ -293,7 +275,7 @@ fn is_apart(lowerer: &mut Lowerer, value: ExprId, target: ExprId) -> bool {
 }
 
 /// `target = value`.
-pub(parent) fn lower_assign(
+local fn lower_assign(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,
@@ -351,7 +333,7 @@ pub(parent) fn lower_assign(
 }
 
 /// `place op= value`.
-pub(parent) fn lower_compound_assign(
+local fn lower_compound_assign(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,

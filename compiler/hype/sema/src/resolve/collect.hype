@@ -259,7 +259,7 @@ impl Collector {
     /// type's `impl` block, which is found by its type once the block's is known; or an item of
     /// a trait or of an impl of one, under its name there. A trait's items, and the impls a
     /// struct's or an enum's `@derive` stands for, are declared with it.
-    pub(parent) fn declare(self: &mut Self, module: ModuleId, item: NodeId, parent: Parent) {
+    local fn declare(self: &mut Self, module: ModuleId, item: NodeId, parent: Parent) {
         let file = self.program.sources.modules[module].file
         let ast = self.program.sources.ast(file)
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {

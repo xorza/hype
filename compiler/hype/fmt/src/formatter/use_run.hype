@@ -9,14 +9,14 @@ use syntax.tokens.token_text
 use used_names.UsedNames
 
 /// A `use` of a run of them.
-pub(parent) struct UseLine { pub names: UsedNames, pub line: RunLine }
+local struct UseLine { pub names: UsedNames, pub line: RunLine }
 
 /// A `use` of a run, and the text it is sorted by.
 struct Keyed { key: String, line: UseLine }
 
 /// Neighbouring `use` lines: those of one module are one, and they and the names in each are in
 /// order.
-pub(parent) fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
+local fn use_run(f: &mut Formatter, run: Vec<UseLine>) {
     let heap = f.heap
     let ast = f.ast
     let text = f.text

@@ -8,19 +8,19 @@ use x86_64.reg.RSP
 
 /// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
 /// names its operands, and the numbers in it.
-pub(parent) struct Encoding { bytes: &mut Vec<u8> }
+local struct Encoding { bytes: &mut Vec<u8> }
 
 /// An instruction whose prefix holds a third register: its table of opcodes, the prefix by which it is
 /// told from others of its opcode, and the opcode.
 @derive(Copy, Eq)
-pub(parent) struct Vex { pub table: Table, pub prefix: Prefix, pub opcode: u8 }
+local struct Vex { pub table: Table, pub prefix: Prefix, pub opcode: u8 }
 
 /// The bytes that an opcode comes after where no such prefix stands for them.
 @derive(Copy, Eq)
-pub(parent) enum Table { X0f, X0f38, X0f3a }
+local enum Table { X0f, X0f38, X0f3a }
 
 @derive(Copy, Eq)
-pub(parent) enum Prefix { Nothing, X66, XF3, XF2 }
+local enum Prefix { Nothing, X66, XF3, XF2 }
 
 impl Table {
     fn number(self: Self) -> u8 {
@@ -46,14 +46,14 @@ impl Prefix {
 /// What such a prefix says of how much is read, beside the opcode: 64 bits of a general register or a
 /// float, or 32 bytes of a floating-point register, or both.
 @derive(Copy, Eq)
-pub(parent) enum Size { Least, Wide, Long, LongWide }
+local enum Size { Least, Wide, Long, LongWide }
 
 impl Size {
     fn is_wide(self: Self) -> bool {
         self is .Wide | .LongWide
     }
 
-    pub(parent) fn is_long(self: Self) -> bool {
+    local fn is_long(self: Self) -> bool {
         self is .Long | .LongWide
     }
 }
@@ -65,16 +65,16 @@ comptime NO_BASE: u8 = 5
 comptime BASE_AND_INDEX: u8 = 4
 
 impl Encoding {
-    pub(parent) fn of(bytes: &mut Vec<u8>) -> Self {
+    local fn of(bytes: &mut Vec<u8>) -> Self {
         Encoding(bytes:)
     }
 
-    pub(parent) fn byte(self: &mut Self, byte: u8) {
+    local fn byte(self: &mut Self, byte: u8) {
         self.bytes.push(byte)
     }
 
     /// The opcode after the byte 0x0f.
-    pub(parent) fn opcode2(self: &mut Self, opcode: u8) {
+    local fn opcode2(self: &mut Self, opcode: u8) {
         self.byte(0x0f)
         self.byte(opcode)
     }
@@ -87,13 +87,13 @@ impl Encoding {
     }
 
     /// A number in four bytes, where it fits them with a sign or without.
-    pub(parent) fn imm32(self: &mut Self, value: i64) {
+    local fn imm32(self: &mut Self, value: i64) {
         assert(value >= -0x8000_0000)
         assert(value <= 0xffff_ffff)
         self.number(u64.wrapping_from(value), 4)
     }
 
-    pub(parent) fn imm64(self: &mut Self, value: u64) {
+    local fn imm64(self: &mut Self, value: u64) {
         self.number(value, 8)
     }
 
@@ -102,13 +102,13 @@ impl Encoding {
     /// `rm` in its low one, where it is needed. `is_byte` is of an instruction that reads or
     /// writes the low byte of a register: without the prefix, the numbers from 4 on are the
     /// second bytes of the first four registers.
-    pub(parent) fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
+    local fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
         self.prefix(is_wide, reg, 0, rm, is_byte)
     }
 
     /// `code`, of `reg` and a place that a distance past the next instruction says, for the linker to
     /// fill.
-    pub(parent) fn past_next(self: &mut Self, code: u8, reg: Reg) {
+    local fn past_next(self: &mut Self, code: u8, reg: Reg) {
         self.rex(true, reg.number, 0, false)
         self.byte(code)
         // No base: the address of the next instruction, and four bytes.
@@ -117,7 +117,7 @@ impl Encoding {
     }
 
     /// As [`rex`](Encoding.rex), of a register and a place in memory.
-    pub(parent) fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_byte: bool) {
+    local fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_byte: bool) {
         let index = match at.index {
             Some(index) => index.reg.number,
             None => 0,
@@ -133,28 +133,28 @@ impl Encoding {
     }
 
     /// An instruction of two registers, or of one and a number that tells the operation.
-    pub(parent) fn reg(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
+    local fn reg(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
         self.rex(is_wide, reg, rm, false)
         self.byte(opcode)
         self.direct(reg, rm)
     }
 
     /// As [`reg`](Encoding.reg), with the opcode after the byte 0x0f.
-    pub(parent) fn reg2(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
+    local fn reg2(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, rm: u8) {
         self.rex(is_wide, reg, rm, false)
         self.opcode2(opcode)
         self.direct(reg, rm)
     }
 
     /// An instruction of three registers, `second` the one its prefix holds: 0 where it takes two.
-    pub(parent) fn vex(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, rm: u8) {
+    local fn vex(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, rm: u8) {
         self.vex_prefix(of, size, reg, second, 0, rm)
         self.byte(of.opcode)
         self.direct(reg, rm)
     }
 
     /// As [`vex`](Encoding.vex), of a register and a place in memory.
-    pub(parent) fn vex_at(self: &mut Self, of: Vex, size: Size, reg: u8, at: Address) {
+    local fn vex_at(self: &mut Self, of: Vex, size: Size, reg: u8, at: Address) {
         let index = match at.index {
             Some(index) => index.reg.number,
             None => 0,
@@ -181,19 +181,19 @@ impl Encoding {
     }
 
     /// An instruction of a register and a place in memory.
-    pub(parent) fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
+    local fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
         self.rex_at(is_wide, reg, at, false)
         self.byte(opcode)
         self.indirect(reg, at)
     }
 
     /// The byte that names two registers.
-    pub(parent) fn direct(self: &mut Self, reg: u8, rm: u8) {
+    local fn direct(self: &mut Self, reg: u8, rm: u8) {
         self.byte(0xc0 | (reg & 7) << 3 | rm & 7)
     }
 
     /// The bytes that name a register and a place in memory, its offset in as few as hold it.
-    pub(parent) fn indirect(self: &mut Self, reg: u8, at: Address) {
+    local fn indirect(self: &mut Self, reg: u8, at: Address) {
         assert(is_imm32(at.offset))
         let low = at.base.number & 7
         // With no offset, `rbp`'s number and `r13`'s would name no base at all.
@@ -232,11 +232,11 @@ impl Encoding {
 }
 
 /// Whether a number is one of 8 bits with a sign.
-pub(parent) fn is_short(value: i64) -> bool {
+local fn is_short(value: i64) -> bool {
     value >= -0x80 && value < 0x80
 }
 
 /// Whether a number is one of 32 bits with a sign.
-pub(parent) fn is_imm32(value: i64) -> bool {
+local fn is_imm32(value: i64) -> bool {
     value >= -0x8000_0000 && value < 0x8000_0000
 }

@@ -44,16 +44,16 @@ use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32, second}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
-    pub(parent) code: Code,
+    local code: Code,
     stretches: Stretches,
     /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
     masked: Option<(reg: Reg, at: usize)>,
 }
 
 /// What an instruction needs on its way, which no value is in.
-pub(parent) comptime TEMP: Reg = R11
+local comptime TEMP: Reg = R11
 
-pub(parent) comptime FP_TEMP: FpReg = XMM15
+local comptime FP_TEMP: FpReg = XMM15
 
 /// How far apart the stack's pages are touched as a frame grows: a page, so no step is over the pages
 /// that guard the stack's end.
@@ -81,7 +81,7 @@ enum Holds {
 
 /// What a fused product is of: a number each, or each lane of its registers.
 @derive(Copy)
-pub(parent) enum Fused { One, Lanes }
+local enum Fused { One, Lanes }
 
 fn general(heap: Heap, regs: &[Reg]) -> Vec<AnyReg> {
     let list = regs.iter().map(|reg| AnyReg.general(*reg)).collect(heap)
@@ -724,7 +724,7 @@ impl Machine for X64Assembler {
 }
 
 /// The register a word is read from.
-pub(parent) fn word(place: Place) -> Reg {
+local fn word(place: Place) -> Reg {
     match place {
         .Reg(reg) => reg.reg(),
         _ => panic("the word is in a register"),
@@ -741,12 +741,12 @@ fn base_of(place: Place) -> address.Address {
 }
 
 impl X64Assembler {
-    pub(parent) fn push(self: &mut Self, inst: Inst) {
+    local fn push(self: &mut Self, inst: Inst) {
         inst.encode(&mut self.code.bytes)
     }
 
     /// As `call_import`, by the runtime, which also runs where the processor has no such registers.
-    pub(parent) fn call_system(self: &mut Self, import: Id<Named>) {
+    local fn call_system(self: &mut Self, import: Id<Named>) {
         self.push_linked(Inst.CallRip, import)
     }
 
@@ -757,32 +757,32 @@ impl X64Assembler {
     }
 
     /// `jcc` to a label.
-    pub(parent) fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+    local fn branch_if(self: &mut Self, cond: Cond, to: Label) {
         self.stretches.branch(&mut self.code, Some(cond), to)
     }
 
     /// `rd = rd op rn`.
-    pub(parent) fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
+    local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
         self.push(Inst.Binary(op:, rd:, rn:))
     }
 
     /// `rd = rd op imm`.
-    pub(parent) fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
+    local fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
         self.push(Inst.Imm(op:, rd:, imm:))
     }
 
-    pub(parent) fn mov(self: &mut Self, rd: Reg, rn: Reg) {
+    local fn mov(self: &mut Self, rd: Reg, rn: Reg) {
         if rd != rn {
             self.push(Inst.Mov(rd:, rn:))
         }
     }
 
-    pub(parent) fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+    local fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
         self.push(Inst.MovImm(rd:, imm: value))
     }
 
     /// The low 16 bytes or 32 of a register of floats to another.
-    pub(parent) fn mov_vector(self: &mut Self, block: Block, rd: FpReg, rn: FpReg) {
+    local fn mov_vector(self: &mut Self, block: Block, rd: FpReg, rn: FpReg) {
         if rd != rn {
             self.push(Inst.MovFp(block:, rd:, rn:))
         }
@@ -813,17 +813,17 @@ impl X64Assembler {
         })
     }
 
-    pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
+    local fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
         let from = address.Address.past(mem.base, mem.offset)
         self.push(Inst.Load(width:, extension:, rd:, from:))
     }
 
-    pub(parent) fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
+    local fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
         let to = address.Address.past(mem.base, mem.offset)
         self.push(Inst.Store(width:, rn: value, to:))
     }
 
-    pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
+    local fn address(self: &mut Self, rd: Reg, mem: Mem) {
         self.push(Inst.Lea(rd:, of: address.Address.past(mem.base, mem.offset)))
     }
 
@@ -1207,7 +1207,7 @@ impl X64Assembler {
 
     /// `rd` is the product of the first two of `places` and the third, rounded once, by the form that changes the
     /// register the result is in: `vfmadd231`, `rd = rn * rm + rd`, or `vfmadd213`, `rd = rd * rn + rm`.
-    pub(parent) fn mul_add(self: &mut Self, of: Fused, size: Size, rd: FpReg, places: Places) {
+    local fn mul_add(self: &mut Self, of: Fused, size: Size, rd: FpReg, places: Places) {
         let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
         let (form:, rn:, rm:) = if rd == c {
             (form: 0xb8_u8, rn: a, rm: b)

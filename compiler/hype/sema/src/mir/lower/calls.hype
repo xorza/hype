@@ -17,7 +17,7 @@ use value.Value
 use value.panic_kind.PanicKind
 
 /// A call of an item, or what the compiler does in its place.
-pub(parent) fn lower_call(
+local fn lower_call(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,
@@ -104,7 +104,7 @@ pub(parent) fn lower_call(
 }
 
 /// A call of what `callee` holds or refers to.
-pub(parent) fn lower_call_fn(
+local fn lower_call_fn(
     lowerer: &mut Lowerer,
     heap: Heap,
     expr: ExprId,
@@ -135,7 +135,7 @@ pub(parent) fn lower_call_fn(
 
 /// The call of the item `def` with the generic arguments `args` on the operands on the stack
 /// from `mark` on, which leave it.
-pub(parent) fn call_item(
+local fn call_item(
     lowerer: &mut Lowerer,
     def: DefId,
     args: ArgsId,

@@ -61,7 +61,7 @@ pub fn ty(resolver: &mut Resolver, node: NodeId, audience: Audience) -> TyId {
 
 /// The type written at `node`, whose value stands as `behind` says. One that is
 /// [too large](TyFacts.is_too_large) is reported, and is the error, so no walk of a type meets one.
-pub(parent) fn ty_behind(
+local fn ty_behind(
     resolver: &mut Resolver,
     node: NodeId,
     audience: Audience,
@@ -447,7 +447,7 @@ fn param_ty(
 }
 
 /// The struct or the enum `owner`, with the parameters of the scope for its own.
-pub(parent) fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
+local fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
     let count = resolver.program.defs.generics[owner].len()
     mut result = Ok(())
@@ -852,11 +852,7 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Report
 /// The type the type parameter at the position `nth` of `def` takes where its argument
 /// is not written, read once: one that needs itself is reported, and is the error. It fails as
 /// [`kept_ty`](Resolver.kept_ty).
-pub(parent) fn default_ty(
-    resolver: &mut Resolver,
-    def: DefId,
-    nth: usize,
-) -> Result<TyId, TooEarly> {
+local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<TyId, TooEarly> {
     let slot = resolver.program.defs.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
@@ -1058,7 +1054,7 @@ pub fn reference(resolver: &mut Resolver, mutability: Mutability, pointee: TyId)
 }
 
 /// Reports `def`, named at `node`, where not all of `audience`, which sees what names it, sees it.
-pub(parent) fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, node: NodeId) {
+local fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, node: NodeId) {
     let seen = audience_of(resolver.program, def)
     if !is_seen_by(resolver.program, seen, audience) {
         let at = resolver.at(node)
@@ -1069,7 +1065,7 @@ pub(parent) fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, 
     }
 }
 
-pub(parent) fn not_a_type(resolver: &mut Resolver, node: NodeId) -> TyKind {
+local fn not_a_type(resolver: &mut Resolver, node: NodeId) -> TyKind {
     resolver.expected(Expected.Ty, node).drop()
     TyKind.Error
 }

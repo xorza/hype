@@ -40,7 +40,7 @@ use value.Value
 
 /// What the arms of a `match` give.
 @derive(Copy)
-pub(parent) enum ArmValues {
+local enum ArmValues {
     /// What is written after each `=>`.
     Written,
     /// Each its place among the arms, from 0, which says which a `comptime match` picks: what
@@ -98,7 +98,7 @@ impl ListWork for Arms {
     }
 }
 
-pub(parent) fn block(
+local fn block(
     checker: &mut Checker,
     statements: NodeList,
     node: NodeId,
@@ -183,7 +183,7 @@ fn let_(
 
 /// The statement, written at `node`, that takes `value`, of the type `ty`, apart by `pattern`, which
 /// matches every value of the type. What it binds is visible from here on, until the block it is in ends.
-pub(parent) fn let_apart(
+local fn let_apart(
     checker: &mut Checker,
     pattern: NodeId,
     value: ExprId,
@@ -197,7 +197,7 @@ pub(parent) fn let_apart(
 }
 
 /// As [`let_apart`], by a pattern that binds no name the ones before it do.
-pub(parent) fn let_beside(
+local fn let_beside(
     checker: &mut Checker,
     pattern: NodeId,
     value: ExprId,
@@ -235,10 +235,10 @@ fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
 }
 
 /// How many loops a `return` leaves.
-pub(parent) comptime EVERY_LOOP = 0xffff_ffff_ffff_ffff_usize
+local comptime EVERY_LOOP = 0xffff_ffff_ffff_ffff_usize
 
 /// Whether a jump, written as `token`, would leave the deferred call it is in, which is reported.
-pub(parent) fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: TokenId) -> bool {
+local fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: TokenId) -> bool {
     let is_leaving = match checker.flow.defer_loops {
         Some(loops) => checker.flow.loops.len() - loops < loops_left,
         None => false,
@@ -252,7 +252,7 @@ pub(parent) fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: 
 
 /// `match a, b { arms }`: the first arm whose patterns match and whose guard holds gives the
 /// value. The arms' type is the first's that has one, as `if`'s.
-pub(parent) fn match_(
+local fn match_(
     checker: &mut Checker,
     scrutinees: NodeList,
     arms: NodeList,
@@ -306,13 +306,13 @@ pub(parent) fn match_(
 }
 
 /// An arm of a `match` that the compiler writes: `pat => value`.
-pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> Arm {
+local fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> Arm {
     let pats = checker.body.hir.pat_lists.push(&[pat])
     Arm(pats:, guard: None, value:, node:)
 }
 
 /// A `match` that the compiler writes, of the type `ty`: `match scrutinee { arms }`.
-pub(parent) fn match_of(
+local fn match_of(
     checker: &mut Checker,
     scrutinee: ExprId,
     arms: &[Arm],
@@ -330,7 +330,7 @@ pub(parent) fn match_of(
 /// => body }`. So what the value is made with lives as long as the statement that `body`
 /// is, as Rust writes a [`for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops),
 /// where a `let` would end it before.
-pub(parent) fn held(
+local fn held(
     checker: &mut Checker,
     value: ExprId,
     binding: BindingId,
@@ -424,12 +424,7 @@ fn arm_patterns(
     pats
 }
 
-pub(parent) fn unsafe_block(
-    checker: &mut Checker,
-    body: NodeId,
-    node: NodeId,
-    expect: Expect,
-) -> ExprId {
+local fn unsafe_block(checker: &mut Checker, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
     if checker.names.program.is_unsafe_refused(checker.names.scope.module) {
         let at = checker.names.at_token(checker.names.first_token(node))
         checker.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
@@ -440,7 +435,7 @@ pub(parent) fn unsafe_block(
     body
 }
 
-pub(parent) fn if_else(
+local fn if_else(
     checker: &mut Checker,
     condition: NodeId,
     then: NodeId,
@@ -468,7 +463,7 @@ pub(parent) fn if_else(
 
 /// The condition at `node`. What an `is` in it binds is in scope from here on, until the
 /// caller leaves the scope, and `names` says whether anything there reads it.
-pub(parent) fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -> ExprId {
+local fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -> ExprId {
     match checker.names.node(node) {
         .Paren(inner) => condition_of(checker, inner, names),
         .Binary(op: .And, lhs:, rhs:) => {
@@ -482,7 +477,7 @@ pub(parent) fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -
 }
 
 /// A condition that guards nothing: a `bool`, as any other value.
-pub(parent) fn condition_alone(checker: &mut Checker, node: NodeId) -> ExprId {
+local fn condition_alone(checker: &mut Checker, node: NodeId) -> ExprId {
     let scope = checker.names.scope.locals_mark()
     let alone = condition_of(checker, node, Names.Unread)
     checker.names.scope.leave(scope)
@@ -520,7 +515,7 @@ fn is_(
 }
 
 /// The body of a loop, and whether a `break` leaves the loop.
-pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_left: bool) {
+local fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_left: bool) {
     checker.flow.loops.push(LoopFrame.Runs(false))
     let body = checker.expr(body, Expect.Discard)
     let has_break = match checker.flow.loops.pop() {
@@ -531,7 +526,7 @@ pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, 
 }
 
 /// A `break` or a `continue`.
-pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
+local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
     let is_told = jump_from_defer(checker, 1, checker.names.first_token(node))
     let innermost = checker.flow.loops.last().map(|frame| *frame)
     match innermost {
@@ -551,7 +546,7 @@ pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
     checker.push(jump, checker.never, node)
 }
 
-pub(parent) fn return_(checker: &mut Checker, value: Option<NodeId>, node: NodeId) -> ExprId {
+local fn return_(checker: &mut Checker, value: Option<NodeId>, node: NodeId) -> ExprId {
     let token = checker.names.first_token(node)
     jump_from_defer(checker, EVERY_LOOP, token).drop()
     let ret = checker.flow.ret else {

@@ -44,7 +44,7 @@ comptime KEEP: KeepOptions = match target.os {
 
 /// Has a listener take a port the last one of the program has connections at that are not forgotten yet.
 /// Windows lets it without being asked, where this would let two programs have one port at once.
-pub(parent) unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
+local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
     comptime if target.os == Os.Windows {
         Ok(())
     } else {
@@ -53,22 +53,22 @@ pub(parent) unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
 }
 
 /// Has a listener at IPv6 addresses take what comes to the IPv4 ones too.
-pub(parent) unsafe fn take_both_kinds(socket: usize) -> Result<(), Failure> {
+local unsafe fn take_both_kinds(socket: usize) -> Result<(), Failure> {
     unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
 }
 
 /// Has what is asked of a connection at once never wait. The other systems' sockets are made so.
-pub(parent) unsafe fn never_wait(socket: usize) -> Result<(), Failure> {
+local unsafe fn never_wait(socket: usize) -> Result<(), Failure> {
     comptime if target.os == Os.Windows { unsafe { windows.never_wait(socket) } } else { Ok(()) }
 }
 
 /// Has a small write go at once, and not wait for more to go with it.
-pub(parent) unsafe fn write_at_once(socket: usize) -> Result<(), Failure> {
+local unsafe fn write_at_once(socket: usize) -> Result<(), Failure> {
     unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
 }
 
 /// Has a connection ask whether the other end is there after `keep`, or never.
-pub(parent) unsafe fn keep_alive(socket: usize, keep: Option<KeepAlive>) -> Result<(), Failure> {
+local unsafe fn keep_alive(socket: usize, keep: Option<KeepAlive>) -> Result<(), Failure> {
     unsafe {
         let keep = keep else { return set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 0) }
         let Times(idle_s:, interval_s:, count:) = Times.of(keep)
@@ -80,12 +80,12 @@ pub(parent) unsafe fn keep_alive(socket: usize, keep: Option<KeepAlive>) -> Resu
 }
 
 /// Lets a message go to every machine of a network, by its address for that.
-pub(parent) unsafe fn reach_all(socket: usize) -> Result<(), Failure> {
+local unsafe fn reach_all(socket: usize) -> Result<(), Failure> {
     unsafe { set_option(socket, SOL_SOCKET, SO_BROADCAST, 1) }
 }
 
 /// A program this one starts does not get the socket.
-pub(parent) unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
+local unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.new_socket(family, kind),
@@ -105,7 +105,7 @@ unsafe fn set_option(socket: usize, level: i32, option: i32, value: i32) -> Resu
     }
 }
 
-pub(parent) unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
+local unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.bind_socket(socket, to),
@@ -115,11 +115,7 @@ pub(parent) unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<
     }
 }
 
-pub(parent) unsafe fn listen_at(
-    socket: usize,
-    family: Family,
-    waiting_max: i32,
-) -> Result<(), Failure> {
+local unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.listen_at(socket, waiting_max),
@@ -129,7 +125,7 @@ pub(parent) unsafe fn listen_at(
     }
 }
 
-pub(parent) unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
+local unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.local_address(socket, into),
@@ -139,7 +135,7 @@ pub(parent) unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Res
     }
 }
 
-pub(parent) unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
+local unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.peer_address(socket, into),
@@ -150,7 +146,7 @@ pub(parent) unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Resu
 }
 
 /// Says that no more is written.
-pub(parent) unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
+local unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.end_writes(socket),
@@ -160,7 +156,7 @@ pub(parent) unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     }
 }
 
-pub(parent) unsafe fn close_socket(socket: usize) {
+local unsafe fn close_socket(socket: usize) {
     unsafe {
         comptime match target.os {
             .Linux => linux.close_socket(socket),
@@ -172,7 +168,7 @@ pub(parent) unsafe fn close_socket(socket: usize) {
 
 /// The next connection, and who made it.
 @when(target.os != Os.Windows)
-pub(parent) unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
+local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
     unsafe {
         comptime if target.os == Os.Linux {
             linux.accept_from(socket, from)
@@ -183,7 +179,7 @@ pub(parent) unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Resul
 }
 
 /// Begins a connection, which is there at once or later. Windows waits until it is.
-pub(parent) unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
+local unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
             .Linux => linux.connect_to(socket, to),
@@ -195,14 +191,14 @@ pub(parent) unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(
 
 /// What went wrong since it was last asked.
 @when(target.os != Os.Windows)
-pub(parent) unsafe fn error_of(socket: usize) -> Result<(), Failure> {
+local unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     unsafe {
         comptime if target.os == Os.Linux { linux.error_of(socket) } else { macos.error_of(socket) }
     }
 }
 
 @when(target.os != Os.Windows)
-pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
+local unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let into = piece(into)
     unsafe {
         comptime if target.os == Os.Linux {
@@ -214,7 +210,7 @@ pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize,
 }
 
 /// Writes some of the bytes, and gives how many. It waits for nothing.
-pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
+local unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
     let bytes = &bytes[..min(bytes.len(), PIECE_MAX)]
     unsafe {
         comptime match target.os {
@@ -227,7 +223,7 @@ pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Fai
 
 /// The next message, and who sent it.
 @when(target.os != Os.Windows)
-pub(parent) unsafe fn receive_from(
+local unsafe fn receive_from(
     socket: usize,
     into: &mut [u8],
     from: &mut RawAddress,
@@ -243,7 +239,7 @@ pub(parent) unsafe fn receive_from(
 }
 
 @when(target.os != Os.Windows)
-pub(parent) unsafe fn send_to(
+local unsafe fn send_to(
     socket: usize,
     bytes: &[u8],
     to: &mut RawAddress,
@@ -265,7 +261,7 @@ fn piece(into: &mut [u8]) -> &mut [u8] {
 }
 
 /// What the number of an error means.
-pub(parent) fn failure(code: i32) -> Failure {
+local fn failure(code: i32) -> Failure {
     comptime match target.os {
         .Linux => linux.failure(code),
         .Macos => macos.failure(code),

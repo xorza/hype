@@ -33,7 +33,7 @@ struct KeptPointers {
 }
 
 /// Reports each. What a call is given is its own to let go of, and what it gives back is not known.
-pub(parent) fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+local fn check_kept_pointers(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let mir = borrowck.of.mir
     let has_pointer = mir.statements.iter().any(|one| *one is .Assign(value: .Pointer(_), ..))
     if !has_pointer {

@@ -14,12 +14,7 @@ use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64}
 
 /// An operand as one of the type `to`, or whether it fits, as `conversion` says.
-pub(parent) fn convert(
-    b: &mut Building,
-    conversion: Conversion,
-    operand: Read,
-    to: ConvertTy,
-) -> Read {
+local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: ConvertTy) -> Read {
     // An `f32` has the number of each `f16`, and is one bound of every integer's type.
     let operand = match operand.scalar, to {
         .Float(.F16), .Number(.Int(..)) => {

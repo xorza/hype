@@ -55,7 +55,7 @@ pub enum InForceBy {
 
 /// Puts `effect` in force, with the implementation a binding of the type `ty`, new here, is
 /// passed. `token` is where an error would show the binding, which no name reaches.
-pub(parent) fn enter_effect(
+local fn enter_effect(
     checker: &mut Checker,
     effect_def: DefId,
     ty: TyId,
@@ -88,7 +88,7 @@ fn hidden(
 
 /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
 /// its path, whose dot no binding's name has.
-pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
+local fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
     let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
     match role {
         .Named => name,
@@ -104,7 +104,7 @@ pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol
 
 /// What the code being checked has for `effect`, which `callee`, called at `node`, uses: an error
 /// where it may not use it. Comptime code has none, whatever is around it.
-pub(parent) fn in_force(
+local fn in_force(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -137,7 +137,7 @@ pub(parent) fn in_force(
 /// Holds the code being checked to have in force the `effect` that `callee`, which is passed nothing
 /// for it, uses at `node`. A closure holds the implementation all the same, or the `self` that keeps
 /// it, so it does not outlive the function that uses the effect.
-pub(parent) fn hold_in_force(
+local fn hold_in_force(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -194,7 +194,7 @@ fn effect_as_pair(
 }
 
 /// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
-pub(parent) fn pass_pair(
+local fn pass_pair(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -207,11 +207,7 @@ pub(parent) fn pass_pair(
 
 /// `Fs`, the name of an effect at `node` where a value is: a reference to what is in force for
 /// it, which lives as long as that.
-pub(parent) fn reference_to_effect(
-    checker: &mut Checker,
-    effect_def: DefId,
-    node: NodeId,
-) -> ExprId {
+local fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: NodeId) -> ExprId {
     if !is_shared_effect(checker.names.program, effect_def) {
         let at = checker.names.at(node)
         let why = EffectDynWhy.Changed
@@ -244,7 +240,7 @@ fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result<()
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
 /// an implementation: the code uses the effect, whoever's the implementation is.
-pub(parent) fn operation_on_reference(
+local fn operation_on_reference(
     checker: &mut Checker,
     def: DefId,
     effect_def: DefId,
@@ -258,7 +254,7 @@ pub(parent) fn operation_on_reference(
 /// Pushes to the arguments of a call of `def` at `node`, whose generic arguments are
 /// `instance`, what it is passed for each of its `effects`, the first the parameter
 /// `first`: under `impl` this states the generic argument the effect has.
-pub(parent) fn pass_effects(
+local fn pass_effects(
     checker: &mut Checker,
     def: DefId,
     effects: EffectsId,
@@ -310,7 +306,7 @@ pub(parent) fn pass_effects(
 
 /// `Clock.now()`: a call of the operation named at `name` of `effect`, on what is in force
 /// for it.
-pub(parent) fn operation(
+local fn operation(
     checker: &mut Checker,
     effect_def: DefId,
     written: Option<WrittenArgs>,
@@ -383,7 +379,7 @@ fn operation_receiver(
 
 /// `with Clock = value { … }`: the block, with `value`, which lives as long, what
 /// `Clock` is in it, or what `value` refers to.
-pub(parent) fn with_(
+local fn with_(
     checker: &mut Checker,
     effect_def: NodeId,
     value: NodeId,

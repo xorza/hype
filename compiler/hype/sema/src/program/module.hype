@@ -42,7 +42,7 @@ export enum Entity { Module(module: ModuleId), Def(def: DefId) }
 
 impl Module {
     /// The module at `path` of `package`, below that at `parent`, with nothing read of its `file`.
-    pub(parent) fn new(
+    local fn new(
         heap: Heap,
         package: PackageId,
         path: PathId,

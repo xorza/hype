@@ -32,16 +32,16 @@ comptime FIXUP_BIND: usize = 1 << 63
 comptime FIXUP_NO_START: usize = 0xffff
 
 /// An import says where its name is among the imports' names in 23 bits.
-pub(parent) comptime FIXUP_NAMES_LEN_MAX: usize = 1 << 23
+local comptime FIXUP_NAMES_LEN_MAX: usize = 1 << 23
 
 /// The segment of what the loader fills in and then maps read-only.
-pub(parent) comptime DATA_CONST: &Str = "__DATA_CONST"
+local comptime DATA_CONST: &Str = "__DATA_CONST"
 
 /// What the loader fills in, as `LC_DYLD_CHAINED_FIXUPS` names it: which pages of which
 /// segment hold a chain, and each import's library and name.
 /// `filled` is the places the loader fills, from the start of `data_const`, the one of the
 /// `segments` with the name `DATA_CONST`.
-pub(parent) fn fixups(
+local fn fixups(
     heap: Heap,
     object: &Object,
     libraries: &Libraries,
@@ -115,7 +115,7 @@ pub(parent) fn fixups(
 
 /// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
 /// each address of the data that starts at `addresses`, where `places` are from its start.
-pub(parent) fn filled_places(
+local fn filled_places(
     heap: Heap,
     import_count: usize,
     addresses: usize,
@@ -131,7 +131,7 @@ pub(parent) fn filled_places(
 /// Appends the bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
 /// and an address of `addresses`, which starts at `start`, is told by its distance from the
 /// image's first byte. Each holds how far the next of its page is.
-pub(parent) fn put_data_const(
+local fn put_data_const(
     file: &mut File,
     import_count: usize,
     addresses: &[u8],

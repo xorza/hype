@@ -12,16 +12,16 @@ use target.platform.LIB_SYSTEM
 /// How many an executable loads at most: the loader reads a larger number of one as below zero.
 comptime LIBRARIES_MAX: usize = 0xf0
 
-pub(parent) struct Libraries {
+local struct Libraries {
     /// Their paths in the order they are loaded, the system's first, as the loader starts no program without it. None
     /// is there twice, which it refuses.
-    pub(parent) paths: Vec<&Str>,
+    local paths: Vec<&Str>,
     /// The number of each of the object's, from 1 in that order.
     numbers: Vec<usize>,
 }
 
 impl Libraries {
-    pub(parent) fn new(heap: Heap, object: &Object) -> Result<Self, LinkError> {
+    local fn new(heap: Heap, object: &Object) -> Result<Self, LinkError> {
         mut paths: Vec<&Str> = Vec.new(heap)
         paths.push(LIB_SYSTEM)
         mut numbers = Vec.new(heap)
@@ -41,7 +41,7 @@ impl Libraries {
     }
 
     /// The number of the one an import is of.
-    pub(parent) fn number_of(self: &Self, import: Import) -> usize {
+    local fn number_of(self: &Self, import: Import) -> usize {
         self.numbers[import.library.index()]
     }
 }

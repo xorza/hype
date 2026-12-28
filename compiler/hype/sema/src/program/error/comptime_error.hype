@@ -99,7 +99,7 @@ pub enum ComptimeError {
 }
 
 impl ComptimeError {
-    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
         let (message:, location:) = match *self {
             .ComptimeChanged(at) => {

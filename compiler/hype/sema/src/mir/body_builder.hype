@@ -20,7 +20,7 @@ use syntax.node.NodeId
 
 /// The blocks of one body while they are written: the one writer of its statements, so each has
 /// its node, and each read of a place the point of the statement that reads it.
-pub(parent) struct BodyBuilder {
+local struct BodyBuilder {
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
     /// written after it starts another, which [`finish`](BodyBuilder.finish) leaves out.
     blocks: Vec<Draft>,
@@ -39,11 +39,11 @@ pub(parent) struct BodyBuilder {
     /// How many of `pending`, from the first, wait for a statement after that one too: those of
     /// operands, while the ones beside them are made.
     waiting: usize,
-    pub(parent) locals: Table<Local>,
-    pub(parent) projections: SliceInterner<Projection>,
-    pub(parent) operands: Slices<Operand>,
+    local locals: Table<Local>,
+    local projections: SliceInterner<Projection>,
+    local operands: Slices<Operand>,
     /// By the blocks' numbers before the unreached are left out.
-    pub(parent) cases: Slices<Case>,
+    local cases: Slices<Case>,
     /// The block statements go to.
     current: BlockId,
     /// The projection of a place being built.
@@ -77,7 +77,7 @@ struct End {
 
 impl BodyBuilder {
     /// Statements go to the entry, which is its one block.
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         mut projections = SliceInterner.new(heap)
         let whole = projections.intern(&[])
         assert(whole == WHOLE)
@@ -99,7 +99,7 @@ impl BodyBuilder {
     }
 
     /// A block that is entered later.
-    pub(parent) fn block(self: &mut Self) -> BlockId {
+    local fn block(self: &mut Self) -> BlockId {
         let block = BlockId.new(self.blocks.len())
         // The starts are set when it is entered.
         self.blocks.push(Draft(start: 0, reads_start: 0, end: None))
@@ -107,7 +107,7 @@ impl BodyBuilder {
     }
 
     /// Statements go to `block` from here: one that has none yet, after the last has ended.
-    pub(parent) fn enter(self: &mut Self, block: BlockId) {
+    local fn enter(self: &mut Self, block: BlockId) {
         assert(self.blocks[self.current.index()].end is Some(_))
         let start = self.statements.len()
         let entered = &mut self.blocks[block.index()]
@@ -119,7 +119,7 @@ impl BodyBuilder {
     }
 
     /// Ends the block statements go to. One is entered before the next statement.
-    pub(parent) fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
+    local fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
         self.settle_reads()
         let end = End(
             statement: self.statements.len(),
@@ -134,7 +134,7 @@ impl BodyBuilder {
 
     /// Ends the block where control leaves for good, as at a `return`: what is written after
     /// it goes to a block nothing reaches.
-    pub(parent) fn leave(self: &mut Self, terminator: Terminator, node: NodeId) {
+    local fn leave(self: &mut Self, terminator: Terminator, node: NodeId) {
         self.end(terminator, node)
         let unreached = self.block()
         self.enter(unreached)
@@ -142,18 +142,12 @@ impl BodyBuilder {
 
     /// Nothing goes on from here: the block goes to itself, and what is written after it to one
     /// nothing reaches.
-    pub(parent) fn stop(self: &mut Self, node: NodeId) {
+    local fn stop(self: &mut Self, node: NodeId) {
         self.leave(Terminator.Goto(self.current), node)
     }
 
     /// Goes on where `value` is `bits`, and to `fail` where it is not.
-    pub(parent) fn switch_to(
-        self: &mut Self,
-        value: Operand,
-        bits: u64,
-        fail_: BlockId,
-        node: NodeId,
-    ) {
+    local fn switch_to(self: &mut Self, value: Operand, bits: u64, fail_: BlockId, node: NodeId) {
         let next = self.block()
         let cases = self.cases.push(&[Case(value: bits, target: next)])
         let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
@@ -162,20 +156,14 @@ impl BodyBuilder {
     }
 
     /// Calls `callee`, and goes on in a block of its own.
-    pub(parent) fn call(
-        self: &mut Self,
-        callee: Callee,
-        args: &[Operand],
-        dest: Place,
-        node: NodeId,
-    ) {
+    local fn call(self: &mut Self, callee: Callee, args: &[Operand], dest: Place, node: NodeId) {
         let next = self.block()
         self.call_then(callee, args, dest, next, node)
         self.enter(next)
     }
 
     /// Calls `callee`, which goes on to `next`.
-    pub(parent) fn call_then(
+    local fn call_then(
         self: &mut Self,
         callee: Callee,
         args: &[Operand],
@@ -190,30 +178,30 @@ impl BodyBuilder {
     /// The value a place holds ends. Whether it holds one there is decided later, by the
     /// `Elaborator`, which counts on the block entered here following the drop with no other way
     /// to it.
-    pub(parent) fn drop_place(self: &mut Self, place: Place, node: NodeId) {
+    local fn drop_place(self: &mut Self, place: Place, node: NodeId) {
         let next = self.block()
         self.end(Terminator.Drop(place:, next:), node)
         self.enter(next)
     }
 
-    pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
+    local fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
         self.settle_reads()
         self.statements.push(Statement.Assign(place:, value:))
         self.nodes.push(node)
     }
 
-    pub(parent) fn begin_storage(self: &mut Self, local: LocalId, node: NodeId) {
+    local fn begin_storage(self: &mut Self, local: LocalId, node: NodeId) {
         self.statements.push(Statement.StorageLive(local))
         self.nodes.push(node)
     }
 
-    pub(parent) fn end_storage(self: &mut Self, local: LocalId, node: NodeId) {
+    local fn end_storage(self: &mut Self, local: LocalId, node: NodeId) {
         self.statements.push(Statement.StorageDead(local))
         self.nodes.push(node)
     }
 
     /// Notes that `place` holds nothing from here on, as each part of it was taken.
-    pub(parent) fn deinit(self: &mut Self, place: Place, node: NodeId) {
+    local fn deinit(self: &mut Self, place: Place, node: NodeId) {
         // A value of an array has no path of its own to end.
         assert(
             self.projections[place.projection].iter().all(|step| {
@@ -227,25 +215,25 @@ impl BodyBuilder {
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
     /// is written at `node`.
-    pub(parent) fn note_read(self: &mut Self, place: Place, node: NodeId) {
+    local fn note_read(self: &mut Self, place: Place, node: NodeId) {
         self.pending.push((place:, node:))
     }
 
     /// What is noted so far waits, while other statements are written before the one that reads it,
     /// until [`resume_reads`](BodyBuilder.resume_reads) is given what this gives.
-    pub(parent) fn wait_reads(self: &mut Self) -> usize {
+    local fn wait_reads(self: &mut Self) -> usize {
         let outer = self.waiting
         self.waiting = self.pending.len()
         outer
     }
 
-    pub(parent) fn resume_reads(self: &mut Self, outer: usize) {
+    local fn resume_reads(self: &mut Self, outer: usize) {
         assert(outer <= self.waiting)
         self.waiting = outer
     }
 
     /// Whether each read that was noted has the point of what reads it.
-    pub(parent) fn is_settled(self: &Self) -> bool {
+    local fn is_settled(self: &Self) -> bool {
         self.pending.is_empty()
     }
 
@@ -260,12 +248,12 @@ impl BodyBuilder {
     }
 
     /// A local that no scope ends, as its storage is the call's.
-    pub(parent) fn local(self: &mut Self, ty: TyId) -> Place {
+    local fn local(self: &mut Self, ty: TyId) -> Place {
         Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
     }
 
     /// What a place holds one step inwards.
-    pub(parent) fn part(self: &mut Self, of: Place, step: Projection) -> Place {
+    local fn part(self: &mut Self, of: Place, step: Projection) -> Place {
         self.projection.clear()
         self.projection.push_all(&self.projections[of.projection])
         self.projection.push(step)
@@ -273,7 +261,7 @@ impl BodyBuilder {
     }
 
     /// The body, without the blocks nothing reaches, and its reads in the order of their points.
-    pub(parent) fn finish(
+    local fn finish(
         mut self: Self,
         heap: Heap,
         param_count: usize,

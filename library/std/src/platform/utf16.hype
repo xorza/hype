@@ -5,12 +5,12 @@
 use core.iter.Iterator
 use core.panic.assert
 
-pub(parent) comptime SPACE = 0x20_u16
-pub(parent) comptime QUOTE = 0x22_u16
-pub(parent) comptime BACKSLASH = 0x5c_u16
+local comptime SPACE = 0x20_u16
+local comptime QUOTE = 0x22_u16
+local comptime BACKSLASH = 0x5c_u16
 
 /// The units of a text, in turn.
-pub(parent) struct Units {
+local struct Units {
     bytes: &[u8],
     at: usize,
     /// The second unit of the character read last, or 0 where it had one.
@@ -19,12 +19,12 @@ pub(parent) struct Units {
 
 impl Units {
     /// Those of `bytes`, which are UTF-8 or of a `Utf8Writer`.
-    pub(parent) fn new(bytes: &[u8]) -> Units {
+    local fn new(bytes: &[u8]) -> Units {
         Units(bytes:, at: 0, second: 0)
     }
 
     /// Whether the unit read last is the first of a character's two.
-    pub(parent) fn is_inside_character(self: &Self) -> bool {
+    local fn is_inside_character(self: &Self) -> bool {
         self.second != 0
     }
 }

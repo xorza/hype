@@ -21,7 +21,7 @@ use value.symbol.Symbol
 pub struct Lowered {
     pub mir: Mir,
     /// In the order of the blocks, and of the statements in each.
-    pub(parent) reads: Vec<Read>,
+    local reads: Vec<Read>,
     /// What the body has of its caller, and for each effect.
     pub given: Vec<Given>,
     /// The values of the body's `with`s.
@@ -52,7 +52,7 @@ pub struct Implementation { pub effect_def: DefId, pub local: LocalId, pub node:
 /// Where a statement or a block's end reads, lends or moves a place the body names: what an
 /// error about it points at.
 @derive(Copy, Eq)
-pub(parent) struct Read {
+local struct Read {
     pub at: Point,
     pub place: Place,
     /// Where the place is written.

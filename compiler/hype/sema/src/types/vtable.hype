@@ -257,7 +257,7 @@ fn names_self(program: &Program, arg: Arg) -> bool {
 }
 
 /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.
-pub(parent) fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: DefId, args: ArgsId) -> usize {
+local fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: DefId, args: ArgsId) -> usize {
     let slots = dyn_slots(program, dyn_ty)
     let slot = slots.iter().position(|slot| slot.def == def && slot.args == args)
     let slot = slot else { panic("a function called through a `dyn` is in its table") }

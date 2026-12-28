@@ -9,7 +9,7 @@ use tokens.Tokens
 
 /// Each `<` after a name that a look ahead passed. What closes one says what it is, and one look finds it for all that
 /// stand in each other, so no token is passed twice, however deep they nest.
-pub(parent) struct TypeLists {
+local struct TypeLists {
     /// In the order of the text.
     marks: Vec<Mark>,
     /// What is open where the look is, the innermost last.
@@ -31,13 +31,13 @@ enum Open {
 }
 
 impl TypeLists {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Self(marks: Vec.new(heap), open: Vec.new(heap), start: 0, end: 0)
     }
 
     /// Whether the `<` at `at`, which is after a name where a value may stand, opens a list of types: where a `>` closes
     /// one, and what follows is no operand of a comparison. The tokens end at `limit`.
-    pub(parent) fn has(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) -> bool {
+    local fn has(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) -> bool {
         if at < self.start || at >= self.end {
             self.look(tokens, at, limit)
         }

@@ -47,12 +47,7 @@ impl Sources {
     }
 
     /// Adds `file`, whose tree is `ast`: the text of `module`, or a manifest.
-    pub(parent) fn add(
-        self: &mut Self,
-        file: SourceFile,
-        ast: Ast,
-        module: Option<ModuleId>,
-    ) -> FileId {
+    local fn add(self: &mut Self, file: SourceFile, ast: Ast, module: Option<ModuleId>) -> FileId {
         self.has_syntax_error = self.has_syntax_error || !ast.errors().is_empty()
         let id = self.files.push(file.move())
         let row = self.asts.push(ast.move())
@@ -63,7 +58,7 @@ impl Sources {
     }
 
     /// Adds `file`, whose tree is `ast`, as the module at `path` of `package`, below that at `parent`.
-    pub(parent) fn add_module(
+    local fn add_module(
         self: &mut Self,
         heap: Heap,
         file: SourceFile,

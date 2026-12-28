@@ -28,7 +28,7 @@ comptime ESRCH = 3_i32
 comptime EINTR = 4_i32
 
 /// Starts a child with three files as its streams, or with this program's.
-pub(parent) unsafe fn start(
+local unsafe fn start(
     command: &Command,
     streams: Option<Array<i32, 3>>,
 ) -> Result<Started, IoError> {
@@ -119,7 +119,7 @@ fn current_folder() -> Result<Buffer, IoError> {
 }
 
 /// A pipe that holds `bytes`, which has room for as many as there may be.
-pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
+local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
     unsafe {
         let pipe = new_pipe()?
         defer macos.close(pipe.to)
@@ -139,13 +139,13 @@ unsafe fn fill(pipe: i32, bytes: &[u8]) -> Result<(), IoError> {
 }
 
 /// No other child gets it, as each is given the files that are named for it alone.
-pub(parent) unsafe fn new_pipe() -> Result<Pipe, IoError> {
+local unsafe fn new_pipe() -> Result<Pipe, IoError> {
     mut ends = [0_i32, 0]
     unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
     Ok(Pipe(from: ends[0], to: ends[1]))
 }
 
-pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
+local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
     mut asked = posix.asked(child)
     let start = unsafe { macos.now_ns() }
     loop {
@@ -162,7 +162,7 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<
     }
 }
 
-pub(parent) unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
+local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     mut asked = [posix.pollfd(file, posix.POLLIN)]
     while !poll(asked.as_mut_slice(), 0)? { }
     Ok(posix.is_said(asked[0]))
@@ -179,20 +179,20 @@ fn poll(asked: &mut [u64], ms: i32) -> Result<bool, IoError> {
     }
 }
 
-pub(parent) unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
+local unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
     mut count = 0_i32
     let at: *mut i32 = &mut count
     unsafe { macos.done(c.ioctl(pipe, FIONREAD, at)) }?
     Ok(usize.from(count))
 }
 
-pub(parent) unsafe fn wait(process: i64) -> Result<Ended, IoError> {
+local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
     mut status = 0_i32
     let at: *mut i32 = &mut status
     posix.whole(|| macos.result(unsafe { isize.from(c.waitpid(i32.from(process), at, 0)) }))?.drop()
     Ok(posix.ended(status))
 }
 
-pub(parent) unsafe fn kill(process: i64) -> Result<(), IoError> {
+local unsafe fn kill(process: i64) -> Result<(), IoError> {
     unsafe { macos.done(c.kill(i32.from(process), SIGKILL)) }
 }

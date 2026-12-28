@@ -48,7 +48,7 @@ use value.symbol.Symbol
 
 /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
 /// with the generic arguments `written`.
-pub(parent) fn variant_without_fields(
+local fn variant_without_fields(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -61,7 +61,7 @@ pub(parent) fn variant_without_fields(
 
 /// A value of the variant at `variant` of `def`, which has no fields, with the generic
 /// arguments `written`.
-pub(parent) fn unit_variant(
+local fn unit_variant(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -82,7 +82,7 @@ pub(parent) fn unit_variant(
 
 /// Whether the variant at `variant` of the enum `def`, whose variants are read, has
 /// fields.
-pub(parent) fn has_fields(checker: &Checker, def: DefId, variant: usize) -> bool {
+local fn has_fields(checker: &Checker, def: DefId, variant: usize) -> bool {
     !variants(checker.names.program, def)[variant].fields.is_empty()
 }
 
@@ -90,7 +90,7 @@ pub(parent) fn has_fields(checker: &Checker, def: DefId, variant: usize) -> bool
 /// first or of what the place states, an array or a slice it is referred to as. The type
 /// of its values may not be must-close, which the statement's end finds where it is
 /// inferred.
-pub(parent) fn array_value(
+local fn array_value(
     checker: &mut Checker,
     items: NodeList,
     node: NodeId,
@@ -149,7 +149,7 @@ fn items_are_never(checker: &mut Checker, items: IdList<Expr>) -> bool {
 
 /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
 /// names and types in any order.
-pub(parent) fn tuple_value(
+local fn tuple_value(
     checker: &mut Checker,
     fields: NodeList,
     node: NodeId,
@@ -242,7 +242,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
 
 /// The fields of the struct `def` with the arguments `args`, as asked at `node`: a derived
 /// one's are those of the one type, which every argument has to be known for.
-pub(parent) fn struct_fields(
+local fn struct_fields(
     checker: &mut Checker,
     def: DefId,
     args: ArgsId,
@@ -265,7 +265,7 @@ pub(parent) fn struct_fields(
 }
 
 /// How many fields a struct, a variant or a tuple has: none where they are reported.
-pub(parent) fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
+local fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
     match of {
         .Struct(def:, ..) => match adts.struct_fields(&mut checker.names, def) {
             Ok(fields) => Some(fields.len()),
@@ -278,7 +278,7 @@ pub(parent) fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> 
 
 /// The type of the one field of `of`, where it is a variant of one, whose value and pattern have no
 /// name for it: `Circle(r)`. `None` for any other.
-pub(parent) fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
+local fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
     let (ty:, variant:) = match of {
         .Variant(ty:, variant:) => (ty:, variant:),
         _ => { return None },
@@ -297,7 +297,7 @@ pub(parent) fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<T
 }
 
 /// Whether `args`, written at `node` for a variant of one field, are one. Reports what is not.
-pub(parent) fn is_one(checker: &mut Checker, args: NodeList, node: NodeId) -> bool {
+local fn is_one(checker: &mut Checker, args: NodeList, node: NodeId) -> bool {
     if args.len() == 1 {
         return true
     }
@@ -310,11 +310,7 @@ pub(parent) fn is_one(checker: &mut Checker, args: NodeList, node: NodeId) -> bo
 
 /// The one value written of a variant whose value has no name, of `args` at `node`, as
 /// `x` of `Some(x)`; `None` where it is not one value with no name, which is reported.
-pub(parent) fn positional_arg(
-    checker: &mut Checker,
-    args: NodeList,
-    node: NodeId,
-) -> Option<NodeId> {
+local fn positional_arg(checker: &mut Checker, args: NodeList, node: NodeId) -> Option<NodeId> {
     if !is_one(checker, args, node) {
         return None
     }
@@ -331,7 +327,7 @@ pub(parent) fn positional_arg(
 }
 
 /// The name of the field at a position of a struct, a variant or a tuple.
-pub(parent) fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Symbol {
+local fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Symbol {
     let program = &*checker.names.program
     match of {
         .Struct(def:, ..) => {
@@ -345,7 +341,7 @@ pub(parent) fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Sy
 
 /// The position of the field named at `name` in a struct, a variant or a tuple, which is
 /// used there.
-pub(parent) fn field_position(
+local fn field_position(
     checker: &mut Checker,
     of: FieldsOf,
     name: FieldName,
@@ -414,7 +410,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
 /// The type of the field at a position of a struct, a variant or a tuple, which the
 /// module being checked may name, at `name`: a variant's and a tuple's fields are seen
 /// wherever they are.
-pub(parent) fn field_visible_ty(
+local fn field_visible_ty(
     checker: &mut Checker,
     of: FieldsOf,
     field: usize,
@@ -448,7 +444,7 @@ fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result<u
 
 /// The type of a field of the struct `owner` with the arguments `args`, which the module
 /// being checked may name, at `name`.
-pub(parent) fn field_ty(
+local fn field_ty(
     checker: &mut Checker,
     owner: DefId,
     args: ArgsId,
@@ -491,7 +487,7 @@ fn is_field_seen(
 /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
 /// `written`. Those of a derived one that are not written are read from the type the place states,
 /// as its fields are known once they are.
-pub(parent) fn struct_value(
+local fn struct_value(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -541,7 +537,7 @@ fn has_wrong_field(program: &Program, def: DefId) -> bool {
 
 /// `Shape.Circle(1.0)`: a value of the variant at `variant` of the enum `def`, with
 /// the generic arguments `written`, which sets its every field as a struct's value does.
-pub(parent) fn variant_value(
+local fn variant_value(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -576,7 +572,7 @@ pub(parent) fn variant_value(
 /// `v(...)`, where `v` stands for the variant at `variant` of the enum `ty`: a value of it,
 /// which sets every field by name, `Some`'s too, and has empty parentheses where there is
 /// none.
-pub(parent) fn reflected_variant_value(
+local fn reflected_variant_value(
     checker: &mut Checker,
     ty: TyId,
     variant: usize,

@@ -39,23 +39,23 @@ pub struct LangShapes {
 
 /// The types that the shapes of several functions name.
 @derive(Copy)
-pub(parent) struct KnownTys {
+local struct KnownTys {
     /// `*mut u64`.
-    pub(parent) word: LangTy,
+    local word: LangTy,
     /// `*mut u8`.
-    pub(parent) bytes: LangTy,
+    local bytes: LangTy,
     /// `*u8`.
-    pub(parent) read_bytes: LangTy,
+    local read_bytes: LangTy,
     /// `&[u8]`.
-    pub(parent) byte_slice: LangTy,
+    local byte_slice: LangTy,
     /// `&Str`.
-    pub(parent) text: LangTy,
+    local text: LangTy,
     /// `&mut async fn()`: what a task runs.
-    pub(parent) job: LangTy,
+    local job: LangTy,
 }
 
 impl KnownTys {
-    pub(parent) fn new(shapes: &mut LangShapes) -> KnownTys {
+    local fn new(shapes: &mut LangShapes) -> KnownTys {
         let byte = shapes.push_ty(LangTy.Int(U8))
         KnownTys(
             word: shapes.pointer(Mutability.Mutable, LangTy.Int(U64)),
@@ -70,9 +70,9 @@ impl KnownTys {
 
 /// A parameter of a function as its row states it.
 @derive(Copy)
-pub(parent) struct StatedParam { name: &Str, ty: LangTy }
+local struct StatedParam { name: &Str, ty: LangTy }
 
-pub(parent) fn stated(name: &Str, ty: LangTy) -> StatedParam {
+local fn stated(name: &Str, ty: LangTy) -> StatedParam {
     StatedParam(name:, ty:)
 }
 
@@ -163,7 +163,7 @@ pub enum ArrayLen {
 }
 
 impl LangShapes {
-    pub(parent) fn new(heap: Heap) -> LangShapes {
+    local fn new(heap: Heap) -> LangShapes {
         mut shapes = LangShapes(
             names: StrInterner.new(heap),
             specs: Vec.new(heap),
@@ -193,7 +193,7 @@ impl LangShapes {
     }
 
     /// What `@lang(…)` names an item by.
-    pub(parent) fn marker(self: &Self, item: LangItem) -> &Str {
+    local fn marker(self: &Self, item: LangItem) -> &Str {
         &self.names[self.spec(item).marker]
     }
 
@@ -224,7 +224,7 @@ impl LangShapes {
     }
 
     /// The position of the variant `name` of an enum the compiler knows.
-    pub(parent) fn variant_position(self: &Self, item: LangItem, name: &Str) -> usize {
+    local fn variant_position(self: &Self, item: LangItem, name: &Str) -> usize {
         mut variants = self.variants(item).iter()
         variants.position(|variant| &self.names[variant.name] == name) else {
             panic("the enum has the variant")
@@ -256,12 +256,12 @@ impl LangShapes {
     }
 
     /// How the library declares `intrinsic`, for a message.
-    pub(parent) fn intrinsic_text(self: &Self, intrinsic: Intrinsic) -> FnText {
+    local fn intrinsic_text(self: &Self, intrinsic: Intrinsic) -> FnText {
         FnText.new(self, self.intrinsic(intrinsic))
     }
 
     /// The names of the parameters that the types of a function's shape may be.
-    pub(parent) fn names_at(self: &Self, run: Run) -> &[Symbol] {
+    local fn names_at(self: &Self, run: Run) -> &[Symbol] {
         items_of(self.param_names.as_slice(), run)
     }
 
@@ -282,7 +282,7 @@ impl LangShapes {
     /// The shape of an item, as an error tells it: `` `Option<T>` has the variants `Some`, with one
     /// field of type `T`, and `None`, with none ``, or `` `Add<Rhs>` is a trait with the associated
     /// type `Output` and the function `add` ``.
-    pub(parent) fn shape(self: &Self, item: LangItem) -> LangShape {
+    local fn shape(self: &Self, item: LangItem) -> LangShape {
         LangShape(shapes: self, item:)
     }
 
@@ -401,7 +401,7 @@ impl LangShapes {
     }
 
     /// The intrinsic after the last one, with the generic parameters `own` beside those of its block.
-    pub(parent) fn supplied(
+    local fn supplied(
         self: &mut Self,
         intrinsic: Intrinsic,
         place: IntrinsicPlace,
@@ -451,11 +451,11 @@ impl LangShapes {
         )
     }
 
-    pub(parent) fn push_ty(self: &mut Self, ty: LangTy) -> Id<LangTy> {
+    local fn push_ty(self: &mut Self, ty: LangTy) -> Id<LangTy> {
         self.tys.push(ty)
     }
 
-    pub(parent) fn pointer(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
+    local fn pointer(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
         LangTy.Pointer(mutability:, pointee: self.tys.push(pointee))
     }
 
@@ -463,7 +463,7 @@ impl LangShapes {
         LangField(name: self.names.intern(name), ty: self.tys.push(ty))
     }
 
-    pub(parent) fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
+    local fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
         LangTy.Ref(mutability:, pointee: self.tys.push(pointee))
     }
 
@@ -869,7 +869,7 @@ impl LangShapes {
     }
 
     /// Writes a type as what has the parameters `names` declares it.
-    pub(parent) fn write_ty(self: &Self, ty: Id<LangTy>, names: &[Symbol], out: &mut Writer) {
+    local fn write_ty(self: &Self, ty: Id<LangTy>, names: &[Symbol], out: &mut Writer) {
         match self.tys[ty] {
             .SelfTy => out.put("Self"),
             .Param(nth) => out.put(&self.names[names[nth]]),
@@ -1005,7 +1005,7 @@ fn separator(nth: usize, count: usize, last: &Str) -> &Str {
 
 /// A lang item's shape, as an error tells it.
 @derive(Copy)
-pub(parent) struct LangShape { shapes: &LangShapes, item: LangItem }
+local struct LangShape { shapes: &LangShapes, item: LangItem }
 
 impl Show for LangShape {
     fn show(self: &Self, out: &mut Writer) {

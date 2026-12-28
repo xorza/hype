@@ -63,8 +63,8 @@ async fn crawl{Net}(heap: Heap, url: &Str) {
 fn main() {
 }
 
-pub(parent) fn near() { }
-@inline pub(parent) async unsafe extern fn all_near() -> i32
+local fn near() { }
+@inline local async unsafe extern fn all_near() -> i32
 export unsafe fn wide() { }
 // `parent` is a word after `pub(` alone.
 fn parent(parent: i32) -> i32 { parent }
@@ -74,7 +74,7 @@ unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub unsafe extern "my_lib.dll" fn printf(format: *u8, ...) -> i32
 
 /// A variable of a library.
-@when(target.os == Os.Linux) pub(parent) unsafe extern "libc.so.6" let stdout: *mut u8
+@when(target.os == Os.Linux) local unsafe extern "libc.so.6" let stdout: *mut u8
 unsafe extern "libc.so.6" mut optind: i32
 extern let __stdoutp: *mut u8
 

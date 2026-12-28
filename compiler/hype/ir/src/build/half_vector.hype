@@ -28,7 +28,7 @@ impl Widened {
 
 /// An operator on the parts of the first `bytes` of two vectors of `f16` of a class. What is all ones as an `f32`
 /// is all ones as an `f16` too, both being a NaN, so a mask is made as a number is.
-pub(parent) fn of_two(
+local fn of_two(
     b: &mut Building,
     op: VectorOp,
     bytes: u64,
@@ -56,12 +56,7 @@ fn by_two(
 }
 
 /// `a * b + c` of the parts of the first `bytes` of vectors of `f16`, rounded once.
-pub(parent) fn mul_add(
-    b: &mut Building,
-    bytes: u64,
-    class: Class,
-    of: Array<ValueId, 3>,
-) -> ValueId {
+local fn mul_add(b: &mut Building, bytes: u64, class: Class, of: Array<ValueId, 3>) -> ValueId {
     let by = Widened.of(bytes)
     let first = odd_mul_add(b, &by, 0, of)
     let last = if by.count == 2 { Some(odd_mul_add(b, &by, 1, of)) } else { None }

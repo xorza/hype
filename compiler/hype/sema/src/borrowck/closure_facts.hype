@@ -7,16 +7,16 @@ use core.vec.Vec
 
 pub struct ClosureFacts {
     /// What it asks of what it did not make.
-    pub(parent) asked: Vec<Asked>,
-    pub(parent) ties: Vec<ClosureTie>,
+    local asked: Vec<Asked>,
+    local ties: Vec<ClosureTie>,
 }
 
 /// That the region `long` outlives `short` in the body.
 @derive(Copy)
-pub(parent) struct ClosureTie { pub long: ClosureRegion, pub short: ClosureRegion }
+local struct ClosureTie { pub long: ClosureRegion, pub short: ClosureRegion }
 
 @derive(Copy)
-pub(parent) enum ClosureRegion {
+local enum ClosureRegion {
     /// Of what it captured: the position among the regions of the closure's type.
     Captured(position: usize),
     /// Of what a value of the type parameter at a position, of those of the function it is written in,
@@ -29,7 +29,7 @@ pub(parent) enum ClosureRegion {
 }
 
 impl ClosureFacts {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Self(asked: Vec.new(heap), ties: Vec.new(heap))
     }
 }

@@ -42,7 +42,7 @@ use target.platform.Os
 use width.Width
 
 /// The instructions of one function, and the branches in them that wait for their labels.
-pub struct A64Assembler { pub(parent) code: Code, branches: Vec<Branch>, form: BranchForm }
+pub struct A64Assembler { local code: Code, branches: Vec<Branch>, form: BranchForm }
 
 /// A branch written before its label's place is known.
 @derive(Copy)
@@ -57,7 +57,7 @@ struct Branch {
 
 /// When a branch is taken.
 @derive(Copy)
-pub(parent) enum When {
+local enum When {
     Always,
     /// Where a condition holds of the flags.
     If(cond: Cond),
@@ -67,12 +67,12 @@ pub(parent) enum When {
 
 /// What an instruction needs on its way, which no value is in: a linker's own code between a call and
 /// its function takes the two as well.
-pub(parent) comptime TEMP: Reg = X16
+local comptime TEMP: Reg = X16
 
 /// The other one: an offset past an instruction's reach goes through it.
-pub(parent) comptime TEMP2: Reg = X17
+local comptime TEMP2: Reg = X17
 
-pub(parent) comptime FP_TEMP: FpReg = FpReg(number: 31)
+local comptime FP_TEMP: FpReg = FpReg(number: 31)
 
 /// How far apart the stack's pages are touched as a frame grows: the smallest page an
 /// aarch64 kernel runs, so no step is over the pages that guard the stack's end.
@@ -610,7 +610,7 @@ fn is_held(op: BinOp, ty: IntType, rhs: u64) -> bool {
 }
 
 /// The register a word is read from.
-pub(parent) fn word(place: Place) -> Reg {
+local fn word(place: Place) -> Reg {
     match place {
         .Reg(reg) => reg.reg(),
         .Const(0) => ZR,
@@ -639,7 +639,7 @@ impl When {
 }
 
 impl A64Assembler {
-    pub(parent) fn push(self: &mut Self, inst: Inst) {
+    local fn push(self: &mut Self, inst: Inst) {
         let word = inst.word()
         for nth in 0_u32..4 {
             self.code.bytes.push(u8.wrapping_from(word >> 8 * nth))
@@ -653,11 +653,11 @@ impl A64Assembler {
     }
 
     /// `b.cond` to a label.
-    pub(parent) fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+    local fn branch_if(self: &mut Self, cond: Cond, to: Label) {
         self.branch_when(When.If(cond), to)
     }
 
-    pub(parent) fn branch_when(self: &mut Self, when: When, to: Label) {
+    local fn branch_when(self: &mut Self, when: When, to: Label) {
         let at = self.code.here()
         let is_far = self.form == BranchForm.Far && !(when is .Always)
         self.branches.push(Branch(at:, is_far:, when:, to:))
@@ -668,14 +668,14 @@ impl A64Assembler {
     }
 
     /// `rd = rn op rm`.
-    pub(parent) fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
+    local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
         self.push(Inst.Binary(op:, rd:, rn:, rm:))
     }
 
     /// Of its four 16-bit words, those that are not as most others are, all zeros or all ones: the
     /// first with the rest of the register, and an instruction for each other one. Or one instruction
     /// that holds the whole number.
-    pub(parent) fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+    local fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
         mut zeros = 0_usize
         mut ones = 0_usize
         for word in 0_u64..4 {
@@ -730,7 +730,7 @@ impl A64Assembler {
 
     /// `rd = base + offset`: an instruction for each half of an offset within 2^24 that is not zero, and a
     /// `mov` for none. One further goes through `TEMP2`.
-    pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
+    local fn address(self: &mut Self, rd: Reg, mem: Mem) {
         let Mem(base:, offset:) = mem
         let end = i64.from(IMM_END)
         if offset <= -end || offset >= end {
@@ -756,12 +756,12 @@ impl A64Assembler {
         }
     }
 
-    pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
+    local fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
         let at = self.reached(mem, width.bytes(), rt)
         self.push(Inst.Load(width:, extension:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
-    pub(parent) fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
+    local fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
         // The address would replace the value.
         assert(rt != TEMP2)
         let at = self.reached(mem, width.bytes(), TEMP2)

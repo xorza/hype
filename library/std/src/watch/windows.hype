@@ -63,7 +63,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
+local unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
     mut path = new_wide_path(root)?
     unsafe {
         let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED
@@ -133,11 +133,11 @@ unsafe fn events(watched: *mut Watched) -> *mut u32 {
     unsafe { watched.cast<u8>().add(4096).cast() }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     unsafe { Operation.attend(&mut (*at(number)).operation).await() }
 }
 
-pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
     unsafe {
         let watched = at(number)
         let operation: *mut Operation = &mut (*watched).operation
@@ -221,7 +221,7 @@ fn start_of_short_name(path: &Str) -> Option<usize> {
 /// Eight, a dot and three.
 comptime SHORT_MAX = 12_usize
 
-pub(parent) unsafe fn end(number: usize) {
+local unsafe fn end(number: usize) {
     unsafe { Operation.leave(&mut (*at(number)).operation, end_pages) }
 }
 

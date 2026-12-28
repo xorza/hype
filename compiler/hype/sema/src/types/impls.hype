@@ -18,7 +18,7 @@ use value.ValueId
 
 /// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
 /// arguments.
-pub(parent) fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
+local fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
     !program.solver.impls().at_head(trait_def, Head.Adt(def)).is_empty()
 }
 
@@ -44,10 +44,7 @@ pub fn header_of(program: &Program, block: ImplId) -> TraitRef {
 
 /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
 /// as no two impls overlap. Whether its bounds hold is not asked.
-pub(parent) fn impl_of(
-    program: &mut Program,
-    goal: TraitRef,
-) -> Option<(block: ImplId, args: ArgsId)> {
+local fn impl_of(program: &mut Program, goal: TraitRef) -> Option<(block: ImplId, args: ArgsId)> {
     let (block:, args:) = match_impl(program, goal.def, &program.types.args[goal.args])?
     Some((block:, args: program.types.args.intern(args.as_slice())))
 }
@@ -146,7 +143,7 @@ fn match_value(
     }
 }
 
-pub(parent) fn match_ty(
+local fn match_ty(
     program: &Program,
     pattern: TyId,
     target: TyId,

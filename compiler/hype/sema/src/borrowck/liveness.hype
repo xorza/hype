@@ -30,20 +30,20 @@ struct Liveness {
 }
 
 /// The runs of points where each local is live, in their order.
-pub(parent) struct LiveRuns {
+local struct LiveRuns {
     runs: Vec<Run>,
     /// Those of each local, by its index.
     of_locals: Vec<Run>,
 }
 
 impl LiveRuns {
-    pub(parent) fn of(self: &Self, local: LocalId) -> &[Run] {
+    local fn of(self: &Self, local: LocalId) -> &[Run] {
         let run = self.of_locals[local.index()]
         &self.runs[run.start()..run.end()]
     }
 }
 
-pub(parent) fn live_runs(
+local fn live_runs(
     heap: Heap,
     mir: &Mir,
     destroying: &BitSet<Block>,

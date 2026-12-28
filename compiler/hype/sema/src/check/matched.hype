@@ -35,7 +35,7 @@ pub enum Matched {
 /// Holds the patterns of each `let` and `match` of the body to the values they match:
 /// a `match` covers every value, a `let` matches every one, and no value reaches past
 /// what matches it.
-pub(parent) fn settle_matched(checker: &mut Checker) {
+local fn settle_matched(checker: &mut Checker) {
     // What is reported states nothing of what is missing.
     let is_reported = checker.body.hir.exprs.iter().any(|expr| *expr == Expr.Error) ||
         checker.body.hir.pat_tys.iter().any(|ty| checker.kind(*ty) == TyKind.Error)

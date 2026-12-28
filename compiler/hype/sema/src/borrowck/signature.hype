@@ -29,10 +29,10 @@ use value.symbol.Symbol
 
 /// A pair of the signature told of: a reference of the one goes to what the other reaches.
 @derive(Copy)
-pub(parent) struct Told { pub(parent) holder: Holder, pub(parent) owner: Holder }
+local struct Told { local holder: Holder, local owner: Holder }
 
 /// Holds each bound of a call, or of a value made, that writes a reference to be met for any.
-pub(parent) fn check_same(borrowck: &Borrowck, errors: &mut Vec<SemaError>) {
+local fn check_same(borrowck: &Borrowck, errors: &mut Vec<SemaError>) {
     let mir = borrowck.of.mir
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
@@ -77,7 +77,7 @@ fn check_narrow(borrowck: &Borrowck, same: &Same, node: NodeId, errors: &mut Vec
 /// Holds each region of a parameter to what the signature states: one that outlives the
 /// end of another's has to be stated to, by the result's sources or as a reference's
 /// inner regions outlive its own.
-pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     let universal_count = borrowck.solved.regions.universal_count()
@@ -455,7 +455,7 @@ fn closure_regions(borrowck: &Borrowck, heap: Heap) -> Vec<(region: RegionId, of
 /// says what each is of, as rustc's
 /// [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html)
 /// have it.
-pub(parent) fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec<ClosureTie> {
+local fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec<ClosureTie> {
     let regions = closure_regions(borrowck, heap)
     mut ties = Vec.new(heap)
     mut tie = |long: RegionId, from: ClosureRegion| {

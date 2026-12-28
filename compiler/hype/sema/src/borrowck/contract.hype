@@ -26,10 +26,10 @@ use types.regions.{declared_regions, handed_params}
 
 /// One thing a signature states: that `long` outlives `short`.
 @derive(Copy, Eq)
-pub(parent) struct Stated { pub long: RegionId, pub short: RegionId }
+local struct Stated { pub long: RegionId, pub short: RegionId }
 
 /// A signature with the regions that one side has for it: a call its own, a body its universal ones.
-pub(parent) struct Signed {
+local struct Signed {
     /// The types of its parameters, as they are declared.
     pub declared: TysId,
     pub ret: TyId,
@@ -48,7 +48,7 @@ pub(parent) struct Signed {
 }
 
 /// What stands for a parameter or for the result.
-pub(parent) struct SignedValue {
+local struct SignedValue {
     pub ty: TyId,
     pub regions: &[RegionId],
     /// Those of what a value of a type parameter in `ty` refers to, which no type shows.
@@ -56,7 +56,7 @@ pub(parent) struct SignedValue {
 }
 
 /// What `state_contract` fills and reads for one value at a time, kept between calls.
-pub(parent) struct ContractScratch {
+local struct ContractScratch {
     in_type: Vec<TypeRegion>,
     found: Vec<OfRegion<RegionId>>,
     /// The type parameters that the function is handed a value of.
@@ -83,7 +83,7 @@ enum Ways {
 }
 
 impl ContractScratch {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Self(
             in_type: Vec.new(heap),
             found: Vec.new(heap),
@@ -99,7 +99,7 @@ impl ContractScratch {
 /// may be changed, as in a `&mut Vec<T>`, is it. So what a generic body, which sees no region of a
 /// `T`, keeps in another `T` is held to it, as `v.push(x)` holds `x` to `v`. A region of the result
 /// that the signature writes lives no longer than what the result's sources say.
-pub(parent) fn state_contract(
+local fn state_contract(
     program: &Program,
     signed: &Signed,
     scratch: &mut ContractScratch,
@@ -311,7 +311,7 @@ fn may_be_one(program: &Program, a: TypeRegion, b: TypeRegion) -> bool {
 }
 
 /// What a body may assume, by the region that outlives.
-pub(parent) struct Assumed {
+local struct Assumed {
     /// Those stated of the regions, one's a run after another's.
     shorts: Vec<RegionId>,
     /// Where each region's run starts, and the end.
@@ -322,7 +322,7 @@ pub(parent) struct Assumed {
 
 impl Assumed {
     /// `count` is that of the regions `stated` speaks of.
-    pub(parent) fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
+    local fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
         mut starts = Vec.filled(heap, count + 1, 0_usize)
         for each in stated {
             starts[each.long.index() + 1] += 1
@@ -341,13 +341,13 @@ impl Assumed {
         Self(shorts: shorts.move(), starts: starts.move(), queue: Vec.new(heap))
     }
 
-    pub(parent) fn region_count(self: &Self) -> usize {
+    local fn region_count(self: &Self) -> usize {
         self.starts.len() - 1
     }
 
     /// Has `known` hold what `long` is stated to outlive, and what that is, with itself. Constant data
     /// outlives every region.
-    pub(parent) fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
+    local fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
         known.clear()
         known.insert(long)
         self.queue.push(long)

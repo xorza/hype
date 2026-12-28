@@ -9,10 +9,10 @@ use pdb.hash.{hash, record_hash}
 use pdb.numbers.NO_STREAM
 
 /// The most bytes a record takes, as Microsoft's linker holds one to.
-pub(parent) comptime RECORD_LEN_MAX: usize = 0xff00
+local comptime RECORD_LEN_MAX: usize = 0xff00
 
 /// What the numbers of a program's own types start at.
-pub(parent) comptime FIRST_TYPE: usize = 0x1000
+local comptime FIRST_TYPE: usize = 0x1000
 
 /// How many buckets the hashes of records are in, as LLVM's linker has it.
 comptime HASH_BUCKETS: usize = 0x3_ffff
@@ -33,8 +33,8 @@ comptime LF_QUADWORD: usize = 0x8009
 comptime LF_UQUADWORD: usize = 0x800a
 
 /// The records of types or of ids, numbered from `FIRST_TYPE` on, and what finds one of them.
-pub(parent) struct Records {
-    pub(parent) file: File,
+local struct Records {
+    local file: File,
     count: usize,
     /// Where the one that is written starts.
     start: usize,
@@ -46,7 +46,7 @@ pub(parent) struct Records {
 }
 
 impl Records {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Records(
             file: File.new(heap),
             count: 0,
@@ -57,7 +57,7 @@ impl Records {
         )
     }
 
-    pub(parent) fn begin(self: &mut Self, kind: usize) {
+    local fn begin(self: &mut Self, kind: usize) {
         self.start = begin_record(&mut self.file, kind)
         if self.count == 0 || self.start - self.stated >= RECORDS_PER_OFFSET {
             self.offsets.put_u32(FIRST_TYPE + self.count)
@@ -67,21 +67,21 @@ impl Records {
     }
 
     /// A name at the end of the record, cut where that would be too long.
-    pub(parent) fn put_name(self: &mut Self, name: &[u8]) {
+    local fn put_name(self: &mut Self, name: &[u8]) {
         let head_len = self.file.len() - self.start - 2
         self.file.put_bytes(name_of_record(name, head_len))
         self.file.put_u8(0)
     }
 
     /// Ends the record, which is found by its bytes, and gives its number.
-    pub(parent) fn end(self: &mut Self) -> usize {
+    local fn end(self: &mut Self) -> usize {
         self.close()
         let hash = record_hash(&self.file.bytes[self.start..])
         self.count_one(hash)
     }
 
     /// Ends the record with the name that it is found by.
-    pub(parent) fn end_by_name(self: &mut Self, name: &[u8]) -> usize {
+    local fn end_by_name(self: &mut Self, name: &[u8]) -> usize {
         let start = self.file.len()
         self.put_name(name)
         let hash = hash(&self.file.bytes[start..self.file.len() - 1])
@@ -101,7 +101,7 @@ impl Records {
     }
 
     /// The stream of them, whose hashes are the stream `hashes`.
-    pub(parent) fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec<u8> {
+    local fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec<u8> {
         mut file = File.new(heap)
         // `V80`, the length of this header, the first record and the one past the last, and their bytes.
         file.put_u32(20_040_203)
@@ -127,7 +127,7 @@ impl Records {
     }
 
     /// The stream of their hashes.
-    pub(parent) fn hash_stream(self: Self) -> Vec<u8> {
+    local fn hash_stream(self: Self) -> Vec<u8> {
         mut file = self.hashes.move()
         file.put_bytes(self.offsets.bytes.as_slice())
         file.bytes.move()
@@ -135,7 +135,7 @@ impl Records {
 }
 
 /// Fills what started at `start` up to 4 bytes.
-pub(parent) fn pad(file: &mut File, start: usize) {
+local fn pad(file: &mut File, start: usize) {
     while (file.len() - start) % 4 != 0 {
         let left = 4 - (file.len() - start) % 4
         file.put_u8(u8.from(LF_PAD0 + left))
@@ -143,7 +143,7 @@ pub(parent) fn pad(file: &mut File, start: usize) {
 }
 
 /// A number of any size.
-pub(parent) fn put_number(file: &mut File, value: usize) {
+local fn put_number(file: &mut File, value: usize) {
     if value < 0x8000 {
         file.put_u16(value)
     } else if value < 1 << 16 {
@@ -159,7 +159,7 @@ pub(parent) fn put_number(file: &mut File, value: usize) {
 }
 
 /// A number with a sign.
-pub(parent) fn put_signed(file: &mut File, value: i64) {
+local fn put_signed(file: &mut File, value: i64) {
     if value >= 0 {
         return put_number(file, usize.wrapping_from(value))
     }
@@ -168,7 +168,7 @@ pub(parent) fn put_signed(file: &mut File, value: i64) {
 }
 
 /// Begins a record: room for its length, and its kind. Gives where it starts.
-pub(parent) fn begin_record(file: &mut File, kind: usize) -> usize {
+local fn begin_record(file: &mut File, kind: usize) -> usize {
     let start = file.len()
     file.put_u16(0)
     file.put_u16(kind)
@@ -177,7 +177,7 @@ pub(parent) fn begin_record(file: &mut File, kind: usize) -> usize {
 
 /// Ends the record of a symbol that began at `start` with a name, cut where the record would be too
 /// long, and zeros up to 4 bytes.
-pub(parent) fn end_record(file: &mut File, start: usize, name: &[u8]) {
+local fn end_record(file: &mut File, start: usize, name: &[u8]) {
     let head_len = file.len() - start - 2
     file.put_bytes(name_of_record(name, head_len))
     file.put_u8(0)
@@ -187,7 +187,7 @@ pub(parent) fn end_record(file: &mut File, start: usize, name: &[u8]) {
 }
 
 /// Puts the length of the record at `start`, whole words, before it, which does not count itself.
-pub(parent) fn end_at(file: &mut File, start: usize) {
+local fn end_at(file: &mut File, start: usize) {
     let len = file.len() - start
     assert(len % 4 == 0)
     assert(len <= RECORD_LEN_MAX + 2)
@@ -195,7 +195,7 @@ pub(parent) fn end_at(file: &mut File, start: usize) {
 }
 
 /// As much of a name as a record of `head_len` bytes before it has room for.
-pub(parent) fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
+local fn name_of_record(name: &[u8], head_len: usize) -> &[u8] {
     &name[..min(name.len(), RECORD_LEN_MAX - head_len - 8)]
 }
 

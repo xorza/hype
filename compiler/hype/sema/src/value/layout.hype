@@ -15,7 +15,7 @@ export struct Layout {
 /// The largest a type is: what an `isize` counts, so the distance between two bytes of a
 /// value is one, as Rust bounds a `Layout`
 /// ([`std::alloc::Layout`](https://doc.rust-lang.org/std/alloc/struct.Layout.html)).
-pub(parent) comptime SIZE_MAX = 0x7fff_ffff_ffff_ffff_u64
+local comptime SIZE_MAX = 0x7fff_ffff_ffff_ffff_u64
 
 /// Of a type with no bytes: `()`, `Never`, a struct with no field.
 pub comptime EMPTY = Layout(size: 0, align: 1)
@@ -32,7 +32,7 @@ pub comptime WIDE_POINTER = Layout(size: 16, align: 8)
 
 impl Layout {
     /// Of a value of `size` bytes, a power of two, that a register holds.
-    pub(parent) fn scalar(size: u64) -> Layout {
+    local fn scalar(size: u64) -> Layout {
         Layout(size:, align: size)
     }
 

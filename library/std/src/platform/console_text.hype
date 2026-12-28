@@ -13,7 +13,7 @@ use lossy.{Shown, shown_at}
 use platform.utf16.Units
 
 /// What Ctrl-Z types.
-pub(parent) comptime CTRL_Z = 0x1a_u16
+local comptime CTRL_Z = 0x1a_u16
 /// The most units one read asks for.
 comptime PIECE = 2047_usize
 /// One more: where a piece ends in the first half of a pair, the other is read after it.
@@ -24,7 +24,7 @@ comptime REPLACEMENT = 0xfffd_u32
 /// Fills `into`, of 4 bytes or more, with whole characters, and gives how many bytes they take: 0
 /// where Ctrl-Z ends the text. `read_units` fills what it is handed from its start, and gives how
 /// many units came: none where the wait was cut short, after which it is asked again.
-pub(parent) fn read_console_text(
+local fn read_console_text(
     into: &mut [u8],
     read_units: &mut fn(&mut [u16]) -> Result<usize, IoError>,
 ) -> Result<usize, IoError> {
@@ -82,7 +82,7 @@ comptime WRITTEN = 2048_usize
 
 /// Gives the units of what is UTF-8 in `bytes`, as many at a time as there is room for, the two of a pair
 /// together. Any other byte is U+FFFD, together with those after it that only go on a character.
-pub(parent) fn give_units(
+local fn give_units(
     bytes: &[u8],
     give: &mut fn(&[u16]) -> Result<(), IoError>,
 ) -> Result<(), IoError> {

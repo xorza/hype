@@ -215,7 +215,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
 }
 
 /// Reads each of a list of members, or of the markers of one, by `read`, whatever is wrong with another.
-pub(parent) fn each_member(
+local fn each_member(
     resolver: &mut Resolver,
     members: NodeList,
     mut read: &mut fn(&mut Resolver, NodeId) -> Result<(), Reported>,
@@ -233,7 +233,7 @@ pub(parent) fn each_member(
 
 /// Whether a field, or a variable of a library, of the type `ty` lies as C lays it out: a number,
 /// `bool`, a raw pointer of one word, an `extern fn` or an `Option` of one, an array of them or a struct marked `@layout(c)`.
-pub(parent) fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
+local fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
     match resolver.program.types[ty] {
         .Bool | .Int(..) | .Float(..) | .Error => true,
         .ArrayTy(elem:, ..) => is_c_field(resolver, elem),
@@ -412,11 +412,7 @@ pub fn variant(
 }
 
 /// Reads one member of a struct, the next of `self.fields`.
-pub(parent) fn field(
-    resolver: &mut Resolver,
-    owner: DefId,
-    member: NodeId,
-) -> Result<Field, Reported> {
+local fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result<Field, Reported> {
     let (attributes:, visibility:, name:, ty:) = match resolver.node(member) {
         .FieldDecl(attributes:, visibility:, name:, ty:, ..) => (
             attributes:,
@@ -457,7 +453,7 @@ pub(parent) fn field(
 
 /// Keeps the markers of the field or the variant `member` of `owner`: `@deprecated`, and the
 /// program's own.
-pub(parent) fn member_markers(
+local fn member_markers(
     resolver: &mut Resolver,
     owner: DefId,
     member: NodeId,
@@ -486,7 +482,7 @@ fn own_field(resolver: &mut Resolver, def: DefId, member: NodeId) -> Result<(), 
 }
 
 /// The type a field states at `node`, where a value may be held in one.
-pub(parent) fn stored_ty(
+local fn stored_ty(
     resolver: &mut Resolver,
     node: NodeId,
     audience: Audience,
@@ -600,7 +596,7 @@ fn open(
 
 /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value:
 /// one with arguments, and each of its arguments it holds so.
-pub(parent) fn held(
+local fn held(
     resolver: &Resolver,
     field: usize,
     ty: TyId,

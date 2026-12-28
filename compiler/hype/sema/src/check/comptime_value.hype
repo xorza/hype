@@ -319,7 +319,7 @@ fn comptime_body(
 
 /// Checks the body of the constant `def` of an `impl` block with parameters, whose `Mir` is
 /// computed for each instance: its type is its value's where it states none.
-pub(parent) fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, Reported> {
+local fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, Reported> {
     // The body of one that asks what its parameters are is each instance's own.
     let done = if !reflects(checker.names.program, def) {
         match comptime_body(checker, def, &[]) {
@@ -427,7 +427,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
 
 /// Which the name at `node` asks for where it is the `test` or the `bench` of the condition being computed:
 /// the whole of it, or one side of an operator that a condition is told through.
-pub(parent) fn built_word(checker: &Checker, node: NodeId) -> Option<TestKind> {
+local fn built_word(checker: &Checker, node: NodeId) -> Option<TestKind> {
     let condition = checker.walk.condition?
     let kind = TestKind.of_word(checker.names.token_text(checker.names.first_token(node)))?
     is_told_through(checker, condition, node).then(|| kind)
@@ -445,7 +445,7 @@ fn is_told_through(checker: &Checker, at: NodeId, node: NodeId) -> bool {
 }
 
 /// A name of the `comptime` binding `def`, written at `node`: the value it computed.
-pub(parent) fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+local fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
@@ -465,7 +465,7 @@ fn expr_of(value: ComptimeValue) -> Expr {
 
 /// The constant `def` of an `impl` block, named at `node`, or the default of a field that the value
 /// at `node` leaves out, with the arguments `generics` of the block's or the struct's parameters.
-pub(parent) fn named_constant(
+local fn named_constant(
     checker: &mut Checker,
     def: DefId,
     generics: ArgsId,
@@ -489,7 +489,7 @@ pub(parent) fn named_constant(
 
 /// Computes the constant `def` that the expression `expr` names with the arguments `generics`,
 /// known by now, where they hold no parameter of the body.
-pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generics: ArgsId) {
+local fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generics: ArgsId) {
     if !checker.names.program.types.args_facts(generics).is_concrete() {
         return
     }
@@ -506,7 +506,7 @@ pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, 
 
 /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
 /// it is named, and visible from the next statement on, as a binding is.
-pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
+local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let (name:, ty:, value:) = match checker.names.node(node) {
         .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
         _ => { panic("a `comptime` binding's node") },
@@ -549,12 +549,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
 
 /// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
 /// the same way, and is declared as itself.
-pub(parent) fn comptime_if(
-    checker: &mut Checker,
-    inner: NodeId,
-    node: NodeId,
-    expect: Expect,
-) -> ExprId {
+local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
     mut branches = Vec.new(checker.heap)
     mut chosen = None
     mut at = inner
@@ -589,7 +584,7 @@ pub(parent) fn comptime_if(
 }
 
 /// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.
-pub(parent) fn comptime_match(
+local fn comptime_match(
     checker: &mut Checker,
     scrutinees: NodeList,
     arms: NodeList,
@@ -677,7 +672,7 @@ fn is_chosen_alone(checker: &Checker) -> bool {
 
 /// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.
 @derive(Copy)
-pub(parent) struct Picked {
+local struct Picked {
     /// Whose items are the list's, and what is known in them.
     pub taken: Option<(node: NodeId, known: ConditionId)>,
     /// Whose items are checked, and are none of the list.
@@ -687,11 +682,7 @@ pub(parent) struct Picked {
 /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
 /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
 /// no `else`.
-pub(parent) fn picked(
-    checker: &mut Checker,
-    branches: NodeId,
-    node: NodeId,
-) -> Result<Picked, Reported> {
+local fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result<Picked, Reported> {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` here is before an `if`") },

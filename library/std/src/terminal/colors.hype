@@ -19,15 +19,11 @@ export enum Colors {
 }
 
 /// What a terminal shows that `TERM` tells nothing of: on Windows no terminal sets it.
-pub(parent) comptime UNTOLD: Colors = if target.os == Os.Windows {
-    Colors.All
-} else {
-    Colors.Plain
-}
+local comptime UNTOLD: Colors = if target.os == Os.Windows { Colors.All } else { Colors.Plain }
 
 impl Colors {
     /// What the variables say of a stream. One that is empty is as one that is not set.
-    pub(parent) fn of{Env}(is_terminal: bool, untold: Colors) -> Colors {
+    local fn of{Env}(is_terminal: bool, untold: Colors) -> Colors {
         if set("NO_COLOR") is Some(_) {
             return Colors.Plain
         }

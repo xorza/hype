@@ -172,7 +172,7 @@ pub fn type_names(resolver: &mut Resolver) {
 
 /// The type that `def` names, read once: one that needs itself is reported, and is the
 /// error. It fails as [`kept_ty`](Resolver.kept_ty).
-pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly> {
+local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly> {
     match resolver.program.defs.type_names[def] {
         .Done(Ok(ty)) => {
             let is_wrong = resolver.program.types[ty] == TyKind.Error

@@ -32,7 +32,7 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
 }
 
 /// The place the reference or the pointer an operand reads refers to.
-pub(parent) fn behind(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
+local fn behind(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
     let reference = in_place(lowerer, operand, node)
     lowerer.builder.part(reference, Projection.Deref)
 }
@@ -51,7 +51,7 @@ fn behind_first(lowerer: &mut Lowerer, mark: usize, call: ExprId) -> Place {
 
 /// What a call of `intrinsic` with the generic arguments `generics` makes of its
 /// arguments, the operands on the stack from `mark` on, as `call` is.
-pub(parent) fn lower_intrinsic(
+local fn lower_intrinsic(
     lowerer: &mut Lowerer,
     intrinsic: Intrinsic,
     generics: ArgsId,
@@ -162,7 +162,7 @@ fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Rvalue {
 }
 
 /// The type an argument is, where it is no value.
-pub(parent) fn ty_arg(arg: Arg) -> TyId {
+local fn ty_arg(arg: Arg) -> TyId {
     match arg {
         .Ty(ty) => ty,
         _ => panic("what is measured is a type, and a `Box` is of two"),

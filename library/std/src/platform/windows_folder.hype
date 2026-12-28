@@ -217,17 +217,17 @@ unsafe fn checked_folder(file: isize) -> Result<usize, IoError> {
     fail why
 }
 
-pub(parent) unsafe fn open_top(path: &Str) -> Result<usize, IoError> {
+local unsafe fn open_top(path: &Str) -> Result<usize, IoError> {
     unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder)?) }
 }
 
-pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
+local unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
     unsafe { checked_folder(open_in(isize.wrapping_from(folder), name, READ_FOLDER)?) }
 }
 
 comptime READ_FOLDER: u32 = FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
 
-pub(parent) unsafe fn read_names(
+local unsafe fn read_names(
     folder: usize,
     is_again: bool,
     give: &mut fn(&[u8], bool) -> Result<(), IoError>,
@@ -245,7 +245,7 @@ pub(parent) unsafe fn read_names(
 
 /// The folder tells of each at once, which is a tenth of what it takes to open each. Of one that somebody has open to write it tells
 /// what was so until then.
-pub(parent) unsafe fn look_into(
+local unsafe fn look_into(
     folder: usize,
     give: &mut fn(&[u8], Seen) -> Result<(), IoError>,
 ) -> Result<(), IoError> {
@@ -339,16 +339,12 @@ unsafe fn read_entries(
     }
 }
 
-pub(parent) unsafe fn remove_below(
-    folder: usize,
-    name: &[u8],
-    what: Wanted,
-) -> Result<(), IoError> {
+local unsafe fn remove_below(folder: usize, name: &[u8], what: Wanted) -> Result<(), IoError> {
     let folder = isize.wrapping_from(folder)
     unsafe { remove(what, |access| unsafe { open_in(folder, name, access) }) }
 }
 
-pub(parent) unsafe fn remove_at(path: &Str, what: Wanted) -> Result<(), IoError> {
+local unsafe fn remove_at(path: &Str, what: Wanted) -> Result<(), IoError> {
     unsafe { remove(what, |access| unsafe { open_at(path, access, what) }) }
 }
 
@@ -401,7 +397,7 @@ unsafe fn remove_marked(file: isize, attributes: u32) -> u32 {
 }
 
 @when(test)
-pub(parent) unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
+local unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
     unsafe {
         let access = DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES
         let file = open_at(path, access, Wanted.File)?
@@ -414,7 +410,7 @@ pub(parent) unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
 
 /// Moves a file to the place of another, whoever has that open, and gives the system's error, or 0. One that is only to be read
 /// goes too.
-pub(parent) unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
+local unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
     unsafe {
         let file = open_itself(from.start(), DELETE) catch code { return code }
         defer kernel32.CloseHandle(file).drop()
@@ -434,11 +430,11 @@ pub(parent) unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
 comptime RENAME_WORDS: usize = PATH_MAX / 4 + 4
 
 /// Whether an error is of a disk or a system that lacks what it was asked by a class that ends with `Ex`.
-pub(parent) fn is_no_way(code: u32) -> bool {
+local fn is_no_way(code: u32) -> bool {
     code == ERROR_INVALID_PARAMETER || code == ERROR_NOT_SUPPORTED || code == ERROR_INVALID_FUNCTION
 }
 
-pub(parent) unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
+local unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
     unsafe {
         let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
         defer kernel32.CloseHandle(file).drop()
@@ -446,7 +442,7 @@ pub(parent) unsafe fn itself(path: &Str) -> Result<Itself, IoError> {
     }
 }
 
-pub(parent) unsafe fn look(path: &Str) -> Result<Seen, IoError> {
+local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     unsafe {
         let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
         defer kernel32.CloseHandle(file).drop()
@@ -486,7 +482,7 @@ unsafe fn is_named(file: isize, name: &Str) -> bool {
 }
 
 /// Whether an open file, or what is no file of a disk and has no number, is what is at `path`.
-pub(parent) unsafe fn is_at(file: isize, path: *u16) -> bool {
+local unsafe fn is_at(file: isize, path: *u16) -> bool {
     unsafe {
         let there = open_itself(path, FILE_READ_ATTRIBUTES) catch _ { return false }
         defer kernel32.CloseHandle(there).drop()
@@ -552,13 +548,13 @@ unsafe fn set_info(file: isize, class: u32, from: *u32, size: u32) -> u32 {
     }
 }
 
-pub(parent) unsafe fn close_folder(folder: usize) {
+local unsafe fn close_folder(folder: usize) {
     unsafe { kernel32.CloseHandle(isize.wrapping_from(folder)) }.drop()
 }
 
 /// Makes a file a program of the system's store, as `IO_REPARSE_TAG_APPEXECLINK`, with nothing said of which.
 @when(test)
-pub(parent) unsafe fn make_alias(path: &Str) -> Result<(), IoError> {
+local unsafe fn make_alias(path: &Str) -> Result<(), IoError> {
     // The tag, the length of what follows the 8th byte, and a version alone.
     unsafe { set_link(path, &[0x8000001b_u32, 4, 3]) }
 }
@@ -587,7 +583,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
 
 /// A junction, which every account may make, where a link takes a right.
 @when(test)
-pub(parent) unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
+local unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
     unsafe {
         system.make_folder(path)?
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and

@@ -52,7 +52,7 @@ comptime DW_RLE_OFFSET_PAIR: u8 = 4
 comptime PART_LEN: usize = 128
 
 /// What the entry of each kind holds.
-pub(parent) fn put_abbreviations(file: &mut File) {
+local fn put_abbreviations(file: &mut File) {
     let function = [
         (name: DW_AT_NAME, form: DW_FORM_STRING),
         (name: DW_AT_EXTERNAL, form: DW_FORM_FLAG_PRESENT),
@@ -81,12 +81,12 @@ pub(parent) fn put_abbreviations(file: &mut File) {
 
 /// Where the entries that those of the functions name start in the unit, by the index of each.
 @derive(Copy)
-pub(parent) struct Named { pub(parent) types: &[usize], pub(parent) inlinees: &[usize] }
+local struct Named { local types: &[usize], local inlinees: &[usize] }
 
 struct Part { functions: Run, written: Written }
 
 /// Adds every function of the object to the sections, or says that one is too long for an offset in it.
-pub(parent) fn put{Threads}(
+local fn put{Threads}(
     heap: Heap,
     placed: Placed,
     named: Named,

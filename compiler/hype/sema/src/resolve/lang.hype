@@ -152,7 +152,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), Reported> {
 }
 
 /// Whether the function `def`, of `signature`, is declared as `shape` says, within what it stands in.
-pub(parent) fn is_declared(
+local fn is_declared(
     program: &Program,
     def: DefId,
     signature: Signature,
@@ -312,7 +312,7 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
 }
 
 /// Whether `ty` is the library's enum `item`, of the shape the compiler builds it by.
-pub(parent) fn is_read_enum(resolver: &mut Resolver, item: LangItem, ty: TyId) -> bool {
+local fn is_read_enum(resolver: &mut Resolver, item: LangItem, ty: TyId) -> bool {
     let def = resolver.program.lang.get(item) else { return false }
     resolver.program.types[ty] == TyKind.Adt(def:, args: NO_ARGS) &&
         enum_variants(resolver, def) is Ok(_) &&

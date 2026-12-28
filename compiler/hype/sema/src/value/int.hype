@@ -28,7 +28,7 @@ impl Number {
         Number(is_negative: is_negative && size != 0, size:)
     }
 
-    pub(parent) fn is_negative(self: Self) -> bool {
+    local fn is_negative(self: Self) -> bool {
         self.is_negative
     }
 
@@ -38,12 +38,12 @@ impl Number {
     }
 
     /// Its negative.
-    pub(parent) fn negated(self: Self) -> Number {
+    local fn negated(self: Self) -> Number {
         Number.new(!self.is_negative, self.size)
     }
 
     /// The sum, or `None` where no type holds it.
-    pub(parent) fn plus(self: Self, other: Number) -> Option<Number> {
+    local fn plus(self: Self, other: Number) -> Option<Number> {
         if self.is_negative != other.is_negative {
             return Some(
                 if self.size >= other.size {
@@ -60,7 +60,7 @@ impl Number {
     }
 
     /// The product, or `None` where no type holds it.
-    pub(parent) fn times(self: Self, other: Number) -> Option<Number> {
+    local fn times(self: Self, other: Number) -> Option<Number> {
         if other.size != 0 && self.size > U64_MAX / other.size {
             return None
         }
@@ -68,12 +68,12 @@ impl Number {
     }
 
     /// The quotient toward zero, of a number that is not zero.
-    pub(parent) fn over(self: Self, other: Number) -> Number {
+    local fn over(self: Self, other: Number) -> Number {
         Number.new(self.is_negative != other.is_negative, self.size / other.size)
     }
 
     /// What `over` leaves, with this one's sign.
-    pub(parent) fn left_over(self: Self, other: Number) -> Number {
+    local fn left_over(self: Self, other: Number) -> Number {
         Number.new(self.is_negative, self.size % other.size)
     }
 }

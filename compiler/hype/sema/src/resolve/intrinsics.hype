@@ -22,7 +22,7 @@ use types.ownership.is_copy
 ///
 /// One of `core` that has a body, `has_body`, and is none of them is an ordinary function, which a backend may
 /// have an instruction for.
-pub(parent) fn intrinsic(
+local fn intrinsic(
     resolver: &mut Resolver,
     def: DefId,
     self_of: Option<SelfOf>,

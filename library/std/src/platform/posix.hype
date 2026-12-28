@@ -41,7 +41,7 @@ pub fn error(code: i32) -> IoError {
 }
 
 /// What a call says that asks whether something may be done.
-pub(parent) fn is_allowed<T>(asked: Result<T, IoError>) -> Result<bool, IoError> {
+local fn is_allowed<T>(asked: Result<T, IoError>) -> Result<bool, IoError> {
     match asked {
         Ok(_) => Ok(true),
         Err(.NoPermission) => Ok(false),
@@ -50,18 +50,18 @@ pub(parent) fn is_allowed<T>(asked: Result<T, IoError>) -> Result<bool, IoError>
 }
 
 /// The bits of a mode that say who may read, write and run.
-pub(parent) comptime PERMISSIONS = 0o777_u16
+local comptime PERMISSIONS = 0o777_u16
 
 /// The file that has nothing and keeps nothing, with a zero after it.
-pub(parent) comptime NOTHING = "/dev/null\0"
+local comptime NOTHING = "/dev/null\0"
 
 /// Ends the program, as the next file opened would take the number of a standard stream.
-pub(parent) fn no_stream() -> Never {
+local fn no_stream() -> Never {
     panic("a standard stream is closed, and `/dev/null` does not open")
 }
 
 /// What the mode of a file says that it is, by its highest four bits.
-pub(parent) fn kind_of(mode: u16) -> FileKind {
+local fn kind_of(mode: u16) -> FileKind {
     match mode & 0o170_000 {
         0o040_000 => FileKind.Folder,
         0o100_000 => FileKind.File,
@@ -70,13 +70,13 @@ pub(parent) fn kind_of(mode: u16) -> FileKind {
 }
 
 /// What the status says that a wait for a child gives.
-pub(parent) fn ended(status: i32) -> Ended {
+local fn ended(status: i32) -> Ended {
     let signal = status & 0x7f
     if signal == 0 { Ended.Exited(u32.from(status >> 8 & 0xff)) } else { Ended.Killed(signal) }
 }
 
 /// What a call gives that no signal cuts short: a library may have a handler with no `SA_RESTART`.
-pub(parent) fn whole(call: &mut fn() -> Result<usize, IoError>) -> Result<usize, IoError> {
+local fn whole(call: &mut fn() -> Result<usize, IoError>) -> Result<usize, IoError> {
     loop {
         let given = call()
         // `EINTR`.
@@ -87,21 +87,21 @@ pub(parent) fn whole(call: &mut fn() -> Result<usize, IoError>) -> Result<usize,
 }
 
 /// A `winsize`: the rows, the columns, and the size in pixels.
-pub(parent) comptime NO_WINDOW: Array<u16, 4> = [0, 0, 0, 0]
+local comptime NO_WINDOW: Array<u16, 4> = [0, 0, 0, 0]
 
-pub(parent) fn size_of_window(window: &Array<u16, 4>) -> Size {
+local fn size_of_window(window: &Array<u16, 4>) -> Size {
     Size(columns: usize.from(window[1]), rows: usize.from(window[0]))
 }
 
 /// Of a `poll`: there is something to read, and there is room to write.
-pub(parent) comptime POLLIN = 1_u64
-pub(parent) comptime POLLOUT = 4_u64
+local comptime POLLIN = 1_u64
+local comptime POLLOUT = 4_u64
 
 /// What a `poll` is asked nothing of.
 comptime NO_FILE = -1_i32
 
 /// What a `poll` is asked of a child's end and its two outputs.
-pub(parent) fn asked(child: &ChildFiles) -> Array<u64, 3> {
+local fn asked(child: &ChildFiles) -> Array<u64, 3> {
     [
         pollfd(child.end else NO_FILE, POLLIN),
         pollfd(child.output else NO_FILE, POLLIN),
@@ -111,22 +111,22 @@ pub(parent) fn asked(child: &ChildFiles) -> Array<u64, 3> {
 
 /// A `pollfd`: the file in 4 bytes, what is asked in 2, and 2 for what is so. `NO_FILE` is
 /// passed over.
-pub(parent) fn pollfd(file: i32, event: u64) -> u64 {
+local fn pollfd(file: i32, event: u64) -> u64 {
     u64.from(u32.wrapping_from(file)) | event << 32
 }
 
 /// What it says of what `asked` gave.
-pub(parent) fn ready(asked: &Array<u64, 3>) -> Ready {
+local fn ready(asked: &Array<u64, 3>) -> Ready {
     Ready(is_ended: is_said(asked[0]), is_output: is_said(asked[1]), is_error: is_said(asked[2]))
 }
 
 /// Whether a `poll` says something of the file of a `pollfd`: an end or an error is something too.
-pub(parent) fn is_said(asked: u64) -> bool {
+local fn is_said(asked: u64) -> bool {
     asked >> 48 != 0
 }
 
 /// What a child is started with, as the system reads it.
-pub(parent) struct Prepared {
+local struct Prepared {
     pub program: Buffer,
     pub args: TextList,
     pub vars: TextList,
@@ -135,7 +135,7 @@ pub(parent) struct Prepared {
 
 impl Prepared {
     /// `current_folder` gives this program's, with a zero after it.
-    pub(parent) fn new(
+    local fn new(
         command: &Command,
         current_folder: &fn() -> Result<Buffer, IoError>,
     ) -> Result<Prepared, IoError> {
@@ -180,7 +180,7 @@ fn program_path(
 }
 
 /// The bytes of a buffer from `start` on to the first zero, which is there.
-pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
+local fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
     until_zero(&buffer.as_slice()[start..])
 }
 

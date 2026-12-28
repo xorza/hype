@@ -11,7 +11,7 @@ use syntax.node.{NO_NODES, Node, NodeId, NodeList, Visibility}
 use syntax.token.TokenKind
 use used_names.used_names
 
-pub(parent) fn file(f: &mut Formatter, docs: NodeList, when: Option<NodeId>, items: NodeList) {
+local fn file(f: &mut Formatter, docs: NodeList, when: Option<NodeId>, items: NodeList) {
     write_docs(f, docs)
     let is_empty = f.ast.list(items).is_empty()
     if !f.ast.list(docs).is_empty() && (when is Some(_) || !is_empty) {
@@ -89,7 +89,7 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
     }
 }
 
-pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
+local fn attribute(f: &mut Formatter, attribute: NodeId) {
     f.take(TokenKind.At)
     match f.node(attribute) {
         .Attribute(inner) => value(f, inner),
@@ -98,7 +98,7 @@ pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
 }
 
 /// An item. A statement that is none, which the checker refuses, is one here too.
-pub(parent) fn item(f: &mut Formatter, id: NodeId) {
+local fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
         .Fn(
             docs:,
@@ -282,7 +282,7 @@ fn type_head(
 }
 
 /// `: ty`, or nothing.
-pub(parent) fn annotation(f: &mut Formatter, ty: Option<NodeId>) {
+local fn annotation(f: &mut Formatter, ty: Option<NodeId>) {
     if ty is Some(ty) {
         f.word(TokenKind.Colon)
         value(f, ty)
@@ -311,7 +311,7 @@ fn write_generics(f: &mut Formatter, generics: NodeList) {
     }
 }
 
-pub(parent) fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
+local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
     match f.node(param) {
         .TypeParam(attributes:, bound:, default:, ..) => {
             inline_attributes(f, attributes)
@@ -375,7 +375,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
     f.take(TokenKind.RParen)
 }
 
-pub(parent) fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
+local fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
     f.eat_word(TokenKind.KwMut)
     f.take(TokenKind.Ident)
     match f.node(param) {
@@ -386,7 +386,7 @@ pub(parent) fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
 }
 
 /// `-> ty`, where there is one, and `from` with the names after it.
-pub(parent) fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) {
+local fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) {
     if ret is Some(ret) {
         f.space()
         f.word(TokenKind.Arrow)
@@ -408,7 +408,7 @@ pub(parent) fn returned(f: &mut Formatter, ret: Option<NodeId>, from: NodeList) 
 }
 
 /// `map`, `inner(self)` or `static`, one of what `from` names.
-pub(parent) fn borrowed_name(f: &mut Formatter, id: NodeId) {
+local fn borrowed_name(f: &mut Formatter, id: NodeId) {
     f.take_any()
     if f.node(id) is .Inner(..) {
         f.take(TokenKind.LParen)
@@ -418,13 +418,13 @@ pub(parent) fn borrowed_name(f: &mut Formatter, id: NodeId) {
 }
 
 /// `{Fs, dyn Net}`, where there are any here.
-pub(parent) fn effects(f: &mut Formatter, used_effects: NodeList) {
+local fn effects(f: &mut Formatter, used_effects: NodeList) {
     if !used_effects.is_empty() {
         comma_list(f, TokenKind.LBrace, used_effects, Brackets.Tight, Items.Effect).drop()
     }
 }
 
-pub(parent) fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
+local fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
     f.eat_word(TokenKind.KwDyn)
     match f.node(used) {
         .UsedEffect(effect_path:, ..) => value(f, effect_path),
@@ -439,7 +439,7 @@ fn write_members(f: &mut Formatter, members: NodeList) {
 }
 
 /// A field, or a `comptime` block of more of them.
-pub(parent) fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
+local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
     match f.node(member) {
         .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:, ..) => {
             write_docs(f, docs)
@@ -455,7 +455,7 @@ pub(parent) fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
     }
 }
 
-pub(parent) fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
+local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
     let (docs:, attributes:, fields:) = match f.node(variant) {
         .Variant(docs:, attributes:, fields:, ..) => { (docs:, attributes:, fields:) },
         _ => { panic("a list of variants holds nothing else") },
@@ -470,14 +470,14 @@ pub(parent) fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
 }
 
 /// `= value`, from the `=` or the `=>`.
-pub(parent) fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<Mark> {
+local fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<Mark> {
     f.take(sign)
     assigned_value(f, value)
 }
 
 /// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
 /// one.
-pub(parent) fn assigned_value(f: &mut Formatter, value: NodeId) -> Option<Mark> {
+local fn assigned_value(f: &mut Formatter, value: NodeId) -> Option<Mark> {
     if f.is_in_subst {
         f.space()
         return expression(f, value, Place.Value)
@@ -496,7 +496,7 @@ pub(parent) fn assigned_value(f: &mut Formatter, value: NodeId) -> Option<Mark> 
 }
 
 /// Whether a statement of a block is an item, or the `comptime` binding both have.
-pub(parent) fn is_item(node: Node) -> bool {
+local fn is_item(node: Node) -> bool {
     node is
         .Fn(..) |
             .Test(..) |

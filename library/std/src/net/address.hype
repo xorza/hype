@@ -32,8 +32,8 @@ impl Show for AddressError {
 comptime ANY: Ip = Ip.V6(Array.filled(0))
 
 /// This machine, which no other reaches.
-pub(parent) comptime LOCAL_V4: Ip = Ip.V4([127, 0, 0, 1])
-pub(parent) comptime LOCAL_V6: Ip = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+local comptime LOCAL_V4: Ip = Ip.V4([127, 0, 0, 1])
+local comptime LOCAL_V6: Ip = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
 
 impl Ip {
     /// Whether it is no machine's: a listener there takes what comes to any address of this one.
@@ -57,7 +57,7 @@ impl Ip {
         if count == 4 { Some(Ip.V4(bytes)) } else { None }
     }
 
-    pub(parent) fn family(self: Self) -> Family {
+    local fn family(self: Self) -> Family {
         match self {
             .V4(_) => Family.V4,
             .V6(_) => Family.V6,
@@ -65,7 +65,7 @@ impl Ip {
     }
 
     /// An IPv4 address as an IPv6 one, as a socket of both kinds has it.
-    pub(parent) fn wide(self: Self) -> Ip {
+    local fn wide(self: Self) -> Ip {
         match self {
             .V4(b) => Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, b[0], b[1], b[2], b[3]]),
             .V6(_) => self,
@@ -73,7 +73,7 @@ impl Ip {
     }
 
     /// The address `wide` was given, the one form of it that is compared.
-    pub(parent) fn plain(self: Self) -> Ip {
+    local fn plain(self: Self) -> Ip {
         let bytes = match self {
             .V6(bytes) => bytes,
             .V4(_) => return self,
@@ -130,12 +130,12 @@ impl Address {
         Address(ip: ANY, port:)
     }
 
-    pub(parent) fn plain(self: Self) -> Address {
+    local fn plain(self: Self) -> Address {
         Address(ip: self.ip.plain(), port: self.port)
     }
 
     /// Where what is sent to the address goes: one that is no machine's stands for this machine.
-    pub(parent) fn reached(self: Self) -> Address {
+    local fn reached(self: Self) -> Address {
         let plain = self.plain()
         if plain.ip.is_any() { Address.local(plain.port) } else { plain }
     }

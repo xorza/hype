@@ -103,13 +103,13 @@ pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
 }
 
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul<Vec2>` ``.
-pub(parent) fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
+local fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
     let of = TraitName(program:, of: trait_ref, naming: Naming.Name)
     String.from(program.heap, "`${of}`")
 }
 
 /// What an error says of a step on the way to a trait not met.
-pub(parent) fn step_note(program: &Program, step: Step) -> Note {
+local fn step_note(program: &Program, step: Step) -> Note {
     let (message:, location:) = match step {
         .Impl(block) => (
             message: String.from(program.heap, "required by this impl"),
@@ -146,7 +146,7 @@ export fn ty_name(program: &Program, ty: TyId) -> TyName {
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id<world.Tile>`.
-pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
+local fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path, tail: Tail.Open)
 }
 
@@ -262,7 +262,7 @@ pub fn ty_phrase(program: &Program, ty: TyId) -> String {
 
 /// The line a panic prints.
 @derive(Copy)
-export struct PanicLine { pub(parent) place: RunPlace, pub(parent) kind: PanicKind }
+export struct PanicLine { local place: RunPlace, local kind: PanicKind }
 
 impl Show for PanicLine {
     fn show(self: &Self, out: &mut Writer) {
@@ -287,11 +287,11 @@ pub enum PathKind { File, Definition }
 
 /// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 @derive(Copy)
-export struct RunFile { pub(parent) program: &Program, pub(parent) module: ModuleId }
+export struct RunFile { local program: &Program, local module: ModuleId }
 
 /// A place in a function that ran, shown as `path:line:col`.
 @derive(Copy)
-pub struct RunPlace { pub(parent) file: RunFile, pub(parent) at: LineCol }
+pub struct RunPlace { local file: RunFile, local at: LineCol }
 
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
@@ -315,8 +315,8 @@ impl Show for RunPlace {
 /// A definition, shown by its module's path and its name.
 @derive(Copy)
 export struct DefPath {
-    pub(parent) program: &Program,
-    pub(parent) def: DefId,
+    local program: &Program,
+    local def: DefId,
     /// Of the types an item's name holds: its own module's path is always written.
     naming: Naming,
 }
@@ -366,7 +366,7 @@ impl Show for TestName {
 
 /// A definition, shown by its name in its module.
 @derive(Copy)
-pub struct ItemName { pub(parent) program: &Program, pub(parent) def: DefId, naming: Naming }
+pub struct ItemName { local program: &Program, local def: DefId, naming: Naming }
 
 impl Show for ItemName {
     fn show(self: &Self, out: &mut Writer) {
@@ -418,7 +418,7 @@ impl Show for ItemName {
 
 /// An instance, shown by its definition's path and its arguments.
 @derive(Copy)
-export struct InstancePath { pub(parent) program: &Program, instance: Instance, naming: Naming }
+export struct InstancePath { local program: &Program, instance: Instance, naming: Naming }
 
 impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
@@ -453,8 +453,8 @@ impl Naming {
 /// Generic arguments, shown as a program writes them.
 @derive(Copy)
 pub struct ArgsText {
-    pub(parent) program: &Program,
-    pub(parent) args: &[Arg],
+    local program: &Program,
+    local args: &[Arg],
     /// The associated types that the last of `args` are stated for.
     stated: &[DefId],
     naming: Naming,
@@ -488,12 +488,7 @@ impl Show for ArgsText {
 
 /// A type, shown as a program writes it.
 @derive(Copy)
-export struct TyName {
-    pub(parent) program: &Program,
-    pub(parent) ty: TyId,
-    naming: Naming,
-    tail: Tail,
-}
+export struct TyName { local program: &Program, local ty: TyId, naming: Naming, tail: Tail }
 
 /// What stands after a type, by which a `fn` type at its end, `&fn() -> i32`, takes parentheses.
 @derive(Copy, Eq)

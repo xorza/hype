@@ -14,7 +14,7 @@ comptime RC: Array<u64, 24> = [
     0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008,
 ]
 
-pub(parent) fn keccak_f1600(a: &mut Array<u64, 25>) {
+local fn keccak_f1600(a: &mut Array<u64, 25>) {
     // Combines the 5 steps in each round into 2 steps.
     // Unrolls 4 rounds per loop and spreads some steps across rounds.
     mut i = 0_usize

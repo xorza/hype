@@ -17,7 +17,7 @@ use value.Value
 /// among the live, and to `fail_` where it does not, the locals from the first `mark` on
 /// ended. What a part with no `is` is made with ends with it. The names that its `is` bind stand
 /// for that up to `end`.
-pub(parent) fn condition(
+local fn condition(
     lowerer: &mut Lowerer,
     heap: Heap,
     cond: ExprId,
@@ -70,7 +70,7 @@ pub(parent) fn condition(
 }
 
 /// Whether a condition tests a pattern whose names what stands after it may read.
-pub(parent) fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
+local fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
     match lowerer.hir.tables.exprs[cond] {
         .Is(..) => true,
         .Logic(op: .And, lhs:, rhs:) => {
@@ -81,7 +81,7 @@ pub(parent) fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
 }
 
 /// A condition with an `is`, `cond`, as a value.
-pub(parent) fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, dest: Dest) {
+local fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, dest: Dest) {
     let node = lowerer.hir.tables.nodes[cond]
     let place = lowerer.place_of(dest, cond)
     let mark = lowerer.scopes.mark()
@@ -99,7 +99,7 @@ pub(parent) fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, 
 
 /// `&&` or `||` into a place neither side reads: the left side's value, and the right
 /// side's over it where the left does not decide. None of an `&&` tests a pattern.
-pub(parent) fn lower_logic(
+local fn lower_logic(
     lowerer: &mut Lowerer,
     heap: Heap,
     op: LogicOp,

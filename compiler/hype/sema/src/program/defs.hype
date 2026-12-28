@@ -119,7 +119,7 @@ impl Defs {
     }
 
     /// Adds an item of a file, or the default of a field: nothing is read of it yet.
-    pub(parent) fn declare(self: &mut Self, def: Def) -> DefId {
+    local fn declare(self: &mut Self, def: Def) -> DefId {
         let id = self.rows.push(def)
         let generics = self.generics.push(NO_RUN)
         assert(generics == id)
@@ -142,7 +142,7 @@ impl Defs {
 
     /// Adds a definition of the compiler's own. It has no generic parameters and no bounds, but for a
     /// closure, which has those of what it is in.
-    pub(parent) fn make(self: &mut Self, def: Def, made: Made) -> DefId {
+    local fn make(self: &mut Self, def: Def, made: Made) -> DefId {
         let id = self.declare(def)
         match made {
             .Copy(of:, trait_fn:) => {

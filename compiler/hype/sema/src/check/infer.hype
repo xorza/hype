@@ -21,16 +21,12 @@ pub struct InferTable {
 }
 
 impl InferTable {
-    pub(parent) fn new(heap: Heap) -> InferTable {
+    local fn new(heap: Heap) -> InferTable {
         InferTable(vars: Vec.new(heap), values: Vec.new(heap))
     }
 
     /// A new free value variable of the type `ty`, as a value.
-    pub(parent) fn fresh_value(
-        self: &mut Self,
-        ty: ValueTy,
-        values: &mut Interner<Value>,
-    ) -> ValueId {
+    local fn fresh_value(self: &mut Self, ty: ValueTy, values: &mut Interner<Value>) -> ValueId {
         let index = self.values.len()
         self.values.push(None)
         values.intern(Value.Infer(index:, ty:))
@@ -38,7 +34,7 @@ impl InferTable {
 
     /// The value `value` stands for now: itself, what its variable is bound to, followed
     /// to the end, or the error.
-    pub(parent) fn resolve_value(
+    local fn resolve_value(
         self: &Self,
         values: &Interner<Value>,
         value: ValueId,
@@ -55,14 +51,14 @@ impl InferTable {
     }
 
     /// Binds a free value variable, at `index`, to a value that is not itself.
-    pub(parent) fn bind_value(self: &mut Self, index: usize, to: Result<ValueId, Reported>) {
+    local fn bind_value(self: &mut Self, index: usize, to: Result<ValueId, Reported>) {
         let slot = &mut self.values[index]
         assert(slot is None)
         *slot = Some(to)
     }
 
     /// A new free variable, as a type.
-    pub(parent) fn fresh(self: &mut Self, kind: VarKind, types: &mut Types) -> TyId {
+    local fn fresh(self: &mut Self, kind: VarKind, types: &mut Types) -> TyId {
         let index = self.vars.len()
         self.vars.push(None)
         types.intern(TyKind.Infer(InferVar(kind:, index:)))
@@ -71,7 +67,7 @@ impl InferTable {
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
-    pub(parent) fn resolve(self: &mut Self, types: &Types, ty: TyId) -> TyId {
+    local fn resolve(self: &mut Self, types: &Types, ty: TyId) -> TyId {
         mut end = ty
         loop {
             match types[end] {
@@ -93,7 +89,7 @@ impl InferTable {
     }
 
     /// Binds a free variable to a type that does not lead back to it.
-    pub(parent) fn bind(self: &mut Self, var: InferVar, to: TyId) {
+    local fn bind(self: &mut Self, var: InferVar, to: TyId) {
         let slot = &mut self.vars[var.index]
         assert(slot is None)
         *slot = Some(to)

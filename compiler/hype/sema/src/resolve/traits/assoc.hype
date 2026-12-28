@@ -94,7 +94,7 @@ fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audie
 /// Holds each type an impl gives for an associated type to what the trait says of it: its bounds,
 /// where the impl's own, `env`, hold, and that it has a size where the trait does not mark it
 /// `@unsized`.
-pub(parent) fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+local fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     for (def:, ty:) in assoc_types(resolver, block) {
         let ty = assoc_with_values(resolver.program, def, ty)
         if resolver.program.types[ty] == TyKind.Error {
@@ -124,7 +124,7 @@ pub fn hold_assoc(resolver: &mut Resolver, item: DefId, of: TraitRef, ty: TyId, 
 }
 
 /// The associated types the impl `block` gives, each with its type.
-pub(parent) fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty: TyId)> {
+local fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec<(def: DefId, ty: TyId)> {
     mut values: Vec<(def: DefId, ty: TyId)> = Vec.new(resolver.program.heap)
     for def in resolver.program.members.items_of_impl(block) {
         match resolver.program.traits.assoc_values.get(def) {
@@ -229,7 +229,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.
-pub(parent) fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
+local fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
     mut bounds: Vec<TraitRef> = Vec.new(resolver.program.heap)
     for bound in &resolver.program.defs.predicates[
         resolver.scope.env.start()..resolver.scope.env.end()
@@ -284,7 +284,7 @@ fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
     resolver.intern(TyKind.Error)
 }
 
-pub(parent) fn is_wanted(resolver: &Resolver, def: DefId, wanted: Wanted) -> bool {
+local fn is_wanted(resolver: &Resolver, def: DefId, wanted: Wanted) -> bool {
     (kind: resolver.program.defs[def].kind, wanted:) is
         (kind: .Trait, wanted: .Trait | .Either) | (kind: .Effect, wanted: .Effect | .Either)
 }

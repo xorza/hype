@@ -141,7 +141,7 @@ export comptime START_WORDS: u64 = 10
 
 impl Intrinsic {
     /// How many there are.
-    pub(parent) comptime COUNT: usize = Self.variants.len()
+    local comptime COUNT: usize = Self.variants.len()
 
     /// The library's function an executable's call of it runs, for one the system has a part in: of
     /// `clone`, `clone_child` and `thread_entry`, in what starts, and of `fault_entry`, in what the system calls.

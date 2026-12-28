@@ -39,12 +39,7 @@ enum On {
 }
 
 /// Says what may stand after the dot of `base`, where the cursor is, at `name`.
-pub(parent) fn after_dot(
-    checker: &mut Checker,
-    base: NodeId,
-    name: TokenId,
-    node: NodeId,
-) -> ExprId {
+local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.error(SemaError.Resolve(ResolveError.Unresolved(at))).drop()
     if checker.module_before_dot(base) is Some(module) {
@@ -226,7 +221,7 @@ fn offer_functions(
 
 /// Says which fields may be named in `written`, the fields of a value or a pattern of `of`, where the cursor
 /// is among them.
-pub(parent) fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
+local fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
     if checker.names.program.asked_name() is None {
         return
     }

@@ -40,10 +40,7 @@ fn presented_id_matches_reference_id(presented_id: &[u8], reference_id: Ip) -> b
 //     (CIDR) to represent an address range [RFC4632].  For IPv6 addresses, the iPAddress field MUST contain 32 octets similarly
 //     encoded.  For example, a name constraint for "class C" subnet 192.0.2.0 is represented as the octets
 //     C0 00 02 00 FF FF FF 00, representing the CIDR notation 192.0.2.0/24 (mask 255.255.255.0).
-pub(parent) fn presented_id_matches_constraint(
-    name: &[u8],
-    constraint: &[u8],
-) -> Result<bool, Error> {
+local fn presented_id_matches_constraint(name: &[u8], constraint: &[u8]) -> Result<bool, Error> {
     if name.len() != 4 && name.len() != 16 {
         // invalid name length
         fail Error.BadDer

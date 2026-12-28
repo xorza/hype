@@ -91,7 +91,7 @@ unsafe fn at(number: usize) -> *mut Watched {
     unsafe { from_address(number) } else { panic("a watch has a number") }
 }
 
-pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
+local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
     unsafe {
         let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
         if file < 0 {
@@ -124,7 +124,7 @@ fn error(code: isize) -> WatchError {
     WatchError.from(posix.error(i32.from(-code)))
 }
 
-pub(parent) unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
+local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
     unsafe {
         let watched = &mut *at(number)
         let path = join(watched.heap, watched.root.as_str(), folder)
@@ -151,7 +151,7 @@ pub(parent) unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchErr
     }
 }
 
-pub(parent) unsafe fn forget(number: usize, folder: &Str, place: usize) {
+local unsafe fn forget(number: usize, folder: &Str, place: usize) {
     unsafe {
         let watched = &mut *at(number)
         let id = i32.from(place)
@@ -163,7 +163,7 @@ pub(parent) unsafe fn forget(number: usize, folder: &Str, place: usize) {
     }
 }
 
-pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
+local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     unsafe {
         let watched = at(number)
         while (*watched).len == 0 {
@@ -182,7 +182,7 @@ pub(parent) async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     }
 }
 
-pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
     let watched = unsafe { &mut *at(number) }
     mut nth = 0_usize
     while nth * 4 < watched.len {
@@ -238,7 +238,7 @@ fn tell(
     give(path.as_str(), if is_new { Where.AllBelow } else { Where.Itself })
 }
 
-pub(parent) unsafe fn end(number: usize) {
+local unsafe fn end(number: usize) {
     unsafe {
         let watched = at(number)
         let source = (*watched).source

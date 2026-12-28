@@ -10,12 +10,12 @@ use x86_64.encoding.is_imm32
 use x86_64.inst.{Cond, Inst}
 
 /// What a loop begins at a multiple of: by measurement, as 32 is no quicker.
-pub(parent) comptime LOOP_ALIGN: usize = 16
+local comptime LOOP_ALIGN: usize = 16
 
 comptime NOP_LEN_MAX: usize = 9
 
 /// How many bytes at the end of an instruction hold the distance to what it names.
-pub(parent) comptime DISTANCE_LEN: usize = 4
+local comptime DISTANCE_LEN: usize = 4
 
 comptime SHORT_LEN: usize = 2
 
@@ -68,7 +68,7 @@ impl Stretches {
     }
 
     /// Writes a branch to a label, or one where the condition holds, whose distance is not known yet.
-    pub(parent) fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
+    local fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
         self.push(code, Kind.Branch(cond:, to:), |bytes| long_branch(cond).encode(bytes))
     }
 

@@ -17,7 +17,7 @@ comptime END: &Str = "</AutoVisualizer>\n"
 /// What a reference to values whose number it holds is called, by its template.
 comptime REFERENCES: Array<&Str, 4> = ["ref$", "ref_mut$", "ptr$", "ptr_mut$"]
 
-pub(parent) fn rules(heap: Heap, object: &Object) -> String {
+local fn rules(heap: Heap, object: &Object) -> String {
     mut out = String.from(heap, START)
     for template in &REFERENCES {
         let template = *template

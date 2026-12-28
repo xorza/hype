@@ -15,7 +15,7 @@ use tasks.{SystemTasks, Tasks}
 comptime NAME_MAX = 253_usize
 
 /// The addresses of a name, of which there is one at least.
-pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
+local async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
     if Ip.parse(name) is Ok(ip) {
         return Ok(Vec.from(heap, [ip]))
     }
@@ -46,10 +46,10 @@ pub fn is_local(name: &Str) -> bool {
 }
 
 /// The most addresses of a name that are kept, of each of the two kinds.
-pub(parent) comptime ADDRESSES_MAX = 16_usize
+local comptime ADDRESSES_MAX = 16_usize
 
 /// Adds an address of a name, unless there are as many of its kind as are kept.
-pub(parent) fn keep(ip: Ip, into: &mut Vec<Ip>) {
+local fn keep(ip: Ip, into: &mut Vec<Ip>) {
     mut count = 0_usize
     for other in &*into {
         if other.family() == ip.family() {

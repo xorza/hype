@@ -23,11 +23,11 @@ use value.bin_op.BinOp
 use value.panic_kind.PanicKind
 
 /// The comparison an `assert` holds, and its two sides.
-pub(parent) struct Comparison { op: BinOp, sides: Array<ExprId, 2>, by: Compared }
+local struct Comparison { op: BinOp, sides: Array<ExprId, 2>, by: Compared }
 
 /// How a comparison is made.
 @derive(Copy)
-pub(parent) enum Compared {
+local enum Compared {
     /// By the operator, of two values that are copied.
     Operator,
     /// By a function that is lent both.
@@ -36,7 +36,7 @@ pub(parent) enum Compared {
 
 /// `assert(cond)`, which `call` is. The sides of a comparison are made once, and lent to the
 /// library's `assert_failed_at` where it does not hold.
-pub(parent) fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, call: ExprId) {
+local fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, call: ExprId) {
     let hir = lowerer.hir
     let node = hir.tables.nodes[call]
     let cond_node = hir.tables.nodes[cond]
@@ -180,7 +180,7 @@ fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option<Comparison> {
 
 /// The panic that `call` is, with the `Fmt` `message`: a call of the library's `panic_at`, which does
 /// not come back and gives `dest` no value.
-pub(parent) fn lower_panic(
+local fn lower_panic(
     lowerer: &mut Lowerer,
     heap: Heap,
     message: Operand,

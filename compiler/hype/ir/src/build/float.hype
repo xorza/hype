@@ -13,20 +13,14 @@ comptime LOST: u64 = (1 << 29) - 1
 /// The type that the processor computes in for one of the type `ty`. An operator on two numbers of `f16`, or
 /// a root, that is rounded to an `f32` and then to an `f16` is
 /// [rounded as once](../../../docs/research/2026-12-25-f16.md#is-it-rounded-once).
-pub(parent) fn computed(b: &Building, ty: FloatType) -> FloatType {
+local fn computed(b: &Building, ty: FloatType) -> FloatType {
     match b.program.target.arch {
         .X86_64 if ty == FloatType.F16 => FloatType.F32,
         _ => ty,
     }
 }
 
-pub(parent) fn binary(
-    b: &mut Building,
-    op: BinOp,
-    ty: FloatType,
-    lhs: ValueId,
-    rhs: ValueId,
-) -> ValueId {
+local fn binary(b: &mut Building, op: BinOp, ty: FloatType, lhs: ValueId, rhs: ValueId) -> ValueId {
     let by = computed(b, ty)
     let lhs = converted(b, lhs, ty, by)
     let rhs = converted(b, rhs, ty, by)
@@ -34,7 +28,7 @@ pub(parent) fn binary(
     converted(b, value, by, ty)
 }
 
-pub(parent) fn unary(b: &mut Building, op: UnOp, ty: FloatType, value: ValueId) -> ValueId {
+local fn unary(b: &mut Building, op: UnOp, ty: FloatType, value: ValueId) -> ValueId {
     // A negation turns a bit, of a NaN too.
     let by = if op == UnOp.Neg { ty } else { computed(b, ty) }
     let value = converted(b, value, ty, by)
@@ -43,7 +37,7 @@ pub(parent) fn unary(b: &mut Building, op: UnOp, ty: FloatType, value: ValueId) 
 }
 
 /// `a * b + c`, rounded once. An `f32` between would round an `f16` twice, and an `f64` does not.
-pub(parent) fn mul_add(b: &mut Building, ty: FloatType, of: Array<ValueId, 3>) -> ValueId {
+local fn mul_add(b: &mut Building, ty: FloatType, of: Array<ValueId, 3>) -> ValueId {
     let by = if computed(b, ty) == ty { ty } else { FloatType.F64 }
     let first = converted(b, of[0], ty, by)
     let second = converted(b, of[1], ty, by)
@@ -53,12 +47,7 @@ pub(parent) fn mul_add(b: &mut Building, ty: FloatType, of: Array<ValueId, 3>) -
 }
 
 /// The float of the type `to` nearest one of the type `from`, an infinity past the largest.
-pub(parent) fn converted(
-    b: &mut Building,
-    value: ValueId,
-    from: FloatType,
-    to: FloatType,
-) -> ValueId {
+local fn converted(b: &mut Building, value: ValueId, from: FloatType, to: FloatType) -> ValueId {
     if from == to {
         return value
     }

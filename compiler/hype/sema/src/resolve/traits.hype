@@ -28,7 +28,7 @@ use syntax.node.NodeId
 /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul<Vec2>`, with `self_ty` for its
 /// `Self`: a name of what is `wanted`, which an item that `audience` sees names only where it is
 /// seen as far.
-pub(parent) fn trait_ref(
+local fn trait_ref(
     resolver: &mut Resolver,
     node: NodeId,
     self_ty: TyId,
@@ -40,7 +40,7 @@ pub(parent) fn trait_ref(
 
 /// [`trait_ref`], where the trait may be written with associated types that it states as `stating` says:
 /// they are left to who allows them.
-pub(parent) fn trait_ref_with(
+local fn trait_ref_with(
     resolver: &mut Resolver,
     node: NodeId,
     self_ty: TyId,
@@ -60,10 +60,10 @@ pub(parent) fn trait_ref_with(
 
 /// Whether a trait may be written with associated types that it states.
 @derive(Copy, Eq)
-pub(parent) enum Stating { Allowed, Refused }
+local enum Stating { Allowed, Refused }
 
 /// What the path of an item at `path` stands for: `None` where no path is written there.
-pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Reported> {
+local fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Reported> {
     match resolver.node(path) {
         .Name if Builtin.from_name(resolver.token_text(resolver.first_token(path))) ==
                 Some(Builtin.SelfType) => { Ok(None) },
@@ -78,7 +78,7 @@ pub(parent) fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<N
 
 /// The trait written at `node`, as [`trait_ref`] reads it, with the
 /// arguments of its parameters after `Self` pushed to `args`. What it states is left to who allows it.
-pub(parent) fn trait_written(
+local fn trait_written(
     resolver: &mut Resolver,
     node: NodeId,
     audience: Audience,
@@ -152,7 +152,7 @@ pub(parent) fn trait_written(
 }
 
 /// The traits a bound written at `node` joins by `+`, each pushed to `out`, in order.
-pub(parent) fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeId>) {
+local fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeId>) {
     match resolver.node(node) {
         .Binary(op: .Add, lhs:, rhs:) => {
             bound_list(resolver, lhs, out)
@@ -164,7 +164,7 @@ pub(parent) fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec<NodeI
 
 /// Reads the header of the impl of a trait `block`: written, or what `@derive` stands
 /// for, `Eq<Pair<T>>` for `@derive(Eq) struct Pair<T>`.
-pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
+local fn trait_header(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
     let (derived:, safety:) = match of {
         .Trait(derived:, safety:, ..) => (derived:, safety:),

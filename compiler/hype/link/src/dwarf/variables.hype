@@ -33,7 +33,7 @@ comptime DW_TAG_VARIABLE: usize = 0x34
 comptime DW_AT_LOCATION: usize = 0x02
 
 /// What the entry of each kind holds.
-pub(parent) fn put_abbreviations(file: &mut File) {
+local fn put_abbreviations(file: &mut File) {
     let name = (name: DW_AT_NAME, form: DW_FORM_STRING)
     let ty = (name: DW_AT_TYPE, form: DW_FORM_REF_UDATA)
     let stays = (name: DW_AT_LOCATION, form: DW_FORM_EXPRLOC)
@@ -49,15 +49,15 @@ pub(parent) fn put_abbreviations(file: &mut File) {
 }
 
 /// What writes them, with its buffers.
-pub(parent) struct Variables { spans: Spans, scratch: File }
+local struct Variables { spans: Spans, scratch: File }
 
 impl Variables {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Variables(spans: Spans.new(heap), scratch: File.new(heap))
     }
 
     /// One of a function. The entries of its types start in the unit where `types` says.
-    pub(parent) fn put(
+    local fn put(
         self: &mut Self,
         placed: Placed,
         types: &[usize],

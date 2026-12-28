@@ -121,10 +121,10 @@ pub fn stated_elsewhere(resolver: &mut Resolver, node: NodeId) -> Reported {
 
 /// The associated types that a trait written with some states, in the order of the items: each one's type,
 /// and where it is stated.
-pub(parent) struct StatedTypes { pub items: ItemsId, pub tys: Vec<TyId>, pub at: Vec<Location> }
+local struct StatedTypes { pub items: ItemsId, pub tys: Vec<TyId>, pub at: Vec<Location> }
 
 /// Reads the types that the trait `def`, written at `node`, states.
-pub(parent) fn stated_types(
+local fn stated_types(
     resolver: &mut Resolver,
     def: DefId,
     node: NodeId,

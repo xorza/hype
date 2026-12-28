@@ -43,7 +43,7 @@ fn hash_count(covered: usize) -> usize {
 struct PageRun { bytes: &[u8], hashes: Vec<u8> }
 
 /// How long the signature of a file is whose signature starts at `offset`.
-pub(parent) fn signature_len(offset: usize) -> usize {
+local fn signature_len(offset: usize) -> usize {
     SIGNATURE_HEAD_LEN + SIGNATURE_IDENTIFIER.len() + 1 + hash_count(offset) * HASH_LEN
 }
 
@@ -52,7 +52,7 @@ pub(parent) fn signature_len(offset: usize) -> usize {
 /// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
 /// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
 /// mapped to run.
-pub(parent) fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
+local fn sign{Threads}(heap: Heap, file: &mut File, text_segment_size: usize) {
     let covered = file.len()
     let size = signature_len(covered)
     let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1

@@ -64,11 +64,7 @@ impl Gatherer {
 }
 
 /// Gathers what a body, whose closures have the facts `closures`, says of its regions, and its loans.
-pub(parent) fn gather(
-    of: CheckedBody,
-    heap: Heap,
-    closures: &Map<DefId, ClosureFacts>,
-) -> Constraints {
+local fn gather(of: CheckedBody, heap: Heap, closures: &Map<DefId, ClosureFacts>) -> Constraints {
     let program = of.program
     mut gatherer = Gatherer(
         of:,

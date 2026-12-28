@@ -42,15 +42,15 @@ comptime SMALL_MAX: usize = 128
 /// The most bytes the frame pointer may be above what the places are counted from.
 comptime BASE_MAX: usize = 240
 
-pub(parent) struct Unwind {
+local struct Unwind {
     /// The records, each at a multiple of 4.
-    pub(parent) records: Vec<u8>,
+    local records: Vec<u8>,
     /// Where the record of each function is, by the function's index.
-    pub(parent) places: Vec<usize>,
+    local places: Vec<usize>,
 }
 
 impl Unwind {
-    pub(parent) fn new(heap: Heap, object: &Object) -> Self {
+    local fn new(heap: Heap, object: &Object) -> Self {
         mut records = File.new(heap)
         mut places = Vec.new(heap)
         // Where each record is, and how long: one for each set of the five registers a call keeps, and a few of

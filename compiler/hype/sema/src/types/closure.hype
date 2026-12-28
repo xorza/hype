@@ -12,7 +12,7 @@ use types.subst.{subst, subst_in}
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
 /// found yet: of a closure whose captures are known.
-pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
+local fn fill_closure(program: &mut Program, closure: TyId) {
     if program.closures.tuple(closure) is Some(_) {
         return
     }
@@ -62,12 +62,7 @@ pub fn given_through(
 }
 
 /// What [`given_through`] finds, before it is kept.
-pub(parent) fn given_in(
-    program: &Program,
-    declared: TyId,
-    given: PositionsId,
-    ret: TyId,
-) -> Vec<usize> {
+local fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId) -> Vec<usize> {
     mut found = Vec.new(program.heap)
     GivenRegions.new(program, given).each(program, declared, ret, |_, at| {
         for nth in at {
@@ -93,7 +88,7 @@ pub fn given_params_through(
 }
 
 /// What [`given_params_through`] finds, before it is kept.
-pub(parent) fn given_params_in(
+local fn given_params_in(
     program: &Program,
     declared: TysId,
     given: PositionsId,

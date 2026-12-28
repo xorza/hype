@@ -42,7 +42,7 @@ pub enum SemaError {
 
 impl SemaError {
     /// The name that nothing is found under, of an error that says so.
-    pub(parent) fn missing_name(self: &Self, program: &Program) -> Option<&Str> from program {
+    local fn missing_name(self: &Self, program: &Program) -> Option<&Str> from program {
         match *self {
             .Resolve(.Unresolved(at)) |
             .Resolve(.UnresolvedPath(at)) |
@@ -69,7 +69,7 @@ impl SemaError {
     }
 
     /// The error as a reader sees it, in the program it was found in.
-    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    local fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         match self {
             .Package(error) => error.diagnostic(program),
             .Resolve(error) => error.diagnostic(program),
@@ -87,7 +87,7 @@ impl SemaError {
     }
 }
 
-pub(parent) fn told(message: String, location: Location, notes: Vec<Note>) -> Diagnostic {
+local fn told(message: String, location: Location, notes: Vec<Note>) -> Diagnostic {
     Diagnostic(
         severity: Severity.Error,
         message: message.move(),
@@ -111,7 +111,7 @@ impl FieldsOwner {
     }
 
     /// The owner as a message names it: `Shape.Circle` for a variant.
-    pub(parent) fn phrase(self: Self, program: &Program) -> String {
+    local fn phrase(self: Self, program: &Program) -> String {
         match self {
             .Ty(ty) => ty_phrase(program, ty),
             .Def(def) => String.from(program.heap, "`${item_name(program, def)}`"),
@@ -124,11 +124,11 @@ impl FieldsOwner {
 }
 
 /// What the source says at a place.
-pub(parent) fn text_at(program: &Program, at: Location) -> &Str {
+local fn text_at(program: &Program, at: Location) -> &Str {
     &program.sources.files()[at.file].text()[at.span.start()..at.span.end()]
 }
 
-pub(parent) fn note(program: &Program, message: &Str, location: Location) -> Vec<Note> {
+local fn note(program: &Program, message: &Str, location: Location) -> Vec<Note> {
     let message = String.from(program.heap, message)
     Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])
 }

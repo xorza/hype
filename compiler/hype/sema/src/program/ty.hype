@@ -149,7 +149,7 @@ pub struct ThreadMarks { pub is_send: bool, pub is_sync: bool }
 
 pub comptime NO_THREADS: ThreadMarks = ThreadMarks(is_send: false, is_sync: false)
 
-pub(parent) comptime BOTH_THREADS: ThreadMarks = ThreadMarks(is_send: true, is_sync: true)
+local comptime BOTH_THREADS: ThreadMarks = ThreadMarks(is_send: true, is_sync: true)
 
 impl Show for ThreadMarks {
     fn show(self: &Self, out: &mut Writer) {
@@ -208,7 +208,7 @@ pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Si
 
 impl Marks {
     /// Whether these take every type that `other` do.
-    pub(parent) fn takes_all_of(self: Self, other: Self) -> bool {
+    local fn takes_all_of(self: Self, other: Self) -> bool {
         (self.closing == Closing.MustClose || other.closing == Closing.Dropped) &&
             (self.sizing == Sizing.Unsized || other.sizing == Sizing.Sized)
     }

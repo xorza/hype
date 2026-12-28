@@ -45,7 +45,7 @@ pub enum Called {
 
 /// One search for what gives a type a trait.
 struct Search {
-    pub(parent) env: Run,
+    local env: Run,
     chain: Vec<Step>,
     /// Each goal that holds, found once however many ways lead to it: one that does not ends the
     /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
@@ -69,7 +69,7 @@ impl Search {
 
 /// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
 /// step `step` where an error tells of one.
-struct Part { step: Option<Step>, which: ThreadTrait, pub(parent) ty: TyId }
+struct Part { step: Option<Step>, which: ThreadTrait, local ty: TyId }
 
 /// `of` asked of `ty`: its other arguments are its own.
 pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
@@ -237,7 +237,7 @@ fn solve_iterator(
 }
 
 /// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
-pub(parent) fn is_iterator(program: &Program, ty: TyId) -> bool {
+local fn is_iterator(program: &Program, ty: TyId) -> bool {
     let def = program.lang.get(LangItem.Iterator) else { return false }
     match_impl(program, def, &[Arg.Ty(ty)]) is Some(_)
 }
@@ -403,7 +403,7 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Optio
 
 /// Whether the compiler gives a type the trait `goal`, which is `item`: a number or a `bool` that of an
 /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
-pub(parent) fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool {
+local fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool {
     let args = &program.types.args[goal.args]
     args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
 }
@@ -533,7 +533,7 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
-pub(parent) fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
+local fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
     held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
 }
 

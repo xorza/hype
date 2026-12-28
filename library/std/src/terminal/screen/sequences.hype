@@ -19,16 +19,16 @@ comptime LETTER_O = 0x4f_u8
 /// A longer sequence is none that is known, and is passed over.
 comptime SEQUENCE_MAX = 64_usize
 /// The most bytes of one `Pasted`.
-pub(parent) comptime PASTED_MAX = 0x10_0000_usize
+local comptime PASTED_MAX = 0x10_0000_usize
 comptime PASTE_END: &[u8] = "\x1b[201~".as_bytes()
 
 /// Of which keys a terminal is asked to tell, and it does so where it knows how: that text is pasted, and by kitty's protocol
 /// every key with Alt or Ctrl and Esc, with what Shift makes of it. A terminal that does not know one passes over it.
-pub(parent) comptime START: &Str = "\x1b[?2004h\x1b[>5u"
-pub(parent) comptime END: &Str = "\x1b[<u\x1b[?2004l"
+local comptime START: &Str = "\x1b[?2004h\x1b[>5u"
+local comptime END: &Str = "\x1b[<u\x1b[?2004l"
 
 /// The bytes that came and are no event yet.
-pub(parent) struct Sequences {
+local struct Sequences {
     heap: Heap,
     bytes: Vec<u8>,
     /// Those before it are done with.
@@ -57,12 +57,12 @@ enum Step {
 }
 
 impl Sequences {
-    pub(parent) fn new(heap: Heap) -> Sequences {
+    local fn new(heap: Heap) -> Sequences {
         Sequences(heap:, bytes: Vec.new(heap), at: 0, pasted: None, is_passing: false)
     }
 
     /// Takes what came. Each event of it is taken by `next` before more comes, so it holds less than a sequence beside a paste.
-    pub(parent) fn push(self: &mut Self, bytes: &[u8]) {
+    local fn push(self: &mut Self, bytes: &[u8]) {
         let len = self.bytes.len()
         let left = len - self.at
         self.bytes.as_mut_slice().copy_within(self.at..len, 0)
@@ -72,12 +72,12 @@ impl Sequences {
     }
 
     /// Whether it holds the start of what may be a key: an ESC is one by itself where nothing follows it soon.
-    pub(parent) fn is_waiting(self: &Self) -> bool {
+    local fn is_waiting(self: &Self) -> bool {
         self.pasted is None && self.at < self.bytes.len()
     }
 
     /// The next event that is whole. Where `is_all` nothing followed soon, so what is there is taken for what it is.
-    pub(parent) fn next(self: &mut Self, is_all: bool) -> Option<Event> {
+    local fn next(self: &mut Self, is_all: bool) -> Option<Event> {
         loop {
             if self.pasted is Some(_) {
                 return self.next_pasted()

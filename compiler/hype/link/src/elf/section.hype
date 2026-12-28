@@ -9,7 +9,7 @@ use identity.ID_LEN
 use target.platform.Arch
 
 /// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
-pub(parent) comptime SEGMENT_ALIGN: usize = 0x1_0000
+local comptime SEGMENT_ALIGN: usize = 0x1_0000
 
 pub comptime HEADER_LEN: usize = 64
 
@@ -19,12 +19,12 @@ pub comptime SECTION_HEADER_LEN: usize = 64
 
 pub comptime SYMBOL_LEN: usize = 24
 
-pub(parent) comptime PT_LOAD: usize = 1
+local comptime PT_LOAD: usize = 1
 
 pub comptime PT_NOTE: usize = 4
 
 /// Where the program headers are, by which the loader learns how far the program was moved.
-pub(parent) comptime PT_PHDR: usize = 6
+local comptime PT_PHDR: usize = 6
 
 pub comptime SHT_PROGBITS: usize = 1
 
@@ -32,7 +32,7 @@ pub comptime SHT_SYMTAB: usize = 2
 
 pub comptime SHT_STRTAB: usize = 3
 
-pub(parent) comptime SHT_NOTE: usize = 7
+local comptime SHT_NOTE: usize = 7
 
 /// One whose bytes are in no part of the file.
 comptime SHT_NOBITS: usize = 8
@@ -72,14 +72,14 @@ pub struct Section {
 /// zeros.
 @derive(Copy)
 pub struct Segment {
-    pub(parent) kind: usize,
-    pub(parent) flags: usize,
-    pub(parent) part: Part,
-    pub(parent) memory_size: usize,
+    local kind: usize,
+    local flags: usize,
+    local part: Part,
+    local memory_size: usize,
 }
 
 impl Segment {
-    pub(parent) fn new(kind: usize, flags: usize, part: Part) -> Self {
+    local fn new(kind: usize, flags: usize, part: Part) -> Self {
         Segment(kind:, flags:, part:, memory_size: part.size)
     }
 
@@ -160,14 +160,14 @@ impl Part {
 
     /// The part of `size` bytes, aligned to `align`, that follows `self` in the file, in a
     /// segment of its own, no earlier there than `from`.
-    pub(parent) fn next(self: Self, size: usize, align: usize, from: usize) -> Self {
+    local fn next(self: Self, size: usize, align: usize, from: usize) -> Self {
         let offset = next_multiple(max(self.end(), from), align)
         let page = next_multiple(self.addr + self.size, SEGMENT_ALIGN)
         Part(offset:, addr: page + offset % SEGMENT_ALIGN, size:, align:)
     }
 
     /// This part with the `size` bytes of the file before it.
-    pub(parent) fn with_above(self: Self, size: usize) -> Self {
+    local fn with_above(self: Self, size: usize) -> Self {
         Part(offset: self.offset - size, addr: self.addr - size, size: self.size + size, align: 1)
     }
 
@@ -195,7 +195,7 @@ pub struct Headers {
 
 /// What the header of the executable and that of its debug file state alike.
 @derive(Copy)
-pub struct Header { pub arch: Arch, pub(parent) entry: usize }
+pub struct Header { pub arch: Arch, local entry: usize }
 
 impl Header {
     /// Puts the header of a file whose last section is that of the sections' names.

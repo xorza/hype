@@ -9,7 +9,7 @@ use syntax.node.NodeId
 
 /// Keeps the marker `attribute` of `of`, a field, a variant, a type or a function, which is
 /// `owner` or in it, one of the program's own: a comptime value of the module it is written in.
-pub(parent) fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
+local fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
     let file = resolver.scope.file
     let marker = resolver.program.sources
         .ast(file)

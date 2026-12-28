@@ -33,15 +33,15 @@ export struct Accepted { export socket: usize, export from: Address }
 export struct Received { export count: usize, export from: Address }
 
 /// How many connections wait to be accepted: a system takes its own bound where that is less.
-pub(parent) comptime WAITING_MAX = 4096_i32
+local comptime WAITING_MAX = 4096_i32
 
 /// The record a number stands for, which `Bound`, `Accepted` or a connection has.
-pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
+local unsafe fn source_of(socket: usize) -> *mut Source {
     from_address(socket) else { panic("a socket has a record") }
 }
 
 /// Opens a socket at an address: one that listens, or that messages come to.
-pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
+local unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
     unsafe {
         let first = bound(at, kind)
         // A machine with no IPv6 has the addresses of the other kind alone.
@@ -91,7 +91,7 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
 }
 
 /// Opens a socket that listens at a path.
-pub(parent) unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
+local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
     unsafe {
         at_path(path, |socket, raw| unsafe {
             calls.bind_socket(socket, raw)?
@@ -101,7 +101,7 @@ pub(parent) unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError
 }
 
 /// A connection to who listens at a path. Windows does not say that its call for that never waits.
-pub(parent) unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
+local unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
     unsafe {
         match at_path(path, |socket, raw| unsafe { calls.connect_to(socket, raw) }) {
             Ok(source) => Ok(source),
@@ -151,7 +151,7 @@ unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
 /// A socket that sends messages to one address, and receives those from there alone. It is told where nobody is
 /// there.
 @when(target.os == Os.Linux)
-pub(parent) unsafe fn open_messages(
+local unsafe fn open_messages(
     to: &mut RawAddress,
     family: Family,
 ) -> Result<*mut Source, NetError> {
@@ -178,7 +178,7 @@ unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, F
 }
 
 /// As `open`, of a connection.
-pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut Source, NetError> {
+local unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut Source, NetError> {
     unsafe {
         if family != Family.Unix {
             // Where it fails, small writes are slower.
@@ -196,12 +196,12 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut 
 
 /// Why there is no connection. That no address of this machine was to be had for its own end, as with IPv6 turned off, says
 /// nothing of the one it was to go to.
-pub(parent) fn no_connection(error: NetError) -> NetError {
+local fn no_connection(error: NetError) -> NetError {
     if error == NetError.NotLocal { NetError.Unreachable } else { error }
 }
 
 /// Starts what may wait, where it enters no socket first.
-pub(parent) async fn begin() -> Result<(), NetError> {
+local async fn begin() -> Result<(), NetError> {
     unsafe { task.begin(task_of_system().await()).await()? }
 }
 
@@ -217,13 +217,13 @@ async fn task_of_system() -> *mut Task {
 }
 
 /// Has the task be the one that reads or writes, until it leaves.
-pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetError> {
+local async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetError> {
     task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
 }
 
 /// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
-pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
+local unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
     unsafe {
         if !Source.try_enter(source, Side.Write) {
             return Ok(0)
@@ -240,7 +240,7 @@ pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usi
     }
 }
 
-pub(parent) unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
+local unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
     match unsafe { calls.end_writes((*source).number) } {
         // Nobody is there to be told: macOS says so where the other end is closed, and each where it
         // was cut off.
@@ -250,10 +250,7 @@ pub(parent) unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
 }
 
 /// Has a connection ask whether the other end is there after `keep`, or never.
-pub(parent) unsafe fn keep_alive(
-    source: *mut Source,
-    keep: Option<KeepAlive>,
-) -> Result<(), NetError> {
+local unsafe fn keep_alive(source: *mut Source, keep: Option<KeepAlive>) -> Result<(), NetError> {
     match unsafe { calls.keep_alive((*source).number, keep) } {
         // Nobody is there to be asked, by which Windows says that the time is up.
         Err(.Error(.Reset | .TimedOut)) => Ok(()),
@@ -261,7 +258,7 @@ pub(parent) unsafe fn keep_alive(
     }
 }
 
-pub(parent) unsafe fn close(source: *mut Source) {
+local unsafe fn close(source: *mut Source) {
     unsafe {
         // The system tells of it no more. What it told before is of a record that is there still.
         calls.close_socket((*source).number)

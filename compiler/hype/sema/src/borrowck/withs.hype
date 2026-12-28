@@ -93,7 +93,7 @@ enum ClosureAt { Made(place: Place), Taken(place: Place) }
 /// Holds each call the body makes under a `with` to ask no implementation from outside of it, where
 /// the body does not declare the effect. What a closure asks is given back, for the body it is
 /// written in, which is checked after it with that in `closures`.
-pub(parent) fn check_withs(
+local fn check_withs(
     borrowck: &Borrowck,
     heap: Heap,
     closures: &Map<DefId, ClosureFacts>,

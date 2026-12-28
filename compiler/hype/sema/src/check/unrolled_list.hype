@@ -13,7 +13,7 @@ use program.local.Local
 use syntax.node.{NodeId, NodeList}
 use value.symbol.Symbol
 
-pub(parent) struct UnrolledList {
+local struct UnrolledList {
     steps: Vec<Step>,
     /// What the names of the loops around each item stand for there.
     names: Vec<(name: Symbol, local: Local)>,
@@ -33,7 +33,7 @@ enum Step {
 }
 
 /// What is done with a list, one step after another.
-pub(parent) trait ListWork {
+local trait ListWork {
     /// Checks an item, where its names are declared.
     fn item(self: &mut Self, checker: &mut Checker, node: NodeId)
 
@@ -46,7 +46,7 @@ pub(parent) trait ListWork {
 }
 
 impl UnrolledList {
-    pub(parent) fn of(checker: &mut Checker, list: NodeList) -> UnrolledList {
+    local fn of(checker: &mut Checker, list: NodeList) -> UnrolledList {
         let heap = checker.heap
         mut unrolled = UnrolledList(steps: Vec.new(heap), names: Vec.new(heap), is_whole: true)
         let mark = checker.names.scope.locals_mark()
@@ -54,7 +54,7 @@ impl UnrolledList {
         unrolled
     }
 
-    pub(parent) fn check<W: ListWork>(self: &Self, checker: &mut Checker, work: &mut W) {
+    local fn check<W: ListWork>(self: &Self, checker: &mut Checker, work: &mut W) {
         for step in &self.steps {
             match *step {
                 .Item(node:, names:, name_count:, known:) => {

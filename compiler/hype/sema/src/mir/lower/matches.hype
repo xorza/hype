@@ -24,7 +24,7 @@ use value.Value
 
 /// What the patterns of a `let` or a `match` do to the place they match.
 @derive(Copy, Eq)
-pub(parent) enum Taking {
+local enum Taking {
     /// They read it, and copy what they bind.
     Read,
     /// They take it apart: what they bind is moved out, what they leave ends, and the place
@@ -34,8 +34,8 @@ pub(parent) enum Taking {
 
 /// What a pattern matches.
 @derive(Copy)
-pub(parent) struct Subject {
-    pub(parent) taking: Taking,
+local struct Subject {
+    local taking: Taking,
     place: Place,
     ty: TyId,
     /// Where the place is written.
@@ -44,7 +44,7 @@ pub(parent) struct Subject {
 
 /// What a case that matches does with the bindings of its patterns.
 @derive(Copy, Eq)
-pub(parent) enum Binds {
+local enum Binds {
     /// Writes them, in storage begun before the value was made, as a `let`'s.
     Begun,
     /// Begins their storage and writes them, as an arm's.
@@ -55,17 +55,11 @@ pub(parent) enum Binds {
 
 /// A place read where it is, and the reference that keeps what comes after from changing it.
 @derive(Copy)
-pub(parent) struct Held { lent: Place, subject: Subject }
+local struct Held { lent: Place, subject: Subject }
 
 /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
 /// block's end, and what the value is made with to the statement's.
-pub(parent) fn lower_let(
-    lowerer: &mut Lowerer,
-    heap: Heap,
-    pat: PatId,
-    value: ExprId,
-    node: NodeId,
-) {
+local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
     let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
     match lowerer.hir.tables.pats[pat] {
         .Binding(binding) => {
@@ -97,7 +91,7 @@ pub(parent) fn lower_let(
 
 /// Lends the places among `subjects` that are read where they are, until what holds them,
 /// which goes to `held`, is released: nothing changes them in between.
-pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec<Held>) {
+local fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec<Held>) {
     for subject in subjects {
         if subject.taking == Taking.Read {
             let lent = lowerer.lent_ty(subject.ty)
@@ -120,7 +114,7 @@ fn release(lowerer: &mut Lowerer, held: &[Held]) {
 
 /// `match a, b { arms }`: each arm's cases tested in turn, the first that matches and whose
 /// guard holds binding its names for the arm's value, which goes to `dest`.
-pub(parent) fn lower_match(
+local fn lower_match(
     lowerer: &mut Lowerer,
     heap: Heap,
     scrutinees: &[ExprId],
@@ -182,7 +176,7 @@ pub(parent) fn lower_match(
 }
 
 /// The branches of a `comptime if` or a `comptime match`, each as if it stood in braces.
-pub(parent) fn lower_chosen(
+local fn lower_chosen(
     lowerer: &mut Lowerer,
     heap: Heap,
     branches: &[ExprId],
@@ -280,7 +274,7 @@ fn lower_guard(
 }
 
 /// Whether a pattern binds `binding` as a reference to what it matches.
-pub(parent) fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
+local fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
     match lowerer.hir.tables.pats[pat] {
         .Lent(binding: lent, ..) => lent == binding,
         .Deref(pat) => is_lent(lowerer, pat, binding),
@@ -299,7 +293,7 @@ pub(parent) fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> boo
 /// place apart, and going to `matched`. The block where no case matches, which the next arm
 /// tests from; none where this is the last arm, whose last case matches untested, as the
 /// patterns cover every value.
-pub(parent) fn lower_cases(
+local fn lower_cases(
     lowerer: &mut Lowerer,
     pats: &[PatId],
     subjects: &[Subject],
@@ -364,7 +358,7 @@ pub(parent) fn lower_cases(
 /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
 /// is read, one written `.move()` and a value in a local of its own taken apart. Where
 /// the place is written, for what reads it.
-pub(parent) fn lower_scrutinee(lowerer: &mut Lowerer, heap: Heap, scrutinee: ExprId) -> Subject {
+local fn lower_scrutinee(lowerer: &mut Lowerer, heap: Heap, scrutinee: ExprId) -> Subject {
     let (taking:, named:) = match lowerer.hir.tables.exprs[scrutinee] {
         .Move(moved) => {
             let taking = if is_of_data(lowerer, moved) { Taking.Read } else { Taking.Apart }

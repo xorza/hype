@@ -20,7 +20,7 @@ use terminal.screen.sequences.Sequences
 use thread_start.Call
 
 /// Made for the first `Screen`, and there until the program ends.
-pub(parent) struct Shown {
+local struct Shown {
     kept: Erased,
     is_open: Atomic<bool>,
     /// Whether the terminal is another way than it was. Whoever is first to say it is not puts it back.
@@ -36,7 +36,7 @@ pub(parent) struct Shown {
 }
 
 impl Shown {
-    pub(parent) unsafe fn open(heap: Heap, options: ScreenOptions) -> Result<(), OpenError> {
+    local unsafe fn open(heap: Heap, options: ScreenOptions) -> Result<(), OpenError> {
         unsafe {
             let shown = &mut *made()
             if shown.is_open.swap(true) {
@@ -73,7 +73,7 @@ impl Shown {
         }
     }
 
-    pub(parent) unsafe fn close() {
+    local unsafe fn close() {
         unsafe {
             let scheduler = &*Scheduler.of_program()
             let shown = &mut *made()
@@ -92,7 +92,7 @@ impl Shown {
         }
     }
 
-    pub(parent) async unsafe fn next() -> Result<Event, Stopped> {
+    local async unsafe fn next() -> Result<Event, Stopped> {
         let task = this_task().await()
         unsafe {
             if Task.is_of_world(task) {

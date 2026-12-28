@@ -89,7 +89,7 @@ impl<T: Eq> Lacked<T> {
 }
 
 impl Record {
-    pub(parent) fn new(heap: Heap) -> Record {
+    local fn new(heap: Heap) -> Record {
         Record(
             heap:,
             names: Vec.new(heap),
@@ -102,7 +102,7 @@ impl Record {
         )
     }
 
-    pub(parent) fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
+    local fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
         while self.names.len() <= file.index() {
             self.names.push(Set.new(self.heap))
         }

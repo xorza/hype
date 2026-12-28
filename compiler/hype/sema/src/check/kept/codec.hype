@@ -42,7 +42,7 @@ use value.un_op.UnOp
 
 /// A type whose values are in a body that is kept: by default a struct as its fields and an enum as which variant it is,
 /// and its fields.
-pub(parent) trait Kept {
+local trait Kept {
     fn write(self: &Self, to: &mut BodyWriter) {
         comptime if Self.is_enum {
             match self {
@@ -82,21 +82,21 @@ fn read_one<T: Kept>(from: &mut BodyReader) -> T {
 }
 
 /// Writes one body.
-pub(parent) struct BodyWriter {
-    pub(parent) program: &Program,
-    pub(parent) of: &mut BodyRows,
+local struct BodyWriter {
+    local program: &Program,
+    local of: &mut BodyRows,
     /// Which body it is, by its place.
-    pub(parent) place: usize,
+    local place: usize,
     /// The closures of the body.
-    pub(parent) closures: &[DefId],
-    pub(parent) bytes: Vec<u8>,
+    local closures: &[DefId],
+    local bytes: Vec<u8>,
     /// Whether another program knows all that is in it.
-    pub(parent) is_shared: bool,
+    local is_shared: bool,
 }
 
 impl BodyWriter {
     /// Seven bits a byte, the low ones first, each but the last marked.
-    pub(parent) fn number(self: &mut Self, number: usize) {
+    local fn number(self: &mut Self, number: usize) {
         mut left = number
         while left >= 0x80 {
             self.bytes.push(u8.from(left & 0x7f | 0x80))
@@ -119,7 +119,7 @@ impl BodyWriter {
         self.number(found.nth)
     }
 
-    pub(parent) fn list<T: Kept>(self: &mut Self, items: &[T]) {
+    local fn list<T: Kept>(self: &mut Self, items: &[T]) {
         self.number(items.len())
         for item in items {
             item.write(self)
@@ -128,33 +128,33 @@ impl BodyWriter {
 }
 
 /// Reads one body.
-pub(parent) struct BodyReader {
-    pub(parent) program: &mut Program,
-    pub(parent) of: &mut KeptBodies,
+local struct BodyReader {
+    local program: &mut Program,
+    local of: &mut KeptBodies,
     /// Which body it is, by its place.
-    pub(parent) place: usize,
+    local place: usize,
     /// Where the next is read.
-    pub(parent) at: usize,
-    pub(parent) closures: Vec<DefId>,
-    pub(parent) met: &mut Met,
+    local at: usize,
+    local closures: Vec<DefId>,
+    local met: &mut Met,
 }
 
 /// What a body names and none did that was read before it, of which the program is to know more.
-pub(parent) struct Met {
+local struct Met {
     /// Functions, whose signature says whether the compiler supplies them.
-    pub(parent) functions: Vec<DefId>,
+    local functions: Vec<DefId>,
     /// The types of data, which are laid out.
-    pub(parent) types: Vec<TyId>,
+    local types: Vec<TyId>,
 }
 
 impl Met {
-    pub(parent) fn new(heap: Heap) -> Met {
+    local fn new(heap: Heap) -> Met {
         Met(functions: Vec.new(heap), types: Vec.new(heap))
     }
 }
 
 impl BodyReader {
-    pub(parent) fn new(
+    local fn new(
         program: &mut Program,
         of: &mut KeptBodies,
         met: &mut Met,
@@ -165,7 +165,7 @@ impl BodyReader {
         BodyReader(program:, of:, place:, at:, closures: Vec.new(heap), met:)
     }
 
-    pub(parent) fn number(self: &mut Self) -> usize {
+    local fn number(self: &mut Self) -> usize {
         let first = usize.from(self.of.bytes[self.at])
         self.at += 1
         if first < 0x80 {
@@ -203,7 +203,7 @@ impl BodyReader {
     }
 
     /// The package that the row at `nth` names.
-    pub(parent) fn package(self: &mut Self, nth: usize) -> PackageId {
+    local fn package(self: &mut Self, nth: usize) -> PackageId {
         self.row_at(nth, |from| {
             let len = from.number()
             let bytes = &from.of.bytes[from.at..from.at + len]
@@ -214,7 +214,7 @@ impl BodyReader {
         })
     }
 
-    pub(parent) fn list<T: Kept>(self: &mut Self) -> Vec<T> {
+    local fn list<T: Kept>(self: &mut Self) -> Vec<T> {
         let len = self.number()
         mut items: Vec<T> = Vec.new(self.program.heap)
         items.reserve(len)

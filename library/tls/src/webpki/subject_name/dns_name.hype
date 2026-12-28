@@ -148,7 +148,7 @@ pub fn verify_dns_names(reference: DnsName, subject_alt_name: Option<&[u8]>) -> 
 // [4] Feedback on the lack of clarify in the definition that never got
 //     incorporated into the spec:
 //     https://www.ietf.org/mail-archive/web/pkix/current/msg21192.html
-pub(parent) fn presented_id_matches_reference_id(
+local fn presented_id_matches_reference_id(
     presented_dns_id: &[u8],
     reference_dns_id_role: IdRole,
     reference_dns_id: &[u8],
@@ -265,7 +265,7 @@ fn ascii_lower(b: u8) -> u8 {
 enum Wildcards { Deny, Allow }
 
 @derive(Copy, Eq)
-pub(parent) enum IdRole { Reference, Presented, NameConstraint(subtrees: Subtrees) }
+local enum IdRole { Reference, Presented, NameConstraint(subtrees: Subtrees) }
 
 // https://tools.ietf.org/html/rfc5280#section-4.2.1.6:
 //

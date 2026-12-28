@@ -5,12 +5,12 @@ use core.marker.Copy
 use scan
 
 /// Three quotes, which open nothing.
-pub(parent) comptime TRIPLE = "\"\"\""
+local comptime TRIPLE = "\"\"\""
 
 /// A block. The lines between its quotes stand deeper than them, and the white space they share is no
 /// part of the text.
 @derive(Copy)
-pub(parent) struct Block {
+local struct Block {
     /// The offset of the quote that closes it.
     pub close: usize,
     /// The start of the line that quote is on.
@@ -24,7 +24,7 @@ pub(parent) struct Block {
 
 /// What follows the quote that opens a block.
 @derive(Copy)
-pub(parent) enum Opened {
+local enum Opened {
     Closed(block: Block),
     /// The quote that closes it stands less far in than the line that opens it, or behind other
     /// white space.
@@ -37,7 +37,7 @@ pub(parent) enum Opened {
 impl Block {
     /// Reads on from the quote at `open` to the first line that is not blank and stands no deeper
     /// than the quote's own.
-    pub(parent) fn open(text: &Str, open: usize) -> Opened {
+    local fn open(text: &Str, open: usize) -> Opened {
         let line = match text[..open].rfind('\n') {
             Some(end) => end + 1,
             None => 0,
@@ -80,14 +80,14 @@ impl Block {
 
     /// Where the text of the line that starts at `line` starts, or the closing quote: after the
     /// white space the lines share, or as much of it as a blank line has.
-    pub(parent) fn line_start(self: Self, text: &Str, line: usize) -> usize {
+    local fn line_start(self: Self, text: &Str, line: usize) -> usize {
         let blank = scan.end_while(text, line, is_indent) - line
         self.settled(text, line + if blank < self.indent { blank } else { self.indent })
     }
 
     /// `at`, or the closing quote where only a line end stands between: the last line end is no part
     /// of the text.
-    pub(parent) fn settled(self: Self, text: &Str, at: usize) -> usize {
+    local fn settled(self: Self, text: &Str, at: usize) -> usize {
         if at >= self.close_line {
             return at
         }
@@ -98,19 +98,19 @@ impl Block {
     }
 
     /// Whether the line whose text starts at `at` starts with the white space of the first.
-    pub(parent) fn is_indented(self: Self, text: &Str, at: usize) -> bool {
+    local fn is_indented(self: Self, text: &Str, at: usize) -> bool {
         &text[at - self.indent..at] == &text[self.model..self.model + self.indent]
     }
 }
 
 /// Whether the quote at `at` opens a block: nothing else is on its line.
-pub(parent) fn opens_at(text: &Str, at: usize) -> bool {
+local fn opens_at(text: &Str, at: usize) -> bool {
     is_blank(text, at + 1)
 }
 
 /// Where the three quotes that close a text may stand.
 @derive(Copy, Eq)
-pub(parent) enum Reach {
+local enum Reach {
     /// On the line of those that open it.
     Line,
     /// There, or below where nothing else is on that line.
@@ -118,7 +118,7 @@ pub(parent) enum Reach {
 }
 
 /// Where the text between three quotes and three more ends, or the first of them where none close it.
-pub(parent) fn triple_end(text: &Str, at: usize, reach: Reach) -> usize {
+local fn triple_end(text: &Str, at: usize, reach: Reach) -> usize {
     let after = quotes_end(text, at)
     let end = if reach == Reach.Lines && is_blank(text, after) {
         text.len()
@@ -133,7 +133,7 @@ pub(parent) fn triple_end(text: &Str, at: usize, reach: Reach) -> usize {
 
 /// The end of the text before the line end at `line_break`: a carriage return belongs to the
 /// line end after it.
-pub(parent) fn line_text_end(text: &Str, line_break: usize) -> usize {
+local fn line_text_end(text: &Str, line_break: usize) -> usize {
     let is_return = line_break < text.len() &&
         line_break > 0 &&
         scan.is_at(text, line_break - 1, '\r')
@@ -141,7 +141,7 @@ pub(parent) fn line_text_end(text: &Str, line_break: usize) -> usize {
 }
 
 /// The offset of the first `\n` from `at` on, or the text's end.
-pub(parent) fn line_break(text: &Str, at: usize) -> usize {
+local fn line_break(text: &Str, at: usize) -> usize {
     scan.end_while(text, at, |byte| byte != '\n')
 }
 

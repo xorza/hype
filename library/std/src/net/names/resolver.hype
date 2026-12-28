@@ -37,7 +37,7 @@ enum Asked {
     Silent,
 }
 
-pub(parent) async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
+local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
     unsafe {
         let known = read_file(heap, "/etc/hosts")
         mut ips: Vec<Ip> = Vec.new(heap)

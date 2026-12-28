@@ -26,22 +26,22 @@ use world.map.tile.{Tile, near}
 
 pub struct Map { pub size: i32 }
 
-pub(parent) fn near_count() -> i32 { near().near + kept(near()) }
+local fn near_count() -> i32 { near().near + kept(near()) }
 
 // What it names is `pub(parent)` of the module below, which sees as much of this one.
-pub(parent) fn kept(tile: Tile) -> i32 { tile.near }
+local fn kept(tile: Tile) -> i32 { tile.near }
 //- src/world/map/tile.hype
 use world.map.Map
 
-pub struct Tile { pub at: i32, pub(parent) near: i32 }
+pub struct Tile { pub at: i32, local near: i32 }
 
 impl Tile {
-    pub(parent) fn new(at: i32) -> Tile { Tile(at:, near: 1) }
+    local fn new(at: i32) -> Tile { Tile(at:, near: 1) }
 }
 
 pub fn tile_of(map: &Map) -> Tile { Tile(at: map.size, near: 0) }
 
-pub(parent) fn near() -> Tile { beside() }
+local fn near() -> Tile { beside() }
 
 fn beside() -> Tile { Tile.new(0) }
 //- src/world/map/tile/edge.hype

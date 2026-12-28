@@ -175,7 +175,7 @@ pub enum FillKind { Spaces, Zeros }
 pub struct LangItems { defs: Vec<Option<DefId>>, items: Map<DefId, LangItem> }
 
 impl LangItems {
-    pub(parent) fn new(heap: Heap) -> LangItems {
+    local fn new(heap: Heap) -> LangItems {
         LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap))
     }
 

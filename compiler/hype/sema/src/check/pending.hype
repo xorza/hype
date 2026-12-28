@@ -135,7 +135,7 @@ pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }
 
 /// Every type the body inferred, settled: its last statement's, then each expression's,
 /// binding's and pattern's, and what is read of each type found.
-pub(parent) fn settle_body(checker: &mut Checker) {
+local fn settle_body(checker: &mut Checker) {
     // What the body's value holds is the last statement there is.
     settle(checker, Marks(literals: 0, negations: 0))
     settle_put_off(checker)
@@ -200,7 +200,7 @@ pub(parent) fn settle_body(checker: &mut Checker) {
 
 /// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
 /// told of, and makes the type an error: past this no type holds one.
-pub(parent) fn settled(checker: &mut Checker, ty: TyId) -> TyId {
+local fn settled(checker: &mut Checker, ty: TyId) -> TyId {
     let ty = resolved(checker, ty)
     if checker.names.program.types.facts(ty).holds_infer {
         checker.names.assert_reported().drop()
@@ -220,7 +220,7 @@ fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Reported>
 
 /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
 /// body's end, where an argument in it is not known yet.
-pub(parent) fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
+local fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
     if is_open(checker, ty) {
         checker.body.pending.asked.push(Asked(ty:, at:, what:))
     }
@@ -228,7 +228,7 @@ pub(parent) fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question
 
 /// Compares again the types put off, for as long as one tells more of another. One that
 /// differs is reported where it was taken as the other.
-pub(parent) fn settle_put_off(checker: &mut Checker) {
+local fn settle_put_off(checker: &mut Checker) {
     loop {
         settle_stated(checker)
         let put_off = replace(&mut checker.body.pending.put_off, Vec.new(checker.heap))
@@ -251,7 +251,7 @@ pub(parent) fn settle_put_off(checker: &mut Checker) {
 }
 
 /// Compares again each of the types put off that is wrong by now, so that what waits for it is told of no more.
-pub(parent) fn settle_wrong(checker: &mut Checker) {
+local fn settle_wrong(checker: &mut Checker) {
     let count = checker.body.pending.put_off.len()
     mut is_changed = true
     // Each round but the last makes an error of a type that is open.
@@ -277,7 +277,7 @@ pub(parent) fn settle_wrong(checker: &mut Checker) {
 }
 
 /// Asks each question of the body again, of the types as they are known now.
-pub(parent) fn settle_asked(checker: &mut Checker) {
+local fn settle_asked(checker: &mut Checker) {
     for nth in 0..checker.body.pending.asked.len() {
         let Asked(ty:, at:, what:) = checker.body.pending.asked[nth]
         let ty = resolved(checker, ty)
@@ -345,7 +345,7 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
-pub(parent) fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
+local fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
     if is_must_close(checker.names.program, ty) {
         // `.drop()` does not end it.
         SemaError.Place(PlaceError.NotClosed(name: None, at:))
@@ -360,7 +360,7 @@ enum Free { Ty(var: InferVar), Value(index: usize) }
 
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
-pub(parent) fn settle_inferred(checker: &mut Checker) {
+local fn settle_inferred(checker: &mut Checker) {
     // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
     // the order they stand in says nothing.
     mut beside_error = Vec.new(checker.heap)
@@ -421,7 +421,7 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
 
 /// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
 /// known, of which there are as many as the body has.
-pub(parent) fn settle_stated(checker: &mut Checker) {
+local fn settle_stated(checker: &mut Checker) {
     if !checker.names.program.traits.has_stated {
         return
     }
@@ -438,7 +438,7 @@ pub(parent) fn settle_stated(checker: &mut Checker) {
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
 /// of the function being checked hold.
-pub(parent) fn settle_obligations(checker: &mut Checker) {
+local fn settle_obligations(checker: &mut Checker) {
     let env = checker.names.scope.env
     let obligations = replace(&mut checker.body.pending.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
@@ -465,7 +465,7 @@ fn forget_text(checker: &mut Checker, node: NodeId) {
 }
 
 /// Holds each value hidden behind a `dyn` to implement its trait.
-pub(parent) fn settle_hidings(checker: &mut Checker) {
+local fn settle_hidings(checker: &mut Checker) {
     let env = checker.names.scope.env
     for nth in 0..checker.body.pending.hidings.len() {
         let Hiding(ty:, dyn_ty:, node:) = checker.body.pending.hidings[nth]
@@ -496,14 +496,14 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
-pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
+local fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
     if threads != NO_THREADS {
         checker.body.pending.crossings.push(Crossing(ty:, threads:, node:))
     }
 }
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
-pub(parent) fn settle_crossings(checker: &mut Checker) {
+local fn settle_crossings(checker: &mut Checker) {
     let env = checker.names.scope.env
     for nth in 0..checker.body.pending.crossings.len() {
         let Crossing(ty:, threads:, node:) = checker.body.pending.crossings[nth]

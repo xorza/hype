@@ -29,7 +29,7 @@ pub struct Scopes {
 
 /// A block, or an arm of a `match`, whose locals end together where it is left.
 @derive(Copy)
-pub(parent) struct Scope {
+local struct Scope {
     /// Where its locals start in `live`.
     live: usize,
     /// Where the temporaries of its statement being lowered start in `live`: its bindings
@@ -38,24 +38,24 @@ pub(parent) struct Scope {
     /// Where its deferred calls start in `defers`.
     defers: usize,
     /// Where it is written.
-    pub(parent) node: NodeId,
+    local node: NodeId,
 }
 
 /// Where a `break` and a `continue` go, and what they end.
 @derive(Copy)
-pub(parent) struct Loop {
+local struct Loop {
     /// Where `continue` goes.
-    pub(parent) next: BlockId,
+    local next: BlockId,
     /// Where `break` goes.
-    pub(parent) exit: BlockId,
+    local exit: BlockId,
     /// How many locals are live around the loop: a `break` and a `continue` end the rest.
-    pub(parent) live: usize,
+    local live: usize,
     /// How many scopes are around the loop: a `break` and a `continue` leave the rest.
-    pub(parent) scopes: usize,
+    local scopes: usize,
 }
 
 impl Scopes {
-    pub(parent) fn new(heap: Heap) -> Self {
+    local fn new(heap: Heap) -> Self {
         Self(
             live: Vec.new(heap),
             scopes: Vec.new(heap),
@@ -66,57 +66,57 @@ impl Scopes {
 
     /// How many locals are live: those that begin from here on end back to it by
     /// [`exit_to`].
-    pub(parent) fn mark(self: &Self) -> usize {
+    local fn mark(self: &Self) -> usize {
         self.live.len()
     }
 
     /// Has `locals`, whose storage has begun, end with the innermost scope.
-    pub(parent) fn hold(self: &mut Self, locals: &[LocalId]) {
+    local fn hold(self: &mut Self, locals: &[LocalId]) {
         self.live.push_all(locals)
     }
 
     /// The scope of what is written at `node` begins, its locals from here on.
-    pub(parent) fn open(self: &mut Self, node: NodeId) {
+    local fn open(self: &mut Self, node: NodeId) {
         let live = self.live.len()
         self.scopes.push(Scope(live:, temps: live, defers: self.defers.len(), node:))
     }
 
     /// The statement lowered next in the innermost scope makes its temporaries from here.
-    pub(parent) fn start_statement(self: &mut Self) -> usize {
+    local fn start_statement(self: &mut Self) -> usize {
         let mark = self.live.len()
         let innermost = self.scopes.len() - 1
         self.scopes[innermost].temps = mark
         mark
     }
 
-    pub(parent) fn innermost(self: &Self) -> Scope {
+    local fn innermost(self: &Self) -> Scope {
         *(self.scopes.last() else { panic("a scope is open") })
     }
 
     /// Has `call` run where the innermost scope is left.
-    pub(parent) fn put_off(self: &mut Self, call: ExprId) {
+    local fn put_off(self: &mut Self, call: ExprId) {
         self.defers.push(call)
     }
 
     /// A loop here, of which a `break` ends the locals after the first `live`.
-    pub(parent) fn around(self: &Self, next: BlockId, exit: BlockId, live: usize) -> Loop {
+    local fn around(self: &Self, next: BlockId, exit: BlockId, live: usize) -> Loop {
         Loop(next:, exit:, live:, scopes: self.scopes.len())
     }
 
-    pub(parent) fn enter_loop(self: &mut Self, around: Loop) {
+    local fn enter_loop(self: &mut Self, around: Loop) {
         self.loops.push(around)
     }
 
-    pub(parent) fn leave_loop(self: &mut Self) {
+    local fn leave_loop(self: &mut Self) {
         self.loops.pop().drop()
     }
 
-    pub(parent) fn innermost_loop(self: &Self) -> Loop {
+    local fn innermost_loop(self: &Self) -> Loop {
         *(self.loops.last() else { panic("a `break` and a `continue` are inside a loop") })
     }
 
     /// Holds that each scope and each loop that began has ended.
-    pub(parent) fn assert_closed(self: &Self) {
+    local fn assert_closed(self: &Self) {
         assert(self.loops.is_empty())
         assert(self.scopes.is_empty())
         assert(self.defers.is_empty())
@@ -125,20 +125,20 @@ impl Scopes {
 
 /// A local of its own for a value in between, which lives to the end of the scope the
 /// lowering stands in. `node` is what needs it.
-pub(parent) fn temp(lowerer: &mut Lowerer, ty: TyId, node: NodeId) -> Place {
+local fn temp(lowerer: &mut Lowerer, ty: TyId, node: NodeId) -> Place {
     let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))
     begin(lowerer, local, node)
     Place.whole(local)
 }
 
 /// The storage of a local begins, to end with the scope the lowering stands in.
-pub(parent) fn begin(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
+local fn begin(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
     lowerer.builder.begin_storage(local, node)
     lowerer.scopes.live.push(local)
 }
 
 /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
-pub(parent) fn forget(lowerer: &mut Lowerer, ty: TyId, value: Operand, node: NodeId) {
+local fn forget(lowerer: &mut Lowerer, ty: TyId, value: Operand, node: NodeId) {
     let local = lowerer.builder.locals.push(Local(ty:, name: None, known: None))
     lowerer.builder.begin_storage(local, node)
     lowerer.builder.push(Place.whole(local), Rvalue.Use(value), node)
@@ -161,7 +161,7 @@ fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
 
 /// Ends the locals that began after the first `mark` did, the last first, on a way out
 /// of their scopes that leaves what is written after it to them.
-pub(parent) fn end_above(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
+local fn end_above(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
     end_run(lowerer, Run.new(mark, lowerer.scopes.live.len()), node)
 }
 
@@ -176,13 +176,7 @@ fn end_run(lowerer: &mut Lowerer, run: Run, node: NodeId) {
 /// on, on a way out that leaves what is written after it to them: in each scope, the
 /// innermost first, what its statement is made with, then its deferred calls, the last
 /// first, then its bindings.
-pub(parent) fn leave_scopes(
-    lowerer: &mut Lowerer,
-    heap: Heap,
-    depth: usize,
-    mark: usize,
-    node: NodeId,
-) {
+local fn leave_scopes(lowerer: &mut Lowerer, heap: Heap, depth: usize, mark: usize, node: NodeId) {
     for nth in (depth..lowerer.scopes.scopes.len()).rev() {
         let scope = lowerer.scopes.scopes[nth]
         let (live_end:, defers_end:) = match lowerer.scopes.scopes.as_slice().get(nth + 1) {
@@ -211,7 +205,7 @@ fn lower_deferred(lowerer: &mut Lowerer, heap: Heap, call: ExprId) {
 
 /// The innermost scope ends where its last statement did: its deferred calls, then its
 /// bindings.
-pub(parent) fn close_scope(lowerer: &mut Lowerer, heap: Heap) {
+local fn close_scope(lowerer: &mut Lowerer, heap: Heap) {
     let scope = lowerer.scopes.innermost()
     assert(scope.temps == lowerer.scopes.live.len())
     for defer_ in (scope.defers..lowerer.scopes.defers.len()).rev() {
@@ -223,14 +217,14 @@ pub(parent) fn close_scope(lowerer: &mut Lowerer, heap: Heap) {
 }
 
 /// Ends the scope of the locals that began after the first `mark` did.
-pub(parent) fn exit_to(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
+local fn exit_to(lowerer: &mut Lowerer, mark: usize, node: NodeId) {
     end_above(lowerer, mark, node)
     lowerer.scopes.live.truncate(mark)
 }
 
 /// The parameters end, the last first, where the function returns: their values, as
 /// their storage is the call's.
-pub(parent) fn end_params(lowerer: &mut Lowerer, node: NodeId) {
+local fn end_params(lowerer: &mut Lowerer, node: NodeId) {
     for nth in (0..lowerer.param_count).rev() {
         drop_local(lowerer, Mir.param(nth), node)
     }

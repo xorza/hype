@@ -54,12 +54,12 @@ comptime INDEX_LEN: usize = 12
 comptime NAME_LEN_MAX: usize = 4096
 
 /// What the number is called that says which variant an enum is. No name of a program has a `$`.
-pub(parent) comptime TAG: &Str = "tag$"
+local comptime TAG: &Str = "tag$"
 
-pub(parent) struct Types {
-    pub(parent) records: Records,
+local struct Types {
+    local records: Records,
     /// The number of each type of the object, by its index.
-    pub(parent) numbers: Vec<usize>,
+    local numbers: Vec<usize>,
 }
 
 struct Writing {
@@ -78,7 +78,7 @@ struct Writing {
 }
 
 impl Types {
-    pub(parent) fn new(heap: Heap, object: &Object) -> Self {
+    local fn new(heap: Heap, object: &Object) -> Self {
         mut writing = Writing(
             object:,
             records: Records.new(heap),

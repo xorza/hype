@@ -58,7 +58,7 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
 /// Where the value of an expression is: a binding's local, a field of a place, what a
 /// reference in a place refers to, or a local of its own the expression is evaluated
 /// into. Nothing comes past where one of `Never` is read.
-pub(parent) fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
+local fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
     if put_off(lowerer, heap, expr) is Some(late) {
         return reach_last(lowerer, late, false)
     }
@@ -66,7 +66,7 @@ pub(parent) fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> P
 }
 
 /// [`lower_place`] of what no call lends that is put off.
-pub(parent) fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
+local fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
     let place = place_named(lowerer, heap, expr)
     lowerer.stop_after_never(expr)
     place
@@ -74,7 +74,7 @@ pub(parent) fn place_here(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Pl
 
 /// A local of its own that holds the value of a position: what an index reads, which nothing
 /// assigns to after it.
-pub(parent) fn lower_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId) -> LocalId {
+local fn lower_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId) -> LocalId {
     let place = temp(lowerer, lowerer.ty(position), lowerer.hir.tables.nodes[position])
     lowerer.lower(heap, position, Dest.Init(place))
     place.local

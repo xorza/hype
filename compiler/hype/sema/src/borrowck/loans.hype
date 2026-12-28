@@ -21,7 +21,7 @@ use types.ownership.has_destructor
 
 /// What a point does with a place.
 @derive(Copy, Eq)
-pub(parent) struct Use { pub place: Place, depth: Depth, pub kind: UseKind }
+local struct Use { pub place: Place, depth: Depth, pub kind: UseKind }
 
 /// How far into a place a use reaches.
 @derive(Copy, Eq)
@@ -37,7 +37,7 @@ enum Depth {
 }
 
 @derive(Copy, Eq)
-pub(parent) enum UseKind {
+local enum UseKind {
     Read,
     Lend(value: Mutability),
     /// A `&mut` lent in two phases, which reads the place until its call.
@@ -392,7 +392,7 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
 
 /// Reports each use of a place that a loan that may be in use forbids: the first loan
 /// for each use, and the end of a place once for each loan.
-pub(parent) fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     mut is_end_reported: BitSet<Loan> = BitSet.new(heap, borrowck.solved.loans.len())
     // A receiver lent in two phases is checked where it is lent and at its call, which
     // are one place in the source: what both find is reported once.

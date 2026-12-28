@@ -8,21 +8,21 @@ use hir.ExprId
 use program.ty.TyId
 
 /// The type of branches one of which gives the value, as they are checked one after another.
-pub(parent) struct Branches {
+local struct Branches {
     /// What their place takes, or else the first type that one has.
-    pub(parent) expect: Expect,
+    local expect: Expect,
     /// The first type that one has, or else the error's where one has an error. A branch that never ends has none.
     ty: Option<TyId>,
 }
 
 impl Branches {
-    pub(parent) fn new(expect: Expect) -> Branches {
+    local fn new(expect: Expect) -> Branches {
         Branches(expect:, ty: None)
     }
 
     /// Takes the value of the next. After one with an error it says its own type alone, and what it leaves open, as a
     /// number with no type, is not told of: the other may have stated it.
-    pub(parent) fn add(self: &mut Self, checker: &mut Checker, value: ExprId) {
+    local fn add(self: &mut Self, checker: &mut Checker, value: ExprId) {
         let ty = checker.ty(value)
         if self.ty == Some(checker.error) {
             forget_ty(checker, ty)
@@ -43,7 +43,7 @@ impl Branches {
     }
 
     /// The type of them all: `Never` where each leaves, or there is none.
-    pub(parent) fn ty(self: &Self, checker: &mut Checker) -> TyId {
+    local fn ty(self: &Self, checker: &mut Checker) -> TyId {
         match self.ty {
             Some(ty) => resolved(checker, ty),
             None => checker.never,

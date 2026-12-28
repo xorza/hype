@@ -43,7 +43,7 @@ pub struct Solved {
 impl Solved {
     /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
-    pub(parent) fn solve(heap: Heap, of: CheckedBody, constraints: Constraints) -> Self {
+    local fn solve(heap: Heap, of: CheckedBody, constraints: Constraints) -> Self {
         let Constraints(regions:, region_count:, all:, loans:, params:, parts:, ..) =
             constraints.move()
         let mir = of.mir
@@ -116,24 +116,24 @@ impl Solved {
 
     /// The type and the regions of a place, a part of a local, that was read as the constraints were
     /// gathered.
-    pub(parent) fn part(self: &Self, place: Place) -> TypedPlace {
+    local fn part(self: &Self, place: Place) -> TypedPlace {
         *(self.parts.get(&place) else {
             panic("a place asked for is read while the constraints are gathered")
         })
     }
 
     /// Whether a loan may be used at a point, or past the end of a region of the signature.
-    pub(parent) fn is_used_at(self: &Self, loan: LoanId, element: Id<Element>) -> bool {
+    local fn is_used_at(self: &Self, loan: LoanId, element: Id<Element>) -> bool {
         self.values.contains(self.loans[loan].region, element)
     }
 
     /// Whether what a region of the signature holds is used past the end of another.
-    pub(parent) fn reaches_end(self: &Self, long: RegionId, short: RegionId) -> bool {
+    local fn reaches_end(self: &Self, long: RegionId, short: RegionId) -> bool {
         self.values.contains(long, self.points.end(short))
     }
 
     /// The loans of a local, by their positions.
-    pub(parent) fn loans_of(self: &Self, local: LocalId) -> Run {
+    local fn loans_of(self: &Self, local: LocalId) -> Run {
         Run.new(self.loan_starts[local.index()], self.loan_starts[local.index() + 1])
     }
 }

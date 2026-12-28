@@ -7,8 +7,8 @@ use lib.api.{Api, Say, hidden, make}
 use lib.api.LIMIT
 use world.map.{Grid, Kept, count}
 
-pub(parent) fn top() { }
-pub struct Top { pub(parent) a: i32 }
+local fn top() { }
+pub struct Top { local a: i32 }
 
 fn main() { }
 
@@ -35,20 +35,20 @@ use world.map.tile.{Tile, near}
 //- src/world/map.hype
 // Each names what fewer see.
 struct Own { }
-pub(parent) struct Kept { a: i32 }
-pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+local struct Kept { a: i32 }
+pub struct Grid { pub size: i32, local kept: i32, local own: Own, pub near: Kept }
 
-pub(parent) fn count(own: &Own) -> Kept { Kept(a: 1) }
+local fn count(own: &Own) -> Kept { Kept(a: 1) }
 pub fn wide(kept: Kept) { }
 export fn wider(grid: Grid, kept: Kept) { }
 
 impl Grid {
-    pub(parent) fn turn(self: &Self) -> Own { Own() }
+    local fn turn(self: &Self) -> Own { Own() }
     // The type is seen by its package alone, so this is too.
     export fn seen(self: &Self) -> Grid { Grid(size: 1, kept: 1, own: Own(), near: Kept(a: 1)) }
 }
 
-pub(parent) fn above() -> Tile { near() }
+local fn above() -> Tile { near() }
 use world.map.tile.{Tile, near}
 
 // What an impl states is seen by whoever sees the trait and each type of the impl.
@@ -64,8 +64,8 @@ impl Gives<Own> for Grid { type Given = Own }
 impl Gives<&Grid> for Grid { type Given = Kept }
 impl Gives<u8> for u8 { type Given = Grid }
 //- src/world/map/tile.hype
-pub(parent) struct Tile { }
-pub(parent) fn near() -> Tile { Tile() }
+local struct Tile { }
+local fn near() -> Tile { Tile() }
 //- src/world/sound.hype
 use world.map.tile.near
 //- lib/package.hype

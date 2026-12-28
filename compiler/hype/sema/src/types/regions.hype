@@ -504,7 +504,7 @@ fn declared_given(
 }
 
 /// The given regions of types that are read one after another, each as declared and as it is.
-pub(parent) struct GivenRegions {
+local struct GivenRegions {
     /// Those of the types as declared.
     before: &[usize],
     /// How many regions the types read have, as declared and as they are.

@@ -24,10 +24,10 @@ use types.effect_holds.any_held
 
 /// Where a closure a value holds may come from.
 @derive(Copy)
-pub(parent) struct Origin { pub regions: PlaceRegions, pub held: OriginOf }
+local struct Origin { pub regions: PlaceRegions, pub held: OriginOf }
 
 @derive(Copy)
-pub(parent) enum OriginOf {
+local enum OriginOf {
     /// What the body passes for the effect: only a closure that uses it holds it.
     Effect(def: DefId),
     /// A value of the caller's, which may hold any closure of its.
@@ -36,14 +36,14 @@ pub(parent) enum OriginOf {
 
 /// Which effects a closure is not to use.
 @derive(Copy)
-pub(parent) enum Refused { One(def: DefId), Any }
+local enum Refused { One(def: DefId), Any }
 
 /// Holds each operation the body calls to be given no closure that may use its effect, and
 /// the value of a `with` for such an effect to hold none that uses another such: an operation of
 /// one could call it while another's runs. Both go by the regions, which each value a closure is
 /// put in shares with what the closure holds. What implements an effect made for sharing is
 /// `Sync`, as no closure is that uses one whose operations change its implementation.
-pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
+local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut operations = Vec.new(heap)
@@ -141,7 +141,7 @@ fn origins(borrowck: &Borrowck, heap: Heap) -> Vec<Origin> {
 }
 
 /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
-pub(parent) fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
+local fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
     mut hidden = Vec.new(heap)

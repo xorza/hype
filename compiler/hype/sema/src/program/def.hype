@@ -81,7 +81,7 @@ impl Def {
     /// condition of a `comptime if` and for a `comptime match`, the `comptime`, for a marker its
     /// value, for an `@when` its condition, and for a closure, which a function named as a value is
     /// one of, where it starts.
-    pub(parent) fn name_token(self: &Self, ast: &Ast) -> TokenId {
+    local fn name_token(self: &Self, ast: &Ast) -> TokenId {
         if self.kind == DefKind.Closure {
             return ast.first_token(self.node)
         }

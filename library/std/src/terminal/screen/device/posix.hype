@@ -15,10 +15,7 @@ use terminal.screen.device.{Came, Device, Mode, REST_NS}
 comptime SIGWINCH = 28_i32
 comptime SIGTTOU = 22_i32
 
-pub(parent) unsafe fn find(
-    options: ScreenOptions,
-    last: Option<Device>,
-) -> Result<Device, OpenError> {
+local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Device, OpenError> {
     unsafe {
         let output = first(&[1, 2]) else { fail OpenError.NoTerminal }
         // Whatever shows the program's text gives what is typed too, where the standard input is a file or a pipe: `less` reads so.
@@ -81,7 +78,7 @@ unsafe fn set_mode(file: isize, mode: &Mode) -> Result<(), IoError> {
     }
 }
 
-pub(parent) unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), IoError> {
+local unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), IoError> {
     let raw = comptime if target.os == Os.Linux {
         linux.raw_mode(&device.before)
     } else {
@@ -100,7 +97,7 @@ pub(parent) unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result
 }
 
 /// A program that a shell holds in the background may change its terminal too: the system would stop it for that.
-pub(parent) unsafe fn put_back(device: &Device) {
+local unsafe fn put_back(device: &Device) {
     unsafe {
         let before = action_of(SIGTTOU)
         mut ignored = before
@@ -111,7 +108,7 @@ pub(parent) unsafe fn put_back(device: &Device) {
     }
 }
 
-pub(parent) unsafe fn forget(device: &Device) {
+local unsafe fn forget(device: &Device) {
     unsafe { set_action(SIGWINCH, &device.at_size) }
 }
 
@@ -135,7 +132,7 @@ unsafe fn set_action(signal: i32, action: &Array<u64, 4>) {
     }
 }
 
-pub(parent) unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came {
+local unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came {
     unsafe {
         let input = i32.wrapping_from(device.input)
         let woken = i32.wrapping_from(device.woken)
@@ -158,6 +155,6 @@ pub(parent) unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -
     }
 }
 
-pub(parent) unsafe fn wake(file: isize) {
+local unsafe fn wake(file: isize) {
     unsafe { system.write(i32.wrapping_from(file), &[0]) }.drop()
 }

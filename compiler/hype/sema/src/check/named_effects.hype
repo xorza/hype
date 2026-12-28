@@ -41,7 +41,7 @@ enum SaidBy {
 
 /// Keeps that the code at `node` uses `effect_def`, as `callee` does, for the call there to be held to. A
 /// function that is no call's hides what it uses, and is one of the same package.
-pub(parent) fn ask(
+local fn ask(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -67,7 +67,7 @@ pub(parent) fn ask(
 /// Holds the call `called` at `node` to name each effect it uses in `used_effects`: those that were asked since
 /// `asked` was `first` long. A name that says nothing is a warning, so that a function that uses less breaks no
 /// build.
-pub(parent) fn hold_to_named(
+local fn hold_to_named(
     checker: &mut Checker,
     used_effects: NodeList,
     first: usize,
@@ -134,7 +134,7 @@ fn said_by(checker: &Checker, effect_def: DefId, callee: EffectCallee) -> SaidBy
 
 /// What a call of `def` with the arguments `args` calls: for a trait's function of a type that is known, what
 /// the impl gives.
-pub(parent) fn function_called(checker: &mut Checker, def: DefId, args: ArgsId) -> EffectCallee {
+local fn function_called(checker: &mut Checker, def: DefId, args: ArgsId) -> EffectCallee {
     let called = EffectCallee.Function(def)
     let trait_def = match checker.names.program.defs[def].parent {
         .Trait(trait_def) => trait_def,

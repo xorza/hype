@@ -73,7 +73,7 @@ impl Format {
 }
 
 /// Whether the place an expression is written in states a `Fmt`.
-pub(parent) fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
+local fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
     let ty = expect.ty() else { return false }
     let ty = resolved(checker, ty)
     let fmt = checker.names.program.lang.get(LangItem.FmtTy)
@@ -85,7 +85,7 @@ pub(parent) fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
 
 /// A literal as a `Fmt`: `pieces` are its texts and its substitutions, whose values are
 /// evaluated where it is written and borrowed by it.
-pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
+local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
     let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) catch _ {
         return checker.error_expr(node)
