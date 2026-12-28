@@ -5,6 +5,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
@@ -61,6 +62,9 @@ pub struct HirTables {
     pub closures: Vec[ClosureBody],
     /// What each closure captures, each one's a run in the order of its fields.
     pub captures: Vec[Captured],
+    /// The calls that the compiler wrote to lend, as `&mut`, what a place leads to, as `index_mut`,
+    /// each with the function that lends it as `&`. One that the program wrote is in none.
+    pub lending: Map[ExprId, DefId],
 }
 
 impl HirTables {
@@ -80,6 +84,7 @@ impl HirTables {
             pat_lists: ListPool.new(heap),
             closures: Vec.new(heap),
             captures: Vec.new(heap),
+            lending: Map.new(heap),
         )
     }
 }

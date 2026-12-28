@@ -31,7 +31,6 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 7. **`drop` is refused by a check of its own** as the name of a method, where `move` and `await` are keywords, so a field and a function may be called
    `drop`. *Pick:* a keyword as the other two.
 8. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.
-9. **A slice is written to where a `Vec`, a `SlotMap` or a type of a package is not**: `items[a].x -= items[b].x`. Settled: `index_mut` is called last, by the [roadmap](../roadmap.md), item 3.
 
 ## Decided by the user
 
@@ -70,4 +69,4 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 
 ## Order
 
-By the [roadmap](../roadmap.md): item 9, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 8 and 11 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
+By the [roadmap](../roadmap.md): items 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 8 and 11 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.

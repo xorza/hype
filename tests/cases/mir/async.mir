@@ -318,13 +318,13 @@ main.boxed
     _11: Heap
     _12: bool
     _13: i32
-    _14: &mut async fn() -> i32
+    _14: &mut Box[async fn() -> i32, Heap]
     _15: &mut async fn() -> i32
-    _16: &mut Box[async fn() -> i32, Heap]
+    _16: &mut async fn() -> i32
     _17: i32
-    _18: &mut async fn() -> i32
+    _18: &mut Box[async fn() -> i32, Heap]
     _19: &mut async fn() -> i32
-    _20: &mut Box[async fn() -> i32, Heap]
+    _20: &mut async fn() -> i32
     _21: &mut Box[async fn() -> i32, Heap]
     _22: ()
     _23: &mut Box[async fn() -> i32, Heap]
@@ -378,23 +378,23 @@ bb6:
 bb7:
     StorageLive(_13)
     StorageLive(_14)
+    _14 = &mut _3
     StorageLive(_15)
-    StorageLive(_16)
-    _16 = &mut _3
-    _15 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _16) -> bb8
+    _15 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _14) -> bb8
 bb8:
-    _14 = &mut *_15
-    _13 = await slot 1 of move _14() -> bb9
+    StorageLive(_16)
+    _16 = &mut *_15
+    _13 = await slot 1 of move _16() -> bb9
 bb9:
     StorageLive(_17)
     StorageLive(_18)
+    _18 = &mut _3
     StorageLive(_19)
-    StorageLive(_20)
-    _20 = &mut _3
-    _19 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _20) -> bb10
+    _19 = call hype.core/box.box_get_mut[async fn() -> i32, hype.core/alloc.Heap](move _18) -> bb10
 bb10:
-    _18 = &mut *_19
-    _17 = await slot 1 of move _18() -> bb11
+    StorageLive(_20)
+    _20 = &mut *_19
+    _17 = await slot 1 of move _20() -> bb11
 bb11:
     _0 = Add(_13, _17)
     StorageDead(_20)
@@ -431,20 +431,20 @@ bb1:
 main.click
     _0: i32
     _1: Button button
-    _2: &mut async fn(i32) -> i32
+    _2: &mut Box[async fn(i32) -> i32, Heap]
     _3: &mut async fn(i32) -> i32
-    _4: &mut Box[async fn(i32) -> i32, Heap]
+    _4: &mut async fn(i32) -> i32
     _5: &mut Box[async fn(i32) -> i32, Heap]
     _6: ()
 bb0:
     StorageLive(_2)
+    _2 = &mut _1.on_click
     StorageLive(_3)
-    StorageLive(_4)
-    _4 = &mut _1.on_click
-    _3 = call hype.core/box.box_get_mut[async fn(i32) -> i32, hype.core/alloc.Heap](move _4) -> bb1
+    _3 = call hype.core/box.box_get_mut[async fn(i32) -> i32, hype.core/alloc.Heap](move _2) -> bb1
 bb1:
-    _2 = &mut *_3
-    _0 = await slot 1 of move _2(3_i32) -> bb2
+    StorageLive(_4)
+    _4 = &mut *_3
+    _0 = await slot 1 of move _4(3_i32) -> bb2
 bb2:
     StorageDead(_4)
     StorageDead(_3)

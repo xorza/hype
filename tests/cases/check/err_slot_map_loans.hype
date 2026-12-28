@@ -13,7 +13,8 @@ fn changed(heap: Heap) {
     let one = items.add(Item(health: 1))
     let held = &items[one]
     items.remove(one).drop()
-    items[one].health = held.health
+    items[one].health = 2
+    let after = held.health
     for (id:, ..) in &items {
         items.remove(id).drop()
     }

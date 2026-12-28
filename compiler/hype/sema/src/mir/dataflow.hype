@@ -58,6 +58,8 @@ pub struct MovedUse {
     pub used: NodeId,
     /// Where the place whose move emptied it is written.
     pub moved: NodeId,
+    /// Whether an earlier turn of a loop moved it, as the move comes no sooner in the body than the use.
+    pub is_of_earlier_turn: bool,
 }
 
 /// What a path holds that holds these on two ways to one point: one it has not come into scope on
@@ -222,9 +224,9 @@ impl Dataflow {
                     Some(node) => node,
                     None => return,
                 }
-                let moved = self.mover(heap, lowered, at, nth, path)
+                let (moved:, is_of_earlier_turn:) = self.mover(heap, lowered, at, nth, path)
                 if found.iter().all(|earlier| earlier.moved != moved) {
-                    found.push(MovedUse(used:, moved:))
+                    found.push(MovedUse(used:, moved:, is_of_earlier_turn:))
                 }
             }
         })
@@ -343,7 +345,7 @@ impl Dataflow {
         at: Point,
         nth: usize,
         path: MovePathId,
-    ) -> NodeId {
+    ) -> (moved: NodeId, is_of_earlier_turn: bool) {
         let mir = &lowered.mir
         mut effects: Vec[Effect] = Vec.new(heap)
         mut is_scanned = Vec.filled(heap, mir.blocks.len(), false)
@@ -351,10 +353,14 @@ impl Dataflow {
         mut queue: Vec[BlockId] = Vec.new(heap)
         mut next = 0_usize
         mut before = self.last_end(lowered, at, Some(nth), path, &mut effects)
+        mut is_way_back = false
         mut block = at.block
         loop {
             match before {
-                .Moved(node) => return node,
+                .Moved(node:, at: moved_at) => return (
+                    moved: node,
+                    is_of_earlier_turn: is_way_back && moved_at >= at,
+                ),
                 .Given => { },
                 .Start => for from in mir.blocks.ids() {
                     mir.successors(from, |to| if to == block && !is_scanned[from.index()] {
@@ -370,6 +376,7 @@ impl Dataflow {
             next += 1
             let end = Point(block:, statement: mir.blocks[block].statements.len())
             before = self.last_end(lowered, end, None, path, &mut effects)
+            is_way_back = true
         }
     }
 
@@ -404,11 +411,12 @@ impl Dataflow {
                 // A place taken apart is moved out of where the scrutinee is written.
                 return match effect_def {
                     .Move(..) | .Deinit(..) => {
-                        Before.Moved(Dataflow.read_of(lowered, at, nth, place) else mir.node_of(at))
+                        let node = Dataflow.read_of(lowered, at, nth, place) else mir.node_of(at)
+                        Before.Moved(node:, at:)
                     },
                     // The end of what a pattern leaves of a value is of the value it took.
                     .Drop(place) => match lowered.find_read(at, place) {
-                        Some(node) => Before.Moved(node),
+                        Some(node) => Before.Moved(node:, at:),
                         None => Before.Given,
                     },
                     .Write(..) | .Read(..) => Before.Given,
@@ -422,8 +430,8 @@ impl Dataflow {
 /// What a way back through a block meets last of a path's value.
 @derive(Copy)
 enum Before {
-    /// The node that moved it out.
-    Moved(at: NodeId),
+    /// The node that moved it out, and the point that does.
+    Moved(node: NodeId, at: Point),
     /// It was given or ended here, so no move before this is the one looked for.
     Given,
     /// Neither: the way back goes on past the block's start.

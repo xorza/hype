@@ -118,6 +118,8 @@ typedef struct {
 } MatchArm;
 struct Expr {
     ExprKind kind;
+    // Whether the compiler wrote the call to lend, as `&mut`, what a place leads to.
+    bool lends_place;
     Type type;
     const Node *node;
     Expr *first, *next;

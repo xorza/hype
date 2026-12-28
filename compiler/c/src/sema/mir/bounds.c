@@ -112,24 +112,11 @@ void recheck(Builder *b, Operand target, const Expr *at) {
 }
 Operand indexed(Builder *b, const Expr *e) {
     const Expr *of = e->first;
-    Operand base = of->kind == TAKE ? in_temp(b, of) : operand(b, of);
+    Operand base = of->kind == TAKE ? in_temp(b, of) : place_operand(b, of);
     const Expr *arg = of->next;
-    if (e->kind == INDEX) {
-        Operand index = in_temp(b, arg);
-        if (b->block) {
-            if (!inert(arg)) {
-                recheck(b, base, e);
-            }
-            Operand length = length_of(b, base, e);
-            check_bound(b, e, V_LT, index, length, INDEX_BOUNDS);
-        }
-        return part(b, base, index.slot, SIZE_MAX, e);
-    }
-    const Type position = primitive("usize");
-    const Node *range = required(e->node, R_ARGS);
     Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
     bool changed = false;
-    if (child(range, R_START)) {
+    if (e->kind == INDEX || child(required(e->node, R_ARGS), R_START)) {
         start = in_temp(b, arg);
         changed = !inert(arg);
         arg = arg->next;
@@ -138,12 +125,23 @@ Operand indexed(Builder *b, const Expr *e) {
         end = in_temp(b, arg);
         changed = changed || !inert(arg);
     }
-    if (!b->block) {
-        return base;
-    }
     if (changed) {
         recheck(b, base, e);
     }
+    return part_of(b, e, base, start, end);
+}
+Operand part_of(Builder *b, const Expr *e, Operand base, Operand start, Operand end) {
+    if (e->kind == INDEX) {
+        if (b->block) {
+            Operand length = length_of(b, base, e);
+            check_bound(b, e, V_LT, start, length, INDEX_BOUNDS);
+        }
+        return part(b, base, start.slot, SIZE_MAX, e);
+    }
+    if (!b->block) {
+        return base;
+    }
+    const Type position = primitive("usize");
     Operand length = length_of(b, base, e);
     if (e->value.op == V_CLOSED && end.slot != SIZE_MAX) {
         check_bound(b, e, V_LT, end, length, SLICE_BOUNDS);

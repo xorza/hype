@@ -610,10 +610,12 @@ impl Checker {
             let at = self.names.at(node)
             self.names.error(SemaError.Place(PlaceError.MoveOutOfDestroyed(ty:, at:))).drop()
         }
-        for MovedUse(used:, moved:) in moved_uses.move() {
+        for MovedUse(used:, moved:, is_of_earlier_turn:) in moved_uses.move() {
             let at = self.names.at(used)
             let moved = self.names.at(moved)
-            self.names.error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:))).drop()
+            self.names
+                .error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:, is_of_earlier_turn:)))
+                .drop()
         }
         for Unclosed(name:, ended:) in unclosed.move() {
             // A scope ends at its last token, `}`.

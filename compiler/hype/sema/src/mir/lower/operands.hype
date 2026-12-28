@@ -3,15 +3,17 @@
 use core.alloc.Heap
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.panic
-use hir.{BindingId, ExprId}
-use mir.{Operand, Place, Projection, Rvalue}
+use hir.{BindingId, Borrow, ExprId}
+use mir.{Operand, Place, Projection, RESULT, Rvalue}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bindings.binding_place
+use mir.lower.late_places.{LentLate, is_late, lending_call, put_off, reach}
 use mir.lower.places.lower_place
 use mir.lower.scopes.temp
+use mir.lower.values.lend_place
 use program.adt_region.region_count
 use program.ty.TyId
-use syntax.node.NodeId
+use syntax.node.{Mutability, NodeId}
 use types.ownership.is_copy
 
 /// The operand that reads a place holding a value of the type `ty`: what is not copied
@@ -203,6 +205,7 @@ fn binding_of(lowerer: &Lowerer, expr: ExprId) -> Option[BindingId] {
             .Move(place) => place,
             .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
             .Deref(reference) => reference,
+            .Call(..) => lending_call(lowerer, expr)?.from,
             _ => return None,
         }
     }
@@ -282,7 +285,8 @@ pub(parent) fn is_behind_loan(lowerer: &Lowerer, expr: ExprId) -> bool {
 /// Pushes the operands of `count` expressions that are evaluated one after another, on
 /// the operand stack. One that reads a place is copied to a local of its own where an
 /// expression after it may assign to the place, or where it reads through a loan that would
-/// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
+/// last to a call that takes a `&mut` lent in two phases, which may be of the same value. What is lent
+/// so of a place that an `index_mut` lends is lent once all of them are evaluated.
 pub(parent) fn push_operands(
     lowerer: &mut Lowerer,
     heap: Heap,
@@ -308,26 +312,65 @@ pub(parent) fn push_values(
     early: usize,
     expr: &fn(usize) -> ExprId,
 ) {
+    // Whether an operand is lent in two phases, and of a place that is put off.
     mut is_reserved = false
+    mut is_put_off = false
     for nth in 0..count {
-        if lowerer.hir.tables.exprs[expr(nth)] is .Ref(borrow: .TwoPhase, ..) {
+        if lowerer.hir.tables.exprs[expr(nth)] is .Ref(borrow: .TwoPhase, place:) {
             is_reserved = true
-            break
+            is_put_off = is_put_off || is_late(lowerer, place)
         }
     }
+    let first_late = lowerer.lent_late.len()
     let outer = lowerer.builder.wait_reads()
     for nth in 0..count {
-        let expr = expr(nth)
-        let is_early = nth < early || is_reserved && is_behind_loan(lowerer, expr)
-        let operand = if is_early && is_read(lowerer, expr) {
-            operand_in_temp(lowerer, heap, expr)
+        let one = expr(nth)
+        let late = match lowerer.hir.tables.exprs[one] {
+            .Ref(borrow: .TwoPhase, place:) => put_off(lowerer, heap, place),
+            _ => None,
+        }
+        let operand = if late is Some(place) {
+            lowerer.lent_late.push(
+                LentLate(operand: lowerer.operand_stack.len(), lent: one, place:),
+            )
+            // Holds the place of the loan until it is made.
+            Operand.Copy(Place.whole(RESULT))
+        } else if is_read(lowerer, one) &&
+                (nth < early ||
+                    is_reserved && is_behind_loan(lowerer, one) ||
+                    is_put_off && is_lent_late(lowerer, count, one, expr)) {
+            operand_in_temp(lowerer, heap, one)
         } else {
-            lower_operand(lowerer, heap, expr)
+            lower_operand(lowerer, heap, one)
         }
         lowerer.operand_stack.push(operand)
         lowerer.builder.wait_reads().drop()
     }
+    for nth in first_late..lowerer.lent_late.len() {
+        let LentLate(operand:, lent:, place:) = lowerer.lent_late[nth]
+        let of = place.expr
+        let place = reach(lowerer, place, Mutability.Mutable, true)
+        let ty = lowerer.ty(lent)
+        let node = lowerer.hir.tables.nodes[lent]
+        let to = temp(lowerer, ty, node)
+        lend_place(lowerer, Borrow.TwoPhase, place, of, to, node)
+        let lent = read(lowerer, to, ty)
+        lowerer.operand_stack[operand] = lent
+    }
+    if first_late < lowerer.lent_late.len() {
+        lowerer.positions.truncate(lowerer.lent_late[first_late].place.positions)
+        lowerer.lent_late.truncate(first_late)
+    }
     lowerer.builder.resume_reads(outer)
+}
+
+/// Whether one of the `count` operands is lent of a place that is put off, in the binding that `read` is in too.
+fn is_lent_late(lowerer: &Lowerer, count: usize, read: ExprId, expr: &fn(usize) -> ExprId) -> bool {
+    (0..count).any(|nth| match lowerer.hir.tables.exprs[expr(nth)] {
+        .Ref(borrow: .TwoPhase, place:) => is_late(lowerer, place) &&
+            !is_of_other(lowerer, read, place),
+        _ => false,
+    })
 }
 
 pub(parent) fn operand_pair(

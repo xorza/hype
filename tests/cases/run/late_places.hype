@@ -1,0 +1,205 @@
+//- package.hype
+name = "corpus.late_places"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+// `index_mut` is called last: after every part of the place, after the right side of an assignment and after the
+// other arguments of a method, so each of them may use what the place is lent from.
+use core.alloc.Heap
+use core.box.Box
+use core.ops.{AddAssign, Index, IndexMut}
+use core.slot_map.SlotMap
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use std.out.Out
+
+/// What ran so far, a digit each: 1 `index`, 2 `index_mut`, 3 a position, 4 a value.
+struct Log { digits: Atomic[u64] }
+
+impl Log {
+    fn note(self: &Self, digit: u64) {
+        self.digits.store(self.digits.load() * 10 + digit)
+    }
+
+    fn at(self: &Self, position: usize) -> usize {
+        self.note(3)
+        position
+    }
+
+    fn value(self: &Self, value: i64) -> i64 {
+        self.note(4)
+        value
+    }
+
+    fn taken(self: &Self) -> u64 {
+        let digits = self.digits.load()
+        self.digits.store(0)
+        digits
+    }
+}
+
+struct Cells { log: &Log, cells: Array[i64, 3] }
+
+impl Index[usize] for Cells {
+    type Output = i64
+    fn index(self: &Self, at: usize) -> &i64 {
+        self.log.note(1)
+        &self.cells[at]
+    }
+}
+
+impl IndexMut[usize] for Cells {
+    fn index_mut(self: &mut Self, at: usize) -> &mut i64 {
+        self.log.note(2)
+        &mut self.cells[at]
+    }
+}
+
+fn order(log: &Log)
+        uses Out {
+    mut a = Cells(log:, cells: [1, 2, 3])
+    mut b = Cells(log:, cells: [10, 20, 30])
+    a[log.at(0)] = log.value(5)
+    // position, value, index_mut
+    Out.print("${log.taken()} ${a.cells[0]}").drop()
+    a[log.at(0)] = a[log.at(1)]
+    // position, position, index, index_mut: 2
+    Out.print("${log.taken()} ${a.cells[0]}").drop()
+    // What reads the place first and is apart from it finds it once.
+    a[log.at(0)] += b[log.at(1)]
+    // position, index_mut, position, index: 2 + 20
+    Out.print("${log.taken()} ${a.cells[0]}").drop()
+    // What uses the same finds it twice: the first by `index`.
+    a[log.at(0)] -= a[log.at(2)]
+    // position, index, position, index, index_mut: 22 - 3
+    Out.print("${log.taken()} ${a.cells[0]}").drop()
+    // It is read before the value runs, which changes it: 20 + 100
+    b[1] += {
+        b.cells[1] = 7
+        log.value(100)
+    }
+    // index, value, index_mut
+    Out.print("${log.taken()} ${b.cells[1]}").drop()
+    mut rows = [Cells(log:, cells: [1, 2, 3]), Cells(log:, cells: [4, 5, 6])]
+    rows[log.at(1)][log.at(2)] *= log.value(2)
+    // position, position, index_mut, value: 6 * 2
+    Out.print("${log.taken()} ${rows[1].cells[2]}").drop()
+}
+
+struct Item { x: i64, name: String }
+
+impl Item {
+    fn hit(self: &mut Self, by: i64) -> i64 {
+        self.x += by
+        self.x
+    }
+}
+
+struct Pair { a: i64, b: i64 }
+
+impl AddAssign[i64] for Pair {
+    fn add_assign(self: &mut Self, rhs: i64) {
+        self.a += rhs
+        self.b -= rhs
+    }
+}
+
+struct World { items: Vec[Item], weights: Vec[i64], step: i64 }
+
+impl World {
+    fn next(self: &mut Self) -> i64 {
+        self.step += 1
+        self.step
+    }
+
+    fn total(self: &Self) -> i64 {
+        mut total = 0_i64
+        for item in &self.items {
+            total += item.x
+        }
+        total
+    }
+
+    fn turn(self: &mut Self) -> i64 {
+        // 3 + 6
+        self.items[0].x += self.total()
+        // 9 + 100
+        self.items[0].x += self.weights[0]
+        // 1 + 1
+        self.items[1].x = self.next()
+        // (2 + 3) * 1000 + 109
+        self.items[1].hit(self.next()) * 1000 + self.items[0].x
+    }
+}
+
+fn text(heap: Heap, text: &Str) -> String {
+    String.from(heap, text)
+}
+
+fn library(heap: Heap)
+        uses Out {
+    mut items = Vec.new(heap)
+    items.push(Item(x: 3, name: text(heap, "a")))
+    items.push(Item(x: 5, name: text(heap, "b")))
+    items[0].x -= items[1].x
+    // 3 - 5
+    Out.print("${items[0].x}").drop()
+    items[0].x = items[1].x
+    Out.print("${items[0].x}").drop()
+    // 5 + 5
+    Out.print("${items[0].hit(items[1].x)}").drop()
+    // What the place holds ends once the new value is made.
+    items[0].name = text(heap, items[1].name.as_str())
+    items[1].name = text(heap, "c")
+    Out.print("${items[0].name}${items[1].name}").drop()
+    // The value moves the items to a larger room before the first is found.
+    items[0].x = {
+        for x in 0_i64..100 {
+            items.push(Item(x:, name: String.new(heap)))
+        }
+        // The 100th of those from 0.
+        items[101].x
+    }
+    Out.print("${items[0].x}").drop()
+
+    mut grid = Vec.new(heap)
+    grid.push(Vec.from_slice(heap, &[1_i64, 2, 3]))
+    grid.push(Vec.from_slice(heap, &[4_i64, 5]))
+    grid[0][grid[0].len() - 1] = grid[1][1]
+    grid[1][grid[0].len() - 2] += grid[0][2] * grid[1][0]
+    grid[0][1..][grid[1].len() - 1] = grid[0][0] - 1
+    // 1 - 1, 5 + 5 * 4
+    Out.print("${grid[0][2]} ${grid[1][1]}").drop()
+
+    mut pairs = Vec.new(heap)
+    pairs.push(Pair(a: 1, b: 2))
+    pairs[0] += pairs[0].b
+    // 1 + 2, 2 - 2
+    Out.print("${pairs[0].a} ${pairs[0].b}").drop()
+
+    mut slots = SlotMap.new(heap)
+    let first = slots.add(7_i64)
+    let second = slots.add(8_i64)
+    slots[first] *= slots[second]
+    Out.print("${slots[first]}").drop()
+
+    mut boxed = Box.new(heap, Pair(a: 6, b: 7))
+    boxed.a = boxed.b
+    boxed.b += boxed.a * boxed.b
+    // 7, 7 + 49
+    Out.print("${boxed.a} ${boxed.b}").drop()
+
+    mut world = World(items: items.move(), weights: Vec.from_slice(heap, &[100_i64]), step: 1)
+    world.items.truncate(2)
+    world.items[0].x = 3
+    world.items[1].x = 3
+    Out.print("${world.turn()}").drop()
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let log = Log(digits: Atomic.new(0_u64))
+    order(&log)
+    library(heap)
+}

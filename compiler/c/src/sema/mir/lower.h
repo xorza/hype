@@ -50,5 +50,11 @@ Operand in_temp(Builder *b, const Expr *e);
 bool inert(const Expr *e);
 bool promotable(const Expr *e);
 size_t promote(Checked *checked, const Expr *e);
+// That of a place that is not lent late.
+Operand place_operand(Builder *b, const Expr *e);
+Operand lend_place(Builder *b, const Expr *borrow, Operand of);
+void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t dest);
 Operand indexed(Builder *b, const Expr *e);
+// The value or the range of `base` that `e` names, which is checked to be there.
+Operand part_of(Builder *b, const Expr *e, Operand base, Operand start, Operand end);
 void recheck(Builder *b, Operand target, const Expr *at);

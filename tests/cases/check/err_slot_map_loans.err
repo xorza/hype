@@ -5,20 +5,20 @@ src/main.hype:11:17: note: lent here
     let held = &items[one]
                 ^^^^^
 src/main.hype:13:5: error: `items` is lent, and the loan is still used: this lends it as `&mut`
-    items[one].health = held.health
+    items[one].health = 2
     ^^^^^
 src/main.hype:11:17: note: lent here
     let held = &items[one]
                 ^^^^^
-src/main.hype:15:9: error: `items` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:16:9: error: `items` is lent, and the loan is still used: this lends it as `&mut`
         items.remove(id).drop()
         ^^^^^
-src/main.hype:14:22: note: lent here
+src/main.hype:15:22: note: lent here
     for (id:, ..) in &items {
                      ^^^^^^
-src/main.hype:20:9: error: `table` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:21:9: error: `table` is lent, and the loan is still used: this lends it as `&mut`
         table.remove(id).drop()
         ^^^^^
-src/main.hype:19:22: note: lent here
+src/main.hype:20:22: note: lent here
     for (id:, ..) in &table {
                      ^^^^^^

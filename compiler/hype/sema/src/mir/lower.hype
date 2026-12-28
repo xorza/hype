@@ -11,6 +11,7 @@ use mir.body_builder.BodyBuilder
 use mir.lower.bindings.{closure_params, declare, span_of}
 use mir.lower.calls.{lower_call, lower_call_fn}
 use mir.lower.conditions.{condition, lower_condition, lower_logic, tests_pattern}
+use mir.lower.late_places.LentLate
 use mir.lower.matches.{lower_chosen, lower_let, lower_match}
 use mir.lower.operands.{named_data, read_named}
 use mir.lower.scopes.{Loop, Scopes, close_scope, end_params, exit_to, leave_scopes, temp}
@@ -68,6 +69,10 @@ pub struct Lowerer {
     pub(parent) pat_bindings: Vec[BindingId],
     /// The operands of the lists being built, the innermost last.
     pub(parent) operand_stack: Vec[Operand],
+    /// The positions of the places that are put off, the innermost last.
+    pub(parent) positions: Vec[LocalId],
+    /// The operands on the stack that are lent of a place that is put off, the innermost last.
+    pub(parent) lent_late: Vec[LentLate],
     /// How many parameters the body has, a closure's captures among them.
     pub(parent) param_count: usize,
     /// Where each binding is that is in no local of its own: one of its function that a closure
@@ -128,6 +133,8 @@ impl Lowerer {
             choices: Vec.new(heap),
             pat_bindings: Vec.new(heap),
             operand_stack: Vec.new(heap),
+            positions: Vec.new(heap),
+            lent_late: Vec.new(heap),
             param_count: 0,
             elsewhere: Vec.new(heap),
             captured: Vec.new(heap),
@@ -160,6 +167,8 @@ impl Lowerer {
         lowerer.builder.end(Terminator.Return, node)
         lowerer.scopes.assert_closed()
         assert(lowerer.operand_stack.is_empty())
+        assert(lowerer.positions.is_empty())
+        assert(lowerer.lent_late.is_empty())
         let Lowerer(
             builder:,
             env:,
@@ -475,7 +484,11 @@ impl Lowerer {
 
     /// `&pointee`.
     pub(parent) fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
-        self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
+        self.reference_ty(pointee, Mutability.Shared)
+    }
+
+    pub(parent) fn reference_ty(self: &mut Self, pointee: TyId, mutability: Mutability) -> TyId {
+        self.program.types.intern(TyKind.Ref(mutability:, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.

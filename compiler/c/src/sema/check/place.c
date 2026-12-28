@@ -87,6 +87,7 @@ static Expr *mutable_box(Checker *c, Expr *call) {
     lent->value.reserved = true;
     Function *method = access ? box_access(c, access, lent) : NULL;
     call->value.callee = method;
+    call->lends_place = true;
     call->type = method ? method->result : unknown_type();
     return base;
 }

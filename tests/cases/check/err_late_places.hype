@@ -1,0 +1,63 @@
+//- package.hype
+name = "corpus.err_late_places"
+//- src/main.hype
+// `index_mut` is called last where the compiler writes the call, and lends no later than the program where that does.
+use core.ops.IndexMut
+use core.vec.Vec
+
+struct Item { x: i64 }
+
+impl Item {
+    fn hit(self: &mut Self, by: i64) { self.x += by }
+    fn take(self: &mut Self, all: Vec[Item]) { self.x = all[0].x }
+}
+
+fn set(item: &mut Item, x: i64) { item.x = x }
+
+fn set_both(one: &mut Item, other: &mut Item) { one.x = other.x }
+
+fn lent_by_the_program(mut items: Vec[Item]) {
+    set(&mut items[0], items[1].x)
+    items.index_mut(0_usize).x = items[1].x
+    items.index_mut(0_usize).x += items[1].x
+    items.index_mut(0_usize).hit(items[1].x)
+}
+
+fn lent_before(mut items: Vec[Item]) {
+    let first = &items[0]
+    items[1].x = first.x
+    items[1].x = 2
+    items[1].x += first.x
+    items[1].hit(first.x)
+}
+
+fn both(mut items: Vec[&mut Item]) { set_both(items[0], items[1]) }
+
+fn given_away(mut items: Vec[Item]) {
+    items[0].take(items.move())
+    items[0].x = 1
+}
+
+fn given_away_as_a_value(mut items: Vec[Item]) {
+    items[0].x = {
+        items.move().drop()
+        1
+    }
+}
+
+fn given_away_in_a_loop(mut items: Vec[Item]) {
+    loop {
+        items[0].x = 1
+        items.move().drop()
+    }
+}
+
+// A range is no copy, so it finds the place once, before the value.
+fn by_a_range(mut bytes: Vec[u8]) {
+    bytes[1..][0] = bytes[0]
+    bytes[1..][0] += bytes[0]
+}
+
+fn of_no_mut(items: Vec[Item]) { items[0].x = items[1].x }
+
+fn main() { }

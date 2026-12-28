@@ -112,6 +112,7 @@ add_library(compiler OBJECT
     src/sema/check/fallible.c
     src/sema/check/iteration.c
     src/sema/check/overload.c
+    src/sema/mir/late_places.c
     src/sema/mir/lower_operator.c
     src/sema/resolve/intrinsic.c
     src/sema/mir/primitives.c

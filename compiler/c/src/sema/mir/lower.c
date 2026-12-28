@@ -1,4 +1,4 @@
-#include "lower.h"
+#include "late_places.h"
 #include <assert.h>
 #include <stdlib.h>
 
@@ -101,8 +101,10 @@ static bool captured(const Builder *b, const Binding *binding) {
 }
 // What the place `e` is in, by whatever leads there.
 static const Binding *assigned_binding(const Expr *e) {
-    while (e->kind == PROJECT || e->kind == DEREF || e->kind == INDEX || e->kind == SLICE) {
-        e = e->first;
+    while (e->kind == PROJECT || e->kind == DEREF || e->kind == INDEX || e->kind == SLICE ||
+           lent_from(e)) {
+        const Expr *from = lent_from(e);
+        e = from ? from : e->first;
     }
     return e->kind == BINDING ? e->value.binding : NULL;
 }
@@ -155,7 +157,7 @@ static Operand taken_operand(Builder *b, const Expr *e) {
 }
 static Operand pointee_operand(Builder *b, const Expr *e) {
     const bool apart = e->first->kind == TAKE || e->first->kind == LITERAL;
-    Operand base = apart ? in_temp(b, e->first) : operand(b, e->first);
+    Operand base = apart ? in_temp(b, e->first) : place_operand(b, e->first);
     base = pointed_to(b->arena, base);
     if (base.source.use) {
         base.source.use = e;
@@ -163,7 +165,7 @@ static Operand pointee_operand(Builder *b, const Expr *e) {
     return base;
 }
 static Operand member_operand(Builder *b, const Expr *e) {
-    const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
+    const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : place_operand(b, e->first);
     Operand member = project(b->arena, base, e->value.member);
     if (member.source.use) {
         member.source.use = e;
@@ -230,6 +232,13 @@ static Operand named_operand(Builder *b, const Expr *e) {
     }
 }
 Operand operand(Builder *b, const Expr *e) {
+    if (late_place(e)) {
+        const LatePlace late = put_off(b, e);
+        return reach_place(b, &late, MUT_REF, false);
+    }
+    return place_operand(b, e);
+}
+Operand place_operand(Builder *b, const Expr *e) {
     const Operand named = named_operand(b, e);
     const bool is_place =
         e->kind == BINDING || e->kind == PROJECT || e->kind == DEREF || e->kind == INDEX;
@@ -266,7 +275,8 @@ typedef struct {
     const Expr *until;
     // One that is given away where nothing of what is emitted for the call would tell of it.
     const Expr *aside;
-    bool reserved;
+    // Whether one is lent in two phases, and of a place that is put off.
+    bool reserved, late;
 } Evaluation;
 static Evaluation evaluation(const Expr *first) {
     Evaluation plan = {0};
@@ -279,6 +289,7 @@ static Evaluation evaluation(const Expr *first) {
         }
         if (e->kind == BORROW && e->value.reserved) {
             plan.reserved = true;
+            plan.late = plan.late || late_place(e->first);
         }
         if (!e->label) {
             continue;
@@ -370,6 +381,18 @@ static Operand operand_apart(Builder *b, const Expr *e) {
     const bool reads = e->kind == TAKE || (is_place(e) && e->kind != SLICE);
     return reads && behind_loan(b, e) ? in_temp(b, e) : operand(b, e);
 }
+// Whether one of the arguments is lent of a place that is put off, in the binding that `read` is in
+// too.
+static bool lent_late(const Expr *args, const Expr *read) {
+    const Binding *of = assigned_binding(read->kind == TAKE ? read->first : read);
+    for (const Expr *arg = args; arg; arg = arg->next) {
+        if (arg->kind == BORROW && arg->value.reserved && late_place(arg->first) &&
+            (!of || of == assigned_binding(arg->first))) {
+            return true;
+        }
+    }
+    return false;
+}
 static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
     assert(e);
     if (e == plan->until) {
@@ -412,8 +435,24 @@ Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op)
         plan.aside = arg;
     }
     Operand *args = NEW(b->arena, Operand, arity);
-    for (size_t i = 0; i < arity; i++, arg = arg->next) {
-        args[i] = capture(b, arg, &plan);
+    LatePlace *late = plan.late ? NEW(b->arena, LatePlace, arity) : NULL;
+    const Expr *value = arg;
+    for (size_t i = 0; i < arity; i++, value = value->next) {
+        if (!late) {
+            args[i] = capture(b, value, &plan);
+        } else if (value->kind == BORROW && value->value.reserved && late_place(value->first)) {
+            late[i] = put_off(b, value->first);
+        } else {
+            const bool reads = value->kind == TAKE || is_place(value);
+            args[i] = reads && lent_late(arg, value) ? in_temp(b, value) : capture(b, value, &plan);
+        }
+    }
+    // What is lent of a place that is put off is lent once all of them are evaluated.
+    value = arg;
+    for (size_t i = 0; late && i < arity; i++, value = value->next) {
+        if (value->kind == BORROW && value->value.reserved && late_place(value->first)) {
+            args[i] = lend_place(b, value, reach_place(b, &late[i], MUT_REF, true));
+        }
     }
     return args;
 }
@@ -508,6 +547,54 @@ static void loop_body(Builder *b, const Expr *expr) {
     b->may_skip = b->may_skip || expr->type.kind == NEVER;
     place(b, loop.exit);
 }
+// What an assignment writes, a value or that of the operator `op` on `left` and `right`.
+static void assign_late(Builder *b, const Expr *expr) {
+    const Expr *lhs = expr->first, *rhs = lhs->next;
+    const LatePlace late = put_off(b, lhs);
+    Instruction write = {.kind = COPY, .at = expr};
+    Operand *args = NEW(b->arena, Operand, 2);
+    write.args = args;
+    Operand target = {0};
+    if (expr->value.op == V_ASSIGN) {
+        // What is read where it is lies apart from what the place is lent from, so the loan is made
+        // first.
+        const Binding *source = place_binding(rhs);
+        const bool there = rhs->kind == LITERAL || rhs->kind == PARAM_VALUE ||
+                           (source && source != assigned_binding(lhs) && !behind_loan(b, rhs));
+        if (!there) {
+            args[0] = in_temp(b, rhs);
+        }
+        target = reach_place(b, &late, MUT_REF, !inert(rhs));
+        if (needs_drop(lhs->type)) {
+            destroy(b, target, expr);
+        }
+        if (there) {
+            args[0] = operand(b, rhs);
+        }
+    } else {
+        write.kind = CALCULATE;
+        write.data.op = assignment_op(expr->value.op);
+        // Where the value uses what the place is lent from, a `&` leaves it that: so the place is
+        // reached by one to be read, and once more to be written.
+        const bool twice = late.repeatable && used_in(b, late.from, rhs);
+        target = reach_place(b, &late, twice ? SHARED_REF : MUT_REF, false);
+        args[0] = target;
+        if (twice || !inert(rhs)) {
+            args[0] = (Operand){.type = target.type, .slot = local(b, target.type, NULL)};
+            emit(b,
+                 (Instruction){.kind = COPY, .dest = args[0].slot, .args = (Operand[1]){target}});
+        }
+        args[1] = twice ? in_temp(b, rhs) : operand_apart(b, rhs);
+        if (twice) {
+            target = reach_place(b, &late, MUT_REF, !inert(rhs));
+        } else if (!inert(rhs)) {
+            recheck(b, target, expr);
+        }
+    }
+    write.dest = target.slot;
+    write.field = target.field;
+    emit(b, write);
+}
 static void binary(Builder *b, const Expr *expr, size_t dest) {
     const Expr *lhs = expr->first, *rhs = lhs->next;
     Tag op = expr->value.op;
@@ -541,8 +628,12 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
     }
     const Projection *field = NULL;
     Operand a = {.slot = SIZE_MAX};
+    if (op >= V_ASSIGN && late_place(lhs)) {
+        assign_late(b, expr);
+        return;
+    }
     if (op >= V_ASSIGN) {
-        const Operand target = operand(b, lhs);
+        const Operand target = place_operand(b, lhs);
         dest = target.slot;
         field = target.field;
         if (op == V_ASSIGN) {
@@ -768,7 +859,6 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     const bool indirect = expr->kind == CALL_FN;
-    const bool table = indirect && arg->type.kind != EXTERN_FUNCTION;
     size_t arity = callee->arity + (indirect ? 1U : 0U);
     if (!indirect && variadic_function(callee)) {
         arity = 0;
@@ -783,17 +873,21 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
     if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
         return;
     }
+    call_item(b, expr, args, arity, dest);
+}
+void call_item(Builder *b, const Expr *call, Operand *args, size_t arity, size_t dest) {
+    const bool table = call->kind == CALL_FN && call->first->type.kind != EXTERN_FUNCTION;
     BasicBlock *next = fresh(b);
     emit(b, (Instruction){.kind = INVOKE,
                           .dest = dest,
                           .args = args,
                           .target = next,
-                          .at = expr,
-                          .data.call = &(Invocation){.callee = expr->value.callee,
+                          .at = call,
+                          .data.call = &(Invocation){.callee = call->value.callee,
                                                      .method_slot = table ? TABLE_METHODS : 0,
                                                      .arity = arity}});
     place(b, next);
-    if (expr->type.kind == NEVER) {
+    if (call->type.kind == NEVER) {
         stop_after_never(b);
     }
 }
@@ -921,6 +1015,12 @@ static void lower_borrow(Builder *b, const Expr *expr, size_t dest) {
                      : in_temp(b, arg);
     of.moving = false;
     emit(b, (Instruction){.kind = ADDRESS, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+}
+Operand lend_place(Builder *b, const Expr *borrow, Operand of) {
+    const size_t slot = local(b, borrow->type, NULL);
+    of.moving = false;
+    emit(b, (Instruction){.kind = ADDRESS, .at = borrow, .dest = slot, .args = (Operand[1]){of}});
+    return (Operand){.type = borrow->type, .slot = slot, .moving = !copyable(borrow->type)};
 }
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {

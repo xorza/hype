@@ -3,11 +3,12 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use hir.{Borrow, ExprId, Init}
-use mir.{Operand, Projection, Rvalue, WHOLE}
+use mir.{Operand, Place, Projection, Rvalue, WHOLE}
 use mir.constant_writer.constant_data
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bounds.check_again
 use mir.lower.intrinsics.ty_arg
+use mir.lower.late_places.{is_used_in, put_off, reach, reach_last}
 use mir.lower.operands.{
     is_behind_loan, is_closure_written, is_inert, is_of_copied_name, is_of_data, is_of_other,
     is_read, is_written_once, lower_operand, operand_apart, operand_in_temp, operand_pair,
@@ -16,7 +17,7 @@ use mir.lower.operands.{
 use mir.lower.places.lower_place
 use mir.lower.scopes.temp
 use program.ty.{ArgsId, TyId, TyKind}
-use syntax.node.Mutability
+use syntax.node.{Mutability, NodeId}
 use types.ownership.{is_copy, needs_drop}
 use value.bin_op.BinOp
 
@@ -265,9 +266,30 @@ pub(parent) fn lower_ref(
     if borrow.mutability() == Mutability.Mutable {
         assert(!is_of_data(lowerer, of))
     }
-    lowerer.builder.note_read(place, hir.tables.nodes[of])
     let dest = lowerer.place_of(dest, expr)
+    lend_place(lowerer, borrow, place, of, dest, node)
+}
+
+/// Writes the loan of `place`, which `of` names, to `dest`.
+pub(parent) fn lend_place(
+    lowerer: &mut Lowerer,
+    borrow: Borrow,
+    place: Place,
+    of: ExprId,
+    dest: Place,
+    node: NodeId,
+) {
+    lowerer.builder.note_read(place, lowerer.hir.tables.nodes[of])
     lowerer.builder.push(dest, Rvalue.Ref(borrow:, place:), node)
+}
+
+/// Whether `value` is read where it is, from another binding than the one `target` is in and through no
+/// loan, so that it is the same after what `target` holds ends, or is lent.
+fn is_apart(lowerer: &mut Lowerer, value: ExprId, target: ExprId) -> bool {
+    is_read(lowerer, value) &&
+        is_inert(lowerer, value) &&
+        is_of_other(lowerer, value, target) &&
+        !is_behind_loan(lowerer, value)
 }
 
 /// `target = value`.
@@ -281,16 +303,28 @@ pub(parent) fn lower_assign(
 ) {
     let node = lowerer.hir.tables.nodes[expr]
     let ty = lowerer.ty(target)
+    if put_off(lowerer, heap, target) is Some(late) {
+        // What is read where it is lies apart from what the place is lent from, so the loan is made first.
+        let is_there = lowerer.hir.tables.exprs[value] is .Literal(..) ||
+            is_apart(lowerer, value, target)
+        let made = (!is_there).then(|| operand_in_temp(lowerer, heap, value))
+        let place = reach_last(lowerer, late, !is_inert(lowerer, value))
+        if needs_drop(lowerer.program, ty) {
+            lowerer.builder.drop_place(place, node)
+        }
+        let value = made else lower_operand(lowerer, heap, value)
+        lowerer.builder.push(place, Rvalue.Use(value), node)
+        lowerer.write_unit(dest, expr)
+        return
+    }
     let place = lower_place(lowerer, heap, target)
     if needs_drop(lowerer.program, ty) {
         // As Rust: the new value is made, what the place holds ends, and the
         // new value is written. One read where it is, from another binding and through
         // no loan, is read as it is written: nothing in between runs to tell.
-        let is_apart = is_read(lowerer, value) &&
-            is_inert(lowerer, value) &&
-            is_of_other(lowerer, value, target) &&
-            !is_behind_loan(lowerer, value)
-        let made = (!is_apart).then(|| operand_in_temp(lowerer, heap, value))
+        let made = (!is_apart(lowerer, value, target)).then(
+            || operand_in_temp(lowerer, heap, value),
+        )
         if made is Some(_) {
             check_again(lowerer, place, node)
         }
@@ -332,7 +366,24 @@ pub(parent) fn lower_compound_assign(
     // `place = place op value` reads.
     let ty = lowerer.ty(place)
     let place_node = hir.tables.nodes[place]
-    let place = lower_place(lowerer, heap, place)
+    let place = if put_off(lowerer, heap, place) is Some(late) {
+        if late.is_repeatable && is_used_in(lowerer, heap, late.from, value) {
+            // The value uses what the place is lent from, which a `&` leaves it: so the place is
+            // reached by one to be read, and once more to be written.
+            let read_at = reach(lowerer, late, Mutability.Shared, false)
+            lowerer.builder.note_read(read_at, place_node)
+            let lhs = temp(lowerer, ty, place_node)
+            lowerer.builder.push(lhs, Rvalue.Use(Operand.Copy(read_at)), place_node)
+            let rhs = operand_in_temp(lowerer, heap, value)
+            let place = reach_last(lowerer, late, !is_inert(lowerer, value))
+            lowerer.builder.push(place, Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs:), node)
+            lowerer.write_unit(dest, expr)
+            return
+        }
+        reach_last(lowerer, late, false)
+    } else {
+        lower_place(lowerer, heap, place)
+    }
     lowerer.builder.note_read(place, place_node)
     mut lhs = read(lowerer, place, ty)
     if !is_inert(lowerer, value) {

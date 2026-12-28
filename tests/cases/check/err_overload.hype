@@ -137,9 +137,6 @@ fn indexes(mut army: Army, unit: Unit) {
     let first = army[0]
 }
 
-// What is assigned to is lent before the value runs, as what is written first runs first.
-fn copies(mut grid: Grid) { grid[0] = grid[1] }
-
 // No impl, an operator with no trait, operands of two types, and references compared.
 fn others(p: Point, a: Money, b: Money) {
     let missing = p < p

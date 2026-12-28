@@ -237,6 +237,7 @@ Expr *mutable_index(Checker *c, Expr *call) {
     lent->type = reference_to(c->arena, MUT_REF, base->type);
     lent->value.reserved = true;
     call->value.callee = method;
+    call->lends_place = true;
     call->type = method ? method->result : unknown_type();
     return base;
 }

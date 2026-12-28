@@ -8,16 +8,21 @@ typedef struct {
     Holding *drop;
     size_t order;
 } Read;
+typedef struct {
+    const Expr *at;
+    size_t order;
+} Move;
 struct Effect {
     const BasicBlock *block;
     Read first;
     Holding final;
-    const Expr *moved;
+    Move moved;
     Effect *previous;
 };
 typedef struct MovedUse MovedUse;
 struct MovedUse {
-    const Expr *use, *moved;
+    const Expr *use;
+    Move moved;
     size_t order;
     MovedUse *next;
 };
@@ -30,7 +35,7 @@ typedef struct {
 } Scan;
 typedef struct {
     const BasicBlock *block;
-    const Expr *moved;
+    Move moved;
 } Edge;
 typedef struct {
     const Effect *effect;
@@ -49,12 +54,11 @@ static void place_name(Buffer *message, const Expr *binding) {
         write_string(message, binding->value.binding->name);
     }
 }
-static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
+static void report_move(Syntax *syntax, const MovedUse *found) {
     static const char here[] = "moved here",
                       earlier_turn[] = "moved here, in an earlier turn of the loop";
-    const Expr *binding = place(use);
+    const Expr *binding = place(found->use), *moved = place(found->moved.at);
     const Span at = span_of(binding->node);
-    const Span source = span_of(place(moved)->node);
     for (size_t j = 0; j < syntax->problem_count; j++) {
         const Problem *earlier = &syntax->problems[j];
         const bool of_move = earlier->note == here || earlier->note == earlier_turn;
@@ -64,17 +68,16 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
     }
     Buffer message = {.arena = syntax->arena};
     write_string(&message, "`");
-    place_name(&message, place(moved));
+    place_name(&message, moved);
     write_string(&message, "` was moved, and holds no value here");
     repeat(&message, 0, 1);
     diagnose(syntax, (Problem){.span = at,
                                .text = message.data,
                                .note_file = &syntax->file,
-                               .note_span = source,
-                               .note = source.start < at.start ||
-                                               (source.start > at.start && source.end <= at.end)
-                                           ? here
-                                           : earlier_turn});
+                               .note_span = span_of(moved->node),
+                               // One that comes no sooner in the body than the use is of a turn
+                               // before.
+                               .note = found->moved.order < found->order ? here : earlier_turn});
 }
 static Effect *effect(Scan *scan, Path *path) {
     Effect *old = path->effects;
@@ -86,17 +89,18 @@ static Effect *effect(Scan *scan, Path *path) {
     path->effects = current;
     return current;
 }
-static void apply(Scan *scan, const Read *read, Holding state, const Expr *moved) {
+static void apply(Scan *scan, const Read *read, Holding state, Move moved) {
     if (read->drop) {
         *read->drop = (Holding)(*read->drop | state);
     }
-    if (moved && read->use) {
+    if (moved.at && read->use) {
         // Propagation visits paths out of order. Keep the first use in MIR order per move.
         for (MovedUse *use = scan->missing; use; use = use->next) {
-            if (place(use->moved)->node == place(moved)->node) {
+            if (place(use->moved.at)->node == place(moved.at)->node) {
                 if (use->order > read->order) {
                     use->order = read->order;
                     use->use = read->use;
+                    use->moved = moved;
                 }
                 return;
             }
@@ -141,7 +145,7 @@ static void use_operand(Scan *scan, Operand arg) {
             assert(found.exact);
             state->block = scan->block;
             state->final = EMPTY;
-            state->moved = arg.source.use;
+            state->moved = (Move){.at = arg.source.use, .order = scan->order++};
         }
     }
 }
@@ -177,7 +181,8 @@ static void write_place(Scan *scan, const Instruction *i) {
         }
         state->block = scan->block;
         state->final = states || i->kind < COPY ? EMPTY : FULL;
-        state->moved = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
+        const Expr *at = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
+        state->moved = (Move){.at = at, .order = scan->order++};
     }
 }
 // A call or a drop ends a MIR block. Along a chain with one way in and out,
@@ -275,7 +280,7 @@ static void propagate(Scan *scan) {
             work.count = 0;
             work.stamp++;
             if (initial == state) {
-                enqueue(&work, (Edge){.block = mir->blocks, .moved = NULL});
+                enqueue(&work, (Edge){.block = mir->blocks});
             }
             for (const Effect *s = effects; s; s = s->previous) {
                 if (s->final == state) {
@@ -467,7 +472,7 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
         arena_rewind(arena, mark);
         if (stage != DROP_CHOSEN) {
             for (const MovedUse *use = scan.missing; use; use = use->next) {
-                report_move(scan.syntax, use->use, use->moved);
+                report_move(scan.syntax, use);
             }
             if (!f->origin || f->origin->reflecting) {
                 check_closing(&scan);

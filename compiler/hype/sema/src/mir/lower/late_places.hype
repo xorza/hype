@@ -1,0 +1,313 @@
+//! Places that a call the compiler wrote lends, `index_mut` or that of a `Box`, which is made last: what is
+//! written after such a place may use what it is lent from, as it may with a slice.
+
+use core.alloc.Heap
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use hir.{BindingId, Borrow, ExprId}
+use hir.parts.{Part, Turn, parts_of}
+use mir.{LocalId, Place, Projection, RESULT, Rvalue}
+use mir.lower.Lowerer
+use mir.lower.bounds.{check_again, check_step, range_of}
+use mir.lower.calls.call_item
+use mir.lower.operands.{is_inert, is_path, read}
+use mir.lower.places.{lower_position, place_here}
+use mir.lower.scopes.temp
+use program.def.DefId
+use program.ty.ArgsId
+use syntax.node.Mutability
+use types.ownership.is_copy
+
+/// A place of which every part is evaluated, in the order written, and that is lent by no call yet.
+@derive(Copy)
+pub(parent) struct LatePlace {
+    pub(parent) expr: ExprId,
+    /// What the innermost of the calls lends from.
+    pub(parent) from: ExprId,
+    base: Place,
+    /// Where its positions start on the stack of the lowerer.
+    pub(parent) positions: usize,
+    /// Whether code that ran since `base` was found may have changed it.
+    is_base_old: bool,
+    /// Whether it may be reached twice, as each position that a call takes is copied.
+    pub(parent) is_repeatable: bool,
+}
+
+/// An operand on the stack that is a loan, `lent`, of a place that is put off.
+@derive(Copy)
+pub struct LentLate {
+    pub(parent) operand: usize,
+    pub(parent) lent: ExprId,
+    pub(parent) place: LatePlace,
+}
+
+/// A call that the compiler wrote to lend, as `&mut`, a part of `from`: `callee` does, and `shared` lends the same as `&`.
+@derive(Copy)
+pub(parent) struct LendingCall {
+    pub(parent) from: ExprId,
+    index: Option[ExprId],
+    callee: DefId,
+    shared: DefId,
+    generics: ArgsId,
+}
+
+pub(parent) fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option[LendingCall] {
+    let shared = *lowerer.hir.tables.lending.get(&expr)?
+    let (callee:, generics:, args:) = match lowerer.hir.tables.exprs[expr] {
+        .Call(callee:, generics:, args:) => (callee:, generics:, args:),
+        _ => panic("the compiler wrote a call"),
+    }
+    let args = lowerer.hir.tables.lists.get(args)
+    let from = match lowerer.hir.tables.exprs[args[0]] {
+        .Ref(place:, ..) => place,
+        _ => { panic("what is indexed, or the `Box`, is lent to the call") },
+    }
+    Some(
+        LendingCall(
+            from:,
+            index: if args.len() > 1 { Some(args[1]) } else { None },
+            callee:,
+            shared:,
+            generics:,
+        ),
+    )
+}
+
+/// The outermost call that lends the place `expr`, if one does.
+fn outermost(lowerer: &Lowerer, expr: ExprId) -> Option[LendingCall] {
+    if lowerer.hir.tables.lending.is_empty() {
+        return None
+    }
+    mut expr = expr
+    loop {
+        expr = match lowerer.hir.tables.exprs[expr] {
+            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
+            .Deref(reference) => {
+                if lending_call(lowerer, reference) is Some(call) {
+                    return Some(call)
+                }
+                reference
+            },
+            _ => return None,
+        }
+    }
+}
+
+pub(parent) fn is_late(lowerer: &Lowerer, expr: ExprId) -> bool {
+    outermost(lowerer, expr) is Some(_)
+}
+
+/// Evaluates every part of the place `expr`, where a call lends it: `None` where none does, and nothing
+/// is evaluated.
+pub(parent) fn put_off(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Option[LatePlace] {
+    let call = outermost(lowerer, expr)?
+    mut late = LatePlace(
+        expr:,
+        from: call.from,
+        base: Place.whole(RESULT),
+        positions: lowerer.positions.len(),
+        is_base_old: false,
+        is_repeatable: true,
+    )
+    evaluate(lowerer, heap, expr, &mut late)
+    Some(late)
+}
+
+fn evaluate(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, late: &mut LatePlace) {
+    match lowerer.hir.tables.exprs[expr] {
+        .Field(base:, ..) => evaluate(lowerer, heap, base, late),
+        .Index(base:, index:) => {
+            evaluate(lowerer, heap, base, late)
+            push_position(lowerer, heap, index, late)
+        },
+        .Slice(base:, start:, end:, ..) => {
+            evaluate(lowerer, heap, base, late)
+            for position in &[start, end] {
+                if *position is Some(position) {
+                    push_position(lowerer, heap, position, late)
+                }
+            }
+        },
+        .Deref(reference) => if lending_call(lowerer, reference) is Some(call) {
+            if is_late(lowerer, call.from) {
+                evaluate(lowerer, heap, call.from, late)
+            } else {
+                late.from = call.from
+                late.base = place_here(lowerer, heap, call.from)
+            }
+            if call.index is Some(index) {
+                push_position(lowerer, heap, index, late)
+                if !is_copy(lowerer.program, lowerer.ty(index), lowerer.env) {
+                    late.is_repeatable = false
+                }
+            }
+        } else {
+            evaluate(lowerer, heap, reference, late)
+        },
+        _ => panic("a call lends what is on the way to the place"),
+    }
+}
+
+fn push_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId, late: &mut LatePlace) {
+    late.is_base_old = late.is_base_old || !is_inert(lowerer, position)
+    let at = lower_position(lowerer, heap, position)
+    lowerer.positions.push(at)
+}
+
+/// Makes the calls that lend `late`, as `&mut` or as `&`, and gives the place. `is_old` where code ran since
+/// it was put off.
+pub(parent) fn reach(
+    lowerer: &mut Lowerer,
+    late: LatePlace,
+    mutability: Mutability,
+    is_old: bool,
+) -> Place {
+    let outer = lowerer.builder.wait_reads()
+    if is_old || late.is_base_old {
+        check_again(lowerer, late.base, lowerer.hir.tables.nodes[late.from])
+    }
+    mut at = late.positions
+    let place = reach_part(lowerer, late, late.expr, mutability, &mut at)
+    lowerer.builder.resume_reads(outer)
+    place
+}
+
+/// [`reach`] of a place that is changed and reached no more, the last that was put off.
+pub(parent) fn reach_last(lowerer: &mut Lowerer, late: LatePlace, is_old: bool) -> Place {
+    let place = reach(lowerer, late, Mutability.Mutable, is_old)
+    lowerer.positions.truncate(late.positions)
+    place
+}
+
+fn reach_part(
+    lowerer: &mut Lowerer,
+    late: LatePlace,
+    expr: ExprId,
+    mutability: Mutability,
+    at: &mut usize,
+) -> Place {
+    let node = lowerer.hir.tables.nodes[expr]
+    let place = match lowerer.hir.tables.exprs[expr] {
+        .Field(base:, field:) => {
+            let base = reach_part(lowerer, late, base, mutability, at)
+            lowerer.builder.part(base, Projection.Field(field))
+        },
+        .Index(base:, ..) => {
+            let base = reach_part(lowerer, late, base, mutability, at)
+            let step = Projection.Index(next_position(lowerer, at))
+            check_step(lowerer, base, step, node)
+            lowerer.builder.part(base, step)
+        },
+        .Slice(base:, start:, end:, limits:) => {
+            let base = reach_part(lowerer, late, base, mutability, at)
+            let first = start.map(|_| next_position(lowerer, at))
+            let last = end.map(|_| next_position(lowerer, at))
+            let step = range_of(lowerer, base, first, last, limits, node)
+            lowerer.builder.part(base, step)
+        },
+        .Deref(reference) => {
+            let reference = if lending_call(lowerer, reference) is Some(call) {
+                let from = if call.from == late.from {
+                    late.base
+                } else {
+                    reach_part(lowerer, late, call.from, mutability, at)
+                }
+                lend(lowerer, call, reference, from, mutability, at)
+            } else {
+                reach_part(lowerer, late, reference, mutability, at)
+            }
+            lowerer.builder.part(reference, Projection.Deref)
+        },
+        _ => panic("a call lends what is on the way to the place"),
+    }
+    lowerer.stop_after_never(expr)
+    place
+}
+
+/// The reference that `call`, which is `expr`, gives of what it is lent of `from`.
+fn lend(
+    lowerer: &mut Lowerer,
+    call: LendingCall,
+    expr: ExprId,
+    from: Place,
+    mutability: Mutability,
+    at: &mut usize,
+) -> Place {
+    let node = lowerer.hir.tables.nodes[expr]
+    let from_node = lowerer.hir.tables.nodes[call.from]
+    let from_ty = lowerer.ty(call.from)
+    let pointee = match lowerer.program.types[lowerer.ty(expr)] {
+        .Ref(pointee:, ..) => pointee,
+        _ => panic("the call gives a reference"),
+    }
+    let (def:, borrow:) = match mutability {
+        .Mutable => (def: call.callee, borrow: Borrow.TwoPhase),
+        .Shared => (def: call.shared, borrow: Borrow.Shared),
+    }
+    let lent_ty = lowerer.reference_ty(from_ty, mutability)
+    let lent = temp(lowerer, lent_ty, from_node)
+    lowerer.builder.note_read(from, from_node)
+    lowerer.builder.push(lent, Rvalue.Ref(borrow:, place: from), from_node)
+    let mark = lowerer.operand_stack.len()
+    let lent = read(lowerer, lent, lent_ty)
+    lowerer.operand_stack.push(lent)
+    if call.index is Some(index) {
+        let position = Place.whole(next_position(lowerer, at))
+        let position = read(lowerer, position, lowerer.ty(index))
+        lowerer.operand_stack.push(position)
+    }
+    let ty = lowerer.reference_ty(pointee, mutability)
+    let given = temp(lowerer, ty, node)
+    call_item(lowerer, def, call.generics, mark, given, node)
+    given
+}
+
+fn next_position(lowerer: &Lowerer, at: &mut usize) -> LocalId {
+    let position = lowerer.positions[*at]
+    *at += 1
+    position
+}
+
+/// Whether what `from` names, a part of that or what that is a part of is used in `value`.
+pub(parent) fn is_used_in(lowerer: &Lowerer, heap: Heap, from: ExprId, value: ExprId) -> bool {
+    mut lent = Vec.new(heap)
+    let binding = fields_to(lowerer, from, &mut lent) else { return false }
+    mut fields = Vec.new(heap)
+    mut rest = Vec.new(heap)
+    rest.push(Part(part: value, turn: Turn.Once))
+    while rest.pop() is Some(next) {
+        if !is_path(lowerer, next.part) {
+            parts_of(lowerer.hir, next.part, &mut rest)
+            continue
+        }
+        fields.clear()
+        if fields_to(lowerer, next.part, &mut fields) == Some(binding) &&
+                lent.iter().rev().zip(fields.iter().rev()).all(|both| *both.first == *both.second) {
+            return true
+        }
+    }
+    false
+}
+
+/// The binding that `expr` names or names a part of, and the fields that lead there from it, the last first, up to a
+/// value of an array.
+fn fields_to(lowerer: &Lowerer, expr: ExprId, fields: &mut Vec[usize]) -> Option[BindingId] {
+    mut expr = expr
+    loop {
+        expr = match lowerer.hir.tables.exprs[expr] {
+            .Binding(binding) => return Some(binding),
+            .Field(base:, field:) => {
+                fields.push(field)
+                base
+            },
+            .Deref(value) | .Move(value) => value,
+            .Index(base:, ..) | .Slice(base:, ..) => {
+                fields.clear()
+                base
+            },
+            _ => return None,
+        }
+    }
+}
