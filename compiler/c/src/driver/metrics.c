@@ -31,9 +31,6 @@ static void add_file(Metrics *metrics, const Syntax *syntax) {
 
 void metrics_checked(Metrics *metrics, const Checked *checked) {
     const Program *program = checked->program;
-    for (const Workspace *w = program->workspaces; w; w = w->next) {
-        add_file(metrics, &w->manifest.syntax);
-    }
     for (const Package *p = program->packages; p; p = p->next) {
         ++metrics->programs.packages;
         metrics->programs.proven += p->proven;
