@@ -11,6 +11,7 @@ use check.pending.{Hiding, Pending, PutOff, Question, ask, crosses, discarded}
 use check.place.{Boxed, boxed, changeable, reach, taken_in_guard}
 use check.resolved.resolved
 use check.traits.{hides_other, is_bounded_by}
+use check.walk.Literal
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -281,9 +282,49 @@ pub(parent) fn known_for(
 /// gives the error, which it is from here on.
 pub(parent) fn not_known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
     let at = checker.names.at(node)
-    checker.names.error(SemaError.Check(CheckError.TypeNotKnown(at))).drop()
+    let error = match number_missed(checker, ty) {
+        Some(literal) => CheckError.LiteralWithoutType(checker.names.at(literal)),
+        None => CheckError.TypeNotKnown(at),
+    }
+    checker.names.error(SemaError.Check(error)).drop()
     forget_ty(checker, ty)
     checker.error
+}
+
+/// The first number of the statement whose type `ty` waits for, where it waits for nothing else.
+fn number_missed(checker: &mut Checker, ty: TyId) -> Option[NodeId] {
+    if holds_var(checker, ty, |var| var.kind == VarKind.Any) {
+        return None
+    }
+    for nth in 0..checker.walk.literals.len() {
+        let Literal(expr:, ty: own, ..) = checker.walk.literals[nth]
+        let own = resolved(checker, own)
+        if checker.kind(own) is .Infer(own) && holds_var(checker, ty, |var| var == own) {
+            return Some(checker.node(expr))
+        }
+    }
+    None
+}
+
+/// Whether the type of a number, which is `own`, is compared with one that waits for a type itself: what
+/// states the one states the other.
+pub(parent) fn waits_for_other(checker: &mut Checker, own: InferVar) -> bool {
+    for nth in 0..checker.body.pending.put_off.len() {
+        let PutOff(found:, expected:, ..) = checker.body.pending.put_off[nth]
+        let found = resolved(checker, found)
+        let expected = resolved(checker, expected)
+        if holds_var(checker, expected, |var| var == own) && is_unknown_yet(checker, found) ||
+                holds_var(checker, found, |var| var == own) && is_unknown_yet(checker, expected) {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether a part of `ty`, resolved, is an associated type that waits for an argument, or was one and is wrong.
+fn is_unknown_yet(checker: &Checker, ty: TyId) -> bool {
+    let facts = checker.names.program.types.facts(ty)
+    facts.holds_assoc && facts.holds_infer || facts.holds_error
 }
 
 /// Whether `ty`, resolved, is an associated type of an argument nothing states yet.
@@ -527,15 +568,23 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locatio
 pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     match checker.kind(found), checker.kind(expected) {
         .Error, _ => {
-            forget_ty(checker, expected)
+            forget_beside(checker, expected)
             true
         },
         _, .Error => {
-            forget_ty(checker, found)
+            forget_beside(checker, found)
             true
         },
         .NeverTy, _ => true,
         _, _ => is_same(checker, found, expected, at),
+    }
+}
+
+/// Forgets what the type `ty` leaves open, which one that is wrong may have stated: it states no argument of an
+/// associated type.
+fn forget_beside(checker: &mut Checker, ty: TyId) {
+    if !is_open_assoc(checker, ty) {
+        forget_ty(checker, ty)
     }
 }
 
@@ -641,8 +690,13 @@ pub(parent) fn unify(
         }
         return true
     }
-    // What is wrong with either is reported, and it is no other type for that.
+    // What is wrong with either is reported, and it is no other type for that. It may have stated a number's.
     if found == checker.error || expected == checker.error {
+        if found_var is Some(var) {
+            checker.body.infer.bind(var, checker.error)
+        } else if expected_var is Some(var) {
+            checker.body.infer.bind(var, checker.error)
+        }
         return true
     }
     match checker.kind(found), checker.kind(expected) {

@@ -135,6 +135,22 @@ fn held(of: Option[u8]) -> u8 {
     if of is Some(n) { n } else { 100 }
 }
 
+/// A literal that is matched states its type, as an argument does: 1, 20 and 300.
+fn matched(heap: Heap) -> i32 {
+    mut v = Vec.new(heap)
+    let a: i32 = match conv_of(&v) {
+        6_u8 => 0,
+        7_u8 => 1,
+        _ => 2,
+    }
+    let b: i32 = if count_of(&v) is 9_u8 { 20 } else { 0 }
+    v.push(1_u8)
+    mut w = Vec.new(heap)
+    let c: i32 = if conv_of(&w) is true { 300 } else { 0 }
+    w.push(1_u16)
+    a + b + c
+}
+
 struct Small { code: i32 }
 
 struct Big { code: i32 }
@@ -223,5 +239,5 @@ fn main(heap: Heap)
     Out.print("${operators(heap)} ${closures(heap)} ${chained(heap)}")
     Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")
     Out.print("${code(converted(heap))} ${code(passed_on(heap))}")
-    Out.print("${inferred(heap)}")
+    Out.print("${inferred(heap)} ${matched(heap)}")
 }

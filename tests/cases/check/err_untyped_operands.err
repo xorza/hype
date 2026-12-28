@@ -97,12 +97,9 @@ fn of_a() { ![1] = 1 }
 src/main.hype:21:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_a() { ![1] = 1 }
               ^
-src/main.hype:21:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn of_a() { ![1] = 1 }
-                   ^
-src/main.hype:22:13: error: nothing before this states its type: write it where the value is made
+src/main.hype:22:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_b() { ![1] + 1 }
-            ^^^^
+              ^
 src/main.hype:23:28: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_c() { let x: i32 = ![1] }
                            ^
@@ -124,15 +121,15 @@ fn of_f() { let x: i32 = [1] + [2] }
 src/main.hype:26:33: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_f() { let x: i32 = [1] + [2] }
                                 ^
-src/main.hype:27:13: error: nothing before this states its type: write it where the value is made
+src/main.hype:27:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_g() { ([1] + [2]) + 3 }
-            ^^^^^^^^^^^
+              ^
 src/main.hype:28:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_h() { if ![1] { } }
                  ^
-src/main.hype:29:13: error: nothing before this states its type: write it where the value is made
+src/main.hype:29:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_i() { (![1]).x() }
-            ^^^^^^
+               ^
 src/main.hype:30:13: error: `Array[u8, 1]` does not implement `Not`
 fn of_j() { ![1_u8] = 1 }
             ^^^^^^^
@@ -145,6 +142,3 @@ fn of_k() { -[1.5] = 1 }
 src/main.hype:31:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn of_k() { -[1.5] = 1 }
               ^^^
-src/main.hype:31:22: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn of_k() { -[1.5] = 1 }
-                     ^

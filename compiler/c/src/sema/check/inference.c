@@ -440,8 +440,33 @@ bool equate(Arena *arena, Type left, Type right) {
     return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES, .arena = arena});
 }
 
+// Tells that nothing states the type of the number that `v` stands for.
+static void number_needed(Checker *c, const Variable *v) {
+    diagnose(c->syntax, (Problem){.span = span_of(v->site),
+                                  .text = "a number needs a type here: a suffix, as `5_i32`, "
+                                          "or a place that states one"});
+}
+// The first number whose type `type` waits for, where it waits for nothing else.
+static const Variable *number_missed(const Checker *c, Type type) {
+    const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
+    const Variable *first = NULL;
+    for (const Variable *v = owner->variables; v; v = v->next) {
+        if (!v->assigned.name && contains(type, v, 0, NULL)) {
+            if (v->name) {
+                return NULL;
+            }
+            first = v;
+        }
+    }
+    return first;
+}
 void type_needed(Checker *c, Type type, const Node *at) {
-    check_error(c, at, "nothing before this states its type: write it where the value is made");
+    const Variable *number = number_missed(c, type);
+    if (number) {
+        number_needed(c, number);
+    } else {
+        check_error(c, at, "nothing before this states its type: write it where the value is made");
+    }
     abandon_inference(type);
 }
 
@@ -530,6 +555,8 @@ struct Obligation {
     // A type that a bound states is told of by the bound where it is another.
     enum { TYPE_EQUALITY, STATED_TYPE, VALUE_USE, REQUIREMENT } kind;
     LateUse use;
+    // Of types that wait for each other, where one is wrong.
+    bool abandoned;
     Obligation *next;
 };
 
@@ -927,16 +954,62 @@ void take_branch(Checker *c, BranchType *of, const Expr *value) {
         of->want = of->type;
     }
 }
+// Whether `type` waits for an argument, or did and is wrong.
+static bool unknown_yet(Checker *c, Type type) {
+    return unresolved_projection(resolve_type(c->arena, type)) || holds_error(type, 0);
+}
+// Whether the number that `v` stands for is compared with what waits for a type itself: what states
+// the one states the other.
+static bool waits_for_other(Checker *c, const Variable *v) {
+    for (const Obligation *p = c->function->obligations; p; p = p->next) {
+        if ((p->kind == TYPE_EQUALITY || p->kind == STATED_TYPE) &&
+            ((contains(p->want, v, 0, NULL) && unknown_yet(c, p->input.found)) ||
+             (contains(p->input.found, v, 0, NULL) && unknown_yet(c, p->want)))) {
+            return true;
+        }
+    }
+    return false;
+}
+// Abandons what `type` leaves open, which one that is wrong may have stated: it states no argument
+// of an associated type.
+static void abandon_beside(Checker *c, Type type) {
+    type = resolve_type(c->arena, type);
+    if (type.kind != TYPE_PARAM) {
+        abandon_inference(type);
+    }
+}
+// Leaves untold what waits for a type that is wrong by now.
+static void abandon_waiting(Checker *c) {
+    // Each round but the last abandons one more.
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (Obligation *p = c->function->obligations; p; p = p->next) {
+            if (p->abandoned || (p->kind != TYPE_EQUALITY && p->kind != STATED_TYPE) ||
+                (!holds_error(p->want, 0) && !holds_error(p->input.found, 0))) {
+                continue;
+            }
+            abandon_beside(c, p->want);
+            abandon_beside(c, p->input.found);
+            p->abandoned = true;
+            changed = true;
+        }
+    }
+}
 void settle_numbers(Checker *c, const Variable *mark) {
     const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
-    for (Variable *v = owner->variables; v != mark; v = v->next) {
-        if (!v->name && !v->assigned.name) {
-            diagnose(c->syntax,
-                     (Problem){.span = span_of(v->site),
-                               .text = "a number needs a type here: a suffix, as `5_i32`, "
-                                       "or a place that states one"});
-            v->assigned = unknown_type();
-            c->function->invalid = true;
+    // A number that waits for another is told of where that one is not alone.
+    for (int round = 0; round < 2; ++round) {
+        bool told = false;
+        for (Variable *v = owner->variables; v != mark; v = v->next) {
+            if (!v->name && !v->assigned.name && (round || !waits_for_other(c, v))) {
+                number_needed(c, v);
+                v->assigned = unknown_type();
+                c->function->invalid = true;
+                told = true;
+            }
+        }
+        if (told) {
+            abandon_waiting(c);
         }
     }
 }

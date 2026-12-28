@@ -190,3 +190,9 @@ fn uncalled() uses Fs {
 fn unprovided() {
     with Fs = 1_i32 { load("a.toml").drop() }
 }
+
+// What an operation may not be is told of beside what its result may not come from.
+effect Sourced {
+    fn inner_of(x: i32) -> &Str from inner(self)
+    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+}

@@ -2,7 +2,9 @@
 
 use check.Checker
 use check.expect.Expect
+use check.fit.waits_for_other
 use check.format.{fmt, is_fmt_expected}
+use check.pending.settle_wrong
 use check.resolved.resolved
 use check.walk.Literal
 use core.fmt.Show
@@ -101,9 +103,33 @@ pub fn marks(checker: &Checker) -> Marks {
     Marks(literals: checker.walk.literals.len(), negations: checker.walk.negations.len())
 }
 
+/// Tells of each literal since `marks` that nothing gives a type, but for one that waits for another of them:
+/// that is told of alone.
+fn settle_open(checker: &mut Checker, marks: Marks) {
+    mut is_told = false
+    for nth in marks.literals..checker.walk.literals.len() {
+        let Literal(expr:, ty:, ..) = checker.walk.literals[nth]
+        let ty = resolved(checker, ty)
+        let var = match checker.kind(ty) {
+            .Infer(var) => var,
+            _ => continue,
+        }
+        if !waits_for_other(checker, var) {
+            let at = checker.names.at(checker.node(expr))
+            checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
+            checker.body.infer.bind(var, checker.error)
+            is_told = true
+        }
+    }
+    if is_told {
+        settle_wrong(checker)
+    }
+}
+
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
 /// is reported, and has its value read.
 pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
+    settle_open(checker, marks)
     for nth in marks.literals..checker.walk.literals.len() {
         let Literal(expr:, ty:, node:, is_negative:) = checker.walk.literals[nth]
         let ty = resolved(checker, ty)

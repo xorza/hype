@@ -1,0 +1,159 @@
+src/main.hype:33:42: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn plus(a: Several) { let z = a.move() * 2 + 1 }
+                                         ^
+src/main.hype:34:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn method(a: Several) { (a.move() * 2).go() }
+                                    ^
+src/main.hype:35:44: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn field(a: Several) { let z = (a.move() * 2).y }
+                                           ^
+src/main.hype:36:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn negated(a: Several) { let z = -(a.move() * 2) }
+                                              ^
+src/main.hype:37:46: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn compared(a: Several) { let z = a.move() * 2 == 3 }
+                                             ^
+src/main.hype:38:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn left(a: Several) { let z = 3 == a.move() * 2 }
+                                              ^
+src/main.hype:39:43: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn matched(a: Several) { match a.move() * 2 { 1 => { }, _ => { } } }
+                                          ^
+src/main.hype:40:44: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn point(a: Several) { let z = (a.move() * 2.0).y }
+                                           ^^^
+src/main.hype:41:43: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn twice(a: Several) { let z = a.move() * 2 * 3 }
+                                          ^
+src/main.hype:42:22: error: nothing before this states its type: write it where the value is made
+fn open() { let z = (Of(it: None) * 2).it }
+                     ^^^^^^^^^^^^^^^^
+src/main.hype:43:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn called(a: Several) { (a.move() * 2)() }
+                                    ^
+src/main.hype:44:46: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn indexed(a: Several) { let z = (a.move() * 2)[0] }
+                                             ^
+src/main.hype:45:37: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn some(a: Several) { if a.move() * 2 is Some(3) { } }
+                                    ^
+src/main.hype:47:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn passed(a: Several) { arg(a.move() * 2, 3) }
+                                       ^
+src/main.hype:48:49: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn passed_after(a: Several) { arg(3, a.move() * 2) }
+                                                ^
+src/main.hype:49:63: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_a_tuple(a: Several) { let (a: 2, b: x) = (a: a.move() * 2, b: 3) }
+                                                              ^
+src/main.hype:49:69: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_a_tuple(a: Several) { let (a: 2, b: x) = (a: a.move() * 2, b: 3) }
+                                                                    ^
+src/main.hype:50:35: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn assigned(a: Several) { mut x = 3
+                                  ^
+src/main.hype:51:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    x = a.move() * 2 }
+                   ^
+src/main.hype:54:26: error: `Missing` is not declared
+fn wrong_type() { let x: Missing = Of(it: None) * 2.0_f64 }
+                         ^^^^^^^
+src/main.hype:55:32: error: `Missing` is not declared
+fn wrong_beside_two() { let x: Missing = Of(it: None) * 2 }
+                               ^^^^^^^
+src/main.hype:56:38: error: `Missing` is not declared
+fn wrong_beside(a: Several) { let x: Missing = a.move() * 2 }
+                                     ^^^^^^^
+src/main.hype:56:59: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn wrong_beside(a: Several) { let x: Missing = a.move() * 2 }
+                                                          ^
+src/main.hype:57:44: error: `Missing` is not declared
+fn wrong_beside_float(a: Several) { let x: Missing = a.move() * 2.0 }
+                                           ^^^^^^^
+src/main.hype:57:65: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn wrong_beside_float(a: Several) { let x: Missing = a.move() * 2.0 }
+                                                                ^^^
+src/main.hype:58:31: error: nothing here states the argument of `T`: a call states it in `[]`
+fn two_in_pattern() { let 3 = Of(it: None) * 2.0 }
+                              ^^^^^^^^^^^^
+src/main.hype:58:46: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn two_in_pattern() { let 3 = Of(it: None) * 2.0 }
+                                             ^^^
+src/main.hype:59:20: error: expected `Of[_]`, found an integer
+fn pattern() { let 3 = Of(it: None) * 2.0_f64 }
+                   ^
+src/main.hype:60:29: error: `missing` is not declared
+fn of_missing(a: Several) { missing(a.move() * 2.0, 3) }
+                            ^^^^^^^
+src/main.hype:60:48: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_missing(a: Several) { missing(a.move() * 2.0, 3) }
+                                               ^^^
+src/main.hype:61:36: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+fn in_tuple(a: Several) { let x = (a.move() * 2.0, 3) }
+                                   ^^^^^^^^^^^^^^
+src/main.hype:61:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn in_tuple(a: Several) { let x = (a.move() * 2.0, 3) }
+                                              ^^^
+src/main.hype:61:52: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+fn in_tuple(a: Several) { let x = (a.move() * 2.0, 3) }
+                                                   ^
+src/main.hype:66:56: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn two_pairs(a: Several, b: Several) { pair(a.move() * 2.0, b.move() * 3.0) }
+                                                       ^^^
+src/main.hype:66:72: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn two_pairs(a: Several, b: Several) { pair(a.move() * 2.0, b.move() * 3.0) }
+                                                                       ^^^
+src/main.hype:67:58: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn one_of_pair(a: Several, b: Several) { pair(a.move() * 2.0, b.move() * 3.0_f64) }
+                                                         ^^^
+src/main.hype:68:49: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn wrong_result(a: Several) -> i32 { a.move() * 2.0 }
+                                                ^^^
+src/main.hype:69:34: error: `Missing` is not declared
+fn missing_result(a: Several) -> Missing { a.move() * 2.0 }
+                                 ^^^^^^^
+src/main.hype:69:55: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn missing_result(a: Several) -> Missing { a.move() * 2.0 }
+                                                      ^^^
+src/main.hype:70:42: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_open_types() { pair(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+                                         ^^^
+src/main.hype:73:18: error: this cannot be assigned to
+fn to_stated() { 5_i32 = 1 }
+                 ^^^^^
+src/main.hype:74:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn to_number() { 5 = 1 }
+                 ^
+src/main.hype:74:18: error: this cannot be assigned to
+fn to_number() { 5 = 1 }
+                 ^
+src/main.hype:75:30: error: this cannot be assigned to
+fn to_operator(s: Several) { s.move() * 2.0 = 1 }
+                             ^^^^^^^^^^^^^^
+src/main.hype:75:41: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn to_operator(s: Several) { s.move() * 2.0 = 1 }
+                                        ^^^
+src/main.hype:76:50: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn number_after(s: Several) { mut x = s.move() * 2.0
+                                                 ^^^
+src/main.hype:78:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn number_before(s: Several) { mut x = 1
+                                       ^
+src/main.hype:79:17: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+ x = s.move() * 2.0 }
+                ^^^
+src/main.hype:80:17: error: this cannot be assigned to
+fn to_unary() { ![1] = 1 }
+                ^^^^
+src/main.hype:80:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn to_unary() { ![1] = 1 }
+                  ^
+src/main.hype:81:48: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn let_number(s: Several) { let 1 = s.move() * 2.0 }
+                                               ^^^
+src/main.hype:82:25: error: this value is not used: `.drop()` discards it
+fn unused(s: Several) { s.move() * 2.0 == 1 }
+                        ^^^^^^^^^^^^^^^^^^^
+src/main.hype:82:36: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn unused(s: Several) { s.move() * 2.0 == 1 }
+                                   ^^^

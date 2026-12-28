@@ -187,6 +187,25 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     let effects = effects?
     param_names(resolver, names.as_slice())
     effect_params_of(resolver, def, effects, &mut tys)
+    let listed = resolver.program.types.lists.intern(tys.as_slice())
+    mut signature = Signature(
+        params: listed,
+        ret:,
+        has_receiver:,
+        safety:,
+        asyncness:,
+        arity: match variadic {
+            Some(_) => Arity.Variadic,
+            None => Arity.Fixed,
+        },
+        effects:,
+        result_from: NO_SOURCES,
+        given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
+    )
+    if operation_of is Some(_) && function.parent is .Trait(..) {
+        operation_form(resolver, def, signature)
+    }
     let passed = passed_effects(resolver.program, effects)
     let params_named = FromParams(
         names: names.as_slice(),
@@ -200,30 +219,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     )
     let named = named_sources(resolver, from, params_named, ret)?
     let written = &tys[..names.len()]
-    let result_from = declared_sources(resolver, from, named, written, ret, of)?
-    let listed = resolver.program.types.lists.intern(tys.as_slice())
+    signature.result_from = declared_sources(resolver, from, named, written, ret, of)?
     // An impl's function is held to its trait's, which says whether it needs a word, and an `extern`
     // one takes no reference.
     if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {
-        reports_several(resolver, params, listed, returned, result_from).drop()
-    }
-    let signature = Signature(
-        params: listed,
-        ret:,
-        has_receiver:,
-        safety:,
-        asyncness:,
-        arity: match variadic {
-            Some(_) => Arity.Variadic,
-            None => Arity.Fixed,
-        },
-        effects:,
-        result_from:,
-        given: NO_POSITIONS,
-        given_params: NO_POSITIONS,
-    )
-    if operation_of is Some(_) && function.parent is .Trait(..) {
-        operation_form(resolver, def, signature)
+        reports_several(resolver, params, listed, returned, signature.result_from).drop()
     }
     if is_intrinsic {
         intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?

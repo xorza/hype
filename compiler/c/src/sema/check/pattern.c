@@ -434,10 +434,13 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             return make_expr(c, n, WILD, unknown_type(), NULL);
         }
     }
-    // Only these say nothing of the type they match.
+    // Only these say nothing of the type they match. That of a literal is the one it matches, as an
+    // argument's is what its parameter takes.
     const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
     const bool of_variant = callee->kind == N_VARIANT_NAME;
-    if ((type.kind != INFER_TYPE || of_variant || n->kind == N_TUPLE) &&
+    const bool stated = n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY ||
+                        n->kind == N_CHAR || n->kind == N_TRUE || n->kind == N_FALSE;
+    if (!stated && (type.kind != INFER_TYPE || of_variant || n->kind == N_TUPLE) &&
         !known_for(c, type, LI_NONE, of_variant ? callee : n)) {
         return make_expr(c, n, WILD, unknown_type(), NULL);
     }

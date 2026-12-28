@@ -22,9 +22,9 @@ src/main.hype:59:5: error: this value is not used: `.drop()` discards it
 src/main.hype:64:38: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let a: u8 = conv_of(&Kept(value: 1))
                                      ^
-src/main.hype:65:17: error: nothing before this states its type: write it where the value is made
+src/main.hype:65:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b: u8 = Kept(value: 1).conv()
-                ^^^^^^^^^^^^^^
+                            ^
 src/main.hype:66:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let c = Kept(value: 1).none()
                         ^

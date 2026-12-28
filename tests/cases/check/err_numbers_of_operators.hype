@@ -1,0 +1,87 @@
+//- package.hype
+name = "corpus.err_numbers_of_operators"
+//- src/main.hype
+// Of a number that no impl of an operator settles alone, that is told where it is written, and nothing of
+// what waits for it: what the operator gives, and a number that is compared with that.
+use core.ops.Mul
+
+struct Several { x: f64 }
+
+struct Out { y: f64 }
+
+impl Out { fn go(self: &Self) { } }
+
+impl Mul[f32] for Several {
+    type Output = Out
+    fn mul(self: Self, by: f32) -> Out { Out(y: 1.0) }
+}
+
+impl Mul[f64] for Several {
+    type Output = Out
+    fn mul(self: Self, by: f64) -> Out { Out(y: 1.0) }
+}
+
+struct Of[T] { it: Option[T] }
+
+impl[T] Mul[f64] for Of[T] {
+    type Output = Of[T]
+    fn mul(self: Self, by: f64) -> Self { self }
+}
+
+impl[T] Mul[f32] for Of[T] {
+    type Output = Of[T]
+    fn mul(self: Self, by: f32) -> Self { self }
+}
+
+fn plus(a: Several) { let z = a.move() * 2 + 1 }
+fn method(a: Several) { (a.move() * 2).go() }
+fn field(a: Several) { let z = (a.move() * 2).y }
+fn negated(a: Several) { let z = -(a.move() * 2) }
+fn compared(a: Several) { let z = a.move() * 2 == 3 }
+fn left(a: Several) { let z = 3 == a.move() * 2 }
+fn matched(a: Several) { match a.move() * 2 { 1 => { }, _ => { } } }
+fn point(a: Several) { let z = (a.move() * 2.0).y }
+fn twice(a: Several) { let z = a.move() * 2 * 3 }
+fn open() { let z = (Of(it: None) * 2).it }
+fn called(a: Several) { (a.move() * 2)() }
+fn indexed(a: Several) { let z = (a.move() * 2)[0] }
+fn some(a: Several) { if a.move() * 2 is Some(3) { } }
+fn arg[T](a: T, b: T) { }
+fn passed(a: Several) { arg(a.move() * 2, 3) }
+fn passed_after(a: Several) { arg(3, a.move() * 2) }
+fn of_a_tuple(a: Several) { let (a: 2, b: x) = (a: a.move() * 2, b: 3) }
+fn assigned(a: Several) { mut x = 3
+    x = a.move() * 2 }
+
+// What waits for a type that is wrong has no error of its own, and what is wrong beside it does.
+fn wrong_type() { let x: Missing = Of(it: None) * 2.0_f64 }
+fn wrong_beside_two() { let x: Missing = Of(it: None) * 2 }
+fn wrong_beside(a: Several) { let x: Missing = a.move() * 2 }
+fn wrong_beside_float(a: Several) { let x: Missing = a.move() * 2.0 }
+fn two_in_pattern() { let 3 = Of(it: None) * 2.0 }
+fn pattern() { let 3 = Of(it: None) * 2.0_f64 }
+fn of_missing(a: Several) { missing(a.move() * 2.0, 3) }
+fn in_tuple(a: Several) { let x = (a.move() * 2.0, 3) }
+fn pair[T](a: T, b: T) { }
+fn two[T](a: T, b: fn(T) -> Out, c: T) { }
+fn through_closure(a: Several) { two(2.0, |y| Out(y: 1.0), 5.0_f64) }
+fn in_closure(a: &Several) { two(2.0, |y| Several(x: 1.0) * y, 5.0_f64) }
+fn two_pairs(a: Several, b: Several) { pair(a.move() * 2.0, b.move() * 3.0) }
+fn one_of_pair(a: Several, b: Several) { pair(a.move() * 2.0, b.move() * 3.0_f64) }
+fn wrong_result(a: Several) -> i32 { a.move() * 2.0 }
+fn missing_result(a: Several) -> Missing { a.move() * 2.0 }
+fn of_open_types() { pair(Of(it: None) * 2.0, Of(it: None) * 1.0_f64) }
+
+// No place, and what is assigned to it waits for its type all the same.
+fn to_stated() { 5_i32 = 1 }
+fn to_number() { 5 = 1 }
+fn to_operator(s: Several) { s.move() * 2.0 = 1 }
+fn number_after(s: Several) { mut x = s.move() * 2.0
+ x = 1 }
+fn number_before(s: Several) { mut x = 1
+ x = s.move() * 2.0 }
+fn to_unary() { ![1] = 1 }
+fn let_number(s: Several) { let 1 = s.move() * 2.0 }
+fn unused(s: Several) { s.move() * 2.0 == 1 }
+
+fn main() { }

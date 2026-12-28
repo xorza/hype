@@ -181,3 +181,15 @@ src/main.hype:183:5: error: expected a value
 src/main.hype:188:15: error: `i32` does not implement `Fs`
     with Fs = 1_i32 { load("a.toml").drop() }
               ^^^^^
+src/main.hype:193:8: error: an operation of an effect takes `self`
+    fn inner_of(x: i32) -> &Str from inner(self)
+       ^^^^^^^^
+src/main.hype:193:38: error: the function has no parameter `self`
+    fn inner_of(x: i32) -> &Str from inner(self)
+                                     ^^^^^^^^^^^
+src/main.hype:194:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
+    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+       ^^^^^^^
+src/main.hype:194:63: error: the function has no parameter `w`
+    fn generic[T](self: &Self, y: &Str, z: &Str) -> &Str from w
+                                                              ^

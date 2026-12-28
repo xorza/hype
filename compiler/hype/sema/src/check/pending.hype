@@ -250,6 +250,32 @@ pub(parent) fn settle_put_off(checker: &mut Checker) {
     }
 }
 
+/// Compares again each of the types put off that is wrong by now, so that what waits for it is told of no more.
+pub(parent) fn settle_wrong(checker: &mut Checker) {
+    let count = checker.body.pending.put_off.len()
+    mut is_changed = true
+    // Each round but the last makes an error of a type that is open.
+    while is_changed {
+        is_changed = false
+        for nth in 0..count {
+            let PutOff(found:, expected:, at:) = checker.body.pending.put_off[nth]
+            let found = resolved(checker, found)
+            let expected = resolved(checker, expected)
+            let types = &checker.names.program.types
+            let is_wrong = types.facts(found).holds_error || types.facts(expected).holds_error
+            if !is_wrong || !(types.facts(found).holds_infer || types.facts(expected).holds_infer) {
+                continue
+            }
+            // What differs beside the error is told of as the body ends.
+            fits(checker, found, expected, at).drop()
+            is_changed = is_changed ||
+                resolved(checker, found) != found ||
+                resolved(checker, expected) != expected
+        }
+    }
+    checker.body.pending.put_off.truncate(count)
+}
+
 /// Asks each question of the body again, of the types as they are known now.
 pub(parent) fn settle_asked(checker: &mut Checker) {
     for nth in 0..checker.body.pending.asked.len() {
