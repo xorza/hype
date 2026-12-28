@@ -18,6 +18,7 @@ typedef struct {
     DWORD size, page_faults;
     SIZE_T resident_max, others[7];
 } MemoryCounters;
+// NOLINTNEXTLINE(readability-identifier-naming): the system names it
 WINBASEAPI BOOL WINAPI K32GetProcessMemoryInfo(HANDLE process, MemoryCounters *counters,
                                                DWORD size);
 
