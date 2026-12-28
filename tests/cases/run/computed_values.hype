@@ -69,7 +69,7 @@ fn fields<T>(value: &T) -> u16 {
     mut sum = 0_u16
     comptime for f in T.fields {
         comptime if f.type.name == "u16" {
-            sum += value.get(f)
+            sum += value.get<f>()
         }
     }
     sum
@@ -83,7 +83,7 @@ fn total<E>(value: &E) -> u16 {
         comptime for v in E.variants {
             v(data) => {
                 comptime for f in v.fields {
-                    sum += data.get(f)
+                    sum += data.get<f>()
                 }
             },
         }

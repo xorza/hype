@@ -3,6 +3,7 @@ use core.convert.From
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
+use core.string.String
 use core.vec.Vec
 use machine.allocation.SlotId
 use machine.kept.Kept
@@ -12,7 +13,7 @@ use machine.stack.Full
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
-use program.comptime_value.{Constant, GlobalLink, LinkTarget}
+use program.comptime_value.{Constant, LinkTarget}
 use program.def.DefId
 use program.instance.{InstanceId, instance}
 use program.intrinsic.Intrinsic
@@ -63,8 +64,10 @@ pub struct Machine {
 
 /// What the function called first returned, as comptime keeps it.
 pub enum Returned {
-    /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
+    /// A number, a `bool` or `()`.
     Value(value: Value),
+    /// The text of a `&Str`, wherever it lies.
+    Text(value: String),
     /// A value whose references are all to data of the program, or to blocks of the heap that were
     /// not freed. `blocks` are the program's next globals, in their order: each refers to those
     /// before it alone.
@@ -739,8 +742,8 @@ impl Machine {
         }
         let kept = Kept.new(&self.memory, program, at, ty)?
         let value = kept.value()?
-        if self.whole_text(ty, value.links.as_slice())? is Some(text) {
-            return Ok(Returned.Value(Value.Text(text)))
+        if self.text_of(ty, at)? is Some(text) {
+            return Ok(Returned.Text(text.move()))
         }
         Ok(
             Returned.Constant(
@@ -751,28 +754,20 @@ impl Machine {
         )
     }
 
-    /// The text the result of the type `ty` refers to, whose references are `links`, where it is
-    /// the whole of one.
-    fn whole_text(
-        self: &Self,
-        ty: TyId,
-        links: &[GlobalLink],
-    ) -> Result<Option<Symbol>, Undefined> {
+    /// The text that the result of the type `ty`, which lies at `at`, refers to, where it is a `&Str`.
+    fn text_of(self: &Self, ty: TyId, at: Pointer) -> Result<Option<String>, Undefined> {
         let program = self.program
         let is_text = match program.types[ty] {
             .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
             _ => false,
         }
-        if !is_text || links.len() != 1 || links[0].offset != 0 {
+        if !is_text {
             return Ok(None)
         }
-        let text = match links[0].target {
-            .Text(text) => text,
-            .Global(..) => return Ok(None),
-        }
-        let result = self.result else { panic("the function called first returned") }
-        let len = self.second_word_at(result)?
-        Ok(if len == program.text_len(text) { Some(text) } else { None })
+        let start = self.memory.read_pointer(at)?
+        let bytes = self.memory.bytes(start, self.second_word_at(at)?)?
+        // Code that is `unsafe` may give other bytes.
+        Ok(Str.from_bytes(bytes).map(|text| String.from(program.heap, text)))
     }
 
     fn assign(self: &mut Self, body: Body, place: Place, value: Rvalue) -> Result<(), Stop> {

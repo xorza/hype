@@ -6,7 +6,7 @@ enum Shape { Dot, Circle(r: f32) }
 
 fn total<T>(x: &T) -> i32 {
     mut sum = 0_i32
-    comptime for f in T.fields { sum += x.get(f) }
+    comptime for f in T.fields { sum += x.get<f>() }
     sum
 }
 fn outer<T>(x: &T) -> i32 { total(x) }
@@ -36,15 +36,20 @@ fn forms<T>(x: &T) {
         let b = f
         let c: f.name = 3
         let d: f.type<i32> = 3
-        let e = x.field(x)
-        let g = x.field("none")
-        let h = x.field(f.name)
+        let e = x.field<x>()
+        let g = x.field<"none">()
+        let h = x.field<f.name>()
         comptime name = f.name
-        let i = x.field(name)
+        let i = x.field<name>()
         let j = f.name.size
         let name = "x"
-        let j = x.field(name)
-        let k = x.get(T)
+        let j = x.field<name>()
+        let k = x.get<T>()
+        let l = x.get(f)
+        let m = x.field("none")
+        let n = f.has(Of)
+        let o = x.field<"none">(1)
+        let p = x.get<f, f>()
     }
 }
 fn of_enum<E>() {
@@ -81,7 +86,7 @@ fn lists<E>() {
     comptime for v in E.variants { let e = v.fields.first }
 }
 fn mix<T, U>(a: &T, b: &U) {
-    comptime for f in T.fields { let a = b.get(f) }
+    comptime for f in T.fields { let a = b.get<f>() }
 }
 
 // What a result or a parameter holds of a type parameter comes from values of that type.
@@ -142,13 +147,13 @@ use shapes.shut
 use shapes.Shut
 
 fn set<T>(x: &mut T, y: T) {
-    comptime for f in T.fields { x.get(f) = y.get(f).move() }
+    comptime for f in T.fields { x.get<f>() = y.get<f>().move() }
 }
 fn by_name<T>(x: &T) {
-    comptime for f in T.fields { let a = x.field(f.name) }
+    comptime for f in T.fields { let a = x.field<f.name>() }
 }
 fn read<T>(x: &T) {
-    comptime for f in T.fields { let a = &x.get(f) }
+    comptime for f in T.fields { let a = &x.get<f>() }
 }
 fn all() {
     mut a = shut()
@@ -159,7 +164,7 @@ fn all() {
 
 // An impl beside the trait sees no more than the trait's module does.
 trait Zero {
-    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
+    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get<f>() = y.get<f>().move() } }
     fn made() -> Self { Self(comptime for f in Self.fields { comptime if f.type.is_number { f.name: 0 } }) }
 }
 impl Zero for Shut { }
@@ -167,8 +172,8 @@ impl Zero for Shut { }
 pub trait Peek {
     fn peek(self: &Self) {
         comptime for f in Self.fields {
-            let a = &self.field(f.name)
-            comptime for g in f.type.fields { let b = self.get(f).field(g.name) }
+            let a = &self.field<f.name>()
+            comptime for g in f.type.fields { let b = self.get<f>().field<g.name>() }
         }
     }
 }

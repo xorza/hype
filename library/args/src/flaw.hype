@@ -94,16 +94,16 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
     mut is_all = false
     mut is_optional = false
     comptime for f in T.fields {
-        comptime if f.has(Sub) {
+        comptime if f.has<Sub>() {
             if has_sub {
                 return Flaw.OneSub(f.name)
             }
             has_sub = true
-        } else if f.has(Arg) {
-            comptime ARG: Arg = f.attr(Arg)
+        } else if f.has<Arg>() {
+            comptime ARG: Arg = f.attr<Arg>()
             let times = times_of<f.type>()
-            let is_place = f.has(Place)
-            let is_rest = f.has(Rest)
+            let is_place = f.has<Place>()
+            let is_rest = f.has<Rest>()
             if !is_name(ARG.name) {
                 return Flaw.NoName(field: f.name, name: ARG.name)
             }
@@ -158,9 +158,9 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
                 if g.name == f.name {
                     is_before = false
                 }
-                comptime if g.has(Arg) {
-                    comptime OTHER: Arg = g.attr(Arg)
-                    let is_typed = !is_place && !is_rest && !g.has(Place) && !g.has(Rest)
+                comptime if g.has<Arg>() {
+                    comptime OTHER: Arg = g.attr<Arg>()
+                    let is_typed = !is_place && !is_rest && !g.has<Place>() && !g.has<Rest>()
                     if is_before &&
                             is_typed &&
                             typed.is_that_of(Typed(name: g.name, given: OTHER.name)) {
@@ -181,8 +181,8 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
 /// The first of `T`, an enum.
 pub fn flaw_of_variants<T>() -> Option<Flaw> {
     comptime for v in T.variants {
-        comptime if v.has(Arg) {
-            comptime ARG: Arg = v.attr(Arg)
+        comptime if v.has<Arg>() {
+            comptime ARG: Arg = v.attr<Arg>()
             if !is_name(ARG.name) {
                 return Flaw.NoName(field: v.name, name: ARG.name)
             }
@@ -195,8 +195,8 @@ pub fn flaw_of_variants<T>() -> Option<Flaw> {
                 if w.name == v.name {
                     is_before = false
                 }
-                comptime if w.has(Arg) {
-                    comptime OTHER: Arg = w.attr(Arg)
+                comptime if w.has<Arg>() {
+                    comptime OTHER: Arg = w.attr<Arg>()
                     if is_before && typed.is_that_of(Typed(name: w.name, given: OTHER.name)) {
                         return Flaw.SameName(field: v.name, other: w.name)
                     }

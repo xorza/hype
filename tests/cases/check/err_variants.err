@@ -55,92 +55,92 @@ src/main.hype:19:52: error: the pattern binds this name as a `&i32` to a part of
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:23:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+src/main.hype:23:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
                 let b = a
                         ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:24:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+src/main.hype:24:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
                 let c = a.n
                         ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:25:33: error: `Mark.Bare` has no field `none`
-                let d = a.field("none")
+                let d = a.field<"none">()
                                 ^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:25:33: error: `Mark.Named` has no field `none`
-                let d = a.field("none")
+                let d = a.field<"none">()
                                 ^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:25:33: error: `Mark.Owned` has no field `none`
-                let d = a.field("none")
+                let d = a.field<"none">()
                                 ^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:26:33: error: expected `&Str`, found `&Mark`
-                let f = a.field(e)
+                let f = a.field<e>()
                                 ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
-src/main.hype:27:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+src/main.hype:27:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
                 let g = a.len()
                         ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this is behind a reference, and what is not copyable is not moved out of one
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                                                                                    ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Bare`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                                                                                    ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Owned`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                                                                                    ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Bare`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                                                                                    ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Named`: `field` reads one by its name
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                                                                                    ^^^^^^^^
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                                                                                    ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:29:54: error: this reads a field of `Mark.Named`, and the value is `Mark`: `field` reads one by its name
-                comptime for f in v.fields { let i = e.get(f) }
-                                                     ^^^^^^^^
+                comptime for f in v.fields { let i = e.get<f>() }
+                                                     ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:29:54: error: this reads a field of `Mark.Owned`, and the value is `Mark`: `field` reads one by its name
-                comptime for f in v.fields { let i = e.get(f) }
-                                                     ^^^^^^^^
+                comptime for f in v.fields { let i = e.get<f>() }
+                                                     ^^^^^^^^^^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
     ^^^^^^^^^^^^^^^^
 src/main.hype:30:30: error: `a` is no comptime value: it is known only as the program runs
-                comptime j = a.field("n")
+                comptime j = a.field<"n">()
                              ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`
     bind(&Mark.Bare)
@@ -269,14 +269,14 @@ src/main.hype:69:5: note: found in the instance `made<Mark>`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:60:48: error: `Own` is not copyable, and is taken out only of a value given with `.move()`
-    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f>() }) } }
                                                ^
 src/main.hype:69:5: note: found in the instance `made<Mark>`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:60:93: error: `Own` is not copyable: `.move()` gives it away
-    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
-                                                                                            ^^^^^^^^
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f>() }) } }
+                                                                                            ^^^^^^^^^^
 src/main.hype:69:5: note: found in the instance `made<Mark>`
     made(Mark.Owned(Own(n: 1))).drop()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -286,7 +286,7 @@ src/main.hype:73:11: error: `absent` is not declared
 src/main.hype:64:5: note: found in the instance `wrong_owner<Mark>`
     wrong_owner<Mark>()
     ^^^^^^^^^^^^^^^^^^^
-src/main.hype:73:59: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+src/main.hype:73:59: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
     match absent { comptime for v in E.variants { v(a) => a.drop() } }
                                                           ^
 src/main.hype:64:5: note: found in the instance `wrong_owner<Mark>`

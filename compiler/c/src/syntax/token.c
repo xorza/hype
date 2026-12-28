@@ -225,6 +225,10 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
             "one name after `from` stands alone, and several in parentheses, as `from (a, b)`",
         [ERR_GENERIC_EFFECT] = ("an effect takes no generic parameters, as its name alone stands "
                                 "for what implements it"),
+        [ERR_COMPTIME_FN] =
+            "any function may run as the program is compiled, so `comptime` stands before none",
+        [ERR_COMPTIME_PARAM] =
+            "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
         [ERR_TYPES_IN_BRACKETS] = "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
         [ERR_EMPTY_TYPES] = "`<>` with nothing in it is left out",
         [ERR_EMPTY_FIELDS] = "a variant with no fields is written with no `()`",

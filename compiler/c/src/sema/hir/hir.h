@@ -368,7 +368,7 @@ typedef struct {
     Buffer constants;
     Relocation *relocations;
     VTable *tables;
-    Interner tables_of, tables_at;
+    Interner tables_of, tables_at, texts;
     size_t count;
 } Checked;
 Type converted_type(const Expr *expr);

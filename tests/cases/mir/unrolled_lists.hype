@@ -16,7 +16,7 @@ struct Inner { @Mark(nth: 3) b: u8 }
 trait Made {
     fn made(seed: Option<u8>) -> Self {
         Self(comptime for f in Self.fields {
-            comptime if f.has(Mark) {
+            comptime if f.has<Mark>() {
                 f.name: 3,
             } else {
                 f.name: match seed {

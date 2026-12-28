@@ -3,6 +3,7 @@
 use collections.id.Run
 use core.iter.Iterator
 use core.panic.{panic, unreachable}
+use core.string.String
 use core.vec.Vec
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
@@ -19,6 +20,7 @@ use program.lang.LangItem
 use program.lazy.Lazy
 use program.named_values.{Misplaced, NamedType}
 use program.progress.Read
+use program.reflected.Reflected
 use program.reported.Reported
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
@@ -30,7 +32,7 @@ use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
-use resolve.reflection.reflected_ty
+use resolve.reflection.{reflected, reflected_ty}
 use resolve.scope.{Scope, SelfOf, TooEarly}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, trait_written}
@@ -46,7 +48,7 @@ use types.ownership.is_unsized
 use types.regions.gives_param
 use types.stated.asked_by
 use types.subst.subst
-use value.{ValueId, int_value}
+use value.{Value, ValueId, ValueTy, int_value}
 
 /// The type written at `node`, in what something that `audience` sees declares: a `pub`
 /// item's parameter, result or `pub` field, which names only `pub` types, or anything
@@ -410,7 +412,7 @@ pub fn array_ty(
     let elem_node = resolver.nth(written, 0)
     let len_node = resolver.nth(written, 1)
     let elem = ty(resolver, elem_node, audience)
-    let len = value_arg(resolver, len_node, IntType.Usize)
+    let len = value_arg(resolver, len_node, ValueTy.Int(IntType.Usize))
     if resolver.program.types[elem] != TyKind.Error {
         let at = resolver.at(elem_node)
         marked_arg(resolver, MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
@@ -699,9 +701,10 @@ pub fn arg(
 }
 
 /// The value written at `node` for a value parameter of the type `ty`: an integer
-/// literal, a value parameter of the type, or a comptime value of it.
-pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+/// literal or a text, a value parameter of the type, or a comptime value of it.
+pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<ValueId, Reported> {
     let (literal:, is_negative:) = match resolver.node(node) {
+        .StrLiteral(pieces) if ty == ValueTy.Text => return text_arg(resolver, node, pieces),
         .StatedType(..) => fail stated_elsewhere(resolver, node),
         .Int => (literal: node, is_negative: false),
         .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
@@ -719,7 +722,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result<V
                     let at = resolver.at(node)
                     fail resolver.error(SemaError.Comptime(ComptimeError.NotComptime(at)))
                 },
-                Some(.Reflected(..)) => fail value_arg_error(resolver, node, ty),
+                Some(.Reflected(read)) => return reflected_arg(resolver, node, read, ty),
                 None => { },
             }
             return match resolver.generic_named(symbol) {
@@ -746,31 +749,67 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result<V
             if constant_before_dot(resolver, node, base, name) is Some(named) {
                 return comptime_arg(resolver, named?, node, ty)
             }
+            if reflected(resolver, node) is Some(read) {
+                return reflected_arg(resolver, node, read?, ty)
+            }
             let module = resolver.module_at(base)?
             let def = resolver.member(module, name)?
             return comptime_arg(resolver, def, node, ty)
         },
         _ => fail value_arg_error(resolver, node, ty),
     }
+    let int = match ty {
+        .Int(int) => int,
+        .Text => fail value_arg_error(resolver, node, ty),
+    }
     let text = resolver.token_text(resolver.first_token(literal))
     let number = NumberLiteral.read(text) else { fail resolver.assert_reported() }
     let is_typed = match number.suffix {
         None => !number.has_point_or_exponent,
-        Some(suffix) => suffix == NumberType.Int(ty),
+        Some(suffix) => suffix == NumberType.Int(int),
     }
     if !is_typed {
         fail value_arg_error(resolver, node, ty)
     }
     let value = match number.int_value() {
-        Some(magnitude) => int_value(ty, magnitude, is_negative),
+        Some(magnitude) => int_value(int, magnitude, is_negative),
         None => None,
     }
     let value = value else {
         let at = resolver.at(node)
-        let ty = NumberType.Int(ty)
+        let ty = NumberType.Int(int)
         fail resolver.error(SemaError.Check(CheckError.LiteralOutOfRange(ty:, at:)))
     }
     Ok(resolver.program.types.values.intern(value))
+}
+
+/// The argument that is `read` of a type at `node`: the name of a field, or the index of a variant.
+fn reflected_arg(
+    resolver: &mut Resolver,
+    node: NodeId,
+    read: Reflected,
+    ty: ValueTy,
+) -> Result<ValueId, Reported> {
+    let value = match read, ty {
+        .Text(text), .Text => Value.Text(text),
+        .Index(nth), .Int(.Usize) => Value.Int(ty: IntType.Usize, bits: u64.from(nth)),
+        _, _ => { fail value_arg_error(resolver, node, ty) },
+    }
+    Ok(resolver.program.types.values.intern(value))
+}
+
+/// The text of the literal at `node`, which has no substitution.
+fn text_arg(resolver: &mut Resolver, node: NodeId, pieces: NodeList) -> Result<ValueId, Reported> {
+    mut text = String.new(resolver.program.heap)
+    for nth in 0..pieces.len() {
+        let piece = resolver.nth(pieces, nth)
+        if resolver.node(piece) is .Subst(..) {
+            fail value_arg_error(resolver, node, ValueTy.Text)
+        }
+        resolver.push_text(resolver.first_token(piece), &mut text)
+    }
+    let text = Value.Text(resolver.program.symbols.intern(text.as_str()))
+    Ok(resolver.program.types.values.intern(text))
 }
 
 /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
@@ -779,7 +818,7 @@ fn comptime_arg(
     resolver: &mut Resolver,
     def: DefId,
     node: NodeId,
-    ty: IntType,
+    ty: ValueTy,
 ) -> Result<ValueId, Reported> {
     if !(resolver.program.defs[def].kind is .Comptime | .TypeName) {
         fail value_arg_error(resolver, node, ty)
@@ -804,8 +843,8 @@ fn comptime_arg(
     }
 }
 
-fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Reported {
-    let ty = resolver.intern(TyKind.Int(ty))
+fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Reported {
+    let ty = resolver.program.types.ty_of_value(ty)
     let at = resolver.at(node)
     resolver.error(SemaError.Resolve(ResolveError.ValueArg(ty:, at:)))
 }

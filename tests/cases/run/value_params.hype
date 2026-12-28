@@ -1,0 +1,89 @@
+//- package.hype
+name = "corpus.value_params"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+use core.alloc.Heap
+use core.string.String
+use std.out.Out
+
+struct Player { hp: i32, mp: i32 }
+enum Kind { One, Two }
+
+comptime NAME = "b"
+comptime NAMES: Array<&Str, 2> = ["ab", "xcd"]
+// A part of a text is one.
+comptime PART = &NAMES[1][1..]
+comptime EMPTY = &"abcd"[2..2]
+
+fn said<comptime T: &Str>() -> &Str {
+    T
+}
+
+fn number<comptime N: usize>() -> usize {
+    N
+}
+
+// What is read of a parameter is read of its value.
+fn read_of<comptime T: &Str, comptime N: u8>(heap: Heap) -> String {
+    comptime LEN = T.len()
+    String.from(heap, "${T} ${T.len()} ${LEN} ${T.as_bytes()[0]} ${N.count_ones()} ${said<T>()}")
+}
+
+fn is_b<comptime T: &Str>() -> bool {
+    match T {
+        "b" => true,
+        _ => T == "B",
+    }
+}
+
+fn fields<T>(x: &T)
+        uses Out {
+    comptime for f in T.fields {
+        Out.print("${said<f.name>()} of ${said<T.name>()}: ${x.field<f.name>()}")
+    }
+}
+
+fn variants<E>()
+        uses Out {
+    comptime for v in E.variants {
+        Out.print("${said<v.name>()} ${number<v.index>()}")
+    }
+}
+
+// One function for one text, so that this one names itself.
+fn down<comptime T: &Str>(left: i32) -> &Str {
+    if left == 0 { T } else { down<"cd">(left - 1) }
+}
+
+trait Tells {
+    fn tell<comptime T: &Str>(self: &Self) -> &Str
+}
+
+impl Player {
+    fn named<comptime T: &Str>(self: &Self) -> &Str {
+        T
+    }
+}
+
+impl Tells for Player {
+    fn tell<comptime T: &Str>(self: &Self) -> &Str {
+        T
+    }
+}
+
+fn main(heap: Heap)
+        uses Out {
+    Out.print(
+        "${said<"a\n\u{e9}">()} ${said<NAME>()} ${said<PART>()} [${said<EMPTY>()}${said<"">()}]",
+    )
+    Out.print(read_of<"xyz", 7>(heap))
+    Out.print("${is_b<"b">()} ${is_b<"B">()} ${is_b<PART>()}")
+    let player = Player(hp: 1, mp: 2)
+    fields(&player)
+    variants<Kind>()
+    Out.print("${player.named<"inherent">()} ${player.tell<"of a trait">()}")
+    Out.print(down<"cd">(3))
+    comptime COMPUTED = said<"computed">()
+    Out.print(COMPUTED)
+}

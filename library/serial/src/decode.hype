@@ -68,7 +68,7 @@ export trait Decode {
                         let place = from.next_field(tag, |name| {
                             mut place = 0_usize
                             comptime for f in v.fields {
-                                if FIELDS.field(f.name).is_it(name, S.names()) {
+                                if FIELDS.field<f.name>().is_it(name, S.names()) {
                                     return Some(place)
                                 }
                                 place += 1
@@ -81,8 +81,8 @@ export trait Decode {
                             if place == at {
                                 fill(
                                     from,
-                                    FIELDS.field(f.name).by(S.names()),
-                                    &mut slots.field(f.name),
+                                    FIELDS.field<f.name>().by(S.names()),
+                                    &mut slots.field<f.name>(),
                                 )?
                             }
                             at += 1
@@ -91,8 +91,8 @@ export trait Decode {
                     from.variant_end(&found)?
                     return Ok(
                         v(comptime for f in v.fields {
-                            f.name: slots.field(f.name).move() else {
-                                of_nothing(from, start, FIELDS.field(f.name).by(S.names()))?
+                            f.name: slots.field<f.name>().move() else {
+                                of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
                             },
                         }),
                     )
@@ -118,19 +118,23 @@ export trait Decode {
                 mut at = 0_usize
                 comptime for f in Self.fields {
                     if place == at {
-                        fill(from, FIELDS.field(f.name).by(S.names()), &mut slots.field(f.name))?
+                        fill(
+                            from,
+                            FIELDS.field<f.name>().by(S.names()),
+                            &mut slots.field<f.name>(),
+                        )?
                     }
                     at += 1
                 }
             }
             Ok(
                 Self(comptime for f in Self.fields {
-                    f.name: match slots.field(f.name).move() {
+                    f.name: match slots.field<f.name>().move() {
                         Some(value) => value.move(),
                         None => comptime if f.has_default {
                             f.default
                         } else {
-                            of_nothing(from, start, FIELDS.field(f.name).by(S.names()))?
+                            of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
                         },
                     },
                 }),
@@ -166,8 +170,8 @@ export trait Decode {
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
-                    name: VARIANTS.field(v.name).own,
-                    was: VARIANTS.field(v.name).was,
+                    name: VARIANTS.field<v.name>().own,
+                    was: VARIANTS.field<v.name>().was,
                     of: fields,
                 )
                 mut nth = 0_usize
@@ -175,8 +179,8 @@ export trait Decode {
                     let of = shape_of<f.type, A>(to)
                     let at = to.member_at(fields, nth)
                     to.members[at] = Member(
-                        name: FIELDS.field(f.name).own,
-                        was: FIELDS.field(f.name).was,
+                        name: FIELDS.field<f.name>().own,
+                        was: FIELDS.field<f.name>().was,
                         of:,
                     )
                     nth += 1
@@ -191,8 +195,8 @@ export trait Decode {
                 let of = shape_of<f.type, A>(to)
                 let at = to.member_at(whole, nth)
                 to.members[at] = Member(
-                    name: FIELDS.field(f.name).own,
-                    was: FIELDS.field(f.name).was,
+                    name: FIELDS.field<f.name>().own,
+                    was: FIELDS.field<f.name>().was,
                     of:,
                 )
                 nth += 1
@@ -264,7 +268,7 @@ fn field_named<T>(name: &Str, names: Names) -> Option<usize> {
     comptime FIELDS: FieldNames<T> = field_names<T>()
     mut place = 0_usize
     comptime for f in T.fields {
-        if FIELDS.field(f.name).is_it(name, names) {
+        if FIELDS.field<f.name>().is_it(name, names) {
             return Some(place)
         }
         place += 1
@@ -275,7 +279,7 @@ fn field_named<T>(name: &Str, names: Names) -> Option<usize> {
 fn variant_named<T>(name: &Str, names: Names) -> Option<usize> {
     comptime VARIANTS: VariantNames<T> = variant_names<T>()
     comptime for v in T.variants {
-        if VARIANTS.field(v.name).is_it(name, names) {
+        if VARIANTS.field<v.name>().is_it(name, names) {
             return Some(v.index)
         }
     }

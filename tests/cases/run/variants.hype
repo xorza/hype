@@ -16,11 +16,11 @@ trait Clone {
         comptime if Self.is_enum {
             match self {
                 comptime for v in Self.variants {
-                    v(a) => v(comptime for f in v.fields { f.name: a.get(f).clone() }),
+                    v(a) => v(comptime for f in v.fields { f.name: a.get<f>().clone() }),
                 }
             }
         } else {
-            Self(comptime for f in Self.fields { f.name: self.get(f).clone() })
+            Self(comptime for f in Self.fields { f.name: self.get<f>().clone() })
         }
     }
 }
@@ -52,7 +52,7 @@ trait Same {
                 v(a) => match other {
                     v(b) => {
                         comptime for f in v.fields {
-                            if a.get(f) != b.field(f.name) {
+                            if a.get<f>() != b.field<f.name>() {
                                 return false
                             }
                         }
@@ -86,7 +86,7 @@ fn bump<T>(x: &mut T) {
             } else if v.name != "Label" {
                 v(a) => {
                     comptime for f in v.fields {
-                        a.get(f) += 1.0
+                        a.get<f>() += 1.0
                     }
                 },
             }
@@ -111,8 +111,8 @@ fn sum<T>(x: T, y: i32) -> i32 {
             v(mut a) => {
                 mut sum = 0_i32
                 comptime for f in v.fields {
-                    a.get(f) += y
-                    sum += a.get(f).move()
+                    a.get<f>() += y
+                    sum += a.get<f>().move()
                 }
                 sum
             },
@@ -140,18 +140,18 @@ struct Hidden { }
 fn help<T>()
         uses Out {
     comptime for v in T.variants {
-        comptime if v.has(Help) {
-            comptime help = v.attr(Help)
-            Out.print("${v.name} ${v.has(Hidden)} ${help.order}")
+        comptime if v.has<Help>() {
+            comptime help = v.attr<Help>()
+            Out.print("${v.name} ${v.has<Hidden>()} ${help.order}")
         } else {
-            Out.print("${v.name} ${v.has(Hidden)}")
+            Out.print("${v.name} ${v.has<Hidden>()}")
         }
         comptime for f in v.fields {
-            comptime if f.has(Range) {
-                comptime range = f.attr(Range)
-                Out.print("  ${f.name} ${f.has(Hidden)} ${range.max}")
+            comptime if f.has<Range>() {
+                comptime range = f.attr<Range>()
+                Out.print("  ${f.name} ${f.has<Hidden>()} ${range.max}")
             } else {
-                Out.print("  ${f.name} ${f.has(Hidden)} ${f.has(Help)}")
+                Out.print("  ${f.name} ${f.has<Hidden>()} ${f.has<Help>()}")
             }
         }
     }

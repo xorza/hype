@@ -7,7 +7,7 @@ use program.reported.Reported
 use program.ty.{InferVar, TyId, TyKind, VarKind}
 use program.types.Types
 use syntax.number_type.{IntType, U8}
-use value.{Value, ValueId}
+use value.{Value, ValueId, ValueTy}
 
 /// The types of one body's number literals and generic arguments that nothing has stated
 /// yet, and the values of its generic arguments. Each is a variable that is free, or bound
@@ -25,10 +25,10 @@ impl InferTable {
         InferTable(vars: Vec.new(heap), values: Vec.new(heap))
     }
 
-    /// A new free value variable of the integer type `ty`, as a value.
+    /// A new free value variable of the type `ty`, as a value.
     pub(parent) fn fresh_value(
         self: &mut Self,
-        ty: IntType,
+        ty: ValueTy,
         values: &mut Interner<Value>,
     ) -> ValueId {
         let index = self.values.len()
@@ -128,10 +128,10 @@ test "a value is what its variables lead to, or the error at their end" fn(heap:
     mut values: Interner<Value> = Interner.new(heap)
     mut table = InferTable.new(heap)
     let three = values.intern(Value.Int(ty: IntType.Usize, bits: 3))
-    let first = table.fresh_value(IntType.Usize, &mut values)
-    let second = table.fresh_value(IntType.Usize, &mut values)
-    let third = table.fresh_value(IntType.Usize, &mut values)
-    let fourth = table.fresh_value(IntType.Usize, &mut values)
+    let first = table.fresh_value(ValueTy.Int(IntType.Usize), &mut values)
+    let second = table.fresh_value(ValueTy.Int(IntType.Usize), &mut values)
+    let third = table.fresh_value(ValueTy.Int(IntType.Usize), &mut values)
+    let fourth = table.fresh_value(ValueTy.Int(IntType.Usize), &mut values)
     table.bind_value(0, Ok(second))
     assert(table.resolve_value(&values, first) == Ok(second))
     table.bind_value(1, Ok(three))

@@ -139,7 +139,7 @@ impl StatedArgs {
 }
 
 /// The name of a function after a dot, where it is called, and the generic arguments written after it:
-/// `pair[u8]` of `x.pair<u8>(1)`.
+/// `pair<u8>` of `x.pair<u8>(1)`.
 @derive(Copy)
 pub struct MethodName { pub at: TokenId, pub written: Option<WrittenArgs> }
 

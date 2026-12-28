@@ -209,7 +209,11 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         } else if (arg.symbol) {
             write_string(&out, arg.symbol->name);
         } else if (g.params[i]->node->kind == N_VALUE_PARAM) {
-            show_literal(&out, arg.type, arg.bits);
+            if (arg.text) {
+                show_text(&out, arg.text->value.text);
+            } else {
+                show_literal(&out, arg.type, arg.bits);
+            }
         } else {
             write_type_part(&out, arg.type, TYPE_ARGUMENT);
         }

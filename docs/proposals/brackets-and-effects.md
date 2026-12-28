@@ -34,11 +34,9 @@ let first = items[0]
 | `fn filled[T, comptime N: usize](x: T) -> Array[T, N]` | `fn filled<T, comptime N: usize>(x: T) -> Array<T, N>` |
 | `&mut dyn Iterator[Item = i32]` | `&mut dyn Iterator<Item = i32>` |
 | `x.size[u64]()`, `Conv[i32].of(x, 4)` | `x.size<u64>()`, `Conv<i32>.of(x, 4)` |
-| `(table.each[1])(4)` | `table.each[1](../4)` |
+| `(table.each[1])(4)` | `table.each[1](4)` |
 | `file.close()`, of `std` | `file.close{Fs}()` |
-| `rotated[1](../a)` | `rotated<1>(a)` |
-| `p.field("hp")`, `x.get(f)` | `p.field<"hp">()`, `x.get<f>()` |
-| `f.has(Range)`, `f.attr(Range)` | `f.has<Range>()`, `f.attr<Range>()` |
+| `rotated[1](a)` | `rotated<1>(a)` |
 
 ## Decisions
 
@@ -55,11 +53,7 @@ let first = items[0]
 - **A comparison or a shift among type arguments takes parentheses**, `Array<u8, (N >> 1)>`, so a `>` always closes the list. `>>`, `>=` and `>>=` are split where a list ends in them, as in `Vec<Vec<u8>>`.
 - **A function with its type arguments is a value, `apply(same<i32>)`**, as its bare name is. `DESIGN.md` refused `apply(same[i32])` until a program needs it, and [`gpu fn`](gpu-fn.md) does: `ComputePipeline.new(&device, blur<33>)` picks one of many shaders, which no closure can stand for. It holds for each function, so
   that one kind has no rule of its own. [Go](https://go.dev/ref/spec#Instantiations), C# and Rust have it.
-- **`x[i]` is always a place**, so what a field's array holds is called as `table.each[1](../4)`. `(button.on_click)()` keeps its parentheses, as a method may have the name.
-- **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of reflection too: `p.field<"hp">()`, `x.get<f>()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and no function has a rule of its own. It is the user's choice. `field`,
-  `get`, `has` and `attr` stay the compiler's, as no signature says what type they give. Refused: `p.field("hp")` as now, where a rule that nothing shows refuses a variable; `fn field(comptime name: &Str)`, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `<comptime N: usize>`, which a call
-  does not show; a function that runs as the program is compiled alone, `comptime fn`, which spreads to its callers and is none for `field`, whose `p` is there only as the program runs. So `comptime` before a parameter in `( )` and before `fn` stay errors, and the first says that the parameter goes in `< >`. Cost: `()` with nothing in them.
-- **A value parameter of a function may be a text**, `fn embed_text<comptime PATH: &Str>()`, as [embedded files](embed.md) take it, beside the integers of now. Two texts are one argument where their bytes are. Refused, until something needs it: a text as the parameter of a type.
+- **`x[i]` is always a place**, so what a field's array holds is called as `table.each[1](4)`. `(button.on_click)()` keeps its parentheses, as a method may have the name.
 - **Empty ones say nothing and are errors**, `Vec<>` and `load{}(url)`, as `A[]` is now.
 
 ### Effects
@@ -98,8 +92,6 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes
 before all else that is proposed. The examples of every proposal are in the new form already.
 
-4. **Compile-time arguments in `< >`.** A text as a value parameter of a function; then `field`, `get`, `has` and `attr` by it, their calls rewritten in the same commit. Tests: a text, a `comptime` binding of one, the name of a field in a `comptime for`, one text in two places, a variable in `< >`, and the errors for
-   `p.field("hp")`, `fn f(comptime n: i32)` and `comptime fn`.
 5. **Effects in braces in signatures, `fn` types and impls**, taken beside `uses`; then the rewrite, alone in its commit; then `uses` goes. The rule by which a comma goes on a `fn` type's effects goes with it.
 6. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
    Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,

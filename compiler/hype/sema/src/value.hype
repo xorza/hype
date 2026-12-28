@@ -22,6 +22,14 @@ use value.symbol.Symbol
 
 export comptime ValueId = Id<Value>
 
+/// The type of a value that generic code is given for a `comptime` parameter.
+@derive(Copy, Eq, Hash)
+export enum ValueTy {
+    Int(ty: IntType),
+    /// A `&Str`.
+    Text,
+}
+
 /// The definition that a value is the name of, by its index: a value stands below the definitions.
 @derive(Copy, Eq, Hash)
 export struct NamedId { pub index: usize }
@@ -40,14 +48,14 @@ export enum Value {
     /// is a `&Str` to the text, which the program holds as long as it runs.
     Text(value: Symbol),
     /// A `comptime` parameter of the generic definition whose body names it, by its position
-    /// among the definition's parameters, of an integer type: each instance gives it a value.
-    Param(index: usize, name: Symbol, ty: IntType),
-    /// The value of the `comptime` binding `def`, an argument of the integer type `ty` that a type was
+    /// among the definition's parameters: each instance gives it a value.
+    Param(index: usize, name: Symbol, ty: ValueTy),
+    /// The value of the `comptime` binding `def`, an argument of the type `ty` that a type was
     /// read with before a value could be computed.
-    Named(def: NamedId, name: Symbol, ty: IntType),
+    Named(def: NamedId, name: Symbol, ty: ValueTy),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
-    /// the integer type `ty` to be inferred.
-    Infer(index: usize, ty: IntType),
+    /// the type `ty` to be inferred.
+    Infer(index: usize, ty: ValueTy),
 }
 
 /// A value as a program writes it: without its type, or where it is asked for, a number with its

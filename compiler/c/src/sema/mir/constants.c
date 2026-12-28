@@ -385,12 +385,18 @@ static Expr *keep_value(Checker *c, Storage *s) {
     if (type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE) {
         const size_t length = (size_t)get_number(s, cells_at(s->root, 8), 8);
         const Word ptr = get_word(s, s->root);
-        const StoredBlock text = stored_block(s, ptr);
         if (s->fault) {
             return NULL;
         }
-        if (text.source.kind == TEXT_BYTES && !text.offset && length == text.layout.size) {
-            value->value.text = text.source.expr->value.text;
+        const Layout bytes = laid_out(length, 1);
+        const Cells at = access_memory(s, ptr, bytes, OBSERVE);
+        if (s->fault || !check_bytes(s, at, length)) {
+            return NULL;
+        }
+        const Text found = {.data = (const char *)at.bytes, .length = length};
+        // Code that is `unsafe` may give other bytes.
+        if (utf8_valid(found)) {
+            value->value.text = (Text){.data = copy_text(c->arena, found), .length = length};
             return value;
         }
     }

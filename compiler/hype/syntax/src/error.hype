@@ -130,6 +130,10 @@ export enum SyntaxErrorKind {
     ImplOfEffect,
     /// The parameters of an effect, at the `[`.
     GenericEffect,
+    /// `comptime fn`, at the `fn`.
+    ComptimeFn,
+    /// `comptime` before a parameter in `( )`.
+    ComptimeParam,
     /// Types in `[ ]`, at the `[` or at the comma after the first.
     TypesInBrackets,
     /// `<>`.
@@ -285,6 +289,10 @@ impl SyntaxErrorKind {
             .GenericEffect => {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
             },
+            .ComptimeFn =>
+                "any function may run as the program is compiled, so `comptime` stands before none",
+            .ComptimeParam =>
+                "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
             .TypesInBrackets => "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
             .EmptyTypes => "`<>` with nothing in it is left out",
             .EmptyFields => "a variant with no fields is written with no `()`",

@@ -37,8 +37,8 @@ static Operand argument(const Instance *in, Operand arg) {
         if (value->symbol) {
             arg.source.parameter = value->symbol;
         } else {
-            arg.kind = PLAIN_OPERAND;
-            arg.source.use = NULL;
+            arg.kind = value->text ? TEXT_OPERAND : PLAIN_OPERAND;
+            arg.source.literal = value->text;
         }
         arg.value = value->bits;
     }

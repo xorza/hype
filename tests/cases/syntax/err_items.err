@@ -127,6 +127,21 @@ fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: ex
 err_items.hype:58:94: error: a function that returns nothing has no `-> ()`
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                                                                                              ^
+err_items.hype:63:10: error: a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`
+fn known(comptime n: usize, comptime mut m: i32) { }
+         ^^^^^^^^
+err_items.hype:63:29: error: a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`
+fn known(comptime n: usize, comptime mut m: i32) { }
+                            ^^^^^^^^
+err_items.hype:65:10: error: any function may run as the program is compiled, so `comptime` stands before none
+comptime fn computed() { }
+         ^^
+err_items.hype:68:14: error: any function may run as the program is compiled, so `comptime` stands before none
+    comptime fn computed() { }
+             ^^
+err_items.hype:72:14: error: any function may run as the program is compiled, so `comptime` stands before none
+    comptime fn computed()
+             ^^
 
 File
   items:
@@ -264,3 +279,18 @@ File
             ret: Unit
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after_c
       body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=known
+      params:
+        Param mutability=Shared name=n
+          ty: Name usize
+        Param mutability=Mutable name=m
+          ty: Name i32
+      body: Block
+    Error
+    Impl safety=Safe
+      ty: Name Known
+      items:
+        Error
+    Trait visibility=Private safety=Safe name=Known
+      items:
+        Error

@@ -146,8 +146,10 @@ impl From<Entity> for Named {
 pub enum ParamsOf {
     /// A struct or an enum: its last type parameters may have a default, and each may be `@exact`.
     Adt,
-    /// A function, a trait or an `impl` block. None has a default, as an argument left out of an
-    /// expression is inferred, and none is `@exact`, as each has no fields.
+    /// A function: a value parameter of it may be a text.
+    Fn,
+    /// A trait or an `impl` block. None of these and none of a function's has a default, as an argument
+    /// left out of an expression is inferred, and none is `@exact`, as each has no fields.
     Other,
 }
 

@@ -152,6 +152,9 @@ Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg
         (target.kind == REFLECT_TYPE && bound_method(c, target.owner, id))) {
         return NULL;
     }
+    if (!known_right(c, n, callee)) {
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    }
     Type type = type_expression(c, arg);
     if (type.kind != UNKNOWN) {
         bool unread = false;

@@ -95,14 +95,23 @@ bool reflects(Checker *c, const Node *node) {
         }
         for (const Node *child_node = arg->value.node; child_node; child_node = child_node->next) {
             const Node *part = child_node;
-            if (node->kind == N_CALL && arg->role == R_CALLEE && part->kind == N_FIELD) {
+            if (node->kind == N_CALL && arg->role == R_CALLEE) {
                 // `T.name()` calls a method. Only the two marker queries can reflect here.
-                const Text name = spelling(c->syntax, token_of(part, R_NAME));
-                if ((equals(name, "attr") || equals(name, "has")) && parameter_field(c, part) &&
-                    !bound_function(c, name)) {
-                    return true;
+                const Node *called = part->kind == N_GENERIC ? required(part, R_BASE) : part;
+                if (called->kind == N_FIELD) {
+                    const Text name = spelling(c->syntax, token_of(called, R_NAME));
+                    if ((equals(name, "attr") || equals(name, "has")) &&
+                        parameter_field(c, called) && !bound_function(c, name)) {
+                        return true;
+                    }
+                    const Node *types = called == part ? NULL : child(part, R_ARGS);
+                    for (const Node *type = types; type; type = type->next) {
+                        if (reflects(c, type)) {
+                            return true;
+                        }
+                    }
+                    part = required(called, R_BASE);
                 }
-                part = required(part, R_BASE);
             }
             if (reflects(c, part)) {
                 return true;
@@ -447,10 +456,37 @@ static const char *field_argument(Checker *c, const Node *arg) {
     }
     if (value->kind != LITERAL) {
         check_error(c, arg,
-                    "`field` takes a name known as the program is compiled, as a field's `name`");
+                    "`field` takes a name in `< >` that is known as the program is compiled, as a "
+                    "field's `name`");
         return NULL;
     }
     return copy_text(c->arena, value->value.text);
+}
+
+// The one argument of `n`, a call of a function that the compiler answers, in `< >`, as `X` in
+// `x.has<X>()`, or in its parentheses, which `known_right` reports.
+static const Node *asked_for(const Node *n) {
+    const Node *callee = required(n, R_CALLEE);
+    const Node *types = callee->kind == N_GENERIC ? child(callee, R_ARGS) : NULL;
+    const Node *args = child(n, R_ARGS);
+    if (types && args) {
+        return NULL;
+    }
+    const Node *one = types ? types : args;
+    return one && !one->next ? one : NULL;
+}
+bool known_right(Checker *c, const Node *n, const Node *callee) {
+    const Node *arg = child(n, R_ARGS);
+    if (!arg) {
+        return true;
+    }
+    const char *start =
+        combine(c->arena, "what is known as the program is compiled stands in `< >`: `",
+                token_text(c->syntax, token_of(callee, R_NAME)), "<");
+    check_error(
+        c, n,
+        combine(c->arena, start, copy_text(c->arena, span_text(c->syntax, span_of(arg))), ">()`"));
+    return false;
 }
 
 static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
@@ -483,7 +519,7 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
     }
     const char *start =
         combine(c->arena, "`", variant_name(c->arena, payload->type, variant), "` has no field `");
-    check_error(c, required(n, R_ARGS), combine(c->arena, start, name, "`"));
+    check_error(c, asked_for(n), combine(c->arena, start, name, "`"));
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
 
@@ -496,9 +532,12 @@ static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *fi
     return e;
 }
 
-Expr *field_by_name(Checker *c, const Node *n, Expr *value) {
-    const Node *arg = required(n, R_ARGS);
-    const char *name = field_argument(c, arg);
+Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) {
+    const Node *arg = asked_for(n);
+    if (!arg) {
+        return NULL;
+    }
+    const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
     if (!name) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
@@ -514,8 +553,8 @@ Expr *field_by_name(Checker *c, const Node *n, Expr *value) {
 
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     const Node *base = required(callee, R_BASE);
-    const Node *arg = child(n, R_ARGS);
-    if (!arg && property(c, callee, "len")) {
+    const bool plain = required(n, R_CALLEE)->kind != N_GENERIC;
+    if (plain && !child(n, R_ARGS) && property(c, callee, "len")) {
         const Reflected list = read_reflected(c, base);
         if (list.kind == REFLECT_FIELDS || list.kind == REFLECT_VARIANTS) {
             return counted(c, n, list_count(list));
@@ -525,7 +564,8 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
         }
         return NULL;
     }
-    if (!arg || arg->next) {
+    const Node *arg = asked_for(n);
+    if (!arg) {
         return NULL;
     }
     if (property(c, callee, "attr") || property(c, callee, "has")) {
@@ -540,13 +580,18 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
         const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
         if (binding && binding->payload &&
             !(c->function->constant && binding->function != c->function)) {
-            const char *name = field ? field->name : field_argument(c, arg);
+            const char *name = !known_right(c, n, callee) ? NULL
+                               : field                    ? field->name
+                                                          : field_argument(c, arg);
             return name ? payload_field(c, n, binding->payload, turn, name)
                         : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
     if (!field) {
         return NULL;
+    }
+    if (!known_right(c, n, callee)) {
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *value = auto_deref(c, check_as(c, base, unknown_type(), PLACE));
     if (value->type.kind == UNKNOWN) {

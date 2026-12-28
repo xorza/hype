@@ -15,8 +15,9 @@ use program.ty.{
     TyKind, TysId,
 }
 use program.used_effect.{EffectsId, UsedEffect}
+use syntax.node.Mutability
 use syntax.number_type.{BitWidth, IntType, Signedness}
-use value.{Value, ValueId}
+use value.{Value, ValueId, ValueTy}
 
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
 /// time it asks for itself passes no depth a walk of the type ends at.
@@ -167,6 +168,18 @@ impl Types {
     /// The id of a type interned, or `None` where it is not.
     export fn get(self: &Self, kind: &TyKind) -> Option<TyId> {
         self.kinds.find(kind)
+    }
+
+    /// The type that a value parameter of the type `ty` is of as an expression.
+    pub fn ty_of_value(self: &mut Self, ty: ValueTy) -> TyId {
+        let kind = match ty {
+            .Int(ty) => TyKind.Int(ty),
+            .Text => {
+                let pointee = self.intern(TyKind.StrTy)
+                TyKind.Ref(mutability: Mutability.Shared, pointee:)
+            },
+        }
+        self.intern(kind)
     }
 
     pub fn intern(self: &mut Self, kind: TyKind) -> TyId {

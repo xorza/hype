@@ -273,7 +273,11 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
             value->value.parameter = arg.symbol;
         } else {
             value->kind = LITERAL;
-            value->value.bits = arg.bits;
+            if (arg.text) {
+                value->value.text = arg.text->value.text;
+            } else {
+                value->value.bits = arg.bits;
+            }
         }
         return value;
     }
@@ -337,8 +341,8 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
         const char *start =
             combine(c->arena, "`", b->name,
                     "` is no value: it stands for all that a variant holds, read by `");
-        const char *other = combine(c->arena, start, b->name, ".get(f)` and `");
-        check_error(c, n, combine(c->arena, other, b->name, ".field(name)`"));
+        const char *other = combine(c->arena, start, b->name, ".get<f>()` and `");
+        check_error(c, n, combine(c->arena, other, b->name, ".field<name>()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, BINDING, b->type, NULL);

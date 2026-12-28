@@ -17,7 +17,7 @@ export trait Eq {
                     v(a) => match other {
                         v(b) => {
                             comptime for f in v.fields {
-                                if a.get(f) != b.get(f) {
+                                if a.get<f>() != b.get<f>() {
                                     return false
                                 }
                             }
@@ -29,7 +29,7 @@ export trait Eq {
             }
         } else {
             comptime for f in Self.fields {
-                if self.get(f) != other.get(f) {
+                if self.get<f>() != other.get<f>() {
                     return false
                 }
             }
@@ -125,7 +125,7 @@ export trait Ord: Eq {
                     v(a) => match other {
                         v(b) => {
                             comptime for f in v.fields {
-                                let order = Ord.cmp(&a.get(f), &b.get(f))
+                                let order = Ord.cmp(&a.get<f>(), &b.get<f>())
                                 if order != Ordering.Equal {
                                     return order
                                 }
@@ -138,7 +138,7 @@ export trait Ord: Eq {
             }
         } else {
             comptime for f in Self.fields {
-                let order = Ord.cmp(&self.get(f), &other.get(f))
+                let order = Ord.cmp(&self.get<f>(), &other.get<f>())
                 if order != Ordering.Equal {
                     return order
                 }

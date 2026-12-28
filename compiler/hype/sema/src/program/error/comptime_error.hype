@@ -40,10 +40,13 @@ pub enum ComptimeError {
     NoReflection(what: Reflecting, at: Location),
     /// The default of the field `field`, which has none, asked at `at`.
     NoDefault(field: Symbol, at: Location),
-    /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
+    /// `x.get<f>()`, at `at`, where `f` is a field of `of`, and `x` a `found`.
     GetOfOther(of: FieldsIn, found: FieldsIn, at: Location),
-    /// `x.field(name)` with a name known only as the program runs.
+    /// `x.field<name>()` with a name known only as the program runs.
     FieldNameUnknown(at: Location),
+    /// `name(of)` of a function that the compiler answers, whose argument is known as the program is
+    /// compiled.
+    KnownInParentheses(name: Symbol, of: Location, at: Location),
     /// A binding of a body, named at `at` where a value the program is compiled with is
     /// needed: in a comptime value, or in a type.
     NotComptime(at: Location),
@@ -147,7 +150,7 @@ impl ComptimeError {
             .PayloadAlone(at) => (
                 message: String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.get(f)` and `${text_at(program, at)}.field(name)`",
+                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.get<f>()` and `${text_at(program, at)}.field<name>()`",
                 ),
                 location: at,
             ),
@@ -213,10 +216,21 @@ impl ComptimeError {
             .FieldNameUnknown(at) => (
                 message: String.from(
                     program.heap,
-                    "`field` takes a name known as the program is compiled, as a field's `name`",
+                    "`field` takes a name in `< >` that is known as the program is compiled, as a field's `name`",
                 ),
                 location: at,
             ),
+            .KnownInParentheses(name:, of:, at:) => {
+                let name = &program.symbols[name]
+                let of = text_at(program, of)
+                (
+                    message: String.from(
+                        program.heap,
+                        "what is known as the program is compiled stands in `< >`: `${name}<${of}>()`",
+                    ),
+                    location: at,
+                )
+            },
             .NotComptime(at) => (
                 message: String.from(
                     program.heap,

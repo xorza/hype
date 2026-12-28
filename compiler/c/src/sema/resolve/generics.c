@@ -2,6 +2,8 @@
 #include "marker_kind.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
+#include "sema/check/reflection.h"
+#include "sema/mir/lower.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
 #include "stated_types.h"
@@ -42,6 +44,65 @@ static size_t count(const Node *list) {
         ++total;
     }
     return total;
+}
+static bool is_text(Type type) {
+    return type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE;
+}
+// The type of a value parameter of `owner`, written at `n`, or the unknown one, which is told of.
+static Type value_type(Checker *c, const Node *n, const Node *owner) {
+    const Node *of = n->kind == N_UNARY && tag_of(n, R_OP) == V_REF ? required(n, R_OPERAND) : NULL;
+    if (of && of->kind == N_NAME && !strcmp(token_text(c->syntax, of->first), "Str")) {
+        if (owner->kind == N_FN) {
+            return reference_to(c->arena, SHARED_REF, primitive("Str"));
+        }
+        check_error(c, n, "a `&Str` is a value parameter of a function alone, and none of a type");
+        return unknown_type();
+    }
+    Type type = n->kind == N_NAME ? primitive(token_text(c->syntax, n->first)) : unknown_type();
+    if (type.kind == SIGNED || type.kind == UNSIGNED) {
+        return type;
+    }
+    check_error(c, n, "a value parameter is of an integer type, or a `&Str` of a function");
+    return unknown_type();
+}
+typedef struct {
+    const Expr *literal;
+    size_t at;
+} TextArgument;
+static uint64_t text_hash(Text text) {
+    uint64_t hash = text.length;
+    for (size_t i = 0; i < text.length; ++i) {
+        hash = hashed(hash, (unsigned char)text.data[i]);
+    }
+    return hash;
+}
+static bool has_text(const void *known, const void *text) {
+    const Text a = ((const TextArgument *)known)->literal->value.text, b = *(const Text *)text;
+    return a.length == b.length && !memcmp(a.data, b.data, a.length);
+}
+Argument literal_argument(Checker *c, const Expr *e) {
+    if (!is_text(e->type)) {
+        return (Argument){.type = e->type, .bits = e->value.bits};
+    }
+    Checked *checked = c->checked;
+    const Text text = e->value.text;
+    const uint64_t hash = text_hash(text);
+    const TextArgument *known = interned(&checked->texts, hash, has_text, &text);
+    if (!known) {
+        Arena *arena = checked->program->arena;
+        Expr *literal = NEW(arena, Expr, 1);
+        *literal = *e;
+        TextArgument *made = NEW(arena, TextArgument, 1);
+        *made = (TextArgument){.literal = literal, .at = promote(checked, literal)};
+        intern(arena, &checked->texts, hash, made);
+        known = made;
+    }
+    return (Argument){.type = e->type, .bits = known->at, .text = known->literal};
+}
+const char *expected_value(Arena *arena, Type type) {
+    return combine(arena, combine(arena, "expected a `", type.name, "`: "),
+                   is_text(type) ? "a text" : "an integer literal",
+                   ", a value parameter of the type, or a comptime value of it");
 }
 Generics parameters(Checker *c, Generics outer, const Node *owner) {
     const Node *list = child(owner, R_GENERICS);
@@ -92,11 +153,8 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         }
         Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .data.parameter = p}};
         if (n->kind == N_VALUE_PARAM) {
-            const Node *ty = required(n, R_TY);
-            Type type =
-                ty->kind == N_NAME ? primitive(token_text(c->syntax, ty->first)) : unknown_type();
-            if (type.kind != SIGNED && type.kind != UNSIGNED) {
-                check_error(c, ty, "a value parameter is of an integer type");
+            Type type = value_type(c, required(n, R_TY), owner);
+            if (type.kind == UNKNOWN) {
                 p->invalid_bound = true;
                 type = primitive("usize");
             }
@@ -206,10 +264,47 @@ static bool all_stated(Checker *c, const Item *item, const Node *site) {
     }
     return false;
 }
+static bool text_argument(Checker *c, const Node *n, Type type, Argument *out) {
+    for (const Node *p = child(n, R_PIECES); p; p = p->next) {
+        if (p->kind == N_SUBST) {
+            check_error(c, n, expected_value(c->arena, type));
+            return false;
+        }
+    }
+    const Expr *e = check_string(c, n, type);
+    if (e->type.kind == UNKNOWN) {
+        return false;
+    }
+    *out = literal_argument(c, e);
+    return true;
+}
+// What is read of a type at `n`: the name of a field, or the index of a variant.
+static bool reflected_argument(Checker *c, const Node *n, Reflected read, Type type,
+                               Argument *out) {
+    if (read.kind == REFLECT_TEXT || read.kind == REFLECT_INDEX) {
+        const Expr *e = reflected_value(c, n);
+        if (same_type(e->type, type)) {
+            *out = literal_argument(c, e);
+            return true;
+        }
+    }
+    check_error(c, n, expected_value(c->arena, type));
+    return false;
+}
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
         return false;
+    }
+    if (n->kind == N_STR && is_text(type)) {
+        return text_argument(c, n, type, out);
+    }
+    const Reflected read = read_reflected(c, n);
+    if (read.kind == INVALID_REFLECTION) {
+        return false;
+    }
+    if (read.kind != NOT_REFLECTED && (n->kind == N_FIELD || read.kind != REFLECT_TYPE)) {
+        return reflected_argument(c, n, read, type, out);
     }
     Constant *constant = NULL;
     const Item *value = NULL;
@@ -258,7 +353,11 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     }
     if (constant || (value && value->node->kind == N_COMPTIME_LET)) {
         // One is meant, whatever is wrong with what is named.
-        out->type = type;
+        *out =
+            is_text(type)
+                ? literal_argument(
+                      c, &(Expr){.kind = LITERAL, .node = n, .type = type, .value.text.data = ""})
+                : (Argument){.type = type};
     }
     if (value && type_name(value)) {
         // What it names is nothing to where it stands, which takes no type.
@@ -346,7 +445,9 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
     }
     if (e) {
-        out->type = type;
+        if (out->type.kind == UNKNOWN) {
+            out->type = type;
+        }
         if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {
             c->function->invalid_value = true;
         }
@@ -354,22 +455,19 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             return false;
         }
         if (e->kind == LITERAL && same_type(e->type, type)) {
-            *out = (Argument){.type = type, .bits = e->value.bits};
+            *out = literal_argument(c, e);
             return true;
         }
     }
     uint64_t bits = 0;
-    if (read_integer(c, n, type, &bits)) {
+    if (!is_text(type) && read_integer(c, n, type, &bits)) {
         *out = (Argument){.type = type, .bits = bits};
         return true;
     }
     if (e && c->kept) {
         c->kept->wrong_value = true;
     }
-    check_error(
-        c, n,
-        combine(c->arena, "expected a `", type.name,
-                "`: an integer literal, a value parameter of the type, or a comptime value of it"));
+    check_error(c, n, expected_value(c->arena, type));
     return false;
 }
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,

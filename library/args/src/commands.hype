@@ -41,8 +41,8 @@ export trait Commands {
         comptime CHECKED: () = hold(flaw_of_variants<Self>())
         mut commands = Vec.new(heap)
         comptime for v in Self.variants {
-            comptime if v.has(Arg) {
-                comptime ARG: Arg = v.attr(Arg)
+            comptime if v.has<Arg>() {
+                comptime ARG: Arg = v.attr<Arg>()
                 mut shape = Shape(parts: Vec.new(heap), commands: Vec.new(heap))
                 comptime for f in v.fields {
                     shape = shape_of<f.type>(heap)

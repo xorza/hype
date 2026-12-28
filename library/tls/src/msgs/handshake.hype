@@ -69,7 +69,7 @@ pub trait ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) == Some(typ) {
-                    if !(&mut self.get(f)).read_once(&mut ext_body)? {
+                    if !(&mut self.get<f>()).read_once(&mut ext_body)? {
                         fail InvalidMessage.DuplicateExtension(typ.number())
                     }
                     ext_body.expect_empty()?
@@ -84,10 +84,10 @@ pub trait ExtensionStruct {
     fn encode_one(self: &Self, typ: ExtensionType, output: &mut Vec<u8>) {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) == Some(typ) && self.get(f).is_used() {
+                if Self.type_of(f.name) == Some(typ) && self.get<f>().is_used() {
                     typ.encode(output)
                     let body = LengthPrefixedBuffer.new(ListLength.U16, output)
-                    self.get(f).encode_to(body.buf)
+                    self.get<f>().encode_to(body.buf)
                 }
             }
         }
@@ -108,7 +108,7 @@ pub trait ExtensionStruct {
         mut r = Vec.new(heap)
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) is Some(typ) && self.get(f).is_used() {
+                if Self.type_of(f.name) is Some(typ) && self.get<f>().is_used() {
                     r.push(typ)
                 }
             }
@@ -121,7 +121,7 @@ pub trait ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) &&
-                        self.get(f).is_used() &&
+                        self.get<f>().is_used() &&
                         !allowed.contains(&typ) {
                     return false
                 }
@@ -135,7 +135,7 @@ pub trait ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) &&
-                        self.get(f).is_used() &&
+                        self.get<f>().is_used() &&
                         exts.contains(&typ) {
                     return true
                 }
@@ -704,7 +704,7 @@ impl ClientExtensions {
         comptime for f in Self.fields {
             comptime if ClientExtensions.type_of(f.name) is Some(_) {
                 if ClientExtensions.type_of(f.name) is Some(typ) &&
-                        self.get(f).is_used() &&
+                        self.get<f>().is_used() &&
                         typ != ExtensionType.PreSharedKey {
                     let seed = (u32.from(self.order_seed) << 16) | u32.from(typ.number())
                     order[count] = (key: low_quality_integer_hash(seed), ext: typ)

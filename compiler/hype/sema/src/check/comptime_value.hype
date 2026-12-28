@@ -143,6 +143,11 @@ pub fn compute(
                     let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
                 },
+                Ok(.Text(text)) => {
+                    let text = Value.Text(program.symbols.intern(text.as_str()))
+                    let value = ComptimeValue.Value(program.types.values.intern(text))
+                    return Comptime(ty:, value:)
+                },
                 Ok(.Constant(value:, blocks:, kept:)) => {
                     let moved = kept.iter().position(|ty| !is_copy(program, *ty, NO_RUN))
                     if moved is Some(nth) {

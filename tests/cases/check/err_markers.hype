@@ -41,8 +41,8 @@ fn invalid_variant() -> Marked { Marked.B(1) }
 enum Asked { @Skip Named, Bare(a: i32) }
 fn asks_variants<T>() {
     comptime for v in T.variants {
-        comptime s = v.attr(Skip)
-        comptime for f in v.fields { comptime s = f.attr(Skip) }
+        comptime s = v.attr<Skip>()
+        comptime for f in v.fields { comptime s = f.attr<Skip>() }
     }
 }
 fn ask_variants() { asks_variants<Asked>() }
@@ -51,14 +51,14 @@ struct Fine { @Range(min: 0, max: 9) a: i32, b: i32 }
 
 fn asks<T>() {
     comptime for f in T.fields {
-        comptime if f.has(Opaque) { }
-        comptime r = f.attr(Range)
-        let m = f.has(Nothing)
+        comptime if f.has<Opaque>() { }
+        comptime r = f.attr<Range>()
+        let m = f.has<Nothing>()
         let n = f.has(1)
         let o = f.has()
         let p = f.other(Range)
     }
-    comptime r = T.attr(Range)
+    comptime r = T.attr<Range>()
 }
 fn ask() { asks<Fine>() }
 
@@ -70,7 +70,7 @@ fn holds<T: Holds>() -> bool { T.has(1) }
 // A derive holds its type to what the default asks, called or not.
 trait Same { fn same(self: &Self, other: &Self) -> bool {
     comptime for f in Self.fields {
-        if !self.get(f).same(&other.get(f)) { return false }
+        if !self.get<f>().same(&other.get<f>()) { return false }
     }
     true
 } }
@@ -96,10 +96,10 @@ fn primitive_marker() { }
 struct Wide { @Range(min: 2, max: 3) a: i32 }
 fn widen(range: &mut Range) { range.max = 9 }
 fn changes<T>() {
-    widen(&mut T.attr(Range))
-    T.attr(Range).max = 2
-    comptime for f in T.fields { widen(&mut f.attr(Range)) }
-    mut mine = T.attr(Range)
+    widen(&mut T.attr<Range>())
+    T.attr<Range>().max = 2
+    comptime for f in T.fields { widen(&mut f.attr<Range>()) }
+    mut mine = T.attr<Range>()
     widen(&mut mine)
 }
 fn change() { changes<Wide>() }
@@ -110,7 +110,7 @@ struct Reads { a: u8, @Other(sise: 1) b: u8, c: u8 }
 trait Filled {
     fn filled() -> Self {
         Self(comptime for f in Self.fields {
-            comptime if f.has(Other) { f.name: 1 } else { f.name: 2 }
+            comptime if f.has<Other>() { f.name: 1 } else { f.name: 2 }
         })
     }
 }

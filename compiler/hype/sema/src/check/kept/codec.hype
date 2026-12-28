@@ -34,7 +34,7 @@ use program.used_effect.{Passing, UsedEffect}
 use source.span.Span
 use syntax.node.{Asyncness, Mutability, Node, Safety}
 use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
-use value.{NamedId, Value}
+use value.{NamedId, Value, ValueTy}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.panic_kind.PanicKind
@@ -50,14 +50,14 @@ pub(parent) trait Kept {
                     v(a) => {
                         to.number(v.index)
                         comptime for f in v.fields {
-                            a.get(f).write(to)
+                            a.get<f>().write(to)
                         }
                     },
                 }
             }
         } else {
             comptime for f in Self.fields {
-                self.get(f).write(to)
+                self.get<f>().write(to)
             }
         }
     }
@@ -766,3 +766,4 @@ impl Kept for VarKind { }
 impl Kept for Arg { }
 impl Kept for TupleField { }
 impl Kept for Value { }
+impl Kept for ValueTy { }

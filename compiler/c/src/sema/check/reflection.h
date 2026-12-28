@@ -56,9 +56,12 @@ void collect_markers(Checked *checked);
 void validate_markers(Checker *c);
 // Tells that the marker written `value` is no value of a struct.
 void marker_form(Checker *c, const Node *value);
+// Whether what `n` asks, a call of a function that the compiler answers, stands in `< >`, or the
+// error.
+bool known_right(Checker *c, const Node *n, const Node *callee);
 Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg);
 Expr *reflected_value(Checker *c, const Node *n);
-Expr *field_by_name(Checker *c, const Node *n, Expr *value);
+Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value);
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee);
 const char *reflected_name(Checker *c, const Node *n);
 void advance(Expansion *item);

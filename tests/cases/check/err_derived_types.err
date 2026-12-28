@@ -116,25 +116,25 @@ src/main.hype:10:59: note: this field
 struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
                                                           ^^^^^^
 src/main.hype:82:34: error: the field `dirty` is missing
-fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { f.name: x.get(f) }) }
-                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { f.name: x.get<f>() }) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:92:13: note: found in the instance `missing<Vec2>`
     let a = missing(&v)
             ^^^^^^^^^^^
 src/main.hype:83:89: error: the field `x` is written twice
-fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.get(f) }) }
+fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.get<f>() }) }
                                                                                         ^^^^^^
 src/main.hype:93:13: note: found in the instance `twice<Vec2>`
     let b = twice(&v)
             ^^^^^^^^^
 src/main.hype:85:5: error: the field `a` is missing
-    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.get(f) } })
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.get<f>() } })
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:94:13: note: found in the instance `some<Named>`
     let c = some(&Named(a: "a", n: 1))
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:87:83: error: a field is named by a name, or by the `name` of a type's field or variant
-fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { f.type: x.get(f) }) }
+fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { f.type: x.get<f>() }) }
                                                                                   ^^^^^^
 src/main.hype:95:13: note: found in the instance `unnamed<Vec2>`
     let d = unnamed(&v)

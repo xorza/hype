@@ -10,7 +10,7 @@ struct Late<A = Heap, B> { a: A, b: B }
 src/main.hype:7:19: error: this default needs itself
 struct Circle<A = Circle> { a: A }
                   ^^^^^^
-src/main.hype:8:25: error: a value parameter is of an integer type
+src/main.hype:8:25: error: a value parameter is of an integer type, or a `&Str` of a function
 struct Flag<comptime N: bool> { }
                         ^^^^
 src/main.hype:10:16: error: `Boxed` takes 1 to 2 generic arguments, and 3 are written

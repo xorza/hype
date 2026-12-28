@@ -20,7 +20,7 @@ use syntax.number_type.U32
 use syntax.tokens.token_text
 use types.solve.solve_asked
 use types.stated.asked_by
-use value.{Value, ValueId}
+use value.{Value, ValueId, ValueTy}
 
 /// The type of what the library makes the values and the random numbers of a test by, where it has it:
 /// what its `test_cases` returns.
@@ -44,7 +44,7 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Re
         _ => fail program.report(wrong),
     }
     let module = program.defs[def].module
-    let count = value_arg(&mut Resolver.new(program, module), stated, U32)?
+    let count = value_arg(&mut Resolver.new(program, module), stated, ValueTy.Int(U32))?
     match program.types.values[count] {
         .Int(bits:, ..) if bits > 0 => Some(u32.from(bits)),
         _ => fail program.report(wrong),

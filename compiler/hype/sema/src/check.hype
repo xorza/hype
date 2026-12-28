@@ -935,7 +935,7 @@ impl Checker {
             return match param.kind {
                 .Value(Ok(ty)) => {
                     let value = self.names.param_value(nth)
-                    let ty = self.names.intern(TyKind.Int(ty))
+                    let ty = self.names.program.types.ty_of_value(ty)
                     self.push(Expr.Literal(value), ty, node)
                 },
                 .Value(Err(_)) => self.error_expr(node),

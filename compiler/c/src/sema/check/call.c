@@ -59,7 +59,7 @@ Expr *failed_call(Checker *c, const Node *n) {
     Expr *failed = make_expr(c, n, BLOCK, unknown_type(), NULL);
     Expr **tail = &failed->first;
     for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
-        // A word of a loop, as `f` of `value.get(f)`, may be right, were what takes it known.
+        // A word of a loop, as `f` of `value.get<f>()`, may be right, were what takes it known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {
             const Node *value = arg->kind == N_LABELED ? required(arg, R_VALUE) : arg;
             *tail = check_as(c, value, unknown_type(), INVALID_HINT);
@@ -653,8 +653,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                     "trait or an effect has"));
         return failed_call(c, n);
     }
-    const bool states = required(n, R_CALLEE)->kind == N_GENERIC;
-    Expr *reflected = states ? NULL : reflected_call(c, n, callee);
+    Expr *reflected = reflected_call(c, n, callee);
     if (reflected) {
         return reflected;
     }
@@ -823,9 +822,11 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         value = got;
         type = receiver_type(value->type);
     }
-    if (type.kind != UNKNOWN && !states && equals(name, "field") &&
-        node_count(child(n, R_ARGS)) == 1) {
-        return field_by_name(c, n, value);
+    if (type.kind != UNKNOWN && equals(name, "field")) {
+        Expr *part = field_by_name(c, n, callee, value);
+        if (part) {
+            return part;
+        }
     }
     if (possible_method(c, type, at)) {
         type_needed(c, type, base);

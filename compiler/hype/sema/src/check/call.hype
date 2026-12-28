@@ -20,7 +20,8 @@ use check.place.{
     through_references,
 }
 use check.reflection.{
-    field_by_name, get, holds_items, is_reflected, payload_field, reflected_len, variant_of_name,
+    Asked, field_by_name, get, holds_items, is_reflected, payload_field, reflected_len,
+    variant_of_name,
 }
 use check.resolved.resolved
 use check.traits.{
@@ -66,7 +67,7 @@ use syntax.token.TokenId
 use types.layouts.is_c_pointer
 use types.ownership.is_destructor
 use types.subst.{subst, subst_args}
-use value.ValueId
+use value.{ValueId, ValueTy}
 use value.symbol.Symbol
 
 /// Holds each argument a call gives past a variadic function's parameters to the types
@@ -405,13 +406,12 @@ pub(parent) fn call(
                 arguments_alone(checker, args)
                 return after_dot(checker, base, name, node)
             }
-            if written is None {
-                if marker_read(checker, base, name, args, node) is Some(read) {
-                    return read
-                }
-                if reflected_len(checker, base, name, args, node) is Some(len) {
-                    return len
-                }
+            let method = MethodName(at: name, written:)
+            if marker_read(checker, base, method, args, node) is Some(read) {
+                return read
+            }
+            if written is None && reflected_len(checker, base, name, args, node) is Some(len) {
+                return len
             }
             if checker.module_before_dot(base) is Some(module) {
                 match member_with_args(&mut checker.names, module, name, callee) {
@@ -420,7 +420,6 @@ pub(parent) fn call(
                 }
             } else {
                 let is_end = checker.names.token_text(name) is "drop" | "move"
-                let method = MethodName(at: name, written:)
                 if is_end {
                     if takes_none(checker, method, args, node) is Some(error) {
                         return error
@@ -672,7 +671,7 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
             .Labeled(value:, ..) => value,
             // Its fields may be right, were what takes them known.
             .Comptime(inner) if holds_items(checker, inner) => { continue },
-            // So may a word of a loop, as `f` of `value.get(f)`.
+            // So may a word of a loop, as `f` of `value.get<f>()`.
             .Name if is_reflected(checker, checker.names.nth(args, nth)) => { continue },
             _ => checker.names.nth(args, nth),
         }
@@ -829,7 +828,7 @@ fn array_args(
         .Unstated, Some(def) => {
             let types = &mut checker.names.program.types
             let elem = checker.body.infer.fresh(VarKind.Any, types)
-            let len = checker.body.infer.fresh_value(IntType.Usize, &mut types.values)
+            let len = checker.body.infer.fresh_value(ValueTy.Int(IntType.Usize), &mut types.values)
             let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
             checker.body.pending.inferred.push(Inferred(def:, args:, node: base))
             let at = checker.names.at(base)
@@ -988,13 +987,11 @@ fn method_call(
     expect: Expect,
 ) -> ExprId {
     let MethodName(at: name, written:) = method
-    if written is None {
-        if get(checker, base, name, args, node) is Some(read) {
-            return read
-        }
-        if payload_field(checker, base, name, args, node) is Some(read) {
-            return read
-        }
+    if get(checker, base, method, args, node) is Some(read) {
+        return read
+    }
+    if payload_field(checker, base, method, args, node) is Some(read) {
+        return read
     }
     mut receiver = place(checker, base, Expect.Anything)
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
@@ -1039,8 +1036,9 @@ fn method_call(
             checker.names.error(SemaError.Check(CheckError.FieldCalled(at))).drop()
             return call_fn(checker, callee, base, args, node)
         }
-        if checker.names.token_text(name) == "field" && args.len() == 1 && written is None {
-            return field_by_name(checker, receiver, checker.names.nth(args, 0), node)
+        if checker.names.token_text(name) == "field" &&
+                Asked.of(&checker.names, written, args) is Some(asked) {
+            return field_by_name(checker, receiver, name, asked, node)
         }
         if assoc.has_unread_bound(&mut checker.names, ty) {
             break

@@ -21,13 +21,12 @@ use program.signature.{FnTypes, Signature}
 use program.ty.{Arg, TyId, TyKind}
 use program.types.NO_ARGS
 use source.location.Location
-use syntax.number_type.IntType
 use types.named_type.hold_named
 use types.subst.subst
-use value.{NamedId, Value, ValueId}
+use value.{NamedId, Value, ValueId, ValueTy}
 
 /// The value of the `comptime` binding `def`, named at `at` as an argument of the type `ty`.
-pub fn named_value(program: &mut Program, def: DefId, ty: IntType, at: Location) -> ValueId {
+pub fn named_value(program: &mut Program, def: DefId, ty: ValueTy, at: Location) -> ValueId {
     let name = program.defs[def].name
     let value = program.types.values.intern(
         Value.Named(def: NamedId(index: def.index()), name:, ty:),
@@ -52,7 +51,7 @@ fn is_type_named(program: &Program, value: ValueId) -> bool {
 pub fn computed_arg(
     program: &mut Program,
     def: DefId,
-    ty: IntType,
+    ty: ValueTy,
     at: Location,
 ) -> Result<Option<ValueId>, Reported> {
     let computed = value_of(program, def, at)? else { return None }
@@ -60,9 +59,14 @@ pub fn computed_arg(
 }
 
 /// What `computed` is as an argument of the type `ty`: `None` where it is of another.
-fn as_arg(program: &Program, computed: Comptime, ty: IntType) -> Option<ValueId> {
+fn as_arg(program: &Program, computed: Comptime, ty: ValueTy) -> Option<ValueId> {
+    let is_of = match ty, program.types[computed.ty] {
+        .Int(ty), kind => kind == TyKind.Int(ty),
+        .Text, .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
+        .Text, _ => false,
+    }
     match computed.value {
-        .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
+        .Value(value) if is_of => Some(value),
         .Value(_) | .Global(_) => None,
     }
 }
@@ -85,7 +89,7 @@ pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Resul
         return Ok(())
     }
     if program.named_values.refuse(named, nth) {
-        let ty = program.types.intern(TyKind.Int(ty))
+        let ty = program.types.ty_of_value(ty)
         program.report(SemaError.Resolve(ResolveError.ValueArg(ty:, at:))).drop()
     }
     fail program.assert_reported()

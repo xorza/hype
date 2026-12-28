@@ -38,7 +38,7 @@ export trait Encode {
                     v(a) => {
                         comptime AT: usize = v.index
                         comptime FIELDS: FieldNamesOf<Self, AT> = field_names_of<Self, AT>()
-                        let name = VARIANTS.field(v.name)
+                        let name = VARIANTS.field<v.name>()
                         let names = &FIELDS
                         let head = VariantHead(
                             name: &name,
@@ -48,14 +48,14 @@ export trait Encode {
                         )
                         to.variant(&head)
                         comptime for f in v.fields {
-                            comptime if f.has(JsonOmit) {
-                                if !is_omitted<f.type, S>(&a.get(f)) {
-                                    to.field(&names.field(f.name))
-                                    a.get(f).encode(to)
+                            comptime if f.has<JsonOmit>() {
+                                if !is_omitted<f.type, S>(&a.get<f>()) {
+                                    to.field(&names.field<f.name>())
+                                    a.get<f>().encode(to)
                                 }
                             } else {
-                                to.field(&names.field(f.name))
-                                a.get(f).encode(to)
+                                to.field(&names.field<f.name>())
+                                a.get<f>().encode(to)
                             }
                         }
                         to.variant_end(&head)
@@ -68,14 +68,14 @@ export trait Encode {
             let names = &FIELDS
             to.fields(NAME.own, Self.fields.len())
             comptime for f in Self.fields {
-                comptime if f.has(JsonOmit) {
-                    if !is_omitted<f.type, S>(&self.get(f)) {
-                        to.field(&names.field(f.name))
-                        self.get(f).encode(to)
+                comptime if f.has<JsonOmit>() {
+                    if !is_omitted<f.type, S>(&self.get<f>()) {
+                        to.field(&names.field<f.name>())
+                        self.get<f>().encode(to)
                     }
                 } else {
-                    to.field(&names.field(f.name))
-                    self.get(f).encode(to)
+                    to.field(&names.field<f.name>())
+                    self.get<f>().encode(to)
                 }
             }
             to.fields_end()
@@ -97,8 +97,8 @@ export trait Encode {
                 let fields = to.start_fields(v.fields.len())
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
-                    name: VARIANTS.field(v.name).own,
-                    was: VARIANTS.field(v.name).was,
+                    name: VARIANTS.field<v.name>().own,
+                    was: VARIANTS.field<v.name>().was,
                     of: fields,
                 )
                 mut nth = 0_usize
@@ -106,8 +106,8 @@ export trait Encode {
                     let of = shape_of<f.type, A>(to)
                     let at = to.member_at(fields, nth)
                     to.members[at] = Member(
-                        name: FIELDS.field(f.name).own,
-                        was: FIELDS.field(f.name).was,
+                        name: FIELDS.field<f.name>().own,
+                        was: FIELDS.field<f.name>().was,
                         of:,
                     )
                     nth += 1
@@ -122,8 +122,8 @@ export trait Encode {
                 let of = shape_of<f.type, A>(to)
                 let at = to.member_at(whole, nth)
                 to.members[at] = Member(
-                    name: FIELDS.field(f.name).own,
-                    was: FIELDS.field(f.name).was,
+                    name: FIELDS.field<f.name>().own,
+                    was: FIELDS.field<f.name>().was,
                     of:,
                 )
                 nth += 1

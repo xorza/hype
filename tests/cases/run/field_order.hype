@@ -52,7 +52,7 @@ fn size_of_held<T>(value: &T) -> usize {
 fn reflected<T>(value: &T)
         uses Out {
     comptime for f in T.fields {
-        Out.print("${f.name} ${value.get(f)}")
+        Out.print("${f.name} ${value.get<f>()}")
     }
 }
 

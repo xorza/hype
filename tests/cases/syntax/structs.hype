@@ -30,7 +30,7 @@ fn values() {
     Self(comptime for f in T.fields { f.name: Vec.new(heap) })
     Networked<T>(
         net_id: 1,
-        comptime for f in T.fields { f.name: value.get(f).move(), }
+        comptime for f in T.fields { f.name: value.get<f>().move(), }
         comptime if T.is_copy { dirty: true } else if T.is_enum { } else {
             comptime for g in f.type.fields { g.name: 1, count: 2 }
         }

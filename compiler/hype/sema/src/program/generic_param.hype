@@ -9,8 +9,7 @@ use program.reported.Reported
 use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId, TyKind}
 use source.location.Location
 use syntax.node.NodeId
-use syntax.number_type.IntType
-use value.Value
+use value.{Value, ValueTy}
 use value.symbol.Symbol
 
 /// A generic parameter of a function, a struct, an enum or an `impl` block.
@@ -41,9 +40,8 @@ pub enum GenericKind {
     /// A type parameter, with the type a type written without its argument takes, where the
     /// parameter has one: `A = Heap`.
     Ty(default: Option<TyDefault>, marks: Marks),
-    /// A `comptime` parameter, a value of an integer type: none where the type written is
-    /// another, which is reported.
-    Value(value: Result<IntType, Reported>),
+    /// A `comptime` parameter: none where the type written is one that none is of, which is reported.
+    Value(value: Result<ValueTy, Reported>),
 }
 
 impl GenericKind {

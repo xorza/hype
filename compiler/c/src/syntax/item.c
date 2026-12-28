@@ -234,6 +234,10 @@ static Node *generics(Parser *p) {
     return type_list(p, generic);
 }
 Node *param(Parser *p) {
+    if (peek(p) == T_COMPTIME) {
+        problem(p, p->at, ERR_COMPTIME_PARAM);
+        bump(p);
+    }
     const Token *start = p->at;
     const Tag mutability = eat(p, T_MUT) ? V_MUTABLE : V_SHARED;
     const Token *id = name(p);
@@ -510,6 +514,10 @@ static Node *type_item(Parser *p, const Token *start, Marks m, Tag visible, Tag 
 
 static Node *constant(Parser *p, const Token *start, Marks m, Tag visible) {
     bump(p);
+    if (peek(p) == T_FN) {
+        problem(p, p->at, ERR_COMPTIME_FN);
+        return error_line(p, start);
+    }
     const Token *id = name(p);
     if (!id) {
         return error_line(p, start);

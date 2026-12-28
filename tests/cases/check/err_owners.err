@@ -202,9 +202,9 @@ comptime Al2 = Missing
 src/kinds.hype:5:34: error: `T<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn a<T>(x: T) { let a: Array<u8, T<u8>.LEN> = [1] }
                                  ^^^^^
-src/kinds.hype:6:34: error: `T.X` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+src/kinds.hype:6:36: error: a type has no `X`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 fn b<T>(x: T) { let a: Array<u8, T.X.LEN> = [1] }
-                                 ^^^
+                                   ^
 src/kinds.hype:7:33: error: `x<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn c(x: i32) { let a: Array<u8, x<u8>.LEN> = [1] }
                                 ^^^^^

@@ -59,7 +59,7 @@ pub comptime NAMELESS: TypeName = TypeName(own: "", was: "")
 
 pub fn type_name<T>() -> TypeName {
     let end = T.name.find('<') else T.name.len()
-    TypeName(own: &T.name[..end], was: comptime if T.has(Was) { T.attr(Was).name } else { "" })
+    TypeName(own: &T.name[..end], was: comptime if T.has<Was>() { T.attr<Was>().name } else { "" })
 }
 
 /// Which of the names a format goes by.
@@ -221,12 +221,12 @@ fn is_small(byte: u8) -> bool {
 }
 
 fn spelling_of<T>() -> Option<Spelling> {
-    comptime if T.has(JsonNames) { Some(T.attr(JsonNames).spelling) } else { None }
+    comptime if T.has<JsonNames>() { Some(T.attr<JsonNames>().spelling) } else { None }
 }
 
 /// The member that tells a variant of `T` in JSON, and empty where none does.
 pub fn tag_of<T>() -> &Str {
-    comptime if T.has(JsonTag) { T.attr(JsonTag).name } else { "" }
+    comptime if T.has<JsonTag>() { T.attr<JsonTag>().name } else { "" }
 }
 
 pub fn field_names<T>() -> FieldNames<T> {
@@ -236,8 +236,8 @@ pub fn field_names<T>() -> FieldNames<T> {
             comptime GIVEN: Given = Given(
                 own: f.name,
                 spelling: SPELLING,
-                json: comptime if f.has(JsonName) { f.attr(JsonName).name } else { "" },
-                was: comptime if f.has(Was) { f.attr(Was).name } else { "" },
+                json: comptime if f.has<JsonName>() { f.attr<JsonName>().name } else { "" },
+                was: comptime if f.has<Was>() { f.attr<Was>().name } else { "" },
             )
             comptime LEN: usize = GIVEN.json_len()
             comptime WAS_LEN: usize = GIVEN.json_was_len()
@@ -249,7 +249,7 @@ pub fn field_names<T>() -> FieldNames<T> {
     comptime COUNT: usize = T.fields.len()
     mut all: AllNames<COUNT> = AllNames.new()
     comptime for f in T.fields {
-        all = all.move().and(&names.field(f.name))
+        all = all.move().and(&names.field<f.name>())
     }
     names
 }
@@ -261,8 +261,8 @@ pub fn variant_names<T>() -> VariantNames<T> {
             comptime GIVEN: Given = Given(
                 own: v.name,
                 spelling: SPELLING,
-                json: comptime if v.has(JsonName) { v.attr(JsonName).name } else { "" },
-                was: comptime if v.has(Was) { v.attr(Was).name } else { "" },
+                json: comptime if v.has<JsonName>() { v.attr<JsonName>().name } else { "" },
+                was: comptime if v.has<Was>() { v.attr<Was>().name } else { "" },
             )
             comptime LEN: usize = GIVEN.json_len()
             comptime WAS_LEN: usize = GIVEN.json_was_len()
@@ -274,7 +274,7 @@ pub fn variant_names<T>() -> VariantNames<T> {
     comptime COUNT: usize = T.variants.len()
     mut all: AllNames<COUNT> = AllNames.new()
     comptime for v in T.variants {
-        all = all.move().and(&names.field(v.name))
+        all = all.move().and(&names.field<v.name>())
     }
     names
 }
@@ -288,8 +288,8 @@ pub fn field_names_of<T, comptime N: usize>() -> FieldNamesOf<T, N> {
                     comptime GIVEN: Given = Given(
                         own: f.name,
                         spelling: SPELLING,
-                        json: comptime if f.has(JsonName) { f.attr(JsonName).name } else { "" },
-                        was: comptime if f.has(Was) { f.attr(Was).name } else { "" },
+                        json: comptime if f.has<JsonName>() { f.attr<JsonName>().name } else { "" },
+                        was: comptime if f.has<Was>() { f.attr<Was>().name } else { "" },
                     )
                     comptime LEN: usize = GIVEN.json_len()
                     comptime WAS_LEN: usize = GIVEN.json_was_len()
@@ -305,12 +305,12 @@ pub fn field_names_of<T, comptime N: usize>() -> FieldNamesOf<T, N> {
             comptime COUNT: usize = v.fields.len()
             mut all: AllNames<COUNT> = AllNames.new()
             comptime for f in v.fields {
-                comptime if T.has(JsonTag) {
-                    if names.field(f.name).is_it(T.attr(JsonTag).name, Names.Json) {
+                comptime if T.has<JsonTag>() {
+                    if names.field<f.name>().is_it(T.attr<JsonTag>().name, Names.Json) {
                         panic("a field has the name of the tag beside it")
                     }
                 }
-                all = all.move().and(&names.field(f.name))
+                all = all.move().and(&names.field<f.name>())
             }
         }
     }

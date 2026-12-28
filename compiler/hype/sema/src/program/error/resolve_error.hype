@@ -113,6 +113,8 @@ pub enum ResolveError {
     DefaultNotLast(at: Location, default: Location),
     /// A value parameter whose type is no integer type. `at` is the type.
     ValueParamType(at: Location),
+    /// A `&Str` as the value parameter of anything but a function.
+    TextParam(at: Location),
     /// An expression whose type has more than [`NODES_MAX`] nodes.
     TypeTooLarge(at: Location),
     /// A type written with more than [`NODES_MAX`] nodes.
@@ -420,13 +422,20 @@ impl ResolveError {
                     location: at,
                 )
             },
-            .ValueArg(ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "expected a `${ty_name(program, ty)}`: an integer literal, a value parameter of the type, or a comptime value of it",
-                ),
-                location: at,
-            ),
+            .ValueArg(ty:, at:) => {
+                let literal = if program.types[ty] is .Int(..) {
+                    "an integer literal"
+                } else {
+                    "a text"
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "expected a `${ty_name(program, ty)}`: ${literal}, a value parameter of the type, or a comptime value of it",
+                    ),
+                    location: at,
+                )
+            },
             .Misplaced(ty:, fault: .MustCloseArg(.Param(def:, name:)), at:) => (
                 message: String.from(
                     program.heap,
@@ -521,10 +530,20 @@ impl ResolveError {
             },
             .ValueParamType(at) => {
                 (
-                    message: String.from(program.heap, "a value parameter is of an integer type"),
+                    message: String.from(
+                        program.heap,
+                        "a value parameter is of an integer type, or a `&Str` of a function",
+                    ),
                     location: at,
                 )
             },
+            .TextParam(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `&Str` is a value parameter of a function alone, and none of a type",
+                ),
+                location: at,
+            ),
             .TypeTooLarge(at) => (
                 message: String.from(
                     program.heap,

@@ -19,7 +19,7 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
         .Copy(place) | .Move(place) => place,
         .Const(value) => {
             match lowerer.program.types.values[value] {
-                .Text(..) => { },
+                .Text(..) | .Param(ty: .Text, ..) => { },
                 _ => { panic("the one constant that is a reference is a text's") },
             }
             let pointee = lowerer.program.types.intern(TyKind.StrTy)

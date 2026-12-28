@@ -20,7 +20,7 @@ fn debug<T>(x: &T)
     comptime for f in fields {
         comptime member = f
         Out.print(member.name)
-        debug(&x.get(member))
+        debug(&x.get<member>())
     }
 }
 fn show<T>(x: &T)
@@ -32,7 +32,7 @@ fn largest<T: Show>(x: &T) -> i64 {
     mut largest = 0_i64
     comptime for f in T.fields {
         comptime if f.type.name == "i64" {
-            let value = x.get(f)
+            let value = x.get<f>()
             if value > largest {
                 largest = value
             }
@@ -52,7 +52,7 @@ fn text<T: Show>(x: &T)
 
 fn copy_same<A, B>(to: &mut A, from: &B) {
     comptime for f in B.fields {
-        to.field(f.name) = from.get(f)
+        to.field<f.name>() = from.get<f>()
     }
 }
 
@@ -168,7 +168,7 @@ fn are_one<A, B>() -> bool {
     A.id == B.id
 }
 fn is_skipped<T>() -> bool {
-    (T).has(Skipped)
+    (T).has<Skipped>()
 }
 struct Skipped { }
 
@@ -203,8 +203,8 @@ fn main()
     variants<Shape>()
     let results = places<Result<u8, i8>>()
     let options = places<Option<u8>>()
-    Out.print("${options.field("None")} ${options.field("Some")}")
-    Out.print("${results.field("Ok")} ${results.field("Err")}")
+    Out.print("${options.field<"None">()} ${options.field<"Some">()}")
+    Out.print("${results.field<"Ok">()} ${results.field<"Err">()}")
     match Result<usize, usize>.drawn(0), Result<usize, usize>.drawn(1) {
         Ok(first), Err(second) => Out.print("${first} ${second}"),
         _, _ => Out.print("another variant"),
@@ -231,7 +231,7 @@ fn shown<T>(x: &T)
     comptime for f in T.fields {
         Out.print("${f.name}: ${f.type.name}")
         comptime if f.name == "seen" {
-            Out.print(x.get(f))
+            Out.print(x.get<f>())
         }
     }
 }
@@ -251,7 +251,7 @@ use std.out.Out
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {
         comptime for f in Self.fields {
-            if self.get(f) != other.get(f) {
+            if self.get<f>() != other.get<f>() {
                 return false
             }
         }
@@ -313,7 +313,7 @@ fn by_box(b: &Box<Tower>) -> u8 {
 fn level_of<T>(b: &T) -> u8 {
     comptime for f in T.fields {
         comptime if f.name == "level" {
-            return b.get(f)
+            return b.get<f>()
         }
     }
     0

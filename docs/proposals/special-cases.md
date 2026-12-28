@@ -26,8 +26,6 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 5. **`panic` and `assert` alone say the line of their caller**, and `test_assert` is to. A package's own `expect_ok` that panics names its own line. *Pick:* a marker for any
    function, as Rust's [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute), already in
    [`todo.md`](../todo.md).
-6. **`p.field("hp")`, `x.get(f)`, `f.has(X)`, `f.attr(X)`** take what is known at compile time in `( )`. Settled: `< >`, by the
-   [brackets](brackets-and-effects.md). That they read a type stays the language's.
 7. **`drop` is refused by a check of its own** as the name of a method, where `move` and `await` are keywords, so a field and a function may be called
    `drop`. *Pick:* a keyword as the other two.
 8. **`DESIGN.md` says that the library alone takes an `&async fn`.** Any package may. *Pick:* the sentence is mended.

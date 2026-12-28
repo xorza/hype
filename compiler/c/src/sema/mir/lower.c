@@ -156,7 +156,8 @@ static Operand taken_operand(Builder *b, const Expr *e) {
     return taken;
 }
 static Operand pointee_operand(Builder *b, const Expr *e) {
-    const bool apart = e->first->kind == TAKE || e->first->kind == LITERAL;
+    const ExprKind kind = e->first->kind;
+    const bool apart = kind == TAKE || kind == LITERAL || kind == PARAM_VALUE;
     Operand base = apart ? in_temp(b, e->first) : place_operand(b, e->first);
     base = pointed_to(b->arena, base);
     if (base.source.use) {
@@ -424,7 +425,7 @@ static bool holds_first(Intrinsic op, const Expr *arg) {
     case SLICE_MUT_PTR:
     case STR_BYTES:
     case STR_FROM_BYTES:
-        return arg->kind == TAKE || arg->kind == LITERAL;
+        return arg->kind == TAKE || arg->kind == LITERAL || arg->kind == PARAM_VALUE;
     default:
         return false;
     }

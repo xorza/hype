@@ -130,15 +130,11 @@ static bool compute_ref(Checker *c, ValueRef *ref) {
         }
     }
     if (e && e->kind == LITERAL && same_type(e->type, param->value_type)) {
-        g.args[param->index] = (Argument){.type = e->type, .bits = e->value.bits};
+        g.args[param->index] = literal_argument(&inner, e);
         return true;
     }
     if (!ref->told) {
-        check_error(
-            &inner, ref->at,
-            combine(
-                c->arena, "expected a `", param->value_type.name,
-                "`: an integer literal, a value parameter of the type, or a comptime value of it"));
+        check_error(&inner, ref->at, expected_value(c->arena, param->value_type));
         ref->told = true;
     }
     return false;

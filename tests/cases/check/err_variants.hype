@@ -25,12 +25,12 @@ fn bind<E>(e: &E) {
             v(a) => {
                 let b = a
                 let c = a.n
-                let d = a.field("none")
-                let f = a.field(e)
+                let d = a.field<"none">()
+                let f = a.field<e>()
                 let g = a.len()
-                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
-                comptime for f in v.fields { let i = e.get(f) }
-                comptime j = a.field("n")
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f>() } }
+                comptime for f in v.fields { let i = e.get<f>() }
+                comptime j = a.field<"n">()
             }
         }
     }
@@ -60,7 +60,7 @@ fn made<E>(e: E) -> E {
         let c: E = v(n: 1, n: 2)
         let d = v
     }
-    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f>() }) } }
 }
 
 fn main() {

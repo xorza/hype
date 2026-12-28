@@ -1,0 +1,68 @@
+//- package.hype
+name = "corpus.err_value_params"
+//- src/main.hype
+comptime NAME = "b"
+comptime COUNT = 3_usize
+struct P { hp: i32 }
+
+struct Q<comptime T: &Str> { a: i32 }
+enum R<comptime T: &Str> { A }
+trait Named<comptime T: &Str> { }
+impl<comptime T: &Str> P { }
+
+fn str_itself<comptime T: Str>() { }
+fn changed<comptime T: &mut Str>() { }
+fn bytes<comptime T: &[u8]>() { }
+fn real<comptime T: f32>() { }
+
+fn said<comptime T: &Str>() -> &Str { T }
+fn sized<comptime N: usize>() -> usize { N }
+fn nothing<comptime T: &Str>() { }
+
+fn texts(run: &Str) {
+    said<run>().drop()
+    said<3>().drop()
+    said<3_u8>().drop()
+    said<COUNT>().drop()
+    said<(NAME)>().drop()
+    said<"a${3_i32}">().drop()
+    said<P>().drop()
+    said<missing>().drop()
+    said().drop()
+    nothing<"a">()
+    nothing<"a", "b">()
+    let of_number: fn() = nothing<3_i32>
+}
+fn numbers() {
+    sized<"3">().drop()
+    sized<NAME>().drop()
+}
+fn params<comptime M: usize, comptime T: &Str>() {
+    said<M>().drop()
+    sized<T>().drop()
+    T = "x"
+    T.len().drop()
+    T.missing()
+}
+fn fields<T>() {
+    comptime for f in T.fields {
+        said<f>().drop()
+        said<f.type>().drop()
+        said<f.has_default>().drop()
+        sized<f.name>().drop()
+    }
+}
+
+// A parameter is a value, or a type, wherever it stands.
+fn called<T, comptime N: usize>() {
+    T().drop()
+    N().drop()
+    T<u8>().drop()
+    N<u8>().drop()
+    N.missing()
+}
+
+fn main() {
+    params<1, "a">()
+    fields<P>()
+}

@@ -46,12 +46,12 @@ impl<T> Columns<T> {
     }
     fn push(self: &mut Self, value: T) {
         comptime for f in T.fields {
-            self.field(f.name).push(value.get(f).move())
+            self.field<f.name>().push(value.get<f>().move())
         }
     }
     fn len(self: &Self) -> usize {
         comptime for f in Self.fields {
-            return self.get(f).len()
+            return self.get<f>().len()
         }
         0
     }
@@ -63,11 +63,11 @@ impl<T> Networked<T> {
             net_id:,
             comptime for f in T.fields {
                 comptime if f.type.is_number {
-                    f.name: value.get(f) + 1,
+                    f.name: value.get<f>() + 1,
                 } else if f.name == "name" {
                     f.name: "none",
                 } else {
-                    f.name: value.get(f).move(),
+                    f.name: value.get<f>().move(),
                 }
             }
             dirty: true,

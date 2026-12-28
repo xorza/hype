@@ -58,3 +58,16 @@ unsafe let own: i32
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
 
 fn after_c() { }
+
+// What is known as the program is compiled stands in `< >`, and any function may run then.
+fn known(comptime n: usize, comptime mut m: i32) { }
+
+comptime fn computed() { }
+
+impl Known {
+    comptime fn computed() { }
+}
+
+trait Known {
+    comptime fn computed()
+}

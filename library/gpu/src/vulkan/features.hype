@@ -163,7 +163,7 @@ trait Flags {
     /// Whether `had` has each flag that is set here.
     fn is_within(self: &Self, had: &Self) -> bool {
         comptime for f in Self.fields {
-            if !self.get(f).is_within(&had.get(f)) {
+            if !self.get<f>().is_within(&had.get<f>()) {
                 return false
             }
         }

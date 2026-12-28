@@ -13,7 +13,7 @@ use program.module.ModuleId
 use program.reflected.{is_marker_read, is_of_type}
 use program.ty.TyId
 use syntax.ast.Ast
-use syntax.node.NodeId
+use syntax.node.{NO_NODES, NodeId}
 use syntax.token.TokenId
 use syntax.tokens.token_text
 use types.impls.match_impl
@@ -44,19 +44,26 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         match ast.node(node) {
             // `T.name()` calls a function the bounds of `T` give it, but for the two that
             // read its markers where no bound has one so named.
-            .Call(callee:, args:) => match ast.node(callee) {
-                .Field(base:, name:) => {
-                    let name = token_text(ast.tokens(), text, name)
-                    if named.param_at(base) &&
-                            is_marker_read(name) &&
-                            !is_bound_function(program, def, name) {
-                        return true
-                    }
-                    open.push(base)
-                    open.push_all(ast.list(args))
-                    continue
-                },
-                _ => { },
+            .Call(callee:, args:) => {
+                let (of:, types:) = match ast.node(callee) {
+                    .Generic(base:, args:) => (of: base, types: args),
+                    _ => (of: callee, types: NO_NODES),
+                }
+                match ast.node(of) {
+                    .Field(base:, name:) => {
+                        let name = token_text(ast.tokens(), text, name)
+                        if named.param_at(base) &&
+                                is_marker_read(name) &&
+                                !is_bound_function(program, def, name) {
+                            return true
+                        }
+                        open.push(base)
+                        open.push_all(ast.list(types))
+                        open.push_all(ast.list(args))
+                        continue
+                    },
+                    _ => { },
+                }
             },
             .Field(base:, name:) if named.param_at(base) &&
                     is_of_type(token_text(ast.tokens(), text, name)) => { return true },

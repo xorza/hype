@@ -1240,6 +1240,10 @@ impl Parser {
     }
 
     pub fn param(self: &mut Self) -> NodeId {
+        if self.at(TokenKind.KwComptime) {
+            self.error(SyntaxErrorKind.ComptimeParam)
+            self.skip()
+        }
         let start = self.pos
         let mutability = if self.eat(TokenKind.KwMut) {
             Mutability.Mutable
@@ -1563,6 +1567,10 @@ impl Parser {
         visibility: Visibility,
     ) -> NodeId {
         self.skip()
+        if self.at(TokenKind.KwFn) {
+            self.error(SyntaxErrorKind.ComptimeFn)
+            return self.error_line(start)
+        }
         let name = self.name() else { return self.error_line(start) }
         let ty = self.ty_after(TokenKind.Colon)
         self.expect(TokenKind.Eq).drop()

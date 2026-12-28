@@ -1,15 +1,15 @@
 src/main.hype:7:26: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 impl Holds for Array<u8, named.NONE> { }
                          ^^^^^
-src/main.hype:8:31: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+src/main.hype:8:33: error: a type has no `NONE`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 impl<T> Holds for Of<Array<T, T.NONE>> { }
-                              ^
+                                ^^^^
 src/main.hype:9:29: error: `WIDE` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 impl Holds for Of<Array<u8, WIDE.NONE>> { }
                             ^^^^
-src/main.hype:10:31: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+src/main.hype:10:33: error: a type has no `NONE`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 struct Bad<T> { it: Array<u8, T.NONE> }
-                              ^
+                                ^^^^
 src/main.hype:11:30: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 struct Worse { it: Array<u8, named.NONE> }
                              ^^^^^
@@ -19,9 +19,9 @@ struct Wide { it: Array<u8, WIDE.NONE> }
 src/main.hype:13:37: error: `Player` has no `comptime` value `NONE`
 struct Plays { it: Array<u8, Player.NONE> }
                                     ^^^^
-src/main.hype:14:25: error: `T` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+src/main.hype:14:27: error: a type has no `NONE`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 fn one<T>(it: Array<u8, T.NONE>) { }
-                        ^
+                          ^^^^
 src/main.hype:15:22: error: `named` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn two(it: Array<u8, named.NONE>) {
                      ^^^^^
