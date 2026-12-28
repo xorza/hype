@@ -1,11 +1,11 @@
 //! What has one name over a whole program.
 
-use core.iter.Iterator
 use core.vec.Vec
 use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.member_key.NodeKey
+use sema.program.package.PackageId
 use sema.program.package_proof.package_of_file
 use sema.program.record.Meaning
 use source.location.Location
@@ -73,21 +73,29 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
     }
 }
 
-/// Whether what is named at `offset` may stand in a body that is not checked, as its package is
-/// [proven](Program.proven): one of a package that is, or that such a one depends on.
-export fn may_be_unseen(program: &Program, file: FileId, offset: usize) -> bool {
-    let named = named(program, file, offset) else { return false }
-    named.meanings.iter().any(|meaning| {
-        with_its_kin(program, *meaning).iter().any(|one| {
-            let place = declared_at(program, *one) else { return false }
-            let package = package_of_file(program, place.file) else { return false }
-            program.takes_any(|taken| program.sources.knows(program.heap, taken, package))
-        })
-    })
+/// The packages whose bodies may name what is named at `offset` and are not checked, as they are
+/// [proven](Program.proven): each that declares it or depends on one that does.
+export fn unseen(program: &Program, file: FileId, offset: usize) -> Vec<PackageId> {
+    mut unseen: Vec<PackageId> = Vec.new(program.heap)
+    let named = named(program, file, offset) else { return unseen }
+    for meaning in &named.meanings {
+        for one in &with_its_kin(program, *meaning) {
+            let place = declared_at(program, *one) else { continue }
+            let declares = package_of_file(program, place.file) else { continue }
+            for package in program.sources.packages.ids() {
+                if program.is_taken(package) &&
+                        !unseen.contains(&package) &&
+                        program.sources.knows(program.heap, package, declares) {
+                    unseen.push(package)
+                }
+            }
+        }
+    }
+    unseen
 }
 
 /// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
-/// is checked to its end, and what is there in no body that [is not](may_be_unseen).
+/// is checked to its end, and what is there in no body that [is not](unseen).
 export fn references(
     program: &Program,
     file: FileId,

@@ -15,7 +15,7 @@ use core.vec.Vec
 use document.Document
 use documents.{Documents, uri_of}
 use error_list.{ErrorList, Related}
-use ide.references.may_be_unseen
+use ide.references.unseen
 use sema.drive.{check_file, check_more, check_proven}
 use sema.drive.read.read_program
 use sema.program.Program
@@ -251,10 +251,13 @@ impl Workspaces {
                         return Standing.Alone
                     }
                     check_file(program, file, || false).drop()
-                    if reach is .Uses(offset) && may_be_unseen(program, file, offset) {
-                        check_proven(program)
-                        *stage = Stage.Open
-                        return Standing.Waits
+                    if reach is .Uses(offset) {
+                        let unseen = unseen(program, file, offset)
+                        if !unseen.is_empty() {
+                            check_proven(program, unseen.as_slice())
+                            *stage = Stage.Open
+                            return Standing.Waits
+                        }
                     }
                     Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },

@@ -1,0 +1,15 @@
+d/src/d.hype:10:38: error: `itself` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap
+async fn itself(n: u32) { if n > 0 { itself(n - 1).await() } }
+                                     ^^^^^^^^^^^^^
+a/src/a.hype:7:39: error: `again` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap
+export async fn again{dyn Source}() { Source.next().await() }
+                                      ^^^^^^^^^^^^^
+c/src/c.hype:3:75: note: `<C as Source>.next` waits here
+impl Source for C { async fn next(self: &Self) { with Two = quiet_two() { twice{Two}().await() } } }
+                                                                          ^^^^^^^^^^^^
+a/src/a.hype:8:36: note: `twice` waits here
+export async fn twice{dyn Two}() { Two.go().await() }
+                                   ^^^^^^^^
+b/src/b.hype:3:76: note: `<B as Two>.go` waits here
+impl Two for B { async fn go(self: &Self) { with Source = quiet_source() { again{Source}().await() } } }
+                                                                           ^^^^^^^^^^^^^^^

@@ -5,14 +5,15 @@ use build_id.of_this_compiler
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
-use package_key.{BuildOf, DependencyKeys, PackageKeys}
+use package_key.{BuildOf, PackageKeys, RootKeys}
 use package_texts.PackageTexts
 use packages.cache.Cache
 use packages.made_key.{Key, KeyWriter}
@@ -21,7 +22,9 @@ use packages.package_graph.PackageGraph
 use sema.program.Program
 use sema.program.entry.TestRuns
 use sema.program.package.PackageId
-use sema.program.package_proof.{PackageProof, ProvenEffect, leave_bodies, proofs, prove}
+use sema.program.package_proof.{
+    PackageProof, ProvenEffect, asked_proofs, leave_bodies, proofs, prove, start_proven,
+}
 use serial.decode.Decode
 use serial.encode.Encode
 use serial.lists.Lists
@@ -77,20 +80,34 @@ struct KeptEffect { name: String, file: u32, start: u32, end: u32 }
 /// What is kept of a program that is built.
 @derive(Decode, Encode)
 struct KeptProgram {
-    /// The key of what it was built of.
-    asked: Vec<u8>,
+    /// The key of the package it was built of.
+    of: Vec<u8>,
     executable: Written,
     /// What a debugger reads, and where it is.
     debug_path: String,
     debug: Written,
 }
 
-/// What is kept of what is asked for to test, where a check found it right and had nothing to tell.
+/// What is kept of a package that is asked for, where a check found it right and had nothing to tell of it.
 @derive(Decode, Encode)
-struct KeptTests { packages: Vec<KeptPackageTests> }
+struct KeptRoot {
+    effects: Vec<KeptEffect>,
+    /// What it is called.
+    name: Option<String>,
+    /// Those that are built, where they are.
+    tests: Vec<KeptTest>,
+}
 
-@derive(Decode, Encode)
-struct KeptPackageTests { package: Option<String>, tests: Vec<KeptTest> }
+/// A package that is asked for and known to be right.
+pub struct KnownRoot { effects: Vec<KeptEffect>, pub tests: DeclaredTests }
+
+/// The packages that are asked for, as a check of them takes them.
+pub struct Roots {
+    /// In the order they are asked for, `None` of one that is to be checked.
+    pub known: Vec<Option<KnownRoot>>,
+    /// Those that an executable is asked of.
+    pub started: Vec<usize>,
+}
 
 @derive(Decode, Encode)
 struct KeptTest { name: String, runs: KeptRuns, has_effects: bool }
@@ -131,18 +148,6 @@ impl Made {
         Made(heap:, open: Some((store: store.move(), compiler:)))
     }
 
-    /// The keys of what the packages that `graph` was asked for depend on, whose files are among `texts`. `None` where
-    /// nothing is kept.
-    pub fn dependency_keys{Fs, Threads}(
-        self: &Self,
-        graph: &PackageGraph,
-        texts: &PackageTexts,
-        target: Target,
-    ) -> Option<DependencyKeys> {
-        let compiler = self.open.as_ref()?.compiler
-        Some(DependencyKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests: None)))
-    }
-
     /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept.
     pub fn keys{Fs, Threads}(
         self: &Self,
@@ -167,31 +172,117 @@ impl Made {
         self.keep(MadeKind.Package, keys.asked, Vec.new(self.heap))
     }
 
-    /// Tells `program`, which is not checked yet, which of its dependencies are right, and gives it their bodies as `bodies` says.
+    /// Tells `program`, which is not checked yet, which of its packages are right, `roots` among them, and gives it their bodies
+    /// as `bodies` says.
     pub fn prove{Clock, Fs, Threads}(
         self: &Self,
-        keys: &DependencyKeys,
+        keys: &PackageKeys,
+        roots: &Roots,
         bodies: Bodies,
         program: &mut Program,
     ) {
         mut entries = self.entries(keys)
+        let dependency_count = entries.len()
+        mut known: Vec<&KnownRoot> = Vec.new(self.heap)
+        for (at: nth, item: root) in roots.known.iter().enumerate() {
+            if root is Some(root) {
+                let RootKeys(place:, needed:, ..) = keys.roots[nth]
+                known.push(root)
+                // A build of what depends on it leaves its bodies.
+                entries.push(Entry(package: Id.new(place), key: needed, proof: None))
+            }
+        }
         self.read(entries.as_mut_slice())
-        for Entry(package:, proof:, ..) in entries.move() {
-            let KeptProof(effects:, bodies: checked) = proof.move() else { continue }
+        for (at: nth, item: entry) in entries.move().into_iter().enumerate() {
+            let Entry(package:, proof:, ..) = entry.move()
+            let none = KeptProof(effects: Vec.new(self.heap), bodies: Vec.new(self.heap))
+            let (kept:, effects:) = if nth < dependency_count {
+                (kept: proof.move() else { continue }, effects: None)
+            } else {
+                let root = known[nth - dependency_count]
+                (kept: proof.move() else none.move(), effects: Some(root.effects.as_slice()))
+            }
+            let KeptProof(effects: own, bodies: checked) = kept.move()
             let checked = match bodies {
                 .Taken => checked.move(),
                 .Checked => Vec.new(self.heap),
             }
-            self.give(program, package, effects.as_slice(), checked.move())
+            self.give(program, package, effects else own.as_slice(), checked.move())
+        }
+        for nth in &roots.started {
+            start_proven(program, Id.new(keys.roots[*nth].place))
         }
         leave_bodies(program)
     }
 
-    /// Tells the `program` of an editor, which is not checked yet, which of its dependencies are right. `known` are the proofs
+    /// Which of the packages that are asked for are known to be right.
+    pub fn roots{Clock, Fs}(self: &Self, keys: &Option<PackageKeys>) -> Vec<Option<KnownRoot>> {
+        let keys = keys.as_ref() else { return Vec.new(self.heap) }
+        keys.roots.iter().map(|root| self.known_root(root.asked)).collect(self.heap)
+    }
+
+    fn known_root{Clock, Fs}(self: &Self, key: Key) -> Option<KnownRoot> {
+        let bytes = self.take(MadeKind.Package, key)?
+        let kept: KeptRoot = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
+            return None
+        }
+        let KeptRoot(effects:, name:, tests: kept) = kept.move()
+        mut tests: Vec<DeclaredTest> = Vec.new(self.heap)
+        for KeptTest(name:, runs:, has_effects:) in kept.move() {
+            let runs = match runs {
+                .Alike => TestRuns.Alike,
+                .Drawn => TestRuns.Drawn,
+                .Cases(count) => TestRuns.Cases(count),
+            }
+            tests.push(DeclaredTest(name: name.move(), runs:, has_effects:))
+        }
+        let tests = DeclaredTests(package: name.move(), tests: tests.move())
+        Some(KnownRoot(effects: effects.move(), tests: tests.move()))
+    }
+
+    /// Keeps which of the packages that are asked for the check of `program`, which is through, found right with nothing to tell
+    /// of them, and the tests of each where they are built.
+    pub fn keep_roots{Clock, Fs}(
+        self: &mut Self,
+        keys: &Option<PackageKeys>,
+        program: &Program,
+        declared: &[DeclaredTests],
+    ) {
+        let keys = keys.as_ref() else { return }
+        let found = asked_proofs(program)
+        for PackageProof(package:, effects:, ..) in found.move() {
+            let nth = keys.roots.iter().position(|root| root.place == package.index()) else {
+                panic("it is asked for")
+            }
+            mut tests: Vec<KeptTest> = Vec.new(self.heap)
+            if declared.get(nth) is Some(declared) {
+                for DeclaredTest(name:, runs:, has_effects:, ..) in &declared.tests {
+                    let runs = match runs {
+                        .Alike => KeptRuns.Alike,
+                        .Drawn => KeptRuns.Drawn,
+                        .Cases(count) => KeptRuns.Cases(*count),
+                    }
+                    let name = String.from(self.heap, name.as_str())
+                    tests.push(
+                        KeptTest(name: name.move(), runs: runs.move(), has_effects: *has_effects),
+                    )
+                }
+            }
+            let kept = KeptRoot(
+                effects: self.kept_effects(program, package, effects.as_slice()),
+                name: program.package_name(package).map(|name| String.from(self.heap, name)),
+                tests: tests.move(),
+            )
+            let bytes = packed.write(self.heap, &kept, Lists.ByRows)
+            self.keep(MadeKind.Package, keys.roots[nth].asked, bytes.move())
+        }
+    }
+
+    /// Tells the `program` of an editor, which is not checked yet, which of its packages are right. `known` are the proofs
     /// of the one before it, which are not read again, and gets those of this one.
     pub fn prove_again{Clock, Fs, Threads}(
         self: &Self,
-        keys: &DependencyKeys,
+        keys: &PackageKeys,
         known: &mut KnownProofs,
         program: &mut Program,
     ) {
@@ -200,21 +291,55 @@ impl Made {
             entry.proof = known.of.remove(&entry.key)
         }
         self.read(entries.as_mut_slice())
+        for RootKeys(place:, asked:, ..) in &keys.roots {
+            let proof = match known.of.remove(asked), self.known_root(*asked) {
+                Some(proof), _ => Some(proof.move()),
+                None, Some(KnownRoot(effects:, ..)) => {
+                    Some(KeptProof(effects: effects.move(), bodies: Vec.new(self.heap)))
+                },
+                None, None => None,
+            }
+            entries.push(Entry(package: Id.new(*place), key: *asked, proof: proof.move()))
+        }
         *known = KnownProofs.new(self.heap)
         for Entry(package:, key:, proof:) in entries.move() {
             let KeptProof(effects:, ..) = proof.move() else { continue }
-            let none = Vec.new(self.heap)
-            self.give(program, package, effects.as_slice(), none.move())
+            self.give(program, package, effects.as_slice(), Vec.new(self.heap))
             let bodies = Vec.new(self.heap)
             known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move())).drop()
         }
         leave_bodies(program)
     }
 
+    /// Tells a program of an editor that has a change tried in it, or a name completed, which of its packages are right: of
+    /// those that `known` has, each whose files are the same still and whose manifest is among `taken`, those of the packages
+    /// that the program before it has not checked itself. So each of the two knows as much of a package as the other.
+    pub fn prove_same(
+        self: &Self,
+        keys: &PackageKeys,
+        known: &KnownProofs,
+        taken: &Set<String>,
+        program: &mut Program,
+    ) {
+        mut give = |package: PackageId, key: Key| {
+            let manifest = program.sources.packages[package].manifest_file
+            if taken.contains(program.sources.files()[manifest].name()) &&
+                    known.of.get(&key) is Some(proof) {
+                self.give(program, package, proof.effects.as_slice(), Vec.new(self.heap))
+            }
+        }
+        for Entry(package:, key:, ..) in &self.entries(keys) {
+            give(*package, *key)
+        }
+        for RootKeys(place:, asked:, ..) in &keys.roots {
+            give(Id.new(*place), *asked)
+        }
+    }
+
     /// One of each dependency, with no proof yet.
-    fn entries(self: &Self, keys: &DependencyKeys) -> Vec<Entry> {
+    fn entries(self: &Self, keys: &PackageKeys) -> Vec<Entry> {
         mut entries: Vec<Entry> = Vec.new(self.heap)
-        for (at: nth, item: key) in keys.packages.iter().enumerate() {
+        for (at: nth, item: key) in keys.dependencies.iter().enumerate() {
             if *key is Some(key) {
                 entries.push(Entry(package: Id.new(nth), key:, proof: None))
             }
@@ -224,7 +349,7 @@ impl Made {
 
     /// Reads the proof of each that has none and is kept.
     fn read{Clock, Fs, Threads}(self: &Self, entries: &mut [Entry]) {
-        // One is some megabytes, whose hash takes most of the time.
+        // One is some megabytes.
         Threads.each(entries, |entry| {
             if entry.proof is Some(_) {
                 return
@@ -256,50 +381,72 @@ impl Made {
     }
 
     /// Keeps which dependencies the check of `program`, which is through, found right.
-    pub fn keep_proofs{Clock, Fs}(self: &mut Self, keys: &DependencyKeys, program: &Program) {
+    pub fn keep_proofs{Clock, Fs}(self: &mut Self, keys: &Option<PackageKeys>, program: &Program) {
+        let keys = keys.as_ref() else { return }
         let found = proofs(program)
-        for PackageProof(package:, effects: proven, bodies:, ..) in found.move() {
-            let first = program.sources.packages[package].manifest_file.index()
-            mut effects: Vec<KeptEffect> = Vec.new(self.heap)
-            for ProvenEffect(name:, at:, ..) in &proven {
-                effects.push(
-                    KeptEffect(
-                        name: String.from(self.heap, name.as_str()),
-                        file: u32.from(at.file.index() - first),
-                        start: u32.from(at.span.start()),
-                        end: u32.from(at.span.end()),
-                    ),
-                )
-            }
+        for PackageProof(package:, effects:, bodies:, ..) in found.move() {
+            let effects = self.kept_effects(program, package, effects.as_slice())
             let kept = KeptProof(effects: effects.move(), bodies: bodies.move())
             let bytes = packed.write(self.heap, &kept, Lists.ByRows)
-            let key = keys.packages[package.index()] else { panic("it is a dependency") }
+            let key = keys.dependencies[package.index()] else { panic("it is a dependency") }
             self.keep(MadeKind.Package, key, bytes.move())
         }
     }
 
-    /// Whether the executable at `output` is the one that is built of what is asked for.
-    pub fn has_program{Clock, Fs}(self: &Self, keys: &Option<PackageKeys>, output: &Str) -> bool {
-        self.program_at(keys, output) is Some(_)
+    fn kept_effects(
+        self: &Self,
+        program: &Program,
+        package: PackageId,
+        proven: &[ProvenEffect],
+    ) -> Vec<KeptEffect> {
+        let first = program.sources.packages[package].manifest_file.index()
+        mut effects: Vec<KeptEffect> = Vec.new(self.heap)
+        for ProvenEffect(name:, at:, ..) in proven {
+            effects.push(
+                KeptEffect(
+                    name: String.from(self.heap, name.as_str()),
+                    file: u32.from(at.file.index() - first),
+                    start: u32.from(at.span.start()),
+                    end: u32.from(at.span.end()),
+                ),
+            )
+        }
+        effects
     }
 
-    fn program_at{Clock, Fs}(self: &Self, keys: &Option<PackageKeys>, output: &Str) -> Option<()> {
-        let keys = keys.as_ref()?
+    /// Whether the executable at `output` is the one that is built of the package that is the `nth` asked for.
+    pub fn has_program{Clock, Fs}(
+        self: &Self,
+        keys: &Option<PackageKeys>,
+        nth: usize,
+        output: &Str,
+    ) -> bool {
+        self.program_at(keys, nth, output) is Some(_)
+    }
+
+    fn program_at{Clock, Fs}(
+        self: &Self,
+        keys: &Option<PackageKeys>,
+        nth: usize,
+        output: &Str,
+    ) -> Option<()> {
+        let of = keys.as_ref()?.roots[nth].asked
         let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
         let kept: KeptProgram = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
             return None
         }
-        let is_there = kept.asked.as_slice() == &keys.asked.digest &&
+        let is_there = kept.of.as_slice() == &of.digest &&
             Written.at(output)? == kept.executable &&
             Written.at(kept.debug_path.as_str())? == kept.debug
         is_there.then(|| ())
     }
 
-    /// Keeps that the executable at `output` is built of what is asked for, and that at `debug_path` is what a debugger
-    /// reads.
+    /// Keeps that the executable at `output` is built of the package that is the `nth` asked for, and that at `debug_path` is
+    /// what a debugger reads.
     pub fn keep_program{Clock, Fs}(
         self: &mut Self,
         keys: &Option<PackageKeys>,
+        nth: usize,
         output: &Str,
         debug_path: String,
     ) {
@@ -307,61 +454,9 @@ impl Made {
         let place = self.key_of_path(output) else { return }
         let executable = Written.at(output) else { return }
         let debug = Written.at(debug_path.as_str()) else { return }
-        let asked = Vec.from_slice(self.heap, &keys.asked.digest)
-        let kept = KeptProgram(
-            asked: asked.move(),
-            executable:,
-            debug_path: debug_path.move(),
-            debug:,
-        )
+        let of = Vec.from_slice(self.heap, &keys.roots[nth].asked.digest)
+        let kept = KeptProgram(of: of.move(), executable:, debug_path: debug_path.move(), debug:)
         self.keep(MadeKind.Program, place, packed.write(self.heap, &kept, Lists.ByRows))
-    }
-
-    /// The tests, or the benches, of each package that is asked for, where a check found them right and had nothing to tell.
-    pub fn tests{Clock, Fs}(self: &Self, keys: &Option<PackageKeys>) -> Option<Vec<DeclaredTests>> {
-        let bytes = self.take(MadeKind.Package, keys.as_ref()?.asked)?
-        let kept: KeptTests = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
-            return None
-        }
-        mut declared: Vec<DeclaredTests> = Vec.new(self.heap)
-        for KeptPackageTests(package:, tests: kept) in kept.packages.move() {
-            mut tests: Vec<DeclaredTest> = Vec.new(self.heap)
-            for KeptTest(name:, runs:, has_effects:) in kept.move() {
-                let runs = match runs {
-                    .Alike => TestRuns.Alike,
-                    .Drawn => TestRuns.Drawn,
-                    .Cases(count) => TestRuns.Cases(count),
-                }
-                tests.push(DeclaredTest(name: name.move(), runs:, has_effects:))
-            }
-            declared.push(DeclaredTests(package: package.move(), tests: tests.move()))
-        }
-        Some(declared.move())
-    }
-
-    pub fn keep_tests{Clock, Fs}(
-        self: &mut Self,
-        keys: &Option<PackageKeys>,
-        declared: &[DeclaredTests],
-    ) {
-        let keys = keys.as_ref() else { return }
-        let copy = |text: &String| String.from(self.heap, text.as_str())
-        mut packages: Vec<KeptPackageTests> = Vec.new(self.heap)
-        for DeclaredTests(package:, tests: declared, ..) in declared {
-            mut tests: Vec<KeptTest> = Vec.new(self.heap)
-            for DeclaredTest(name:, runs:, has_effects:, ..) in declared {
-                let runs = match runs {
-                    .Alike => KeptRuns.Alike,
-                    .Drawn => KeptRuns.Drawn,
-                    .Cases(count) => KeptRuns.Cases(*count),
-                }
-                tests.push(KeptTest(name: copy(name), runs: runs.move(), has_effects: *has_effects))
-            }
-            let package = package.as_ref().map(|name| copy(name))
-            packages.push(KeptPackageTests(package: package.move(), tests: tests.move()))
-        }
-        let kept = KeptTests(packages: packages.move())
-        self.keep(MadeKind.Package, keys.asked, packed.write(self.heap, &kept, Lists.ByRows))
     }
 
     /// The names of the tests that are known to pass by the numbers of `options`, of the package that is the `nth` asked for.
@@ -401,7 +496,7 @@ impl Made {
     /// By the package, wherever it is tested, and what gives its tests their numbers.
     fn key_of_passed(self: &Self, keys: &PackageKeys, nth: usize, options: TestOptions) -> Key {
         mut writer = KeyWriter.new(self.heap)
-        writer.put(&keys.roots[nth].digest)
+        writer.put(&keys.roots[nth].needed.digest)
         let seed = match options.seed {
             Some(seed) => String.from(self.heap, seed),
             None => String.new(self.heap),

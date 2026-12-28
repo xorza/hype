@@ -279,6 +279,19 @@ typedef struct {
     bool full;
 } Work;
 
+static void note_reached(const Work *work, Function *caller, ReachedBy reached) {
+    if (!work->checked->several) {
+        return;
+    }
+    if (!caller->reaches_tail) {
+        caller->reaches_tail = &caller->reaches;
+    }
+    ReachedBy *kept = NEW(work->checked->program->arena, ReachedBy, 1);
+    *kept = reached;
+    *caller->reaches_tail = kept;
+    caller->reaches_tail = &kept->next;
+}
+
 static void schedule(Work *work, Function *f) {
     if ((!f->mir && (!f->body || f->invalid)) || f->queued || (f->generics.count && !f->origin)) {
         return;
@@ -293,6 +306,7 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     if (!callee || work->full) {
         return;
     }
+    note_reached(work, caller, (ReachedBy){.function = callee});
     if (!callee->origin || callee->index != SIZE_MAX) {
         schedule(work, callee);
         return;
@@ -378,8 +392,11 @@ static void reach_body(Work *work, Function *caller, Arena *storage) {
                 continue;
             }
             Function **pending = checked->tail;
-            const VTable *t = prepare_table(checked, caller, i);
+            VTable *t = prepare_table(checked, caller, i);
             pending_bodies(checked, *pending);
+            if (t) {
+                note_reached(work, caller, (ReachedBy){.table = t});
+            }
             for (size_t k = first_method(checked); t && k < t->count; k++) {
                 request(work, caller, t->methods[k], i);
             }
@@ -396,6 +413,11 @@ void specialize(Checked *checked) {
             instantiate(checked, f);
         }
     }
+    size_t built = 0;
+    for (const Package *p = checked->program->first; p; p = p->following) {
+        built += p->built;
+    }
+    checked->several = built > 1;
     Work work = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
     work.tail = &work.first;
     Function **next = &work.first;

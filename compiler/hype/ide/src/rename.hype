@@ -12,7 +12,7 @@ use core.vec.Vec
 use errors.{errors_of, place_text}
 use names.{colon_of_short, declared_at, def_of, is_field, named, names_of, places_of}
 use references.with_its_kin
-use renamed.{Moves, Rename, entry_count, links}
+use renamed.{Moves, Rename, entry_count, links, whole_files}
 use sema.program.Program
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
@@ -134,9 +134,11 @@ export fn rename(
         }
     }
     let moves = Moves.new(heap, changes.as_slice())
-    let expected = links(program, &moves)
+    let files = whole_files(program)
+    let expected = links(program, files.as_slice(), &moves)
     let errors = errors_of(program)
     let rename = Rename(
+        files: files.move(),
         expected: expected.move(),
         errors: errors.move(),
         entry_count: entry_count(program),

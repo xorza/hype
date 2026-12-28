@@ -7,7 +7,7 @@
 
 typedef struct PathStep PathStep;
 struct PathStep {
-    const Function *function;
+    Function *function;
     const Node *at;
     PathStep *outer;
 };
@@ -16,6 +16,13 @@ typedef struct {
     Arena *arena;
     Arena scratch;
     PathStep *step;
+    // Nothing is told: another walk finds what is wrong.
+    bool quiet;
+    // Of what one package reaches, that package and the tables, the first met first.
+    const Package *package;
+    VTable *tables;
+    // The records whose layout has the rooms of runs in it, each after those it holds.
+    Record *settled, **settled_tail;
 } Frames;
 
 static bool frame(Frames *frames, Function *f);
@@ -37,6 +44,16 @@ static bool cycle(Frames *frames, const Function *f) {
         start = start->outer;
     }
     assert(start);
+    bool told = frames->quiet;
+    for (const PathStep *p = frames->step; p != start->outer; p = p->outer) {
+        told = told || p->function->ring_told;
+    }
+    if (told) {
+        return false;
+    }
+    for (PathStep *p = frames->step; p != start->outer; p = p->outer) {
+        p->function->ring_told = true;
+    }
     Arena *arena = frames->arena;
     Note *notes = NEW(arena, Note, count);
     size_t left = count;
@@ -54,7 +71,11 @@ static bool cycle(Frames *frames, const Function *f) {
     return false;
 }
 
-static bool too_large(const Function *f) {
+static bool too_large(const Frames *frames, Function *f) {
+    if (frames->quiet || f->too_large_told) {
+        return false;
+    }
+    f->too_large_told = true;
     Syntax *s = f->module->syntax;
     const Token *at = f->node->kind == N_CLOSURE ? f->node->first : token_of(f->node, R_NAME);
     if (!at) {
@@ -69,7 +90,7 @@ static bool too_large(const Function *f) {
     return false;
 }
 
-static const Function *run_in(Type type) {
+static Function *run_in(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *element_of(type);
     }
@@ -78,7 +99,7 @@ static const Function *run_in(Type type) {
         return r->closure;
     }
     for (size_t i = 0; r && i < r->count; ++i) {
-        const Function *found = run_in(r->members[i].type);
+        Function *found = run_in(r->members[i].type);
         if (found) {
             return found;
         }
@@ -101,7 +122,7 @@ static bool settle(Frames *frames, Type type) {
     }
     if (r->closure && r->closure->waits) {
         Function *f = function_instance(frames->arena, r->closure, r->generics);
-        if (f->mir && f->queued) {
+        if (f->mir && f->queued && (!frames->package || f->walked_for == frames->package)) {
             if (!frame(frames, f)) {
                 return false;
             }
@@ -109,10 +130,12 @@ static bool settle(Frames *frames, Type type) {
         }
     }
     r->settled = true;
+    *frames->settled_tail = r;
+    frames->settled_tail = &r->next_settled;
     if (layout_fields(r) == TOO_LARGE) {
-        const Function *closure = run_in(type);
+        Function *closure = run_in(type);
         assert(closure);
-        return too_large(closure);
+        return too_large(frames, closure);
     }
     return true;
 }
@@ -152,7 +175,8 @@ static bool waited_for(Frames *frames, const Instruction *i, Layout *callee, Lay
         object = *element_of(object);
     }
     object.threads = LOCAL_ONLY;
-    for (const VTable *t = frames->checked->tables; t; t = t->next) {
+    for (const VTable *t = frames->package ? frames->tables : frames->checked->tables; t;
+         t = frames->package ? t->next_walked : t->next) {
         if (!same_type(t->object, object)) {
             continue;
         }
@@ -262,7 +286,7 @@ static void add_room(Placing *p, Room room) {
     p->rooms[p->count++] = room;
 }
 
-static bool place_locals(Frames *frames, Placing *p, const Function *f) {
+static bool place_locals(Frames *frames, Placing *p, Function *f) {
     RunFrame *run = p->run;
     const Local **locals = (const Local **)NEW(&frames->scratch, const Local *, f->mir->count);
     for (const Local *l = f->mir->locals; l; l = l->next) {
@@ -282,7 +306,7 @@ static bool place_locals(Frames *frames, Placing *p, const Function *f) {
             }
             const Layout layout = layout_of(type);
             if (layout.state != LAID_OUT) {
-                return too_large(f);
+                return too_large(frames, f);
             }
             if (!layout.size) {
                 continue;
@@ -316,7 +340,7 @@ static bool place_locals(Frames *frames, Placing *p, const Function *f) {
     return true;
 }
 
-static bool place_waits(Frames *frames, Placing *p, const Function *f) {
+static bool place_waits(Frames *frames, Placing *p, Function *f) {
     RunFrame *run = p->run;
     for (size_t i = 0; i < run->wait_count; ++i) {
         Wait *w = &run->waits[i];
@@ -327,7 +351,7 @@ static bool place_waits(Frames *frames, Placing *p, const Function *f) {
             return false;
         }
         if (!extend_frame(&room, words, &w->words)) {
-            return too_large(f);
+            return too_large(frames, f);
         }
         const size_t args = call->data.call->arity;
         for (size_t j = 0; j < args; ++j) {
@@ -345,7 +369,7 @@ static bool place_waits(Frames *frames, Placing *p, const Function *f) {
                 }
             }
             if (!extend_frame(&room, layout_of(type), &w->copies[j])) {
-                return too_large(f);
+                return too_large(frames, f);
             }
         }
         for (const HeldLocal *h = p->held->at[i]; h; h = h->next) {
@@ -386,7 +410,7 @@ static bool make_frame(Frames *frames, Function *f) {
         }
         if (!extend_frame(&given, lent ? laid_out(8, 8) : layout_of(type),
                           &run->locals[j + 1].offset)) {
-            return too_large(f);
+            return too_large(frames, f);
         }
     }
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
@@ -415,7 +439,7 @@ static bool make_frame(Frames *frames, Function *f) {
                  .rooms = NEW(&frames->scratch, Room, count),
                  .taken = NEW(&frames->scratch, Room, count)};
     if (!extend_frame(&p.whole, p.result, &p.result_start)) {
-        return too_large(f);
+        return too_large(frames, f);
     }
     if (given.size > p.whole.size) {
         p.whole.size = given.size;
@@ -429,12 +453,12 @@ static bool make_frame(Frames *frames, Function *f) {
     qsort(p.rooms, p.count, sizeof(Room), largest_first);
     for (size_t i = 0; i < p.count; ++i) {
         if (!place_room(&p, p.rooms[i])) {
-            return too_large(f);
+            return too_large(frames, f);
         }
     }
     p.whole.size = align_up(p.whole.size, p.whole.alignment);
     if (p.whole.size > INT64_MAX) {
-        return too_large(f);
+        return too_large(frames, f);
     }
     run->layout = p.whole;
     return true;
@@ -462,16 +486,100 @@ static bool frame(Frames *frames, Function *f) {
     return ok;
 }
 
+static void walk(Function ***tail, Function *f, const Package *package) {
+    if (f->queued && f->walked_for != package) {
+        f->walked_for = package;
+        f->next_walked = NULL;
+        **tail = f;
+        *tail = &f->next_walked;
+    }
+}
+
+// What the bodies of a package reach, the first met first, and the tables they make.
+static Function *walk_package(Frames *frames, const Package *package) {
+    Function *first = NULL, **tail = &first;
+    VTable **tables = &frames->tables;
+    frames->tables = NULL;
+    for (Function *f = frames->checked->functions; f; f = f->next) {
+        if (!f->origin && !f->enclosing && f->package == package) {
+            for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+                walk(&tail, inner, package);
+            }
+            walk(&tail, f, package);
+        }
+    }
+    for (Function *f = frames->checked->functions; f; f = f->next) {
+        if (f->default_of && f->default_of->module->scope->package == package) {
+            walk(&tail, f, package);
+        }
+    }
+    for (const Function *f = first; f; f = f->next_walked) {
+        for (const ReachedBy *r = f->reaches; r; r = r->next) {
+            if (r->function) {
+                walk(&tail, r->function, package);
+            } else if (r->table->walked_for != package) {
+                r->table->walked_for = package;
+                r->table->next_walked = NULL;
+                *tables = r->table;
+                tables = &r->table->next_walked;
+            }
+        }
+    }
+    return first;
+}
+
+static void forget(Frames *frames) {
+    for (Function *f = frames->checked->reached; f; f = f->next_reached) {
+        if (f->waits && f->mir) {
+            f->mir->run = NULL;
+        }
+    }
+    Record *r = frames->settled;
+    frames->settled = NULL;
+    frames->settled_tail = &frames->settled;
+    while (r) {
+        Record *next = r->next_settled;
+        r->next_settled = NULL;
+        r->settled = false;
+        r->run = NULL;
+        (void)layout_fields(r);
+        r = next;
+    }
+}
+
 void lay_out_frames(Checked *checked) {
     if (program_has_error(checked->program)) {
         return;
     }
     Arena *arena = checked->program->arena;
-    Frames frames = {.checked = checked, .arena = arena, .scratch = {.memory = arena->memory}};
+    Frames frames = {.checked = checked,
+                     .arena = arena,
+                     .scratch = {.memory = arena->memory},
+                     .quiet = checked->several};
+    frames.settled_tail = &frames.settled;
+    bool right = true;
     for (Function *f = checked->reached; f; f = f->next_reached) {
         if (f->waits) {
-            (void)frame(&frames, f);
+            right = frame(&frames, f) && right;
         }
+    }
+    // The packages that are asked for are no one program, so each is asked by itself where their
+    // frames are not right together. As compiler/hype/sema/AGENTS.md has it. Nothing is built then.
+    if (!right && checked->several) {
+        frames.quiet = false;
+        for (const Package *p = checked->program->first; p; p = p->following) {
+            if (p->built) {
+                forget(&frames);
+                frames.package = p;
+                for (Function *f = walk_package(&frames, p); f; f = f->next_walked) {
+                    if (f->waits) {
+                        (void)frame(&frames, f);
+                    }
+                }
+            }
+        }
+        arena_clear(&frames.scratch);
+        return;
     }
     for (Function *f = checked->reached; f; f = f->next_reached) {
         if (!f->mir || !holds_room(f->mir)) {

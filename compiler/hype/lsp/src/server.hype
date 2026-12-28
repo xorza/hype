@@ -12,7 +12,6 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.panic.{assert, panic}
 use core.string.String
 use document.{Document, Homed, Place}
 use document_answers.{answer_folds, answer_formatted, answer_outline}
@@ -34,7 +33,6 @@ use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
-use sema.program.package_proof.package_of_file
 use serial.decode.Decode
 use serial.json.value.Json
 use source.report.Report
@@ -262,9 +260,6 @@ impl Server {
         for one in program.sources.files().ids() {
             let source = &program.sources.files()[one]
             if changed(heap, texts_changed.as_slice(), one, source.text()) is Some(text) {
-                // The program with the changes takes for right what this one does.
-                let package = package_of_file(program, one) else { panic("a module changes") }
-                assert(!program.is_taken(package))
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }

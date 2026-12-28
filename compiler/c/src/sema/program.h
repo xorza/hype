@@ -39,6 +39,8 @@ struct Package {
     Import *imports;
     bool built, embedded, proven;
     size_t index;
+    // How many packages the longest way from it goes through, `core` left out.
+    size_t depth;
     Package *next, *following;
 };
 typedef struct {

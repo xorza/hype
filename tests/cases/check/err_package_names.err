@@ -1,12 +1,12 @@
-text/package.hon:3:11: error: another package of this build has the name `corpus.util`
-    name: "corpus.util",
-          ^^^^^^^^^^^^^
-json/package.hon:1:15: note: the first is here
-Package(name: "corpus.util")
-              ^^^^^^^^^^^^^
 other/package.hon:1:15: error: another package of this build has the name `corpus.err_package_names`
 Package(name: "corpus.err_package_names")
               ^^^^^^^^^^^^^^^^^^^^^^^^^^
 package.hon:2:11: note: the first is here
     name: "corpus.err_package_names",
           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+text/package.hon:3:11: error: another package of this build has the name `corpus.util`
+    name: "corpus.util",
+          ^^^^^^^^^^^^^
+json/package.hon:1:15: note: the first is here
+Package(name: "corpus.util")
+              ^^^^^^^^^^^^^

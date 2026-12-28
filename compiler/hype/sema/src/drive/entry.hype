@@ -1,6 +1,7 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
+use check.Checker
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{panic, unreachable}
@@ -75,7 +76,7 @@ local fn entries(program: &mut Program, part: Part) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
     for package in program.sources.packages.ids() {
-        if !part.has(program, package) {
+        if !part.starts(program, package) {
             continue
         }
         let def = main_function(program, package, path, main) else {
@@ -107,7 +108,7 @@ local fn entries(program: &mut Program, part: Part) {
     }
     mut tests: Vec<DefId> = Vec.new(program.heap)
     for module in program.sources.modules.ids() {
-        if !part.has(program, program.sources.modules[module].package) {
+        if !part.starts(program, program.sources.modules[module].package) {
             continue
         }
         for (value: def, ..) in &program.sources.modules[module].tests {
@@ -199,6 +200,10 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
 /// The instance of `def`, an `entry` of its package, with the default implementation of each
 /// effect it uses, and what it returns, where a run ends with that. An error is reported.
 fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Started> {
+    // One of a package that is known to be right is not checked yet.
+    if program.defs.bodies[def] == Lazy.Pending {
+        Checker.check_body(program, def)
+    }
     let at = program.def_location(def)
     // One that could not be read, or has a type that could not, is reported as that.
     let signature = match program.defs.signatures[def] {

@@ -46,6 +46,12 @@ export fn prove(program: &mut Program, proof: PackageProof) {
     }
 }
 
+/// Has the check of `program`, which is not begun, make what an executable of `package` starts at, though the package is
+/// known to be right.
+export fn start_proven(program: &mut Program, package: PackageId) {
+    program.started.insert(package).drop()
+}
+
 /// Has the check of `program`, which is not begun, keep the bodies of the dependencies that it checks for programs after
 /// it.
 export fn leave_bodies(program: &mut Program) {
@@ -60,22 +66,6 @@ fn bodies_of(program: &Program, package: PackageId) -> Vec<u8> {
     }
     let rows = rows else return Vec.new(program.heap)
     rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
-}
-
-/// The dependencies that `program` takes for right, for another that has the same files of them: none where it checks
-/// them too, as the other is then to know as much of them.
-export fn taken(program: &Program) -> Vec<PackageProof> {
-    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
-    if program.checks_proven {
-        return proofs
-    }
-    for package in &program.proven {
-        let effects = effects_of(program, *package)
-        proofs.push(
-            PackageProof(package: *package, effects: effects.move(), bodies: Vec.new(program.heap)),
-        )
-    }
-    proofs
 }
 
 /// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
@@ -130,6 +120,29 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         if right.contains(&package) {
             let effects = effects_of(program, package)
             let bodies = bodies_of(program, package)
+            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
+        }
+    }
+    proofs
+}
+
+/// The packages asked for that this check, which is through, found right with nothing to tell of them, and that were not known
+/// to be. What an instance has wrong is told where it is written, and may be of the package that asks for it, so none is
+/// known to be right where there is an error.
+export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
+    mut proofs: Vec<PackageProof> = Vec.new(program.heap)
+    if program.has_error() {
+        return proofs
+    }
+    let has_warning = |package: PackageId| program.told.warnings().iter().any(|warning| {
+        package_of_file(program, warning.at.file) == Some(package)
+    })
+    for package in program.sources.packages.ids() {
+        if program.sources.packages[package].is_built() &&
+                !program.proven.contains(&package) &&
+                !has_warning(package) {
+            let effects = effects_of(program, package)
+            let bodies = Vec.new(program.heap)
             proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
         }
     }
@@ -293,7 +306,7 @@ test "a package that is taken for right uses the effects that it was found to" f
         }
         told.move()
     }
-    (mut program:, near: let near_id, ..) = three_packages(heap, main, near, far)
+    (mut program:, near: let near_id, far: let far_id) = three_packages(heap, main, near, far)
     check(&mut program)
     let found = proofs(&program)
     assert(found.len() == 2)
@@ -313,20 +326,14 @@ test "a package that is taken for right uses the effects that it was found to" f
     assert(used(&again) == first)
     assert(proofs(&again).is_empty())
 
-    // Another program with the same files takes them from it.
-    (program: mut third, ..) = three_packages(heap, main, near, far)
-    let same = taken(&again)
-    for proof in same.move() {
-        prove(&mut third, proof.move())
-    }
-    assert(third.proven.len() == 2)
-    assert(used(&third) == first)
-
     // Once they are checked too, what is told is told once, and that they are right is nothing new.
     assert(again.is_taken(near_id))
-    check_proven(&mut again)
+    check_proven(&mut again, &[near_id])
     assert(!again.is_taken(near_id))
-    assert(taken(&again).is_empty())
+    assert(again.is_taken(far_id))
+    assert(check_more(&mut again, || false))
+    check_proven(&mut again, &[near_id, far_id])
+    assert(!again.is_taken(far_id))
     assert(check_more(&mut again, || false))
     assert(rendered(&again) == rendered(&program))
     assert(used(&again) == first)

@@ -83,9 +83,14 @@ pub enum Part {
 impl Part {
     pub fn has(self: Self, program: &Program, package: PackageId) -> bool {
         match self {
-            .Built => program.sources.packages[package].is_built(),
+            .Built => program.sources.packages[package].is_built() && !program.is_taken(package),
             .Dependency(of) => of == package,
         }
+    }
+
+    /// Whether what `package` starts at is made with it.
+    pub fn starts(self: Self, program: &Program, package: PackageId) -> bool {
+        self.has(program, package) || self is .Built && program.started.contains(&package)
     }
 }
 

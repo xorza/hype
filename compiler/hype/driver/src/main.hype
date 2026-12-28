@@ -21,7 +21,7 @@ use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
 use lsp_run.serve
-use made.{Bodies, Made}
+use made.{Bodies, Made, Roots}
 use metrics.{Measured, Metrics}
 use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
@@ -198,9 +198,10 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     if made.is_right(&packages.keys) {
         return 0
     }
-    let packages = packages.move().check(heap, &graph, Bodies.Taken, hir.move(), made) else {
-        return FAILURE
-    }
+    let known = Roots(known: made.roots(&packages.keys), started: Vec.new(heap))
+    let packages = packages.move().check(heap, &graph, Bodies.Taken, &known, hir.move(), made) else
+        { return FAILURE }
+    made.keep_roots(&packages.keys, &packages.session.program, &[])
     if packages.is_silent {
         made.keep_right(&packages.keys)
     }
@@ -316,14 +317,16 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     // One that was built before says nothing of what this compiler makes.
     let is_built = verify == Verify.Skip &&
         &output is Ok(output) &&
-        made.has_program(&packages.keys, output.as_str())
+        made.has_program(&packages.keys, 0, output.as_str())
     if !is_built || !made.is_right(&packages.keys) {
         // So that a build that takes them is held to this one.
         let bodies = match verify {
             .Every => Bodies.Checked,
             .Skip => Bodies.Taken,
         }
-        let packages = packages.move().check(heap, &alone, bodies, None, made)?
+        // It is checked whatever is known of it, as the order in which its bodies are is that of what is built.
+        let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
+        mut packages = packages.move().check(heap, &alone, bodies, &known, None, made)?
         if packages.is_silent {
             made.keep_right(&packages.keys)
         }
@@ -337,7 +340,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            packages.write_executable(heap, entry, output.as_str(), verify, &mut forms, made)?
+            packages.write_executable(heap, 0, entry, output.as_str(), verify, &mut forms, made)?
         }
     }
     match output.move() {
@@ -387,7 +390,9 @@ fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     options: TestOptions,
     made: &mut Made,
 ) -> u8 {
-    let found = FoundTests.find(heap, folder, only, TestKind.Test, made) else { return FAILURE }
+    let found = FoundTests.find(heap, folder, only, TestKind.Test, Some(options), made) else {
+        return FAILURE
+    }
     mut found = found.move()
     found.take_passed(options, made)
     if found.build(heap, made) is None {
@@ -416,7 +421,9 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     against: Option<&Str>,
     made: &mut Made,
 ) -> u8 {
-    let found = FoundTests.find(heap, folder, only, TestKind.Bench, made) else { return FAILURE }
+    let found = FoundTests.find(heap, folder, only, TestKind.Bench, None, made) else {
+        return FAILURE
+    }
     mut found = found.move()
     // Nothing is written before the older build has told what it has.
     let older = match against {

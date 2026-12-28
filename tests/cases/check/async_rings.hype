@@ -1,0 +1,37 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", a: "a", b: "b", c: "c"),
+)
+//- package.hon
+Package(name: "corpus.async_rings")
+//- src/main.hype
+// `b` and `c` each put in force what waits for the other's by the functions of `a`. No package has both, so no run waits for
+// itself, whichever of them are checked together.
+fn main() { }
+//- a/package.hon
+Package(name: "corpus.a")
+//- a/src/a.hype
+export effect Source { export async fn next(self: &Self) }
+export effect Two { export async fn go(self: &Self) }
+export struct QuietSource { }
+impl Source for QuietSource { async fn next(self: &Self) { } }
+export struct QuietTwo { }
+impl Two for QuietTwo { async fn go(self: &Self) { } }
+export async fn again{dyn Source}() { Source.next().await() }
+export async fn twice{dyn Two}() { Two.go().await() }
+export fn quiet_source() -> QuietSource { QuietSource() }
+export fn quiet_two() -> QuietTwo { QuietTwo() }
+//- b/package.hon
+Package(name: "corpus.b", dependencies: (a: Workspace))
+//- b/src/b.hype
+use a.a.{Source, Two, again, quiet_source, twice}
+struct B { }
+impl Two for B { async fn go(self: &Self) { with Source = quiet_source() { again{Source}().await() } } }
+export async fn starts() { with Two = B() { twice{Two}().await() } }
+//- c/package.hon
+Package(name: "corpus.c", dependencies: (a: Workspace))
+//- c/src/c.hype
+use a.a.{Source, Two, again, quiet_two, twice}
+struct C { }
+impl Source for C { async fn next(self: &Self) { with Two = quiet_two() { twice{Two}().await() } } }
+export async fn starts() { with Source = C() { again{Source}().await() } }

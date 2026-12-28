@@ -308,6 +308,7 @@ struct Record {
     struct RunFrame *run;
     size_t run_offset;
     bool settled;
+    Record *next_settled;
     const char *name;
     Generics generics;
     // Those of a declaration with other arguments than its own parameters.

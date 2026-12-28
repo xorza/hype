@@ -1,0 +1,69 @@
+//! What keeps the frames of a program from being laid out.
+
+use collections.id.Run
+use core.alloc.Heap
+use core.iter.Iterator
+use core.set.Set
+use core.vec.Vec
+use program.Program
+use program.error.SemaError
+use program.error.instance_error.{InstanceError, RingStep}
+use program.instance.InstanceId
+use source.location.Location
+
+/// What is wrong with the frames, each once, though several packages reach it.
+pub struct FrameErrors {
+    /// The steps of the rings, one ring after another.
+    steps: Vec<RingStep>,
+    rings: Vec<Run>,
+    in_ring: Set<InstanceId>,
+    /// What holds too much as it waits.
+    too_large: Vec<Location>,
+}
+
+impl FrameErrors {
+    pub fn new(heap: Heap) -> FrameErrors {
+        FrameErrors(
+            steps: Vec.new(heap),
+            rings: Vec.new(heap),
+            in_ring: Set.new(heap),
+            too_large: Vec.new(heap),
+        )
+    }
+
+    /// Adds the ring that `steps` make, but where it has an instance of one that is there.
+    pub fn add_ring(self: &mut Self, steps: &[RingStep]) {
+        if steps.iter().any(|step| self.in_ring.contains(&step.instance)) {
+            return
+        }
+        let start = self.steps.len()
+        for step in steps {
+            self.steps.push(*step)
+            self.in_ring.insert(step.instance).drop()
+        }
+        self.rings.push(Run.new(start, self.steps.len()))
+    }
+
+    pub fn add_too_large(self: &mut Self, at: Location) {
+        if !self.too_large.contains(&at) {
+            self.too_large.push(at)
+        }
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.rings.is_empty() && self.too_large.is_empty()
+    }
+
+    /// Tells `program` of each.
+    pub fn report(self: &Self, program: &mut Program) {
+        let first = program.told.ring_steps.len()
+        program.told.ring_steps.push_all(self.steps.as_slice())
+        for ring in &self.rings {
+            let ring = Run.new(first + ring.start(), first + ring.end())
+            program.report(SemaError.Instance(InstanceError.AsyncRing(ring))).drop()
+        }
+        for at in &self.too_large {
+            program.report(SemaError.Instance(InstanceError.FrameTooLarge(*at))).drop()
+        }
+    }
+}

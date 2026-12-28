@@ -153,7 +153,16 @@ struct VTable {
     Type owner, object;
     size_t offset, count;
     Function **methods;
-    VTable *next;
+    VTable *next, *next_walked;
+    // The package that the last walk which came by it was for.
+    const struct Package *walked_for;
+};
+// What a body calls, or a table that it makes.
+typedef struct ReachedBy ReachedBy;
+struct ReachedBy {
+    Function *function;
+    VTable *table;
+    ReachedBy *next;
 };
 typedef struct {
     Trait *trait;
@@ -244,7 +253,12 @@ struct Function {
     Constant *constant;
     Mir *mir;
     struct Start *start;
-    Function *next, *next_method, *next_body, *next_reached;
+    // In a check of several packages, for a walk of what one of them reaches.
+    ReachedBy *reaches, **reaches_tail;
+    const struct Package *walked_for;
+    // Whether a ring of frames that it is in is told, and that its own is too large.
+    bool ring_told, too_large_told;
+    Function *next, *next_method, *next_body, *next_reached, *next_walked;
 };
 
 static inline bool run_job(Type type) {
@@ -347,7 +361,7 @@ typedef struct {
     struct TypeUse *uses;
     struct ArgumentUse *arguments;
     struct StatedUse *stated_uses;
-    bool supers_ready, headers_ready, holdings_ready, untimed, discard_mir;
+    bool supers_ready, headers_ready, holdings_ready, untimed, discard_mir, several;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail, *reached;

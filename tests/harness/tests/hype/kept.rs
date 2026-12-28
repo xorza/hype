@@ -272,6 +272,164 @@ fn a_build_that_is_verified_takes_no_body() {
     );
 }
 
+/// `b` and `c` each put in force what waits for the other's by the functions of `a`, and no package has both, so one executable is
+/// laid out for each. What `c` keeps as it waits is more than `b` does.
+const MEMBERS: &str = r#"//- workspace.hon
+Workspace(
+    members: (here: ".", a: "a", b: "b", c: "c"),
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- package.hon
+Package(name: "mona.here")
+//- src/main.hype
+fn main() { }
+//- a/package.hon
+Package(name: "mona.a", has_unsafe: true)
+//- a/src/a.hype
+@intrinsic
+unsafe fn start_run(job: &mut async fn())
+
+@intrinsic
+unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+@intrinsic
+async unsafe fn end_turn()
+
+/// How many turns a job takes.
+export fn turns(job: &mut async fn()) -> u32 {
+    unsafe { start_run(job) }
+    mut task = 0_u8
+    mut count = 1_u32
+    while !unsafe { resume(job, &mut task) } { count += 1 }
+    count
+}
+export async fn waits() { unsafe { end_turn().await() } }
+
+export effect Source { export async fn next(self: &Self) }
+export effect Two { export async fn go(self: &Self) }
+export struct QuietSource { }
+impl Source for QuietSource { async fn next(self: &Self) { waits().await() } }
+export struct QuietTwo { }
+impl Two for QuietTwo { async fn go(self: &Self) { waits().await() } }
+export async fn again{dyn Source}() { Source.next().await() }
+export async fn twice{dyn Two}() { Two.go().await() }
+export fn quiet_source() -> QuietSource { QuietSource() }
+export fn quiet_two() -> QuietTwo { QuietTwo() }
+//- b/package.hon
+Package(name: "mona.b", dependencies: (a: Workspace, std: Workspace))
+//- b/src/b.hype
+use a.a.{Source, Two, again, quiet_source, turns, twice}
+use core.panic.assert
+
+struct B { }
+impl Two for B {
+    async fn go(self: &Self) { with Source = quiet_source() { again{Source}().await() } }
+}
+
+test "b waits" {
+    assert(turns(async || with Two = B() { twice{Two}().await() }) == 2)
+}
+//- c/package.hon
+Package(name: "mona.c", dependencies: (a: Workspace, std: Workspace))
+//- c/src/c.hype
+use a.a.{Source, Two, again, quiet_two, turns, twice, waits}
+use core.panic.assert
+
+struct C { }
+impl Source for C {
+    async fn next(self: &Self) {
+        mut kept = Array<u64, 40>.filled(7)
+        kept[39] = 8
+        waits().await()
+        with Two = quiet_two() { twice{Two}().await() }
+        assert(kept[0] + kept[39] == 15)
+    }
+}
+
+test "c waits" {
+    assert(turns(async || with Source = C() { again{Source}().await() }) == 3)
+}
+"#;
+
+/// The packages of a workspace are asked for together, and what is kept is of each: only what an edit reaches is checked again.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_has_checked_what_an_edit_reaches() {
+    let root = Program::of_case("self/kept/members", "here", MEMBERS).folder();
+    let cache = Cache::empty("self/kept/members/cache");
+    let texts = ["a/src/a.hype", "b/src/b.hype", "c/src/c.hype"].map(|path| {
+        let text = fs::read_to_string(root.join(path)).unwrap();
+        (root.join(path), text)
+    });
+    let write = |nth: usize, more: &str| {
+        let (path, text) = &texts[nth];
+        fs::write(path, format!("{text}{more}")).unwrap();
+    };
+    // How many packages were known to be right, `None` where all that is asked for is, and what is told.
+    let check = || {
+        let run = cache.run(&root, &["check", "--metrics"]);
+        let mut told = run.stderr.into_bytes();
+        let metrics = Told::take_from(&mut told);
+        let programs = metrics.iter().find(|told| told.of == "programs").unwrap();
+        let number = |name: &str| programs.number(name).unwrap();
+        let known = (number("packages") > 0).then(|| number("proven"));
+        (known, String::from_utf8(told).unwrap())
+    };
+    let silent = |known: Option<u64>| (known, String::new());
+    assert_eq!(check(), silent(Some(0)));
+    assert_eq!(check(), silent(None));
+    // `std`, and the members that do not depend on what is another.
+    write(2, "fn more() { }\n");
+    assert_eq!(check(), silent(Some(4)));
+    write(0, "fn more() { }\n");
+    assert_eq!(check(), silent(Some(2)));
+    write(0, "");
+    assert_eq!(check(), silent(None));
+
+    // What is told of one is told each time, and the others are known. Beside an error no other gets to be.
+    write(
+        1,
+        "@deprecated(\"no\")\nfn old() { }\nfn more() { old() }\n",
+    );
+    let warned = check();
+    assert_eq!(warned.0, Some(4));
+    assert_eq!(warned.1.matches(": warning: ").count(), 1, "{}", warned.1);
+    assert_eq!(check(), warned);
+    write(1, "fn more() -> u8 { true }\n");
+    write(2, "");
+    let wrong = check();
+    assert_eq!(wrong.0, Some(4));
+    assert_eq!(wrong.1.matches(": error: ").count(), 1, "{}", wrong.1);
+    write(2, "fn other() { }\n");
+    assert_eq!(check(), (Some(3), wrong.1.clone()));
+    assert_eq!(check(), (Some(3), wrong.1));
+    write(1, "");
+    assert_eq!(check(), silent(Some(4)));
+
+    // Each executable has the frames of its own package, also where the other package is known.
+    let test = |args: &[&str]| cache.run(&root, &[&["test"][..], args].concat());
+    let ends = |b: &str, c: &str, summary: &str| {
+        printed(&format!(
+            "test mona.b/b: b waits ... {b}\ntest mona.c/c: c waits ... {c}\n\n{summary}\n"
+        ))
+    };
+    let (ran, taken) = ("ok", "ok (cached)");
+    assert_eq!(test(&[]), ends(ran, ran, "2 tests passed"));
+    let all_taken = ends(taken, taken, "2 tests passed, 2 of them cached");
+    assert_eq!(test(&[]), all_taken);
+    write(1, "fn more() { }\n");
+    let one_taken = ends(ran, taken, "2 tests passed, 1 of them cached");
+    assert_eq!(test(&[]), one_taken);
+    fs::remove_dir_all(root.join("build")).unwrap();
+    assert_eq!(test(&["--rerun"]), ends(ran, ran, "2 tests passed"));
+    // Of one alone the name says so.
+    assert_eq!(
+        test(&["b"]),
+        printed("test b: b waits ... ok (cached)\n\n1 test passed, 1 of them cached\n")
+    );
+}
+
 /// Tests that end the same way each time, but for the last two: one uses an effect, and one fails.
 const TESTED: &str = r#"//- package.hon
 Package(
@@ -431,7 +589,8 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
         ("right", right, true),
         ("unread", &*format!("{right}fn three( {{\n"), false),
     ] {
-        let main = "use lib.lib.one\nfn main() { one() }\n";
+        // What it is told of itself keeps `app` from being kept, and only the library is.
+        let main = "use lib.lib.one\nfn main() { one() }\nfn warned() { old() }\n@deprecated(\"no\")\nfn old() { }\n";
         let files: [(&str, &[u8]); 4] = [
             ("lib/package.hon", b"Package(name: \"t.lib\")\n"),
             ("lib/src/lib.hype", library.as_bytes()),

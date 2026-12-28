@@ -514,7 +514,7 @@ test "a body that another program checked is as one that is checked" fn(heap: He
                 }
             }
         }
-        check_proven(&mut program)
+        check_proven(&mut program, &[near])
         assert(check_more(&mut program, || false))
         (program: mut whole, ..) = four_packages(heap, other, lib, *is_turned)
         check(&mut whole)

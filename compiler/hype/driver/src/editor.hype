@@ -3,15 +3,15 @@
 use core.alloc.Heap
 use core.map.Map
 use core.path.{join, name, parent}
+use core.set.Set
 use core.string.String
-use core.vec.Vec
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
 use made.{KnownProofs, Made}
 use manifest.offered.ManifestFile
 use manifest.source_folder.FOLDER
-use package_key.DependencyKeys
+use package_key.PackageKeys
 use package_texts.PackageTexts
 use packages.folder.Folder
 use packages.load_error.LoadError
@@ -20,7 +20,6 @@ use packages.package_files.exists
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use sema.program.Program
-use sema.program.package_proof.{PackageProof, prove}
 use session.Session
 use source.report.Report
 use source.uri
@@ -94,17 +93,17 @@ pub fn is_on_disk{Fs}(heap: Heap, program: &Program, texts: &Map<String, String>
     true
 }
 
-/// Which dependencies of a program are taken for right.
+/// Which packages of a program are taken for right.
 pub enum Trusted {
     /// Those that a check before this one found so. `known` has what the program before this one was told of them.
     Made(made: &Made, known: &mut KnownProofs),
-    /// Those that another program with the same files takes for it: that is the one this is held to, and each knows what
-    /// the names of the same bodies stand for.
-    Same(proofs: Vec<PackageProof>),
+    /// Those of `known` alone that the program before this one takes for right still: that is the one this is held to, and
+    /// each knows what the names of the same bodies stand for.
+    Same(made: &Made, known: &KnownProofs),
 }
 
-/// A program that is read, and by what it is known which of its dependencies its check finds right, where that is kept.
-pub struct ReadProgram { pub program: Program, pub keys: Option<DependencyKeys> }
+/// A program that is read, and by what it is known which of its packages its check finds right, where that is kept.
+pub struct ReadProgram { pub program: Program, pub keys: Option<PackageKeys> }
 
 /// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
 /// it was, where there is one.
@@ -139,22 +138,30 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     reader: Reader,
     trusted: Trusted,
 ) -> Result<ReadProgram, LoadError> {
+    mut taken: Set<String> = Set.new(heap)
+    if &before is Some(before) {
+        for package in before.sources.packages.ids() {
+            if before.is_taken(package) {
+                let manifest = before.sources.packages[package].manifest_file
+                let name = before.sources.files()[manifest].name()
+                taken.insert(String.from(heap, name)).drop()
+            }
+        }
+    }
     mut session = Session.for_editor(heap, host(), before.move())
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
     let texts = PackageTexts.read(heap, &mut graph)?.known_by(heap, &mut session.program)
-    let keys = match &trusted {
-        .Made(made:, ..) => made.dependency_keys(&graph, &texts, host()),
-        .Same(_) => None,
+    let made = match &trusted {
+        .Made(made:, ..) | .Same(made:, ..) => *made,
     }
+    let keys = made.keys(&graph, &texts, host(), None)
     session.take(&graph, texts.move()).drop()
     mut program = session.into_program()
-    match trusted.move() {
-        .Made(made:, known:) => if &keys is Some(keys) {
-            made.prove_again(keys, known, &mut program)
-        },
-        .Same(proofs) => for proof in proofs.move() {
-            prove(&mut program, proof.move())
-        },
+    if &keys is Some(keys) {
+        match trusted.move() {
+            .Made(known:, ..) => made.prove_again(keys, known, &mut program),
+            .Same(known:, ..) => made.prove_same(keys, known, &taken, &mut program),
+        }
     }
     Ok(ReadProgram(program: program.move(), keys: keys.move()))
 }

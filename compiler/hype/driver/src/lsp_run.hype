@@ -10,12 +10,11 @@ use lsp.framing.Frames
 use lsp.server.{Server, Work}
 use made.{KnownProofs, Made}
 use manifest.content_hash.ContentHash
-use package_key.DependencyKeys
+use package_key.PackageKeys
 use packages.cache.core_hash
 use packages.package_files
 use packages.reader.Reader
 use packages.streams.tell_report
-use sema.program.package_proof.taken
 use source.report.Report
 use std.clock.Clock
 use std.env.Env
@@ -85,8 +84,8 @@ struct Disk {
     core: ContentHash,
     made: Made,
     /// By its folder, the keys of each program whose check is not through: the last that was read there.
-    keys: Map<String, DependencyKeys>,
-    /// By its folder, what the last program that was read there was told of its dependencies.
+    keys: Map<String, PackageKeys>,
+    /// By its folder, what the last program that was read there to be checked was told of its packages.
     known: Map<String, KnownProofs>,
 }
 
@@ -127,12 +126,11 @@ impl Disk {
                     reason, before => {
                         let reader = Reader.Editor(texts: &texts, core:)
                         mut known = self.known.remove(folder) else KnownProofs.new(heap)
-                        let trusted = match &reason {
-                            .Check => Trusted.Made(made: &self.made, known: &mut known),
-                            .Trial(..) | .Completion(..) => Trusted.Same(match &before {
-                                Some(before) => taken(before),
-                                None => Vec.new(heap),
-                            }),
+                        let is_to_check = &reason is .Check
+                        let trusted = if is_to_check {
+                            Trusted.Made(made: &self.made, known: &mut known)
+                        } else {
+                            Trusted.Same(made: &self.made, known: &known)
                         }
                         let read = editor.program(
                             heap,
@@ -143,11 +141,11 @@ impl Disk {
                         )
                         self.known.insert(String.from(heap, folder), known.move()).drop()
                         let given = match read.move() {
-                            Ok(ReadProgram(program:, keys: Some(keys))) => {
+                            Ok(ReadProgram(program:, keys: Some(keys))) if is_to_check => {
                                 self.keys.insert(String.from(heap, folder), keys.move()).drop()
                                 Ok(program.move())
                             },
-                            Ok(ReadProgram(program:, keys: None)) => Ok(program.move()),
+                            Ok(ReadProgram(program:, ..)) => Ok(program.move()),
                             Err(report) => Err(report.move()),
                         }
                         server.read(folder, reason.move(), given.move(), out)
@@ -156,8 +154,10 @@ impl Disk {
             },
             .Check => {
                 let whole = server.check(|| is_waited_for(), out) else { return }
-                if self.keys.remove(whole.folder) is Some(keys) {
+                let keys = self.keys.remove(whole.folder)
+                if &keys is Some(_) {
                     self.made.keep_proofs(&keys, whole.program)
+                    self.made.keep_roots(&keys, whole.program, &[])
                     self.made.end()
                 }
             },

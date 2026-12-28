@@ -3,10 +3,13 @@
 use core.alloc.Heap
 use core.map.Map
 use core.set.Set
+use core.vec.Vec
 use program.frame.Frame
 use program.instance.InstanceId
+use program.layouts.{Filled, Layouts, NO_BOUNDS}
 use program.package.PackageId
 use program.ty.TyId
+use program.types.Types
 use value.layout.Layout
 
 export struct Frames {
@@ -21,9 +24,13 @@ export struct Frames {
     pub left_out: Set<PackageId>,
     /// The types whose layout is the last one.
     pub settled: Set<TyId>,
+    /// The types that are too large with the rooms of the runs in them, as each was without.
+    pub too_large: Vec<(ty: TyId, was: Filled)>,
     /// How many of the instances made have their frames, and of the types laid out are settled.
     pub made_count: usize,
     pub laid_count: usize,
+    /// Whether they are those of one of the packages that are asked for, as all of them together have none.
+    pub are_of_one: bool,
 }
 
 impl Frames {
@@ -34,9 +41,24 @@ impl Frames {
             failed: Set.new(heap),
             left_out: Set.new(heap),
             settled: Set.new(heap),
+            too_large: Vec.new(heap),
             made_count: 0,
             laid_count: 0,
+            are_of_one: false,
         )
+    }
+
+    /// Forgets each frame, for others to take their place, and has `layouts` be as they were.
+    pub fn clear(self: &mut Self, types: &Types, layouts: &mut Layouts) {
+        for (ty:, was:) in &self.too_large {
+            layouts.set(types, *ty, &NO_BOUNDS, *was)
+        }
+        self.too_large.clear()
+        self.of.clear()
+        self.rooms.clear()
+        self.failed.clear()
+        self.settled.clear()
+        self.laid_count = 0
     }
 
     export fn get(self: &Self, instance: InstanceId) -> Option<&Frame> {

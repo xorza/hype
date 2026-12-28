@@ -3,8 +3,10 @@
 @when(test) module
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
+use core.marker.Copy
 use core.mem.replace
 use core.number.Parse
 use core.panic.{assert, panic}
@@ -19,7 +21,7 @@ use messages.start
 use position.Range
 use sema.program.Program
 use sema.program.package.{PackageId, PackagePlace, Role}
-use sema.program.package_proof.{PackageProof, prove, taken}
+use sema.program.package_proof.{PackageProof, package_of_file, prove}
 use serial.decode.Decode
 use serial.json
 use serial.name.{JsonNames, Spelling}
@@ -44,14 +46,27 @@ pub comptime MANIFEST: (path: &Str, text: &Str) = (
     text: "Package(name: \"a.w\")\n",
 )
 
+/// Which packages a server is told are right.
+@derive(Copy, Eq)
+pub enum Right { Nothing, Dependencies, All }
+
 pub struct Talk {
     heap: Heap,
     pub server: Server,
     pub files: Vec<(path: &Str, text: &Str)>,
     /// What the server said that nobody heard yet.
     pub out: String,
-    /// Whether a check before found every dependency right.
-    pub is_proven: bool,
+    /// What a check before found right.
+    pub right: Right,
+}
+
+/// Whether `package` and all that it depends on have the same files in both programs, whose packages are the same.
+fn is_as_before(before: &Program, program: &Program, package: PackageId) -> bool {
+    program.sources.files().ids().all(|file| {
+        let of = package_of_file(program, file) else { return true }
+        !program.sources.knows(program.heap, package, of) ||
+            program.sources.files()[file].text() == before.sources.files()[file].text()
+    })
 }
 
 impl Talk {
@@ -62,7 +77,7 @@ impl Talk {
             server: Server.new(heap),
             files: Vec.from_slice(heap, files),
             out: String.new(heap),
-            is_proven: false,
+            right: Right.Nothing,
         )
     }
 
@@ -125,25 +140,30 @@ impl Talk {
                     panic("a folder of the disk")
                 }
                 mut program = program(heap, self.files.as_slice(), home, &texts)
-                match &reason, &before {
+                let right = self.right
+                let is_right = |package: PackageId| match &reason, &before {
                     .Trial(..), Some(before) => {
-                        let proofs = taken(before)
-                        for proof in proofs.move() {
-                            prove(&mut program, proof.move())
-                        }
+                        before.is_taken(package) && is_as_before(before, &program, package)
                     },
-                    _, _ => for package in program.sources.packages.ids() {
-                        if self.is_proven && !program.sources.packages[package].is_built() {
-                            prove(
-                                &mut program,
-                                PackageProof(
-                                    package:,
-                                    effects: Vec.new(heap),
-                                    bodies: Vec.new(heap),
-                                ),
-                            )
-                        }
+                    _, _ => match right {
+                        .Nothing => false,
+                        .Dependencies => !program.sources.packages[package].is_built(),
+                        .All => true,
                     },
+                }
+                let right = program.sources.packages
+                    .ids()
+                    .filter(|package| is_right(*package))
+                    .collect(heap)
+                for package in &right {
+                    prove(
+                        &mut program,
+                        PackageProof(
+                            package: *package,
+                            effects: Vec.new(heap),
+                            bodies: Vec.new(heap),
+                        ),
+                    )
                 }
                 self.server.read(folder.as_str(), reason.move(), Ok(program.move()), out)
             },

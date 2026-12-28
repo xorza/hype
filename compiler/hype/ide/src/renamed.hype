@@ -3,18 +3,23 @@
 use change.Change
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering}
+use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use errors.{new_error, place_text}
 use names.{declared_at, is_field, names_of}
 use sema.program.Program
+use sema.program.package_proof.package_of_file
 use sema.program.record.NameUse
 use source.source_file.FileId
 
 /// What the program is with another name.
 export struct Rename {
-    /// Where each name is once the changes are made, and where what it stands for is declared.
+    /// The files whose names are held to what they were: those of the packages that are checked whole. Another may be so in
+    /// part, as a file of it is open, and names nothing that gets the name.
+    pub files: Vec<FileId>,
+    /// Where each name of them is once the changes are made, and where what it stands for is declared.
     pub expected: Vec<Link>,
     /// What is wrong with the program now.
     pub errors: Vec<String>,
@@ -95,10 +100,26 @@ impl Moves {
     }
 }
 
-/// Every name of the program that stands for what is declared, in order.
-pub fn links(program: &Program, moves: &Moves) -> Vec<Link> {
+/// The files of the packages that `program` checks whole, and not as they are [reached](Program.is_brought).
+pub fn whole_files(program: &Program) -> Vec<FileId> {
+    program.sources
+        .files()
+        .ids()
+        .filter(|file| {
+            let is_taken = match package_of_file(program, *file) {
+                Some(package) => program.is_taken(package),
+                None => false,
+            }
+            !is_taken && !program.is_brought_file(*file)
+        })
+        .collect(program.heap)
+}
+
+/// Every name in `files` that stands for what is declared, in order.
+pub fn links(program: &Program, files: &[FileId], moves: &Moves) -> Vec<Link> {
     mut links: Vec<Link> = Vec.new(program.heap)
-    for file in program.sources.files().ids() {
+    for file in files {
+        let file = *file
         let names = names_of(program, file) else { continue }
         for NameUse(start:, meaning:, ..) in names {
             let place = declared_at(program, *meaning) else { continue }
@@ -146,7 +167,7 @@ impl Rename {
         if entry_count(after) != self.entry_count {
             return Some(String.from(heap, "a system starts the function `main`, by its name"))
         }
-        let links = links(after, &Moves.none(heap))
+        let links = links(after, self.files.as_slice(), &Moves.none(heap))
         mut nth = 0_usize
         while nth < links.len() && nth < self.expected.len() && links[nth] == self.expected[nth] {
             nth += 1

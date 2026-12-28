@@ -2,6 +2,7 @@
 #include "given.h"
 #include <assert.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -661,6 +662,48 @@ static bool load_workspace(Program *program, const Request *requests) {
     return true;
 }
 
+static int by_rank(const void *a, const void *b) {
+    const Package *left = *(Package *const *)a;
+    const Package *right = *(Package *const *)b;
+    if (left->depth != right->depth) {
+        return left->depth < right->depth ? 1 : -1;
+    }
+    const char *left_name = left->manifest.name ? left->manifest.name : "";
+    const char *right_name = right->manifest.name ? right->manifest.name : "";
+    const int names = strcmp(left_name, right_name);
+    if (names) {
+        return names;
+    }
+    return (left->index > right->index) - (left->index < right->index);
+}
+
+// The order is `Rank`'s in `driver/src/package_texts.hype`, which says why it is so.
+static void rank_packages(Program *program) {
+    const ArenaMark mark = arena_mark(program->arena);
+    Package **ranked = (Package **)NEW(program->arena, Package *, program->package_count);
+    size_t count = 0;
+    // Each comes after what it depends on.
+    for (Package *p = program->first; p; p = p->following) {
+        p->depth = p == program->core ? 0 : 1;
+        for (const Import *edge = p->imports; edge; edge = edge->next) {
+            if (edge->package->depth >= p->depth) {
+                p->depth = edge->package->depth + 1;
+            }
+        }
+        ranked[count++] = p;
+    }
+    qsort((void *)ranked, count, sizeof *ranked, by_rank);
+    Package **tail = &program->packages;
+    for (size_t i = 0; i < count; i++) {
+        ranked[i]->index = i;
+        *tail = ranked[i];
+        tail = &ranked[i]->next;
+        program->last = ranked[i];
+    }
+    *tail = NULL;
+    arena_rewind(program->arena, mark);
+}
+
 bool load_packages(Program *program, const Request *requests) {
     if (!load_workspace(program, requests)) {
         return false;
@@ -683,6 +726,10 @@ bool load_packages(Program *program, const Request *requests) {
             }
         }
     }
+    if (!order_packages(program)) {
+        return false;
+    }
+    rank_packages(program);
     return order_packages(program);
 }
 

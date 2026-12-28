@@ -7,6 +7,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.entry.entries
@@ -21,6 +22,7 @@ use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
 use program.module.ModuleId
 use program.names.instance_path
+use program.package.PackageId
 use program.progress.{Checking, Progress, Step}
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
@@ -61,8 +63,13 @@ pub fn check_into(program: &mut Program, limits: Limits) {
 /// until `pause` says to stop, asked before each body. Gives whether it is through.
 export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
     let module = program.sources.module_of(file) else { return true }
-    // They were checked with the rest where the check is through.
-    let end = if &program.progress is .Checking(checking) { checking.end } else { return true }
+    let package = program.sources.modules[module].package
+    let end = match &program.progress {
+        .Checking(checking) => checking.end,
+        // Where the check is through they were checked with the rest, but for those of a package that it left at being right.
+        .Done(checking) if program.is_taken(package) => checking.end,
+        _ => return true,
+    }
     {
         mut checker = Checker.new(program, module)
         for index in 0..end {
@@ -135,22 +142,28 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     true
 }
 
-/// Has the dependencies that are [proven](Program.proven) checked as the others are, by [`check_more`]: an editor may
-/// ask for each place that names a thing, and some may be in a body that nothing reaches.
-export fn check_proven(program: &mut Program) {
-    if program.checks_proven || program.proven.is_empty() {
+/// Has those of `packages` that are [proven](Program.proven) checked as the others are, by [`check_more`]: an editor may ask
+/// for each place that names a thing, and some may be in a body that nothing reaches.
+export fn check_proven(program: &mut Program, packages: &[PackageId]) {
+    mut added: Set<PackageId> = Set.new(program.heap)
+    for package in packages {
+        if program.is_taken(*package) {
+            added.insert(*package).drop()
+            program.checked_too.insert(*package).drop()
+        }
+    }
+    if added.is_empty() {
         return
     }
-    program.checks_proven = true
     program.progress = match replace(&mut program.progress, Progress.Working) {
         .Checking(mut checking) => {
             checking.left = in_order(program, |package| {
-                program.proven.contains(&package) || checking.left.contains(&package)
+                added.contains(&package) || checking.left.contains(&package)
             })
             Progress.Checking(checking.move())
         },
         .Done(mut checking) => {
-            checking.left = in_order(program, |package| program.proven.contains(&package))
+            checking.left = in_order(program, |package| added.contains(&package))
             assert(checking.go_on(program))
             Progress.Checking(checking.move())
         },
@@ -183,10 +196,10 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
     if checking.step is .Imports(next) {
         for index in next..program.sources.modules.len() {
             let module = ModuleId.new(index)
-            let is_built = program.sources.packages[
-                program.sources.modules[module].package
-            ].is_built()
-            if !is_built || checking.import_checked.contains(module) {
+            let package = program.sources.modules[module].package
+            let is_asked = program.sources.packages[package].is_built() &&
+                !program.is_taken(package)
+            if !is_asked || checking.import_checked.contains(module) {
                 continue
             }
             if pause() {
@@ -363,7 +376,7 @@ test "a dependency is checked after what the program reaches, unless it is prove
             program.proven.insert(package).drop()
         }
         if *asked == Asked.Before {
-            check_proven(&mut program)
+            check_proven(&mut program, &[package])
         }
         read_program(&mut program, RUN)
         if *asked == Asked.Amid {
@@ -374,12 +387,12 @@ test "a dependency is checked after what the program reaches, unless it is prove
                     count == 2
                 }),
             )
-            check_proven(&mut program)
+            check_proven(&mut program, &[package])
         }
         assert(check_more(&mut program, || false))
         if *asked == Asked.After {
             assert(program.is_sound())
-            check_proven(&mut program)
+            check_proven(&mut program, &[package])
             assert(!program.is_sound())
             assert(check_more(&mut program, || false))
         }

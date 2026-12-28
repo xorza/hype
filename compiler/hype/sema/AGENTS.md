@@ -196,7 +196,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **What is made of the number of a type, `T.id`, is checked by each program**, as another one numbers its types in another order. `TypeIds` notes who asks: a body, a function that a comptime value runs, a value that is named.
 - **An instance of a function that reflects is kept by the package that depends on all others that it names**, its function's or that of a type among its arguments, as the key of that one is made of the files of all. One with no such package, as a function of `serial` with a type of a package that knows nothing of it, is checked by each program. So is
   one that uses an effect of another package, as the proof that has the instance does not say so of the package that has the function. Refused: kept by the package that reached it, by which two have it, or neither where a program is the first.
-- **Bodies are taken only where the packages they name are declared in the same order**, as the effects a function is passed stand in the order of their declarations. Of two that do not depend on each other either may come first; then the bodies are checked. Refused: such a list in an order by names, which each comparison of two would pay for.
+- **Bodies are taken only where the packages they name are declared in the same order**, as the effects a function is passed stand in the order of their declarations. The driver gives a program its packages [in one order](../driver/AGENTS.md#what-the-compiler-made), whatever is asked for, so only two of one name can be in another; then the bodies are checked. Refused: such a list in an order by names, which each comparison of two would pay for.
 
 ## The check, for an editor
 
@@ -225,6 +225,8 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **What is wrong with a dependency does not depend on the program it is in.** So the rest of one has a bound on its
   instances of its own, and a frame there has no room for what an awaited `dyn` runs, which only a program knows. Cost: a
   ring of waits through a `dyn` is told once a program reaches it.
+- **Nor does what is wrong with a package that is asked for depend on what is asked for beside it.** Their frames are laid out together, and only where that fails for each alone, as what all put in force together is at least what one does. A ring that several reach is told once. An executable then has the frames of its own package laid out. Refused: each alone
+  from the first, by which the frames of what they share are laid out for each. Cost: how deep instances go, and how many there are, is still held of all together, so a workspace near a limit may be told of what no member alone is.
 - **A debugger is told how a type lies where the program asked**, not where the rest of a dependency did.
 - **`--dump` prints the bodies in the order of their texts**, in both compilers, as they check them in different orders and
   a test compares what they print. Refused: the order declared, which a closure, a computed condition and an instance have

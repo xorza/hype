@@ -4,7 +4,7 @@ use check.Checker
 use check.impl_constant.put_constants
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.convert.From
 use core.iter.Iterator
 use core.marker.Copy
@@ -27,6 +27,8 @@ use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.limits.INSTANCE_DEPTH_MAX
+use program.package.PackageId
+use program.package_proof.package_of_file
 use program.progress.Part
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
@@ -34,7 +36,7 @@ use program.trait_ref.BoundsOf
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
 use program.types.NO_ARGS
 use program.used_effect.written_count
-use program.vtable.VTable
+use program.vtable.{VTable, VTableId}
 use syntax.node.NodeId
 use types.closure.subst_tys
 use types.frame.names_room
@@ -103,6 +105,85 @@ pub struct Reach {
     reaches: Vec<(instance: InstanceId, node: NodeId)>,
     /// What the table being made calls.
     slots: Vec<InstanceId>,
+    /// The tables that the bodies walked make, made before or not, of a walk that asks what one package reaches. What they
+    /// take a `dyn` as is no matter: no effect builds on another, and of the tables a frame asks those of effects alone.
+    own_tables: Option<Vec<VTable>>,
+}
+
+/// What the bodies of a package reach, in an order that is the same whatever else is checked with it.
+pub struct ReachedOf {
+    pub instances: Vec<InstanceId>,
+    /// The same.
+    pub is_reached: Set<InstanceId>,
+    pub tables: Vec<VTableId>,
+}
+
+/// The function that `def` is written in, itself where it is no closure.
+fn outermost(program: &Program, def: DefId) -> DefId {
+    mut def = def
+    while program.defs[def].parent is .Body(outer) {
+        def = outer
+    }
+    def
+}
+
+/// Walks what `package` reaches, in a program whose instances are all made and right.
+pub fn reached_of(program: &mut Program, package: PackageId) -> ReachedOf {
+    let heap = program.heap
+    mut own: Vec<(instance: Instance, written_in: DefId)> = Vec.new(heap)
+    let made = program.instances.made()
+    for id in made.ids() {
+        let instance = program.instances[made[id].instance]
+        if program.types.args[instance.args].is_empty() &&
+                program.package_of(instance.def) == package {
+            own.push((instance:, written_in: outermost(program, instance.def)))
+        }
+    }
+    // As a check of it alone makes them: in the order they are written, a closure before what it is written in.
+    own.as_mut_slice().sort_by(|a, b| {
+        if a.written_in != b.written_in {
+            return a.written_in.index().cmp(&b.written_in.index())
+        }
+        // The function is declared before its closures.
+        if a.instance.def == a.written_in || b.instance.def == b.written_in {
+            return b.instance.def.index().cmp(&a.instance.def.index())
+        }
+        a.instance.def.index().cmp(&b.instance.def.index())
+    })
+    for DefaultTaken(item:, args:, at:) in &program.instances.defaults_taken {
+        if package_of_file(program, at.file) == Some(package) {
+            own.push((instance: Instance(def: *item, args: *args), written_in: *item))
+        }
+    }
+    mut roots: Vec<(instance: InstanceId, depth: usize)> = Vec.new(heap)
+    for (instance:, ..) in &own {
+        // A default with parameters of its own has no instance.
+        if program.instances.find(instance) is Some(instance) &&
+                program.instances.made_of(instance) is Some(_) {
+            roots.push((instance:, depth: 0))
+        }
+    }
+    let of = &program.sources.packages[package]
+    if of.entry is Some(instance) {
+        roots.push((instance:, depth: 0))
+    }
+    if &of.tests is Some(tests) {
+        roots.push((instance: tests.entry, depth: 0))
+    }
+    mut reach = Reach.new(program, roots.move(), RunBy.Executable)
+    reach.own_tables = Some(Vec.new(heap))
+    let reached = reach.run(program, || false) else { unreachable() }
+    assert(reached is Ok(_))
+    let Reach(queue:, queued:, own_tables:, ..) = reach.move()
+    mut tables: Vec<VTableId> = Vec.new(heap)
+    for table in &(own_tables.move() else { unreachable() }) {
+        let table = program.tables.get(table) else { panic("each is made") }
+        if !tables.contains(&table) {
+            tables.push(table)
+        }
+    }
+    let instances = queue.iter().map(|one| one.instance).collect(heap)
+    ReachedOf(instances: instances.move(), is_reached: queued.move(), tables: tables.move())
 }
 
 @derive(Copy)
@@ -151,6 +232,7 @@ impl Reach {
             functions: Vec.new(program.heap),
             reaches: Vec.new(program.heap),
             slots: Vec.new(program.heap),
+            own_tables: None,
         )
     }
 
@@ -215,6 +297,11 @@ impl Reach {
             if self.read_body(program, caller) is Err(reported) {
                 self.break_at(program, caller, reported)
                 continue
+            }
+            if &mut self.own_tables is Some(own) {
+                for Made(ty:, of:, ..) in &self.tables {
+                    own.push(VTable(ty: *ty, of: *of))
+                }
             }
             for nth in 0..self.calls.len() {
                 if self.rewrite_call(program, caller, self.calls[nth]) is Err(reported) {

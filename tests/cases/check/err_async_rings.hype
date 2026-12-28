@@ -1,0 +1,64 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", a: "a", b: "b", c: "c", d: "d"),
+)
+//- package.hon
+Package(
+    name: "corpus.err_async_rings",
+    dependencies: (b: Workspace, c: Workspace),
+)
+//- src/main.hype
+// `b` and `c` each put in force what waits for the other's by the functions of `a`, and this package has both. It is told
+// once, though `d` has both too.
+use b.b
+use c.c
+
+async fn both() {
+    b.starts().await()
+    c.starts().await()
+}
+
+fn main() { }
+//- a/package.hon
+Package(name: "corpus.a")
+//- a/src/a.hype
+export effect Source { export async fn next(self: &Self) }
+export effect Two { export async fn go(self: &Self) }
+export struct QuietSource { }
+impl Source for QuietSource { async fn next(self: &Self) { } }
+export struct QuietTwo { }
+impl Two for QuietTwo { async fn go(self: &Self) { } }
+export async fn again{dyn Source}() { Source.next().await() }
+export async fn twice{dyn Two}() { Two.go().await() }
+export fn quiet_source() -> QuietSource { QuietSource() }
+export fn quiet_two() -> QuietTwo { QuietTwo() }
+//- b/package.hon
+Package(name: "corpus.b", dependencies: (a: Workspace))
+//- b/src/b.hype
+use a.a.{Source, Two, again, quiet_source, twice}
+struct B { }
+impl Two for B { async fn go(self: &Self) { with Source = quiet_source() { again{Source}().await() } } }
+export async fn starts() { with Two = B() { twice{Two}().await() } }
+//- c/package.hon
+Package(name: "corpus.c", dependencies: (a: Workspace))
+//- c/src/c.hype
+use a.a.{Source, Two, again, quiet_two, twice}
+struct C { }
+impl Source for C { async fn next(self: &Self) { with Two = quiet_two() { twice{Two}().await() } } }
+export async fn starts() { with Source = C() { again{Source}().await() } }
+//- d/package.hon
+Package(
+    name: "corpus.d",
+    dependencies: (b: Workspace, c: Workspace),
+)
+//- d/src/d.hype
+use b.b
+use c.c
+
+export async fn both() {
+    c.starts().await()
+    b.starts().await()
+}
+
+// One of its own, with no implementation in it.
+async fn itself(n: u32) { if n > 0 { itself(n - 1).await() } }

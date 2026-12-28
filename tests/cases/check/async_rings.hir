@@ -1,0 +1,76 @@
+async corpus.a/a.<QuietSource as Source>.next(self: &QuietSource) -> ()
+  Block: ()
+async corpus.a/a.<QuietTwo as Two>.go(self: &QuietTwo) -> ()
+  Block: ()
+async corpus.a/a.again(Source: &dyn Source) -> ()
+  Block: ()
+    value: Await Source.next<dyn Source>: ()
+      Binding Source: &dyn Source
+async corpus.a/a.twice(Two: &dyn Two) -> ()
+  Block: ()
+    value: Await Two.go<dyn Two>: ()
+      Binding Two: &dyn Two
+async corpus.b/b.<B as Two>.go(self: &B) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding Source: QuietSource
+        Block: ()
+          Let Source#1: &QuietSource
+            Ref: &QuietSource
+              Binding Source: QuietSource
+          value: Block: ()
+            value: Await again: ()
+              Unsize: &dyn Source
+                Binding Source#1: &QuietSource
+      Call quiet_source: QuietSource
+async corpus.b/b.starts() -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding Two: B
+        Block: ()
+          Let Two#1: &B
+            Ref: &B
+              Binding Two: B
+          value: Block: ()
+            value: Await twice: ()
+              Unsize: &dyn Two
+                Binding Two#1: &B
+      Struct: B
+async corpus.c/c.<C as Source>.next(self: &C) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding Two: QuietTwo
+        Block: ()
+          Let Two#1: &QuietTwo
+            Ref: &QuietTwo
+              Binding Two: QuietTwo
+          value: Block: ()
+            value: Await twice: ()
+              Unsize: &dyn Two
+                Binding Two#1: &QuietTwo
+      Call quiet_two: QuietTwo
+async corpus.c/c.starts() -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding Source: C
+        Block: ()
+          Let Source#1: &C
+            Ref: &C
+              Binding Source: C
+          value: Block: ()
+            value: Await again: ()
+              Unsize: &dyn Source
+                Binding Source#1: &C
+      Struct: C
+corpus.a/a.quiet_source() -> QuietSource
+  Block: QuietSource
+    value: Struct: QuietSource
+corpus.a/a.quiet_two() -> QuietTwo
+  Block: QuietTwo
+    value: Struct: QuietTwo
+corpus.async_rings/main.main() -> ()
+  Block: ()

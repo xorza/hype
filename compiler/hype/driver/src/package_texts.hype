@@ -2,9 +2,11 @@
 //! of each.
 
 use core.alloc.Heap
-use core.iter.Iterator
+use core.cmp.{Ord, max}
+use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
-use core.panic.panic
+use core.mem.replace
+use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
 use core.vec.Vec
@@ -12,6 +14,7 @@ use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use manifest.source_folder.{EXTENSION, FOLDER}
 use packages.cache.Cache
 use packages.intrinsics.core_files
+use packages.listed_fs.ListedFs
 use packages.load_error.LoadError
 use packages.package_files
 use packages.package_files.ModuleFile
@@ -28,7 +31,7 @@ use std.process.Processes
 use syntax.ast.Ast
 
 pub struct PackageTexts {
-    /// Depth first, in the order the manifests name them, which is the order the program gets them in.
+    /// In the order the program gets them in: [ranked](Rank), whatever they are read for.
     pub packages: Vec<PackageText>,
     /// The modules of the packages, in the order of those.
     pub modules: Vec<ModuleText>,
@@ -52,7 +55,7 @@ pub struct ModuleText {
 
 impl PackageTexts {
     /// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
-    /// order a manifest names them.
+    /// order a manifest names them, which is the order in which what cannot be read is found.
     pub fn read{Clock, Env, Fs, Out, Processes}(
         heap: Heap,
         graph: &mut PackageGraph,
@@ -63,13 +66,13 @@ impl PackageTexts {
             heap:,
             texts: PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap)),
             is_read: is_read.move(),
+            depths: Vec.filled(heap, graph.nodes.len(), 0),
         )
         for nth in 0..graph.roots.len() {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
         reading.read_core(graph)?
-        let Reading(texts:, ..) = reading.move()
-        Ok(texts.move())
+        Ok(reading.ranked(graph))
     }
 
     /// Takes the file and the tree of each module whose text is the same from the program before `program`. A file that was
@@ -91,7 +94,14 @@ struct Reading {
     texts: PackageTexts,
     /// Of each node, whether it is in `texts`.
     is_read: Vec<bool>,
+    /// Of each node that is read with all that it depends on, how many packages the longest way from it goes through.
+    depths: Vec<usize>,
 }
+
+/// By what a package stands before another: one that depends on more in a row is first, so each is before what it depends
+/// on, and of two alike it goes by their names. That is of the package alone, so two programs have the packages that both
+/// have in one order, whichever of them each asks for, and what a check of one leaves is of use to the other.
+struct Rank { depth: usize, name: String, place: usize }
 
 /// A package whose dependencies are being read, and the one to read next.
 @derive(Copy)
@@ -164,6 +174,12 @@ impl Reading {
             let innermost = open.len() - 1
             let Open(node:, next:) = open[innermost]
             let wanted = graph.nodes[node].needs.as_slice().get(next) else {
+                // Every other one depends on `core`, which no manifest says.
+                mut depth = if graph.nodes[node].name() == Some(CORE_PACKAGE) { 0_usize } else { 1 }
+                for need in &graph.nodes[node].needs {
+                    depth = max(depth, self.depths[*need] + 1)
+                }
+                self.depths[node] = depth
                 open.pop().drop()
                 continue
             }
@@ -177,6 +193,44 @@ impl Reading {
             }
         }
         Ok(())
+    }
+
+    /// The texts, each package where its [rank](Rank) has it.
+    fn ranked(self: Self, graph: &PackageGraph) -> PackageTexts {
+        let Reading(heap:, texts:, depths:, ..) = self.move()
+        let PackageTexts(packages:, modules:) = texts.move()
+        mut ranks: Vec<Rank> = Vec.new(heap)
+        for (at: place, item: package) in packages.iter().enumerate() {
+            let (depth:, name:) = match package.node {
+                Some(node) => (depth: depths[node], name: graph.nodes[node].name() else ""),
+                None => (depth: 0, name: CORE_PACKAGE),
+            }
+            ranks.push(Rank(depth:, name: String.from(heap, name), place:))
+        }
+        ranks.as_mut_slice().sort_by(|a, b| match b.depth.cmp(&a.depth) {
+            .Equal => a.name.as_str().cmp(b.name.as_str()),
+            other => other,
+        })
+        mut modules = modules.move().into_iter()
+        mut read: Vec<Option<(package: PackageText, modules: Vec<ModuleText>)>> = Vec.new(heap)
+        for package in packages.move() {
+            mut own: Vec<ModuleText> = Vec.new(heap)
+            for _ in 0..package.module_count {
+                own.push(modules.next() else { panic("each package has its own") })
+            }
+            read.push(Some((package: package.move(), modules: own.move())))
+        }
+        mut ranked = PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap))
+        for rank in &ranks {
+            let (package:, modules:) = replace(&mut read[rank.place], None) else {
+                panic("each is ranked once")
+            }
+            ranked.packages.push(package.move())
+            for module in modules.move() {
+                ranked.modules.push(module.move())
+            }
+        }
+        ranked
     }
 
     /// Reads one package.
@@ -248,4 +302,75 @@ fn core_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> String {
         return folder.move()
     }
     String.from(heap, CORE_PACKAGE)
+}
+
+test "the packages of a program are in one order, whatever is asked for" fn{
+    Clock,
+    Env,
+    Out,
+    Processes,
+}(
+    heap: Heap,
+) {
+    // `top` names `b` before `a`, and `alone` depends on nothing.
+    let files = ListedFs.new(
+        heap,
+        "/",
+        &[
+            (
+                path: "/w/workspace.hon",
+                text:
+                    "Workspace(members: (low: \"low\", b: \"b\", alone: \"alone\", a: \"a\", top: \"top\"))\n",
+            ),
+            (path: "/w/low/package.hon", text: "Package(name: \"mona.low\")\n"),
+            (path: "/w/alone/package.hon", text: "Package(name: \"mona.alone\")\n"),
+            (
+                path: "/w/a/package.hon",
+                text: "Package(name: \"mona.a\", dependencies: (low: Workspace))\n",
+            ),
+            (
+                path: "/w/b/package.hon",
+                text: "Package(name: \"mona.b\", dependencies: (low: Workspace))\n",
+            ),
+            (
+                path: "/w/top/package.hon",
+                text: "Package(name: \"mona.top\", dependencies: (b: Workspace, a: Workspace))\n",
+            ),
+            (path: "/w/low/src/low.hype", text: ""),
+            (path: "/w/alone/src/alone.hype", text: ""),
+            (path: "/w/a/src/a.hype", text: ""),
+            (path: "/w/b/src/b.hype", text: ""),
+            (path: "/w/top/src/top.hype", text: ""),
+        ],
+    )
+    with Fs = &files {
+        for (asked:, expected:) in &[
+            (asked: "/w/top", expected: "mona.top mona.a mona.b mona.low hype.core "),
+            (asked: "/w/b", expected: "mona.b mona.low hype.core "),
+            (asked: "/w", expected: "mona.top mona.a mona.b mona.alone mona.low hype.core "),
+        ] {
+            mut graph = PackageGraph.asked{Fs}(heap, *asked, Reader.Command) catch _ {
+                panic("each is read")
+            }
+            let texts = PackageTexts.read(heap, &mut graph) catch _ { panic("each is read") }
+            mut names = String.new(heap)
+            mut module_count = 0_usize
+            for package in &texts.packages {
+                let name = match package.node {
+                    Some(node) => graph.nodes[node].name() else "",
+                    None => CORE_PACKAGE,
+                }
+                names.append("${name} ")
+                // Its files came with it.
+                if package.node is Some(_) {
+                    let file = name.strip_prefix("mona.") else { panic("it is of one repository") }
+                    assert(package.module_count == 1)
+                    assert(texts.modules[module_count].path[0].as_str() == file)
+                }
+                module_count += package.module_count
+            }
+            assert(names.as_str() == *expected)
+            assert(texts.modules.len() == module_count)
+        }
+    }
 }
