@@ -5,7 +5,8 @@
 // whether a statement may end, which is the same question for a text the compiler accepts.
 //
 // A `<` after a name opens a list of types in a type, and in a value where a `>` closes one and no operand
-// follows (`TypeLists` of the compiler's parser).
+// follows (`TypeLists` of the compiler's parser). A `{` there opens the effects of a call where a `(` follows its
+// `}` (`Parser.at_effects`).
 //
 // A block is a text of several lines, from a quote that ends its line to one that starts a line as far
 // in (`Block` of the compiler's lexer). So every line end is a token of this scanner, which keeps how
@@ -29,6 +30,7 @@ enum TokenType {
     LINE_BREAK,
     TYPES_OPEN,
     LESS,
+    EFFECTS_OPEN,
 };
 
 typedef struct {
@@ -265,6 +267,8 @@ typedef struct {
     // Whether the last token is a name, and whether one before a line's end closes a statement there.
     bool is_after_name;
     bool is_after_end;
+    // Whether it is `fn`, whose effects may follow.
+    bool is_after_fn;
 } Look;
 
 static bool take(TSLexer *lexer, int32_t c) {
@@ -336,6 +340,7 @@ static Kind scan_word_kind(Look *look) {
     for (uint32_t at = 0; at < sizeof(IN_LISTS) / sizeof(*IN_LISTS); at += 1) {
         if (strcmp(word, IN_LISTS[at]) == 0) {
             look->is_after_end = strcmp(word, "static") == 0;
+            look->is_after_fn = strcmp(word, "fn") == 0;
             return IN_TYPES;
         }
     }
@@ -434,6 +439,8 @@ static bool scan_types(TSLexer *lexer) {
         if (!is_on_line && look.is_after_end && lexer->lookahead != '.' && lexer->lookahead != '>') {
             return false;
         }
+        bool is_after_fn = look.is_after_fn;
+        look.is_after_fn = false;
         switch (scan_kind(&look)) {
         case OPERAND:
         case IN_TYPES:
@@ -462,10 +469,34 @@ static bool scan_types(TSLexer *lexer) {
             break;
         }
         case BLOCK:
+            if (!is_after_fn) {
+                return false;
+            }
+            skip_group(lexer);
+            break;
         case OTHER:
             return false;
         }
     }
+}
+
+// Whether what stands after a `{` is the effects of a call: names, then the `}` and a `(` on its line.
+static bool scan_effects(TSLexer *lexer) {
+    while (skip_trivia(lexer) && !lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        if (c == '}') {
+            lexer->advance(lexer, false);
+            while (is_blank(lexer->lookahead)) {
+                lexer->advance(lexer, false);
+            }
+            return lexer->lookahead == '(';
+        }
+        if (!is_word_part(c) && c != '.' && c != ',' && c != '<' && c != '>' && c != '[' && c != ']') {
+            return false;
+        }
+        lexer->advance(lexer, false);
+    }
+    return false;
 }
 
 bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
@@ -502,6 +533,13 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         bool opens = valid_symbols[TYPES_OPEN] && (!valid_symbols[LESS] || scan_types(lexer));
         lexer->result_symbol = opens ? TYPES_OPEN : LESS;
         return opens || valid_symbols[LESS];
+    }
+
+    if (valid_symbols[EFFECTS_OPEN] && lexer->lookahead == '{') {
+        lexer->advance(lexer, false);
+        lexer->mark_end(lexer);
+        lexer->result_symbol = EFFECTS_OPEN;
+        return scan_effects(lexer);
     }
 
     return false;

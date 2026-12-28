@@ -19,6 +19,16 @@ test "a name" fn{}() { }
 
 fn no_comma{Out Net}() { }
 
+fn calls() {
+    f{}(x)
+    f{1}(x)
+    f{Fs}
+    f{Fs}
+    (x)
+    f{impl Fs}(x)
+    f{Fs Net}(x)
+}
+
 fn unclosed{Out(x: i32) { }
 
 fn next() { }

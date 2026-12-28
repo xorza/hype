@@ -1,0 +1,75 @@
+src/main.hype:21:11: warning: this call does not use `Tick`
+    write{Tick}(1)
+          ^^^^
+src/main.hype:27:12: error: a call names the effect that it uses alone, as `{Fs}`
+    passed{dyn Log}(1)
+           ^^^^^^^
+src/main.hype:32:11: warning: this call does not use `Log`
+    quiet{Log}(1)
+          ^^^
+src/main.hype:33:11: error: `Nothing` is not declared
+    write{Nothing}(1)
+          ^^^^^^^
+src/main.hype:34:16: error: this effect is already in the list
+    write{Log, Log}(1)
+               ^^^
+src/main.hype:35:11: error: expected an effect
+    write{File}(1)
+          ^^^^
+src/main.hype:40:14: warning: what is called says `Log` already
+    Log.line{Log}(1)
+             ^^^
+src/main.hype:42:15: warning: what is called says `Log` already
+    Log.twice{Log}(1)
+              ^^^
+src/main.hype:45:15: warning: this call does not use `Log`
+    Log.width{Log}().drop()
+              ^^^
+src/main.hype:46:15: error: `Log` ends while a reference to it is still used
+    let log = &Log
+              ^^^^
+src/main.hype:46:5: note: a value in no place ends with its statement
+    let log = &Log
+    ^^^^^^^^^^^^^^
+src/main.hype:60:17: warning: a call within a package does not name what it uses: `Log` is left out
+    Own().store{Log}()
+                ^^^
+src/main.hype:79:9: warning: a call within a package does not name what it uses: `Log` is left out
+    own{Log}(1)
+        ^^^
+src/main.hype:80:9: warning: this call does not use `Tick`
+    own{Tick}(1)
+        ^^^^
+src/main.hype:81:21: warning: this call does not use `Log`
+    let some = Some{Log}(1_i64)
+                    ^^^
+src/main.hype:82:21: warning: this call does not use `Log`
+    let file = File{Log}(fd: 1)
+                    ^^^
+src/main.hype:83:5: error: `missing` is not declared
+    missing{Log}(1)
+    ^^^^^^^
+src/main.hype:92:5: error: `undeclared` does not declare `Log`, which `write` uses
+    write(1)
+    ^^^^^^^^
+src/main.hype:93:5: error: `undeclared` does not declare `Log`, which `write` uses
+    write{Log}(1)
+    ^^^^^^^^^^^^^
+src/main.hype:94:9: error: `hidden` is private to its module
+    Log.hidden(1)
+        ^^^^^^
+far/src/far.hype:3:8: note: declared here
+    fn hidden(self: &Self, n: i64)
+       ^^^^^^
+src/main.hype:95:16: error: `undeclared` does not declare `Log`, which `write` uses
+    let held = write
+               ^^^^^
+src/main.hype:98:31: error: `Missing` is not declared
+effect Unread { fn say(self: &Missing, n: i64) }
+                              ^^^^^^^
+src/main.hype:102:16: warning: what is called says `Unread` already
+    Unread.say{Unread}(1)
+               ^^^^^^
+src/main.hype:103:16: warning: this call does not use `Tick`
+    Unread.say{Tick}(1)
+               ^^^^

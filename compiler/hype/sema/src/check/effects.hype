@@ -6,6 +6,7 @@ use check.call.{arguments_alone, call_function, declared, forget_ty, push_args}
 use check.closure.capture
 use check.expect.{Expect, MethodName, WrittenArgs}
 use check.fit.{is_same, known_or_assoc}
+use check.named_effects.{ask, function_called}
 use check.pattern.push_pat
 use check.pending.Obligation
 use check.resolved.resolved
@@ -121,10 +122,12 @@ pub(parent) fn in_force(
             if found.effect_def == effect_def {
                 let at = checker.names.at(node)
                 note_effect_use(checker.names.program, function, effect_def, at)
+                ask(checker, effect_def, callee, node)
                 return found
             }
         }
     }
+    ask(checker, effect_def, callee, node)
     let at = checker.names.at(node)
     fail checker.names.error(
         SemaError.Effect(EffectError.EffectUndeclared(effect_def:, callee:, user:, at:)),
@@ -263,7 +266,7 @@ pub(parent) fn pass_effects(
     first: usize,
     node: NodeId,
 ) -> Result<(), Reported> {
-    let callee = EffectCallee.Function(def)
+    let callee = function_called(checker, def, instance)
     mut param = first
     mut all = Ok(())
     for nth in 0..checker.names.program.types.effects[effects].len() {
@@ -351,7 +354,7 @@ fn operation_receiver(
     let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
-    let passed = effect_value(checker, effect_def, EffectCallee.Function(def), node) catch _ {
+    let passed = effect_value(checker, effect_def, EffectCallee.Operation(def), node) catch _ {
         // What the call gives is known without the implementation.
         let args = [Arg.Ty(checker.error)]
         let args = checker.names.program.types.args.intern(&args)

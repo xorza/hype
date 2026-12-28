@@ -1,0 +1,132 @@
+//- package.hype
+name = "corpus.err_named_effects"
+dependencies = (far: (path: "far"))
+//- far/package.hype
+name = "corpus.far"
+//- far/src/far.hype
+export effect Log {
+    export fn line(self: &Self, n: i64)
+    fn hidden(self: &Self, n: i64)
+}
+export effect Tick { export fn tick(self: &Self) }
+impl Log {
+    export fn twice{Log}(n: i64) { Log.line(n + n) }
+    export fn width() -> i64 { 80 }
+    export fn timed{Log, Tick}(n: i64) { Log.line(n) }
+}
+export fn write{Log}(n: i64) { Log.line(n) }
+export fn both{Log, Tick}(n: i64) { Log.line(n) }
+export fn passed{dyn Log}(n: i64) { Log.line(n) }
+export fn quiet(n: i64) { }
+export struct File { export fd: i64 }
+impl File { export fn save{Log}(self: &Self) { Log.line(self.fd) } }
+export trait Saved {
+    fn store{dyn Log}(self: &Self)
+    fn stored{dyn Log}(self: &Self) { self.store() }
+}
+impl Saved for File { fn store{dyn Log}(self: &Self) { Log.line(self.fd) } }
+//- src/main.hype
+use core.box.Box
+use far.far.{File, Log, Saved, Tick, both, passed, quiet, write}
+
+struct Own { }
+impl Saved for Own { fn store{dyn Log}(self: &Self) { } }
+struct Silent { }
+impl Log for Silent {
+    fn line(self: &Self, n: i64) { }
+    fn hidden(self: &Self, n: i64) { }
+}
+struct Job { run: Box<fn{dyn Log}(i64)> }
+
+fn own{Log}(n: i64) { Log.line(n) }
+fn given{Log}(f: &fn{dyn Log}(i64)) { f{Log}(1) }
+
+fn main() { }
+
+fn functions{Log, Tick}(file: &File) {
+    write(1)
+    write{Log}(1)
+    write{Tick}(1)
+    both(1)
+    both{Log}(1)
+    both{Tick, Log}(1)
+    passed(1)
+    passed{Log}(1)
+    passed{dyn Log}(1)
+    file.save()
+    file.save{Log}()
+    File.save(file)
+    File.save{Log}(file)
+    quiet{Log}(1)
+    write{Nothing}(1)
+    write{Log, Log}(1)
+    write{File}(1)
+}
+
+fn said{Log, Tick}() {
+    Log.line(1)
+    Log.line{Log}(1)
+    Log.twice(1)
+    Log.twice{Log}(1)
+    Log.timed(1)
+    Log.timed{Tick}(1)
+    Log.width{Log}().drop()
+    let log = &Log
+    log.line(1)
+    log.line{Log}(1)
+}
+
+fn traits<T: Saved>{Log}(held: &T, table: &dyn Saved) {
+    held.store()
+    held.store{Log}()
+    table.store()
+    table.store{Log}()
+    File(fd: 1).store()
+    File(fd: 1).store{Log}()
+    Saved.store(&File(fd: 1))
+    Own().store()
+    Own().store{Log}()
+    Own().stored()
+    Own().stored{Log}()
+}
+
+fn values{Log}(job: Job, f: &fn{dyn Log}(i64)) {
+    f(1)
+    f{Log}(1)
+    (job.run)(1)
+    (job.run){Log}(1)
+    given(write)
+    given(|n| write(n))
+    given(|n| write{Log}(n))
+    given(own)
+    let held = write
+}
+
+fn within{Log}() {
+    own(1)
+    own{Log}(1)
+    own{Tick}(1)
+    let some = Some{Log}(1_i64)
+    let file = File{Log}(fd: 1)
+    missing{Log}(1)
+}
+
+fn put_in_force() {
+    with Log = Silent() { write(1) }
+    with Log = Silent() { write{Log}(1) }
+}
+
+fn undeclared() {
+    write(1)
+    write{Log}(1)
+    Log.hidden(1)
+    let held = write
+}
+
+effect Unread { fn say(self: &Missing, n: i64) }
+
+fn unread{Unread}() {
+    Unread.say(1)
+    Unread.say{Unread}(1)
+    Unread.say{Tick}(1)
+}

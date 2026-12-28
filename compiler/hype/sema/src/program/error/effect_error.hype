@@ -85,6 +85,10 @@ impl EffectError {
                             program.heap,
                             "an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`",
                         ),
+                        .Call => String.from(
+                            program.heap,
+                            "a call names the effect that it uses alone, as `{Fs}`",
+                        ),
                         .FnTy(name) => String.from(
                             program.heap,
                             "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
@@ -310,7 +314,10 @@ impl EffectError {
 /// What `callee` is in an error's text.
 fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
     match callee {
-        .Function(callee) => String.from(program.heap, "`${item_name(program, callee)}`"),
+        .Function(callee) | .Given(def: callee, ..) | .Operation(callee) => String.from(
+            program.heap,
+            "`${item_name(program, callee)}`",
+        ),
         .Fn => String.from(program.heap, "this `fn`"),
         .Reference => String.from(program.heap, "a reference to its implementation"),
         .Implementation(effect_def) => String.from(
@@ -327,6 +334,8 @@ pub enum EffectFormWhy {
     Extern,
     /// So is an `impl`'s.
     Impl,
+    /// A call says what is used, and not how.
+    Call,
     /// A `fn` type's, of this name, is no `dyn`.
     FnTy(name: Symbol),
 }
@@ -400,6 +409,10 @@ pub enum EffectUser {
 @derive(Copy, Eq)
 pub enum EffectCallee {
     Function(def: DefId),
+    /// The function `by` that an impl gives for the trait's `def`, which is what a program calls.
+    Given(def: DefId, by: DefId),
+    /// An operation of the effect, by the effect's name: `Fs.open`.
+    Operation(def: DefId),
     /// A `fn`, whose type names the effect.
     Fn,
     /// The effect's name where a value is, or a reference that a `with` puts in force.

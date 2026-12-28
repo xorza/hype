@@ -507,7 +507,13 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
             .LParen => {
                 parser.skip()
                 let args = parser.comma_list(TokenKind.RParen, call_argument)
-                Node.Call(callee: node, args:)
+                Node.Call(callee: node, used_effects: NO_NODES, args:)
+            },
+            .LBrace if parser.at_effects() => {
+                let used_effects = parser.effects()
+                parser.expect(TokenKind.LParen).drop()
+                let args = parser.comma_list(TokenKind.RParen, call_argument)
+                Node.Call(callee: node, used_effects:, args:)
             },
             .LBracket if parser.reads is .Value => {
                 parser.skip()

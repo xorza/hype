@@ -43,10 +43,28 @@ test "a name" fn{}() { }
 err_effects.hype:20:17: error: expected `,` or `}`, found a name
 fn no_comma{Out Net}() { }
                 ^^^
-err_effects.hype:22:12: error: expected `(`, found `{`
+err_effects.hype:23:6: error: `{}` with no effect in it is left out
+    f{}(x)
+     ^
+err_effects.hype:24:6: error: expected the end of the line, found `{`
+    f{1}(x)
+     ^
+err_effects.hype:25:6: error: expected the end of the line, found `{`
+    f{Fs}
+     ^
+err_effects.hype:26:6: error: expected the end of the line, found `{`
+    f{Fs}
+     ^
+err_effects.hype:28:7: error: an effect stands alone, as `{Out}`, or after `dyn`
+    f{impl Fs}(x)
+      ^^^^
+err_effects.hype:29:10: error: expected `,` or `}`, found a name
+    f{Fs Net}(x)
+         ^^^
+err_effects.hype:32:12: error: expected `(`, found `{`
 fn unclosed{Out(x: i32) { }
            ^
-err_effects.hype:22:12: error: nothing closes this `{`
+err_effects.hype:32:12: error: nothing closes this `{`
 fn unclosed{Out(x: i32) { }
            ^
 
@@ -125,6 +143,32 @@ File
         UsedEffect form=Plain
           effect: Name Out
       body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=calls
+      body: Block
+        statements:
+          Call
+            callee: Name f
+            args:
+              Name x
+          Name f
+          Name f
+          Name f
+          Paren
+            inner: Name x
+          Call
+            callee: Name f
+            effects:
+              UsedEffect form=Plain
+                effect: Name Fs
+            args:
+              Name x
+          Call
+            callee: Name f
+            effects:
+              UsedEffect form=Plain
+                effect: Name Fs
+            args:
+              Name x
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=unclosed
       body: Block
         statements:

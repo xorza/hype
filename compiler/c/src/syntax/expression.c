@@ -466,9 +466,12 @@ Node *postfix(Parser *p) {
         if (suffix(peek(p)) && p->at == p->block_end) {
             problem(p, p->at, ERR_AFTER_BLOCK);
         }
-        if (eat(p, T_LP)) {
+        if (peek(p) == T_LP || at_effects(p)) {
+            Node *named = effects(p);
+            expect(p, T_LP);
             Node *args = commas(p, T_RP, call_arg);
-            node = MAKE(p, start, CALL, CHILD_OF(CALLEE, node), LIST_OF(ARGS, args));
+            node = MAKE(p, start, CALL, CHILD_OF(CALLEE, node), LIST_OF(EFFECTS, named),
+                        LIST_OF(ARGS, args));
         } else if (peek(p) == T_LB && p->reads == READS_VALUE) {
             bump(p);
             const Naming around = p->naming;

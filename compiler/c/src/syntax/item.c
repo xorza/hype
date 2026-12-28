@@ -301,7 +301,7 @@ static Node *effect_list(Parser *p) {
 }
 // Whether the `{` here opens a list of effects: names and their types alone, up to the `}` that a
 // `(` follows.
-static bool at_effects(const Parser *p) {
+bool at_effects(const Parser *p) {
     if (peek(p) != T_LC) {
         return false;
     }

@@ -258,7 +258,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                     "`.drop()`");
     }
     if (f->intrinsic == NOT_IMPLEMENTED) {
-        warn_unimplemented(c->module, n);
+        warn_at(c->module, n, "`not_implemented` is called: a run that comes here ends");
     }
     Expr *receiver = site.receiver;
     const Type want = site.want;
@@ -486,7 +486,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         const Token *named = token_of(f->node, R_NAME);
         note_use(c->module, at, f->module, named, token_text(f->module->syntax, named));
     }
-    const bool held = !is_effect(f->trait) || hold_operation(c, n, f);
+    const bool held = !is_effect(f->trait) || hold_operation(c, n, f, false);
     if (!f->result.name || f->unread_signature) {
         if (base) {
             (void)called_on_owner(c, n, f, base, site);

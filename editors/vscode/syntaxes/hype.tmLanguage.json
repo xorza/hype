@@ -437,7 +437,7 @@
           }
         },
         {
-          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{[A-Za-z0-9_.,\\s]*\\}\\s*)?\\()",
           "captures": {
             "1": {
               "name": "punctuation.accessor.hype"
@@ -497,7 +497,7 @@
       ]
     },
     "call": {
-      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*\\()",
+      "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*(?:\\{[A-Za-z0-9_.,\\s]*\\}\\s*)?\\()",
       "name": "entity.name.function.hype"
     },
     "name": {

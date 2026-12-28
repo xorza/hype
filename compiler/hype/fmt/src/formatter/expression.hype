@@ -583,7 +583,8 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             f.indent()
         }
         match f.node(f.links[at]) {
-            .Call(args:, ..) => {
+            .Call(used_effects:, args:, ..) => {
+                effects(f, used_effects)
                 let list = comma_list(f, TokenKind.LParen, args, Brackets.Tight, Items.Argument)
                 tail = list.tail
             },

@@ -579,8 +579,8 @@ export enum Node {
     Catch(value: NodeId, name: Option<TokenId>, handler: NodeId),
     /// `value?`
     Try(value: NodeId),
-    /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.
-    Call(callee: NodeId, args: NodeList),
+    /// `f(a)`, `load{Fs}(path)` or `Point(x: 0)`: a call, a struct value or a pattern of one.
+    Call(callee: NodeId, used_effects: NodeList, args: NodeList),
     /// `a[b]`: an element or a part of `a`.
     Index(base: NodeId, index: NodeId),
     /// `Map<Name, i32>`: a name with what it is generic over.

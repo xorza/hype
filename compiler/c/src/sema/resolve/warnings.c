@@ -184,9 +184,8 @@ void note_use(Module *from, const Token *at, const Module *owner, const Token *d
         warn(from, at->span, (Text){.data = text.data, .length = text.length});
     }
 }
-void warn_unimplemented(Module *m, const Node *call) {
-    static const char text[] = "`not_implemented` is called: a run that comes here ends";
-    warn(m, span_of(call), (Text){.data = text, .length = sizeof(text) - 1});
+void warn_at(Module *m, const Node *n, const char *text) {
+    warn(m, span_of(n), (Text){.data = text, .length = strlen(text)});
 }
 static void mark_reads(const Expr *expr) {
     if (expr->kind == BINDING && expr->value.binding->usage == UNREAD_NAME) {

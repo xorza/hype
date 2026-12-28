@@ -133,7 +133,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
 fn written(code: &Code, node: NodeId, count: usize) -> Option<Vec<NodeId>> {
     let ast = code.ast()
     let (callee:, args:) = match ast.node(node) {
-        .Call(callee:, args:) => (callee:, args: ast.list(args)),
+        .Call(callee:, args:, ..) => (callee:, args: ast.list(args)),
         _ => return None,
     }
     mut written = Vec.new(code.program.heap)

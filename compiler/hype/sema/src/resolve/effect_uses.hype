@@ -34,7 +34,7 @@ use types.vtable.dyn_why
 
 /// What a list of effects is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
-pub(parent) enum UsesOf { Fn, ExternFn, FnTy, Impl }
+pub enum UsesOf { Fn, ExternFn, FnTy, Impl, Call }
 
 /// The effect named at `node`, which an item that `audience` sees names only where it is
 /// seen as far.
@@ -54,11 +54,11 @@ pub fn effect_named(
 }
 
 /// An effect of a list, and where in the tree it is written.
-pub(parent) struct ReadUse { pub(parent) used: UsedEffect, node: NodeId }
+pub struct ReadUse { pub used: UsedEffect, pub node: NodeId }
 
 /// The effects of the list `used_effects` of `of`, in the order written, each once. An error where one is not known: what is
 /// written twice, or in the form of another list, is told of and is what it names.
-pub(parent) fn used_effects(
+pub fn used_effects(
     resolver: &mut Resolver,
     used_effects: NodeList,
     of: UsesOf,
@@ -76,9 +76,13 @@ pub(parent) fn used_effects(
         let passing = match of, form {
             .Fn, .Plain => Passing.Direct,
             .Fn | .FnTy, .Dyn => Passing.Table,
-            .ExternFn | .Impl, .Plain => Passing.Nothing,
-            .ExternFn | .Impl, .Dyn => {
-                let why = if of == UsesOf.Impl { EffectFormWhy.Impl } else { EffectFormWhy.Extern }
+            .ExternFn | .Impl | .Call, .Plain => Passing.Nothing,
+            .ExternFn | .Impl | .Call, .Dyn => {
+                let why = match of {
+                    .Impl => EffectFormWhy.Impl,
+                    .Call => EffectFormWhy.Call,
+                    _ => EffectFormWhy.Extern,
+                }
                 resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))).drop()
                 Passing.Nothing
             },

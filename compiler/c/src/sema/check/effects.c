@@ -3,6 +3,7 @@
 #include "sema/resolve/condition.h"
 #include "sema/resolve/marker_kind.h"
 #include "sema/types/dynamic.h"
+#include "sema/types/instance.h"
 #include <assert.h>
 #include <string.h>
 
@@ -93,7 +94,7 @@ static void check_operation(Checker *c, const Function *f) {
     }
 }
 
-typedef enum { OF_FUNCTION, OF_EXTERNAL, OF_FN_TYPE, OF_IMPL } UsesOf;
+typedef enum { OF_FUNCTION, OF_EXTERNAL, OF_FN_TYPE, OF_IMPL, OF_CALL } UsesOf;
 // Gives whether every effect of the list is one.
 static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects) {
     bool whole = true;
@@ -113,6 +114,8 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
                         of == OF_IMPL
                             ? "an implementation is passed no other, and names the effect that it "
                               "asks alone, as `{Fs}`"
+                        : of == OF_CALL
+                            ? "a call names the effect that it uses alone, as `{Fs}`"
                             : "an external function is passed no implementation, and names its "
                               "effect alone, as `{Out}`");
         }
@@ -288,6 +291,89 @@ static void undeclared(Checker *c, const Node *n, const Trait *effect, const cha
     const char *suffix = combine(c->arena, "`, which ", callee, " uses");
     check_error(c, n, combine(c->arena, prefix, effect->item->name, suffix));
 }
+static bool same_package(const Checker *c, const Function *callee) {
+    return callee->package == c->module->scope->package;
+}
+// Keeps that the code at `n` uses `effect`, as `callee` does, for the call there to be held to.
+static void ask(Checker *c, const Node *n, const Trait *effect, const Function *callee,
+                const Function *runs, bool said) {
+    if (n->kind != N_CALL) {
+        return;
+    }
+    Asked *asked = NEW(c->arena, Asked, 1);
+    *asked = (Asked){.effect = effect,
+                     .callee = callee,
+                     .runs = runs,
+                     .said = said || callee->effect_owner == effect,
+                     .before = c->asked};
+    c->asked = asked;
+}
+// What a call of `f` with the arguments `g` runs: for a trait's function of a type that is known,
+// what the impl gives.
+static const Function *function_run(Checker *c, const Function *f, Generics g) {
+    if (!f->trait || f->implementation) {
+        return f;
+    }
+    Bound goal = {.trait = f->trait, .args = fresh_arguments(c->arena, g)};
+    goal.args.count = f->impl_count;
+    for (size_t i = 0; i < goal.args.count; i++) {
+        goal.args.args[i] = g.args[i];
+        goal.args.args[i].type = resolve_type(c->arena, g.args[i].type);
+    }
+    const uint8_t kind = goal.args.args[0].type.kind;
+    if (kind == TYPE_PARAM || kind == DYN_TYPE || open_arguments(goal.args) ||
+        wrong_argument(goal.args)) {
+        return f;
+    }
+    const Implementation *impl = matching_impl(c->arena, &goal).impl;
+    const char *name = token_text(f->module->syntax, token_of(f->node, R_NAME));
+    const Function *given = impl ? named_method(impl->methods, name) : NULL;
+    return given ? given : f;
+}
+static const Asked *asked_of(const Asked *last, const Asked *around, const Trait *effect) {
+    while (last != around && last->effect != effect) {
+        last = last->before;
+    }
+    return last != around ? last : NULL;
+}
+// Whether the call itself says that it uses the effect. A value does not tell whose its type is.
+static bool by_call(const Checker *c, const Asked *asked) {
+    return asked->callee->node->kind == N_FN_TYPE ||
+           (!asked->said && !same_package(c, asked->runs));
+}
+// Holds what the call names to the effects that it uses. A name that says nothing is a warning, so
+// that a function that uses less breaks no build.
+void hold_to_named(Checker *c, const Node *call, const Asked *around, const Expr *value) {
+    const Asked *last = c->asked;
+    const Node *written = child(call, R_EFFECTS);
+    c->asked = around;
+    if (!written) {
+        return;
+    }
+    Effects named = {0};
+    if (!read_uses(c, written, OF_CALL, &named)) {
+        return;
+    }
+    for (size_t i = 0; i < named.count; i++) {
+        const UsedEffect *use = &named.items[i];
+        const Asked *asked = asked_of(last, around, use->trait);
+        const char *name = use->trait->item->name;
+        if (!asked && value->type.kind == UNKNOWN) {
+            // What is wrong with the call may be why it uses nothing.
+            continue;
+        }
+        if (!asked) {
+            warn_at(c->module, use->at, combine(c->arena, "this call does not use `", name, "`"));
+        } else if (asked->said) {
+            warn_at(c->module, use->at,
+                    combine(c->arena, "what is called says `", name, "` already"));
+        } else if (!by_call(c, asked)) {
+            warn_at(c->module, use->at,
+                    combine(c->arena, "a call within a package does not name what it uses: `", name,
+                            "` is left out"));
+        }
+    }
+}
 static Expr *implementation(Checker *c, const Node *n, const Trait *effect, const char *callee) {
     Function *caller = c->function;
     const char *name = effect->item->name;
@@ -344,7 +430,8 @@ static bool hold_effect(Checker *c, const Node *n, const char *callee, Trait *ef
     return ref != NULL;
 }
 
-bool hold_operation(Checker *c, const Node *n, const Function *f) {
+bool hold_operation(Checker *c, const Node *n, const Function *f, bool said) {
+    ask(c, n, f->trait, f, f, said);
     return hold_effect(c, n, callee_text(c, f), f->trait);
 }
 
@@ -375,9 +462,10 @@ Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
         return NULL;
     }
     if (!f->arity || f->params[0].type.kind == UNKNOWN) {
-        (void)hold_operation(c, n, f);
+        (void)hold_operation(c, n, f, true);
         return NULL;
     }
+    ask(c, n, f->trait, f, f, true);
     Expr *ref = implementation(c, n, f->trait, callee_text(c, f));
     if (!ref) {
         return NULL;
@@ -390,10 +478,12 @@ Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
 }
 bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr **tail) {
     const Effects effects = f->effects;
+    const Function *runs = effects.count ? function_run(c, f, g) : f;
     size_t next = g.count - effects.direct;
     bool valid = true;
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
+        ask(c, n, use->trait, f, runs, false);
         if (use->passing == EXTERNAL_EFFECT) {
             valid = hold_effect(c, n, callee_text(c, f), use->trait) && valid;
             continue;

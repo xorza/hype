@@ -376,10 +376,12 @@ static Expr *wait_call(Checker *c, const Node *node, Type want) {
     if (call->kind != N_CALL) {
         return check_expr(c, call, want);
     }
+    const Asked *around = c->asked;
     Expr *value = constructed_value(c, call, want);
     if (!value) {
         value = check_call(c, call, want);
     }
+    hold_to_named(c, call, around, value);
     if (value->kind != CALL && value->kind != CALL_FN) {
         if (!awaited || value->type.kind == UNKNOWN) {
             return value;

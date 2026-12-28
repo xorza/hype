@@ -60,7 +60,7 @@ impl StandIn {
             .AsWritten => self.ast().node(node),
             .Lent(.Shared) => Node.Unary(op: UnaryOp.Ref, operand: node),
             .Lent(.Mutable) => Node.Unary(op: UnaryOp.RefMut, operand: node),
-            .Moved => Node.Call(callee: node, args: NO_NODES),
+            .Moved => Node.Call(callee: node, used_effects: NO_NODES, args: NO_NODES),
         }
         let is_apart = is_open(ast, parents, place, written)
         if is_apart {

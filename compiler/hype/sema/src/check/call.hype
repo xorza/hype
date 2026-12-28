@@ -12,6 +12,7 @@ use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, is_same, known_or_assoc, not_known, taken}
 use check.literal.marks
 use check.marker.marker_read
+use check.named_effects.hold_to_named
 use check.number.{conversion, value_call, value_function}
 use check.offered.after_dot
 use check.pending.Inferred
@@ -390,6 +391,21 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
 
 /// A call, written where `expect` says what takes its result.
 pub(parent) fn call(
+    checker: &mut Checker,
+    callee: NodeId,
+    used_effects: NodeList,
+    args: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
+    let asked = checker.walk.asked.len()
+    let called = call_of(checker, callee, args, node, expect)
+    hold_to_named(checker, used_effects, asked, called)
+    called
+}
+
+/// A call, whatever it says of its effects.
+fn call_of(
     checker: &mut Checker,
     callee: NodeId,
     args: NodeList,

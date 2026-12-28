@@ -44,7 +44,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         match ast.node(node) {
             // `T.name()` calls a function the bounds of `T` give it, but for the two that
             // read its markers where no bound has one so named.
-            .Call(callee:, args:) => {
+            .Call(callee:, args:, ..) => {
                 let (of:, types:) = match ast.node(callee) {
                     .Generic(base:, args:) => (of: base, types: args),
                     _ => (of: callee, types: NO_NODES),

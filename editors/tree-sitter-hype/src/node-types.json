@@ -2381,6 +2381,16 @@
             "named": true
           }
         ]
+      },
+      "effects": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
+          }
+        ]
       }
     }
   },

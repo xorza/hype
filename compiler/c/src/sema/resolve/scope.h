@@ -23,7 +23,7 @@ void deprecated_blocks(Module *m);
 // that a `comptime for` writes is named by a value there.
 void note_use(Module *from, const Token *at, const Module *owner, const Token *declared,
               const char *name);
-void warn_unimplemented(Module *m, const Node *call);
+void warn_at(Module *m, const Node *n, const char *text);
 void warn_unread_imports(Module *m);
 
 typedef struct Guard Guard;

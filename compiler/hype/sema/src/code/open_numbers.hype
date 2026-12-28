@@ -77,7 +77,7 @@ impl Open {
             .Binary(..) | .Is(..) => Said.Type,
             .Tuple(values) | .Fields(values) => self.any(ast.list(values)),
             .ArrayLiteral(values) => self.alike(ast.list(values)),
-            .Call(callee:, args:) => self.call(node, callee, ast.list(args)),
+            .Call(callee:, args:, ..) => self.call(node, callee, ast.list(args)),
             .If(then:, otherwise: Some(otherwise), ..) => self.one_of(&[then, otherwise]),
             .Else(value:, otherwise:) => self.one_of(&[value, otherwise]),
             .Catch(value:, handler:, ..) => self.one_of(&[value, handler]),

@@ -9,6 +9,7 @@ use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
+use program.names.owner_ref
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
 use program.types.{NO_ARGS, NO_ITEMS}
@@ -43,6 +44,14 @@ pub fn operation_of(program: &Program, def: DefId) -> Option<DefId> {
         .Module | .Struct(..) | .Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
+}
+
+/// The effect whose `impl` block `def` is a function of, as `Out.print` is of `Out`'s.
+pub fn effect_of_block(program: &Program, def: DefId) -> Option<DefId> {
+    match owner_ref(program, def)?.owner {
+        .Effect(effect_def) => Some(effect_def),
+        _ => None,
+    }
 }
 
 /// The effects that the implementation whose operation `def` is may ask through what it keeps, as its `impl`

@@ -134,3 +134,10 @@ fn indexed() {
     let b = the_long_name_of_the_table[the_index_of_the_first_row_of_it + the_count_of_the_rows_before]
     let c = the_long_name_of_the_table[the_index_of_the_first_row_of_it..the_count_of_the_rows_before_it]
 }
+
+fn calls() {
+    load{ Fs ,Net, }( path )
+    ( job.run ){Log} ( 1 )
+    let the_name_of_what_is_read = a_long_name_of_a_file.read_everything{Fs, Clock, Net}(the_buffer, the_length)
+    let the_name_of_what_is_read = a_long_name_of_a_file.with_another{Fs}().read_everything{Fs, Clock, Net}(the_buffer)
+}

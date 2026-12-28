@@ -300,7 +300,7 @@ impl Ast {
             _ => panic("a marker's node is its attribute"),
         }
         let (callee:, args:) = match self.node(value) {
-            .Call(callee:, args:) => (callee:, args: Some(args)),
+            .Call(callee:, args:, ..) => (callee:, args: Some(args)),
             _ => (callee: value, args: None),
         }
         let path = match self.node(callee) {

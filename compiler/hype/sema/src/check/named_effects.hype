@@ -1,0 +1,126 @@
+//! What a call says of the effects that it uses: `fetch{Net}(url)`.
+
+use check.Checker
+use check.resolved.resolved_args
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use hir.ExprId
+use program.audience.Audience
+use program.def.DefId
+use program.error.effect_error.EffectCallee
+use program.ty.ArgsId
+use program.used_effect.effect_of_block
+use program.warning.{Warning, WarningKind, warn}
+use resolve.effect_uses
+use resolve.effect_uses.UsesOf
+use syntax.node.{NodeId, NodeList}
+use types.impls.match_impl
+
+/// An effect that a call being checked uses.
+@derive(Copy)
+pub struct Asked { pub effect_def: DefId, pub callee: EffectCallee }
+
+/// Who says that a call uses an effect.
+@derive(Copy)
+enum SaidBy {
+    /// The call, by the effect's name before its arguments.
+    Call,
+    /// What is called, by the effect's name in its own.
+    Callee,
+    /// None: whoever changes the function sees each call in its package.
+    Package,
+}
+
+/// Keeps that the code at `node` uses `effect_def`, as `callee` does, for the call there to be held to.
+pub(parent) fn ask(checker: &mut Checker, effect_def: DefId, callee: EffectCallee, node: NodeId) {
+    if !(callee is .Reference | .Implementation(..)) && checker.names.node(node) is .Call(..) {
+        checker.walk.asked.push(Asked(effect_def:, callee:))
+    }
+}
+
+/// Holds what the call `called` names in `used_effects` to the effects that it uses: those that were asked since
+/// `asked` was `first` long. A name that says nothing is a warning, so that a function that uses less breaks no
+/// build.
+pub(parent) fn hold_to_named(
+    checker: &mut Checker,
+    used_effects: NodeList,
+    first: usize,
+    called: ExprId,
+) {
+    if used_effects.is_empty() {
+        checker.walk.asked.truncate(first)
+        return
+    }
+    let asked = Vec.from_slice(checker.heap, &checker.walk.asked[first..])
+    checker.walk.asked.truncate(first)
+    let named = effect_uses.used_effects(
+        &mut checker.names,
+        used_effects,
+        UsesOf.Call,
+        Audience.Module,
+    ) catch _ { return }
+    for read in &named {
+        let effect_def = read.used.def
+        let found = asked.iter().find(|asked| asked.effect_def == effect_def)
+        let kind = match found.map(|found| said_by(checker, effect_def, found.callee)) {
+            Some(.Call) => continue,
+            Some(.Callee) => WarningKind.EffectSaid(effect_def),
+            Some(.Package) => WarningKind.EffectOfPackage(effect_def),
+            // What is wrong with the call may be why it uses nothing.
+            None if checker.ty(called) == checker.error => continue,
+            None => WarningKind.EffectUnused(effect_def),
+        }
+        let at = checker.names.at(read.node)
+        warn(checker.names.program, Warning(kind:, at:))
+    }
+}
+
+fn said_by(checker: &Checker, effect_def: DefId, callee: EffectCallee) -> SaidBy {
+    let def = match callee {
+        .Operation(_) => return SaidBy.Callee,
+        .Function(def) | .Given(by: def, ..) => def,
+        // A value does not tell whose its type is.
+        .Fn | .Reference | .Implementation(..) => return SaidBy.Call,
+    }
+    // `Out.print`
+    if effect_of_block(checker.names.program, def) == Some(effect_def) {
+        SaidBy.Callee
+    } else if is_of_package(checker, def) {
+        SaidBy.Package
+    } else {
+        SaidBy.Call
+    }
+}
+
+/// What a call of `def` with the arguments `args` calls: for a trait's function of a type that is known, what
+/// the impl gives.
+pub(parent) fn function_called(checker: &mut Checker, def: DefId, args: ArgsId) -> EffectCallee {
+    let called = EffectCallee.Function(def)
+    let trait_def = match checker.names.program.defs[def].parent {
+        .Trait(trait_def) => trait_def,
+        _ => return called,
+    }
+    let args = resolved_args(checker, args) catch _ { return called }
+    let program = &*checker.names.program
+    let of = &program.types.args[args][..program.defs.generics[trait_def].len()]
+    let is_known = match of[0] {
+        .Ty(ty) => !(program.types[ty] is .Param(..) | .Dyn(..)),
+        .Value(_) => panic("a trait's first argument is its type, `Self`"),
+    }
+    if !is_known || of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
+        return called
+    }
+    let (block:, ..) = match_impl(program, trait_def, of) else { return called }
+    match program.members.impl_item(block, program.defs[def].name) {
+        Some(by) => EffectCallee.Given(def:, by:),
+        None => called,
+    }
+}
+
+/// Whether `def` is of the package being checked.
+fn is_of_package(checker: &Checker, def: DefId) -> bool {
+    let program = &*checker.names.program
+    program.package_of(def) == program.sources.modules[checker.names.scope.module].package
+}

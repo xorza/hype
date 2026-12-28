@@ -14,6 +14,16 @@ typedef struct {
     // Whether the type stated where it stands is wrong, which leaves its arguments unstated.
     bool wrong_place;
 } Called;
+// An effect that a call being checked uses.
+typedef struct Asked Asked;
+struct Asked {
+    const Trait *effect;
+    // What is called, and what runs: of a type that is known, a trait's function is the impl's.
+    const Function *callee, *runs;
+    // Whether the effect's name stands before the dot.
+    bool said;
+    const Asked *before;
+};
 typedef struct {
     Checked *checked;
     Arena *arena;
@@ -36,6 +46,8 @@ typedef struct {
     // The call whose value the function returns, where it is what the result may hold.
     const Node *returned_call;
     const Called *called;
+    // The last first, and those of the innermost call before the others'.
+    const Asked *asked;
     Tag exposure;
     bool indirect;
     // A header of an `impl` or a bound.

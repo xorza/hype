@@ -43,7 +43,7 @@ enum Read {
 /// alone.
 pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
     let (callee:, args:) = match checker.names.node(value) {
-        .Call(callee:, args:) => (callee:, args:),
+        .Call(callee:, args:, ..) => (callee:, args:),
         _ => (callee: value, args: NO_NODES),
     }
     match constructor(checker, callee) {

@@ -1336,13 +1336,13 @@ impl Parser {
         self.finish(start, Node.Inner(param))
     }
 
-    /// `{Fs, dyn Net}` before the parameters of a function, or nothing.
+    /// `{Fs, dyn Net}` before the parameters of a function or the arguments of a call, or nothing.
     pub fn effects(self: &mut Self) -> NodeList {
         if self.at_effects() { self.effect_list() } else { NO_NODES }
     }
 
     /// Whether the `{` here opens a list of effects: names and their types alone, up to the `}` that a `(` follows.
-    fn at_effects(self: &Self) -> bool {
+    pub fn at_effects(self: &Self) -> bool {
         if !self.at(TokenKind.LBrace) {
             return false
         }

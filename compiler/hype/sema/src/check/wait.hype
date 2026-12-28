@@ -19,7 +19,9 @@ pub(parent) fn await_(
     expect: Expect,
 ) -> ExprId {
     let called = match checker.names.node(value) {
-        .Call(callee:, args:) => call(checker, callee, args, value, expect),
+        .Call(callee:, used_effects:, args:) => {
+            call(checker, callee, used_effects, args, value, expect)
+        },
         // What else is awaited is a syntax error, and an editor's file is checked all the same.
         _ => return checker.infer_expr(value, expect),
     }

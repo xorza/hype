@@ -868,8 +868,8 @@ impl Checker {
                 range_value(self, start, end, limits, node, expect)
             },
             .Range(..) => panic("a range with no end is an index's, which reads it itself"),
-            .Call(callee:, args:) => {
-                let called = call(self, callee, args, node, expect)
+            .Call(callee:, used_effects:, args:) => {
+                let called = call(self, callee, used_effects, args, node, expect)
                 held_to_await(self, called, node)
             },
             .Await(value) => await_(self, value, node, expect),

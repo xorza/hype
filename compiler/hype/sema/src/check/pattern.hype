@@ -224,7 +224,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
             push_pat(checker, Pat.Fields(no_ids()), ty, node)
         },
         .Tuple(fields) => tuple_pattern(checker, fields, part, node),
-        .Call(callee:, args:) => if variant_of_name(checker, callee) is Some(of) {
+        .Call(callee:, args:, ..) => if variant_of_name(checker, callee) is Some(of) {
             payload_pattern(checker, of.ty, of.nth, args, part, node)
         } else {
             match pattern_constructor(checker, callee, ty) {

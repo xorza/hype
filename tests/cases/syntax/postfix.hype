@@ -18,3 +18,16 @@ fn f() {
     f(a, b,)
     Array<u8, 64>
 }
+
+fn effects() {
+    load{Fs}(path)
+    file.read{Fs, std.clock.Clock}(&mut buffer).await()?
+    get<Error>{Net}(url)
+    (job.run){Log,}(1)
+    (job.run){
+        Fs,
+        Net,
+    }(x)
+    if ready { g{Fs}() }
+    f<fn{dyn Out}(i64)>(x)
+}

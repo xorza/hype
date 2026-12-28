@@ -81,3 +81,79 @@ File
             args:
               Name u8
               Int 64
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=effects
+      body: Block
+        statements:
+          Call
+            callee: Name load
+            effects:
+              UsedEffect form=Plain
+                effect: Name Fs
+            args:
+              Name path
+          Try
+            value: Await
+              value: Call
+                callee: Field name=read
+                  base: Name file
+                effects:
+                  UsedEffect form=Plain
+                    effect: Name Fs
+                  UsedEffect form=Plain
+                    effect: Field name=Clock
+                      base: Field name=clock
+                        base: Name std
+                args:
+                  Unary op=RefMut
+                    operand: Name buffer
+          Call
+            callee: Generic
+              base: Name get
+              args:
+                Name Error
+            effects:
+              UsedEffect form=Plain
+                effect: Name Net
+            args:
+              Name url
+          Call
+            callee: Paren
+              inner: Field name=run
+                base: Name job
+            effects:
+              UsedEffect form=Plain
+                effect: Name Log
+            args:
+              Int 1
+          Call
+            callee: Paren
+              inner: Field name=run
+                base: Name job
+            effects:
+              UsedEffect form=Plain
+                effect: Name Fs
+              UsedEffect form=Plain
+                effect: Name Net
+            args:
+              Name x
+          If
+            condition: Name ready
+            then: Block
+              statements:
+                Call
+                  callee: Name g
+                  effects:
+                    UsedEffect form=Plain
+                      effect: Name Fs
+          Call
+            callee: Generic
+              base: Name f
+              args:
+                FnType asyncness=Plain
+                  params:
+                    Name i64
+                  effects:
+                    UsedEffect form=Dyn
+                      effect: Name Out
+            args:
+              Name x

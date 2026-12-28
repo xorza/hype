@@ -160,7 +160,8 @@ module.exports = grammar({
 
   // `src/scanner.c`: the line end that closes a statement. Then the tokens of a block, a
   // text of several lines, and every other line end, as a block ends by how far in the line
-  // stands that opens it. Then a `<` that opens a list of types, and one that is "less than".
+  // stands that opens it. Then a `<` that opens a list of types, one that is "less than", and a `{` before
+  // the effects of a call.
   externals: ($) => [
     $._newline,
     $._block_start,
@@ -172,6 +173,7 @@ module.exports = grammar({
     $._line_break,
     $._types_open,
     $._less,
+    $._effects_open,
   ],
 
   extras: ($) => [/[ \t\r]/, $._line_break, $.comment],
@@ -653,6 +655,14 @@ module.exports = grammar({
         POWER.POSTFIX,
         seq(
           field("callee", $._postfix),
+          optional(
+            seq(
+              alias($._effects_open, "{"),
+              beside(field("effects", $.used_effect)),
+              optional(","),
+              "}",
+            ),
+          ),
           "(",
           mixedList($, "args", $._argument, alias($._field_comptime, $.comptime)),
           ")",
