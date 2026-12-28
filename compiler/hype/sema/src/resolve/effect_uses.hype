@@ -53,14 +53,18 @@ pub fn effect_named(
     )
 }
 
-/// The effects of the list `uses` of `of`, in the order written, each once.
+/// An effect of a `uses` list, and where in the tree it is written.
+pub(parent) struct ReadUse { pub(parent) used: UsedEffect, node: NodeId }
+
+/// The effects of the list `uses` of `of`, in the order written, each once. An error where one is not known: what is
+/// written twice, or in the form of another list, is told of and is what it names.
 pub(parent) fn used_effects(
     resolver: &mut Resolver,
     used_effects: NodeList,
     of: UsesOf,
     audience: Audience,
-) -> Result[Vec[UsedEffect], Reported] {
-    mut found: Vec[UsedEffect] = Vec.new(resolver.program.heap)
+) -> Result[Vec[ReadUse], Reported] {
+    mut found: Vec[ReadUse] = Vec.new(resolver.program.heap)
     mut result = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
@@ -75,21 +79,21 @@ pub(parent) fn used_effects(
             .ExternFn | .Impl, .Plain => Passing.Nothing,
             .ExternFn | .Impl, .Dyn => {
                 let why = if of == UsesOf.Impl { EffectFormWhy.Impl } else { EffectFormWhy.Extern }
-                result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
+                resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))).drop()
                 Passing.Nothing
             },
             .FnTy, .Plain => {
                 let name = resolver.symbol(resolver.last_token(effect_def))
                 let why = EffectFormWhy.FnTy(name)
-                result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
+                resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))).drop()
                 Passing.Table
             },
         }
         match effect_named(resolver, effect_def, audience) {
-            Ok(def) => if found.iter().any(|used| used.def == def) {
-                result = Err(resolver.error(SemaError.Effect(EffectError.EffectTwice(at))))
+            Ok(def) => if found.iter().any(|read| read.used.def == def) {
+                resolver.error(SemaError.Effect(EffectError.EffectTwice(at))).drop()
             } else {
-                found.push(UsedEffect(def:, passing:))
+                found.push(ReadUse(used: UsedEffect(def:, passing:), node:))
             },
             Err(reported) => result = Err(reported),
         }
@@ -120,8 +124,8 @@ pub(parent) fn read_uses(
     }
     let effects = effect_uses.used_effects(resolver, used_effects, of, audience)
     let run = resolver.program.defs.generics[def]
-    mut effects = match effects.move() {
-        Ok(effects) => effects.move(),
+    let read = match effects.move() {
+        Ok(read) => read.move(),
         Err(reported) => {
             resolver.program.traits.used_effects.insert(def, Err(reported)).drop()
             return
@@ -129,19 +133,23 @@ pub(parent) fn read_uses(
     }
     let hidden = Run.new(run.start() + first, run.end())
     mut ordered: Vec[(def: DefId, param: GenericParam)] = Vec.new(resolver.program.heap)
-    for used in &effects {
+    for ReadUse(used:, node:) in &read {
         if used.passing == Passing.Direct {
-            let nth = hidden.start() + ordered.len()
+            let nth = (hidden.start()..hidden.end()).find(|nth| {
+                resolver.program.defs.generic_params[*nth].node == *node
+            }) else { panic("each has a parameter") }
             ordered.push((def: used.def, param: resolver.program.defs.generic_params[nth]))
         }
     }
+    // One written twice has a parameter for each.
+    resolver.program.defs.generics[def] = Run.new(run.start(), hidden.start() + ordered.len())
     ordered.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     for nth in 0..ordered.len() {
         resolver.program.defs.generic_params[hidden.start() + nth] = ordered[nth].param
     }
-    effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
-    let read = resolver.program.types.effects.intern(effects.as_slice())
-    resolver.program.traits.used_effects.insert(def, Ok(read)).drop()
+    let effects = in_order(resolver, read.as_slice())
+    let known = resolver.program.types.effects.intern(effects.as_slice())
+    resolver.program.traits.used_effects.insert(def, Ok(known)).drop()
     mut nth_next = first
     for used in &effects {
         if used.passing == Passing.Direct {
@@ -151,6 +159,13 @@ pub(parent) fn read_uses(
             bounds.push(effect_bound(resolver, used.def, nth, node))
         }
     }
+}
+
+/// The effects of a list, in the one order that every list of them has.
+fn in_order(resolver: &Resolver, read: &[ReadUse]) -> Vec[UsedEffect] {
+    mut effects = read.iter().map(|read| read.used).collect(resolver.program.heap)
+    effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+    effects
 }
 
 /// That the parameter `nth` of the scope implements `effect_def`, as `node` states.
@@ -264,11 +279,10 @@ pub(parent) fn impl_effects(resolver: &mut Resolver) {
             continue
         }
         let read = effect_uses.used_effects(resolver, used_effects, UsesOf.Impl, Audience.Module)
-        mut effects = match read.move() {
-            Ok(effects) => effects.move(),
+        let effects = match read.move() {
+            Ok(read) => in_order(resolver, read.as_slice()),
             Err(_) => continue,
         }
-        effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
         let effects = resolver.program.types.effects.intern(effects.as_slice())
         resolver.program.traits.impl_effects.insert(block, effects).drop()
     }

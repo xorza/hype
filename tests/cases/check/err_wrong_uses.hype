@@ -1,0 +1,65 @@
+//- package.hype
+name = "corpus.err_wrong_uses"
+//- src/main.hype
+// A `uses` that names an effect twice, or in the form of another list, uses what it names. Of a call of
+// a function whose `uses` names what is no effect nothing is told, but for its arguments' own errors.
+effect Net { fn go(self: &Self) }
+effect Out { fn put(self: &Self) }
+struct Quiet { }
+
+fn missing(x: i32) uses Missing { }
+fn no_effect(x: i32) uses Quiet { }
+fn beside(x: i32) uses Net, Missing { }
+fn generic[T](x: i32) uses Missing { }
+fn gives(x: i32) -> bool uses Missing { true }
+struct S { }
+impl S { fn method(self: &Self, x: i32) uses Missing { }
+ fn of_type(x: i32) uses Missing { } }
+
+fn calls(s: &S) {
+    missing(true)
+    missing()
+    no_effect(true)
+    beside(true)
+    generic(1)
+    s.method(true)
+    S.of_type(true)
+    let x: i32 = gives(1)
+    let y = missing
+}
+
+fn a(f: &fn(i32) uses Net) { f(true) }
+fn b(f: &fn(i32) uses dyn Net, dyn Net) { f(true) }
+fn c(f: &fn(i32) uses dyn Missing) { f(true) }
+fn d(f: &fn(i32) uses dyn Quiet) { f(true) }
+unsafe extern fn g(x: i32) uses dyn Net
+unsafe extern fn h(x: i32) uses Net, Net
+unsafe extern fn i(x: i32) uses Missing
+fn j() { unsafe { g(true) } 
+ unsafe { h(true) } 
+ unsafe { i(true) } }
+fn two(x: i32) uses Net, Net, Out { Net.go() 
+ Out.put() }
+fn twice(x: i32) uses Out, Out, Net { two(1) 
+ two(true) }
+fn mixed(x: i32) uses Out, dyn Out, Net { twice(1) }
+fn mixed2(x: i32) uses dyn Out, Out, Net { twice(1) }
+struct Held { }
+impl Net for Held uses Out, Out { fn go(self: &Self) { Out.put() } }
+struct Held2 { }
+impl Net for Held2 uses dyn Out { fn go(self: &Self) { Out.put() } }
+struct Held3 { }
+impl Net for Held3 uses Missing { fn go(self: &Self) { Out.put() } }
+fn k() uses Out { 
+  a(|x| Net.go()) 
+  b(|x| Net.go()) 
+  c(|x| Net.go()) 
+  let y = two
+  mixed(1)
+  mixed2(true)
+  with Net = &Held() { twice(true) }
+  with Net = &Held2() { twice(true) }
+  with Net = &Held3() { twice(true) }
+}
+
+fn main() { }

@@ -401,7 +401,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     if (f->invalid_signature) {
         // What is wrong with it may be why nothing states one.
-        (void)infer_missing(c, inference_site, g);
+        (void)infer_missing(c, inference_site, stated);
         abandon_arguments(stated);
     }
     if (!arity_matches) {

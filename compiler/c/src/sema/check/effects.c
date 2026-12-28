@@ -158,6 +158,8 @@ void read_effects(Checker *c, Function *f) {
     }
     if (operation(f)) {
         check_error(c, uses, "an operation of an effect declares no effect");
+        Effects unused = {0};
+        (void)read_uses(c, uses, OF_FUNCTION, &unused);
         return;
     }
     const UsesOf of = n->kind == N_FN_TYPE ? OF_FN_TYPE : c_function(f) ? OF_EXTERNAL : OF_FUNCTION;

@@ -1210,7 +1210,8 @@ pub(parent) fn call_function(
     }
     let stated = stated_by_call(checker, def, instance)
     if is_broken {
-        forget_args(checker, stated)
+        // What it uses is not known where its signature is not.
+        forget_args(checker, if signature is Err(_) { instance } else { stated })
     }
     let boxed = match signature {
         Ok(signature) => boxed_fn(checker, signature.ret, instance, expect),

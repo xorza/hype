@@ -25,6 +25,14 @@ fn total(items: &[i64]) -> i64 {
     load("a.toml")
 }
 
+// What an operation says it uses is read all the same.
+effect Using {
+    fn known(self: &Self) uses Fs
+    fn unknown(self: &Self) uses Missing
+    fn no_effect(self: &Self) uses Quiet
+    fn twice(self: &Self) uses Fs, Fs
+}
+
 // One of the two is not its function's.
 fn copy() uses Fs {
     Out.put(Fs.read())
