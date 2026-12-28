@@ -17,7 +17,7 @@ use resolve.Resolver
 use resolve.imports.imported_module
 use resolve.scope.Scope
 use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
-use syntax.token.TokenId
+use syntax.token.{TokenId, TokenKind}
 use value.symbol.Symbol
 
 /// What of the target is asked.
@@ -284,8 +284,11 @@ fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
 }
 
 fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) {
+    let tokens = resolver.program.sources.ast(resolver.scope.file).tokens()
     for index in start..end {
-        key.append("${resolver.token_text(TokenId.new(index))} ")
+        if tokens.kind_at(index) != TokenKind.Newline {
+            key.append("${resolver.token_text(TokenId.new(index))} ")
+        }
     }
 }
 

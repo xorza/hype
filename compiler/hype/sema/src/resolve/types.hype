@@ -115,7 +115,7 @@ fn ty_of_any_size(
             stated_elsewhere(resolver, node).drop()
             return resolver.intern(TyKind.Error)
         },
-        .Bracket(base:, args:) => (base:, written: Some(args)),
+        .Bracket(base:, args:) | .Generic(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
         .ArrayLiteral(items) if items.len() == 1 => {
             let elem = ty(resolver, resolver.nth(items, 0), audience)

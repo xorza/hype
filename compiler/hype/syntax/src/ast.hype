@@ -304,7 +304,7 @@ impl Ast {
             _ => (callee: value, args: None),
         }
         let path = match self.node(callee) {
-            .Bracket(base:, ..) => base,
+            .Bracket(base:, ..) | .Generic(base:, ..) => base,
             _ => callee,
         }
         let name = if self.node(callee) == Node.Name {

@@ -179,6 +179,9 @@ bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
 // Those whose types name a value, once each is in its place.
 void settle_argument_uses(Checker *c);
+#define TYPES_OF_VALUE                                                                             \
+    "a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a "  \
+    "< b)`"
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
 // Whether a value parameter of `g` is of no type that one has, which is told of.

@@ -18,7 +18,7 @@ pub comptime COMPARISON = Power(level: 5)
 pub comptime BIT_OR = Power(level: 6)
 comptime BIT_XOR = Power(level: 7)
 comptime BIT_AND = Power(level: 8)
-comptime SHIFT = Power(level: 9)
+pub comptime SHIFT = Power(level: 9)
 comptime SUM = Power(level: 10)
 comptime PRODUCT = Power(level: 11)
 /// Above every operator: only a prefix or a postfix expression.

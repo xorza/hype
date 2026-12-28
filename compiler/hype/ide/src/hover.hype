@@ -171,6 +171,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .Try(_) |
         .Call(..) |
         .Bracket(..) |
+        .Generic(..) |
         .Field(..) |
         .FnType(..) |
         .ExternFnType(..) |

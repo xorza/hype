@@ -133,12 +133,12 @@ pub(parent) fn stated_types(
     mut stated: Vec[StatedType] = Vec.new(resolver.program.heap)
     mut result: Result[(), Reported] = Ok(())
     let written = match resolver.node(node) {
-        .Bracket(args:, ..) => args.len(),
+        .Bracket(args:, ..) | .Generic(args:, ..) => args.len(),
         _ => 0,
     }
     for nth in 0..written {
         let arg = match resolver.node(node) {
-            .Bracket(args:, ..) => resolver.nth(args, nth),
+            .Bracket(args:, ..) | .Generic(args:, ..) => resolver.nth(args, nth),
             _ => node,
         }
         let (name:, value:) = match resolver.node(arg) {
@@ -222,7 +222,7 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Vec[DefId] {
         bound_list(resolver, bounds, &mut written)
         for bound in written.move() {
             let path = match resolver.node(bound) {
-                .Bracket(base:, ..) => base,
+                .Bracket(base:, ..) | .Generic(base:, ..) => base,
                 _ => bound,
             }
             // What is wrong with it is told of where the bound is read.

@@ -317,7 +317,7 @@ fn item_body(f: &mut Formatter, items: NodeList) {
 
 fn write_generics(f: &mut Formatter, generics: NodeList) {
     if !f.ast.list(generics).is_empty() {
-        comma_list(f, TokenKind.LBracket, generics, Brackets.Tight, Items.GenericParam).drop()
+        comma_list(f, f.kind(), generics, Brackets.Tight, Items.GenericParam).drop()
     }
 }
 
@@ -465,10 +465,15 @@ pub(parent) fn variant(f: &mut Formatter, variant: NodeId) -> Option[Mark] {
     None
 }
 
-/// `= value`, from the `=` or another operator of the kind: the value starts a line of its
-/// own where it would not even start on this one.
-pub(parent) fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark] {
-    f.take(op)
+/// `= value`, from the `=` or the `=>`.
+pub(parent) fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option[Mark] {
+    f.take(sign)
+    assigned_value(f, value)
+}
+
+/// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
+/// one.
+pub(parent) fn assigned_value(f: &mut Formatter, value: NodeId) -> Option[Mark] {
     if f.is_in_subst {
         f.space()
         return expression(f, value, Place.Value)

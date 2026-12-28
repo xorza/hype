@@ -438,7 +438,7 @@ pub(parent) fn call(
                 }
             }
         },
-        .Name | .Bracket(..) => match checker.named_before_dot(callee) {
+        .Name | .Bracket(..) | .Generic(..) => match checker.named_before_dot(callee) {
             Some((named:, stated: written)) => match named {
                 Ok(named) => Ok((named:, stated: written)),
                 Err(reported) => Err(reported),
@@ -496,7 +496,7 @@ pub(parent) fn call(
 /// after it, which its enum takes and it does not.
 fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
     match names.node(callee) {
-        .Bracket(base:, ..) => names.node(base) == Node.Name &&
+        .Bracket(base:, ..) | .Generic(base:, ..) => names.node(base) == Node.Name &&
             is_lang_variant(names, names.first_token(base)),
         _ => false,
     }
@@ -509,10 +509,14 @@ fn method_named_at(
     checker: &mut Checker,
     callee: NodeId,
 ) -> (callee: NodeId, written: Option[WrittenArgs]) {
-    if checker.names.node(callee) is .Bracket(base: dotted, args: written) &&
-            checker.names.node(dotted) is .Field(base:, ..) &&
-            checker.module_before_dot(base) is None {
-        return (callee: dotted, written: Some(WrittenArgs(args: written, node: callee)))
+    match checker.names.node(callee) {
+        .Bracket(base: dotted, args:) | .Generic(base: dotted, args:) => {
+            if checker.names.node(dotted) is .Field(base:, ..) &&
+                    checker.module_before_dot(base) is None {
+                return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
+            }
+        },
+        _ => { },
     }
     (callee:, written: None)
 }
@@ -1027,9 +1031,13 @@ fn method_call(
             receiver = value
             continue
         }
-        if written is Some(_) && has_field(checker, ty, name) {
-            let at = checker.names.at_token(name)
-            checker.names.error(SemaError.Check(CheckError.ElementCalled(at))).drop()
+        if written is Some(written) && has_field(checker, ty, name) {
+            let error = if checker.names.node(written.node) is .Generic(..) {
+                SemaError.Resolve(ResolveError.TypesOfValue(checker.names.at(written.node)))
+            } else {
+                SemaError.Check(CheckError.ElementCalled(checker.names.at_token(name)))
+            }
+            checker.names.error(error).drop()
             break
         }
         if fn_field(checker, receiver, name) is Some(callee) {

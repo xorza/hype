@@ -9,6 +9,8 @@ Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s
 - **The lexer ends statements, by one `Newline` token**, as
   [Go](https://go.dev/ref/spec#Semicolons) inserts semicolons. Refused: a flag on each token that the
   parser reads where it sees fit, which spreads one rule over every statement form.
+- **A `>` is a token of its own**, and the parser reads `>=`, `>>` and `>>=` from those with nothing between them, as [C#](https://github.com/dotnet/csharpstandard/blob/draft-v8/standard/lexical-structure.md#646-operators-and-punctuators) does, so
+  `Vec<Vec<u8>>` closes two lists. Refused: a token split where a list closes in it, as [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_parse/src/parser/mod.rs) has it, by which the stored tokens are not those that were parsed.
 - **A wrong token is reported and still emitted**, so `5u8` stays one literal the parser reads on from.
   Refused: error tokens, which lose the place inside the token and the reason.
 - **A substitution's format is one token**, from the `:` outside every bracket to the `}`. Refused:

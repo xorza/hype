@@ -1,0 +1,54 @@
+src/main.hype:19:5: error: expected 2 arguments, found 1
+    both(a < b, c > (d))
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:10: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+    both(a < b, c > (d))
+         ^^^^^^^^^^
+src/main.hype:20:5: error: expected 2 arguments, found 1
+    both(point.x < b, c > (d))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:20:10: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+    both(point.x < b, c > (d))
+         ^^^^^^^^^^^^^^^^
+src/main.hype:21:11: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+    apply(a<i32>)
+          ^^^^^^
+src/main.hype:22:11: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+    apply(point<i32>)
+          ^^^^^^^^^^
+src/main.hype:23:11: error: `missing` is not declared
+    apply(missing<i32>)
+          ^^^^^^^
+src/main.hype:24:18: error: `missing` is not declared
+    apply(shapes.missing<i32>)
+                 ^^^^^^^
+src/main.hype:25:11: error: expected a value
+    apply(shapes<i32>)
+          ^^^^^^^^^^^
+src/main.hype:26:11: error: expected a value
+    apply(Pair<i32>)
+          ^^^^^^^^^
+src/main.hype:27:11: error: expected a value
+    apply(i32<i32>)
+          ^^^^^^^^
+src/main.hype:28:19: error: `Point` has no field `scaled`
+    let f = point.scaled<i32>
+                  ^^^^^^
+src/main.hype:29:13: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+    let g = a<i32>(b)
+            ^^^^^^
+src/main.hype:33:11: error: `plain` takes 0 generic arguments, and 1 is written
+    apply(plain<i32>)
+          ^^^^^^^^^^
+src/main.hype:34:11: error: `same` takes 1 generic argument, and 2 are written
+    apply(same<i32, i32>)
+          ^^^^^^^^^^^^^^
+src/main.hype:35:16: error: `missing` is not declared
+    apply(same<missing>)
+               ^^^^^^^
+src/main.hype:36:11: error: expected `fn(i32) -> i32`, found `fn(u8) -> u8`
+    apply(same<u8>)
+          ^^^^^^^^
+src/main.hype:37:18: error: `Vec` takes 1 to 2 generic arguments, and 0 are written
+    let f = same<Vec>
+                 ^^^

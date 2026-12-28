@@ -75,7 +75,7 @@ const Token *marker_name(const Node *attr) {
     if (n->kind == N_CALL) {
         n = required(n, R_CALLEE);
     }
-    if (n->kind == N_BRACKET) {
+    if (has_types(n)) {
         n = required(n, R_BASE);
     }
     return n->kind == N_FIELD ? token_of(n, R_NAME) : n->first;

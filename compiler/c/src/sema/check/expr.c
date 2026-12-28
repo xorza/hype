@@ -119,6 +119,16 @@ Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *val
     e->value.operation.op = op;
     return e;
 }
+// A value with something in brackets after it: its element, or types in `< >`, which none takes.
+static Expr *value_before_brackets(Checker *c, const Node *n, Type want) {
+    if (n->kind == N_BRACKET) {
+        return index_expr(c, n, want);
+    }
+    if (check_as(c, required(n, R_BASE), unknown_type(), PLACE)->type.kind != UNKNOWN) {
+        check_error(c, n, TYPES_OF_VALUE);
+    }
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+}
 static Expr *bracket_value(Checker *c, const Node *n, Type want) {
     const Node *base = required(n, R_BASE);
     const Item *item = path_item(c->module, base);
@@ -126,11 +136,11 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
     if ((base->kind == N_NAME || item) && !local_binding(c, name)) {
         if (!item && (implicit_variant(spelling(c->syntax, base->first)) != LI_NONE ||
                       turn_named(c, base))) {
-            return index_expr(c, n, want);
+            return value_before_brackets(c, n, want);
         }
         if (item && (item->node->kind == N_EXTERN_LET ||
                      (item->node->kind == N_COMPTIME_LET && !type_name(item)))) {
-            return index_expr(c, n, want);
+            return value_before_brackets(c, n, want);
         }
         if (!item && !strcmp(name, "Self")) {
             if (type_expression(c, base).kind == UNKNOWN) {
@@ -147,6 +157,9 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
         }
         if (item) {
             check_available(c->module, base->last, item->module, item->node);
+            if (item->node->kind == N_FN && n->kind == N_GENERIC) {
+                return check_closure(c, n, want, item->value.function);
+            }
         }
         check_error(
             c, n,
@@ -156,7 +169,7 @@ static Expr *bracket_value(Checker *c, const Node *n, Type want) {
                 : "expected a value");
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    return index_expr(c, n, want);
+    return value_before_brackets(c, n, want);
 }
 static Expr *library_variable(Checker *c, const Node *n, Function *address) {
     signature(c->checked, address);
@@ -202,7 +215,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
         return constant;
     }
     const Node *of = required(n, R_BASE);
-    if (of->kind == N_BRACKET) {
+    if (has_types(of)) {
         const Node *head = required(of, R_BASE);
         const Item *item = path_item(c->module, head);
         if (item && item->node->kind == N_FN &&
@@ -425,6 +438,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_ARRAY:
         return array_literal(c, n, want, expect);
     case N_BRACKET:
+    case N_GENERIC:
         return bracket_value(c, n, want);
     case N_TUPLE: {
         Expr *value = make_expr(c, n, TUPLE, unknown_type(), NULL);

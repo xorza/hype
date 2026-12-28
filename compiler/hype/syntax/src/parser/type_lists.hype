@@ -1,0 +1,210 @@
+//! Which `<` after a name opens a list of types, and which is "less than".
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use token.TokenKind
+use tokens.Tokens
+
+/// Each `<` after a name that a look ahead passed. What closes one says what it is, and one look finds it for all that
+/// stand in each other, so no token is passed twice, however deep they nest.
+pub(parent) struct TypeLists {
+    /// In the order of the text.
+    marks: Vec[Mark],
+    /// What is open where the look is, the innermost last.
+    open: Vec[Open],
+    /// The tokens passed.
+    start: usize,
+    end: usize,
+}
+
+/// A `<`, by its token.
+struct Mark { at: usize, is_list: bool }
+
+@derive(Copy)
+enum Open {
+    /// The `<` of a mark, which may open a list.
+    Types(mark: usize),
+    /// A bracket or a text, in which anything may stand.
+    Group,
+}
+
+impl TypeLists {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Self(marks: Vec.new(heap), open: Vec.new(heap), start: 0, end: 0)
+    }
+
+    /// Whether the `<` at `at`, which is after a name where a value may stand, opens a list of types: where a `>` closes
+    /// one, and what follows is no operand of a comparison. The tokens end at `limit`.
+    pub(parent) fn has(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) -> bool {
+        if at < self.start || at >= self.end {
+            self.look(tokens, at, limit)
+        }
+        mut low = 0_usize
+        mut high = self.marks.len()
+        while low < high {
+            let middle = low + (high - low) / 2
+            if self.marks[middle].at < at { low = middle + 1 } else { high = middle }
+        }
+        low < self.marks.len() && self.marks[low].at == at && self.marks[low].is_list
+    }
+
+    /// Passes the tokens from the `<` at `at` on, up to what closes it, or to the first that no list of types holds.
+    fn look(self: &mut Self, tokens: &Tokens, at: usize, limit: usize) {
+        self.marks.clear()
+        self.open.clear()
+        self.start = at
+        let kind_at = |at: usize| if at < limit { tokens.kind_at(at) } else { TokenKind.Eof }
+        mut before = TokenKind.Ident
+        mut at = at
+        loop {
+            let kind = kind_at(at)
+            mut passed = 1_usize
+            match kind {
+                .Lt if before == TokenKind.Ident => {
+                    self.open.push(Open.Types(self.marks.len()))
+                    self.marks.push(Mark(at:, is_list: false))
+                },
+                .Gt => {
+                    let is_next = |nth: usize| tokens.start_at(at + nth) ==
+                        tokens.start_at(at) + nth
+                    while kind_at(at + passed) == TokenKind.Gt && is_next(passed) {
+                        passed += 1
+                    }
+                    let next = kind_at(at + passed)
+                    let goes_on = next is .Eq | .EqEq && is_next(passed)
+                    if goes_on || starts_operand(next) || !self.close(passed) {
+                        self.drop_types()
+                    }
+                },
+                .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen => {
+                    self.open.push(Open.Group)
+                },
+                .LBrace => {
+                    self.drop_types()
+                    if !self.open.is_empty() {
+                        self.open.push(Open.Group)
+                    }
+                },
+                .RParen | .RBracket | .RBrace | .StrEnd | .BlockEnd | .SubstClose => {
+                    self.drop_types()
+                    self.open.pop().drop()
+                },
+                .Eof => self.open.clear(),
+                _ => if !is_in_types(kind, before) { self.drop_types() },
+            }
+            if self.open.is_empty() {
+                self.end = at + 1
+                return
+            }
+            before = kind
+            at += passed
+        }
+    }
+
+    /// Closes `count` lists by as many `>` with nothing between them, where so many are open.
+    fn close(self: &mut Self, count: usize) -> bool {
+        if count > self.open.len() {
+            return false
+        }
+        let first = self.open.len() - count
+        for open in &self.open[first..] {
+            if *open is .Group {
+                return false
+            }
+        }
+        for _ in 0..count {
+            match self.open.pop() {
+                Some(.Types(mark)) => self.marks[mark].is_list = true,
+                _ => panic("each is a list"),
+            }
+        }
+        true
+    }
+
+    /// Has each `<` since the last bracket be "less than".
+    fn drop_types(self: &mut Self) {
+        while self.open.len() > 0 && self.open[self.open.len() - 1] is .Types(_) {
+            self.open.pop().drop()
+        }
+    }
+}
+
+/// Whether `kind` starts what a comparison may have to its right. One with an `if` or a closure there takes parentheses, a `(`
+/// after a list is a call, and a `{` a block.
+fn starts_operand(kind: TokenKind) -> bool {
+    kind is
+        .Ident |
+            .Underscore |
+            .Int |
+            .Float |
+            .Char |
+            .StrStart |
+            .BlockStart |
+            .KwTrue |
+            .KwFalse |
+            .LBracket |
+            .Minus |
+            .Bang |
+            .Star |
+            .Amp
+}
+
+/// Whether a list of types may have `kind` after `before`, outside every bracket.
+fn is_in_types(kind: TokenKind, before: TokenKind) -> bool {
+    match kind {
+        .Ident |
+        .Underscore |
+        .Int |
+        .Char |
+        .KwTrue |
+        .KwFalse |
+        .Dot |
+        .Comma |
+        .Eq |
+        .Arrow |
+        .Plus |
+        .Minus |
+        .Star |
+        .Slash |
+        .Percent |
+        .KwMut |
+        .KwDyn |
+        .KwFn |
+        .KwAsync |
+        .KwExtern |
+        .KwUnsafe |
+        .KwUses |
+        .KwStatic => true,
+        // Before a type, and no operator between two: that is written in parentheses there.
+        .Amp | .AmpAmp => !before.ends_statement(),
+        _ => false,
+    }
+}
+
+test "one look tells of every list that stands in it" fn(heap: Heap) {
+    let texts = [
+        // The first is none, as an operand follows what would close it, and the others are.
+        "a<b(a<b<c>>()), a<c>() > d",
+        // Nothing closes any.
+        "a<b(a<b(a<b(a<b",
+        "a<b, a<b, a<b, a<b",
+    ]
+    let none = [false, false, false, false]
+    let are_lists = [[false, true, true, true], none, none]
+    for nth in 0..texts.len() {
+        let tokens = Tokens.lex(heap, texts[nth], &mut Vec.new(heap))
+        mut lists = TypeLists.new(heap)
+        mut found = 0_usize
+        for at in 0..tokens.count() {
+            if tokens.kind_at(at) == TokenKind.Lt {
+                assert(lists.has(&tokens, at, tokens.count()) == are_lists[nth][found])
+                // The look of the first.
+                assert(lists.start == 1)
+                found += 1
+            }
+        }
+        assert(found == 4)
+    }
+}

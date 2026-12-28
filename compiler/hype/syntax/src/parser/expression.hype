@@ -8,11 +8,33 @@ use node.{
     Asyncness, BinaryOp, Capture, Mutability, NO_NODES, Node, NodeId, NodeList, RangeLimits,
     UnaryOp, Visibility,
 }
-use parser.{Body, Marks, Naming, Parser, UsesOf}
-use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE}
+use parser.{Body, Marks, Naming, Parser, Reads, UsesOf}
+use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE, SHIFT}
 use token.{TokenId, TokenKind}
 
-/// The operator between two operands that a token is.
+/// The operator between two operands that is next, which may be [several tokens](BinaryOp.token_count).
+fn operator(parser: &Parser) -> Option[BinaryOp] {
+    if !parser.at(TokenKind.Gt) {
+        return infix(parser.kind())
+    }
+    let next = if parser.touches_next(0) { parser.nth(1) } else { TokenKind.Newline }
+    Some(match next {
+        .Eq => BinaryOp.Ge,
+        .Gt if parser.nth(2) == TokenKind.Eq && parser.touches_next(1) => BinaryOp.ShrAssign,
+        .Gt => BinaryOp.Shr,
+        _ => BinaryOp.Gt,
+    })
+}
+
+/// Takes `op`, which [is next](operator), and the line's end after one that ends with a `>`.
+fn skip_operator(parser: &mut Parser, op: BinaryOp) {
+    for _ in 0..op.token_count() {
+        parser.skip()
+    }
+    parser.skip_newlines()
+}
+
+/// The operator that one token is, but for a `>`.
 fn infix(kind: TokenKind) -> Option[BinaryOp] {
     Some(match kind {
         .Star => BinaryOp.Mul,
@@ -21,7 +43,6 @@ fn infix(kind: TokenKind) -> Option[BinaryOp] {
         .Plus => BinaryOp.Add,
         .Minus => BinaryOp.Sub,
         .Shl => BinaryOp.Shl,
-        .Shr => BinaryOp.Shr,
         .Amp => BinaryOp.BitAnd,
         .Caret => BinaryOp.BitXor,
         .Pipe => BinaryOp.BitOr,
@@ -29,8 +50,6 @@ fn infix(kind: TokenKind) -> Option[BinaryOp] {
         .BangEq => BinaryOp.Ne,
         .Lt => BinaryOp.Lt,
         .LtEq => BinaryOp.Le,
-        .Gt => BinaryOp.Gt,
-        .GtEq => BinaryOp.Ge,
         .AmpAmp => BinaryOp.And,
         .PipePipe => BinaryOp.Or,
         .Eq => BinaryOp.Assign,
@@ -43,7 +62,6 @@ fn infix(kind: TokenKind) -> Option[BinaryOp] {
         .PipeEq => BinaryOp.BitOrAssign,
         .CaretEq => BinaryOp.BitXorAssign,
         .ShlEq => BinaryOp.ShlAssign,
-        .ShrEq => BinaryOp.ShrAssign,
         _ => return None,
     })
 }
@@ -102,7 +120,7 @@ fn covered(
 ) -> Option[NodeId] {
     let has_brackets = match parser.kind() {
         .LParen | .Dot => true,
-        .Ident => parser.nth(1) is .LParen | .LBracket | .Dot,
+        .Ident => parser.nth(1) is .LParen | .LBracket | .Lt | .Dot,
         _ => false,
     }
     if word == Mutability.Mutable && !has_brackets {
@@ -132,8 +150,8 @@ fn at_worded_pattern(parser: &Parser) -> bool {
     loop {
         let kind = parser.nth(n)
         match kind {
-            .LParen | .LBracket => { depth += 1 },
-            .RParen | .RBracket if depth > 0 => { depth -= 1 },
+            .LParen | .LBracket | .Lt => { depth += 1 },
+            .RParen | .RBracket | .Gt if depth > 0 => { depth -= 1 },
             .Eq | .Colon if depth == 0 => return has_word,
             .Ident | .Dot | .Pipe => { },
             // No pattern has a block, and a line of one goes on with what ends it, so each token is passed once.
@@ -205,14 +223,14 @@ fn action(parser: &mut Parser) -> NodeId {
 }
 
 fn assignment(parser: &Parser) -> Option[BinaryOp] {
-    let op = infix(parser.kind())?
+    let op = operator(parser)?
     (Power.of(op) == ASSIGNMENT).then(|| op)
 }
 
 /// `place = value`, from its operator on.
 fn assigned(parser: &mut Parser, place: NodeId, op: BinaryOp) -> NodeId {
     let start = parser.start_of(place)
-    parser.skip()
+    skip_operator(parser, op)
     let rhs = binary(parser, ELSE)
     parser.finish(start, Node.Binary(op:, lhs: place, rhs:))
 }
@@ -226,9 +244,10 @@ fn refuse_assignment(parser: &mut Parser, mut value: NodeId) -> NodeId {
     value
 }
 
-/// A type is written in the grammar of expressions. It stops before `=` and `else`.
+/// A type is written in the grammar of expressions. It holds no comparison and no shift, as a `>` may close the list of types
+/// that it is in, and nothing that binds as loosely.
 pub(parent) fn ty(parser: &mut Parser) -> NodeId {
-    let ty = binary(parser, RANGE)
+    let ty = parser.reading(Reads.Type, |parser| binary(parser, SHIFT.tighter()))
     refuse_parens(parser, ty)
     ty
 }
@@ -337,7 +356,7 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             after_comparison(parser)
             continue
         }
-        let op = infix(kind) else { return lhs }
+        let op = operator(parser) else { return lhs }
         let power = Power.of(op)
         if power < min {
             return lhs
@@ -346,7 +365,7 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
         if op.is_comparison() {
             refuse_not(parser, lhs)
         }
-        parser.skip()
+        skip_operator(parser, op)
         let rhs = binary(parser, power.tighter())
         lhs = parser.finish(start, Node.Binary(op:, lhs:, rhs:))
         if op.is_comparison() {
@@ -396,6 +415,19 @@ fn index_argument(parser: &mut Parser) -> NodeId {
     parser.finish(start, Node.Range(start: Some(value), end: None, limits:))
 }
 
+/// What stands in the `< >` after a name: a type, a value that a type is generic over, or a type stated of a trait.
+fn type_argument(parser: &mut Parser) -> NodeId {
+    let start = parser.pos()
+    let is_stated = parser.at(TokenKind.Ident) && parser.nth(1) == TokenKind.Eq
+    if !is_stated {
+        return binary(parser, SHIFT.tighter())
+    }
+    let name = parser.bump()
+    parser.skip()
+    let value = ty(parser)
+    parser.finish(start, Node.StatedType(name:, value:))
+}
+
 /// Reports each stated type among `args` that an argument follows.
 fn refuse_stated_first(parser: &mut Parser, args: NodeList) {
     mut end = 0_usize
@@ -421,8 +453,8 @@ fn refuse_not(parser: &mut Parser, lhs: NodeId) {
 
 /// Reports a comparison that stands right after another.
 fn after_comparison(parser: &mut Parser) {
-    let kind = parser.kind()
-    if kind == TokenKind.KwIs || infix(kind) is Some(op) && op.is_comparison() {
+    let is_operator = operator(parser) is Some(op) && op.is_comparison()
+    if parser.at(TokenKind.KwIs) || is_operator {
         parser.error(SyntaxErrorKind.ChainedComparison)
     }
 }
@@ -493,6 +525,17 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
                 )
                 refuse_stated_first(parser, args)
                 Node.Bracket(base: node, args:)
+            },
+            .Lt if parser.node(node) is .Name | .Field(..) && parser.at_type_list() => {
+                parser.refuse_empty(TokenKind.Gt, SyntaxErrorKind.EmptyTypes)
+                parser.skip()
+                let args = naming_by(
+                    parser,
+                    Naming.Pattern,
+                    |parser| parser.comma_list(TokenKind.Gt, type_argument),
+                )
+                refuse_stated_first(parser, args)
+                Node.Generic(base: node, args:)
             },
             .Dot => {
                 parser.skip()
@@ -750,7 +793,7 @@ pub(parent) fn string(parser: &mut Parser) -> NodeId {
 fn substitution(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     parser.skip()
-    let value = expression(parser)
+    let value = parser.reading(Reads.Value, expression)
     let spec = parser.at(TokenKind.FmtSpec).then(|| parser.bump())
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(TokenKind.SubstClose))
@@ -807,6 +850,10 @@ pub(parent) fn block(parser: &mut Parser) -> NodeId {
 }
 
 fn block_unguarded(parser: &mut Parser) -> NodeId {
+    parser.reading(Reads.Value, statements)
+}
+
+fn statements(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     if !parser.expect(TokenKind.LBrace) {
         return parser.finish(start, Node.Error)
@@ -969,11 +1016,7 @@ fn closure_param(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let pattern = parser.nested(postfix)
     refuse_parens(parser, pattern)
-    // A type here stops before the `|` that closes the parameters.
-    let ty = parser.eat(TokenKind.Colon).then(|| binary(parser, BIT_OR.tighter()))
-    if ty is Some(ty) {
-        refuse_parens(parser, ty)
-    }
+    let ty = parser.ty_after(TokenKind.Colon)
     parser.finish(start, Node.ClosureParam(pattern:, ty:))
 }
 
@@ -1008,7 +1051,7 @@ fn fn_type_result(parser: &mut Parser) -> Option[NodeId] {
     if !parser.eat(TokenKind.Arrow) {
         return None
     }
-    let ret = binary(parser, PREFIX)
+    let ret = parser.reading(Reads.Type, |parser| binary(parser, PREFIX))
     parser.refuse_unit(Some(ret))
     let goes_on = parser.node(ret) is .Paren(inner) && parser.node(inner) is .Dyn(..) | .FnType(..)
     if !goes_on {

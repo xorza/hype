@@ -44,6 +44,10 @@ impl Tokens {
         self.kinds[at]
     }
 
+    pub fn start_at(self: &Self, at: usize) -> usize {
+        usize.from(self.starts[at])
+    }
+
     export fn get(self: &Self, id: TokenId) -> Token {
         let at = id.index()
         Token(kind: self.kinds[at], start: usize.from(self.starts[at]))

@@ -78,6 +78,7 @@ static const char *const nodes[] = {
     [N_TRY] = "Try",
     [N_CALL] = "Call",
     [N_BRACKET] = "Bracket",
+    [N_GENERIC] = "Generic",
     [N_FIELD] = "Field",
     [N_EXTERN_FN_TYPE] = "ExternFnType",
     [N_FN_TYPE] = "FnType",

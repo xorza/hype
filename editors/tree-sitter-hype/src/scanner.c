@@ -1,11 +1,14 @@
 // The tokens the compiler tells apart by looking further than one token ahead.
 //
 // A line end closes a statement. The compiler's lexer emits one after a token that can end a
-// statement, unless the next line starts with `.`, `)`, `]` or `uses`. Here the parser says
+// statement, unless the next line starts with `.`, `)`, `]`, `>` or `uses`. Here the parser says
 // whether a statement may end, which is the same question for a text the compiler accepts.
 //
 // A comma goes on the `uses` list of a function type only before `dyn`
 // (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
+//
+// A `<` after a name opens a list of types in a type, and in a value where a `>` closes one and no operand
+// follows (`TypeLists` of the compiler's parser).
 //
 // A block is a text of several lines, from a quote that ends its line to one that starts a line as far
 // in (`Block` of the compiler's lexer). So every line end is a token of this scanner, which keeps how
@@ -28,6 +31,8 @@ enum TokenType {
     BLOCK_END,
     // A line end that closes nothing, which may stand anywhere.
     LINE_BREAK,
+    TYPES_OPEN,
+    LESS,
 };
 
 typedef struct {
@@ -253,7 +258,229 @@ static bool continues_statement(TSLexer *lexer) {
         return false;
     }
     int32_t c = lexer->lookahead;
-    return c == '.' || c == ')' || c == ']' || scan_word(lexer, "uses");
+    return c == '.' || c == ')' || c == ']' || c == '>' || scan_word(lexer, "uses");
+}
+
+typedef enum {
+    // What a list of types may have in it, and an operand may start with.
+    OPERAND,
+    // The other tokens that a list of types may have in it.
+    IN_TYPES,
+    // One more `<` after a name.
+    OPEN,
+    CLOSE,
+    // `(` or `[`, and `{`.
+    GROUP,
+    BLOCK,
+    OTHER,
+} Kind;
+
+typedef struct {
+    TSLexer *lexer;
+    // Whether the last token is a name, and whether one before a line's end closes a statement there.
+    bool is_after_name;
+    bool is_after_end;
+} Look;
+
+static bool take(TSLexer *lexer, int32_t c) {
+    if (lexer->lookahead != c) {
+        return false;
+    }
+    lexer->advance(lexer, false);
+    return true;
+}
+
+static void skip_text(TSLexer *lexer);
+
+// Passes a group after what opens it, with all that is in it.
+static void skip_group(TSLexer *lexer) {
+    uint32_t depth = 1;
+    while (depth > 0 && skip_trivia(lexer) && !lexer->eof(lexer)) {
+        int32_t c = lexer->lookahead;
+        lexer->advance(lexer, false);
+        if (c == '(' || c == '[' || c == '{') {
+            depth += 1;
+        } else if (c == ')' || c == ']' || c == '}') {
+            depth -= 1;
+        } else if (c == '"') {
+            skip_text(lexer);
+        } else if (c == '\'') {
+            take(lexer, '\\');
+            lexer->advance(lexer, false);
+        }
+    }
+}
+
+// Passes a text of one line after the quote that opens it.
+static void skip_text(TSLexer *lexer) {
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n' && !take(lexer, '"')) {
+        if (take(lexer, '$')) {
+            if (take(lexer, '{')) {
+                skip_group(lexer);
+            }
+        } else {
+            take(lexer, '\\');
+            lexer->advance(lexer, false);
+        }
+    }
+}
+
+static Kind scan_word_kind(Look *look) {
+    static const char *const VALUES[] = {"true", "false"};
+    static const char *const IN_LISTS[] = {
+        "mut", "dyn", "fn", "async", "extern", "unsafe", "uses", "static",
+    };
+    static const char *const OTHERS[] = {
+        "await", "break", "catch", "comptime", "continue", "defer", "effect", "else",   "enum",
+        "export", "fail", "for",   "if",       "impl",     "in",    "is",     "let",    "loop",
+        "match",  "move", "pub",   "return",   "struct",   "trait", "use",    "while",  "with",
+    };
+    char word[16] = {0};
+    for (uint32_t at = 0; is_word_part(look->lexer->lookahead); at += 1) {
+        if (at + 1 < sizeof(word)) {
+            word[at] = (char)look->lexer->lookahead;
+        }
+        look->lexer->advance(look->lexer, false);
+    }
+    look->is_after_end = true;
+    for (uint32_t at = 0; at < sizeof(VALUES) / sizeof(*VALUES); at += 1) {
+        if (strcmp(word, VALUES[at]) == 0) {
+            return OPERAND;
+        }
+    }
+    for (uint32_t at = 0; at < sizeof(IN_LISTS) / sizeof(*IN_LISTS); at += 1) {
+        if (strcmp(word, IN_LISTS[at]) == 0) {
+            look->is_after_end = strcmp(word, "static") == 0;
+            return IN_TYPES;
+        }
+    }
+    for (uint32_t at = 0; at < sizeof(OTHERS) / sizeof(*OTHERS); at += 1) {
+        if (strcmp(word, OTHERS[at]) == 0) {
+            return OTHER;
+        }
+    }
+    look->is_after_name = !(word[0] >= '0' && word[0] <= '9') && strcmp(word, "_") != 0;
+    return OPERAND;
+}
+
+// The next token, but for what is in a group or a text.
+static Kind scan_kind(Look *look) {
+    TSLexer *lexer = look->lexer;
+    bool is_after_name = look->is_after_name;
+    bool is_after_end = look->is_after_end;
+    look->is_after_name = false;
+    if (is_word_part(lexer->lookahead)) {
+        return scan_word_kind(look);
+    }
+    look->is_after_end = false;
+    int32_t c = lexer->lookahead;
+    lexer->advance(lexer, false);
+    switch (c) {
+    case '\'':
+        take(lexer, '\\');
+        while (!lexer->eof(lexer) && lexer->lookahead != '\n' && !take(lexer, '\'')) {
+            lexer->advance(lexer, false);
+        }
+        look->is_after_end = true;
+        return OPERAND;
+    case '"':
+        skip_text(lexer);
+        look->is_after_end = true;
+        return OPERAND;
+    case '(':
+    case '[':
+        return GROUP;
+    case '{':
+        return BLOCK;
+    case ',':
+        return IN_TYPES;
+    case '.':
+        return lexer->lookahead == '.' ? OTHER : IN_TYPES;
+    case '=':
+        return lexer->lookahead == '=' || lexer->lookahead == '>' ? OTHER : IN_TYPES;
+    case '<':
+        return is_after_name && lexer->lookahead != '<' && lexer->lookahead != '=' ? OPEN : OTHER;
+    case '>':
+        return CLOSE;
+    case '&':
+        // Before a type, and no operator between two.
+        take(lexer, '&');
+        return is_after_end || lexer->lookahead == '=' ? OTHER : IN_TYPES;
+    case '-':
+        return take(lexer, '>') || lexer->lookahead != '=' ? IN_TYPES : OTHER;
+    case '+':
+    case '*':
+    case '/':
+    case '%':
+        return lexer->lookahead == '=' ? OTHER : IN_TYPES;
+    default:
+        return OTHER;
+    }
+}
+
+// Whether an operand of a comparison starts here, on the line of a `>`.
+static bool starts_operand(TSLexer *lexer) {
+    while (is_blank(lexer->lookahead)) {
+        lexer->advance(lexer, false);
+    }
+    int32_t c = lexer->lookahead;
+    if (is_word_part(c) || c == '"' || c == '\'' || c == '[') {
+        Look look = {.lexer = lexer};
+        return c == '[' || scan_kind(&look) == OPERAND;
+    }
+    if (c != '-' && c != '!' && c != '*' && c != '&') {
+        return false;
+    }
+    lexer->advance(lexer, false);
+    return lexer->lookahead != '=' && lexer->lookahead != '>' && (c != '&' || lexer->lookahead != '&');
+}
+
+// Whether a list of types stands after its `<`: a `>` closes it, and no operand of a comparison follows. A
+// text of several lines is in none.
+static bool scan_types(TSLexer *lexer) {
+    Look look = {.lexer = lexer};
+    uint32_t open = 1;
+    for (;;) {
+        uint32_t line = lexer->get_column(lexer);
+        if (!skip_trivia(lexer) || lexer->eof(lexer)) {
+            return false;
+        }
+        bool is_on_line = lexer->get_column(lexer) >= line;
+        if (!is_on_line && look.is_after_end && lexer->lookahead != '.' && lexer->lookahead != '>') {
+            return false;
+        }
+        switch (scan_kind(&look)) {
+        case OPERAND:
+        case IN_TYPES:
+            break;
+        case OPEN:
+            open += 1;
+            break;
+        case GROUP:
+            skip_group(lexer);
+            look.is_after_end = true;
+            break;
+        case CLOSE: {
+            uint32_t count = 1;
+            while (take(lexer, '>')) {
+                count += 1;
+            }
+            if (lexer->lookahead == '=' || count > open || starts_operand(lexer)) {
+                return false;
+            }
+            open -= count;
+            if (open == 0) {
+                return true;
+            }
+            // What starts no operand has not been passed, unless none may follow.
+            look.is_after_end = true;
+            break;
+        }
+        case BLOCK:
+        case OTHER:
+            return false;
+        }
+    }
 }
 
 bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
@@ -279,6 +506,17 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         bool ends = valid_symbols[NEWLINE] && !continues_statement(lexer);
         lexer->result_symbol = ends ? NEWLINE : LINE_BREAK;
         return ends || valid_symbols[LINE_BREAK];
+    }
+
+    if ((valid_symbols[TYPES_OPEN] || valid_symbols[LESS]) && lexer->lookahead == '<') {
+        lexer->advance(lexer, false);
+        lexer->mark_end(lexer);
+        if (lexer->lookahead == '<' || lexer->lookahead == '=') {
+            return false;
+        }
+        bool opens = valid_symbols[TYPES_OPEN] && (!valid_symbols[LESS] || scan_types(lexer));
+        lexer->result_symbol = opens ? TYPES_OPEN : LESS;
+        return opens || valid_symbols[LESS];
     }
 
     if (valid_symbols[EFFECT_COMMA] && lexer->lookahead == ',') {

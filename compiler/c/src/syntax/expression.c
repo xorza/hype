@@ -27,16 +27,13 @@ static const Operator operators[T_CARET + 1] = {
     [T_PLUS] = {.power = SUM, .op = V_ADD},
     [T_MINUS] = {.power = SUM, .op = V_SUB},
     [T_SHL] = {.power = SHIFT, .op = V_SHL},
-    [T_SHR] = {.power = SHIFT, .op = V_SHR},
     [T_AMP] = {.power = BIT_AND, .op = V_BIT_AND},
     [T_CARET] = {.power = BIT_XOR, .op = V_BIT_XOR},
     [T_PIPE] = {.power = BIT_OR, .op = V_BIT_OR},
     [T_EQ_EQ] = {.power = COMPARE, .op = V_EQ},
     [T_NE] = {.power = COMPARE, .op = V_NE},
     [T_LT] = {.power = COMPARE, .op = V_LT},
-    [T_GT] = {.power = COMPARE, .op = V_GT},
     [T_LE] = {.power = COMPARE, .op = V_LE},
-    [T_GE] = {.power = COMPARE, .op = V_GE},
     [T_AND] = {.power = AND, .op = V_AND},
     [T_OR] = {.power = OR, .op = V_OR},
     [T_EQ] = {.power = ASSIGNMENT, .op = V_ASSIGN},
@@ -49,22 +46,66 @@ static const Operator operators[T_CARET + 1] = {
     [T_PIPE_EQ] = {.power = ASSIGNMENT, .op = V_BIT_OR_ASSIGN},
     [T_CARET_EQ] = {.power = ASSIGNMENT, .op = V_BIT_XOR_ASSIGN},
     [T_SHL_EQ] = {.power = ASSIGNMENT, .op = V_SHL_ASSIGN},
-    [T_SHR_EQ] = {.power = ASSIGNMENT, .op = V_SHR_ASSIGN},
     [T_ELSE] = {.power = FALLBACK},
     [T_CATCH] = {.power = FALLBACK},
     [T_IS] = {.power = COMPARE},
     [T_DOTS] = {.power = RANGE, .op = V_HALF_OPEN},
     [T_INCLUSIVE] = {.power = RANGE, .op = V_CLOSED}};
 
+// One that begins with a `>` is a token for each of its characters, as two of them may close two
+// lists of types.
+static const Operator greater = {.power = COMPARE, .op = V_GT},
+                      greater_equal = {.power = COMPARE, .op = V_GE},
+                      shift_right = {.power = SHIFT, .op = V_SHR},
+                      shift_right_assign = {.power = ASSIGNMENT, .op = V_SHR_ASSIGN};
+
 static Power power_of(Tag op) {
-    size_t kind = 0;
-    while (operators[kind].op != op) {
-        ++kind;
+    switch (op) {
+    case V_GT:
+        return greater.power;
+    case V_GE:
+        return greater_equal.power;
+    case V_SHR:
+        return shift_right.power;
+    case V_SHR_ASSIGN:
+        return shift_right_assign.power;
+    default: {
+        size_t kind = 0;
+        while (operators[kind].op != op) {
+            ++kind;
+        }
+        return operators[kind].power;
     }
-    return operators[kind].power;
+    }
 }
 bool same_power(Tag a, Tag b) {
     return a == b || power_of(a) == power_of(b);
+}
+
+// The operator that is next, of the power NONE where none is.
+static Operator next_operator(const Parser *p) {
+    if (peek(p) != T_GT) {
+        return operators[peek(p)];
+    }
+    const Kind next = touches_next(p, 0) ? nth(p, 1) : T_NL;
+    if (next == T_EQ) {
+        return greater_equal;
+    }
+    if (next != T_GT) {
+        return greater;
+    }
+    return nth(p, 2) == T_EQ && touches_next(p, 1) ? shift_right_assign : shift_right;
+}
+static Operator take_operator(Parser *p) {
+    const Operator op = next_operator(p);
+    if (!eat(p, T_GT)) {
+        bump(p);
+        return op;
+    }
+    p->at += op.op == V_SHR_ASSIGN ? 2 : op.op != V_GT;
+    // A line's end is a token after a `>`, and after no other operator.
+    newlines(p);
+    return op;
 }
 
 static Node *primary(Parser *p);
@@ -106,11 +147,26 @@ static Node *part(Parser *p, Power min) {
     refuse_parens(p, n);
     return n;
 }
+// What stands before a block.
+static Node *head(Parser *p) {
+    return part(p, RANGE);
+}
 static Node *pattern(Parser *p) {
     return part(p, BIT_OR);
 }
+static Node *reading_type(Parser *p, Power min) {
+    const Reads around = p->reads;
+    p->reads = READS_TYPE;
+    Node *n = binary(p, min);
+    p->reads = around;
+    return n;
+}
+// It holds no comparison and no shift, as a `>` may close the list of types that it is in, and
+// nothing that binds as loosely.
 Node *ty(Parser *p) {
-    return part(p, RANGE);
+    Node *n = reading_type(p, SUM);
+    refuse_parens(p, n);
+    return n;
 }
 void refuse_unit(Parser *p, const Node *ret) {
     if (ret && ret->kind == N_UNIT) {
@@ -118,12 +174,12 @@ void refuse_unit(Parser *p, const Node *ret) {
     }
 }
 static Node *assignment(Parser *p, Node *lhs) {
-    const Operator op = operators[bump(p)->kind];
+    const Operator op = take_operator(p);
     Node *rhs = binary(p, FALLBACK);
     return MAKE(p, lhs->first, BINARY, TAG_OF(OP, op.op), CHILD_OF(LHS, lhs), CHILD_OF(RHS, rhs));
 }
 static Node *refuse_assignment(Parser *p, Node *value) {
-    while (operators[peek(p)].power == ASSIGNMENT) {
+    while (next_operator(p).power == ASSIGNMENT) {
         problem(p, p->at, ERR_ASSIGNMENT_AS_VALUE);
         value = assignment(p, value);
     }
@@ -131,7 +187,7 @@ static Node *refuse_assignment(Parser *p, Node *value) {
 }
 static Node *action(Parser *p) {
     Node *lhs = binary(p, FALLBACK);
-    if (operators[peek(p)].power == ASSIGNMENT) {
+    if (next_operator(p).power == ASSIGNMENT) {
         lhs = assignment(p, lhs);
     }
     return refuse_assignment(p, lhs);
@@ -203,17 +259,17 @@ static Node *binary(Parser *p, Power min) {
         return leaf(p, p->at, N_ERROR);
     }
     Node *lhs = unary(p);
-    while (operators[peek(p)].power >= min && !open_end(p)) {
+    while (next_operator(p).power >= min && !open_end(p)) {
         if (p->block_end == p->at) {
             problem(p, p->at, ERR_AFTER_BLOCK);
         }
-        if (operators[peek(p)].power == COMPARE && lhs->kind == N_UNARY &&
+        if (next_operator(p).power == COMPARE && lhs->kind == N_UNARY &&
             tag_of(lhs, R_OP) == V_NOT) {
             problem(p, lhs->first, ERR_NOT_BEFORE_COMPARISON);
         }
         const Token *start = lhs->first;
-        const Kind k = bump(p)->kind;
-        const Operator op = operators[k];
+        const Kind k = peek(p);
+        const Operator op = take_operator(p);
         if (k == T_CATCH) {
             const Token *binding = NULL;
             if (!eat(p, T_BLANK)) {
@@ -247,7 +303,7 @@ static Node *binary(Parser *p, Power min) {
         if (op.power == RANGE && operators[peek(p)].power == RANGE) {
             problem(p, p->at, ERR_CHAINED_RANGE);
         }
-        if (op.power == COMPARE && operators[peek(p)].power == COMPARE) {
+        if (op.power == COMPARE && next_operator(p).power == COMPARE) {
             problem(p, p->at, ERR_CHAINED_COMPARISON);
         }
     }
@@ -284,6 +340,11 @@ static Node *index_arg(Parser *p) {
     return MAKE(p, start, RANGE, CHILD_OF(START, value), CHILD_OF(END, NULL),
                 TAG_OF(LIMITS, V_HALF_OPEN));
 }
+// What stands in the `< >` after a name: a type, a value that a type is generic over, or a type
+// stated of a trait.
+static Node *type_argument(Parser *p) {
+    return peek(p) == T_IDENT && nth(p, 1) == T_EQ ? index_arg(p) : binary(p, SUM);
+}
 // Reports each stated type among `args` that an argument follows.
 static void refuse_stated_first(Parser *p, const Node *args) {
     const Node *last = NULL;
@@ -305,9 +366,9 @@ static bool worded_pattern(const Parser *p) {
     Kind previous = T_NL;
     for (const Token *it = p->at; it < p->limit; ++it) {
         const Kind k = it->kind;
-        if (k == T_LP || k == T_LB) {
+        if (k == T_LP || k == T_LB || k == T_LT) {
             ++depth;
-        } else if ((k == T_RP || k == T_RB) && depth) {
+        } else if ((k == T_RP || k == T_RB || k == T_GT) && depth) {
             --depth;
         } else if (!depth) {
             if (k == T_EQ || k == T_COLON) {
@@ -345,8 +406,9 @@ static Naming take_word(Parser *p) {
 static Node *covered(Parser *p, const Token *word, Naming naming, ParseOne read) {
     const Kind k = peek(p);
     const Kind next = nth(p, 1);
-    const bool brackets = k == T_LP || k == T_DOT ||
-                          (k == T_IDENT && (next == T_LP || next == T_LB || next == T_DOT));
+    const bool brackets =
+        k == T_LP || k == T_DOT ||
+        (k == T_IDENT && (next == T_LP || next == T_LB || next == T_LT || next == T_DOT));
     if (naming == COVERED_MUT && !brackets) {
         const Token *id = name(p);
         return id ? MAKE(p, word, MUT_BIND, TOKEN_OF(NAME, id)) : NULL;
@@ -418,6 +480,18 @@ Node *postfix(Parser *p) {
             p->naming = around;
             refuse_stated_first(p, args);
             node = MAKE(p, start, BRACKET, CHILD_OF(BASE, node), LIST_OF(ARGS, args));
+        } else if (peek(p) == T_LT && (node->kind == N_NAME || node->kind == N_FIELD) &&
+                   at_type_list(p)) {
+            if (nth(p, 1) == T_GT) {
+                problem(p, p->at, ERR_EMPTY_TYPES);
+            }
+            bump(p);
+            const Naming around = p->naming;
+            p->naming = PLAIN_PATTERN;
+            Node *args = commas(p, T_GT, type_argument);
+            p->naming = around;
+            refuse_stated_first(p, args);
+            node = MAKE(p, start, GENERIC, CHILD_OF(BASE, node), LIST_OF(ARGS, args));
         } else if (eat(p, T_DOT)) {
             if (peek(p) == T_AWAIT) {
                 if (node->kind != N_CALL) {
@@ -458,7 +532,10 @@ Node *string_literal(Parser *p) {
             bump(p);
             add(&pieces, leaf(p, at, k == T_BLOCK_LINE ? N_LINE_END : N_STR_TEXT));
         } else if (eat(p, T_OPEN)) {
+            const Reads around = p->reads;
+            p->reads = READS_VALUE;
             Node *value = expression(p);
+            p->reads = around;
             const Token *spec = peek(p) == T_FORMAT ? bump(p) : NULL;
             const Kind after = peek(p);
             if (!eat(p, T_CLOSE) && after != T_NL && after != T_EOF && after != T_BLOCK_LINE &&
@@ -542,6 +619,8 @@ static Node *body_of(Parser *p, Body body) {
     Node *node = NULL;
     if (body == STATEMENTS) {
         if (expect(p, T_LC)) {
+            const Reads around = p->reads;
+            p->reads = READS_VALUE;
             List statements = {0};
             for (;;) {
                 newlines(p);
@@ -553,6 +632,7 @@ static Node *body_of(Parser *p, Body body) {
                 add(&statements, statement(p));
                 end_line(p, before);
             }
+            p->reads = around;
             expect(p, T_RC);
             node = MAKE(p, start, BLOCK, LIST_OF(STATEMENTS, statements.head));
         } else {
@@ -577,13 +657,13 @@ Node *block(Parser *p) {
 
 static Node *condition(Parser *p) {
     if (peek(p) != T_LET) {
-        return ty(p);
+        return head(p);
     }
     const Token *start = bump(p);
     problem(p, start, ERR_LET_CONDITION);
     pattern(p);
     expect(p, T_EQ);
-    ty(p);
+    head(p);
     return leaf(p, start, N_ERROR);
 }
 static Node *conditional(Parser *p, Body body) {
@@ -608,7 +688,7 @@ static Node *for_loop(Parser *p, Body body) {
     const Token *start = bump(p);
     Node *binding = pattern(p);
     expect(p, T_IN);
-    Node *iterable = ty(p);
+    Node *iterable = head(p);
     Node *loop_body = body_of(p, body);
     return MAKE(p, start, FOR, CHILD_OF(PATTERN, binding), CHILD_OF(ITERABLE, iterable),
                 CHILD_OF(BODY, loop_body));
@@ -677,10 +757,7 @@ static Node *closure_param(Parser *p) {
     Node *binding = postfix(p);
     --p->depth;
     refuse_parens(p, binding);
-    Node *type = eat(p, T_COLON) ? binary(p, BIT_XOR) : NULL;
-    if (type) {
-        refuse_parens(p, type);
-    }
+    Node *type = eat(p, T_COLON) ? ty(p) : NULL;
     return MAKE(p, start, CLOSURE_PARAM, CHILD_OF(PATTERN, binding), CHILD_OF(TY, type));
 }
 static Node *fn_type_param(Parser *p) {
@@ -692,7 +769,7 @@ static Node *fn_type_result(Parser *p) {
     if (!eat(p, T_ARROW)) {
         return NULL;
     }
-    Node *ret = binary(p, PREFIX);
+    Node *ret = reading_type(p, PREFIX);
     refuse_unit(p, ret);
     const Node *inner = ret->kind == N_PAREN ? required(ret, R_INNER) : ret;
     if (inner->kind != N_DYN && inner->kind != N_FN_TYPE) {
@@ -853,7 +930,7 @@ static Node *primary(Parser *p) {
         bump(p);
         Node *effect = ty(p);
         expect(p, T_EQ);
-        Node *value = ty(p);
+        Node *value = head(p);
         Node *body = block(p);
         return MAKE(p, start, WITH, CHILD_OF(EFFECT, effect), CHILD_OF(VALUE, value),
                     CHILD_OF(BODY, body));

@@ -42,7 +42,7 @@ static void reach_written(Arena *arena, Reached *list, const Module *m, const No
         reach_written(arena, list, m, required(bound, R_RHS));
         return;
     }
-    const Node *path = bound->kind == N_BRACKET ? required(bound, R_BASE) : bound;
+    const Node *path = has_types(bound) ? required(bound, R_BASE) : bound;
     const Token *name = path->first;
     if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME) {
         const Item *in = item_named(m, copy_text(arena, spelling(m->syntax, name)));
@@ -163,7 +163,7 @@ static Generics with_room(Arena *arena, Generics args, size_t more) {
 }
 
 bool read_stated(Checker *c, const Node *n, Bound *bound) {
-    const Node *list = n->kind == N_BRACKET ? child(n, R_ARGS) : NULL;
+    const Node *list = has_types(n) ? child(n, R_ARGS) : NULL;
     size_t written = 0;
     for (const Node *arg = list; arg; arg = arg->next) {
         written += arg->kind == N_STATED_TYPE;

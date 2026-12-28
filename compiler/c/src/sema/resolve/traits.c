@@ -55,7 +55,7 @@ void define_trait(Checker *c, Item *item) {
     *self->bounds = (Bound){.trait = trait, .args = trait->generics, .at = n, .module = c->module};
 }
 Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
-    const Node *name = n->kind == N_BRACKET ? required(n, R_BASE) : n;
+    const Node *name = has_types(n) ? required(n, R_BASE) : n;
     const bool is_trait = use == TRAIT_ONLY || use == OF_PARAMETER;
     const Item *item = NULL;
     if (name->kind == N_FIELD ||
@@ -76,7 +76,7 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     check_exposure(c->module, name->last, c->exposure, item);
     Trait *trait = item->value.trait;
     const size_t needed = trait->generics.count - 1;
-    const Node *list = n->kind == N_BRACKET ? child(n, R_ARGS) : NULL;
+    const Node *list = has_types(n) ? child(n, R_ARGS) : NULL;
     size_t written = 0;
     for (const Node *arg = list; arg; arg = arg->next) {
         if (arg->kind != N_STATED_TYPE) {

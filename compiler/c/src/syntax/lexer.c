@@ -476,7 +476,7 @@ static bool trivia(Lexer *l) {
     return true;
 }
 
-static bool ends(Kind k) {
+bool ends_statement(Kind k) {
     switch (k) {
     case T_IDENT:
     case T_BLANK:
@@ -495,6 +495,8 @@ static bool ends(Kind k) {
     case T_CONTINUE:
     case T_RETURN:
     case T_STATIC:
+    // It may close a list of types.
+    case T_GT:
         return true;
     default:
         return false;
@@ -502,7 +504,7 @@ static bool ends(Kind k) {
 }
 
 static bool continues(const Lexer *l) {
-    return current(l) == '.' || current(l) == ')' || current(l) == ']' ||
+    return current(l) == '.' || current(l) == ')' || current(l) == ']' || current(l) == '>' ||
            (l->text.length - l->pos >= 4 && memcmp(l->text.data + l->pos, "uses", 4) == 0 &&
             !word(byte(l, l->pos + 4)));
 }
@@ -618,7 +620,7 @@ void lex(Syntax *s) {
             cut = true;
         }
         const Kind last = l->page ? l->page->tokens[(l->count - 1) % PAGE_TOKENS].kind : T_EOF;
-        if (nl != SIZE_MAX && (cut || (ends(last) && !continues(l)))) {
+        if (nl != SIZE_MAX && (cut || (ends_statement(last) && !continues(l)))) {
             emit(l, T_NL, nl, nl + 1);
         }
         cut = false;

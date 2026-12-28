@@ -186,7 +186,7 @@ impl Lexer {
     /// Whether the line that starts at `pos` continues the one before it.
     fn continues_line(self: &Self) -> bool {
         match self.byte() {
-            Some('.' | ')' | ']') => true,
+            Some('.' | ')' | ']' | '>') => true,
             Some('u') => {
                 let end = scan.end_while(self.text, self.pos, scan.is_word)
                 &self.text[self.pos..end] == "uses"
@@ -641,15 +641,8 @@ impl Mark {
                     one(TokenKind.Lt)
                 }
             },
-            '>' => {
-                if second == '>' {
-                    if third == '=' { three(TokenKind.ShrEq) } else { two(TokenKind.Shr) }
-                } else if is_eq {
-                    two(TokenKind.GtEq)
-                } else {
-                    one(TokenKind.Gt)
-                }
-            },
+            // Two may close two lists of types, so the parser reads the operators that begin with one.
+            '>' => one(TokenKind.Gt),
             '+' => if is_eq { two(TokenKind.PlusEq) } else { one(TokenKind.Plus) },
             '-' => {
                 if second == '>' {

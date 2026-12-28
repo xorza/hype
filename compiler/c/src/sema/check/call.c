@@ -70,7 +70,7 @@ Expr *failed_call(Checker *c, const Node *n) {
 }
 // Whether generic arguments are written after the name that the call `n` is by, which takes none.
 static bool refuse_arguments(Checker *c, const Node *n) {
-    if (required(n, R_CALLEE)->kind != N_BRACKET) {
+    if (!has_types(required(n, R_CALLEE))) {
         return false;
     }
     check_error(c, required(n, R_CALLEE), "this takes no generic arguments");
@@ -86,7 +86,11 @@ static Expr *failed_beside(Checker *c, const Node *n, Expr *taken) {
 }
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     const Member *field = member_of(type, token_text(c->syntax, at));
-    if (field && required(n, R_CALLEE)->kind == N_BRACKET) {
+    if (field && required(n, R_CALLEE)->kind == N_GENERIC) {
+        check_error(c, required(n, R_CALLEE), TYPES_OF_VALUE);
+        return failed_call(c, n);
+    }
+    if (field && has_types(required(n, R_CALLEE))) {
         const char *head = combine(c->arena, "`", field->name,
                                    "` is a field, and what it holds is called as `(value.");
         diagnose(c->syntax, (Problem){.span = at->span,
@@ -146,13 +150,13 @@ static bool owner_arguments(Checker *c, const Node *n, const Node *id, const Fun
     const Node *base = required(id, R_BASE);
     const char *name = record_if_any(f->owner) ? named_record(f->owner)->item->name
                                                : token_text(c->syntax, base->first);
-    if (base->kind == N_BRACKET && record_if_any(f->owner)) {
+    if (has_types(base) && record_if_any(f->owner)) {
         *owner = infer_instance(c, base, named_record(f->owner)->item->value.record);
         if (owner->kind == UNKNOWN) {
             (void)failed_call(c, n);
             return false;
         }
-    } else if (base->kind == N_BRACKET && owner->kind != ARRAY_TYPE &&
+    } else if (has_types(base) && owner->kind != ARRAY_TYPE &&
                !read_arguments(c, base, name, g, 0, f->impl_count)) {
         return false;
     }
@@ -243,15 +247,14 @@ static bool fits_owner(Checker *c, const Node *id, const Function *f, CallSite s
     return id->kind != N_FIELD || f->trait || !record_if_any(f->owner) || !record_if_any(owner) ||
            !named_record(owner)->item ||
            (!site.receiver && record_if_any(owner) == named_record(owner)->item->value.record &&
-            required(id, R_BASE)->kind != N_BRACKET &&
-            !equals(spelling(c->syntax, id->first), "Self")) ||
+            !has_types(required(id, R_BASE)) && !equals(spelling(c->syntax, id->first), "Self")) ||
            accepts_owner(c, token_of(id, R_NAME), f, owner, g);
 }
 // Reads the arguments that `callee` writes for the parameters of `f` into `g`. Gives false where
 // one is wrong.
 static bool read_written(Checker *c, const Node *callee, const Function *f, Generics g) {
-    return callee->kind != N_BRACKET || read_arguments(c, callee, f->name, g, f->impl_count,
-                                                       g.count - f->impl_count - f->effects.direct);
+    return !has_types(callee) || read_arguments(c, callee, f->name, g, f->impl_count,
+                                                g.count - f->impl_count - f->effects.direct);
 }
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
@@ -272,7 +275,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     const Arity mode = variadic_function(f) ? VARARGS : FIXED_ARITY;
     const size_t written = f->arity - f->effects.passed;
     const Node *callee = required(n, R_CALLEE);
-    const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+    const Node *id = has_types(callee) ? required(callee, R_BASE) : callee;
     Generics g = fresh_arguments(c->arena, f->generics);
     if (receiver && (written < start || !has_receiver(f))) {
         c->function->invalid = true;
@@ -443,7 +446,7 @@ static const Node *receiver_node(const Node *call, const Expr *receiver) {
         return receiver->node;
     }
     const Node *callee = required(call, R_CALLEE);
-    if (callee->kind == N_BRACKET) {
+    if (has_types(callee)) {
         callee = required(callee, R_BASE);
     }
     const Node *of = callee->kind == N_FIELD ? required(callee, R_BASE) : receiver->node;
@@ -475,7 +478,7 @@ static bool called_on_owner(Checker *c, const Node *n, const Function *f, const 
     const Node *callee = required(n, R_CALLEE);
     const Generics g = fresh_arguments(c->arena, f->generics);
     infer(g, f->owner, site.owner);
-    return fits_owner(c, callee->kind == N_BRACKET ? required(callee, R_BASE) : callee, f, site, g);
+    return fits_owner(c, has_types(callee) ? required(callee, R_BASE) : callee, f, site, g);
 }
 static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
     Expr *base = site.receiver;
@@ -557,7 +560,7 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
     }
     if (!f || !visible_from(c->module, f->module, f->node)) {
         const Node *callee = required(n, R_CALLEE);
-        const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+        const Node *id = has_types(callee) ? required(callee, R_BASE) : callee;
         const size_t before = c->syntax->error_count;
         Function *method = trait_method_of_type(c, &owner, required(id, R_BASE), at);
         if (method) {
@@ -642,7 +645,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         }
         return drop ? make_expr(c, n, DROP, unit_type(), value) : value;
     }
-    const Node *root = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    const Node *root = has_types(base) ? required(base, R_BASE) : base;
     const Item *head = path_item(c->module, root);
     if (((head && head->node->kind == N_FN) ||
          (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Never"))) &&
@@ -656,7 +659,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                     "trait or an effect has"));
         return failed_call(c, n);
     }
-    const bool states = required(n, R_CALLEE)->kind == N_BRACKET;
+    const bool states = has_types(required(n, R_CALLEE));
     Expr *reflected = states ? NULL : reflected_call(c, n, callee);
     if (reflected) {
         return reflected;
@@ -718,8 +721,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     }
     if (root->kind == N_NAME && equals(spelling(c->syntax, root->first), "Array")) {
         Type array = {.kind = ARRAY_TYPE, .name = "Array"};
-        if (base->kind == N_BRACKET ||
-            !associated_item(c->checked, array, token_text(c->syntax, at))) {
+        if (has_types(base) || !associated_item(c->checked, array, token_text(c->syntax, at))) {
             array = read_array(c, base);
             if (array.kind == UNKNOWN) {
                 return failed_call(c, n);
@@ -727,7 +729,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         }
         return type_method(c, n, array, at, want);
     }
-    if (base->kind == N_BRACKET && required(base, R_BASE)->kind == N_NAME) {
+    if (has_types(base) && required(base, R_BASE)->kind == N_NAME) {
         const char *id = token_text(c->syntax, base->first);
         const Item *item = item_named(c->module, id);
         if (primitive(id).kind != UNKNOWN && !local_binding(c, id)) {
@@ -942,7 +944,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     // What a field holds is called in parentheses, and what follows a dot with none is a method.
     const bool grouped = required(n, R_CALLEE)->kind == N_PAREN;
     const Node *indexed = NULL;
-    if (callee->kind == N_BRACKET) {
+    if (has_types(callee)) {
         const Node *base = required(callee, R_BASE);
         // After the name of an item, with no parentheses around both, they are generic arguments,
         // and elsewhere an index.
@@ -972,7 +974,7 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
             return failed_call(c, n);
         }
         const Node *written = required(n, R_CALLEE);
-        if (written->kind == N_BRACKET) {
+        if (has_types(written)) {
             check_error(c, written, "this takes no generic arguments");
             return failed_call(c, n);
         }

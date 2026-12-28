@@ -4,6 +4,10 @@
 ("[" @open
   "]" @close)
 
+(_
+  "<" @open
+  ">" @close)
+
 ("{" @open
   "}" @close)
 

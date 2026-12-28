@@ -1,0 +1,64 @@
+// A `<` after a name opens a list of types where a `>` closes one and no operand follows.
+
+fn map<T: Eq + Hash, U = Heap, @must_close V, comptime N: usize>(
+    x: Map<K, V>,
+    each: fn(K) -> Map<K, V> from x,
+    slice: &[Map<K, V>],
+    size: Array<u8, N>,
+) -> Map<K, Vec<V>> from x {
+    let made: Vec<Vec<u8>>= Vec<Vec<u8>>.new(heap)
+    let deep = A<B<C<D<i32>>>>(a)
+    let size = size_of<Map<K, V>>() + size_of<T>()
+    let of = [Map<K, V>, Vec<u8>]
+    let pair = (Map<K, V>, first: Map<K, V>)
+    let same = same<i32>
+    let method = p.field<"hp ${a < b} ">() == q.get<f>()
+    let bound = Conv<&'>', -1, 'c', true, (N >> 1), (a < b), [u8], N * 2 + 1>.of(x)
+    let function = Box<fn(&Str, Map<K, V>) -> Vec<u8>>.new(f)
+    let owned = Box<dyn Iterator<Item = Vec<u8>> + Send>.new(f)
+    let point = Pair<A, B>(x: 1).x
+    each(|x: Map<K, V>| x, |y: Vec<u8>, z: Vec<u8>| y)
+    if x is Wide<A, B>.Some(y) && y is Option<u8>.None || z {
+        return Vec<u8>.new(heap)?
+    }
+    if make<A, B> { }
+    Pair<u8>(let a, mut b) = pair
+    mut Pair<u8>(a, b) = pair
+    x.f<A, B>()
+        .g<A>()
+        .h
+}
+
+// Each is "less than" or "greater than".
+fn compared() {
+    if i < n { }
+    if a.b < c && d > (e) { }
+    if a < b - 1 || c > d { }
+    call(a < b, c > d)
+    call(a < b, c > -d, e < f, g > &h, i < j, k > [l])
+    call(a < b, c >= d, e < f, g >> 2)
+    call(a < f(|x| {
+        let y = x < z
+        y
+    }), b > c)
+    call(a < (b < c), d > e)
+    let shifted = a << 2 >> 1 >= b
+    let wide = a >
+        b
+    let down = a >>
+        b >>
+        c
+    a >>= 2
+    a >>=
+        2
+    let x = 1 < n
+    let y = f() < n
+}
+
+struct Map<K, V> { items: Vec<(key: K, value: V)> }
+enum Tree<T> { Leaf, Node(left: Box<Tree<T>>, right: Box<Tree<T>>) }
+impl<T: Show> From<Pair<A, B>> for Vec<T> {
+    type Output = Map<K, V>
+    comptime EMPTY: Vec<T> = Vec<T>.new()
+}
+comptime Alias = Map<K, V>

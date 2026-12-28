@@ -377,6 +377,11 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
             unstated->name = "_";
             g.args[i].type = (Type){.kind = TYPE_PARAM, .name = "_", .data.parameter = unstated};
         }
+        if (!read_arguments(c, at, named->name, g, 0,
+                            named->generics.count - named->effects.direct)) {
+            abandon_inference(taken);
+            return;
+        }
         actual = substitute_function(c->arena, g, actual);
     }
     type_mismatch(c, at, taken, actual);
@@ -842,6 +847,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
         if (external) {
+            if (!read_arguments(c, n, named->name, (Generics){0}, 0, 0)) {
+                return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+            }
             Expr *unused = NULL;
             (void)pass_effects(c, n, named, (Generics){0}, &unused);
             if (is_misread(named)) {
@@ -912,6 +920,10 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     // the effects it captures at the conversion site.
     Function inferred = {0};
     const Generics opened = named ? fresh_arguments(c->arena, named->generics) : (Generics){0};
+    if (named && !read_arguments(c, n, named->name, opened, 0,
+                                 named->generics.count - named->effects.direct)) {
+        return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+    }
     if (named && is_misread(named)) {
         root->calls_misread = true;
     }

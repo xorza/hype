@@ -8,7 +8,6 @@
 
 // `Power` of `parser/expression.rs`, loosest first. `TAIL` is below them all: a `return`, a
 // `fail`, a closure and a function type take everything to their right that fits.
-// `CLOSURE_PARAM` sits above `|`, so a parameter's type stops at the `|` that closes the list.
 const POWER = {
   TAIL: -1,
   ASSIGNMENT: 1,
@@ -18,7 +17,6 @@ const POWER = {
   AND: 5,
   COMPARISON: 6,
   BIT_OR: 7,
-  CLOSURE_PARAM: 8,
   BIT_XOR: 9,
   BIT_AND: 10,
   SHIFT: 11,
@@ -33,7 +31,6 @@ const BINARY_OPS = [
   ["&&", POWER.AND],
   ["==", POWER.COMPARISON],
   ["!=", POWER.COMPARISON],
-  ["<", POWER.COMPARISON],
   ["<=", POWER.COMPARISON],
   [">", POWER.COMPARISON],
   [">=", POWER.COMPARISON],
@@ -48,6 +45,9 @@ const BINARY_OPS = [
   ["/", POWER.PRODUCT],
   ["%", POWER.PRODUCT],
 ];
+
+// Those that a type may have, as a `>` closes a list of types: all else stands in parentheses there.
+const TYPE_OPS = BINARY_OPS.filter(([_, power]) => power >= POWER.SUM);
 
 const ASSIGNMENT_OPS = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="];
 
@@ -136,9 +136,23 @@ function comptimeBinding($) {
   return seq(
     "comptime",
     field("name", $.name),
-    optional(seq(":", field("ty", $._operand))),
+    optional(seq(":", field("ty", $._type))),
     "=",
     field("value", choice($._expression, $.comptime_fn)),
+  );
+}
+
+function infix(operand, op, power) {
+  return prec.left(power, seq(field("lhs", operand), field("op", op), field("rhs", operand)));
+}
+
+function prefix(operand) {
+  return prec(
+    POWER.PREFIX,
+    seq(
+      field("op", choice("-", "!", "*", seq("*", "mut"), "&", seq("&", "mut"))),
+      field("operand", operand),
+    ),
   );
 }
 
@@ -148,7 +162,7 @@ module.exports = grammar({
   // `src/scanner.c`: the line end that closes a statement, and the comma that goes on the `uses`
   // list of a function type, where the list around it has commas of its own. Then the tokens of
   // a block, a text of several lines, and every other line end, as a block ends by how far in the line
-  // stands that opens it.
+  // stands that opens it. Then a `<` that opens a list of types, and one that is "less than".
   externals: ($) => [
     $._newline,
     $._effect_comma,
@@ -159,6 +173,8 @@ module.exports = grammar({
     $._block_subst,
     $._block_end,
     $._line_break,
+    $._types_open,
+    $._less,
   ],
 
   extras: ($) => [/[ \t\r]/, $._line_break, $.comment],
@@ -227,7 +243,7 @@ module.exports = grammar({
         field("name", $.name),
         optional($._generics),
         $._params,
-        optional(seq("->", field("ret", $._operand), optional($._from))),
+        optional(seq("->", field("ret", $._type), optional($._from))),
         optional($._uses),
         optional(field("body", $.block)),
       ),
@@ -249,7 +265,7 @@ module.exports = grammar({
         optional(field("asyncness", "async")),
         "fn",
         $._params,
-        optional(seq("->", field("ret", $._operand))),
+        optional(seq("->", field("ret", $._type))),
         optional($._uses),
       ),
 
@@ -272,7 +288,7 @@ module.exports = grammar({
         $._extern_let_start,
         field("name", $.name),
         ":",
-        field("ty", $._operand),
+        field("ty", $._type),
       ),
 
     _extern_let_start: ($) =>
@@ -309,13 +325,21 @@ module.exports = grammar({
         optional(field("mutability", "mut")),
         field("name", $.name),
         ":",
-        field("ty", $._operand),
+        field("ty", $._type),
       ),
 
     // Above an array, and its names above names: after `impl`, a `[` opens generics and never a
     // slice (`Parser.implementation`).
     _generics: ($) =>
-      prec(1, seq("[", commaList(field("generics", choice($.type_param, $.value_param))), "]")),
+      prec(
+        1,
+        choice(
+          seq("[", commaList($._generic_param), "]"),
+          seq(alias($._types_open, "<"), commaList($._generic_param), ">"),
+        ),
+      ),
+
+    _generic_param: ($) => field("generics", choice($.type_param, $.value_param)),
 
     type_param: ($) =>
       prec(
@@ -323,12 +347,12 @@ module.exports = grammar({
         seq(
           repeat(field("attributes", $.attribute)),
           field("name", $.name),
-          optional(seq(":", field("bound", $._operand))),
-          optional(seq("=", field("default", $._operand))),
+          optional(seq(":", field("bound", $._type))),
+          optional(seq("=", field("default", $._type))),
         ),
       ),
 
-    value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._operand)),
+    value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._type)),
 
     // `from` is a word after the type of a result alone.
     _from: ($) =>
@@ -387,7 +411,7 @@ module.exports = grammar({
         visibility(),
         field("name", $._postfix),
         ":",
-        field("ty", $._operand),
+        field("ty", $._type),
         optional(seq("=", field("default", $._expression))),
       ),
 
@@ -449,7 +473,7 @@ module.exports = grammar({
         "trait",
         field("name", $.name),
         optional($._generics),
-        optional(seq(":", field("bounds", $._operand))),
+        optional(seq(":", field("bounds", $._type))),
         $._item_body,
       ),
 
@@ -469,8 +493,8 @@ module.exports = grammar({
         "impl",
         optional($._generics),
         choice(
-          seq(field("implemented", $._operand), "for", field("ty", $._operand)),
-          field("ty", $._operand),
+          seq(field("implemented", $._type), "for", field("ty", $._type)),
+          field("ty", $._type),
         ),
         optional($._uses),
         $._item_body,
@@ -482,8 +506,8 @@ module.exports = grammar({
         optional($._above),
         "type",
         field("name", $.name),
-        optional(seq(":", field("bounds", $._operand))),
-        optional(seq("=", field("ty", $._operand))),
+        optional(seq(":", field("bounds", $._type))),
+        optional(seq("=", field("ty", $._type))),
       ),
 
     _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
@@ -505,7 +529,7 @@ module.exports = grammar({
         1,
         seq(
           field("pattern", choice($._worded, $.mut_bind, $._split)),
-          optional(seq(":", field("ty", $._operand))),
+          optional(seq(":", field("ty", $._type))),
           "=",
           field("value", $._expression),
         ),
@@ -529,12 +553,21 @@ module.exports = grammar({
     // What a `return` and a `fail` take: all but an assignment.
     _handled: ($) => choice($._operand, $.else, $.catch),
 
-    // `Parser.ty` and `Parser.head`: no assignment, no `else` and no `catch`.
+    // `Parser.head`: no assignment, no `else` and no `catch`.
     _operand: ($) => choice($.binary, $.range, $.is, $._prefixed),
 
-    _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
+    // `Parser.ty`: no operator that binds as loosely as a shift.
+    _type: ($) => choice(alias($._type_binary, $.binary), $._type_prefixed),
 
-    _postfix: ($) => choice($._primary, $.call, $.bracket, $.field, $.await, $.try),
+    _type_prefixed: ($) => choice(alias($._type_unary, $.unary), $.dyn, $._postfix),
+
+    _type_unary: ($) => prefix($._type_prefixed),
+
+    _type_binary: ($) => choice(...TYPE_OPS.map(([op, power]) => infix($._type, op, power))),
+
+    _prefixed: ($) => choice($.unary, $.dyn, $._postfix, $.closure, $.return, $.fail),
+
+    _postfix: ($) => choice($._primary, $.call, $.bracket, $.generic, $.field, $.await, $.try),
 
     _primary: ($) =>
       choice(
@@ -560,11 +593,8 @@ module.exports = grammar({
         $.for,
         $.comptime,
         $.with,
-        $.closure,
-        $.return,
         $.break,
         $.continue,
-        $.fail,
         $.fn_type,
         $.extern_fn_type,
         $.mut_bind,
@@ -599,12 +629,8 @@ module.exports = grammar({
 
     binary: ($) =>
       choice(
-        ...BINARY_OPS.map(([op, power]) =>
-          prec.left(
-            power,
-            seq(field("lhs", $._operand), field("op", op), field("rhs", $._operand)),
-          ),
-        ),
+        ...BINARY_OPS.map(([op, power]) => infix($._operand, op, power)),
+        infix($._operand, alias($._less, "<"), POWER.COMPARISON),
       ),
 
     range: ($) =>
@@ -617,7 +643,7 @@ module.exports = grammar({
     _index_argument: ($) => choice($._expression, alias($._open_range, $.range), $.stated_type),
 
     // An associated type that a trait is written with, `Item = i32` of `dyn Iterator[Item = i32]`.
-    stated_type: ($) => prec(1, seq(field("name", $.name), "=", field("value", $._operand))),
+    stated_type: ($) => prec(1, seq(field("name", $.name), "=", field("value", $._type))),
 
     _open_range: ($) =>
       choice(
@@ -633,17 +659,10 @@ module.exports = grammar({
 
     // Where the lexer has one `&&`, the grammar reads two `&`: no rule takes `&&` at the start
     // of an operand.
-    unary: ($) =>
-      prec(
-        POWER.PREFIX,
-        seq(
-          field("op", choice("-", "!", "*", seq("*", "mut"), "&", seq("&", "mut"))),
-          field("operand", $._prefixed),
-        ),
-      ),
+    unary: ($) => prefix($._prefixed),
 
     // Right: a `+` after it is its own and no sum (`Parser.marks`).
-    dyn: ($) => prec.right(POWER.PREFIX, seq("dyn", field("ty", $._prefixed), optional($._marks))),
+    dyn: ($) => prec.right(POWER.PREFIX, seq("dyn", field("ty", $._type_prefixed), optional($._marks))),
 
     // Above the type it ends, and right, so each `+` after the first goes on with the marks.
     _marks: ($) =>
@@ -664,6 +683,17 @@ module.exports = grammar({
       prec(
         POWER.POSTFIX,
         seq(field("base", $._postfix), "[", commaList(field("args", $._index_argument)), "]"),
+      ),
+
+    generic: ($) =>
+      prec(
+        POWER.POSTFIX,
+        seq(
+          field("base", choice($.name, $.field)),
+          alias($._types_open, "<"),
+          commaList(field("args", choice($._type, $.stated_type))),
+          ">",
+        ),
       ),
 
     field: ($) =>
@@ -821,7 +851,7 @@ module.exports = grammar({
     with: ($) =>
       seq(
         "with",
-        field("effect", $._operand),
+        field("effect", $._type),
         "=",
         field("value", $._operand),
         field("body", $.block),
@@ -843,10 +873,7 @@ module.exports = grammar({
       prec.left(choice("||", seq("|", commaList(field("params", $.closure_param)), "|"))),
 
     closure_param: ($) =>
-      prec(
-        POWER.CLOSURE_PARAM,
-        seq(field("pattern", $._postfix), optional(seq(":", field("ty", $._operand)))),
-      ),
+      seq(field("pattern", $._postfix), optional(seq(":", field("ty", $._type)))),
 
     return: ($) => prec.right(POWER.TAIL, seq("return", optional(field("value", $._handled)))),
 
@@ -873,10 +900,10 @@ module.exports = grammar({
       seq(optional(field("asyncness", "async")), "fn", $._fn_type_params),
 
     _fn_type_params: ($) =>
-      seq("(", commaList(field("params", choice($._operand, $.param))), ")"),
+      seq("(", commaList(field("params", choice($._type, $.param))), ")"),
 
     _fn_type_result: ($) =>
-      prec.right(POWER.TAIL, seq("->", field("ret", $._prefixed), optional($._from))),
+      prec.right(POWER.TAIL, seq("->", field("ret", $._type_prefixed), optional($._from))),
 
     extern_fn_type: ($) =>
       prec.right(
@@ -885,11 +912,11 @@ module.exports = grammar({
           "extern",
           "fn",
           $._extern_fn_type_params,
-          optional(seq("->", field("ret", $._prefixed))),
+          optional(seq("->", field("ret", $._type_prefixed))),
         ),
       ),
 
-    _extern_fn_type_params: ($) => seq("(", commaList(field("params", $._operand)), ")"),
+    _extern_fn_type_params: ($) => seq("(", commaList(field("params", $._type)), ")"),
 
     comptime_fn: ($) => seq(field("signature", $.fn_type), field("body", $.block)),
 

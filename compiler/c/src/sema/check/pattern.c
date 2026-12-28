@@ -204,7 +204,7 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
 static const Item *pattern_item(Pattern p, const Node *id) {
     Checker *c = p.c;
     const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
-    const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    const Node *head = has_types(base) ? required(base, R_BASE) : base;
     const char *name = token_text(c->syntax, head->first);
     if (id->kind == N_FIELD &&
         (local_binding(c, name) || (p.first_side && find(p.first_side, p.outer, name)))) {
@@ -347,12 +347,12 @@ static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor
     Checker *c = p.c;
     const Record *record = record_of(ctor.type);
     Record *master = record->item->value.record;
-    if (record == master && ctor.base->kind != N_BRACKET && record_if_any(type) &&
+    if (record == master && !has_types(ctor.base) && record_if_any(type) &&
         named_record(type)->item == record->item) {
         return aggregate(p, n, type, ctor.variant);
     }
     Type named = ctor.type;
-    if (record == master && (master->generics.count || ctor.base->kind == N_BRACKET)) {
+    if (record == master && (master->generics.count || has_types(ctor.base))) {
         named = infer_instance(c, n, master);
         if (named.kind == UNKNOWN) {
             return patterns_alone(p, n);
@@ -538,7 +538,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                             combine(c->arena, "this names a variant of what is matched, which is ",
                                     type_phrase(c->arena, type), ", and no enum"));
             } else {
-                const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+                const Node *id = has_types(callee) ? required(callee, R_BASE) : callee;
                 if (id != callee && names_variant(c, id)) {
                     check_error(c, callee, "this takes no generic arguments");
                     c->function->invalid = true;

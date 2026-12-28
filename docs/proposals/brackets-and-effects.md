@@ -98,8 +98,6 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes
 before all else that is proposed. The examples of every proposal are in the new form already.
 
-1. **Types in `< >`, taken beside `[ ]`.** Both parsers, the grammar of `editors/` and the TextMate one. `Bracket` becomes two nodes, a place and a generic. Until batch 3 an old `f[T]` still gives the first, and the checker sorts it out as now. Tests: each token after a
-   `>`, `Vec<Vec<u8>>` before `=`, `apply(same<i32>)` and `let f = same<i32>` with nothing after it, comparisons beside commas, `i<n`, and a file of nested `<` that is parsed in linear time.
 2. **The code is rewritten**, alone in its commit. Brackets after a type's name, after `fn` and its name, after `impl`, and before a call's `(` hold types; after a field's or a variable's name they are a place. The compiler tells what a script gets wrong. Sources inside texts, as the tests of the editor's
    tools have, are gone through by hand.
 3. **`[ ]` holds no types.** The checker's code that tells the two apart goes, dumps, diagnostics and debug info write `Vec<u8>`, and an old `Vec[u8]` is an error that shows the new form.

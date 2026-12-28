@@ -1,0 +1,17 @@
+fn  map < K , V:Eq+Hash = u8 , @must_close W,comptime N:usize , > (x:Map < K,Vec< V > >)->Map<K,Vec<V>>from x {
+    let a:Vec<Vec<u8>>=Vec<Vec<u8>>.new(heap)
+    let b = size_of<Map<K , V>>( )+ x.get< u8 , > ().len()
+    let c = i<n&&a>b||a>=b
+    let d = a>>2>>1
+    a>>=2
+    let e = same< i32 >
+    let f = first_argument_of_the_operator_that_is_long_enough_for_one_line_of_the_text_alone >> second_one
+    let g = first_argument_of_the_operator_that_is_long_enough_for_one_line_of_the_text_al >= second_argument
+    let h: AMapOfThings<TheFirstArgumentOfTheType, TheSecondArgumentOfTheType, TheThirdArgumentOfTheType, u8> = x
+    let i = the_name.of_a_method_that_is_long<TheFirstArgumentOfTheType, TheSecondArgumentOfTheType>(the, two)
+    let j = Vec< // why
+        u8>.new(heap)
+    let k = x > // why
+        y
+}
+struct Map<K,V>{all:Vec<(K,V)>}

@@ -184,6 +184,10 @@
   (ellipsis)
 ] @operator
 
+(_
+  "<" @punctuation.bracket
+  ">" @punctuation.bracket)
+
 (closure
   [
     "|"

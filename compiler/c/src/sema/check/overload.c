@@ -205,7 +205,7 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
 }
 
 Expr *mutable_index(Checker *c, Expr *call) {
-    if (call->kind != CALL || call->node->kind != N_BRACKET) {
+    if (call->kind != CALL || !has_types(call->node)) {
         return NULL;
     }
     Expr *lent = call->first;

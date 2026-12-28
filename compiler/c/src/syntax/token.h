@@ -61,14 +61,12 @@ typedef enum {
     T_ELLIPSIS,
     T_INCLUSIVE,
     T_SHL_EQ,
-    T_SHR_EQ,
     T_DOTS,
     T_FAT_ARROW,
     T_ARROW,
     T_EQ_EQ,
     T_NE,
     T_LE,
-    T_GE,
     T_PLUS_EQ,
     T_MINUS_EQ,
     T_STAR_EQ,
@@ -80,7 +78,6 @@ typedef enum {
     T_PIPE_EQ,
     T_CARET_EQ,
     T_SHL,
-    T_SHR,
     T_LP,
     T_RP,
     T_LB,
@@ -157,6 +154,7 @@ typedef enum {
     ERR_FROM_IN_PARENS,
     ERR_GENERIC_EFFECT,
     ERR_EMPTY_BRACKETS,
+    ERR_EMPTY_TYPES,
     ERR_EMPTY_FIELDS,
     ERR_COMMA_IN_PARENS,
     ERR_IMPL_OF_EFFECT,
@@ -232,3 +230,5 @@ Kind punctuation(Text rest, size_t *length);
 void report(Syntax *s, Buffer *out);
 void decode_piece(Syntax *s, const Token *token, Buffer *out);
 void lex(Syntax *s);
+// Whether a line may end after `k`, which ends a statement there.
+bool ends_statement(Kind k);

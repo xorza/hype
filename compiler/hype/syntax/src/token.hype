@@ -113,7 +113,6 @@ export enum TokenKind {
     Lt,
     LtEq,
     Gt,
-    GtEq,
     Plus,
     PlusEq,
     Minus,
@@ -134,8 +133,6 @@ export enum TokenKind {
     CaretEq,
     Shl,
     ShlEq,
-    Shr,
-    ShrEq,
 
     /// The end of the text: the last token, once.
     Eof,
@@ -290,7 +287,6 @@ impl TokenKind {
             .Lt => "`<`",
             .LtEq => "`<=`",
             .Gt => "`>`",
-            .GtEq => "`>=`",
             .Plus => "`+`",
             .PlusEq => "`+=`",
             .Minus => "`-`",
@@ -311,13 +307,11 @@ impl TokenKind {
             .CaretEq => "`^=`",
             .Shl => "`<<`",
             .ShlEq => "`<<=`",
-            .Shr => "`>>`",
-            .ShrEq => "`>>=`",
         }
     }
 
     /// Whether a line end after this token closes the statement: a name, a literal, a closing
-    /// bracket, `?`, or a keyword that is a whole statement.
+    /// bracket, `?`, or a keyword that is a whole statement. A `>` may be one, and the parser reads on after an operator.
     pub fn ends_statement(self: Self) -> bool {
         self is
             .Ident |
@@ -332,6 +326,7 @@ impl TokenKind {
                 .RParen |
                 .RBracket |
                 .RBrace |
+                .Gt |
                 .Question |
                 .KwBreak |
                 .KwContinue |

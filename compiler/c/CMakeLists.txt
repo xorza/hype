@@ -22,6 +22,7 @@ add_library(frontend OBJECT
     src/syntax/parser.c
     src/syntax/expression.c
     src/syntax/item.c
+    src/syntax/type_lists.c
     src/syntax/unclosed.c)
 if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
     # TinyCC 0.9.27 knows a file with `#pragma once` again by its path with forward slashes alone, and Ninja is given

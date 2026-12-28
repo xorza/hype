@@ -2,7 +2,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use formatter.{Formatter, Place}
-use formatter.item.{annotation, assigned, is_item, item, returned, uses_of}
+use formatter.item.{annotation, assigned, assigned_value, is_item, item, returned, uses_of}
 use formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
 use layout.{Mark, Op}
 use syntax.node.{BinaryOp, NO_NODES, Node, NodeId, NodeList}
@@ -180,7 +180,9 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
-        .Try(..) | .Await(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
+        .Try(..) | .Await(..) | .Call(..) | .Bracket(..) | .Generic(..) | .Field(..) => {
+            postfix(f, id)
+        },
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
@@ -497,7 +499,8 @@ fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId)
         .Assignment => {
             value(f, lhs)
             f.space()
-            assigned(f, f.kind(), rhs)
+            operator(f, op)
+            assigned_value(f, rhs)
         },
         _ => write_terms(f, id, TermIndent.One),
     }
@@ -529,9 +532,18 @@ fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option
         f.layout.push(Op.Indent(levels))
     }
     f.space()
-    f.take_any()
+    match f.node(id) {
+        .Binary(op:, ..) => operator(f, op),
+        _ => f.take(TokenKind.KwIs),
+    }
     f.line(true)
     expression(f, rhs, Place.Value)
+}
+
+fn operator(f: &mut Formatter, op: BinaryOp) {
+    for _ in 0..op.token_count() {
+        f.take_any()
+    }
 }
 
 /// The level of an operator's node, where it is one.
@@ -552,7 +564,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     loop {
         let inner = match f.node(base) {
             .Call(callee: inner, ..) => inner,
-            .Bracket(base: inner, ..) => inner,
+            .Bracket(base: inner, ..) | .Generic(base: inner, ..) => inner,
             .Field(base: inner, ..) => inner,
             .Try(inner) | .Await(inner) => inner,
             _ => break,
@@ -578,6 +590,10 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             },
             .Bracket(args:, ..) => {
                 comma_list(f, TokenKind.LBracket, args, Brackets.Tight, Items.Argument).drop()
+                tail = None
+            },
+            .Generic(args:, ..) => {
+                comma_list(f, TokenKind.Lt, args, Brackets.Tight, Items.Argument).drop()
                 tail = None
             },
             .Field(..) => {
@@ -637,7 +653,7 @@ fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
         return None
     }
     // The type's own arguments are of its name.
-    let of = if first > start && f.node(f.links[first - 1]) is .Bracket(..) {
+    let of = if first > start && f.node(f.links[first - 1]) is .Bracket(..) | .Generic(..) {
         first - 1
     } else {
         first

@@ -91,6 +91,10 @@ bool enter_link(Parser *p) {
     return true;
 }
 
+bool touches_next(const Parser *p, size_t n) {
+    return p->at[n].span.end == p->at[n + 1].span.start;
+}
+
 Span span_of(const Node *node) {
     return (Span){.start = node->first->span.start, .end = node->last->span.end};
 }
@@ -130,8 +134,8 @@ const Node *required(const Node *node, Role role) {
 }
 
 static bool is_postfix(NodeKind kind) {
-    return kind == N_CALL || kind == N_BRACKET || kind == N_FIELD || kind == N_TRY ||
-           kind == N_AWAIT;
+    return kind == N_CALL || kind == N_BRACKET || kind == N_GENERIC || kind == N_FIELD ||
+           kind == N_TRY || kind == N_AWAIT;
 }
 
 // Whether a node of `kind` goes on from the child `of` as the next link of a chain: what stands to
@@ -334,6 +338,8 @@ static bool ends_block(const Node *node) {
 
 Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token **variadic) {
     List list = {0};
+    const Reads around = p->reads;
+    p->reads = close == T_GT ? READS_TYPE : READS_VALUE;
     while (mode == BRACE_LIST ? at_entry(p) : (peek(p) != close && peek(p) != T_EOF)) {
         const Token *before = p->at;
         if (variadic && peek(p) == T_ELLIPSIS) {
@@ -372,6 +378,7 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
             break;
         }
     }
+    p->reads = around;
     expect(p, close);
     return list.head;
 }

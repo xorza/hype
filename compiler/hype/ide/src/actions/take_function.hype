@@ -621,7 +621,7 @@ impl Taken {
             },
             // What is reached through a reference is written so too.
             .Field(..) => None,
-            .Bracket(base:, ..) if base == name => None,
+            .Bracket(base:, ..) | .Generic(base:, ..) if base == name => None,
             .Unary(op: .Ref, ..) if lent == Mutability.Shared => {
                 if parents.of(above) is Some(around) &&
                         ast.node(around) is .Labeled(name: label, ..) {

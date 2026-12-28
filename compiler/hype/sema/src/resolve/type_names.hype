@@ -90,7 +90,7 @@ pub fn head(resolver: &mut Resolver, node: NodeId) -> Head {
             .Dyn(..) | .FnType(..) | .ExternFnType(..) => return Head.Ty,
             .Paren(inner) => inner,
             .Unary(op: .Ref | .RefMut | .Deref | .DerefMut, operand:) => operand,
-            .Bracket(base:, ..) => base,
+            .Bracket(base:, ..) | .Generic(base:, ..) => base,
             .ArrayLiteral(items) if items.len() == 1 => resolver.nth(items, 0),
             .Tuple(fields) => match resolver.node(resolver.nth(fields, 0)) {
                 .Labeled(value:, ..) => value,

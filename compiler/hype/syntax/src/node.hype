@@ -313,6 +313,16 @@ impl BinaryOp {
     export fn is_comparison(self: Self) -> bool {
         self is .Eq | .Ne | .Lt | .Le | .Gt | .Ge
     }
+
+    /// How many tokens it is written in: one that begins with a `>` has one for each of its characters, as two of them may
+    /// close two lists of types.
+    export fn token_count(self: Self) -> usize {
+        match self {
+            .Ge | .Shr => 2,
+            .ShrAssign => 3,
+            _ => 1,
+        }
+    }
 }
 
 /// One node of a tree, decoded. `Ast.node` builds it from the columns; nothing stores it. A node
@@ -573,6 +583,8 @@ export enum Node {
     Call(callee: NodeId, args: NodeList),
     /// `a[b]`: an index or generic arguments.
     Bracket(base: NodeId, args: NodeList),
+    /// `Map<Name, i32>`: a name with what it is generic over.
+    Generic(base: NodeId, args: NodeList),
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
     Field(base: NodeId, name: TokenId),
     /// `fn(&T) -> bool uses dyn Out + Sync`, the type of a closure, and `async fn(A) -> R`.

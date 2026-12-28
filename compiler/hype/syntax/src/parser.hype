@@ -14,6 +14,7 @@ use node.{
     Visibility,
 }
 use parser.expression
+use parser.type_lists.TypeLists
 use parser.unclosed.Unclosed
 use power.Power
 use source.span.Span
@@ -53,6 +54,8 @@ pub struct Parser {
     unclosed: Unclosed,
     limit: Limit,
     pub naming: Naming,
+    pub reads: Reads,
+    type_lists: TypeLists,
     /// Where the last item with a `{` that nothing closes was left.
     cut_at: Option[usize],
 }
@@ -108,6 +111,15 @@ pub enum Naming {
     Each,
 }
 
+/// What stands where a name is read, by which a `<` after it is known.
+@derive(Copy)
+pub enum Reads {
+    /// A type, as after a `:` or among the types of another: it opens a list of types.
+    Type,
+    /// Anything: what follows says so.
+    Value,
+}
+
 /// What stands between the braces of an `if` or a `for`.
 @derive(Copy)
 pub enum Body {
@@ -146,6 +158,8 @@ impl Parser {
             unclosed: Unclosed.new(heap),
             limit:,
             naming: Naming.Pattern,
+            reads: Reads.Value,
+            type_lists: TypeLists.new(heap),
             cut_at: None,
         )
     }
@@ -411,10 +425,11 @@ impl Parser {
             },
             .Call(callee: of, ..) |
             .Bracket(base: of, ..) |
+            .Generic(base: of, ..) |
             .Field(base: of, ..) |
             .Try(of) |
             .Await(of) => if self.node(of) is
-                    .Call(..) | .Bracket(..) | .Field(..) | .Try(..) | .Await(..) {
+                    .Call(..) | .Bracket(..) | .Generic(..) | .Field(..) | .Try(..) | .Await(..) {
                 Some(of)
             } else {
                 None
@@ -523,6 +538,25 @@ impl Parser {
         let node = parse(self)
         self.depth -= 1
         node
+    }
+
+    /// Runs `parse`, which reads a `<` after a name by `reads`.
+    pub fn reading[T](self: &mut Self, reads: Reads, parse: &mut fn(&mut Parser) -> T) -> T {
+        let around = replace(&mut self.reads, reads)
+        let read = parse(self)
+        self.reads = around
+        read
+    }
+
+    /// Whether the `<` that is next, after a name, opens a list of types.
+    pub fn at_type_list(self: &mut Self) -> bool {
+        self.reads is .Type || self.type_lists.has(self.ast.tokens(), self.pos, self.limit.at)
+    }
+
+    /// Whether the tokens `n` and `n + 1` after the next one have nothing between them.
+    pub fn touches_next(self: &Self, n: usize) -> bool {
+        let tokens = self.ast.tokens()
+        tokens.start_at(self.pos + n) + 1 == tokens.start_at(self.pos + n + 1)
     }
 
     /// Runs `parse` for the next link of a chain that is read from its last link outward.
@@ -1234,15 +1268,16 @@ impl Parser {
         ends_so.then(|| comma)
     }
 
-    /// `[T, A: Bound = Heap, @must_close U, comptime N: usize]`, or nothing.
+    /// `<T, A: Bound = Heap, @must_close U, comptime N: usize>`, or nothing.
     fn generics(self: &mut Self) -> NodeList {
-        if self.at(TokenKind.LBracket) {
-            self.refuse_empty(TokenKind.RBracket, SyntaxErrorKind.EmptyBrackets)
-            self.skip()
-            self.comma_list(TokenKind.RBracket, |parser| parser.generic_param())
-        } else {
-            NO_NODES
+        let (close:, empty:) = match self.kind() {
+            .LBracket => (close: TokenKind.RBracket, empty: SyntaxErrorKind.EmptyBrackets),
+            .Lt => (close: TokenKind.Gt, empty: SyntaxErrorKind.EmptyTypes),
+            _ => return NO_NODES,
         }
+        self.refuse_empty(close, empty)
+        self.skip()
+        self.comma_list(close, |parser| parser.generic_param())
     }
 
     fn generic_param(self: &mut Self) -> NodeId {
@@ -1363,7 +1398,7 @@ impl Parser {
         let keyword = self.kind()
         self.skip()
         let name = self.name() else { return self.error_line(start) }
-        if keyword == TokenKind.KwEffect && self.at(TokenKind.LBracket) {
+        if keyword == TokenKind.KwEffect && self.kind() is .LBracket | .Lt {
             self.error(SyntaxErrorKind.GenericEffect)
         }
         let generics = self.generics()
@@ -1563,6 +1598,15 @@ impl Parser {
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Option[NodeId],
     ) -> NodeList {
+        let reads = if close == TokenKind.Gt { Reads.Type } else { Reads.Value }
+        self.reading(reads, |parser| parser.comma_list_unguarded(close, item))
+    }
+
+    fn comma_list_unguarded(
+        self: &mut Self,
+        close: TokenKind,
+        item: &mut fn(&mut Parser) -> Option[NodeId],
+    ) -> NodeList {
         let mark = self.scratch.len()
         while !self.at(close) && !self.at(TokenKind.Eof) {
             if item(self) is Some(node) {
@@ -1601,9 +1645,14 @@ impl Parser {
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block
     /// among them needs no comma after it.
     pub fn brace_list(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
-        if !self.expect(TokenKind.LBrace) {
-            return NO_NODES
+        if self.expect(TokenKind.LBrace) {
+            self.reading(Reads.Value, |parser| parser.brace_items(item))
+        } else {
+            NO_NODES
         }
+    }
+
+    fn brace_items(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
         let mark = self.scratch.len()
         while self.at_entry() {
             let before = self.pos

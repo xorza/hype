@@ -87,7 +87,7 @@ pub(parent) fn trait_written(
     args: &mut Vec[Arg],
 ) -> Result[DefId, Reported] {
     let (path:, written:) = match resolver.node(node) {
-        .Bracket(base:, args:) => (path: base, written: Some(args)),
+        .Bracket(base:, args:) | .Generic(base:, args:) => (path: base, written: Some(args)),
         _ => (path: node, written: None),
     }
     let def = match item_at(resolver, path)? {

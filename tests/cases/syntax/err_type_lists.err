@@ -1,0 +1,120 @@
+err_type_lists.hype:2:12: error: `<>` with nothing in it is left out
+fn a(x: Vec<>, y: Map<K V, W>) { }
+           ^
+err_type_lists.hype:2:25: error: expected `,` or `>`, found a name
+fn a(x: Vec<>, y: Map<K V, W>) { }
+                        ^
+err_type_lists.hype:3:15: error: expected `,` or `>`, found `)`
+fn b(x: Vec<u8) { }
+              ^
+err_type_lists.hype:4:5: error: `<>` with nothing in it is left out
+fn c<>(x: u8) { }
+    ^
+err_type_lists.hype:6:16: error: `<>` with nothing in it is left out
+    let x = Vec<>.new()
+               ^
+err_type_lists.hype:7:15: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
+    let y = f<Item = u8, u16>()
+              ^^^^
+err_type_lists.hype:8:19: error: comparisons do not chain: put one of them in parentheses
+    let z = a < b < c
+                  ^
+err_type_lists.hype:9:19: error: comparisons do not chain: put one of them in parentheses
+    let w = a < b > c
+                  ^
+err_type_lists.hype:10:22: error: expected `,` or `>`, found the end of the line
+    let v: Vec<u8 = 3
+                     ^
+err_type_lists.hype:12:21: error: expected the end of the line, found `,`
+    let t = Array<u8, N >> 1>.new()
+                    ^
+err_type_lists.hype:14:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
+effect Named<T> { }
+            ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=a
+      params:
+        Param mutability=Shared name=x
+          ty: Generic
+            base: Name Vec
+        Param mutability=Shared name=y
+          ty: Generic
+            base: Name Map
+            args:
+              Name K
+              Name W
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=b
+      params:
+        Param mutability=Shared name=x
+          ty: Generic
+            base: Name Vec
+            args:
+              Name u8
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=c
+      params:
+        Param mutability=Shared name=x
+          ty: Name u8
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=d
+      body: Block
+        statements:
+          Let
+            pattern: Name x
+            value: Call
+              callee: Field name=new
+                base: Generic
+                  base: Name Vec
+          Let
+            pattern: Name y
+            value: Call
+              callee: Generic
+                base: Name f
+                args:
+                  StatedType name=Item
+                    value: Name u8
+                  Name u16
+          Let
+            pattern: Name z
+            value: Binary op=Lt
+              lhs: Binary op=Lt
+                lhs: Name a
+                rhs: Name b
+              rhs: Name c
+          Let
+            pattern: Name w
+            value: Binary op=Gt
+              lhs: Binary op=Lt
+                lhs: Name a
+                rhs: Name b
+              rhs: Name c
+          Let
+            pattern: Name v
+            ty: Generic
+              base: Name Vec
+              args:
+                StatedType name=u8
+                  value: Int 3
+            value: Error
+          Let
+            pattern: Name u
+            value: Call
+              callee: Name f
+              args:
+                Call
+                  callee: Generic
+                    base: Name a
+                    args:
+                      Name b
+                      Name c
+                  args:
+                    Name d
+          Let
+            pattern: Name t
+            value: Binary op=Lt
+              lhs: Name Array
+              rhs: Name u8
+    Effect visibility=Private name=Named

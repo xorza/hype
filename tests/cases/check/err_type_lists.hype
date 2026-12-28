@@ -1,0 +1,47 @@
+//- package.hype
+name = "corpus.err_type_lists"
+//- src/main.hype
+//! Types in `< >` after what takes none, and a comparison that reads as a list of them.
+use core.vec.Vec
+use shapes
+
+struct Point { x: i32 }
+impl Point {
+    fn scaled<T>(self: &Self, by: T) -> T { by }
+    fn is_at(self: &Self, x: i32) -> bool { self.x == x }
+}
+struct Pair<T> { a: T, b: T }
+
+fn same<T>(x: T) -> T { x }
+fn plain(x: i32) -> i32 { x }
+fn both(a: bool, b: bool) { }
+fn apply(f: fn(i32) -> i32) { }
+
+fn values(a: i32, b: i32, c: i32, d: i32, point: Point) {
+    // Each is a call of `a`.
+    both(a < b, c > (d))
+    both(point.x < b, c > (d))
+    apply(a<i32>)
+    apply(point<i32>)
+    apply(missing<i32>)
+    apply(shapes.missing<i32>)
+    apply(shapes<i32>)
+    apply(Pair<i32>)
+    apply(i32<i32>)
+    let f = point.scaled<i32>
+    let g = a<i32>(b)
+}
+
+fn functions() {
+    apply(plain<i32>)
+    apply(same<i32, i32>)
+    apply(same<missing>)
+    apply(same<u8>)
+    let f = same<Vec>
+    let g = shapes.turned<u8, 5>
+}
+
+fn main() { }
+//- src/shapes.hype
+//! Another module.
+pub fn turned<T, comptime N: u32>(x: T) -> T { x }

@@ -430,11 +430,12 @@ fn take_apart(
     checker.take_list(mark)
 }
 
-/// A function, `def`, named where a value is, as what `expect` states of a `&fn`, a `&mut fn`
+/// A function, `def`, named where a value is, with the arguments `written` after its name, as what `expect` states of a `&fn`, a `&mut fn`
 /// and a `fn`, or as a value of its own type: a closure that captures nothing and calls it.
 pub(parent) fn function_value(
     checker: &mut Checker,
     def: DefId,
+    written: StatedArgs,
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
@@ -451,7 +452,7 @@ pub(parent) fn function_value(
         return checker.error_expr(node)
     }
     if stated is None && checker.names.program.linkage(def) == Linkage.Extern {
-        return extern_fn_value(checker, def, signature, node)
+        return extern_fn_value(checker, def, signature, written, node)
     }
     if expect.ty() is Some(ty) && checker.kind(ty) is .ExternFn(..) {
         let at = checker.names.at(node)
@@ -466,7 +467,7 @@ pub(parent) fn function_value(
     if stated is None && signature.asyncness == Asyncness.Async {
         return async_unstated(checker, node)
     }
-    let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
+    let generics = item_args(checker, def, written, node) catch _ {
         return checker.error_expr(node)
     }
     // What each uses is not held to the other's here: the closure passes the function what
@@ -564,6 +565,7 @@ fn extern_fn_value(
     checker: &mut Checker,
     def: DefId,
     signature: Signature,
+    written: StatedArgs,
     node: NodeId,
 ) -> ExprId {
     if signature.arity == Arity.Variadic {
@@ -571,7 +573,7 @@ fn extern_fn_value(
         checker.names.error(SemaError.Check(CheckError.VariadicValue(at))).drop()
         return checker.error_expr(node)
     }
-    let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
+    let generics = item_args(checker, def, written, node) catch _ {
         return checker.error_expr(node)
     }
     for nth in 0..checker.names.program.types.effects[signature.effects].len() {

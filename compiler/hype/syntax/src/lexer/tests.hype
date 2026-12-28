@@ -149,7 +149,6 @@ test "every word and mark is one token" fn(heap: Heap) {
         "Lt <",
         "LtEq <=",
         "Gt >",
-        "GtEq >=",
         "Plus +",
         "PlusEq +=",
         "Minus -",
@@ -170,8 +169,6 @@ test "every word and mark is one token" fn(heap: Heap) {
         "CaretEq ^=",
         "Shl <<",
         "ShlEq <<=",
-        "Shr >>",
-        "ShrEq >>=",
     ]
     for case in &cases {
         let (after: text, ..) = case.split_once(' ') else { panic("no space in a case") }
@@ -192,7 +189,7 @@ test "a mark is the longest that fits" fn(heap: Heap) {
     has_kinds(heap, "==>", "EqEq Gt")
     has_kinds(heap, "!==", "BangEq Eq")
     has_kinds(heap, "<<<=", "Shl LtEq")
-    has_kinds(heap, ">>>=", "Shr GtEq")
+    has_kinds(heap, ">>>=", "Gt Gt Gt Eq")
     has_kinds(heap, "a/b", "Ident Slash Ident")
     // Two slashes are a comment, wherever they stand.
     has_kinds(heap, "a//b", "Ident")
@@ -264,6 +261,8 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "break",
         "continue",
         "return",
+        // It may close a list of types.
+        "Vec<a>",
     ]
     for ender in &enders {
         let tokens = lex_right(heap, String.from(heap, "${ender}\nx").as_str())
@@ -294,7 +293,6 @@ test "a line end closes a statement after a token that can end one" fn(heap: Hea
         "@",
         "fail",
         "a <",
-        "a >",
         "return a *",
         "a |",
         "in",

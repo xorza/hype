@@ -11,10 +11,16 @@ typedef struct {
     Lost *lost;
     const Token *end;
 } Cut;
+// What stands where a name is read, by which a `<` after it is known: in a type it opens a list of
+// types, and elsewhere what follows says so.
+typedef enum { READS_VALUE, READS_TYPE } Reads;
+typedef struct TypeLists TypeLists;
 typedef enum { PLAIN_PATTERN, EACH_WORD, COVERED_LET, COVERED_MUT } Naming;
 typedef struct {
     Syntax *s;
     Naming naming;
+    Reads reads;
+    TypeLists *lists;
     const Token *block_end;
     const Token *at, *limit, *last_error, *sure_end, *cut_at;
     Cut *cuts;
@@ -53,6 +59,10 @@ void problem(Parser *p, const Token *at, SyntaxError error);
 const Token *name(Parser *p);
 bool at_word(const Parser *p, const char *word);
 void newlines(Parser *p);
+// Whether the tokens `n` and `n + 1` after the next one have nothing between them.
+bool touches_next(const Parser *p, size_t n);
+// Whether the `<` that is next, after a name, opens a list of types.
+bool at_type_list(Parser *p);
 void recover(Parser *p, Recovery mode, Kind close);
 Node *error_line(Parser *p, const Token *start);
 void end_line(Parser *p, const Token *before);

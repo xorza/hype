@@ -21,7 +21,7 @@ use check.literal.{character, constant, literal, string}
 use check.marker.markers
 use check.operator.{binary, unary}
 use check.pending.{settle_body, settled}
-use check.place.{field, index, library_variable}
+use check.place.{field, index, library_variable, place}
 use check.reflection.{comptime_for, holds_items, reflected_value}
 use check.resolved.resolved
 use check.statement.{
@@ -877,6 +877,7 @@ impl Checker {
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Bracket(base:, args:) => index(self, base, args, node),
+            .Generic(base:, ..) => self.generic_value(base, node, expect),
             .Match(scrutinees:, arms:) => {
                 match_(self, scrutinees, arms, ArmValues.Written, node, expect)
             },
@@ -954,7 +955,9 @@ impl Checker {
     pub fn named_value(self: &mut Self, named: Named, node: NodeId, expect: Expect) -> ExprId {
         match named {
             .Def(def) => match self.names.program.defs[def].kind {
-                .Fn | .ExternFn => return function_value(self, def, node, expect),
+                .Fn | .ExternFn => {
+                    return function_value(self, def, StatedArgs.Unstated, node, expect)
+                },
                 .TypeName => {
                     if is_wrong_type_name(&mut self.names, def) {
                         return self.error_expr(node)
@@ -973,6 +976,24 @@ impl Checker {
             .Module(..) | .Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
+        self.error_expr(node)
+    }
+
+    /// `base<args>` at `node` where a value is: a function with the arguments it is generic over.
+    fn generic_value(self: &mut Self, base: NodeId, node: NodeId, expect: Expect) -> ExprId {
+        match self.named_before_dot(node) {
+            Some((named: Ok(.Def(def)), stated:)) if self.names.program.defs[def].kind is
+                    .Fn | .ExternFn => return function_value(self, def, stated, node, expect),
+            Some((named: Ok(_), ..)) => self.expected(Expected.Value, node),
+            Some((named: Err(_), ..)) => { },
+            None => {
+                let value = place(self, base, Expect.Anything)
+                if self.body.hir.tys[value] != self.error {
+                    let at = self.names.at(node)
+                    self.names.error(SemaError.Resolve(ResolveError.TypesOfValue(at))).drop()
+                }
+            },
+        }
         self.error_expr(node)
     }
 
@@ -1028,9 +1049,9 @@ impl Checker {
                 let named = member_with_args(&mut self.names, module, name, node)
                 self.with_own(named)
             },
-            .Bracket(base:, args:) => {
+            .Bracket(base:, args:) | .Generic(base:, args:) => {
                 // Only the first after a name are its arguments, and what is after those is an index.
-                if self.names.node(base) is .Bracket(..) {
+                if self.names.node(base) is .Bracket(..) | .Generic(..) {
                     return None
                 }
                 let (named:, stated: written) = self.named_before_dot(base)?

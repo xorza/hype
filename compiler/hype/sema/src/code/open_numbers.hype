@@ -65,6 +65,7 @@ impl Open {
             .Await(value) |
             .Field(base: value, ..) |
             .Bracket(base: value, ..) |
+            .Generic(base: value, ..) |
             .FieldValue(value:, ..) |
             .Binary(op: .Shl | .Shr, lhs: value, ..) => self.said(value),
             .Binary(
@@ -215,7 +216,7 @@ impl Open {
                 return Said.NoValue
             }
             // What it is of is written.
-            if code.ast().node(callee) is .Bracket(..) {
+            if code.ast().node(callee) is .Bracket(..) | .Generic(..) {
                 return Said.Type
             }
             return match hir.tables.exprs[expr] {

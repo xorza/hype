@@ -228,14 +228,16 @@ static Node *generic(Parser *p) {
                 CHILD_OF(BOUND, bound), CHILD_OF(DEFAULT, def));
 }
 static Node *generics(Parser *p) {
-    if (peek(p) != T_LB) {
+    if (peek(p) != T_LB && peek(p) != T_LT) {
         return NULL;
     }
-    if (nth(p, 1) == T_RB) {
-        problem(p, p->at, ERR_EMPTY_BRACKETS);
+    const bool in_brackets = peek(p) == T_LB;
+    const Kind close = in_brackets ? T_RB : T_GT;
+    if (nth(p, 1) == close) {
+        problem(p, p->at, in_brackets ? ERR_EMPTY_BRACKETS : ERR_EMPTY_TYPES);
     }
     bump(p);
-    return commas(p, T_RB, generic);
+    return commas(p, close, generic);
 }
 Node *param(Parser *p) {
     const Token *start = p->at;
@@ -485,7 +487,7 @@ static Node *type_item(Parser *p, const Token *start, Marks m, Tag visible, Tag 
     if (!id) {
         return error_line(p, start);
     }
-    if (k == T_EFFECT && peek(p) == T_LB) {
+    if (k == T_EFFECT && (peek(p) == T_LB || peek(p) == T_LT)) {
         problem(p, p->at, ERR_GENERIC_EFFECT);
     }
     Node *types = generics(p);

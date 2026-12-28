@@ -783,10 +783,10 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
     bool valid = true;
     // One that the call writes was held to its parameter as it was read.
     const Node *callee = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    const Node *given = callee->kind == N_BRACKET ? child(callee, R_ARGS) : NULL;
-    const Node *path = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+    const Node *given = has_types(callee) ? child(callee, R_ARGS) : NULL;
+    const Node *path = has_types(callee) ? required(callee, R_BASE) : callee;
     const Node *base = path->kind == N_FIELD ? required(path, R_BASE) : NULL;
-    const size_t of_owner = base && base->kind == N_BRACKET ? node_count(child(base, R_ARGS)) : 0;
+    const size_t of_owner = base && has_types(base) ? node_count(child(base, R_ARGS)) : 0;
     for (size_t i = 0; i < args.count; ++i) {
         if (i >= function->impl_count && given) {
             given = given->next;

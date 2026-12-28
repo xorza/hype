@@ -1,0 +1,14 @@
+// A list that nothing closes, one with nothing in it, and what is no list.
+fn a(x: Vec<>, y: Map<K V, W>) { }
+fn b(x: Vec<u8) { }
+fn c<>(x: u8) { }
+fn d() {
+    let x = Vec<>.new()
+    let y = f<Item = u8, u16>()
+    let z = a < b < c
+    let w = a < b > c
+    let v: Vec<u8 = 3
+    let u = f(a < b, c > (d))
+    let t = Array<u8, N >> 1>.new()
+}
+effect Named<T> { }

@@ -136,6 +136,8 @@ pub enum ResolveError {
     NamelessType(ty: TyId, at: Location),
     /// `pick[i32]`, a function with its arguments, where a value is.
     ArgsOfValue(at: Location),
+    /// Generic arguments after a value.
+    TypesOfValue(at: Location),
     /// An associated type of a type that is known, `Self.Item` in an `impl` of no trait.
     AssocOfKnown(at: Location),
     /// An associated type in the header of an impl, whose bounds are read after it.
@@ -597,6 +599,13 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it",
+                ),
+                location: at,
+            ),
+            .TypesOfValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`",
                 ),
                 location: at,
             ),

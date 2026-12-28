@@ -1,0 +1,592 @@
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=map
+      generics:
+        TypeParam name=T
+          bound: Binary op=Add
+            lhs: Name Eq
+            rhs: Name Hash
+        TypeParam name=U
+          default: Name Heap
+        TypeParam name=V
+          attributes:
+            Attribute
+              value: Name must_close
+        ValueParam name=N
+          ty: Name usize
+      params:
+        Param mutability=Shared name=x
+          ty: Generic
+            base: Name Map
+            args:
+              Name K
+              Name V
+        Param mutability=Shared name=each
+          ty: FnType asyncness=Plain
+            params:
+              Name K
+            ret: Generic
+              base: Name Map
+              args:
+                Name K
+                Name V
+            from:
+              Name x
+        Param mutability=Shared name=slice
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Generic
+                  base: Name Map
+                  args:
+                    Name K
+                    Name V
+        Param mutability=Shared name=size
+          ty: Generic
+            base: Name Array
+            args:
+              Name u8
+              Name N
+      ret: Generic
+        base: Name Map
+        args:
+          Name K
+          Generic
+            base: Name Vec
+            args:
+              Name V
+      from:
+        Name x
+      body: Block
+        statements:
+          Let
+            pattern: Name made
+            ty: Generic
+              base: Name Vec
+              args:
+                Generic
+                  base: Name Vec
+                  args:
+                    Name u8
+            value: Call
+              callee: Field name=new
+                base: Generic
+                  base: Name Vec
+                  args:
+                    Generic
+                      base: Name Vec
+                      args:
+                        Name u8
+              args:
+                Name heap
+          Let
+            pattern: Name deep
+            value: Call
+              callee: Generic
+                base: Name A
+                args:
+                  Generic
+                    base: Name B
+                    args:
+                      Generic
+                        base: Name C
+                        args:
+                          Generic
+                            base: Name D
+                            args:
+                              Name i32
+              args:
+                Name a
+          Let
+            pattern: Name size
+            value: Binary op=Add
+              lhs: Call
+                callee: Generic
+                  base: Name size_of
+                  args:
+                    Generic
+                      base: Name Map
+                      args:
+                        Name K
+                        Name V
+              rhs: Call
+                callee: Generic
+                  base: Name size_of
+                  args:
+                    Name T
+          Let
+            pattern: Name of
+            value: Array
+              items:
+                Generic
+                  base: Name Map
+                  args:
+                    Name K
+                    Name V
+                Generic
+                  base: Name Vec
+                  args:
+                    Name u8
+          Let
+            pattern: Name pair
+            value: Tuple
+              fields:
+                Generic
+                  base: Name Map
+                  args:
+                    Name K
+                    Name V
+                Labeled name=first
+                  value: Generic
+                    base: Name Map
+                    args:
+                      Name K
+                      Name V
+          Let
+            pattern: Name same
+            value: Generic
+              base: Name same
+              args:
+                Name i32
+          Let
+            pattern: Name method
+            value: Binary op=Eq
+              lhs: Call
+                callee: Generic
+                  base: Field name=field
+                    base: Name p
+                  args:
+                    Str
+                      pieces:
+                        StrText hp 
+                        Subst
+                          value: Binary op=Lt
+                            lhs: Name a
+                            rhs: Name b
+                        StrText  
+              rhs: Call
+                callee: Generic
+                  base: Field name=get
+                    base: Name q
+                  args:
+                    Name f
+          Let
+            pattern: Name bound
+            value: Call
+              callee: Field name=of
+                base: Generic
+                  base: Name Conv
+                  args:
+                    Unary op=Ref
+                      operand: Char '>'
+                    Unary op=Neg
+                      operand: Int 1
+                    Char 'c'
+                    True true
+                    Paren
+                      inner: Binary op=Shr
+                        lhs: Name N
+                        rhs: Int 1
+                    Paren
+                      inner: Binary op=Lt
+                        lhs: Name a
+                        rhs: Name b
+                    Array
+                      items:
+                        Name u8
+                    Binary op=Add
+                      lhs: Binary op=Mul
+                        lhs: Name N
+                        rhs: Int 2
+                      rhs: Int 1
+              args:
+                Name x
+          Let
+            pattern: Name function
+            value: Call
+              callee: Field name=new
+                base: Generic
+                  base: Name Box
+                  args:
+                    FnType asyncness=Plain
+                      params:
+                        Unary op=Ref
+                          operand: Name Str
+                        Generic
+                          base: Name Map
+                          args:
+                            Name K
+                            Name V
+                      ret: Generic
+                        base: Name Vec
+                        args:
+                          Name u8
+              args:
+                Name f
+          Let
+            pattern: Name owned
+            value: Call
+              callee: Field name=new
+                base: Generic
+                  base: Name Box
+                  args:
+                    Dyn
+                      ty: Generic
+                        base: Name Iterator
+                        args:
+                          StatedType name=Item
+                            value: Generic
+                              base: Name Vec
+                              args:
+                                Name u8
+                      marks:
+                        Name Send
+              args:
+                Name f
+          Let
+            pattern: Name point
+            value: Field name=x
+              base: Call
+                callee: Generic
+                  base: Name Pair
+                  args:
+                    Name A
+                    Name B
+                args:
+                  Labeled name=x
+                    value: Int 1
+          Call
+            callee: Name each
+            args:
+              Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name x
+                    ty: Generic
+                      base: Name Map
+                      args:
+                        Name K
+                        Name V
+                body: Name x
+              Closure asyncness=Plain capture=ByRef
+                params:
+                  ClosureParam
+                    pattern: Name y
+                    ty: Generic
+                      base: Name Vec
+                      args:
+                        Name u8
+                  ClosureParam
+                    pattern: Name z
+                    ty: Generic
+                      base: Name Vec
+                      args:
+                        Name u8
+                body: Name y
+          If
+            condition: Binary op=Or
+              lhs: Binary op=And
+                lhs: Is
+                  value: Name x
+                  pattern: Call
+                    callee: Field name=Some
+                      base: Generic
+                        base: Name Wide
+                        args:
+                          Name A
+                          Name B
+                    args:
+                      Name y
+                rhs: Is
+                  value: Name y
+                  pattern: Field name=None
+                    base: Generic
+                      base: Name Option
+                      args:
+                        Name u8
+              rhs: Name z
+            then: Block
+              statements:
+                Return
+                  value: Try
+                    value: Call
+                      callee: Field name=new
+                        base: Generic
+                          base: Name Vec
+                          args:
+                            Name u8
+                      args:
+                        Name heap
+          If
+            condition: Generic
+              base: Name make
+              args:
+                Name A
+                Name B
+            then: Block
+          Let
+            pattern: Call
+              callee: Generic
+                base: Name Pair
+                args:
+                  Name u8
+              args:
+                Name a
+                MutBind name=b
+            value: Name pair
+          Let
+            pattern: Call
+              callee: Generic
+                base: Name Pair
+                args:
+                  Name u8
+              args:
+                MutBind name=a
+                MutBind name=b
+            value: Name pair
+          Field name=h
+            base: Call
+              callee: Generic
+                base: Field name=g
+                  base: Call
+                    callee: Generic
+                      base: Field name=f
+                        base: Name x
+                      args:
+                        Name A
+                        Name B
+                args:
+                  Name A
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=compared
+      body: Block
+        statements:
+          If
+            condition: Binary op=Lt
+              lhs: Name i
+              rhs: Name n
+            then: Block
+          If
+            condition: Binary op=And
+              lhs: Binary op=Lt
+                lhs: Field name=b
+                  base: Name a
+                rhs: Name c
+              rhs: Binary op=Gt
+                lhs: Name d
+                rhs: Paren
+                  inner: Name e
+            then: Block
+          If
+            condition: Binary op=Or
+              lhs: Binary op=Lt
+                lhs: Name a
+                rhs: Binary op=Sub
+                  lhs: Name b
+                  rhs: Int 1
+              rhs: Binary op=Gt
+                lhs: Name c
+                rhs: Name d
+            then: Block
+          Call
+            callee: Name call
+            args:
+              Binary op=Lt
+                lhs: Name a
+                rhs: Name b
+              Binary op=Gt
+                lhs: Name c
+                rhs: Name d
+          Call
+            callee: Name call
+            args:
+              Binary op=Lt
+                lhs: Name a
+                rhs: Name b
+              Binary op=Gt
+                lhs: Name c
+                rhs: Unary op=Neg
+                  operand: Name d
+              Binary op=Lt
+                lhs: Name e
+                rhs: Name f
+              Binary op=Gt
+                lhs: Name g
+                rhs: Unary op=Ref
+                  operand: Name h
+              Binary op=Lt
+                lhs: Name i
+                rhs: Name j
+              Binary op=Gt
+                lhs: Name k
+                rhs: Array
+                  items:
+                    Name l
+          Call
+            callee: Name call
+            args:
+              Binary op=Lt
+                lhs: Name a
+                rhs: Name b
+              Binary op=Ge
+                lhs: Name c
+                rhs: Name d
+              Binary op=Lt
+                lhs: Name e
+                rhs: Name f
+              Binary op=Shr
+                lhs: Name g
+                rhs: Int 2
+          Call
+            callee: Name call
+            args:
+              Binary op=Lt
+                lhs: Name a
+                rhs: Call
+                  callee: Name f
+                  args:
+                    Closure asyncness=Plain capture=ByRef
+                      params:
+                        ClosureParam
+                          pattern: Name x
+                      body: Block
+                        statements:
+                          Let
+                            pattern: Name y
+                            value: Binary op=Lt
+                              lhs: Name x
+                              rhs: Name z
+                          Name y
+              Binary op=Gt
+                lhs: Name b
+                rhs: Name c
+          Call
+            callee: Name call
+            args:
+              Binary op=Lt
+                lhs: Name a
+                rhs: Paren
+                  inner: Binary op=Lt
+                    lhs: Name b
+                    rhs: Name c
+              Binary op=Gt
+                lhs: Name d
+                rhs: Name e
+          Let
+            pattern: Name shifted
+            value: Binary op=Ge
+              lhs: Binary op=Shr
+                lhs: Binary op=Shl
+                  lhs: Name a
+                  rhs: Int 2
+                rhs: Int 1
+              rhs: Name b
+          Let
+            pattern: Name wide
+            value: Binary op=Gt
+              lhs: Name a
+              rhs: Name b
+          Let
+            pattern: Name down
+            value: Binary op=Shr
+              lhs: Binary op=Shr
+                lhs: Name a
+                rhs: Name b
+              rhs: Name c
+          Binary op=ShrAssign
+            lhs: Name a
+            rhs: Int 2
+          Binary op=ShrAssign
+            lhs: Name a
+            rhs: Int 2
+          Let
+            pattern: Name x
+            value: Binary op=Lt
+              lhs: Int 1
+              rhs: Name n
+          Let
+            pattern: Name y
+            value: Binary op=Lt
+              lhs: Call
+                callee: Name f
+              rhs: Name n
+    Struct visibility=Private name=Map
+      generics:
+        TypeParam name=K
+        TypeParam name=V
+      members:
+        FieldDecl visibility=Private
+          name: Name items
+          ty: Generic
+            base: Name Vec
+            args:
+              Tuple
+                fields:
+                  Labeled name=key
+                    value: Name K
+                  Labeled name=value
+                    value: Name V
+    Enum visibility=Private name=Tree
+      generics:
+        TypeParam name=T
+      variants:
+        Variant name=Leaf
+        Variant name=Node
+          fields:
+            FieldDecl visibility=Private
+              name: Name left
+              ty: Generic
+                base: Name Box
+                args:
+                  Generic
+                    base: Name Tree
+                    args:
+                      Name T
+            FieldDecl visibility=Private
+              name: Name right
+              ty: Generic
+                base: Name Box
+                args:
+                  Generic
+                    base: Name Tree
+                    args:
+                      Name T
+    Impl safety=Safe
+      generics:
+        TypeParam name=T
+          bound: Name Show
+      implemented: Generic
+        base: Name From
+        args:
+          Generic
+            base: Name Pair
+            args:
+              Name A
+              Name B
+      ty: Generic
+        base: Name Vec
+        args:
+          Name T
+      items:
+        AssocType name=Output
+          ty: Generic
+            base: Name Map
+            args:
+              Name K
+              Name V
+        ComptimeLet visibility=Private name=EMPTY
+          ty: Generic
+            base: Name Vec
+            args:
+              Name T
+          value: Call
+            callee: Field name=new
+              base: Generic
+                base: Name Vec
+                args:
+                  Name T
+    ComptimeLet visibility=Private name=Alias
+      value: Generic
+        base: Name Map
+        args:
+          Name K
+          Name V

@@ -235,7 +235,7 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
     const char *every = combine(c->arena, "a destructor runs for every `", item->name, "`, ");
     Generics own = fresh_arguments(c->arena, impl->generics);
     const Node *written = required(impl->node, R_TY);
-    const Node *arg = written->kind == N_BRACKET ? child(written, R_ARGS) : NULL;
+    const Node *arg = has_types(written) ? child(written, R_ARGS) : NULL;
     for (size_t i = 0; i < declared.count; ++i) {
         const Parameter *mine = header_parameter(own, &given.args[i]);
         if (!mine || own.args[mine->index].type.kind != UNKNOWN) {
