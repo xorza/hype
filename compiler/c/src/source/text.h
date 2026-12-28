@@ -17,6 +17,7 @@ typedef struct {
 const char *combine(Arena *arena, const char *a, const char *b, const char *c);
 // The path of `part` in the folder `base`.
 char *copy_text(Arena *arena, Text text);
+bool same_text(Text a, Text b);
 bool equals(Text text, const char *string);
 bool utf8_valid(Text text);
 uint32_t scalar(const char *input, size_t *offset);

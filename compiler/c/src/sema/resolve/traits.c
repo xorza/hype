@@ -504,8 +504,7 @@ const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node
             continue;
         }
         const Token *other = token_of(old, R_NAME);
-        const Text previous = spelling(syntax, other);
-        if (name.length == previous.length && !memcmp(name.data, previous.data, name.length)) {
+        if (same_text(name, spelling(syntax, other))) {
             return other;
         }
     }

@@ -66,8 +66,7 @@ static const Node *declaration(const Trait *trait, Text name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if (n->kind == N_ASSOC_TYPE) {
-            const Text own = spelling(item->module->syntax, token_of(n, R_NAME));
-            if (own.length == name.length && !memcmp(own.data, name.data, name.length)) {
+            if (same_text(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
                 return n;
             }
         }

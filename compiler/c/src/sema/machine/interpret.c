@@ -483,7 +483,8 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
         const Text start = call->args[0].source.literal->value.text;
         // Formatting the message can itself panic after printing part of it.
         for (size_t end = out->message.length; end >= start.length && end; end--) {
-            if (!memcmp(out->message.data + end - start.length, start.data, start.length)) {
+            const char *last = out->message.data + end - start.length;
+            if (same_text((Text){.data = last, .length = start.length}, start)) {
                 out->message.length -= end;
                 memmove(out->message.data, out->message.data + end, out->message.length);
                 break;
@@ -715,10 +716,8 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 const Text x = text_value(mir, stack, &i->args[0]);
                 const Text y = text_value(mir, stack, &i->args[1]);
                 s->work += x.length;
-                const bool same =
-                    x.length == y.length && (!x.length || !memcmp(x.data, y.data, x.length));
                 if (dest.bytes) {
-                    put_number(dest, width, same == (i->data.op == V_EQ));
+                    put_number(dest, width, same_text(x, y) == (i->data.op == V_EQ));
                 }
                 break;
             }

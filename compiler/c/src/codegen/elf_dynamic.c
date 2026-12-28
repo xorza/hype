@@ -24,14 +24,13 @@ static size_t search_order(Buffer *names, Target target, const Imports *api, siz
         const char *file = library_file(target, library);
         libraries[count++] = elf_name(names, file);
         if (file != library) {
-            const size_t length = (size_t)(file - library) - 1;
+            const Text folder = {.data = library, .length = (size_t)(file - library) - 1};
             size_t j = 0;
-            while (j < folder_count &&
-                   (folders[j].length != length || memcmp(folders[j].data, library, length) != 0)) {
+            while (j < folder_count && !same_text(folders[j], folder)) {
                 ++j;
             }
             if (j == folder_count) {
-                folders[folder_count++] = (Text){.data = library, .length = length};
+                folders[folder_count++] = folder;
             }
         }
     }

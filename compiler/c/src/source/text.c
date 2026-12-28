@@ -9,9 +9,12 @@ char *copy_text(Arena *arena, Text text) {
     data[text.length] = 0;
     return data;
 }
+bool same_text(Text a, Text b) {
+    // An empty one may have no data, which `memcmp` takes from nobody.
+    return a.length == b.length && (!a.length || !memcmp(a.data, b.data, a.length));
+}
 bool equals(Text text, const char *string) {
-    return text.length == strlen(string) &&
-           (text.length == 0 || memcmp(text.data, string, text.length) == 0);
+    return same_text(text, (Text){.data = string, .length = strlen(string)});
 }
 static unsigned trailing(unsigned char first) {
     if (first < 128) {

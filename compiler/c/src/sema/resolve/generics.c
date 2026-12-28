@@ -77,8 +77,7 @@ static uint64_t text_hash(Text text) {
     return hash;
 }
 static bool has_text(const void *known, const void *text) {
-    const Text a = ((const TextArgument *)known)->literal->value.text, b = *(const Text *)text;
-    return a.length == b.length && !memcmp(a.data, b.data, a.length);
+    return same_text(((const TextArgument *)known)->literal->value.text, *(const Text *)text);
 }
 Argument literal_argument(Checker *c, const Expr *e) {
     if (!is_text(e->type)) {

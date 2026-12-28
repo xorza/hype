@@ -69,8 +69,7 @@ static Head constructor_of(const Shape *s) {
 }
 static bool same_head(Head a, Head b) {
     if (a.literal && b.literal) {
-        const Text x = a.literal->value.text, y = b.literal->value.text;
-        return x.length == y.length && !memcmp(x.data, y.data, x.length);
+        return same_text(a.literal->value.text, b.literal->value.text);
     }
     return a.literal == b.literal && a.bits == b.bits;
 }
