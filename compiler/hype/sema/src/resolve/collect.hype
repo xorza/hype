@@ -57,7 +57,7 @@ impl Collector {
     }
 
     fn module(self: &mut Self, module: ModuleId) {
-        self.parents_at_top(module)
+        self.locals_at_top(module)
         let file = self.program.sources.modules[module].file
         let items = match self.program.sources
             .ast(file)
@@ -122,23 +122,21 @@ impl Collector {
         }
     }
 
-    /// Reports each `pub(parent)` of a module with none above it.
-    fn parents_at_top(self: &mut Self, module: ModuleId) {
+    /// Reports each `local` of a module with none above it.
+    fn locals_at_top(self: &mut Self, module: ModuleId) {
         let program = &mut *self.program
         let file = program.sources.modules[module].file
         if !program.paths[program.sources.modules[module].parent].is_empty() {
             return
         }
-        let tokens = program.sources.ast(file).tokens()
-        mut is_after_pub = false
-        for id in tokens.ids() {
-            let kind = tokens.get(id).kind
-            // Nothing else in the language has a `(` after a `pub`.
-            if is_after_pub && kind == TokenKind.LParen {
-                let at = program.token_location(file, TokenId.new(id.index() - 1))
-                program.told.report(SemaError.Resolve(ResolveError.ParentAtTop(at))).drop()
+        for id in program.sources.ast(file).ids() {
+            let word = program.sources
+                .ast(file)
+                .local_word(program.sources.files()[file].text(), id)
+            if word is Some(word) {
+                let at = program.token_location(file, word)
+                program.told.report(SemaError.Resolve(ResolveError.LocalAtTop(at))).drop()
             }
-            is_after_pub = kind == TokenKind.KwPub
         }
     }
 

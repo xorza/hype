@@ -10,4 +10,18 @@ pub(parent) export fn i() { }
 export use a.b
 pub(parent) impl A { }
 trait T { export type J }
+local impl A { }
+local use a.b
+local type B = u8
+local test "a" { }
+pub local fn j() { }
+unsafe local fn k() { }
+local pub fn l() { }
+fn m() {
+    local fn n() { }
+    local x
+}
+local
+fn o() { }
+struct G { local comptime if a { b: i32 } }
 fn last() { }

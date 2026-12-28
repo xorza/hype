@@ -7,7 +7,7 @@ use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, en
 use formatter.run_line.RunLine
 use formatter.use_run.{UseLine, use_run}
 use layout.{GroupKind, Mark, Op}
-use syntax.node.{NO_NODES, Node, NodeId, NodeList}
+use syntax.node.{NO_NODES, Node, NodeId, NodeList, Visibility}
 use syntax.token.TokenKind
 use used_names.used_names
 
@@ -104,6 +104,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             docs:,
             attributes:,
             when:,
+            visibility:,
             generics:,
             params:,
             variadic:,
@@ -116,7 +117,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
             let mark = f.open()
-            write_visibility(f)
+            write_visibility(f, visibility)
             write_words(f)
             f.word(TokenKind.KwFn)
             f.take(TokenKind.Ident)
@@ -148,23 +149,23 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             f.space()
             block(f, body, Place.Statement).drop()
         },
-        .Struct(docs:, attributes:, when:, generics:, members:, ..) => {
-            type_head(f, docs, attributes, when, TokenKind.KwStruct, generics)
+        .Struct(docs:, attributes:, when:, visibility:, generics:, members:, ..) => {
+            type_head(f, docs, attributes, when, visibility, TokenKind.KwStruct, generics)
             f.space()
             write_members(f, members)
         },
-        .Enum(docs:, attributes:, when:, generics:, variants:, ..) => {
-            type_head(f, docs, attributes, when, TokenKind.KwEnum, generics)
+        .Enum(docs:, attributes:, when:, visibility:, generics:, variants:, ..) => {
+            type_head(f, docs, attributes, when, visibility, TokenKind.KwEnum, generics)
             f.space()
             comma_list(f, TokenKind.LBrace, variants, Brackets.Braces, Items.Variant).drop()
         },
-        .Trait(docs:, attributes:, when:, generics:, bounds:, items:, ..) => {
-            type_head(f, docs, attributes, when, TokenKind.KwTrait, generics)
+        .Trait(docs:, attributes:, when:, visibility:, generics:, bounds:, items:, ..) => {
+            type_head(f, docs, attributes, when, visibility, TokenKind.KwTrait, generics)
             annotation(f, bounds)
             item_body(f, items)
         },
-        .Effect(docs:, attributes:, when:, items:, ..) => {
-            type_head(f, docs, attributes, when, TokenKind.KwEffect, NO_NODES)
+        .Effect(docs:, attributes:, when:, visibility:, items:, ..) => {
+            type_head(f, docs, attributes, when, visibility, TokenKind.KwEffect, NO_NODES)
             item_body(f, items)
         },
         .Impl(docs:, attributes:, when:, generics:, implemented:, ty:, used_effects:, items:, ..) =>
@@ -204,20 +205,20 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
                 comma_list(f, TokenKind.LBrace, names, Brackets.Filled, Items.UsedName).drop()
             }
         },
-        .ComptimeLet(docs:, attributes:, when:, ty:, value: inner, ..) => {
+        .ComptimeLet(docs:, attributes:, when:, visibility:, ty:, value: inner, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
-            write_visibility(f)
+            write_visibility(f, visibility)
             f.word(TokenKind.KwComptime)
             f.take(TokenKind.Ident)
             annotation(f, ty)
             f.space()
             assigned(f, TokenKind.Eq, inner).drop()
         },
-        .ExternLet(docs:, attributes:, when:, ty:, ..) => {
+        .ExternLet(docs:, attributes:, when:, visibility:, ty:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
-            write_visibility(f)
+            write_visibility(f, visibility)
             write_words(f)
             f.take_any()
             f.space()
@@ -243,17 +244,22 @@ fn write_words(f: &mut Formatter) {
     }
 }
 
-/// `export`, `pub` or `pub(parent)`, and a space, or nothing.
-fn write_visibility(f: &mut Formatter) {
-    f.eat_word(TokenKind.KwExport)
-    if !f.eat(TokenKind.KwPub) {
-        return
+/// `export`, `pub` or `local`, and a space, or nothing.
+fn write_visibility(f: &mut Formatter, visibility: Visibility) {
+    match visibility {
+        .Private => { },
+        .Exported => f.word(TokenKind.KwExport),
+        .Package => f.word(TokenKind.KwPub),
+        .Parent => {
+            if f.eat(TokenKind.KwPub) {
+                f.take(TokenKind.LParen)
+                f.take(TokenKind.Ident)
+                f.word(TokenKind.RParen)
+            } else {
+                f.word(TokenKind.Ident)
+            }
+        },
     }
-    if f.eat(TokenKind.LParen) {
-        f.take(TokenKind.Ident)
-        f.take(TokenKind.RParen)
-    }
-    f.space()
 }
 
 /// What starts a struct, an enum, a trait or an effect, up to its generic parameters.
@@ -262,12 +268,13 @@ fn type_head(
     docs: NodeList,
     attributes: NodeList,
     when: Option<NodeId>,
+    visibility: Visibility,
     keyword: TokenKind,
     generics: NodeList,
 ) {
     write_docs(f, docs)
     write_attributes(f, attributes, when)
-    write_visibility(f)
+    write_visibility(f, visibility)
     f.eat_word(TokenKind.KwUnsafe)
     f.word(keyword)
     f.take(TokenKind.Ident)
@@ -434,10 +441,10 @@ fn write_members(f: &mut Formatter, members: NodeList) {
 /// A field, or a `comptime` block of more of them.
 pub(parent) fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
     match f.node(member) {
-        .FieldDecl(docs:, attributes:, name:, ty:, default:, ..) => {
+        .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:, ..) => {
             write_docs(f, docs)
             inline_attributes(f, attributes)
-            write_visibility(f)
+            write_visibility(f, visibility)
             value(f, name)
             annotation(f, Some(ty))
             let default = default else return None

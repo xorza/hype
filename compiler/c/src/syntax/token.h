@@ -234,3 +234,4 @@ void decode_piece(Syntax *s, const Token *token, Buffer *out);
 void lex(Syntax *s);
 // Whether a line may end after `k`, which ends a statement there.
 bool ends_statement(Kind k);
+bool is_local(const Syntax *s, const Token *at);

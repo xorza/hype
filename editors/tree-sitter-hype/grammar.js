@@ -127,7 +127,7 @@ function lines($, rule) {
 
 // `Parser.visibility`
 function visibility() {
-  const level = choice("export", "pub", seq("pub", "(", "parent", ")"));
+  const level = choice("export", "pub", seq("pub", "(", "parent", ")"), "local");
   return optional(field("visibility", level));
 }
 
@@ -993,8 +993,8 @@ module.exports = grammar({
 
     wildcard: (_) => "_",
 
-    // `test` and `bench` are names too where the lexer looks for the item of each.
-    name: ($) => choice($._word, "test", "bench"),
+    // Those are names too where the lexer looks for what each starts. `local (` is no word and a name.
+    name: ($) => choice($._word, "test", "bench", prec(1, "local")),
 
     _word: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 

@@ -217,6 +217,7 @@
   "impl"
   "inner"
   "let"
+  "local"
   "module"
   "move"
   "mut"

@@ -258,6 +258,10 @@ unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub(parent) unsafe extern "libc.so.6" mut optind: i32
 unsafe extern let stdout: *mut u8
 pub(parent) comptime NEAR = 1
+local comptime NEARER = 1
+@inline
+local async unsafe fn all() { }
+local struct Seen { local: i32, local local: i32 }
 
 /// Of a test.
 test "a row is read" { }

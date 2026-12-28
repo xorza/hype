@@ -307,6 +307,18 @@ impl TokenKind {
         }
     }
 
+    /// Whether a declaration may start with it, or go on with it after `local`. No expression has one of these
+    /// after a name, so a `local` before it is the word.
+    pub fn starts_declaration(self: Self) -> bool {
+        match self {
+            .Ident | .KwFn | .KwAsync | .KwUnsafe | .KwExtern | .KwLet | .KwMut | .KwComptime =>
+                true,
+            .KwStruct | .KwEnum | .KwTrait | .KwEffect | .KwImpl | .KwUse | .KwPub | .KwExport =>
+                true,
+            _ => false,
+        }
+    }
+
     /// Whether a line end after this token closes the statement: a name, a literal, a closing
     /// bracket, `?`, or a keyword that is a whole statement. A `>` may be one, and the parser reads on after an operator.
     pub fn ends_statement(self: Self) -> bool {

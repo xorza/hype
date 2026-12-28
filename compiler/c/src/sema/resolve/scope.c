@@ -174,7 +174,8 @@ Tag exposed_by(Module *module, const Node *item, Tag outer) {
     Tag visible = tag_of(item, R_VISIBILITY);
     if (visible == V_PARENT && !parent(module).length) {
         const Token *keyword = item->first;
-        while (keyword < item->last && keyword->kind != T_PUB) {
+        while (keyword < item->last && keyword->kind != T_PUB &&
+               !is_local(module->syntax, keyword)) {
             keyword++;
         }
         diagnose(module->syntax,

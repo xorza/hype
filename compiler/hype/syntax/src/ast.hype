@@ -11,11 +11,11 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.{SyntaxError, SyntaxErrorKind}
-use node.{Node, NodeId, NodeList}
+use node.{Node, NodeId, NodeList, Visibility}
 use parser.Parser
 use source.span.Span
 use token.{TokenId, TokenKind}
-use tokens.{Tokens, token_text}
+use tokens.{Tokens, is_local, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
 /// last node is the root, and no node stands more than [`HEIGHT_MAX`](error.HEIGHT_MAX) levels under it, so a
@@ -248,6 +248,32 @@ impl Ast {
             .FieldDecl(name:, ..) => self.first_token(name),
             _ => return None,
         })
+    }
+
+    /// The word that shows `node` to the module above and to all under that one, in `text`, which this tree was
+    /// parsed from. `None` of a node that another word or none does.
+    export fn local_word(self: &Self, text: &Str, node: NodeId) -> Option<TokenId> {
+        let visibility = match self.node(node) {
+            .Fn(visibility:, ..) |
+            .Struct(visibility:, ..) |
+            .FieldDecl(visibility:, ..) |
+            .Enum(visibility:, ..) |
+            .ExternLet(visibility:, ..) |
+            .Trait(visibility:, ..) |
+            .Effect(visibility:, ..) |
+            .ComptimeLet(visibility:, ..) => visibility,
+            _ => return None,
+        }
+        if visibility != Visibility.Parent {
+            return None
+        }
+        // Markers stand before it.
+        mut at = self.first_token(node)
+        while !(self.tokens.kind_at(at.index()) == TokenKind.KwPub ||
+            is_local(&self.tokens, text, at)) {
+            at = TokenId.new(at.index() + 1)
+        }
+        Some(at)
     }
 
     /// What is in the parentheses around `node`.

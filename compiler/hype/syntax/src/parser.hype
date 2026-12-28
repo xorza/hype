@@ -19,7 +19,7 @@ use parser.unclosed.Unclosed
 use power.Power
 use source.span.Span
 use token.{TokenId, TokenKind}
-use tokens.token_text
+use tokens.{is_local, token_text}
 
 /// One run over a text's tokens, which fills the tree it is given. Recursive descent, with a
 /// Pratt loop for operators. It never fails: where no tree fits, it reports, leaves an `Error`
@@ -798,6 +798,10 @@ impl Parser {
         if self.eat(TokenKind.KwExport) {
             return Visibility.Exported
         }
+        if self.at_local(0) {
+            self.skip()
+            return Visibility.Parent
+        }
         if !self.eat(TokenKind.KwPub) {
             return Visibility.Private
         }
@@ -821,7 +825,7 @@ impl Parser {
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
-            _ => self.at_type_item() || self.at_test() is Some(_),
+            _ => self.at_type_item() || self.at_test() is Some(_) || self.at_local(0),
         }
     }
 
@@ -845,6 +849,12 @@ impl Parser {
         self.at(TokenKind.Ident) && self.word(self.pos) == word
     }
 
+    /// Whether the token `n` after the next one is the word `local`.
+    fn at_local(self: &Self, n: usize) -> bool {
+        self.nth(n + 1) != TokenKind.Eof &&
+            is_local(self.ast.tokens(), self.text, TokenId.new(self.pos + n))
+    }
+
     pub fn word(self: &Self, token: usize) -> &Str {
         token_text(self.ast.tokens(), self.text, TokenId.new(token))
     }
@@ -864,6 +874,7 @@ impl Parser {
                 .KwAsync | .KwPub | .KwExport => { },
                 .KwUnsafe => is_unsafe = true,
                 .KwExtern => return true,
+                _ if self.at_local(n) => { },
                 _ => break,
             }
             n += 1
@@ -884,7 +895,7 @@ impl Parser {
         if !self.at_function() {
             return words
         }
-        // The place of the word before in `pub async unsafe extern`, `pub` and `export` the first.
+        // The place of the word before in `pub async unsafe extern`, the one for who sees it the first.
         mut place_before = 0_usize
         loop {
             let place = match self.kind() {
@@ -901,6 +912,7 @@ impl Parser {
                     words.linkage = Linkage.Extern
                     3
                 },
+                _ if self.at_local(0) => 0,
                 _ => return words,
             }
             if place <= place_before {

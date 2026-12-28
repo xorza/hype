@@ -1,0 +1,98 @@
+File
+  items:
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=near
+      body: Block
+    Fn visibility=Parent asyncness=Async safety=Unsafe linkage=Own name=all
+      body: Block
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=below
+      attributes:
+        Attribute
+          value: Name inline
+      body: Block
+    ExternLet visibility=Parent safety=Unsafe library=libc.so.6 mutability=Mutable name=optind
+      ty: Name i32
+    Struct visibility=Parent name=Seen
+      members:
+        FieldDecl visibility=Private
+          name: Name local
+          ty: Name i32
+        FieldDecl visibility=Parent
+          name: Name seed
+          ty: Name u64
+        FieldDecl visibility=Parent
+          attributes:
+            Attribute
+              value: Name a
+          name: Name local
+          ty: Name u8
+        FieldDecl visibility=Package
+          name: Name local
+          ty: Name u8
+    Enum visibility=Parent name=Kind
+      variants:
+        Variant name=Local
+          fields:
+            FieldDecl visibility=Private
+              name: Name local
+              ty: Name i32
+    Trait visibility=Parent safety=Safe name=Shown
+      items:
+        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=shown
+    Effect visibility=Parent name=Log
+      items:
+        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=write
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+    ComptimeLet visibility=Parent name=NEAR
+      value: Int 1
+    ComptimeLet visibility=Parent name=FAR
+      attributes:
+        Attribute
+          value: Name local
+      value: Int 2
+    Impl safety=Safe
+      ty: Name Seen
+      items:
+        Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=local
+          params:
+            Param mutability=Shared name=local
+              ty: Name Seen
+          ret: Name i32
+          body: Block
+            statements:
+              Let
+                pattern: MutBind name=local
+                value: Field name=local
+                  base: Name local
+              Binary op=AddAssign
+                lhs: Name local
+                rhs: Int 1
+              For
+                pattern: Name local
+                iterable: Name local
+                body: Block
+              If
+                condition: Is
+                  value: Name local
+                  pattern: Call
+                    callee: Name Some
+                    args:
+                      Name local
+                then: Block
+                  statements:
+                    Call
+                      callee: Field name=drop
+                        base: Name local
+              Name local
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after
+      ret: Name local
+      from:
+        Name local
+      body: Block
+        statements:
+          Name local
+          Let
+            pattern: Name a
+            value: Name local

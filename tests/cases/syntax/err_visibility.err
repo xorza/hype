@@ -40,6 +40,45 @@ pub(parent) impl A { }
 err_visibility.hype:12:18: error: an attribute, `pub` or `export` cannot stand before this
 trait T { export type J }
                  ^^^^
+err_visibility.hype:13:7: error: an attribute, `pub` or `export` cannot stand before this
+local impl A { }
+      ^^^^
+err_visibility.hype:14:7: error: an attribute, `pub` or `export` cannot stand before this
+local use a.b
+      ^^^
+err_visibility.hype:15:7: error: an attribute, `pub` or `export` cannot stand before this
+local type B = u8
+      ^^^^
+err_visibility.hype:16:7: error: an attribute, `pub` or `export` cannot stand before this
+local test "a" { }
+      ^^^^
+err_visibility.hype:17:5: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+pub local fn j() { }
+    ^^^^^
+err_visibility.hype:18:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+unsafe local fn k() { }
+       ^^^^^
+err_visibility.hype:19:7: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+local pub fn l() { }
+      ^^^
+err_visibility.hype:21:5: error: an item cannot stand inside a body
+    local fn n() { }
+    ^^^^^
+err_visibility.hype:22:5: error: an item cannot stand inside a body
+    local x
+    ^^^^^
+err_visibility.hype:22:11: error: expected an item, found a name
+    local x
+          ^
+err_visibility.hype:24:1: error: expected an item, found a name
+local
+^^^^^
+err_visibility.hype:26:35: error: expected the end of the line, found `:`
+struct G { local comptime if a { b: i32 } }
+                                  ^
+err_visibility.hype:26:43: error: expected `:`, found `}`
+struct G { local comptime if a { b: i32 } }
+                                          ^
 
 File
   items:
@@ -76,5 +115,39 @@ File
     Trait visibility=Private safety=Safe name=T
       items:
         AssocType name=J
+    Impl safety=Safe
+      ty: Name A
+    Use
+      path: Field name=b
+        base: Name a
+    AssocType name=B
+      ty: Name u8
+    Test kind=Test asyncness=Plain name=a
+      body: Block
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=j
+      body: Block
+    Fn visibility=Parent asyncness=Plain safety=Unsafe linkage=Own name=k
+      body: Block
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=l
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=m
+      body: Block
+        statements:
+          Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=n
+            body: Block
+          Error
+    Error local
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=o
+      body: Block
+    Struct visibility=Private name=G
+      members:
+        FieldDecl visibility=Parent
+          name: Comptime
+            inner: If
+              condition: Name a
+              then: Block
+                statements:
+                  Name b
+          ty: Error }
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=last
       body: Block

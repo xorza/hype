@@ -406,3 +406,31 @@ void report(Syntax *s, Buffer *out) {
         }
     }
 }
+
+// Whether `at` is the word `local`. It is one before a declaration only, as much else is named so.
+bool is_local(const Syntax *s, const Token *at) {
+    if (at->kind != T_IDENT || !equals(spelling(s, at), "local")) {
+        return false;
+    }
+    switch (at[1].kind) {
+    case T_IDENT:
+    case T_FN:
+    case T_ASYNC:
+    case T_UNSAFE:
+    case T_EXTERN:
+    case T_LET:
+    case T_MUT:
+    case T_COMPTIME:
+    case T_STRUCT:
+    case T_ENUM:
+    case T_TRAIT:
+    case T_EFFECT:
+    case T_IMPL:
+    case T_USE:
+    case T_PUB:
+    case T_EXPORT:
+        return true;
+    default:
+        return false;
+    }
+}

@@ -1,0 +1,26 @@
+local fn near() { }
+local async unsafe fn all() { }
+@inline
+local fn below() { }
+local unsafe extern "libc.so.6" mut optind: i32
+local struct Seen { local: i32, local seed: u64, @a local local: u8, pub local: u8 }
+local enum Kind { Local(local: i32) }
+local trait Shown { local fn shown() }
+local effect Log { local fn write(self: &Self) }
+local comptime NEAR = 1
+@local local comptime FAR = 2
+
+impl Seen {
+    local fn local(local: Seen) -> i32 {
+        mut local = local.local
+        local += 1
+        for local in local { }
+        if local is Some(local) { local.drop() }
+        local
+    }
+}
+
+fn after() -> local from local {
+    local
+    let a = local
+}

@@ -81,9 +81,16 @@ static Node *attributes_only(Parser *p) {
     }
     return m.attributes;
 }
+static bool at_local(const Parser *p, size_t n) {
+    return nth(p, n) == T_IDENT && nth(p, n + 1) != T_EOF && is_local(p->s, p->at + n);
+}
 static Tag visibility(Parser *p) {
     if (eat(p, T_EXPORT)) {
         return V_EXPORTED;
+    }
+    if (at_local(p, 0)) {
+        bump(p);
+        return V_PARENT;
     }
     if (!eat(p, T_PUB)) {
         return V_PRIVATE;
@@ -112,7 +119,7 @@ static bool at_function(const Parser *p) {
             unsafe = true;
         } else if (k == T_EXTERN) {
             return true;
-        } else if (k != T_ASYNC && k != T_PUB && k != T_EXPORT) {
+        } else if (k != T_ASYNC && k != T_PUB && k != T_EXPORT && !at_local(p, n)) {
             break;
         }
     }
@@ -146,7 +153,7 @@ bool at_item(const Parser *p) {
     case T_AT:
         return true;
     default:
-        return at_alias(p) || at_test(p);
+        return at_alias(p) || at_test(p) || at_local(p, 0);
     }
 }
 bool at_constant(const Parser *p) {
@@ -373,7 +380,9 @@ static Words words(Parser *p, Tag visible) {
             w.linkage = V_EXTERN;
             break;
         default:
-            return w;
+            if (!at_local(p, 0)) {
+                return w;
+            }
         }
         if (order <= previous) {
             problem(p, p->at, ERR_WORD_ORDER);

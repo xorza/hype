@@ -48,7 +48,7 @@ pub enum ResolveError {
     /// `at` is the name.
     SeenByFewer(at: Location, declared: Location, seen: Audience, audience: Audience),
     /// `pub(parent)` in a module with none above it. `at` is the `pub`.
-    ParentAtTop(at: Location),
+    LocalAtTop(at: Location),
     /// `Self` outside every `impl` block.
     SelfOutsideImpl(at: Location),
     /// `Self` in a marker, a value of its module.
@@ -253,7 +253,7 @@ impl ResolveError {
                 )
                 (message: message.move(), location: at)
             },
-            .ParentAtTop(at) => (
+            .LocalAtTop(at) => (
                 message: String.from(
                     program.heap,
                     "no module is above this one, so `pub(parent)` is `pub`: write that",

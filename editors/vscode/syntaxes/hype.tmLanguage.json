@@ -371,6 +371,11 @@
           }
         },
         {
+          "comment": "`local` is no keyword: it is one before a declaration.",
+          "match": "(?<![A-Za-z0-9_.])local(?=\\s+(?!(?:in|is|else|catch|as)\\b)[A-Za-z_])",
+          "name": "storage.modifier.hype"
+        },
+        {
           "comment": "`parent` is a word of the language in `pub(parent)` alone.",
           "begin": "\\b(pub)\\s*\\(",
           "beginCaptures": {

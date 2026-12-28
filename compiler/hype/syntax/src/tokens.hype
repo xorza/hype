@@ -96,6 +96,14 @@ export fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text
     &text[span.start()..span.end()]
 }
 
+/// Whether the token `id` of `tokens` is the word `local`. It is one before a declaration alone, and elsewhere
+/// a name.
+pub fn is_local(tokens: &Tokens, text: &Str, id: TokenId) -> bool {
+    tokens.kind_at(id.index()) == TokenKind.Ident &&
+        tokens.kind_at(id.index() + 1).starts_declaration() &&
+        token_text(tokens, text, id) == "local"
+}
+
 test "a token is found by any offset in it" fn(heap: Heap) {
     let text = "  ab(c"
     let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))
