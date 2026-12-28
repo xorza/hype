@@ -1,0 +1,5 @@
+name = "tests.inside"
+unsafe = true
+allow_unsafe = ["hype.std"]
+allow_effects = (Random: ["hype.crypto"])
+dependencies = (std: (path: "{repo}/library/std"), crypto: (path: "{repo}/library/crypto"))

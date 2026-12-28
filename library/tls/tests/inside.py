@@ -3,7 +3,8 @@
 import pathlib
 import shutil
 
-LIBRARY = pathlib.Path(__file__).resolve().parents[2]
+HERE = pathlib.Path(__file__).resolve().parent
+LIBRARY = HERE.parents[1]
 
 
 def package_with(modules, folder):
@@ -12,12 +13,6 @@ def package_with(modules, folder):
     shutil.copytree(LIBRARY / "tls/src", folder / "src")
     for module in modules:
         shutil.copy(module, folder / "src")
-    # The part that calls the system has `unsafe` code, which the package that is built may have.
-    (folder / "package.hype").write_text(
-        f'name = "tests.{folder.name}"\n'
-        "unsafe = true\n"
-        'allow_unsafe = ["hype.std"]\n'
-        'allow_effects = (Random: ["hype.crypto"])\n'
-        f'dependencies = (std: (path: "{LIBRARY}/std"), crypto: (path: "{LIBRARY}/crypto"))\n'
-    )
+    manifest = (HERE / "inside/package.hype").read_text()
+    (folder / "package.hype").write_text(manifest.replace("{repo}", LIBRARY.parent.as_posix()))
     return folder

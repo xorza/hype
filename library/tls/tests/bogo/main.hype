@@ -11,15 +11,11 @@ use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, panic}
-use core.string.String
 use core.vec.Vec
-use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
-use error.{Error, InvalidMessage, PeerMisbehaved}
+use enums.{ProtocolVersion, SignatureScheme}
+use error.Error
 use msgs.codec.CodePoint
 use msgs.enums.NamedGroup
 use provider.kx.KxGroup
@@ -30,7 +26,6 @@ use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
-use std.net.net_error.NetError
 use std.out.Out
 use std.random.Random
 use std.time.Time
@@ -437,9 +432,9 @@ fn certified{Fs}(heap: Heap, opts: &Options) -> CertifiedKey {
 }
 
 fn read_file{Fs}(heap: Heap, path: &Str) -> Vec<u8> {
-    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
-    defer file.close()
-    file.read_all(heap) catch _ { panic("no file") }
+    let file = File.open{Fs}(path, OpenMode.Read) catch _ { panic("no file") }
+    defer file.close{Fs}()
+    file.read_all{Fs}(heap) catch _ { panic("no file") }
 }
 
 fn tell{Out}(quit: Quit) -> u8 {
@@ -472,7 +467,7 @@ async fn exec{Clock, Net, Random}(
     for at in 0..8_u64 {
         id[usize.wrapping_from(at)] = u8.wrapping_from(opts.shim_id >> (8 * at))
     }
-    tcp.write(&id).await() catch _ { panic("cannot write") }
+    tcp.write{Net}(&id).await() catch _ { panic("cannot write") }
     mut exchange = Exchange(
         session: session.move(),
         tcp: tcp.move(),
@@ -482,7 +477,7 @@ async fn exec{Clock, Net, Random}(
     )
     let result = exchange.run(opts, count).await()
     let Exchange(tcp:, ..) = exchange.move()
-    tcp.close()
+    tcp.close{Net}()
     result
 }
 
@@ -551,7 +546,7 @@ impl Exchange {
                 self.pending.push_all("hello".as_bytes())
                 sent_message = true
                 self.write_pending()?
-                self.tcp.write(&self.session.sendable()[..1]).await() catch _ {
+                self.tcp.write{Net}(&self.session.sendable()[..1]).await() catch _ {
                     fail Quit(status: 0, why: "IO error")
                 }
                 self.session.sent(1)
@@ -651,7 +646,7 @@ impl Exchange {
             if self.session.sendable().is_empty() {
                 return ()
             }
-            let count = self.tcp.write_some(self.session.sendable()).await() catch _ {
+            let count = self.tcp.write_some{Net}(self.session.sendable()).await() catch _ {
                 fail Quit(status: 0, why: "IO error")
             }
             self.session.sent(count)
@@ -660,14 +655,14 @@ impl Exchange {
 
     async fn read_all_bytes{Clock, Net, Random}(self: &mut Self) -> Result<(), Quit> from static {
         let room = self.session.room() else { panic("no room") }
-        match self.tcp.read(room).await() {
+        match self.tcp.read{Net}(room).await() {
             Ok(0) | Err(.Reset) => self.is_cut = true,
             Ok(count) => self.session.received(count),
             Err(_) => panic("invalid read"),
         }
         self.process() catch error {
             // Send any alerts before exiting, but don't swallow the error if we can't.
-            self.tcp.write(self.session.sendable()).await() catch _ { }
+            self.tcp.write{Net}(self.session.sendable()).await() catch _ { }
             self.orderly_close().await()
             fail quit_of(error)
         }
@@ -686,12 +681,12 @@ impl Exchange {
 
     async fn orderly_close{Net}(self: &mut Self) {
         // assuming we just flush()'d, we will write no more.
-        self.tcp.finish() catch _ { }
+        self.tcp.finish{Net}() catch _ { }
 
         // wait for EOF
         mut buf = Array<u8, 512>.filled(0)
         loop {
-            match self.tcp.read(&mut buf).await() {
+            match self.tcp.read{Net}(&mut buf).await() {
                 Ok(0) | Err(_) => { return },
                 Ok(_) => { },
             }

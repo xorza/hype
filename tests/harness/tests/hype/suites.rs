@@ -9,8 +9,9 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side};
+use harness::{Fixture, Mode, Outcome, Suite, hype_files, repository, side_by_side, with_root};
 
+use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::beside::{self, copy_tree, repository_beside};
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
@@ -19,7 +20,7 @@ use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS, executable, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
-use crate::run::{End, Run, WELL, ended, fed, gave, transcript};
+use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript};
 use crate::texts::{Text, facts, trees};
 
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
@@ -398,6 +399,30 @@ fn the_packages_of_the_repository_pass_their_tests() {
     assert!(left_out.len() > 20, "{left_out:?}");
     left_out.retain(|name| !run.stdout.contains(&format!("test {name}/")));
     assert_eq!(left_out, [""; 0], "{}", run.stdout);
+}
+
+/// No workspace has them, as `library/tls/tests/inside.py` puts each together. Their tests need what the gate does not
+/// ask for, so nothing else says here that one no longer builds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_programs_beside_the_source_of_a_package_have_no_error() {
+    let tests = repository().join("library/tls/tests");
+    let manifest = fs::read_to_string(tests.join("inside/package.hype")).unwrap();
+    let marks = "../../crypto/tests/timing/src/marks.hype";
+    let programs: [&[&str]; 2] = [&["bogo/main.hype"], &["timing/main.hype", marks]];
+    side_by_side(&programs, |_, modules| {
+        let package = SCRATCH.folder(
+            modules[0].split_once('/').unwrap().0,
+            &[("package.hype", with_root(&manifest).as_bytes())],
+        );
+        let sources = package.join("src");
+        copy_tree(&repository().join("library/tls/src"), &sources, 0);
+        for module in *modules {
+            let from = tests.join(module);
+            fs::copy(&from, sources.join(from.file_name().unwrap())).unwrap();
+        }
+        assert_eq!(hype(&package, &["check"]), printed(""), "{modules:?}");
+    });
 }
 
 /// The names of the packages of the workspace that have a test.
