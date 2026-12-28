@@ -285,6 +285,10 @@ void check_body(Checked *checked, Function *f) {
     c->generics = f->generics;
     c->syntax = f->module->syntax;
     c->module = f->module;
+    // Of what a parameter with a refused name refers to nothing is told.
+    for (size_t i = 0; i < f->arity; ++i) {
+        f->invalid = f->invalid || f->params[i].invalid_name;
+    }
     if (f->generics.count && !f->origin && reflects(c, body)) {
         // A dependency's permissions must not depend on who instantiates the function.
         for (size_t i = 0; i < f->effects.count; ++i) {
@@ -316,10 +320,6 @@ void check_body(Checked *checked, Function *f) {
         f->invalid = true;
     } else if (!f->reflecting && !f->invalid && f->package->built) {
         warn_unread_results(c);
-    }
-    // Of what a parameter with a refused name refers to nothing is told.
-    for (size_t i = 0; i < f->arity; ++i) {
-        f->invalid = f->invalid || f->params[i].invalid_name;
     }
     f->checking = false;
     finish_body(checked, f);
