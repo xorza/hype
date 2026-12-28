@@ -150,6 +150,22 @@ test "symbols and folds are written inside each other" fn(heap: Heap) {
     assert(folds == result(heap, "[{\"startLine\":0,\"endLine\":2}]"))
 }
 
+test "an import that nothing reads is told with the errors of its file" fn(heap: Heap) {
+    let files = [
+        MANIFEST,
+        (path: "/w/src/a.hype", text: "use b.b\n"),
+        (path: "/w/src/b.hype", text: "use a.a\npub fn b() { }\n"),
+    ]
+    mut talk = Talk.started(heap, "", &files)
+    let told = talk.errors(
+        open(heap, "/w/src/a.hype", 1, "use b.b\npub fn a() -> u8 { true }").as_str(),
+    )
+    assert(
+        told.as_str() ==
+            "file:///w/src/a.hype 1: 0-0 nothing in this file reads `b`; 1-1 expected `u8`, found `bool`;\nfile:///w/src/b.hype: 0-0 nothing in this file reads `a`;\n",
+    )
+}
+
 test "a program is checked from its open files on" fn(heap: Heap) {
     let files = [
         MANIFEST,

@@ -19,11 +19,13 @@ use program.def.DefId
 use program.effect_packages.hold_to_effect_lists
 use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
+use program.module.ModuleId
 use program.names.instance_path
 use program.progress.{Checking, Progress, Step}
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
+use resolve.unread_imports.warn_unread_imports
 use source.source_file.{FileId, file_of}
 
 /// Checks every module added, once: what is wrong is in
@@ -55,25 +57,28 @@ pub fn check_into(program: &mut Program, limits: Limits) {
     assert(check_more(program, || false))
 }
 
-/// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
-/// says to stop, asked before each. Gives whether it is through.
+/// Checks the bodies in a file of `program` that are not checked yet, and its imports, once the declarations are read,
+/// until `pause` says to stop, asked before each body. Gives whether it is through.
 export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
-    let end = match &program.progress {
-        .Checking(checking) => checking.end,
-        // They were checked with the rest.
-        _ => return true,
-    }
     let module = program.sources.module_of(file) else { return true }
-    mut checker = Checker.new(program, module)
-    for index in 0..end {
-        let def = DefId.new(index)
-        if checker.names.program.defs[def].module != module {
-            continue
+    // They were checked with the rest where the check is through.
+    let end = if &program.progress is .Checking(checking) { checking.end } else { return true }
+    {
+        mut checker = Checker.new(program, module)
+        for index in 0..end {
+            let def = DefId.new(index)
+            if checker.names.program.defs[def].module != module {
+                continue
+            }
+            if pause() {
+                return false
+            }
+            checker.definition(def)
         }
-        if pause() {
-            return false
-        }
-        checker.definition(def)
+    }
+    if &mut program.progress is .Checking(checking) && !checking.import_checked.contains(module) {
+        checking.import_checked.insert(module)
+        warn_unread_imports(program, module)
     }
     true
 }
@@ -99,8 +104,8 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
 }
 
 /// Goes on with the check, in the order of its [parts](Checking) and in each in that the program is written in,
-/// until all is checked or `pause` says to stop, asked before each body, each default, and each instance. Gives
-/// whether it is through.
+/// until all is checked or `pause` says to stop, asked before each body, each default, the imports of each
+/// module, and each instance. Gives whether it is through.
 export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     // It is set again where the check is left, so nothing is worked on twice.
     mut checking = match replace(&mut program.progress, Progress.Working) {
@@ -173,6 +178,24 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
         entries(program, part)
         refuse_dyns(&mut Resolver.new(program, first), 0)
         checking.reach.begin(program, part)
+        checking.step = Step.Imports(0)
+    }
+    if checking.step is .Imports(next) {
+        for index in next..program.sources.modules.len() {
+            let module = ModuleId.new(index)
+            let is_built = program.sources.packages[
+                program.sources.modules[module].package
+            ].is_built()
+            if !is_built || checking.import_checked.contains(module) {
+                continue
+            }
+            if pause() {
+                checking.step = Step.Imports(index)
+                return false
+            }
+            checking.import_checked.insert(module)
+            warn_unread_imports(program, module)
+        }
         checking.step = Step.Instances
     }
     let reached = checking.reach.run(program, pause) else { return false }
@@ -197,19 +220,21 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
     true
 }
 
-/// A program of two modules, each with an error, an instance and a comptime value.
+/// A program of two modules, each with an error, an import that nothing reads, an instance and a comptime value.
 @when(test)
 fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     (mut program:, let package:) = empty_program(heap)
     let main = "
-        use b.{same, SIZE}
-        comptime TWICE = SIZE + SIZE
+        use b.{same, SIZE, Spare}
+        pub comptime TWICE = SIZE + SIZE
         fn main() {
             let a = same(TWICE)
             let b: bool = 1_u8
         }
     "
     let b = "
+        use main.TWICE
+        pub struct Spare { }
         pub comptime SIZE = 2_usize
         pub fn same<T>(x: T) -> T { x }
         fn wrong() -> u8 { true }
@@ -271,13 +296,19 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     assert(!check_file(&mut stepped, b, || true))
     assert(rendered(&stepped).is_empty())
     assert(check_file(&mut stepped, b, || false))
-    let error = "
-        src/b.hype:3:20: error: expected `u8`, found `bool`
+    // What is told of one file is of that file alone.
+    let told = "
+        src/b.hype:1:10: warning: nothing in this file reads `TWICE`
+        use main.TWICE
+                 ^^^^^
+        src/b.hype:5:20: error: expected `u8`, found `bool`
         fn wrong() -> u8 { true }
                            ^^^^
 
     "
-    assert(rendered(&stepped).as_str() == error)
+    assert(rendered(&stepped).as_str() == told)
+    assert(check_file(&mut stepped, b, || false))
+    assert(rendered(&stepped).as_str() == told)
 
     // It is asked before each step: every other time it says to stop.
     mut step_count = 0_usize
@@ -288,9 +319,9 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     }) {
         step_count += 1
     }
-    // One before the first of the five definitions and of the bodies of the two comptime values, which are
-    // walked last, as nothing else with a body has no error.
-    assert(step_count == 7)
+    // One before each of the six definitions, the imports of the module that is not looked at yet, and the bodies of the
+    // two comptime values, which are walked last, as nothing else with a body has no error.
+    assert(step_count == 9)
     assert(rendered(&stepped) == rendered(&whole))
     assert(check_more(&mut stepped, || true))
 }

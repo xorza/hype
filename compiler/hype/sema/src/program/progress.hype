@@ -1,9 +1,11 @@
 //! How far the check of a program is.
 
+use collections.bit_set.BitSet
 use core.marker.Copy
 use core.vec.Vec
 use drive.instances.{Reach, RunBy}
 use program.Program
+use program.module.Module
 use program.package.PackageId
 
 /// How far the check of a program is.
@@ -36,6 +38,8 @@ pub struct Checking {
     pub error_count: usize,
     /// The dependencies to be checked after `part`, the last of them first.
     pub left: Vec<PackageId>,
+    /// The modules whose imports are looked at, as an editor has that done of an open file first.
+    pub import_checked: BitSet<Module>,
     pub reach: Reach,
     /// Whether the program is held to its lists of effects, which is done once: what is proven says itself what it uses.
     pub is_held: bool,
@@ -50,6 +54,7 @@ impl Checking {
             step: Step.Bodies(0),
             error_count: 0,
             left: left.move(),
+            import_checked: BitSet.new(program.heap, program.sources.modules.len()),
             reach: Reach.new(program, Vec.new(program.heap), RunBy.Executable),
             is_held: false,
         )
@@ -91,6 +96,9 @@ pub enum Step {
     Bodies(next: usize),
     /// The defaults that reflect, for the impls that take them, those before `next`.
     Defaults(next: usize),
+    /// The imports of the modules, those before `next`: they are looked at with the bodies, as what an editor asks
+    /// waits for the declarations and not for a warning.
+    Imports(next: usize),
     /// The instances that its bodies reach.
     Instances,
 }

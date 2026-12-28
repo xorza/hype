@@ -5,23 +5,24 @@ use core.set.Set
 use core.vec.Vec
 use program.Program
 use program.def.DefKind
-use program.module.Module
+use program.module.{Module, ModuleId}
 use program.warning.{Warning, WarningKind, warn}
-use source.source_file.FileId
 use syntax.node.NodeId
 use syntax.token.TokenId
 use syntax.tokens.token_text
 use value.symbol.Symbol
 
-/// Warns of each, in what is built. What a condition leaves out reads a name too, since another target has it.
-pub fn warn_unread_imports(program: &mut Program) {
-    mut unread = Vec.new(program.heap)
-    for module in &program.sources.modules {
-        if !module.imports.is_empty() && program.sources.packages[module.package].is_built() {
-            find_unread(program, module, &mut unread)
-        }
+/// Warns of each in the file of `module`, where that is built. What a condition leaves out reads a name too, since
+/// another target has it.
+pub fn warn_unread_imports(program: &mut Program, module: ModuleId) {
+    let module = &program.sources.modules[module]
+    if module.imports.is_empty() || !program.sources.packages[module.package].is_built() {
+        return
     }
-    for (file:, name:, token:) in unread.move() {
+    let file = module.file
+    mut unread = Vec.new(program.heap)
+    find_unread(program, module, &mut unread)
+    for (name:, token:) in unread.move() {
         let at = program.token_location(file, token)
         warn(program, Warning(kind: WarningKind.UnreadImport(name), at:))
     }
@@ -31,7 +32,7 @@ pub fn warn_unread_imports(program: &mut Program) {
 fn find_unread(
     program: &Program,
     module: &Module,
-    unread: &mut Vec<(file: FileId, name: Symbol, token: TokenId)>,
+    unread: &mut Vec<(name: Symbol, token: TokenId)>,
 ) {
     let ast = program.sources.ast(module.file)
     let text = program.sources.files()[module.file].text()
@@ -61,7 +62,7 @@ fn find_unread(
             _ => false,
         }
         if !is_read {
-            unread.push((file: module.file, name: *name, token: import.name))
+            unread.push((name: *name, token: import.name))
         }
     }
 }

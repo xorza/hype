@@ -12,8 +12,11 @@ the streams, the files and the clock. The times are
   server's that the driver implements, whose methods would declare every effect of a load.
 - **A new program at each change, never a changed one**, which takes over the files that are the same, with their trees and their hashes. Refused:
   queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found through macros
-  and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)). **The limit is 100 ms from a
-  change to the errors of the file, at 65,000 lines.**
+  and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)); a copy of the program as it was before the packages that a change reaches, for which every table is copied and each pass over the declarations runs in two parts;
+  one program taken back to that point, where an id that a table keeps by mistake gives a wrong answer. **The limit is 100 ms from a
+  change to the errors of the file, at 65,000 lines**; at 346,000 an answer comes [176 ms](../../../docs/research/2026-12-28-language-server-reads.md) after a change.
+- **The declarations of a dependency that is known to be right are held to the rules again**, as each pass that does so writes what others read too, as which types have a destructor.
+  Refused: those that write nothing left out, [half a percent](../../../docs/research/2026-12-28-language-server-reads.md#what-is-right-already) of a small check.
 - **One thread, and nothing that runs is cancelled**: a question that waits goes with `$/cancelRequest`. The bodies of the file that was opened or changed last are checked first, then those of the other open files, then all others, a body at a time. After
   each the server looks for a message, and a change drops the program. Refused: a check on a thread of its own, which must
   be stopped from outside. Cost: a comptime value that runs long holds the answers up, to the limit `hype check` has.
