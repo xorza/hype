@@ -1,2 +1,0 @@
-name = "corpus.app"
-dependencies = (lib: (path: "../lib"))

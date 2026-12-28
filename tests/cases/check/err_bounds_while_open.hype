@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_bounds_while_open"
+//- package.hon
+Package(name: "corpus.err_bounds_while_open")
 //- src/main.hype
 // A bound of a type that is known is asked at the call, whatever else is not known yet: what nothing gives
 // the type for any argument is told of there, and not that nothing states the argument.

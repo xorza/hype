@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_names_twice_beside"
+//- package.hon
+Package(name: "corpus.err_names_twice_beside")
 //- src/main.hype
 // A name bound twice hides the first, and a function of another type states nothing.
 fn add(f: &fn(i32, i32) -> i32) { }

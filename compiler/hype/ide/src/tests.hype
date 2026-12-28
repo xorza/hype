@@ -37,7 +37,7 @@ pub fn unchecked(heap: Heap, main: &Str, shapes: &Str) -> Program {
         chooser: Chooser.Root,
         release: None,
     )
-    let package = program.add_package(file_of(heap, "package.hype", "name = \"a.b\""), place)
+    let package = program.add_package(file_of(heap, "package.hon", "Package(name: \"a.b\")"), place)
     program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
     program.add_module(package, &["shapes"], file_of(heap, "shapes", shapes)).drop()
     program

@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.library_variables"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.library_variables",
+    has_unsafe: true,
+)
 //- src/main.hype
 @layout(c)
 struct Pair { a: i32, b: i32 }

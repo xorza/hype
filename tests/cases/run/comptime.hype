@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.comptime"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.comptime",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.mem.size_of
 use core.ops.Destroy

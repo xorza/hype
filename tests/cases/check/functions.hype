@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.functions"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.functions",
+    has_unsafe: true,
+)
 //- src/main.hype
 unsafe extern fn write(fd: i32, len: usize) -> isize
 

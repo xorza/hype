@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.conditions"
+//- package.hon
+Package(name: "corpus.conditions")
 //- src/main.hype
 struct Loud { n: i64 }
 trait Destroy { fn destroy(self: &mut Self) }

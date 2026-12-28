@@ -1,0 +1,6 @@
+// Values to text and bytes, and back.
+Package(
+    name: "hype.serial",
+    version: "0.1.0",
+    dependencies: (std: Workspace),
+)

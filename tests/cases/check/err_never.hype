@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_never"
+//- package.hon
+Package(name: "corpus.err_never")
 //- src/main.hype
 // A pattern of a `Never` is held to no type, and what it names is still to be there.
 struct Point { x: i32, y: i32 }

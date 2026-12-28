@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_field_values"
+//- package.hon
+Package(name: "corpus.err_field_values")
 //- src/main.hype
 use core.marker.Copy
 use core.mem.size_of

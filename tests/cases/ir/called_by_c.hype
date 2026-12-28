@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.called_by_c"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.called_by_c",
+    has_unsafe: true,
+)
 //- src/main.hype
 // What C passes narrower than a register is extended, and what it gives back. A function that C calls is
 // called as C's are by the program too, and stays apart from its callers.

@@ -48,7 +48,7 @@ void declare_options(Program *program) {
                 diagnose(m->syntax,
                          (Problem){.place = AT_FILE,
                                    .text = "the module `options` is the options that "
-                                           "`package.hype` declares, so no file is it too"});
+                                           "`package.hon` declares, so no file is it too"});
             }
         }
         p->modules = options_module(p);

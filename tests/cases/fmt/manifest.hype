@@ -1,14 +1,11 @@
-//- package.hype
+//- package.hon
 // The package.
-name="corpus.manifest"
-unsafe   = true
+Package( name:"corpus.manifest",has_unsafe : true,
 
-
-dependencies = ( std: ( path : "../library/std" ), http: (git: "https://example.org/mona/http", tag: "v1.4.0") )
-
-
-
-// What ends it.
+  dependencies: (std: Path("../library/std"), http: Git(url: "https://example.org/mona/http",
+      at: Tag( "v1.4.0" ))),
+  // What ends it.
+     )
 //- src/main.hype
 // Only this.
 

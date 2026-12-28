@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_fn_of_closure"
+//- package.hon
+Package(name: "corpus.err_fn_of_closure")
 //- src/main.hype
 // A `fn` takes no closure and gives none, also within another type or by a reference, whatever names it.
 fn put(n: i32) { }

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_captures"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_captures")
 //- src/main.hype
 // What a closure captures is told of beside what is wrong in it, or in what it is given to.
 struct Key { id: u32 }

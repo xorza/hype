@@ -32,9 +32,11 @@ use testing.case_search.Numbers
 use testing.test_process.{TestPlace, run_to_end, run_while}
 
 comptime MANIFEST = "
-    name = "mona.app"
-    allow_unsafe = ["hype.std"]
-    dependencies = (std: (path: "../../../../../library/std"))
+    Package(
+        name: "mona.app",
+        allow_unsafe: ["hype.std"],
+        dependencies: (std: Path("../../../../../library/std")),
+    )
 
 "
 
@@ -62,7 +64,7 @@ fn built{Clock, Env, Fs, Out, Processes, Threads}(
     let source = String.from(heap, "${folder}/src")
     Fs.make_folders(source.as_str()) catch cause { panic("${folder}: ${cause}") }
     for (name:, text:) in &[
-        (name: "package.hype", text: MANIFEST),
+        (name: "package.hon", text: MANIFEST),
         (name: "src/main.hype", text: PROGRAM),
     ] {
         let path = String.from(heap, "${folder}/${*name}")

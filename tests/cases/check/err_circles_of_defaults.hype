@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_circles_of_defaults"
+//- package.hon
+Package(name: "corpus.err_circles_of_defaults")
 //- src/another_first.hype
 // A default names the value that the struct itself names, and another struct is read first.
 use core.mem.size_of

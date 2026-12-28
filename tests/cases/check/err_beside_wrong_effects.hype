@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_effects"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_effects")
 //- src/main.hype
 // A function of an effect that is wrong is told of there, and not at what calls it.
 use core.alloc.Heap

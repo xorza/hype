@@ -13,37 +13,44 @@ use syntax.token.TokenKind
 use syntax.tokens.token_text
 use version.Version
 
-/// The key that both files state what they depend on by.
+/// The field that both files state what they depend on by.
 comptime DEPENDENCIES: &Str = "dependencies"
 
 /// A dependency that takes another release: the one whose name is written at `at`.
 export struct Moved { export at: Span, export version: Version, export hash: ContentHash }
 
-/// The text with one dependency more, the last: `entry` is all of it, `json: (path: "../json")`.
+/// The text with one dependency more, the last: `entry` is all of it, `json: Path("../json")`.
 export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
-    let ast = Ast.parse_manifest(heap, text)
-    let value = value_of(&ast, text, DEPENDENCIES) else {
-        let line = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" }
-        return String.from(heap, "${text}${line}${DEPENDENCIES} = (${entry})\n")
-    }
-    let end = ast.span(text, value).end() - 1
-    mut edited = String.new(heap)
-    let from = match ast.node(value) {
-        .Tuple(fields) => {
-            let fields = ast.list(fields)
-            let last = fields[fields.len() - 1]
-            let after = ast.span(text, last).end()
-            edited.append(&text[..after])
-            // What follows it is a comma, a comment, or the end.
-            if !is_before_comma(&ast, last) {
-                edited.append(",")
+    let ast = Ast.parse_hon(heap, text)
+    let root = root(&ast)
+    let fields = args(&ast, root)
+    let (list:, items:, entry:) = match field(&ast, text, fields, DEPENDENCIES) {
+        Some(value) => {
+            let items = match ast.node(value) {
+                .Tuple(items) => ast.list(items),
+                _ => &[],
             }
-            after
+            (list: value, items:, entry: String.from(heap, entry))
         },
-        _ => 0,
+        None => {
+            let whole = String.from(heap, "${DEPENDENCIES}: (${entry})")
+            (list: root, items: fields, entry: whole.move())
+        },
     }
-    edited.append(&text[from..end])
-    edited.append("\n${entry}\n${&text[end..]}")
+    let end = ast.span(text, list).end() - 1
+    mut edited = String.new(heap)
+    mut from = 0_usize
+    if !items.is_empty() {
+        let last = items[items.len() - 1]
+        from = ast.span(text, last).end()
+        edited.append(&text[..from])
+        // What follows it is a comma, a comment, or the end.
+        if !is_before_comma(&ast, last) {
+            edited.append(",")
+        }
+    }
+    // On a line of its own, with none that is empty above it.
+    edited.append("${text[from..end].trim_end()}\n${entry}\n${&text[end..]}")
     edited
 }
 
@@ -58,17 +65,28 @@ fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
     false
 }
 
-/// The value of a key, where the file has it.
-fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option<NodeId> {
-    let entries = match ast.node(ast.root()) {
-        .Manifest(entries) => entries,
+/// The value that a file holds.
+fn root(ast: &Ast) -> NodeId {
+    match ast.node(ast.root()) {
+        .Hon(value) => value,
         _ => { panic("the tree is a manifest's") },
     }
-    for entry in ast.list(entries) {
-        if ast.node(*entry) is .Entry(key:, value:) {
-            if token_text(ast.tokens(), text, key) == wanted {
-                return Some(value)
-            }
+}
+
+/// What stands in the brackets of a named value.
+fn args(ast: &Ast, value: NodeId) -> &[NodeId] {
+    match ast.node(value) {
+        .Call(args:, ..) => ast.list(args),
+        _ => { panic("the file has no error") },
+    }
+}
+
+/// The value of the field `wanted`, where it is one of `fields`.
+fn field(ast: &Ast, text: &Str, fields: &[NodeId], wanted: &Str) -> Option<NodeId> {
+    for field in fields {
+        if ast.node(*field) is .Labeled(name:, value:) &&
+                token_text(ast.tokens(), text, name) == wanted {
+            return Some(value)
         }
     }
     None
@@ -76,8 +94,10 @@ fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option<NodeId> {
 
 /// The text with other releases of some of its dependencies, `moved`, in the order they are written.
 export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
-    let ast = Ast.parse_manifest(heap, text)
-    let value = value_of(&ast, text, DEPENDENCIES) else { panic("it has dependencies") }
+    let ast = Ast.parse_hon(heap, text)
+    let value = field(&ast, text, args(&ast, root(&ast)), DEPENDENCIES) else {
+        panic("it has dependencies")
+    }
     let dependencies = match ast.node(value) {
         .Tuple(fields) => ast.list(fields),
         _ => { panic("it has dependencies") },
@@ -98,17 +118,13 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
             continue
         }
         next += 1
-        let fields = match ast.node(value) {
-            .Tuple(fields) => ast.list(fields),
-            _ => { panic("it is of a repository") },
-        }
-        for field in fields {
+        for field in args(&ast, value) {
             let (name:, value:) = match ast.node(*field) {
                 .Labeled(name:, value:) => (name:, value:),
                 _ => { panic("the file has no error") },
             }
             let written = match token_text(ast.tokens(), text, name) {
-                "tag" => String.from(heap, "\"v${one.version}\""),
+                "at" => String.from(heap, "Tag(\"v${one.version}\")"),
                 "hash" => String.from(heap, "\"${one.hash}\""),
                 _ => { continue },
             }
@@ -124,15 +140,16 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
 
 test "a dependency is added after the others" fn(heap: Heap) {
     let texts = [
-        (text: "name = \"a.b\"", edited: "name = \"a.b\"\ndependencies = (x: 1)\n"),
-        (text: "a = 1\n", edited: "a = 1\ndependencies = (x: 1)\n"),
-        (text: "dependencies = ()\na = 1\n", edited: "dependencies = (\nx: 1\n)\na = 1\n"),
-        (text: "dependencies = (y: 2)\n", edited: "dependencies = (y: 2,\nx: 1\n)\n"),
-        (text: "dependencies = (y: 2,)\n", edited: "dependencies = (y: 2,\nx: 1\n)\n"),
+        (text: "P(name: 1)", edited: "P(name: 1,\ndependencies: (x: 1)\n)"),
+        (text: "P(\n    a: 1,\n)\n", edited: "P(\n    a: 1,\ndependencies: (x: 1)\n)\n"),
+        (text: "P(dependencies: (), a: 1)\n", edited: "P(dependencies: (\nx: 1\n), a: 1)\n"),
+        (text: "P(dependencies: (y: 2))\n", edited: "P(dependencies: (y: 2,\nx: 1\n))\n"),
+        (text: "P(dependencies: (y: 2,))\n", edited: "P(dependencies: (y: 2,\nx: 1\n))\n"),
         // A comment stays with what it is beside.
         (
-            text: "dependencies = (\n    y: (2, 3) // why\n    // more\n) // end\n",
-            edited: "dependencies = (\n    y: (2, 3), // why\n    // more\n\nx: 1\n) // end\n",
+            text: "// A.\nP(dependencies: (\n    y: V(2, 3) // why\n    // more\n)) // end\n",
+            edited:
+                "// A.\nP(dependencies: (\n    y: V(2, 3), // why\n    // more\nx: 1\n)) // end\n",
         ),
     ]
     for one in &texts {
@@ -150,26 +167,26 @@ fn name_at(text: &Str, start: &Str) -> Span {
 test "a release is written over the one before" fn(heap: Heap) {
     let text = "
         // The game.
-        dependencies = (
-            a: (git: "g", tag: "v1.0.0", hash: "h"), // kept
-            b: (hash: "h", options: (tag: 1), git: "g", tag: "v1.0.0"),
-            c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
-        )
+        P(dependencies: (
+            a: Git(url: "g", at: Tag("v1.0.0"), hash: "h"), // kept
+            b: Git(hash: "h", url: "g", at: Tag("v1.0.0")),
+            c: Git(url: "g", at: Tag("v1.0.0"), hash: "h"),
+        ), set_options: (a: (at: 1)))
 
     "
     let hash = ContentHash.of_bytes(&[])
     let version = Version.new("1.10.0") else { panic("a version") }
     let moved = [
-        Moved(at: name_at(text, "a: ("), version:, hash:),
-        Moved(at: name_at(text, "b: ("), version:, hash:),
+        Moved(at: name_at(text, "a: G"), version:, hash:),
+        Moved(at: name_at(text, "b: G"), version:, hash:),
     ]
     let expected = String.from(heap, "
         // The game.
-        dependencies = (
-            a: (git: "g", tag: "v1.10.0", hash: "${hash}"), // kept
-            b: (hash: "${hash}", options: (tag: 1), git: "g", tag: "v1.10.0"),
-            c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
-        )
+        P(dependencies: (
+            a: Git(url: "g", at: Tag("v1.10.0"), hash: "${hash}"), // kept
+            b: Git(hash: "${hash}", url: "g", at: Tag("v1.10.0")),
+            c: Git(url: "g", at: Tag("v1.0.0"), hash: "h"),
+        ), set_options: (a: (at: 1)))
 
     ")
     assert(with_releases(heap, text, &moved) == expected)

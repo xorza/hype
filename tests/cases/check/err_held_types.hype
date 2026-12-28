@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // A struct holds itself also by a name for a type, and by what a parameter is where it is left out.
 struct Box<T> { value: T }

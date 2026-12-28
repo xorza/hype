@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.closure_values"
+//- package.hon
+Package(name: "corpus.closure_values")
 //- src/main.hype
 // A closure as a value of its own type: what its body does with its captures says whether a call
 // lends it as `&fn`, as `&mut fn` or gives it away, and so may what takes it. One given as a `fn`

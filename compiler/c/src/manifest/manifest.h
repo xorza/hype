@@ -10,7 +10,7 @@ struct Entry {
 typedef struct Dependency Dependency;
 struct Dependency {
     const char *name, *path;
-    Span at;
+    Span at, value_at;
     Entry *options;
     bool shared;
     Dependency *next;
@@ -25,7 +25,6 @@ struct EffectList {
 enum { MACOS_MIN = 12 };
 typedef struct {
     Syntax syntax;
-    const char *missing;
     const char *name, *executable;
     Span name_span, executable_span, allow_span, effects_span;
     bool unsafe_code, windowed, parse_failed;

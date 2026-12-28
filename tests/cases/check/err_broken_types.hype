@@ -99,6 +99,8 @@ fn invalid(pair: (a: i32, b: Missing)) -> (a: i32, b: i32) {
 }
 fn call() { invalid((a: 1, b: 2)).drop() }
 
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)

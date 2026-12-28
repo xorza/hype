@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_implicit_names"
+//- package.hon
+Package(name: "corpus.err_implicit_names")
 //- src/main.hype
 // A name of the language's that a program declares is its own there, also where the marker is wrong.
 @lang(T) enum Option<T> { Full(it: T), Empty }

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.arrays"
+//- package.hon
+Package(name: "corpus.arrays")
 //- src/main.hype
 fn sum(xs: &[i32]) -> i32 { xs[0] + xs[1] }
 

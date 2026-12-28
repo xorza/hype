@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_loop_order"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_loop_order",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A product that is the same in each turn of a loop does not fit in 64 bits. It panics in no turn that is not run, in none that is left before
 // it, and not before what stands before it and panics too.

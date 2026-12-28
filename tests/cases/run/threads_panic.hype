@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.threads_panic"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.threads_panic",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Every thread panics, and one alone is told of. All are of one place, so
 // whichever is the first prints the same.

@@ -109,8 +109,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .ExternLet(docs:, ..) |
         .FieldDecl(docs:, ..) => docs,
         .Doc |
-        .Manifest(_) |
-        .Entry(..) |
+        .Hon(_) |
         .Attribute(_) |
         .When(_) |
         .Inner(_) |

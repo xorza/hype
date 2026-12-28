@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.held_numbers"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.held_numbers",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Numbers an instruction may hold itself, beside those it does not reach.
 use std.out.Out

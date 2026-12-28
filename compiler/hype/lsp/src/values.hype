@@ -44,8 +44,7 @@ test "a value in the language's syntax is an expression to its parser" fn(heap: 
     )
     for layout in &[Layout.OneLine, Layout.Pretty] {
         let written = hon.write(heap, &save, *layout)
-        let manifest = String.from(heap, "value = ${written.as_str()}\n")
-        let ast = Ast.parse_manifest(heap, manifest.as_str())
+        let ast = Ast.parse_hon(heap, written.as_str())
         for error in ast.errors() {
             panic("${error.kind} in ${written.as_str()}")
         }

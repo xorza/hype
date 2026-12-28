@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_open_beside_wrong_items"
+//- package.hon
+Package(name: "corpus.err_open_beside_wrong_items")
 //- src/main.hype
 // An argument that an associated type may have stated is not asked for where the impl gives a wrong one.
 struct Made<T> { it: Option<T> }

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unknown_parts"
+//- package.hon
+Package(name: "corpus.err_unknown_parts")
 //- src/main.hype
 // What is wrong with a type is told of once, where it is written, and a body that has a value of it says nothing more.
 use core.alloc.Heap

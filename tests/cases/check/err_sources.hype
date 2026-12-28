@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_sources"
+//- package.hon
+Package(name: "corpus.err_sources")
 //- src/main.hype
 // A result that may borrow from several parameters says which.
 struct View { text: &Str }

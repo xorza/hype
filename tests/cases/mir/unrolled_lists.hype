@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.unrolled_lists"
+//- package.hon
+Package(name: "corpus.unrolled_lists")
 //- src/main.hype
 struct Mark { nth: usize }
 

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_members_of_blocks"
+//- package.hon
+Package(name: "corpus.err_members_of_blocks")
 //- src/foreign.hype
 // An `extern fn` is no member of a block or a trait, whatever the block is of.
 trait K { extern fn a(fd: i32)

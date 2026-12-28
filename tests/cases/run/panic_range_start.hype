@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_range_start"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_range_start",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // What is after the last value is an empty slice, and from past it there is none.
 use std.out.Out

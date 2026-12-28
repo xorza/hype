@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_withs"
+//- package.hon
+Package(name: "corpus.err_withs")
 //- src/main.hype
 // A `with` answers for what is made under it: a call that asks an implementation from outside needs
 // the effect, by whatever way it does.

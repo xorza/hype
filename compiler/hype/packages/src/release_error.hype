@@ -57,7 +57,7 @@ impl Show for ReleaseError {
             ),
             .OtherContent(..) => out.put("holds something else than is stated"),
             .NoPackage(folder) => if folder.is_empty() {
-                out.write("is no package: it has no `package.hype`")
+                out.write("is no package: it has no `package.hon`")
             } else {
                 out.write("has no package in the folder `${Untrusted.of(folder)}`")
             },
@@ -69,7 +69,7 @@ impl Show for ReleaseError {
             .NameNotText(shown) => out.write(
                 "holds the file `${Untrusted.of(shown)}`, whose name is not UTF-8",
             ),
-            .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),
+            .TooLarge => out.write("holds more than 64 MiB of `.hype` and `.hon` files"),
             .TooManyNames => out.write("has more files or tags than `git` lists in 64 MiB"),
             .NotKept => out.write("is not fetched: `hype check` fetches it"),
         }
@@ -79,7 +79,7 @@ impl Show for ReleaseError {
 test "each error says what is wrong with the release" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let cases = [
-        (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of `.hype` files"),
+        (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of `.hype` and `.hon` files"),
         (
             error: ReleaseError.TooManyNames,
             shown: "has more files or tags than `git` lists in 64 MiB",

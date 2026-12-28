@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // An argument is held to the marks of each parameter that takes it, those of an impl and of its
 // functions too.

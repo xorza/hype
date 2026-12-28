@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.control"
+//- package.hon
+Package(name: "corpus.control")
 //- src/main.hype
 fn sign(n: i32) -> i32 {
     if n < 0 {

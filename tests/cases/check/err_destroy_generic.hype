@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // A destructor runs for every value of its type, and may rely on what the type states, and no more.
 @lang(copy)

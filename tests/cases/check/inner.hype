@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.inner"
+//- package.hon
+Package(name: "corpus.inner")
 //- src/main.hype
 // `inner` names what any parameter given as a reference refers to, which may be held as that
 // changes.

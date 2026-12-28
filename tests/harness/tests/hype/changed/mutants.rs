@@ -83,7 +83,7 @@ fn is_past_shared_limit(suite: Suite, case: &str) -> bool {
 
 /// The copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
-    const MANIFEST: &str = "package.hype";
+    const MANIFEST: &str = "package.hon";
 
     let past_limit: HashSet<&str> = mutants
         .iter()
@@ -101,7 +101,7 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         let is_new = names.insert(mutant_name.clone());
         assert!(is_new, "two changed copies are {mutant_name}");
         let case = mutant.case.with_text(mutant.file, &mutant.text);
-        let own_name = format!("name = \"corpus.{}\"\n", mutant.case.case());
+        let own_name = format!("Package(name: \"corpus.{}\"", mutant.case.case());
         let mut files = case.files().iter().enumerate();
         // One with no end of its last line has no other file behind it.
         let is_ended = mutant.text.is_empty() || mutant.text.ends_with('\n');
@@ -111,7 +111,8 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
                     return path.starts_with("src/");
                 }
                 let rest = text.strip_prefix(&*own_name);
-                let is_plain = rest.is_some_and(|rest| ["", "unsafe = true\n"].contains(&rest));
+                let is_plain =
+                    rest.is_some_and(|rest| [")\n", ", has_unsafe: true)\n"].contains(&rest));
                 is_plain && nth != mutant.file
             });
         if !is_batched {
@@ -129,7 +130,7 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         // No two packages of a workspace have one name.
         let mut files = case.files().iter();
         let manifest = files.position(|&(path, _)| path == MANIFEST).unwrap();
-        let name = format!("name = \"corpus.{mutant_name}\"\n");
+        let name = format!("Package(name: \"corpus.{mutant_name}\"");
         let renamed = case.files()[manifest].1.replace(&own_name, &name);
         let case = case.with_text(manifest, &renamed);
         let group = if past_limit.contains(mutant.case.case()) {

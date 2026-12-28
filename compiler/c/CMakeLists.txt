@@ -19,6 +19,7 @@ add_library(frontend OBJECT
     src/source/source.c
     src/syntax/token.c
     src/syntax/lexer.c
+    src/syntax/number_text.c
     src/syntax/parser.c
     src/syntax/expression.c
     src/syntax/item.c
@@ -42,9 +43,9 @@ endforeach()
 add_executable(embed tools/embed.c)
 target_link_libraries(embed PRIVATE checks)
 add_custom_command(OUTPUT core.inc
-    COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/core.inc" package.hype ${modules}
+    COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/core.inc" package.hon ${modules}
     WORKING_DIRECTORY "${core}"
-    DEPENDS embed "${core}/package.hype" ${sources}
+    DEPENDS embed "${core}/package.hon" ${sources}
     VERBATIM)
 
 add_library(host_io OBJECT src/driver/input.c src/driver/directory.c src/driver/files.c)
@@ -260,8 +261,12 @@ if(BUILD_TESTING)
             set_tests_properties("arena.${way}" PROPERTIES PASS_REGULAR_EXPRESSION "${report}")
         endforeach()
     endif()
-    foreach(suite IN ITEMS syntax manifest)
-        file(GLOB cases CONFIGURE_DEPENDS "../../tests/cases/${suite}/*.hype")
+    foreach(suite IN ITEMS syntax hon)
+        set(ending hype)
+        if(suite STREQUAL "hon")
+            set(ending hon)
+        endif()
+        file(GLOB cases CONFIGURE_DEPENDS "../../tests/cases/${suite}/*.${ending}")
         foreach(source IN LISTS cases)
             cmake_path(GET source STEM name)
             cmake_path(REPLACE_EXTENSION source .err OUTPUT_VARIABLE expected)

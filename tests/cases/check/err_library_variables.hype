@@ -1,9 +1,11 @@
-//- package.hype
-name = "corpus.err_library_variables"
-unsafe = true
-dependencies = (safe: (path: "safe"))
-//- safe/package.hype
-name = "corpus.safe"
+//- package.hon
+Package(
+    name: "corpus.err_library_variables",
+    has_unsafe: true,
+    dependencies: (safe: Path("safe")),
+)
+//- safe/package.hon
+Package(name: "corpus.safe")
 //- safe/src/main.hype
 unsafe extern "libfoo.so" let refused: i32
 //- src/main.hype

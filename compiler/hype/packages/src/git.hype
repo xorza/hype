@@ -73,8 +73,8 @@ comptime OF_A_REPOSITORY: &[&Str] = &[
     "GIT_WORK_TREE",
 ]
 
-/// What the name of a file that is kept ends with.
-comptime ENDING: &Str = ".hype"
+/// What the name of a file that is kept ends with, one of these.
+comptime ENDINGS: &[&Str] = &[".hype", ".hon"]
 
 /// Every branch and every tag.
 comptime ALL: &[&Str] = &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
@@ -93,7 +93,7 @@ pub struct Git {
     is_ssh_free: bool,
 }
 
-/// The `.hype` files of a commit, and which commit that is.
+/// The `.hype` and `.hon` files of a commit, and which commit that is.
 pub struct CommitFiles { pub commit: CommitId, pub files: Vec<ContentFile> }
 
 /// What a command gave.
@@ -128,7 +128,7 @@ impl Git {
         )
     }
 
-    /// The `.hype` files of a repository at a commit, by way of a new repository at `scratch`. The
+    /// The `.hype` and `.hon` files of a repository at a commit, by way of a new repository at `scratch`. The
     /// bytes are those of the commit: a checkout's, and an archive's, depend on the machine. A link and a
     /// submodule are no files.
     pub fn files{Processes}(
@@ -404,7 +404,7 @@ impl Given {
     }
 }
 
-/// The `.hype` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
+/// The `.hype` and `.hon` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
 /// byte, for each.
 fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
     mut files: Vec<Listed> = Vec.new(heap)
@@ -417,8 +417,7 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         }
         let line = &output[start..end]
         start = end + 1
-        let ending = ENDING.as_bytes()
-        if line.len() < ending.len() || &line[line.len() - ending.len()..] != ending {
+        if !ENDINGS.iter().any(|ending| line.ends_with(ending.as_bytes())) {
             continue
         }
         let line = Str.from_bytes(line) else {
@@ -491,13 +490,17 @@ test "the files of a list are those of code whose names every system can have" f
     let some = [
         file("a.hype"),
         file("a.txt"),
+        file("package.hon"),
         file(".x/a.hype"),
         file(".hype"),
         Line(mode: "120000", len: 3, path: "link.hype"),
         Line(mode: "160000", len: 3, path: "module.hype"),
         Line(mode: "100755", len: 12, path: "src/b.hype"),
     ]
-    assert(paths_in(heap, &some) is Ok(paths) && paths.as_str() == "a.hype:3 src/b.hype:12 ")
+    assert(
+        paths_in(heap, &some) is Ok(paths) &&
+            paths.as_str() == "a.hype:3 package.hon:3 src/b.hype:12 ",
+    )
     assert(paths_in(heap, &[]) is Ok(paths) && paths.is_empty())
     let twice = [file("a.hype"), file("A.hype")]
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")

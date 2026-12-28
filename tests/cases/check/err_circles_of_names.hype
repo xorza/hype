@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_circles_of_names"
+//- package.hon
+Package(name: "corpus.err_circles_of_names")
 //- src/main.hype
 // Of a circle with a value in it the first declared value is told of, wherever it is entered.
 use core.mem.size_of

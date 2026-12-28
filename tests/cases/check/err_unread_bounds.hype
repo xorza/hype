@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // A bound that names nothing is told of once: what it would give its type is not known, so neither
 // is that the type lacks it, nor that it is not copied.

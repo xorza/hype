@@ -11,8 +11,8 @@ function(expect_result status out err)
     endif()
 endfunction()
 
-file(STRINGS "${core}/package.hype" version REGEX "^version = ")
-string(REGEX REPLACE "^version = \"(.*)\"$" "bootstrap-c \\1\n" version "${version}")
+file(STRINGS "${core}/package.hon" version REGEX "^    version: ")
+string(REGEX REPLACE "^    version: \"(.*)\",$" "bootstrap-c \\1\n" version "${version}")
 execute_process(COMMAND "${compiler}" --version ${capture})
 expect_result(0 "${version}" "")
 

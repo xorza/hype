@@ -152,7 +152,7 @@ impl Batch {
         let members: Vec<&Given> = self.members.iter().collect();
         let (all, runs) = self.together(&members);
         // The manifests are the test's own.
-        for file in ["/package.hype:", "workspace.hype:"] {
+        for file in ["/package.hon:", "workspace.hon:"] {
             let errors = &runs.expected.stderr;
             assert!(!errors.contains(file), "{errors}");
         }
@@ -185,12 +185,11 @@ impl Batch {
     }
 
     fn together(&self, members: &[&Given]) -> (Check, Runs) {
-        let names: Vec<&str> = members.iter().map(|member| &*member.name).collect();
+        let names = members.iter().map(|member| &*member.name);
+        let names: Vec<String> = names.map(|name| format!("{name}: \"{name}\"")).collect();
+        let names = names.join(", ");
         let mark = Fixture::MARK;
-        let mut text = format!(
-            "{mark}workspace.hype\nmembers = [\"{}\"]\n",
-            names.join("\", \"")
-        );
+        let mut text = format!("{mark}workspace.hon\nWorkspace(members: ({names}))\n");
         text.extend(members.iter().map(|member| &*member.text));
         let check = self.check(".", &self.name, text);
         let runs = check.runs();
@@ -315,7 +314,7 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
         let text = fs::read_to_string(path).unwrap();
         let file = path.file_name().unwrap().to_str().unwrap();
         let folder = Program::of_case(&group, file, &text).folder();
-        let manifest = fs::read_to_string(folder.join("package.hype")).unwrap();
+        let manifest = fs::read_to_string(folder.join("package.hon")).unwrap();
         Case {
             has_library: manifest.contains("library/std"),
             folder,

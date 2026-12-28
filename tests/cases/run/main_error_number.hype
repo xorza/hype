@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.main_error_number"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.main_error_number",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An error that is a number, and a status not reached.
 fn main() -> Result<u8, i32> {

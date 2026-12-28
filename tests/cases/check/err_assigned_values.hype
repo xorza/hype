@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_assigned_values"
+//- package.hon
+Package(name: "corpus.err_assigned_values")
 //- src/main.hype
 // A value of its own is no place, whatever is wrong with what it is made of.
 fn a() { &nope = 1 }

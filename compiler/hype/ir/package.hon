@@ -1,0 +1,11 @@
+Package(
+    name: "hype.ir",
+    dependencies: (
+        std: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        target: Workspace,
+        syntax: Workspace,
+        sema: Workspace,
+    ),
+)

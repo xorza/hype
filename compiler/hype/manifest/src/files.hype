@@ -1,0 +1,90 @@
+//! What the two files say, field by field: a package's `package.hon` holds a `Package`, and a workspace's
+//! `workspace.hon` a `Workspace`.
+
+use core.vec.Vec
+use dependency.{Asked, Dependency}
+use effect_lists.EffectLists
+use error.Form
+use offered.About
+use package.{ExecutableName, FirstMacos}
+use package_list.PackageList
+use package_name.PackageName
+use package_option.{PackageOption, SetOptions}
+use version.Version
+use workspace.Member
+use written.{Fields, Stated}
+
+/// A field of what is built, which a package that a workspace lists leaves to that.
+pub struct OfRoot { }
+
+/// `Package(name: "mona.game")`.
+@About(text: "What a package is, and what it depends on.")
+pub struct Package {
+    @About(
+        text:
+            "An owner and a package, as `\"mona.game\"`, which each `use` and each error name it by.",
+    ) pub name: Stated<PackageName>,
+    @About(text: "That of the tag it is fetched at, as `\"1.4.0\"`.") pub version: Option<Version>,
+    @About(
+        text: "What its program is called. Without it, that is the package's part of its name.",
+    ) pub executable: Option<Stated<ExecutableName>>,
+    @About(
+        text: "Whether it may hold `unsafe` blocks and `extern` functions. Without it, it may not.",
+    ) pub has_unsafe: bool = false,
+    @About(
+        text:
+            "Whether it opens windows, so that a program with it is given no console. Without it, it does not.",
+    ) pub windowed: bool = false,
+    @About(
+        text: "The first macOS that it runs on, as `26`. Without it, that is 12.",
+    ) pub macos: Option<FirstMacos>,
+    @About(
+        text:
+            "What a program sets of it, each with its default, as `(audio: false, tracks_max: 8_usize)`.",
+    ) pub options: Vec<PackageOption>,
+    @About(
+        text:
+            "The packages it uses, by the names its `use` paths start with, as `(std: Path(\"../std\"))`.",
+    ) pub dependencies: Vec<Asked>,
+    @OfRoot @About(text: SET_OPTIONS) pub set_options: Vec<SetOptions>,
+    @OfRoot @About(text: PINS) pub pins: Vec<Dependency>,
+    @OfRoot @About(text: ALLOW_UNSAFE) pub allow_unsafe: Option<PackageList>,
+    @OfRoot @About(text: ALLOW_EFFECTS) pub allow_effects: Option<EffectLists>,
+}
+
+comptime SET_OPTIONS =
+    "The options that a build gives to what it depends on, by the names of that, as `(json: (comments: true))`."
+comptime PINS =
+    "What takes the place of a package in the whole build, as `(json: Path(\"../json\"))`. A name is a label alone."
+comptime ALLOW_UNSAFE =
+    "The packages from outside that may have `unsafe` code, as `[\"hype.std\"]`."
+comptime ALLOW_EFFECTS =
+    "The packages from outside that may use an effect, by its name, as `(Net: [\"mona.http\"])`."
+
+impl Fields for Package {
+    fn form() -> Form {
+        Form.Package
+    }
+}
+
+/// `Workspace(members: (game: "game"))`.
+@About(text: "The packages that are kept together, and what they share.")
+pub struct Workspace {
+    @About(
+        text:
+            "The folder of each package, by the name the others take it by, as `(game: \"game\")`.",
+    ) pub members: Vec<Member>,
+    @About(
+        text: "The packages that its members take from elsewhere, by the names they take them by.",
+    ) pub dependencies: Vec<Dependency>,
+    @About(text: SET_OPTIONS) pub set_options: Vec<SetOptions>,
+    @About(text: PINS) pub pins: Vec<Dependency>,
+    @About(text: ALLOW_UNSAFE) pub allow_unsafe: Option<PackageList>,
+    @About(text: ALLOW_EFFECTS) pub allow_effects: Option<EffectLists>,
+}
+
+impl Fields for Workspace {
+    fn form() -> Form {
+        Form.Workspace
+    }
+}

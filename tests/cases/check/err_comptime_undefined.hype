@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_comptime_undefined"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_comptime_undefined",
+    has_unsafe: true,
+)
 //- src/main.hype
 // What `unsafe` code did that has no meaning ends the computing of a value and not the compiler: a
 // value for each way there is, then those of places that are far from any memory.

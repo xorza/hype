@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_structs"
+//- package.hon
+Package(name: "corpus.err_structs")
 //- src/main.hype
 struct Point { x: i32, y: i32 }
 

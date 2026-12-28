@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_variant_forms"
+//- package.hon
+Package(name: "corpus.err_variant_forms")
 //- src/main.hype
 // A pattern that writes a variant in another form is told of that, and not of the type it is of.
 enum Shape { Dot, Circle(r: i32), Box(w: i32, h: i32) }

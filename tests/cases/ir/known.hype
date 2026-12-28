@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // What is known of memory, of the size of a number and of the way a branch goes, and what that saves.
 @intrinsic

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.comptime_tags"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.comptime_tags",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An enum whose tag lies in what one variant holds is told at compile time as it is in a run, by a hash of
 // each variant's number and what it holds, where what the run holds is known to nobody. The numbers of the

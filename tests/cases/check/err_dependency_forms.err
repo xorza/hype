@@ -1,37 +1,69 @@
-none/package.hype: error: a manifest states its package's name, as `name = "mona.game"`
-name/package.hype:2:16: error: expected a named tuple of dependencies, as `(std: (path: "../std"))`
-dependencies = (std)
-               ^^^^^
-number/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
-dependencies = (json: 1)
-                      ^
-text/package.hype:2:30: error: expected a string with no substitution
-dependencies = (json: (path: 1))
-                             ^
-list/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
-dependencies = (json: ("a", "b"))
-                      ^^^^^^^^^^
-folder/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
-dependencies = (json: (folder: "../json"))
-                      ^^^^^^^^^^^^^^^^^^^
-more/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
-dependencies = (json: (path: "../json", at: "1.0.0"))
-                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-where/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
-dependencies = (json: (options: ()))
-                      ^^^^^^^^^^^^^
-twice/package.hype:2:42: error: this dependency is named twice
-dependencies = (json: (path: "../json"), json: (path: "../json"))
+none/package.hon:1:1: error: a package states its name, as `Package(name: "mona.game")`
+Package(version: "1.0.0")
+^^^^^^^
+name/package.hon:1:67: error: expected dependencies by their names, as `(std: Path("../std"))`
+Package(name: "corpus.name", dependencies: (std: Path("../json"), Path("../json")))
+                                                                  ^^^^^^^^^^^^^^^
+number/package.hon:3:26: error: expected where the package is, as `Path("../std")`
+    dependencies: (json: 1),
+                         ^
+text/package.hon:3:31: error: expected a string on one line, with no substitution
+    dependencies: (json: Path(1)),
+                              ^
+list/package.hon:1:51: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.list", dependencies: (json: ["a", "b"], text: ("a", "b")))
+                                                  ^^^^^^^^^^
+list/package.hon:1:69: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.list", dependencies: (json: ["a", "b"], text: ("a", "b")))
+                                                                    ^^^^^^^^^^
+folder/package.hon:1:53: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.folder", dependencies: (json: Path(folder: "../json"), text: Folder("../text")))
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^
+folder/package.hon:1:84: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.folder", dependencies: (json: Path(folder: "../json"), text: Folder("../text")))
+                                                                                   ^^^^^^^^^^^^^^^^^
+more/package.hon:1:51: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.more", dependencies: (json: Path("../json", "1.0.0")))
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^
+where/package.hon:1:52: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.where", dependencies: (json: Path, text: Path()))
+                                                   ^^^^
+where/package.hon:1:64: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.where", dependencies: (json: Path, text: Path()))
+                                                               ^^^^^^
+twice/package.hon:1:69: error: this name stands here twice
+Package(name: "corpus.twice", dependencies: (json: Path("../json"), json: 1))
+                                                                    ^^^^
+word/package.hon:1:51: error: no workspace lists this package, so it has no dependency to take from one
+Package(name: "corpus.word", dependencies: (json: Workspace))
+                                                  ^^^^^^^^^
+called/package.hon:1:70: error: expected where the package is, as `Path("../std")`
+Package(name: "corpus.called", dependencies: (json: Workspace, text: Workspace()))
+                                                                     ^^^^^^^^^^^
+option/package.hon:1:51: error: this name stands here twice
+Package(name: "corpus.option", options: (a: 1_u8, a: true, 2))
+                                                  ^
+option/package.hon:1:60: error: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
+Package(name: "corpus.option", options: (a: 1_u8, a: true, 2))
+                                                           ^
+value/package.hon:3:27: error: expected `true`, `false` or a number, as `8_usize`
+    options: (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8, e: - 1, f: (1)),
+                          ^^^^^^
+value/package.hon:3:60: error: expected `true`, `false` or a number, as `8_usize`
+    options: (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8, e: - 1, f: (1)),
+                                                           ^^^
+value/package.hon:3:68: error: expected `true`, `false` or a number, as `8_usize`
+    options: (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8, e: - 1, f: (1)),
+                                                                   ^^^
+set/package.hon:3:49: error: expected where the package is, as `Path("../std")`
+    dependencies: (json: Path("../json"), text: 1),
+                                                ^
+set/package.hon:5:25: error: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
+    set_options: (json: 1, text: (a: 1), json: ()),
+                        ^
+set/package.hon:5:42: error: this name stands here twice
+    set_options: (json: 1, text: (a: 1), json: ()),
                                          ^^^^
-word/package.hype:2:23: error: no workspace lists this package, so it has no dependency to take from one
-dependencies = (json: workspace)
-                      ^^^^^^^^^
-option/package.hype:2:21: error: this option is named twice
-options = (a: 1_u8, a: true, b)
-                    ^
-options/package.hype:2:21: error: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
-options = (a: 1_u8, b)
-                    ^
-value/package.hype:2:24: error: expected `true`, `false` or a number, as `8_usize`
-options = (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8)
-                       ^^^^^^
+unknown/package.hon:4:19: error: no dependency has this name
+    set_options: (text: (a: 1)),
+                  ^^^^

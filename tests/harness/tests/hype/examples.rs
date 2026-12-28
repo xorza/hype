@@ -16,7 +16,7 @@ const DESIGN: &str = "docs/DESIGN.md";
 /// What stands in a block, each line at the place that it has in the document.
 #[derive(Debug, PartialEq, Eq)]
 enum Piece {
-    Manifest(String),
+    Hon(String),
     /// The items, or the statements in a function of their own.
     Module(String),
 }
@@ -45,14 +45,10 @@ fn pieces(document: &str) -> Vec<(usize, Piece)> {
 
 /// Those of the block whose fence stands behind `above` lines.
 fn pieces_of_block(above: usize, block: &[&str]) -> impl Iterator<Item = Piece> {
-    let is_manifest = block.iter().any(|line| {
-        ["name", "members", "dependencies", "options"]
-            .iter()
-            .any(|field| {
-                line.strip_prefix(field)
-                    .is_some_and(|rest| rest.starts_with(" ="))
-            })
-    });
+    let mut code = block.iter().filter(|line| !line.starts_with("//"));
+    let is_hon = code
+        .next()
+        .is_some_and(|line| line.starts_with("Package(") || line.starts_with("Workspace("));
     let mut items = "\n".repeat(above + 1);
     let mut statements = "\n".repeat(above) + "fn example() {\n";
     let (no_items, no_statements) = (items.len(), statements.len());
@@ -74,9 +70,9 @@ fn pieces_of_block(above: usize, block: &[&str]) -> impl Iterator<Item = Piece> 
     let holds = |text: &str, start: usize| !text[start..].trim().is_empty();
     let has_items = holds(&items, no_items);
     let has_statements = holds(&statements, no_statements);
-    if is_manifest {
+    if is_hon {
         let text = "\n".repeat(above + 1) + &block.join("\n") + "\n";
-        return vec![Piece::Manifest(text)].into_iter();
+        return vec![Piece::Hon(text)].into_iter();
     }
     statements.push_str("}\n");
     [(has_items, items), (has_statements, statements)]
@@ -114,14 +110,14 @@ fn as_texts(pieces: &[(usize, Piece)]) -> Vec<Text<'_>> {
     pieces
         .iter()
         .map(|(_, piece)| {
-            let (text, is_manifest) = match piece {
-                Piece::Manifest(text) => (text, true),
+            let (text, is_hon) = match piece {
+                Piece::Hon(text) => (text, true),
                 Piece::Module(text) => (text, false),
             };
             Text {
                 path: DESIGN,
                 text,
-                is_manifest,
+                is_hon,
             }
         })
         .collect()
@@ -151,7 +147,8 @@ no code
 ```
 
 ```
-name = \"mona.game\"
+// Its manifest.
+Package(name: \"mona.game\")
 ```
 
 ```
@@ -174,30 +171,33 @@ let = 1
     assert_eq!(
         found,
         [
-            (7, Piece::Manifest(above(7) + "name = \"mona.game\"\n")),
             (
-                11,
+                7,
+                Piece::Hon(above(7) + "// Its manifest.\nPackage(name: \"mona.game\")\n")
+            ),
+            (
+                12,
                 Piece::Module(
-                    above(11)
+                    above(12)
                         + "struct Pair { a: i64 }     // one\nfn sum(pair: &Pair) -> i64 { }\n\n\n\n\n\n\
                            comptime IS_WIDE = true\n"
                 )
             ),
             (
-                11,
+                12,
                 Piece::Module(
-                    above(10)
+                    above(11)
                         + "fn example() {\n\n\n\nlet pair = Pair(a: 1)\ncomptime if IS_WIDE {\n    \
                            sum(&pair)\n}\n\n}\n"
                 )
             ),
             (
-                22,
-                Piece::Module(above(21) + "fn example() {\nlet = 1\n}\n")
+                23,
+                Piece::Module(above(22) + "fn example() {\nlet = 1\n}\n")
             ),
         ]
     );
-    assert_eq!(wrong(&found), [22]);
+    assert_eq!(wrong(&found), [23]);
 }
 
 #[test]
@@ -217,7 +217,14 @@ fn the_examples_of_the_design_parse() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_examples_of_the_design_are_parsed_as_the_bootstrap_parses_them() {
-    let names: Vec<String> = (0..PIECES.len()).map(|nth| format!("{nth}.hype")).collect();
+    let names = PIECES.iter().enumerate().map(|(nth, (_, piece))| {
+        let extension = match piece {
+            Piece::Hon(_) => "hon",
+            Piece::Module(_) => "hype",
+        };
+        format!("{nth}.{extension}")
+    });
+    let names: Vec<String> = names.collect();
     let texts: Vec<Text<'_>> = as_texts(&PIECES)
         .into_iter()
         .zip(&names)
@@ -228,20 +235,10 @@ fn the_examples_of_the_design_are_parsed_as_the_bootstrap_parses_them() {
         .map(|text| (text.path, text.text.as_bytes()))
         .collect();
     let folder = SCRATCH.folder("self/design", &files);
-    for is_manifest in [false, true] {
-        let texts: Vec<Text<'_>> = texts
-            .iter()
-            .filter(|text| text.is_manifest == is_manifest)
-            .copied()
-            .collect();
-        let mut command = Command::new(&*COMPILER);
-        command
-            .arg("syntax")
-            .args(is_manifest.then_some("--manifest"))
-            .args(texts.iter().map(|text| text.path));
-        assert_eq!(
-            ended(&mut command, &folder),
-            printed(&trees(&texts).concat())
-        );
-    }
+    let mut command = Command::new(&*COMPILER);
+    command.arg("syntax").args(&names);
+    assert_eq!(
+        ended(&mut command, &folder),
+        printed(&trees(&texts).concat())
+    );
 }

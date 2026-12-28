@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_loop_product"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_loop_product",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A product that is the same in each turn of a loop panics after what the turn did before it.
 use std.out.Out

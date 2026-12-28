@@ -1,0 +1,12 @@
+err_closed_twice.hon:1:21: error: expected the end of the file, found `)`
+Package(name: "a.b"))
+                    ^
+
+Hon
+  value: Call
+    callee: Name Package
+    args:
+      Labeled name=name
+        value: Str
+          pieces:
+            StrText a.b

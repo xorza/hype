@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_numbers_of_operators"
+//- package.hon
+Package(name: "corpus.err_numbers_of_operators")
 //- src/main.hype
 // Of a number that no impl of an operator settles alone, that is told where it is written, and nothing of
 // what waits for it: what the operator gives, and a number that is compared with that.

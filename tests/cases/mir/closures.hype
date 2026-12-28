@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.closures"
+//- package.hon
+Package(name: "corpus.closures")
 //- src/main.hype
 // A closure's struct of what it captures and its function: one taken as `&fn` reads through
 // its captures, one taken as `&mut fn` changes through them, one taken as `fn` owns them; and

@@ -192,7 +192,7 @@ fn share{Fs}(
         let file = *file else { continue }
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
-        for dependency in stated.dependencies() {
+        for dependency in stated.with_options(heap) {
             let name = graph.shared_name{Fs}(workspace, dependency) else { continue }
             for (at: node, item: id) in ids.iter().enumerate() {
                 if *id is Some(package) && graph.nodes[node].name() == Some(name) {
@@ -215,14 +215,14 @@ test "the files of a program are in the order its packages need each other" fn{
 }(
     heap: Heap,
 ) {
-    let app = "name = \"mona.app\"\ndependencies = (b: (path: \"../b\"), a: (path: \"../a\"))"
-    let b = "name = \"mona.b\"\ndependencies = (a: (path: \"../a\"))"
+    let app = "Package(name: \"mona.app\", dependencies: (b: Workspace, a: Workspace))"
+    let b = "Package(name: \"mona.b\", dependencies: (a: Workspace))"
     let ordered =
-        "w/workspace.hype w/app/package.hype w/app/src/main.hype w/app/src/in/one.hype w/b/package.hype w/b/src/b.hype w/a/package.hype w/a/src/a.hype"
-    let turned = "name = \"mona.a\"\ndependencies = (b: (path: \"../b\"))"
-    let cycle = "w/b/package.hype: error: the package depends on itself: w/b -> w/a -> w/b\n"
+        "w/workspace.hon w/app/package.hon w/app/src/main.hype w/app/src/inner/one.hype w/b/package.hon w/b/src/b.hype w/a/package.hon w/a/src/a.hype"
+    let turned = "Package(name: \"mona.a\", dependencies: (b: Workspace))"
+    let cycle = "w/b/package.hon: error: the package depends on itself: w/b -> w/a -> w/b\n"
     for (a:, module_of_b:, expected:) in &[
-        (a: "name = \"mona.a\"", module_of_b: "w/b/src/b.hype", expected: ordered),
+        (a: "Package(name: \"mona.a\")", module_of_b: "w/b/src/b.hype", expected: ordered),
         (a: turned, module_of_b: "w/b/src/b.hype", expected: cycle),
         // A package is read before what it depends on is asked for.
         (
@@ -235,13 +235,16 @@ test "the files of a program are in the order its packages need each other" fn{
             heap,
             "/",
             &[
-                (path: "w/workspace.hype", text: "members = [\"app\", \"a\", \"b\"]"),
-                (path: "w/app/package.hype", text: app),
+                (
+                    path: "w/workspace.hon",
+                    text: "Workspace(members: (app: \"app\", a: \"a\", b: \"b\"))",
+                ),
+                (path: "w/app/package.hon", text: app),
                 (path: "w/app/src/main.hype", text: "fn main() { }"),
-                (path: "w/app/src/in/one.hype", text: ""),
-                (path: "w/a/package.hype", text: *a),
+                (path: "w/app/src/inner/one.hype", text: ""),
+                (path: "w/a/package.hon", text: *a),
                 (path: "w/a/src/a.hype", text: ""),
-                (path: "w/b/package.hype", text: b),
+                (path: "w/b/package.hon", text: b),
                 (path: *module_of_b, text: ""),
             ],
         )
@@ -311,7 +314,7 @@ test "a program is the same whichever thread parses each file" fn{
         heap,
         "/",
         &[
-            (path: "app/package.hype", text: "name = \"mona.app\""),
+            (path: "app/package.hon", text: "Package(name: \"mona.app\")"),
             (path: "app/src/main.hype", text: "fn main() { }"),
             (path: "app/src/a.hype", text: texts[0].as_str()),
             (path: "app/src/b.hype", text: texts[1].as_str()),

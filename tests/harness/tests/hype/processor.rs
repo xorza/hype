@@ -138,7 +138,7 @@ fn a_program_says_what_processor_it_needs() {
         _ => return,
     };
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let folder = SCRATCH.folder("processor", &files);

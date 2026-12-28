@@ -194,7 +194,7 @@ impl Program {
     /// Adds a workspace by its file, which is parsed and read here.
     export fn add_workspace(self: &mut Self, file: SourceFile) -> FileId {
         assert(self.progress is .Unread)
-        let ast = Ast.parse_manifest(self.heap, file.text())
+        let ast = Ast.parse_hon(self.heap, file.text())
         let file = self.sources.add(file.move(), ast.move(), None)
         let text = self.sources.files()[file].text()
         let ast = self.sources.ast(file)
@@ -219,7 +219,7 @@ impl Program {
     /// that declares the name of a package added before is an error of the program.
     export fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> PackageId {
         assert(self.progress is .Unread)
-        let ast = Ast.parse_manifest(self.heap, manifest.text())
+        let ast = Ast.parse_hon(self.heap, manifest.text())
         let file = self.sources.add(manifest.move(), ast.move(), None)
         let text = self.sources.files()[file].text()
         let ast = self.sources.ast(file)

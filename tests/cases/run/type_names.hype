@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.type_names"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), ids: (path: "ids"))
+//- package.hon
+Package(
+    name: "corpus.type_names",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), ids: Path("ids")),
+)
 //- src/main.hype
 // A name for a type is the type: a value made by one is taken by the other, and a name of a
 // dependency's is as its own.
@@ -35,9 +37,11 @@ fn main{Out}(heap: Heap) {
     let TileId(index:, ..) = Id<Tile>(index: 9)
     Out.print(index)
 }
-//- ids/package.hype
-name = "corpus.ids"
-dependencies = (std: (path: "{repo}/library/std"))
+//- ids/package.hon
+Package(
+    name: "corpus.ids",
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- ids/src/id.hype
 export struct Id<T> { export index: i64 }
 

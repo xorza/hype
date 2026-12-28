@@ -74,11 +74,14 @@ let stream = TlsStream.accept{Clock, Net, Random, Tasks}(heap, tcp.move(), &conf
 It connects, and reads files on a Linux, so a program that names this package lets it:
 
 ```
-allow_unsafe = ["hype.std", "hype.tls"]
-allow_effects = (
-    Clock: ["hype.tls"], Fs: ["hype.tls"], Net: ["hype.tls"], Tasks: ["hype.tls"],
+allow_unsafe: ["hype.std", "hype.tls"],
+allow_effects: (
+    Clock: ["hype.tls"],
+    Fs: ["hype.tls"],
+    Net: ["hype.tls"],
+    Tasks: ["hype.tls"],
     Random: ["hype.crypto", "hype.tls"],
-)
+),
 ```
 
 ## Who decides

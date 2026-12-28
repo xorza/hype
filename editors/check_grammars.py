@@ -10,7 +10,7 @@
 - No index of the parser's field map is past what its C type holds.
 - The word lists that copy the compiler's are its lists: the keywords of `token.hype`, and
   the names that need no `use`.
-- Each `<case>.hype` of `tests` with a `<case>.ast` beside it is parsed by
+- Each `.hype` and `.hon` case of `tests` with an `.ast` beside it is parsed by
   `tree-sitter-hype`, its tree printed as `Ast.dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.hype`.
 - Every other Hype file of the repository, the library and the compiler among them, is parsed by it
@@ -34,6 +34,8 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
+# A file of code and one of a value.
+ENDINGS = [".hype", ".hon"]
 VISIBILITY = {"export": "Exported", "local": "Parent", "pub": "Package", None: "Private"}
 UNARY = {
     ("-",): "Neg",
@@ -358,12 +360,10 @@ def textmate_keywords(editors: Path) -> set[str]:
 
 def check_word_lists(editors: Path, corpus: "Corpus") -> int:
     words = compiler_words(corpus.syntax)
-    source_grammar = (editors / "tree-sitter-hype/grammar.js").read_text()
     names = builtin_names(corpus.sema)
     lists = {
         "Zed names that need no `use`": (zed_names(editors, names), names),
         "TextMate names that need no `use`": (textmate_names(editors, names), names),
-        "grammar.js KEYWORDS": (quoted(source_grammar, "const KEYWORDS", "];"), words - {"_"}),
         # `self` is a name to the compiler, and a keyword's color to a reader.
         "TextMate grammar keywords": (textmate_keywords(editors), words | {"self"}),
     }
@@ -380,7 +380,7 @@ def check_source_grammar(config: Path, root: Path, cases: list[Path], table) -> 
     failed = 0
     for case in cases:
         xml = parse(config, "-x", str(case))
-        root_kind = "Manifest" if case.parent.name == "manifest" else "File"
+        root_kind = "Hon" if case.suffix == ".hon" else "File"
         dumper = Dumper(table, case.read_bytes(), root_kind)
         try:
             tree = ET.fromstring(xml).find("source/file")
@@ -698,16 +698,18 @@ class Corpus:
         self.syntax = root / "compiler/hype/syntax"
         self.sema = root / "compiler/hype/sema"
         self.tests = root / "tests/cases"
-        cases = self.tests.glob("*/*.hype")
+        cases = [p for ending in ENDINGS for p in self.tests.glob(f"*/*{ending}")]
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())
         # The other files of `tests` hold several each, or errors.
         folders = ["compiler/hype", "examples", "library", "tests/cases/packages"]
-        self.sources = [root / "workspace.hype"]
+        self.sources = [root / "workspace.hon"]
+        self.sources += sorted((root / "tests/hon/valid").glob("*.hon"))
         for folder in folders:
-            found = sorted((root / folder).rglob("*.hype"))
-            assert found, f"no Hype file in {folder}"
-            # One package is wrong by its text.
-            self.sources += [p for p in found if "tests/cases/packages/errors" not in p.as_posix()]
+            for ending in ENDINGS:
+                found = sorted((root / folder).rglob(f"*{ending}"))
+                assert found, f"no {ending} file in {folder}"
+                # One package is wrong by its text.
+                self.sources += [p for p in found if "tests/cases/packages/errors" not in p.as_posix()]
         assert self.cases, "no case found"
 
 

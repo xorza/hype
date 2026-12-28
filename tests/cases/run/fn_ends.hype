@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.fn_ends"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.fn_ends",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // What a closure owns ends once: after the call of a `fn` held by value, or with the `fn` where
 // nothing calls it.

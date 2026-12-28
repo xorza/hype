@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_closures_with_errors"
+//- package.hon
+Package(name: "corpus.err_closures_with_errors")
 //- src/bodies.hype
 // A closure whose body is wrong is of no known type, so its call is held to nothing but for what it captures
 // and gives.

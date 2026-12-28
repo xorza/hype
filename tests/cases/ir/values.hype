@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // Values of several parts: copied apart up to eight scalars, passed apart up to four, and a larger one
 // as memory.

@@ -1,0 +1,13 @@
+Package(
+    name: "hype.codegen",
+    dependencies: (
+        std: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        target: Workspace,
+        syntax: Workspace,
+        link: Workspace,
+        sema: Workspace,
+        ir: Workspace,
+    ),
+)

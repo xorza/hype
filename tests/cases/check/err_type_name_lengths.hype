@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_type_name_lengths"
+//- package.hon
+Package(name: "corpus.err_type_name_lengths")
 //- src/main.hype
 // A name for a type is no length: told of where it is one, and of one that is wrong itself nothing
 // more, wherever it stands and whatever is computed first.

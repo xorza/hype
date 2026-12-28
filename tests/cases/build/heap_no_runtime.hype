@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.heap_no_runtime"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.heap_no_runtime",
+    has_unsafe: true,
+)
 //- src/main.hype
 // A call of the heap in a program whose packages declare no runtime for it: the interpreter
 // has its own, and an executable has none.

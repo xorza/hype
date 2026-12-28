@@ -1,0 +1,6 @@
+// Vectors, matrices and rotations.
+Package(
+    name: "hype.linear",
+    version: "0.1.0",
+    dependencies: (std: Workspace),
+)

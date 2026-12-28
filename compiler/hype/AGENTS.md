@@ -12,7 +12,7 @@ A folder is a package, one where data crosses in one direction, each after the o
 - **`source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`target`** — what an executable runs on: an architecture and a system.
 - **[`syntax`](syntax/AGENTS.md)** — source text to tokens and to a tree: the lexer and the parser.
-- **`manifest`** — what a `package.hype` and a `workspace.hype` state, and which release of a package is taken.
+- **`manifest`** — what a `package.hon` and a `workspace.hon` state, and which release of a package is taken.
 - **[`packages`](packages/AGENTS.md)** — which files a build has, the graph of its packages, what is fetched from a repository, and what is kept.
 - **[`fmt`](fmt/AGENTS.md)** — a tree to its one text.
 - **[`link`](link/AGENTS.md)** — machine code and data, with the places an address goes, to the bytes of an executable and
@@ -39,6 +39,8 @@ Decisions:
   stage that needs the target takes it without the linker.
 - **What reads the two manifests, and what finds and fetches packages, are packages below the check**, as neither checks anything. So rust-analyzer learns of a project in a crate of its own,
   [`project-model`](https://rust-analyzer.github.io/book/contributing/architecture.html). Refused: both as folders of `driver`, whose edges only a test would hold.
+- **A manifest is read by its syntax tree and not by `hype.serial`**, over the fields of the structs of [`files.hype`](manifest/src/files.hype), as all that is wrong in one is told at once, each at its place. Refused: `hype.serial`, which stops at the first error.
+- **The ending of a file says which grammar it has**, `.hon` that of a value, and any other that of code, for each command and the server. Refused: an option, which who runs a command may get wrong.
 - **What several stages share is `collections`, and there is no other package for common code.** Refused: `sema.value` with `syntax.number_type` below both, by which `ir` and `codegen` would
   need `sema` and `syntax` all the same; `sema` in two, as 222 of its 256 modules are one cycle.
 - **A stage does no I/O**: `packages` reads each file and the driver hands over its text, as [sans-I/O](https://sans-io.readthedocs.io/)

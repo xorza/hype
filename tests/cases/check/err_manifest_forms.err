@@ -1,0 +1,3 @@
+package.hon:1:1: error: a package states its name, as `Package(name: "mona.game")`
+(name: "corpus.err_manifest_forms")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

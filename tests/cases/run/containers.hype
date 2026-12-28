@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.containers"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.containers",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // The library's containers: a `Vec` grows past its room, gives its values back, lends them
 // and ends each once; a `String` appends; an `Arena` holds what several of them ask for.

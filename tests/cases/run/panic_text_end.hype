@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.panic_text_end"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_text_end",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A part that ends inside a character.
 use std.out.Out

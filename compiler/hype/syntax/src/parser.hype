@@ -204,38 +204,19 @@ impl Parser {
         Some(when)
     }
 
-    pub fn manifest(self: &mut Self) {
-        let mark = self.scratch.len()
-        loop {
-            self.skip_newlines()
-            if self.at(TokenKind.Eof) {
-                break
-            }
-            let before = self.pos
-            if self.at(TokenKind.Doc) || self.at(TokenKind.ModuleDoc) {
-                self.expected(Expected.Key)
-                self.skip()
-                continue
-            }
-            let entry = self.entry()
-            self.scratch.push(entry)
-            self.end_line()
-            self.ensure_progress(before)
-        }
-        let entries = self.list_finish(mark)
-        self.finish_root(&Node.Manifest(entries))
-    }
-
-    fn entry(self: &mut Self) -> NodeId {
-        let start = self.pos
-        if !self.kind().is_word() {
-            self.expected(Expected.Key)
-            return self.finish(start, Node.Error)
-        }
-        let key = self.bump()
-        self.expect(TokenKind.Eq).drop()
+    /// The one value of a `.hon` file. After an error in it nothing is said of what follows, which may be the rest of it.
+    pub fn hon(self: &mut Self) {
+        self.skip_newlines()
+        let error_count = self.ast.errors().len()
         let value = expression.expression(self)
-        self.finish(start, Node.Entry(key:, value:))
+        self.skip_newlines()
+        if !self.at(TokenKind.Eof) {
+            if self.ast.errors().len() == error_count {
+                self.expected(Expected.FileEnd)
+            }
+            self.pos = self.limit.at
+        }
+        self.finish_root(&Node.Hon(value))
     }
 
     /// The index of the token to read next.
@@ -329,9 +310,8 @@ impl Parser {
 
     pub fn expected(self: &mut Self, expected: Expected) {
         let found = self.kind()
-        let is_stray = found == TokenKind.Doc && expected != Expected.Key
         self.error(
-            if is_stray {
+            if found == TokenKind.Doc {
                 SyntaxErrorKind.StrayDoc
             } else {
                 SyntaxErrorKind.Expected(expected:, found:)
@@ -618,7 +598,7 @@ impl Parser {
         }
     }
 
-    /// A statement, an item or a manifest's line ends at its line's end, before a `}` or at
+    /// A statement or an item ends at its line's end, before a `}` or at
     /// `Eof`. Anything else is reported and skipped, up to a keyword that starts nothing but a
     /// statement or an item, which is read as the next one.
     pub fn end_line(self: &mut Self) {

@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // `a..b` is a `Range`, and `for` counts through one of integers, goes by position through
 // an array or a slice it is lent, and calls `next` of any other value's `Iterator`, made one

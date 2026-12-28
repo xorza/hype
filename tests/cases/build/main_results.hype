@@ -1,12 +1,14 @@
-//- package.hype
-name = "corpus.main_results"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (
-    std: (path: "{repo}/library/std"),
-    kept: (path: "kept"),
-    number: (path: "number"),
-    result: (path: "result"),
+//- package.hon
+Package(
+    name: "corpus.main_results",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (
+        std: Path("{repo}/library/std"),
+        kept: Path("kept"),
+        number: Path("number"),
+        result: Path("result"),
+    ),
 )
 //- src/main.hype
 // What no `main` returns: an error with no text, or a must-close one, a number that is no
@@ -14,20 +16,24 @@ dependencies = (
 struct Silent {}
 
 fn main() -> Result<(), Silent> { }
-//- kept/package.hype
-name = "corpus.kept"
-dependencies = (std: (path: "{repo}/library/std"))
+//- kept/package.hon
+Package(
+    name: "corpus.kept",
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- kept/src/main.hype
 @must_close
 struct Lock {}
 
 fn main() -> Result<u8, Lock> { 0 }
-//- number/package.hype
-name = "corpus.number"
+//- number/package.hon
+Package(name: "corpus.number")
 //- number/src/main.hype
 fn main() -> i32 { 0 }
-//- result/package.hype
-name = "corpus.result"
-dependencies = (std: (path: "{repo}/library/std"))
+//- result/package.hon
+Package(
+    name: "corpus.result",
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- result/src/main.hype
 fn main() -> Result<i32, i32> { 0 }

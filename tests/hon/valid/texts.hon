@@ -1,5 +1,5 @@
-Package(
-    name: "mona.game",
-    version: "0.3.0",
-    allow_unsafe: ["", " ", "é 日本 😀", "'", "// no comment", "a	b"],
+Save(
+    level: 7,
+    name: "Ann",
+    texts: ["", " ", "é 日本 😀", "'", "// no comment", "a	b"],
 )

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_literals"
+//- package.hon
+Package(name: "corpus.err_literals")
 //- src/main.hype
 fn takes(n: u8) { }
 

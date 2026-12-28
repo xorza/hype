@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.loops"
+//- package.hon
+Package(name: "corpus.loops")
 //- src/main.hype
 fn count(n: u32) -> u32 {
     mut i = 0_u32

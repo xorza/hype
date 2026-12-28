@@ -1,0 +1,15 @@
+// The language server protocol: the messages of an editor in, those of the server out.
+Package(
+    name: "hype.lsp",
+    dependencies: (
+        std: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        syntax: Workspace,
+        manifest: Workspace,
+        sema: Workspace,
+        target: Workspace,
+        ide: Workspace,
+        serial: Workspace,
+    ),
+)

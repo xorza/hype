@@ -24,6 +24,8 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   stays whole.
 - A line of documentation has no blanks at its end, where two of them would end a line in Markdown: `\` [does that
   too](https://spec.commonmark.org/0.31.2/#hard-line-breaks), and is seen. Refused: blanks that no reader sees and that say something.
+- **The outermost value of the two manifests has a line for each field, however short**, as they grow by a field at a time, and a change is then a line. The rest of them is laid out as code is. Any other `.hon` file is left
+  alone, as a program writes those in a layout of its choice. Refused: a manifest of one name on one line, by which each first dependency rewrites the file.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
 - Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges
   them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the

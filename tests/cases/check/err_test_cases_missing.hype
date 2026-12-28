@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_test_cases_missing"
+//- package.hon
+Package(name: "corpus.err_test_cases_missing")
 //- src/main.hype
 // A test of cases where no library makes them.
 @cases(3)

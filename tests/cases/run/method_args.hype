@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.method_args"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.method_args",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/sizes.hype
 //! A trait named through its module.
 export trait Sized<A> {

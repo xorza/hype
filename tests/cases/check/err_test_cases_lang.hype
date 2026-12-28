@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_test_cases_lang"
+//- package.hon
+Package(name: "corpus.err_test_cases_lang")
 //- src/main.hype
 // A test of cases in a program without the standard library, which makes them, and what makes them given
 // other forms.

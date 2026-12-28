@@ -10,11 +10,13 @@ trait Twice { fn twice(self: Self) -> i32 }
 impl Twice for bool { fn twice(self: Self) -> i32 { 1 } }
 
 fn main() { (half() + true.twice()).drop() }
-//- package.hype
-name = "corpus.err_lang_impl"
-dependencies = (json: (path: "json"))
-//- json/package.hype
-name = "corpus.json"
+//- package.hon
+Package(
+    name: "corpus.err_lang_impl",
+    dependencies: (json: Path("json")),
+)
+//- json/package.hon
+Package(name: "corpus.json")
 //- json/src/twice.hype
 @lang impl bool { export fn twice(self: Self) -> i32 { 1 } }
 

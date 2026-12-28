@@ -20,7 +20,7 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
   [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.
 - **`examples/`** — packages to try the language on.
 - **`docs/`** — the design of the language, and the notes: issues, roadmap, proposals and research.
-- **`workspace.hype`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
+- **`workspace.hon`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
   take all of them. A new one joins its `members`.
 - **`editors/`** — the tree-sitter grammar, the Zed extensions and the VS Code one, with an
   [`AGENTS.md`](editors/AGENTS.md).
@@ -47,7 +47,7 @@ of the second TinyCC on Linux and Windows, and on Linux on x86-64 the builds and
   Find and fix the cause before accepting the change, preserving the coverage that caught it.
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
-  `HYPE_BLESS=1 cargo gate-self` has write it: all but the suites `build`, `check`, `fmt`, `interpret`, `ir`, `manifest`,
+  `HYPE_BLESS=1 cargo gate-self` has write it: all but the suites `build`, `check`, `fmt`, `hon`, `interpret`, `ir`,
   `mir`, `syntax` and `target` of `tests/cases/`, where how a case is laid out is what it tests.
 - **CI uses no action but GitHub's own and those of `.github/actions/`.** What it needs is particular, as the compilers of every system in one artifact, or Mesa and GameInput on Windows. [Odin](https://github.com/odin-lang/Odin/blob/master/.github/workflows/ci.yml) and
   [Crystal](https://github.com/crystal-lang/crystal/blob/master/.github/workflows/linux.yml) do so too. Refused: actions shared with other repositories, by which each need of this one is weighed for all. Cost: what several need, as a new version of Mesa, is changed in each.

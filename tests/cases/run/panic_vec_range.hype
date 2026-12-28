@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_vec_range"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_vec_range",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A range past the last of a `Vec`.
 use core.alloc.Heap

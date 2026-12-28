@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_main_effects"
+//- package.hon
+Package(name: "corpus.err_main_effects")
 //- src/main.hype
 // `main` starts with the default implementation of each effect it uses.
 effect Clock { fn now(self: &mut Self) -> i64 }

@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // What `@lang` marks, and how.
 @lang(option)

@@ -26,12 +26,12 @@ use crate::texts::{Text, facts, trees};
 /// The source files and the manifests alone. `HYPE_BLESS=1` writes from here what each compiler is held to.
 #[test]
 fn syntax() {
-    for suite in [Suite::Syntax, Suite::Manifest] {
+    for suite in [Suite::Syntax, Suite::Hon] {
         suite.corpus().check(Mode::from_env(), |case, text| {
             let text = Text {
                 path: case,
                 text,
-                is_manifest: suite == Suite::Manifest,
+                is_hon: suite == Suite::Hon,
             };
             let parses = facts(&[text])[0].parses;
             vec![Outcome {
@@ -98,26 +98,37 @@ of_both! {
 
 /// The files of a case are the same package on the standard input as on the disk, right or wrong.
 fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
-    const PACKAGE: &str = "//- package.hype\nname = \"corpus.a\"\n";
+    const PACKAGE: &str = "//- package.hon\nPackage(name: \"corpus.a\")\n";
     const MAIN: &str = "//- src/main.hype\nfn main() -> u8 { 7 }\n";
     let main_of = |given: &str| format!("{PACKAGE}{given}{MAIN}");
+    let main_with = |field: &str, given: &str| {
+        let package = PACKAGE.replace(")\n", &format!(", {field})\n"));
+        format!("{package}{given}{MAIN}")
+    };
     let made = [
         main_of(""),
         // No module, no `src`, and no manifest of a dependency, or of another folder of the disk.
         format!("{PACKAGE}//- src/other.hype\n"),
         String::from(PACKAGE),
-        main_of("dependencies = (b: (path: \"b\"))\n"),
-        main_of("dependencies = (b: (path: \"src\"))\n"),
-        main_of("dependencies = (b: (path: \"{repo}/tests\"))\n"),
-        main_of(
-            "dependencies = (b: (path: \"./src/../b/.\"))\n//- b/package.hype\nname = \"corpus.b\"\n//- b/src/x/y.hype\n//- b/src/x/z.hype\n",
+        main_with("dependencies: (b: Path(\"b\"))", ""),
+        main_with("dependencies: (b: Path(\"src\"))", ""),
+        main_with("dependencies: (b: Path(\"{repo}/tests\"))", ""),
+        main_with(
+            "dependencies: (b: Path(\"./src/../b/.\"))",
+            "//- b/package.hon\nPackage(name: \"corpus.b\")\n\
+             //- b/src/x/y.hype\n\
+             //- b/src/x/z.hype\n",
         ),
-        main_of(
-            "dependencies = (b: (path: \"b\"))\n//- b/package.hype\nname = \"corpus.b\"\ndependencies = (a: (path: \"..\"))\n//- b/src/x.hype\n",
+        main_with(
+            "dependencies: (b: Path(\"b\"))",
+            "//- b/package.hon\nPackage(name: \"corpus.b\", dependencies: (a: Path(\"..\")))\n\
+             //- b/src/x.hype\n",
         ),
-        main_of("//- workspace.hype\nmembers = [\".\", \"gone\"]\n"),
+        main_of("//- workspace.hon\nWorkspace(members: (here: \".\", gone: \"gone\"))\n"),
         main_of(
-            "//- workspace.hype\nmembers = [\"b\", \".\"]\n//- b/package.hype\nname = \"corpus.b\"\n//- b/src/x.hype\n",
+            "//- workspace.hon\nWorkspace(members: (b: \"b\", here: \".\"))\n\
+             //- b/package.hon\nPackage(name: \"corpus.b\")\n\
+             //- b/src/x.hype\n",
         ),
         main_of("//- src/not-a-name.hype\n//- src/.hidden.hype\nx\n//- src/other.txt\nx\n"),
     ];
@@ -129,7 +140,7 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
     for suite in [Suite::Interpret, Suite::Run] {
         for path in suite.corpus().cases() {
             let text = fs::read_to_string(&path).unwrap();
-            let is_several = text.matches("package.hype\n").count() > 1;
+            let is_several = text.matches("package.hon\n").count() > 1;
             if suite == Suite::Interpret || is_several {
                 let name = path.file_stem().unwrap().to_str().unwrap();
                 cases.push((String::from(name), text));
@@ -172,12 +183,12 @@ fn what_is_no_case_is_refused(asked: Compiler) {
     for (text, says) in [
         (&b""[..], unmarked),
         (b"fn main() { }\n", unmarked),
-        (b"\n//- package.hype\n", unmarked),
-        (b"//- /package.hype\n", unmarked),
-        (b"//- ../package.hype\n", unmarked),
-        (b"//- C:package.hype\n", unmarked),
+        (b"\n//- package.hon\n", unmarked),
+        (b"//- /package.hon\n", unmarked),
+        (b"//- ../package.hon\n", unmarked),
+        (b"//- C:package.hon\n", unmarked),
         (b"//- \n", unmarked),
-        (b"//- package.hype\n\xff\n", "not UTF-8"),
+        (b"//- package.hon\n\xff\n", "not UTF-8"),
     ] {
         let told = format!("<stdin>: error: {says}\n");
         let mut check = asked.command();
@@ -327,22 +338,22 @@ fn checks_together(suite: Suite) -> Vec<Check> {
     let members: Vec<String> = together
         .iter()
         .map(|case| case.folder.file_name().unwrap().to_str().unwrap())
-        .map(|name| format!("    \"{name}\",\n"))
+        .map(|name| format!("    case_{name}: \"{name}\",\n"))
         .collect();
     for case in &together {
-        let path = case.folder.join("package.hype");
+        let path = case.folder.join("package.hon");
         let manifest = fs::read_to_string(&path).unwrap();
         let of_member: Vec<&str> = manifest
             .split_inclusive('\n')
-            .filter(|line| !line.starts_with("allow_unsafe = "))
+            .filter(|line| !line.starts_with("    allow_unsafe: "))
             .collect();
         fs::write(path, of_member.concat()).unwrap();
     }
     let text = format!(
-        "members = [\n{}]\nallow_unsafe = [\"hype.std\"]\n",
+        "Workspace(members: (\n{}), allow_unsafe: [\"hype.std\"])\n",
         members.concat()
     );
-    fs::write(root.join("workspace.hype"), text).unwrap();
+    fs::write(root.join("workspace.hon"), text).unwrap();
     let folders = alone.iter().map(|case| case.folder.as_path());
     let checks = folders.chain([root]).map(|folder| Check {
         files: Files::On(folder.to_path_buf()),
@@ -409,13 +420,13 @@ fn the_packages_of_the_repository_pass_their_tests() {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_programs_beside_the_source_of_a_package_have_no_error() {
     let tests = repository().join("library/tls/tests");
-    let manifest = fs::read_to_string(tests.join("inside/package.hype")).unwrap();
+    let manifest = fs::read_to_string(tests.join("inside/package.hon")).unwrap();
     let marks = "../../crypto/tests/timing/src/marks.hype";
     let programs: [&[&str]; 2] = [&["bogo/main.hype"], &["timing/main.hype", marks]];
     side_by_side(&programs, |_, modules| {
         let package = SCRATCH.folder(
             modules[0].split_once('/').unwrap().0,
-            &[("package.hype", with_root(&manifest).as_bytes())],
+            &[("package.hon", with_root(&manifest).as_bytes())],
         );
         let sources = package.join("src");
         copy_tree(&repository().join("library/tls/src"), &sources, 0);
@@ -430,9 +441,9 @@ fn the_programs_beside_the_source_of_a_package_have_no_error() {
 /// The names of the packages of the workspace that have a test.
 fn members_with_tests() -> Vec<String> {
     let read = |path: &str| fs::read_to_string(repository().join(path)).unwrap();
-    let workspace = read("workspace.hype");
-    let (_, members) = workspace.split_once("members = [").unwrap();
-    let (members, _) = members.split_once(']').unwrap();
+    let workspace = read("workspace.hon");
+    let (_, members) = workspace.split_once("    members: (\n").unwrap();
+    let (members, _) = members.split_once("\n    )").unwrap();
     let files = hype_files();
     let has_test = |member: &str| {
         let sources = format!("{member}/src/");
@@ -442,10 +453,10 @@ fn members_with_tests() -> Vec<String> {
     let members = members.split('"').skip(1).step_by(2);
     let members = members.filter(|member| has_test(member));
     let name_of = |member: &str| {
-        let manifest = read(&format!("{member}/package.hype"));
+        let manifest = read(&format!("{member}/package.hon"));
         let name = manifest.lines().find_map(|line| {
-            let line = line.strip_prefix("name = \"")?;
-            line.strip_suffix('"')
+            let line = line.trim_start().strip_prefix("name: \"")?;
+            line.strip_suffix("\",")
         });
         String::from(name.unwrap())
     };

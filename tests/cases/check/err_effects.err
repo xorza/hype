@@ -76,10 +76,10 @@ fn plain_of_fn(f: &fn{Out}()) {}
 src/main.hype:79:23: error: the effect of a `fn` type is a `dyn`, `fn{dyn Fs}()`, as its code is reached through a table
 fn other_of_fn(f: &fn{Fs}()) {}
                       ^^
-src/main.hype:81:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:81:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn getenv{Out}()
                  ^^^^^^
-src/main.hype:83:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:83:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn write{dyn Out}()
                  ^^^^^
 src/main.hype:83:24: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
@@ -145,10 +145,10 @@ src/main.hype:114:20: error: `closure` does not declare `Fs`, which `Fs.read` us
 src/main.hype:121:28: error: `as_value` does not declare `Fs`, which `reads` uses
 fn as_value() -> i64 { run(reads) }
                            ^^^^^
-src/main.hype:123:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:123:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn time{Fs}() -> i64
                  ^^^^
-src/main.hype:125:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:125:24: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 fn external() -> i64 { unsafe { time() } }
                        ^^^^^^
 src/main.hype:125:33: error: `external` does not declare `Fs`, which `time` uses

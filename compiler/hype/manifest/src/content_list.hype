@@ -13,7 +13,7 @@ export struct ContentFile {
     export bytes: Vec<u8>,
 }
 
-/// The `.hype` files of a repository at one commit, each with the hash of its bytes, as
+/// The `.hype` and `.hon` files of a repository at one commit, each with the hash of its bytes, as
 /// [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash) has them: a line for each,
 /// `<digits>  <path>`, in the order of the paths.
 export struct ContentList {
@@ -94,7 +94,7 @@ fn file(heap: Heap, path: &Str, text: &Str) -> ContentFile {
 test "the hash of a list is of each path and what the file holds" fn(heap: Heap) {
     // `printf '%s  %s\n' $(printf A | sha256sum | cut -c-64) a.hype … | sha256sum`
     let both = ContentList.of(heap, &[file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A")])
-    let stated = "h1:3e845cd7aa0f75647106a3e62ba12c3bdd08ac8e8c988f3a536884062cced45f"
+    let stated = "h2:3e845cd7aa0f75647106a3e62ba12c3bdd08ac8e8c988f3a536884062cced45f"
     assert(String.from(heap, both.hash).as_str() == stated)
     let others = [
         // Whatever order they come in.

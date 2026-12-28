@@ -1,0 +1,5 @@
+// Holds `hype.serial` to the files of `valid/` and `invalid/`.
+Package(
+    name: "tests.hon",
+    dependencies: (std: Workspace, serial: Workspace),
+)

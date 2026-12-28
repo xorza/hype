@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_numbers"
+//- package.hon
+Package(name: "corpus.err_numbers")
 //- src/main.hype
 // A number type's functions take one number, and `wrapping_from` integers alone; a float
 // and a `bool` wrap nothing.

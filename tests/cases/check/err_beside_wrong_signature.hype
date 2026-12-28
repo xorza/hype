@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_signature"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_signature")
 //- src/main.hype
 // Beside a type in a signature that is wrong, what is given to the function is held to what it says of
 // it, and a body that calls it is not held to what it moves.

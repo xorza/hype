@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_effect_impls"
+//- package.hon
+Package(name: "corpus.err_effect_impls")
 //- src/main.hype
 // An implementation asks other effects through what it keeps alone, its `impl` names them, and whoever puts it
 // in force says that they are used.

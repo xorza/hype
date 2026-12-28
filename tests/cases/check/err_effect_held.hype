@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_effect_held"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_effect_held",
+    has_unsafe: true,
+)
 //- src/main.hype
 // A closure holds what is in force for each effect it uses, passed to what it calls or not, so it
 // does not outlive the function that uses the effect.

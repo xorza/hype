@@ -1,0 +1,12 @@
+// The packages of a build: which files each has, where one is fetched from, and what is kept of them.
+Package(
+    name: "hype.packages",
+    dependencies: (
+        std: Workspace,
+        args: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        syntax: Workspace,
+        manifest: Workspace,
+    ),
+)

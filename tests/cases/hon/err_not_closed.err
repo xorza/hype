@@ -1,0 +1,12 @@
+err_not_closed.hon:3:1: error: expected `)`, found the end of the file
+
+^
+
+Hon
+  value: Call
+    callee: Name Package
+    args:
+      Labeled name=name
+        value: Str
+          pieces:
+            StrText a.b

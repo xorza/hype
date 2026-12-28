@@ -89,11 +89,7 @@ pub fn format_packages{Clock, Fs, Out, Terminal}(
     for id in files.ids() {
         let row = rows[id.index()]
         let text = files[id].text()
-        let ast = if row.is_manifest {
-            Ast.parse_manifest(heap, text)
-        } else {
-            Ast.parse(heap, text)
-        }
+        let ast = if row.is_manifest { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
         if !ast.errors().is_empty() {
             render_errors(heap, &ast, &files, id, page{Terminal}(), &mut report)
             continue
@@ -148,7 +144,7 @@ pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
     let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()
     let module = Ast.parse(heap, text)
-    let manifest = Ast.parse_manifest(heap, text)
+    let manifest = Ast.parse_hon(heap, text)
     // The one that got further, where both have errors.
     let is_module = first_error(&module, text) >= first_error(&manifest, text)
     let ast = if is_module { &module } else { &manifest }

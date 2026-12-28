@@ -1,5 +1,7 @@
-//- package.hype
-name = "corpus.panic_bare"
+//- package.hon
+Package(
+    name: "corpus.panic_bare",
+)
 //- src/main.hype
 // A program with no library but `core` tells of its panic too.
 fn at(values: &[u8], place: usize) -> u8 {

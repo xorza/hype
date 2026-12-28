@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.late_bounds"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.late_bounds",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A bound of a type that a later line states is asked at the end of the function, by a `with` and by
 // what is taken as a `dyn`.

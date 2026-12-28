@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_deprecated_values"
+//- package.hon
+Package(name: "corpus.err_deprecated_values")
 //- src/main.hype
 // A deprecated name is told of also where it stands for no value.
 @deprecated("no")

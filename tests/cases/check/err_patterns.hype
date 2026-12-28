@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_patterns"
+//- package.hon
+Package(name: "corpus.err_patterns")
 //- src/main.hype
 struct Point { x: i32, y: i32 }
 struct Pack { weight: u32 }

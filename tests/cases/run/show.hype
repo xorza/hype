@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.show"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.show",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.

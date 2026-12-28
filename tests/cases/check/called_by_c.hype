@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.called_by_c"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.called_by_c",
+    has_unsafe: true,
+)
 //- src/main.hype
 effect Out { fn print(self: &Self, n: i32) }
 struct Quiet { }

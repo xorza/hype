@@ -88,7 +88,7 @@ src/main.hype:25:15: error: the compiler supplies `target_arch` as `fn target_ar
 src/main.hype:27:1: error: `@cold` hints how fast a function should be, and stands on one with a body
 @cold unsafe extern fn outside() -> i32
 ^^^^^
-src/main.hype:27:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:27:24: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 @cold unsafe extern fn outside() -> i32
                        ^^^^^^^
 src/main.hype:28:12: error: `@inline` hints how fast a function should be, and stands on one with a body

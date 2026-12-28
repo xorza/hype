@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.stop_requests"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.stop_requests",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Requests to stop, each made of a child: this program itself, by the name of what it is to do.
 use core.io_error.IoError

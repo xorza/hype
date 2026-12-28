@@ -20,10 +20,12 @@ of_both! {
 }
 
 const MANIFEST: &str = "\
-name = \"corpus.app\"
-unsafe = true
-allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"{repo}/library/std\"))
+Package(
+    name: \"corpus.app\",
+    has_unsafe: true,
+    allow_unsafe: [\"hype.std\"],
+    dependencies: (std: Path(\"{repo}/library/std\")),
+)
 ";
 
 /// The targets for Linux, each with the path of its C library's loader.
@@ -82,7 +84,7 @@ fn main() {
 ";
     let group = &asked.place("libraries_of_linux");
     let program = |case: &str, code: &str| {
-        let text = format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{code}");
+        let text = format!("//- package.hon\n{MANIFEST}//- src/main.hype\n{code}");
         let text = text.replace("corpus.app", &format!("corpus.{case}"));
         Program::of_case(group, case, &text)
     };
@@ -310,7 +312,7 @@ fn main{Out, Threads}() -> u8 {
         let program = Program::of_case(
             group,
             "app",
-            &format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{OF_WINDOWS}"),
+            &format!("//- package.hon\n{MANIFEST}//- src/main.hype\n{OF_WINDOWS}"),
         );
         program.build(asked);
         let ran = ended(&mut program.native(), &program.above);
@@ -605,7 +607,7 @@ fn runs_with(
     };
     let group = &asked.place(group);
     let program = program.replace("PATH", path).replace("LIBC", libc);
-    let text = format!("//- package.hype\n{MANIFEST}//- src/main.hype\n{program}");
+    let text = format!("//- package.hon\n{MANIFEST}//- src/main.hype\n{program}");
     let program = Program::of_case(group, "app", &text);
     let hosts = if LINUX_HOSTS.is_empty() {
         &[*HOST][..]

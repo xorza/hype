@@ -1,4 +1,0 @@
-// Vectors, matrices and rotations.
-name = "hype.linear"
-version = "0.1.0"
-dependencies = (std: workspace)

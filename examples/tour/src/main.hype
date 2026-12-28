@@ -4,10 +4,10 @@
 //     hype check        reports every error
 //     hype run          builds for this machine and runs
 //     hype test         runs what stands behind `test`
-//     hype build        writes the executable, to build/<target>/tour beside `workspace.hype`
+//     hype build        writes the executable, to build/<target>/tour beside `workspace.hon`
 //
 // The program starts at `fn main` of this file. `use` names a module by its path under `src`, and one of a package that
-// `package.hype` depends on by that package's name first.
+// `package.hon` depends on by that package's name first.
 use core.alloc.Heap
 use core.panic.assert
 use core.vec.Vec

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_header_types"
+//- package.hon
+Package(name: "corpus.err_header_types")
 //- src/main.hype
 // The header of an `impl` and a bound name no associated type, written or by a default: what gives one is
 // read after them, whatever the order they are written in.

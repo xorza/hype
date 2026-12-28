@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // `return`, `?` and `fail` in a closure leave the closure, and what it ends in is wrapped once.
 @lang(option)

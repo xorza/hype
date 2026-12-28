@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.field_defaults"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.field_defaults",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/options.hype
 // Seen by its own module alone: a default is read where it is written.
 comptime WIDTH = 80_i32

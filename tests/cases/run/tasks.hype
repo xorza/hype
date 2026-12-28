@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.tasks"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.tasks",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Tasks that run at once, stop each other and are stopped by a time. A time is long where it is not to
 // pass, and what is told of the others is their order.

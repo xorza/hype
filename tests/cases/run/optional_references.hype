@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.optional_references"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.optional_references",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A reference to a value of no bytes has an address that is not 0, which is `None`.
 use core.alloc.Heap

@@ -1,0 +1,4 @@
+//- package.hon
+(name: "corpus.err_manifest_forms")
+//- src/main.hype
+fn main() { }

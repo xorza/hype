@@ -43,21 +43,30 @@ export comptime CURSOR_NAME: &Str = "name_under_the_cursor"
 impl AskedText {
     /// `None` where a number is written.
     export fn new(heap: Heap, text: &Str, cursor: usize) -> Option<AskedText> {
-        let bytes = text.as_bytes()
-        mut start = cursor
-        while start > 0 && is_of_word(bytes[start - 1]) {
-            start -= 1
-        }
-        mut end = cursor
-        while end < bytes.len() && is_of_word(bytes[end]) {
-            end += 1
-        }
-        if start < end && is_digit(bytes[start]) {
-            return None
-        }
-        let asked = String.from(heap, "${&text[..start]}${CURSOR_NAME}${&text[end..]}")
-        Some(AskedText(text: asked.move(), word: Span.new(start, end), cursor:))
+        let word = word_at(text, cursor)?
+        let asked = String.from(
+            heap,
+            "${&text[..word.start()]}${CURSOR_NAME}${&text[word.end()..]}",
+        )
+        Some(AskedText(text: asked.move(), word:, cursor:))
     }
+}
+
+/// The word that `cursor` is in or at an end of, or the empty one there. `None` where a number is written.
+pub fn word_at(text: &Str, cursor: usize) -> Option<Span> {
+    let bytes = text.as_bytes()
+    mut start = cursor
+    while start > 0 && is_of_word(bytes[start - 1]) {
+        start -= 1
+    }
+    mut end = cursor
+    while end < bytes.len() && is_of_word(bytes[end]) {
+        end += 1
+    }
+    if start < end && is_digit(bytes[start]) {
+        return None
+    }
+    Some(Span.new(start, end))
 }
 
 /// A name is letters, digits and `_`, all of them ASCII.

@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.closure_values"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.closure_values",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A closure that a `let` holds: called by its name, lent as a `&fn` and a `&mut fn`, given as a `fn`
 // and in a `Box`, as what its body does with its captures allows. And one that captures nothing,

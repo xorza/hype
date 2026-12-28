@@ -1,0 +1,6 @@
+err_doc.hon:1:1: error: `///` stands right before an item, a field or a variant, above its attributes
+/// Of the package.
+^^^^^^^^^^^^^^^^^^^
+
+Hon
+  value: Error /// Of the package.

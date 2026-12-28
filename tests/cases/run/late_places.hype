@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.late_places"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.late_places",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // `index_mut` is called last: after every part of the place, after the right side of an assignment and after the
 // other arguments of a method, so each of them may use what the place is lent from.

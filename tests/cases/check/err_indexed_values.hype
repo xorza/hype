@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_indexed_values"
+//- package.hon
+Package(name: "corpus.err_indexed_values")
 //- src/main.hype
 // What stands before `[ ]` is a value, also where what it gives is called.
 comptime SMALL = 3_u8

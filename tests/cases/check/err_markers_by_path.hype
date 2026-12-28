@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_markers_by_path"
+//- package.hon
+Package(name: "corpus.err_markers_by_path")
 //- src/main.hype
 // What stands for no marker is told as what it is.
 comptime Row = Array<u8, 4>

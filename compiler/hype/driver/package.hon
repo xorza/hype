@@ -1,0 +1,24 @@
+// The compiler, written in Hype. It checks, builds, runs, tests and formats packages.
+Package(
+    name: "hype.compiler",
+    executable: "hype",
+    dependencies: (
+        std: Workspace,
+        args: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        target: Workspace,
+        syntax: Workspace,
+        manifest: Workspace,
+        packages: Workspace,
+        fmt: Workspace,
+        link: Workspace,
+        sema: Workspace,
+        ir: Workspace,
+        codegen: Workspace,
+        testing: Workspace,
+        ide: Workspace,
+        lsp: Workspace,
+        serial: Workspace,
+    ),
+)

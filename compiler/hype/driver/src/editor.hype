@@ -9,8 +9,8 @@ use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
 use made.Made
+use manifest.offered.ManifestFile
 use manifest.source_folder.FOLDER
-use manifest.workspace.WORKSPACE_FILE
 use package_key.DependencyKeys
 use package_texts.PackageTexts
 use packages.folder.Folder
@@ -44,14 +44,13 @@ pub fn real_path{Fs}(heap: Heap, path: &Str) -> Option<String> {
 /// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
 /// its package, or that package's. `None` of one in no package.
 pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
-    let of_module = package_of_module(heap, path)
-    let kind = if of_module is Some(_) { FileKind.Module } else { FileKind.of_name(name(path)?) }
-    let above = match of_module, kind {
-        Some(package), _ => package,
-        None, .Manifest => parent(path)?,
-        None, .Module => return None,
+    let kind = FileKind.of_name(name(path)?)
+    let above = match kind {
+        .Module => package_of_module(heap, path)?,
+        .Manifest(_) => parent(path)?,
+        .Hon => return None,
     }
-    if kind == FileKind.Manifest && name(path)? == WORKSPACE_FILE {
+    if kind == FileKind.Manifest(ManifestFile.Workspace) {
         return Some(Homed(folder: String.from(heap, above), kind:))
     }
     let folder = Folder.of_real(heap, String.from(heap, above))
@@ -63,7 +62,7 @@ pub fn home{Fs}(heap: Heap, path: &Str, reader: Reader) -> Option<Homed> {
     Some(Homed(folder: String.from(heap, folder), kind:))
 }
 
-/// The folder of the package that the file at `path` is a module of, whatever its name.
+/// The folder of the package that the file at `path` is a module of.
 fn package_of_module{Fs}(heap: Heap, path: &Str) -> Option<&Str> {
     mut below = parent(path)?
     loop {

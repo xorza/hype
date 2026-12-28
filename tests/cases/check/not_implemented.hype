@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-dependencies = (lib: (path: "lib"))
+//- package.hon
+Package(
+    name: "hype.core",
+    dependencies: (lib: Path("lib")),
+)
 //- src/main.hype
 // Each call in the package being built is told, once however many instances its body has, and in a
 // test too; no `use` is, nor what is deprecated, nor a call in a dependency.
@@ -39,8 +41,8 @@ fn is_test(name: &Str) -> bool { true }
 
 @lang(no_test)
 fn no_test() -> u8 { 1 }
-//- lib/package.hype
-name = "corpus.lib"
+//- lib/package.hon
+Package(name: "corpus.lib")
 //- lib/src/work.hype
 @intrinsic
 fn not_implemented() -> Never

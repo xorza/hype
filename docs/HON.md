@@ -54,4 +54,4 @@ escape  = "\" ( "n" | "r" | "t" | "0" | "\" | '"' | "'" | "$" | "x" hex hex | "u
 ## The cases
 
 A file in [`tests/hon/valid/`](../tests/hon/valid) is a value, which the `.json` beside it says too: a struct as an object, a variant as `"Key"` or `{"Potion": {"heals": 20}}`, a map as an object, and `None` as `null`. One in [`tests/hon/invalid/`](../tests/hon/invalid) is an error, at the line
-that its first comment names, behind which the reason stands. A reader is right where it takes the first and refuses the others there. What it says is its own. Which types they are of is seen in the [package that holds `hype.serial` to them](../tests/hon/src/cases.hype).
+that its first comment names, behind which the reason stands. A reader is right where it takes the first and refuses the others there. What it says is its own. Which types they are of is seen in the [package that holds `hype.serial` to them](../tests/hon/src/cases.hype). Of a `Package` they are manifests too, which both compilers read.

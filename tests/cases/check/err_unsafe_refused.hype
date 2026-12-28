@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unsafe_refused"
+//- package.hon
+Package(name: "corpus.err_unsafe_refused")
 //- src/main.hype
 // A function of C is unsafe code, also where its `unsafe` is left out.
 extern fn puts(text: *u8) -> i32

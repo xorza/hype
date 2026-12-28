@@ -6,13 +6,13 @@
     {
       "name": "Hype Icons Dark",
       "appearance": "dark",
-      "file_suffixes": { "hype": "hype" },
+      "file_suffixes": { "hype": "hype", "hon": "hype" },
       "file_icons": { "hype": { "path": "./icons/hype-dark.svg" } }
     },
     {
       "name": "Hype Icons Light",
       "appearance": "light",
-      "file_suffixes": { "hype": "hype" },
+      "file_suffixes": { "hype": "hype", "hon": "hype" },
       "file_icons": { "hype": { "path": "./icons/hype-light.svg" } }
     }
   ]

@@ -40,8 +40,8 @@ pub fn real_path(heap: Heap, path: &Str) -> String {
 /// The first file of a disk: the manifest of a package, whose modules come after it. Those of other packages follow
 /// in the same way, each in a folder there, and the first may name them.
 pub comptime MANIFEST: (path: &Str, text: &Str) = (
-    path: "/w/package.hype",
-    text: "name = \"a.w\"\n",
+    path: "/w/package.hon",
+    text: "Package(name: \"a.w\")\n",
 )
 
 pub struct Talk {
@@ -106,7 +106,7 @@ impl Talk {
                 let path = path.as_str().strip_prefix(DRIVE) else { panic("a file of the disk") }
                 mut home: Option<&Str> = None
                 for file in &self.files {
-                    let folder = file.path.strip_suffix("/package.hype") else { continue }
+                    let folder = file.path.strip_suffix("/package.hon") else { continue }
                     let is_in = path.strip_prefix(folder) is Some(inside) && inside.starts_with('/')
                     if is_in && !(home is Some(known) && known.len() >= folder.len()) {
                         home = Some(folder)
@@ -274,7 +274,7 @@ fn program(
             Some(inside) => &inside[1..],
             None => *path,
         }
-        if inside.strip_suffix("package.hype") is Some(folder) {
+        if inside.strip_suffix("package.hon") is Some(folder) {
             let place = PackagePlace(
                 workspace: None,
                 role: if packages.is_empty() { Role.Built } else { Role.Dependency },

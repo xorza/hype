@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_dyn"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_dyn")
 //- src/main.hype
 // A `dyn` whose trait has a function that is wrong is told of there, and not at each place that names it.
 trait Shape {

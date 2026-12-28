@@ -60,7 +60,10 @@ fn add_lib(heap: Heap, program: &mut Program) {
         release: None,
     )
     let built = program.sources.modules[ModuleId.new(0)].package
-    let lib = program.add_package(file_of(heap, "lib/package.hype", "name = \"a.lib\""), place)
+    let lib = program.add_package(
+        file_of(heap, "lib/package.hon", "Package(name: \"a.lib\")"),
+        place,
+    )
     program.add_module(lib, &["api"], file_of(heap, "lib/api", API)).drop()
     let name = program.symbols.intern("lib")
     program.add_dependency(built, name, lib)

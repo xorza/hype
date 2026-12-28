@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_owners"
+//- package.hon
+Package(name: "corpus.err_owners")
 //- src/aliases.hype
 // A name for a type that is no struct and no enum is no owner of a pattern, a variant or a marker.
 comptime N = Never

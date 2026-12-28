@@ -115,7 +115,7 @@ export enum ZoneError { NotFound, NoTable, Damaged, BadSetting, Io(why: IoError)
 
 **What keeps dates**
 
-- **`hype.serial` writes `Time`, `Date` and `DateTime` as their texts in every format**, in [`.hon`](hon.md) too, `at: "2026-12-24T18:30:00Z"`, as Temporal and jiff do in JSON. It has none of them today, so a program with a date in its settings writes its own. Refused: numbers in `packed`, smaller, by which one type has two shapes. A `Zoned` has none, by the rule above.
+- **`hype.serial` writes `Time`, `Date` and `DateTime` as their texts in every format**, in [`.hon`](../HON.md) too, `at: "2026-12-24T18:30:00Z"`, as Temporal and jiff do in JSON. It has none of them today, so a program with a date in its settings writes its own. Refused: numbers in `packed`, smaller, by which one type has two shapes. A `Zoned` has none, by the rule above.
 - **`hype.sqlite` takes `Date` and `DateTime` as values beside [`Time`](sqlite.md)**, each by its text, a `DateTime` with nine digits after the second, so they sort as they are and SQLite's own functions read them. It is built after batch 1 and has them from the start.
 
 **Left out until a program needs one**: a list of all names, the week's number in the year, the difference of two dates in months, short names as `CET`, which are not one-to-one and which Windows has others of, and whether it is summer time, which Ireland has the other way round.

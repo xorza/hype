@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_result_reaches"
+//- package.hon
+Package(name: "corpus.err_result_reaches")
 //- src/main.hype
 // A result through which a caller could store a shorter reference in what a parameter holds, which
 // no signature shows, and what a caller may store in a result that is its own.

@@ -1,0 +1,11 @@
+Package(
+    name: "hype.sema",
+    dependencies: (
+        std: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        target: Workspace,
+        syntax: Workspace,
+        manifest: Workspace,
+    ),
+)

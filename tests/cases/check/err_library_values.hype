@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_library_values"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_library_values",
+    has_unsafe: true,
+)
 //- src/main.hype
 // A function of a library as a value: one that takes more arguments is none, and one whose signature is wrong
 // is told of there alone.

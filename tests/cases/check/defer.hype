@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.defer"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.defer",
+    has_unsafe: true,
+)
 //- src/main.hype
 unsafe extern fn tell(x: i64)
 

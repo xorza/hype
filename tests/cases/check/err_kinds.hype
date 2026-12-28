@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_kinds"
+//- package.hon
+Package(name: "corpus.err_kinds")
 //- src/main.hype
 use world.map
 

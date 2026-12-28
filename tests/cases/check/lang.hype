@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // The library's own items: the language's names, declared where `@lang` marks them, and the
 // functions of a built-in type.

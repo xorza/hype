@@ -1,0 +1,6 @@
+// HTTP/1.1 and HTTP/2, written from the RFCs.
+Package(
+    name: "hype.http",
+    version: "0.1.0",
+    dependencies: (std: Workspace, compress: Workspace, tls: Workspace),
+)

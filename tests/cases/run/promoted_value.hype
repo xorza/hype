@@ -1,5 +1,7 @@
-//- package.hype
-name = "corpus.promoted_value"
+//- package.hon
+Package(
+    name: "corpus.promoted_value",
+)
 //- src/main.hype
 fn held() -> &i32 {
     &-3_i32

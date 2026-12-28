@@ -1,9 +1,9 @@
 # Tests
 
 The compilers in C and Hype share the cases in `cases/`, which the [harness](harness/AGENTS.md) runs. A folder there is a suite and a `.hype` file in it
-is a case. The file beside it holds the expected result, with its extension naming what is checked.
+is a case, and in `hon/` a `.hon` one. The file beside it holds the expected result, with its extension naming what is checked.
 
-- **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
+- **`syntax/`** and **`hon/`** — a source file or a file of a value, `.hon`, alone: its tree, `.ast`, or, where
   it does not parse, its errors as they print and the tree recovered, `.err`.
 - **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`.
 - **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a
@@ -19,9 +19,9 @@ is a case. The file beside it holds the expected result, with its extension nami
   for `aarch64-linux`, whose system call numbers a case holds. Its status is 102 where the program does what has no meaning.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
-`hon/` holds the readers of [`.hon`](../docs/HON.md) to the format: `valid/` has files with the value of each in JSON beside it, as [`toml-test`](https://github.com/toml-lang/toml-test) has them, and `invalid/` files with the line of what is wrong in their first comment. It is no
+`tests/hon/`, beside `cases/`, holds the readers of [`.hon`](../docs/HON.md) to the format: `valid/` has files with the value of each in JSON beside it, as [`toml-test`](https://github.com/toml-lang/toml-test) has them, and `invalid/` files with the line of what is wrong in their first comment. It is no
 suite of the compilers, as others may take it for a reader of their own. Refused: what a reader says of a wrong file, which each words in its own way. The package there holds
-`hype.serial` to them. Refused: tests of `hype.serial` itself, as what stands under `@when(test)` counts among the effects of a package, and each user of it would have to allow it `Fs`.
+`hype.serial` to them, and the harness both compilers, by the files that hold a `Package`. Refused: tests of `hype.serial` itself, as what stands under `@when(test)` counts among the effects of a package, and each user of it would have to allow it `Fs`.
 
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
 
@@ -36,9 +36,9 @@ how many bytes of instructions they and `examples/tour` are, which `HYPE_BLESS=1
 another loop. Refused: the times as a test, which fail by what else the machine does; the programs of a benchmark suite, most of whose code is input, output and libraries.
 
 A case of the suites from `check/` on holds the files of a package, and one of `fmt/` may. A line `//- src/world/map.hype` starts the file at that path, from the
-package's own folder, and it runs to the next such line. The first line is one, and `package.hype` is among the files: nothing is left for a reader to add. A
-dependency lies in a folder, as `json/package.hype` and `json/src/parse.hype`, which a manifest names as `(path: "json")`. A manifest has `{repo}` for
-the repository's folder, so a case names the standard library as `(path: "{repo}/library/std")`. The package of a case is named `corpus.<case>`, as the
+package's own folder, and it runs to the next such line. The first line is one, and `package.hon` is among the files: nothing is left for a reader to add. A
+dependency lies in a folder, as `json/package.hon` and `json/src/parse.hype`, which a manifest names as `Path("json")`. A manifest has `{repo}` for
+the repository's folder, so a case names the standard library as `Path("{repo}/library/std")`. The package of a case is named `corpus.<case>`, as the
 executable of a program is looked for under that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
 language itself, as those of their shapes and their errors do. It shows the whole of what it rests on, and is checked in 2 to 3 ms
 where one with `core` takes 15 to 23 (a high-end laptop CPU), of which the changed copies are thousands.

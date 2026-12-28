@@ -1,14 +1,14 @@
 # Editors
 
-Editor support for `.hype` files: a tree-sitter grammar and the Zed extension that colors with it, and a VS Code
+Editor support for `.hype` and `.hon` files: a tree-sitter grammar and the Zed extension that colors with it, and a VS Code
 extension of a TextMate grammar.
 
-- **`tree-sitter-hype`** — the grammar of a `.hype` file, a source file or a manifest.
+- **`tree-sitter-hype`** — the grammar of a `.hype` file and of a `.hon` one.
 - **`zed`** — the extension: the language, its queries, and the crate that starts `hype lsp`.
-- **`zed-icons`** — a second Zed extension: an icon theme that adds the icon of `.hype` files to
+- **`zed-icons`** — a second Zed extension: an icon theme that adds the icon of both files to
   Zed's default icons.
 - **`vscode`** — the language for VS Code: a manifest, a TextMate grammar, the brackets and
-  comments of `.hype` files, and their icon.
+  comments of both files, and their icon.
 - **`check_grammars.py`** — both grammars against the compiler's test files, with
   `textmate.py`, which reads a TextMate grammar as VS Code does.
 
@@ -25,6 +25,9 @@ Decisions:
   compared byte for byte. It runs by hand after a change to the syntax or to a grammar, as CI has
   no tree-sitter CLI. Refused: a grammar of tokens alone, which drifts from nothing but cannot
   give an outline or tell a type from a value by its place.
+- **A `.hon` file has the grammar and the language of a `.hype` one**, whose tree holds one value in place of items, as the extensions for Zig have
+  `.zig` and `.zon`, [Zed's](https://github.com/zed-extensions/zig/blob/main/languages/zig/config.toml) and [VS Code's](https://github.com/ziglang/vscode-zig/blob/master/package.json). Its values are expressions of Hype, so they are colored so. Refused: a grammar of its own, a second copy of what a text and a number are. Cost: a file
+  of the one kind with what only the other may hold has no error from the grammar; `hype lsp` tells it.
 - **The dumps of the compiler's tests, `.ast`, `.hir`, `.mir` and `.err`, have no grammar**, and are read as plain text. Refused: the
   three that there were, which followed no compiler and read none of the real dumps of a large program, for a file that a person who works on the compiler reads now and then.
 - **Each part of a rule that may be left out, and that something follows, is a hidden rule of its own**, as `_fn_type_params` is: the generator takes each way
@@ -64,7 +67,7 @@ Decisions:
   tree-sitter grammar finds in the corpus must carry the scope its kind expects. `textmate.py`
   tokenizes as `vscode-textmate` does, with Python's `re` for Oniguruma, so a pattern keeps to
   the syntax both read alike. Refused: `vscode-tmgrammar-test`, an npm dependency and Node.
-- **A `.hype` file has the logo as its icon in VS Code**, the language's
+- **A `.hype` and a `.hon` file have the logo as their icon in VS Code**, the language's
   [default icon](https://code.visualstudio.com/api/extension-guides/file-icon-theme#language-default-icons),
   shown under a file icon theme that has none of its own for it. A package holds its own files, so it is
   a copy, and on a light theme a darker green, as the logo's fades on white; `check_grammars.py` holds

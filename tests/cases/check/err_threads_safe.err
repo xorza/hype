@@ -1,7 +1,7 @@
-src/main.hype:3:14: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:3:14: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe trait Send { }
              ^^^^
-src/main.hype:7:13: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:7:13: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe impl Send for Handle { }
             ^^^^
 src/main.hype:8:13: error: `Missing` is not declared
@@ -13,6 +13,6 @@ unsafe impl Send for i32 { }
 src/main.hype:12:14: error: the item `@lang(send)` marks is named `Send`
 unsafe trait Another { }
              ^^^^^^^
-src/main.hype:12:14: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:12:14: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe trait Another { }
              ^^^^^^^

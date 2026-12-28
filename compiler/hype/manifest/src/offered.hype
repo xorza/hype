@@ -1,0 +1,244 @@
+//! What may be written in a manifest where a cursor stands. It goes by the tokens, as a file that is being written has seldom
+//! a whole tree, and by the structs that the files are read as.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use files.{Package, Workspace}
+use package.MANIFEST_FILE
+use source.span.Span
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.{Tokens, token_text}
+use workspace.WORKSPACE_FILE
+use written.Fields
+
+/// What an editor says of a field, or of a struct.
+pub struct About { pub text: &Str }
+
+/// One of the two files that say what is built.
+@derive(Copy, Eq)
+export enum ManifestFile { Package, Workspace }
+
+export struct Offered { export name: String, export form: OfferedForm, export about: String }
+
+@derive(Copy, Eq, Show)
+export enum OfferedForm {
+    /// A field, which a colon follows.
+    Field,
+    /// A name with brackets behind it.
+    Fields,
+    /// A name alone, of a variant.
+    Variant,
+    /// `true` or `false`.
+    Word,
+}
+
+/// Where a cursor stands from a value on: at it, or in it by each bracket that is open around the cursor.
+@derive(Copy)
+pub struct Cursor { steps: &[Step] }
+
+/// A bracket that is open around the cursor.
+struct Step {
+    /// The name before it, none, or `[`.
+    callee: &Str,
+    /// The field whose value the cursor is in. `None` where it is at the name of one.
+    field: Option<&Str>,
+}
+
+/// What a cursor stands in.
+struct Around {
+    /// The brackets that are open around it, the outermost first.
+    steps: Vec<Step>,
+    /// The fields that stand beside it, where it is at the name of one.
+    fields: Vec<&Str>,
+}
+
+pub struct Offers {
+    heap: Heap,
+    /// The fields that stand beside the cursor.
+    taken: Vec<&Str>,
+    all: Vec<Offered>,
+}
+
+impl ManifestFile {
+    export fn of_name(name: &Str) -> Option<ManifestFile> {
+        if name == MANIFEST_FILE {
+            Some(ManifestFile.Package)
+        } else if name == WORKSPACE_FILE {
+            Some(ManifestFile.Workspace)
+        } else {
+            None
+        }
+    }
+}
+
+impl Cursor {
+    pub fn is_here(self: Self) -> bool {
+        self.steps.is_empty()
+    }
+
+    /// The field that the cursor is in or at the name of, in the brackets behind `callee`, and where it stands in the value.
+    pub fn within(self: Self, callee: &Str) -> Option<(field: Option<&Str>, rest: Cursor)> {
+        if self.steps.is_empty() || self.steps[0].callee != callee {
+            return None
+        }
+        Some((field: self.steps[0].field, rest: Cursor(steps: &self.steps[1..])))
+    }
+}
+
+impl Offers {
+    pub fn add(self: &mut Self, name: &Str, form: OfferedForm, about: &Str) {
+        if form == OfferedForm.Field && self.taken.iter().any(|one| *one == name) {
+            return
+        }
+        let (name:, about:) = (
+            name: String.from(self.heap, name),
+            about: String.from(self.heap, about),
+        )
+        self.all.push(Offered(name: name.move(), form:, about: about.move()))
+    }
+}
+
+/// What may stand in the place of `word` in `file`, whose tokens are those of `text`. Nothing in a text or a comment, or where
+/// the file gives a name of its own.
+export fn offered(
+    heap: Heap,
+    file: ManifestFile,
+    tokens: &Tokens,
+    text: &Str,
+    word: Span,
+) -> Vec<Offered> {
+    let Around(steps:, fields:) = around(heap, tokens, text, word) else { return Vec.new(heap) }
+    mut offers = Offers(heap:, taken: fields.move(), all: Vec.new(heap))
+    let cursor = Cursor(steps: steps.as_slice())
+    match file {
+        .Package => Package.offer_fields(cursor, &mut offers),
+        .Workspace => Workspace.offer_fields(cursor, &mut offers),
+    }
+    offers.all.move()
+}
+
+/// What `word` stands in. `None` where the file has a text or a comment there, or the start of no value and no field.
+fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around> from text {
+    mut steps: Vec<Step> = Vec.new(heap)
+    mut fields: Vec<&Str> = Vec.new(heap)
+    let before = last_before(tokens, word.start())
+    let end = match before {
+        Some(at) => tokens.span(text, TokenId.new(at)).end(),
+        None => 0,
+    }
+    // A text goes on past the word's start, and between two tokens stand comments alone.
+    if end > word.start() {
+        return None
+    }
+    let gap = &text[end..word.start()]
+    let line = match gap.rfind('\n') {
+        Some(at) => &gap[at..],
+        None => gap,
+    }
+    if line.contains("//") {
+        return None
+    }
+    let before = before else { return Some(Around(steps: steps.move(), fields: fields.move())) }
+    mut field: Option<&Str> = None
+    match tokens.kind_at(before) {
+        .LParen | .Comma => { },
+        .Colon => field = Some(label(tokens, text, before)?),
+        _ => return None,
+    }
+    mut closed_count = 0_usize
+    mut at = before + 1
+    while at > 0 {
+        at -= 1
+        match tokens.kind_at(at) {
+            .RParen | .RBracket => closed_count += 1,
+            .LParen | .LBracket if closed_count > 0 => closed_count -= 1,
+            .LParen | .LBracket => {
+                if steps.is_empty() && field is None {
+                    fields = fields_from(heap, tokens, text, at + 1, word)
+                }
+                let is_named = at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident
+                let callee = if tokens.kind_at(at) == TokenKind.LBracket {
+                    "["
+                } else if is_named {
+                    token_text(tokens, text, TokenId.new(at - 1))
+                } else {
+                    ""
+                }
+                steps.push(Step(callee:, field:))
+                let start = if is_named { at - 1 } else { at }
+                // What has no name before it is in no field, and the outermost in none either.
+                field = match last_before(tokens, tokens.get(TokenId.new(start)).start) {
+                    Some(colon) if tokens.kind_at(colon) == TokenKind.Colon => {
+                        Some(label(tokens, text, colon)?)
+                    },
+                    _ => Some(""),
+                }
+            },
+            _ => { },
+        }
+    }
+    // A comma or a colon in no bracket.
+    if steps.is_empty() {
+        return None
+    }
+    steps.as_mut_slice().reverse()
+    Some(Around(steps: steps.move(), fields: fields.move()))
+}
+
+/// The name before the colon `at`.
+fn label(tokens: &Tokens, text: &Str, at: usize) -> Option<&Str> from text {
+    (at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident).then(
+        || token_text(tokens, text, TokenId.new(at - 1)),
+    )
+}
+
+/// The last token that starts before `offset`, the ends of lines aside.
+fn last_before(tokens: &Tokens, offset: usize) -> Option<usize> {
+    if offset == 0 {
+        return None
+    }
+    mut at = tokens.at(offset - 1).index()
+    if tokens.get(TokenId.new(at)).start >= offset {
+        return None
+    }
+    while tokens.kind_at(at) == TokenKind.Newline {
+        if at == 0 {
+            return None
+        }
+        at -= 1
+    }
+    Some(at)
+}
+
+/// The names of the fields that stand from the token `start` on in one bracket, but for `word`.
+fn fields_from(
+    heap: Heap,
+    tokens: &Tokens,
+    text: &Str,
+    start: usize,
+    word: Span,
+) -> Vec<&Str> from text {
+    mut names: Vec<&Str> = Vec.new(heap)
+    mut open_count = 0_usize
+    for at in start..tokens.count() {
+        match tokens.kind_at(at) {
+            .LParen | .LBracket => open_count += 1,
+            .RParen | .RBracket if open_count == 0 => break,
+            .RParen | .RBracket => open_count -= 1,
+            .Colon if open_count == 0 => {
+                let name = TokenId.new(at - 1)
+                if tokens.kind_at(at - 1) == TokenKind.Ident &&
+                        tokens.get(name).start != word.start() {
+                    names.push(token_text(tokens, text, name))
+                }
+            },
+            _ => { },
+        }
+    }
+    names
+}

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.later_types"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.later_types",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An associated type of a type that a later line states: what is asked of it waits until then.
 use core.alloc.Heap

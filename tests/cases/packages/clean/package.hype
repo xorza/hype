@@ -1,3 +1,0 @@
-// A package with nothing wrong.
-name = "corpus.clean"
-unsafe = false

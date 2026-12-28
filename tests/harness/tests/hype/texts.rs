@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::process::Command;
 
-use harness::{is_manifest_path, side_by_side};
+use harness::{is_hon_path, side_by_side};
 
 use crate::bootstrap::test_tool;
 use crate::run::{End, output_of};
@@ -14,7 +14,7 @@ use crate::run::{End, output_of};
 pub(crate) struct Text<'t> {
     pub(crate) path: &'t str,
     pub(crate) text: &'t str,
-    pub(crate) is_manifest: bool,
+    pub(crate) is_hon: bool,
 }
 
 impl<'t> Text<'t> {
@@ -22,7 +22,7 @@ impl<'t> Text<'t> {
         Self {
             path,
             text,
-            is_manifest: is_manifest_path(path),
+            is_hon: is_hon_path(path),
         }
     }
 
@@ -30,14 +30,14 @@ impl<'t> Text<'t> {
         Self {
             path: "",
             text,
-            is_manifest: false,
+            is_hon: false,
         }
     }
 
     /// A file of a case, by its path there.
     pub(crate) fn of_case(path: &str, text: &'t str) -> Self {
         Self {
-            is_manifest: is_manifest_path(path),
+            is_hon: is_hon_path(path),
             ..Self::module(text)
         }
     }
@@ -82,7 +82,7 @@ fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) 
     let answers = side_by_side(&runs, |_, texts| {
         let mut input = String::new();
         for text in *texts {
-            let grammar = if text.is_manifest { 'm' } else { 'f' };
+            let grammar = if text.is_hon { 'h' } else { 'f' };
             let length = text.text.len();
             write!(input, "{grammar} {length} {}\n{}", text.path, text.text).unwrap();
         }
@@ -138,9 +138,9 @@ pub(crate) fn deepest(nested: impl Fn(usize) -> String) -> usize {
 fn a_text_is_told_by_its_grammar_and_its_path() {
     let texts = [
         Text::module("fn f() { }"),
-        Text::module("name = \"a.b\""),
-        Text::of_file("a b/package.hype", "name = \"a.b\""),
-        Text::of_file("a b/package.hype", "fn"),
+        Text::module("Package(name: \"a.b\")"),
+        Text::of_file("a b/package.hon", "Package(name: \"a.b\")"),
+        Text::of_file("a b/package.hon", "fn"),
         Text::module("let a = `"),
         Text::module(""),
     ];
@@ -150,7 +150,7 @@ fn a_text_is_told_by_its_grammar_and_its_path() {
     let first = trees[3].lines().next().unwrap();
     assert_eq!(
         first,
-        "a b/package.hype:1:3: error: expected `=`, found the end of the file"
+        "a b/package.hon:1:3: error: expected `(`, found the end of the file"
     );
     assert_eq!(trees[5], "File\n");
 }

@@ -1,4 +1,4 @@
-//- package.hype
-name = "corpus.err_workspace_missing"
-//- workspace.hype
-allow_unsafe = ["hype.std"]
+//- package.hon
+Package(name: "corpus.err_workspace_missing")
+//- workspace.hon
+Workspace(allow_unsafe: ["hype.std"])

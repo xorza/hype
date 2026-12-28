@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // The library has nothing that times a bench, which is told once, of the first whatever it is.
 bench "takes what is no type" fn(a: Missing) { }

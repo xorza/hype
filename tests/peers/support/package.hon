@@ -1,0 +1,5 @@
+// What the programs that `library/http/tests` and `library/tls/tests` run do alike.
+Package(
+    name: "tests.support",
+    dependencies: (std: Workspace, tls: Workspace),
+)

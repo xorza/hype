@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.dyn"
+//- package.hon
+Package(name: "corpus.dyn")
 //- src/main.hype
 // A `dyn` made of a reference to a struct, and a call through it, of a function of the trait
 // and of the one it builds on.

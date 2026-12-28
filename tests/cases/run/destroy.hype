@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.destroy"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.destroy",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Destructors run where a value ends: where its block ends, the last declared first; at
 // `.drop()`; where a function returns; at its statement's end for a temporary, before the

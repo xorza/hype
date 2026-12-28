@@ -41,17 +41,20 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// The hash of `files`, of which the `.hype` ones count.
+/// The hash of `files`, of which the `.hype` and the `.hon` ones count.
 fn content_hash(files: &[(&str, &str)]) -> String {
     let files: BTreeMap<&str, &str> = files.iter().copied().collect();
     let mut list = String::new();
     for (path, text) in files {
-        if Path::new(path).extension().is_some_and(|it| it == "hype") {
+        if Path::new(path)
+            .extension()
+            .is_some_and(|it| it == "hype" || it == "hon")
+        {
             let digest = hex(&sha256::digest(text.as_bytes()));
             writeln!(list, "{digest}  {path}").unwrap();
         }
     }
-    format!("h1:{}", hex(&sha256::digest(list.as_bytes())))
+    format!("h2:{}", hex(&sha256::digest(list.as_bytes())))
 }
 
 impl Remotes {
@@ -175,18 +178,25 @@ impl Remotes {
 /// An entry of the package `mona.<name>` of the repository of its name, at a tag.
 fn entry(name: &str, tag: &str, hash: &str) -> String {
     format!(
-        "(git: \"https://example.org/{name}\", name: \"mona.{name}\", tag: \"{tag}\", hash: \"{hash}\")"
+        "Git(url: \"https://example.org/{name}\", name: \"mona.{name}\", at: Tag(\"{tag}\"), hash: \"{hash}\")"
     )
 }
 
 /// A manifest of the package `mona.<name>` with a version, and `dependencies` written as they are.
 fn manifest(name: &str, version: &str, dependencies: &str) -> String {
-    format!("name = \"mona.{name}\"\nversion = \"{version}\"\ndependencies = ({dependencies})\n")
+    format!(
+        "Package(name: \"mona.{name}\", version: \"{version}\", dependencies: ({dependencies}))\n"
+    )
 }
 
-/// The manifest of the program `mona.app`.
+/// The manifest of the program `mona.app`, with the fields `more` on the line of `)`.
 fn app(dependencies: &str, more: &str) -> String {
-    format!("name = \"mona.app\"\ndependencies = ({dependencies})\n{more}")
+    format!("Package(name: \"mona.app\", dependencies: (\n{dependencies}\n),\n{more})\n")
+}
+
+/// `manifest` with one more field.
+fn with_field(manifest: &str, field: &str) -> String {
+    manifest.replacen("name: ", &format!("{field}, name: "), 1)
 }
 
 /// A module `number` whose `number()` is `value`.
@@ -201,7 +211,7 @@ const MAIN: &str = "use a.number.number\n\nfn main() -> u8 { number() }\n";
 fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     let remotes = Remotes::new("once");
     let files = [
-        ("package.hype", &*manifest("a", "1.4.0", "")),
+        ("package.hon", &*manifest("a", "1.4.0", "")),
         // The end of a line is the commit's, whatever a checkout makes of it.
         (
             "src/number.hype",
@@ -219,7 +229,7 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     let hash = remotes.release("a", "v1.4.0", &files);
     remotes.write(&[
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("a: {}", entry("a", "v1.4.0", &hash)), ""),
         ),
         ("app/src/main.hype", MAIN),
@@ -260,13 +270,13 @@ fn a_folder_of_a_repository_has_any_name() {
         "a",
         "v1.0.0",
         &[
-            ("list/package.hype", &manifest("a", "1.0.0", "")),
+            ("list/package.hon", &manifest("a", "1.0.0", "")),
             ("list/src/number.hype", &number("7")),
         ],
     );
-    let a = entry("a", "v1.0.0", &hash).replace("name:", "path: \"list\", name:");
+    let a = entry("a", "v1.0.0", &hash).replace("name:", "folder: \"list\", name:");
     remotes.write(&[
-        ("app/package.hype", &app(&format!("a: {a}"), "")),
+        ("app/package.hon", &app(&format!("a: {a}"), "")),
         ("app/src/main.hype", MAIN),
     ]);
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
@@ -282,14 +292,14 @@ fn a_kept_file_that_was_changed_is_an_error() {
         "a",
         "v1.0.0",
         &[
-            ("workspace.hype", "members = [\"in\"]\n"),
-            ("in/package.hype", &manifest("a", "1.0.0", "")),
+            ("workspace.hon", "Workspace(members: (in_: \"in\"))\n"),
+            ("in/package.hon", &manifest("a", "1.0.0", "")),
             ("in/src/number.hype", &number("7")),
         ],
     );
-    let a = entry("a", "v1.0.0", &hash).replace("name:", "path: \"in\", name:");
+    let a = entry("a", "v1.0.0", &hash).replace("name:", "folder: \"in\", name:");
     remotes.write(&[
-        ("app/package.hype", &app(&format!("a: {a}"), "")),
+        ("app/package.hon", &app(&format!("a: {a}"), "")),
         ("app/src/main.hype", MAIN),
     ]);
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
@@ -298,8 +308,8 @@ fn a_kept_file_that_was_changed_is_an_error() {
     let folder = format!("{}/repositories/{}", folder.to_str().unwrap(), &hash[3..]);
     let kept = Path::new(&folder);
     let inner = [
-        "workspace.hype",
-        "in/package.hype",
+        "workspace.hon",
+        "in/package.hon",
         "in/src/number.hype",
         ".list",
     ];
@@ -364,11 +374,11 @@ fn git_opens_no_window_and_runs_no_hook() {
     let hash = remotes.release(
         "a",
         "v1.0.0",
-        &[("package.hype", &manifest("a", "1.0.0", ""))],
+        &[("package.hon", &manifest("a", "1.0.0", ""))],
     );
     remotes.write(&[
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
         ),
         ("app/src/main.hype", "fn main() { }\n"),
@@ -417,13 +427,13 @@ fn the_repository_of_a_hook_is_left_alone() {
     let hash = remotes.release(
         "a",
         "v1.0.0",
-        &[("package.hype", &manifest("a", "1.0.0", ""))],
+        &[("package.hon", &manifest("a", "1.0.0", ""))],
     );
     remotes.commit("elsewhere", &[("a.txt", "a")]);
     let elsewhere = remotes.root.join("remotes/elsewhere");
     remotes.write(&[
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
         ),
         ("app/src/main.hype", "fn main() { }\n"),
@@ -468,15 +478,15 @@ fn all_there_is_is_fetched_only_after_a_refusal() {
         ("gitconfig", &format!("{config}[protocol]\n\tversion = 0\n")),
         ("app/src/main.hype", "fn main() { }\n"),
     ]);
-    let commit = remotes.commit("a", &[("package.hype", &manifest("a", "1.0.0", ""))]);
+    let commit = remotes.commit("a", &[("package.hon", &manifest("a", "1.0.0", ""))]);
     remotes.commit("a", &[]);
     let trace = remotes.root.join("trace");
     for (name, status, fetches) in [("a", 0, 2), ("nowhere", 1, 1)] {
         let entry = format!(
-            "a: (git: \"https://example.org/{name}\", name: \"mona.a\", commit: \"{}\", hash: \"{}\")",
+            "a: Git(url: \"https://example.org/{name}\", name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")",
             commit.id, commit.hash
         );
-        remotes.write(&[("app/package.hype", &app(&entry, "")), ("trace", "")]);
+        remotes.write(&[("app/package.hon", &app(&entry, "")), ("trace", "")]);
         let mut command = remotes.command(&COMPILER);
         command.args(["check", "app"]).env("GIT_TRACE", &trace);
         let run = ended(&mut command, &remotes.root);
@@ -506,7 +516,7 @@ fn a_release_of_many_files_arrives_whole() {
         })
         .collect();
     let text = manifest("a", "1.0.0", "");
-    let mut files = vec![("package.hype", &*text)];
+    let mut files = vec![("package.hon", &*text)];
     files.extend(texts.iter().map(|(path, text)| (&**path, &**text)));
     let hash = content_hash(&files);
     for (path, text) in &files {
@@ -523,7 +533,7 @@ fn a_release_of_many_files_arrives_whole() {
     }
     remotes.write(&[
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
         ),
         ("app/src/main.hype", "fn main() { }\n"),
@@ -552,11 +562,11 @@ fn ssh_asks_nobody_and_does_not_wait_for_ever() {
             "[url \"ssh://git@localhost/\"]\n\tinsteadOf = https://example.org/\n",
         ),
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(
                 &format!(
                     "a: {}",
-                    entry("a", "v1.0.0", &format!("h1:{}", "0".repeat(64)))
+                    entry("a", "v1.0.0", &format!("h2:{}", "0".repeat(64)))
                 ),
                 "",
             ),
@@ -586,7 +596,7 @@ fn the_highest_version_that_is_asked_for_is_taken() {
         "a",
         "v1.2.0",
         &[
-            ("package.hype", &manifest("a", "1.2.0", "")),
+            ("package.hon", &manifest("a", "1.2.0", "")),
             ("src/number.hype", &number("12")),
         ],
     );
@@ -594,7 +604,7 @@ fn the_highest_version_that_is_asked_for_is_taken() {
         "a",
         "v1.10.0",
         &[
-            ("package.hype", &manifest("a", "1.10.0", "")),
+            ("package.hon", &manifest("a", "1.10.0", "")),
             ("src/number.hype", &number("110")),
         ],
     );
@@ -603,7 +613,7 @@ fn the_highest_version_that_is_asked_for_is_taken() {
         "a",
         "v1.11.0",
         &[
-            ("package.hype", &manifest("a", "1.11.0", "")),
+            ("package.hon", &manifest("a", "1.11.0", "")),
             ("src/number.hype", &number("111")),
         ],
     );
@@ -613,24 +623,34 @@ fn the_highest_version_that_is_asked_for_is_taken() {
         "v0.1.0",
         &[
             (
-                "workspace.hype",
+                "workspace.hon",
                 &format!(
-                    "members = [\"b\", \"libs/c\"]\ndependencies = (a: {}, c: (path: \"libs/c\"))\npins = (a: (path: \"nowhere\"))\n",
+                    "Workspace(members: (b: \"b\", c: \"libs/c\"), dependencies: (a: {}), \
+                     pins: (a: Path(\"nowhere\")))\n",
                     entry("a", "v1.10.0", &new)
                 ),
             ),
-            ("b/package.hype", &manifest("b", "0.1.0", "c: workspace")),
-            ("b/src/number.hype", "use c.number.one_more\n\nexport fn more() -> u8 { one_more() + 1 }\n"),
-            ("libs/c/package.hype", &manifest("c", "0.1.0", "a: workspace")),
-            ("libs/c/src/number.hype", "use a.number.number\n\nexport fn one_more() -> u8 { number() + 1 }\n"),
+            ("b/package.hon", &manifest("b", "0.1.0", "c: Workspace")),
+            (
+                "b/src/number.hype",
+                "use c.number.one_more\n\nexport fn more() -> u8 { one_more() + 1 }\n",
+            ),
+            (
+                "libs/c/package.hon",
+                &manifest("c", "0.1.0", "a: Workspace"),
+            ),
+            (
+                "libs/c/src/number.hype",
+                "use a.number.number\n\nexport fn one_more() -> u8 { number() + 1 }\n",
+            ),
         ],
     );
     let b = format!(
-        "b: (git: \"https://example.org/b\", path: \"b\", name: \"mona.b\", tag: \"v0.1.0\", hash: \"{shared}\")"
+        "b: Git(url: \"https://example.org/b\", folder: \"b\", name: \"mona.b\", at: Tag(\"v0.1.0\"), hash: \"{shared}\")"
     );
     remotes.write(&[
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("a: {}, {b}", entry("a", "v1.2.0", &old)), ""),
         ),
         (
@@ -654,24 +674,24 @@ fn the_highest_version_that_is_asked_for_is_taken() {
 fn a_release_that_cannot_be_used_says_why() {
     let remotes = Remotes::new("wrong");
     let files = [
-        ("package.hype", &*manifest("a", "1.0.0", "")),
+        ("package.hon", &*manifest("a", "1.0.0", "")),
         ("src/a.hype", ""),
     ];
     let hash = remotes.release("a", "v1.0.0", &files);
-    let zeros = format!("h1:{}", "0".repeat(64));
+    let zeros = format!("h2:{}", "0".repeat(64));
     let bare = remotes.release("bare", "v1.0.0", &files[1..]);
     // Two names that are one on some systems, and a name that no file has on another.
-    let names = |name| [("src/a.hype", ""), (name, ""), ("package.hype", files[0].1)];
+    let names = |name| [("src/a.hype", ""), (name, ""), ("package.hon", files[0].1)];
     let case = remotes.release("case", "v1.0.0", &names("src/A.hype"));
     let device = remotes.release("device", "v1.0.0", &names("src/aux.hype"));
     // One that would name a terminal's window.
     let escape = remotes.release("escape", "v1.0.0", &names("src/\x1b]0;x\x07.hype"));
     let other = |repository: &str, name: &str, tag: &str, hash: &str| {
         format!(
-            "(git: \"https://example.org/{repository}\", name: \"mona.{name}\", tag: \"{tag}\", hash: \"{hash}\")"
+            "Git(url: \"https://example.org/{repository}\", name: \"mona.{name}\", at: Tag(\"{tag}\"), hash: \"{hash}\")"
         )
     };
-    let inner = other("a", "a", "v1.0.0", &hash).replace("name:", "path: \"no/such\", name:");
+    let inner = other("a", "a", "v1.0.0", &hash).replace("name:", "folder: \"no/such\", name:");
     let stated = format!(
         "holds something else than is stated\nnote: its hash is {hash}\nnote: and not {zeros}"
     );
@@ -688,7 +708,7 @@ fn a_release_that_cannot_be_used_says_why() {
         ),
         (
             other("bare", "a", "v1.0.0", &bare),
-            String::from("is no package: it has no `package.hype`"),
+            String::from("is no package: it has no `package.hon`"),
         ),
         (
             other("case", "a", "v1.0.0", &case),
@@ -710,11 +730,11 @@ fn a_release_that_cannot_be_used_says_why() {
         } else {
             "v1.0.0"
         };
-        remotes.write(&[("app/package.hype", &app(&format!("a: {entry}"), ""))]);
+        remotes.write(&[("app/package.hon", &app(&format!("a: {entry}"), ""))]);
         remotes.write(&[("app/src/main.hype", "fn main() { }\n")]);
         let run = remotes.hype(&["check", "app"]);
         let error = run.stderr.strip_prefix(&format!("fetching `{at}` {tag}\n"));
-        let expected = format!("app/package.hype: error: `{at}` at {tag} {why}\n");
+        let expected = format!("app/package.hon: error: `{at}` at {tag} {why}\n");
         assert_eq!(error.unwrap_or(&run.stderr), expected);
         assert_eq!((run.end, &*run.stdout), (End::Status(1), ""));
     }
@@ -731,16 +751,16 @@ fn a_release_that_cannot_be_used_says_why() {
         entry("a", "v1.0.0", &hash),
         other("twin", "a", "v1.0.0", &twin)
     );
-    remotes.write(&[("app/package.hype", &app(&both, ""))]);
-    let two = "app/package.hype: error: `mona.a` comes from two places, and a pin chooses one: \
-               `https://example.org/a`, which `app/package.hype` names, and `https://example.org/twin`, \
-               which `app/package.hype` does\n";
+    remotes.write(&[("app/package.hon", &app(&both, ""))]);
+    let two = "app/package.hon: error: `mona.a` comes from two places, and a pin chooses one: \
+               `https://example.org/a`, which `app/package.hon` names, and `https://example.org/twin`, \
+               which `app/package.hon` does\n";
     assert_eq!(remotes.hype(&["check", "app"]), gave(1, "", two));
 
     // Without `git`, and with nothing kept.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
     remotes.write(&[(
-        "app/package.hype",
+        "app/package.hon",
         &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
     )]);
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
@@ -763,41 +783,44 @@ fn what_is_wrong_in_a_manifest_is_told_once() {
     let good = remotes.release(
         "a",
         "v1.0.0",
-        &[("package.hype", &manifest("a", "1.0.0", "")), source],
+        &[("package.hon", &manifest("a", "1.0.0", "")), source],
     );
-    let wrong = "colour = 1\nname = \"mona.b\"\nversion = 2\n";
-    let bad = remotes.release("b", "v1.0.0", &[("package.hype", wrong), source]);
+    let wrong = "Package(\n    colour: 1,\n    name: \"mona.b\",\n    version: 2,\n)\n";
+    let bad = remotes.release("b", "v1.0.0", &[("package.hon", wrong), source]);
     let told = |path: &str| {
         format!(
-            "{path}:1:1: error: a manifest has no key of this name\ncolour = 1\n^^^^^^\n\
-             {path}:3:11: error: expected a string with no substitution\nversion = 2\n          ^\n"
+            "{path}:2:5: error: there is no field of this name\n    colour: 1,\n    ^^^^^^\n\
+             {path}:4:14: error: expected a string on one line, with no substitution\n    version: 2,\n             ^\n"
         )
     };
     remotes.write(&[
         ("app/src/main.hype", "fn main() { }\n"),
         (
-            "app/package.hype",
+            "app/package.hon",
             &app(&format!("b: {}", entry("b", "v1.0.0", &bad)), ""),
         ),
-        ("all/workspace.hype", "members = [\"app\", \"b\"]\n"),
         (
-            "all/app/package.hype",
+            "all/workspace.hon",
+            "Workspace(members: (app: \"app\", b: \"b\"))\n",
+        ),
+        (
+            "all/app/package.hon",
             &app(&format!("a: {}", entry("a", "v1.0.0", &good)), ""),
         ),
         ("all/app/src/main.hype", "fn main() { }\n"),
-        ("all/b/package.hype", wrong),
+        ("all/b/package.hon", wrong),
         ("all/b/src/b.hype", ""),
-        ("b/package.hype", wrong),
+        ("b/package.hon", wrong),
         ("b/src/b.hype", ""),
     ]);
     let release = format!(
         "fetching `https://example.org/b` v1.0.0\n{}",
-        told("https://example.org/b@v1.0.0/package.hype")
+        told("https://example.org/b@v1.0.0/package.hon")
     );
     for (folder, expected) in [
         ("app", release),
-        ("all", told("all/b/package.hype")),
-        ("b", told("b/package.hype")),
+        ("all", told("all/b/package.hon")),
+        ("b", told("b/package.hon")),
     ] {
         assert_eq!(remotes.hype(&["check", folder]), gave(1, "", &expected));
     }
@@ -812,7 +835,7 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
             "a",
             &format!("v{version}"),
             &[
-                ("package.hype", &manifest("a", version, "")),
+                ("package.hon", &manifest("a", version, "")),
                 ("src/number.hype", &number(value)),
             ],
         )
@@ -823,7 +846,7 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
         "v1.0.0",
         &[
             (
-                "package.hype",
+                "package.hon",
                 &manifest("b", "1.0.0", &format!("a: {}", entry("a", "v1.1.0", &new))),
             ),
             (
@@ -836,13 +859,13 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     let folder = |version: &str| {
         let manifest = manifest("a", version, "");
         remotes.write(&[
-            ("a/package.hype", &manifest),
+            ("a/package.hon", &manifest),
             ("a/src/number.hype", &number("20")),
         ]);
     };
     let run = |dependencies: &str, more: &str| {
         remotes.write(&[
-            ("app/package.hype", &app(dependencies, more)),
+            ("app/package.hon", &app(dependencies, more)),
             (
                 "app/src/main.hype",
                 "use b.number.value\n\nfn main() -> u8 { value() }\n",
@@ -855,23 +878,23 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     let well = |status: i32| (End::Status(status), String::new());
     assert_eq!(run(&b, ""), well(11));
     // A pin is exact, though more is asked for.
-    let pin = format!("pins = (a: {})\n", entry("a", "v1.0.0", &old));
+    let pin = format!("pins: (a: {})", entry("a", "v1.0.0", &old));
     assert_eq!(run(&b, &pin), well(10));
     // One that lies in a folder what is built names, with no pin, as long as it is no older.
     folder("1.1.0");
-    let both = format!("{b}, a: (path: \"../a\")");
+    let both = format!("{b}, a: Path(\"../a\")");
     assert_eq!(run(&both, ""), well(20));
     folder("1.0.9");
-    let older = "app/package.hype: error: `mona.a` in `a` is of the version 1.0.9, and \
-                 `mona.b@v1.0.0/package.hype` asks for 1.1.0";
+    let older = "app/package.hon: error: `mona.a` in `a` is of the version 1.0.9, and \
+                 `mona.b@v1.0.0/package.hon` asks for 1.1.0";
     assert_eq!(run(&both, ""), (End::Status(1), String::from(older)));
     // Pinned, its version is not asked.
-    assert_eq!(run(&b, "pins = (a: (path: \"../a\"))\n"), well(20));
+    assert_eq!(run(&b, "pins: (a: Path(\"../a\"))"), well(20));
     // Where nothing is fetched, there need be no place for what is.
     remotes.write(&[
         (
-            "local/package.hype",
-            &app("a: (path: \"../a\")", "pins = (a: (path: \"../a\"))\n"),
+            "local/package.hon",
+            &app("a: Path(\"../a\")", "pins: (a: Path(\"../a\"))"),
         ),
         ("local/src/main.hype", MAIN),
     ]);
@@ -882,7 +905,7 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     }
     assert_eq!(ended(&mut nowhere, &remotes.root), gave(20, "", ""));
     remotes.write(&[
-        ("app/package.hype", &app(&both, "")),
+        ("app/package.hon", &app(&both, "")),
         ("app/src/main.hype", MAIN),
     ]);
     nowhere = remotes.command(&COMPILER);
@@ -915,14 +938,14 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     let value = |pins: &str| {
         remotes.write(&[
             (
-                "both/workspace.hype",
-                &format!("members = [\"a\", \"app\"]\ndependencies = (a: (path: \"a\"))\n{pins}"),
+                "both/workspace.hon",
+                &format!("Workspace(members: (a: \"a\", app: \"app\"), {pins})\n"),
             ),
-            ("both/a/package.hype", &manifest("a", "1.0.0", "")),
+            ("both/a/package.hon", &manifest("a", "1.0.0", "")),
             ("both/a/src/number.hype", &number("5")),
             (
-                "both/app/package.hype",
-                "name = \"mona.app\"\ndependencies = (a: workspace)\n",
+                "both/app/package.hon",
+                "Package(name: \"mona.app\", dependencies: (a: Workspace))\n",
             ),
             ("both/app/src/main.hype", MAIN),
         ]);
@@ -932,12 +955,12 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     };
     assert_eq!(value(""), End::Status(5));
     assert_eq!(value(&pin), End::Status(10));
-    assert_eq!(value("pins = (a: (path: \"../a\"))\n"), End::Status(20));
+    assert_eq!(value("pins: (a: Path(\"../a\"))"), End::Status(20));
 
     // A pin of a package that is itself pinned away, by its repository being gone, is not fetched.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
     fs::remove_dir_all(remotes.root.join("remotes/a")).unwrap();
-    assert_eq!(run(&b, "pins = (a: (path: \"../a\"))\n"), well(20));
+    assert_eq!(run(&b, "pins: (a: Path(\"../a\"))"), well(20));
 }
 
 #[test]
@@ -946,16 +969,16 @@ fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
     let remotes = Remotes::new("options");
     let files = |size: &str| {
         [
-            format!("{}options = (size: {size})\n", manifest("a", "1.0.0", "")),
+            format!("Package(name: \"mona.a\", version: \"1.0.0\", options: (size: {size}))\n"),
             String::from("use options.size\n\nexport fn number() -> u8 { size }\n"),
         ]
     };
     let [stated, module] = files("1_u8");
-    let released = [("package.hype", &*stated), ("src/number.hype", &*module)];
+    let released = [("package.hon", &*stated), ("src/number.hype", &*module)];
     let hash = remotes.release("a", "v1.0.0", &released);
     let [stated, module] = files("2_u8");
     remotes.write(&[
-        ("a/package.hype", &stated),
+        ("a/package.hon", &stated),
         ("a/src/number.hype", &module),
         ("app/src/main.hype", MAIN),
     ]);
@@ -965,24 +988,27 @@ fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
     };
     let gives = |status: i32| (End::Status(status), String::new());
     let plain = entry("a", "v1.0.0", &hash);
-    let set = |size: u8| plain.replace("(git:", &format!("(options: (size: {size}), git:"));
-    let pin = "pins = (a: (path: \"../a\"))\n";
-    for (dependency, more, status) in [
-        (&plain, "", 1),
-        (&set(7), "", 7),
-        (&plain, pin, 2),
-        (&set(7), pin, 7),
+    let set = |size: u8| format!("set_options: (a: (size: {size}))");
+    let pin = "pins: (a: Path(\"../a\"))";
+    for (more, status) in [
+        ("", 1),
+        (&*set(7), 7),
+        (pin, 2),
+        (&*format!("{}, {pin}", set(7)), 7),
     ] {
-        let manifest = app(&format!("a: {dependency}"), more);
-        remotes.write(&[("app/package.hype", &manifest)]);
+        let manifest = app(&format!("a: {plain}"), more);
+        remotes.write(&[("app/package.hon", &manifest)]);
         assert_eq!(run(), gives(status), "{manifest}");
     }
 
     // A workspace sets them for its members, of what it pins as well.
-    remotes.write(&[("app/package.hype", &app("a: workspace", ""))]);
-    for (pin, status) in [("", 9), ("pins = (a: (path: \"a\"))\n", 9)] {
-        let workspace = format!("members = [\"app\"]\ndependencies = (a: {})\n{pin}", set(9));
-        remotes.write(&[("workspace.hype", &workspace)]);
+    remotes.write(&[("app/package.hon", &app("a: Workspace", ""))]);
+    for (pin, status) in [("", 9), ("pins: (a: Path(\"a\"))", 9)] {
+        let workspace = format!(
+            "Workspace(members: (app: \"app\"), dependencies: (a: {plain}), {}, {pin})\n",
+            set(9)
+        );
+        remotes.write(&[("workspace.hon", &workspace)]);
         assert_eq!(run(), gives(status), "{workspace}");
     }
 }
@@ -991,35 +1017,35 @@ fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
     let remotes = Remotes::new("unsafe");
-    let wild = format!("{}unsafe = true\n", manifest("a", "1.0.0", ""));
+    let wild = "Package(name: \"mona.a\", version: \"1.0.0\", has_unsafe: true)\n";
     let a = remotes.release(
         "a",
         "v1.0.0",
-        &[("package.hype", &wild), ("src/number.hype", &number("1"))],
+        &[("package.hon", wild), ("src/number.hype", &number("1"))],
     );
     let a = entry("a", "v1.0.0", &a);
     let b = remotes.release(
         "b",
         "v1.0.0",
         &[
-            ("package.hype", &manifest("b", "1.0.0", &format!("a: {a}"))),
+            ("package.hon", &manifest("b", "1.0.0", &format!("a: {a}"))),
             ("src/number.hype", &number("2")),
         ],
     );
     let b = format!("b: {}", entry("b", "v1.0.0", &b));
     let check = |dependencies: &str, more: &str| {
         remotes.write(&[
-            ("app/package.hype", &app(dependencies, more)),
+            ("app/package.hon", &app(dependencies, more)),
             ("app/src/main.hype", "fn main() { }\n"),
         ]);
         let run = remotes.hype(&["check", "app"]);
         let first = run.stderr.lines().find(|line| line.contains("error"));
         String::from(first.unwrap_or_default())
     };
-    let allowed = "allow_unsafe = [\"mona.a\"]\n";
-    let unlisted = "app/package.hype: error: `mona.a` may have `unsafe` code, which this file allows \
-                    only to the packages it lists, as `allow_unsafe = [\"mona.a\"]`";
-    let foreign = "app/package.hype:3:16: error: `mona.a` may have `unsafe` code, and only other \
+    let allowed = "allow_unsafe: [\"mona.a\"]";
+    let unlisted = "app/package.hon: error: `mona.a` may have `unsafe` code, which this file allows \
+                    only to the packages it lists, as `allow_unsafe: [\"mona.a\"]`";
+    let foreign = "app/package.hon:4:15: error: `mona.a` may have `unsafe` code, and only other \
                    packages say where it comes from: a dependency or a pin of what is built has to \
                    name its repository";
     let direct = format!("{b}, a: {a}");
@@ -1027,7 +1053,7 @@ fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
     assert_eq!(check(&direct, ""), unlisted);
     assert_eq!(check(&b, allowed), foreign);
     assert_eq!(check(&direct, allowed), "");
-    assert_eq!(check(&b, &format!("{allowed}pins = (a: {a})\n")), "");
+    assert_eq!(check(&b, &format!("{allowed}, pins: (a: {a})")), "");
 }
 
 #[test]
@@ -1039,7 +1065,7 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         "world",
         "v1.0.0",
         &[
-            ("package.hype", &manifest("world", "1.0.0", "")),
+            ("package.hon", &manifest("world", "1.0.0", "")),
             ("src/net.hype", world),
         ],
     );
@@ -1050,7 +1076,7 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         "v1.0.0",
         &[
             (
-                "package.hype",
+                "package.hon",
                 &manifest("a", "1.0.0", &format!("world: {world}")),
             ),
             ("src/number.hype", sends),
@@ -1061,24 +1087,24 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
         "b",
         "v1.0.0",
         &[
-            ("package.hype", &manifest("b", "1.0.0", &format!("a: {a}"))),
+            ("package.hon", &manifest("b", "1.0.0", &format!("a: {a}"))),
             ("src/number.hype", &number("2")),
         ],
     );
     let b = format!("b: {}", entry("b", "v1.0.0", &b));
     let check = |dependencies: &str, more: &str| {
         remotes.write(&[
-            ("app/package.hype", &app(dependencies, more)),
+            ("app/package.hon", &app(dependencies, more)),
             ("app/src/main.hype", "fn main() { }\n"),
         ]);
         let run = remotes.hype(&["check", "app"]);
         let first = run.stderr.lines().find(|line| line.contains("error"));
         String::from(first.unwrap_or_default())
     };
-    let allowed = "allow_effects = (Net: [\"mona.a\"])\n";
-    let unlisted = "app/package.hype: error: `mona.a` uses `Net`, which this file allows only to the \
-                    packages it lists, as `allow_effects = (Net: [\"mona.a\"])`";
-    let foreign = "app/package.hype:3:23: error: `mona.a` uses `Net`, and only other packages say \
+    let allowed = "allow_effects: (Net: [\"mona.a\"])";
+    let unlisted = "app/package.hon: error: `mona.a` uses `Net`, which this file allows only to the \
+                    packages it lists, as `allow_effects: (Net: [\"mona.a\"])`";
+    let foreign = "app/package.hon:4:22: error: `mona.a` uses `Net`, and only other packages say \
                    where it comes from: a dependency or a pin of what is built has to name its \
                    repository";
     let direct = format!("{b}, a: {a}");
@@ -1086,25 +1112,26 @@ fn a_release_uses_an_effect_where_what_is_built_names_its_repository() {
     assert_eq!(check(&direct, ""), unlisted);
     assert_eq!(check(&b, allowed), foreign);
     assert_eq!(check(&direct, allowed), "");
-    assert_eq!(check(&b, &format!("{allowed}pins = (a: {a})\n")), "");
+    assert_eq!(check(&b, &format!("{allowed}, pins: (a: {a})")), "");
 
     // A workspace allows it for its members, which are not listed themselves.
     let own = "use a.number.send\nuse world.net.Net\n\nfn main() { }\n\nfn both{Net}() {\n    \
                send{Net}()\n    Net.send()\n}\n";
     remotes.write(&[
         (
-            "app/package.hype",
-            &app(&format!("a: workspace, world: {world}"), ""),
+            "app/package.hon",
+            &app(&format!("a: Workspace, world: {world}"), ""),
         ),
         ("app/src/main.hype", own),
     ]);
-    let unlisted = "workspace.hype:2:23: error: `mona.a` uses `Net`, which this file allows only to \
+    let unlisted = "workspace.hon:1:55: error: `mona.a` uses `Net`, which this file allows only to \
                     the packages it lists, as `Net: [\"mona.a\"]`";
     for (listed, first) in [("", unlisted), ("\"mona.a\"", "")] {
         let workspace = format!(
-            "members = [\"app\"]\nallow_effects = (Net: [{listed}])\ndependencies = (a: {a})\n"
+            "Workspace(members: (app: \"app\"), allow_effects: (Net: [{listed}]), \
+             dependencies: (a: {a}))\n"
         );
-        remotes.write(&[("workspace.hype", &workspace)]);
+        remotes.write(&[("workspace.hon", &workspace)]);
         let run = remotes.hype(&["check", "app"]);
         assert_eq!(run.stderr.lines().next().unwrap_or_default(), first);
     }
@@ -1118,14 +1145,14 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
         remotes.commit(
             "a",
             &[
-                ("package.hype", "name = \"mona.a\"\n"),
+                ("package.hon", "Package(name: \"mona.a\")\n"),
                 ("src/number.hype", &number(value)),
             ],
         )
     };
     let entry = |commit: &Commit| {
         format!(
-            "a: (git: \"https://example.org/a\", name: \"mona.a\", commit: \"{}\", hash: \"{}\")",
+            "a: Git(url: \"https://example.org/a\", name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")",
             commit.id, commit.hash
         )
     };
@@ -1144,13 +1171,16 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     let run = |one: &Commit, two: &Commit| {
         remotes.write(&[
             (
-                "lib/package.hype",
-                &format!("name = \"mona.lib\"\ndependencies = ({})\n", entry(two)),
+                "lib/package.hon",
+                &format!(
+                    "Package(name: \"mona.lib\", dependencies: ({}))\n",
+                    entry(two)
+                ),
             ),
             ("lib/src/lib.hype", ""),
             (
-                "app/package.hype",
-                &app(&format!("{}, lib: (path: \"../lib\")", entry(one)), ""),
+                "app/package.hon",
+                &app(&format!("{}, lib: Path(\"../lib\")", entry(one)), ""),
             ),
             ("app/src/main.hype", MAIN),
         ]);
@@ -1167,13 +1197,13 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     assert_eq!(run(&second, &first), (End::Status(2), String::new()));
     assert_eq!(run(&first, &side), (End::Status(3), String::new()));
     let apart = format!(
-        "app/package.hype: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
+        "app/package.hon: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
          its history",
         second.id, side.id
     );
     let (end, error) = run(&second, &side);
     let swapped = format!(
-        "app/package.hype: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
+        "app/package.hon: error: `mona.a` is asked for at {} and at {}, and neither has the other in \
          its history",
         side.id, second.id
     );
@@ -1191,31 +1221,31 @@ fn a_tag_that_is_moved_has_another_history() {
     let remotes = Remotes::new("moved");
     let tagged = |value: &str| {
         let files = [
-            ("package.hype", &*manifest("a", "1.0.0", "")),
+            ("package.hon", &*manifest("a", "1.0.0", "")),
             ("src/number.hype", &number(value)),
         ];
         remotes.release("a", "v1.0.0", &files)
     };
-    let root = remotes.commit("a", &[("package.hype", "name = \"mona.a\"\n")]);
+    let root = remotes.commit("a", &[("package.hon", "Package(name: \"mona.a\")\n")]);
     let folder = remotes.root.join("remotes/a");
     let commit = remotes.commit(
         "a",
         &[
-            ("package.hype", "name = \"mona.a\"\n"),
+            ("package.hon", "Package(name: \"mona.a\")\n"),
             ("src/number.hype", &number("1")),
         ],
     );
     let run = |hash: &str| {
         let lib = format!(
-            "name = \"mona.lib\"\ndependencies = (a: (git: \"https://example.org/a\", name: \
-             \"mona.a\", commit: \"{}\", hash: \"{}\"))\n",
+            "Package(name: \"mona.lib\", dependencies: (a: Git(url: \"https://example.org/a\", \
+             name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")))\n",
             commit.id, commit.hash
         );
-        let a = format!("a: {}, lib: (path: \"../lib\")", entry("a", "v1.0.0", hash));
+        let a = format!("a: {}, lib: Path(\"../lib\")", entry("a", "v1.0.0", hash));
         remotes.write(&[
-            ("lib/package.hype", &lib),
+            ("lib/package.hon", &lib),
             ("lib/src/lib.hype", ""),
-            ("app/package.hype", &app(&a, "")),
+            ("app/package.hon", &app(&a, "")),
             ("app/src/main.hype", MAIN),
         ]);
         remotes.hype(&["run", "app"])
@@ -1260,7 +1290,7 @@ fn a_tag_that_is_moved_has_another_history() {
 fn builds_at_once_fetch_a_release_side_by_side() {
     let remotes = Remotes::new("at_once");
     let files = [
-        ("package.hype", &*manifest("a", "1.0.0", "")),
+        ("package.hon", &*manifest("a", "1.0.0", "")),
         ("src/number.hype", &number("7")),
     ];
     let a = format!(
@@ -1268,7 +1298,7 @@ fn builds_at_once_fetch_a_release_side_by_side() {
         entry("a", "v1.0.0", &remotes.release("a", "v1.0.0", &files))
     );
     remotes.write(&[
-        ("app/package.hype", &app(&a, "")),
+        ("app/package.hon", &app(&a, "")),
         ("app/src/main.hype", MAIN),
     ]);
     thread::scope(|scope| {
@@ -1287,7 +1317,7 @@ fn a_package_is_added_at_its_newest_version() {
     let remotes = Remotes::new("add");
     let package = |version: &str, value: &str| {
         [
-            ("package.hype", manifest("a", version, "")),
+            ("package.hon", manifest("a", version, "")),
             ("src/number.hype", number(value)),
         ]
     };
@@ -1305,8 +1335,8 @@ fn a_package_is_added_at_its_newest_version() {
     release("nightly", "3.0.0", "3");
     remotes.write(&[
         (
-            "app/package.hype",
-            "// The app.\nname = \"mona.app\" // mine\n",
+            "app/package.hon",
+            "// The app.\nPackage(\n    name: \"mona.app\", // mine\n)\n",
         ),
         ("app/src/main.hype", MAIN),
         ("empty/README.md", ""),
@@ -1322,33 +1352,34 @@ fn a_package_is_added_at_its_newest_version() {
         )
     );
     let added = format!(
-        "// The app.\nname = \"mona.app\" // mine\ndependencies = (\n    a: (\n        \
-         git: \"{address}\",\n        name: \"mona.a\",\n        tag: \"v1.10.0\",\n        \
-         hash: \"{hash}\",\n    ),\n)\n"
+        "// The app.\nPackage(\n    name: \"mona.app\", // mine\n    dependencies: (\n        \
+         a: Git(\n            url: \"{address}\",\n            name: \"mona.a\",\n            \
+         at: Tag(\"v1.10.0\"),\n            hash: \"{hash}\",\n        ),\n    ),\n)\n"
     );
-    assert_eq!(remotes.read("app/package.hype"), added);
+    assert_eq!(remotes.read("app/package.hon"), added);
     assert_eq!(remotes.hype_in("app", &["run"]), gave(10, "", ""));
 
-    let known = "package.hype: error: `mona.a` is a dependency already, `a`: `hype update a` moves it to its \
+    let known = "package.hon: error: `mona.a` is a dependency already, `a`: `hype update a` moves it to its \
                  newest version\n";
     assert_eq!(
         remotes.hype_in("app", &["add", address, "--as", "b"]),
         gave(1, "", &format!("{fetching}{known}"))
     );
-    assert_eq!(remotes.read("app/package.hype"), added);
+    assert_eq!(remotes.read("app/package.hon"), added);
     assert_eq!(
         remotes.hype_in("empty", &["add", address]),
         gave(
             1,
             "",
-            "package.hype: error: there is no such file: one that says `name = \"owner.package\"` makes a package\n"
+            "package.hon: error: there is no such file: one that says `Package(name: \"owner.package\")` makes a package\n"
         )
     );
 
     // An older one, by another name, where the file has a dependency with a comment.
     remotes.write(&[(
-        "old/package.hype",
-        "name = \"mona.old\"\ndependencies = (\n    app: (path: \"../app\") // beside\n)\n",
+        "old/package.hon",
+        "Package(\n    name: \"mona.old\",\n    dependencies: (\n        \
+         app: Path(\"../app\") // beside\n    ),\n)\n",
     )]);
     let run = remotes.hype_in("old", &["add", "--as", "b", "--at", "v1.4.0", address]);
     assert_eq!(
@@ -1356,11 +1387,12 @@ fn a_package_is_added_at_its_newest_version() {
         "added b: mona.a v1.4.0 of `https://example.org/a`\n"
     );
     assert_eq!(
-        remotes.read("old/package.hype"),
+        remotes.read("old/package.hon"),
         format!(
-            "name = \"mona.old\"\ndependencies = (\n    app: (path: \"../app\"), // beside\n    b: (\n        \
-             git: \"{address}\",\n        name: \"mona.a\",\n        tag: \"v1.4.0\",\n        \
-             hash: \"{old}\",\n    ),\n)\n"
+            "Package(\n    name: \"mona.old\",\n    dependencies: (\n        \
+             app: Path(\"../app\"), // beside\n        b: Git(\n            \
+             url: \"{address}\",\n            name: \"mona.a\",\n            at: Tag(\"v1.4.0\"),\n            \
+             hash: \"{old}\",\n        ),\n    ),\n)\n"
         )
     );
 }
@@ -1371,20 +1403,20 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     let remotes = Remotes::new("not_added");
     let b = manifest("b", "1.0.0", "");
     let several = [
-        ("lib/a/package.hype", &*manifest("a", "1.0.0", "")),
+        ("lib/a/package.hon", &*manifest("a", "1.0.0", "")),
         ("lib/a/src/number.hype", &*number("1")),
-        ("b/package.hype", &*b),
+        ("b/package.hon", &*b),
         ("b/src/number.hype", &*number("2")),
     ];
     remotes.release("several", "v1.0.0", &several);
     remotes.release(
         "wrong",
         "v1.5.0",
-        &[("package.hype", &b), ("src/b.hype", "")],
+        &[("package.hon", &b), ("src/b.hype", "")],
     );
-    let commit = remotes.commit("untagged", &[("package.hype", &b), ("src/b.hype", "")]);
-    let alone = "name = \"mona.app\"\n";
-    remotes.write(&[("app/package.hype", alone), ("app/src/main.hype", "")]);
+    let commit = remotes.commit("untagged", &[("package.hon", &b), ("src/b.hype", "")]);
+    let alone = "Package(name: \"mona.app\")\n";
+    remotes.write(&[("app/package.hon", alone), ("app/src/main.hype", "")]);
     let refused = |args: &[&str], fetched: &str, message: &str| {
         let fetching = if fetched.is_empty() {
             String::new()
@@ -1393,13 +1425,9 @@ fn a_package_that_cannot_be_added_changes_nothing() {
         };
         assert_eq!(
             remotes.hype_in("app", &[&["add"], args].concat()),
-            gave(
-                1,
-                "",
-                &format!("{fetching}package.hype: error: {message}\n")
-            )
+            gave(1, "", &format!("{fetching}package.hon: error: {message}\n"))
         );
-        assert_eq!(remotes.read("app/package.hype"), alone);
+        assert_eq!(remotes.read("app/package.hon"), alone);
     };
     refused(
         &["https://example.org/several"],
@@ -1435,36 +1463,36 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     );
     // A folder that no manifest can name is none to take a package from.
     let odd = [
-        ("${a}/package.hype", &*b),
+        ("${a}/package.hon", &*b),
         ("${a}/src/number.hype", ""),
-        ("a${b/package.hype", &*b),
+        ("a${b/package.hon", &*b),
         ("a${b/src/number.hype", ""),
     ];
     remotes.release("odd", "v1.0.0", &odd);
     refused(
         &["https://example.org/odd"],
         "odd` v1.0.0",
-        "`https://example.org/odd` at v1.0.0 is no package: it has no `package.hype`",
+        "`https://example.org/odd` at v1.0.0 is no package: it has no `package.hon`",
     );
-    let beside = [&odd[..], &[("ok/package.hype", &*b), ("ok/src/a.hype", "")]].concat();
+    let beside = [&odd[..], &[("ok/package.hon", &*b), ("ok/src/a.hype", "")]].concat();
     remotes.release("beside", "v1.0.0", &beside);
-    remotes.write(&[("taker/package.hype", "name = \"mona.taker\"\n")]);
+    remotes.write(&[("taker/package.hon", "Package(name: \"mona.taker\")\n")]);
     let run = remotes.hype_in("taker", &["add", "https://example.org/beside"]);
     assert_eq!(
         run.stdout,
         "added b: mona.b v1.0.0 of `https://example.org/beside`\n"
     );
-    assert!(
-        remotes
-            .read("taker/package.hype")
-            .contains("        path: \"ok\",\n")
-    );
+    assert!(remotes.read("taker/package.hon").contains("folder: \"ok\""));
     // What is wrong with the workspace of a repository is told of that file.
-    remotes.release("unlisted", "v1.0.0", &[("workspace.hype", "members = 1\n")]);
+    remotes.release(
+        "unlisted",
+        "v1.0.0",
+        &[("workspace.hon", "Workspace(members: 1)\n")],
+    );
     let run = remotes.hype_in("app", &["add", "https://example.org/unlisted"]);
-    let told = "https://example.org/unlisted/workspace.hype:1:11: error: ";
+    let told = "https://example.org/unlisted/workspace.hon:1:20: error: ";
     assert!(run.stderr.contains(told), "{}", run.stderr);
-    assert_eq!(remotes.read("app/package.hype"), alone);
+    assert_eq!(remotes.read("app/package.hon"), alone);
 
     let run = remotes.hype_in(
         "app",
@@ -1475,27 +1503,28 @@ fn a_package_that_cannot_be_added_changes_nothing() {
         run.stdout,
         format!("added b: mona.b {short} of `https://example.org/untagged`\n")
     );
-    let with_b = remotes.read("app/package.hype");
+    let with_b = remotes.read("app/package.hon");
     assert_eq!(
         with_b,
         format!(
-            "{alone}dependencies = (\n    b: (\n        git: \"https://example.org/untagged\",\n        \
-             name: \"mona.b\",\n        commit: \"{}\",\n        hash: \"{}\",\n    ),\n)\n",
+            "Package(\n    name: \"mona.app\",\n    dependencies: (\n        b: Git(\n            \
+             url: \"https://example.org/untagged\",\n            name: \"mona.b\",\n            \
+             at: Commit(\"{}\"),\n            hash: \"{}\",\n        ),\n    ),\n)\n",
             commit.id, commit.hash
         )
     );
     let run = remotes.hype_in("app", &["add", "https://example.org/none", "--as", "b"]);
     assert_eq!(
         run.stderr,
-        "package.hype: error: another dependency has the name `b`: \
+        "package.hon: error: another dependency has the name `b`: \
          `--as` gives this one its own\n"
     );
-    assert_eq!(remotes.read("app/package.hype"), with_b);
+    assert_eq!(remotes.read("app/package.hon"), with_b);
 
     // The packages a repository has for others are those of its workspace.
     let listed = [
         &several[..],
-        &[("workspace.hype", "members = [\"lib/a\"]\n")],
+        &[("workspace.hon", "Workspace(members: (a: \"lib/a\"))\n")],
     ]
     .concat();
     remotes.release("listed", "v1.0.0", &listed);
@@ -1506,8 +1535,8 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     );
     assert!(
         remotes
-            .read("app/package.hype")
-            .contains("        path: \"lib/a\",\n")
+            .read("app/package.hon")
+            .contains("folder: \"lib/a\"")
     );
 }
 
@@ -1518,7 +1547,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
     let release = |name: &str, version: &str, value: &str| {
         let manifest = manifest(name, version, "");
         let files = [
-            ("package.hype", &*manifest),
+            ("package.hon", &*manifest),
             ("src/number.hype", &*number(value)),
         ];
         remotes.release(name, &format!("v{version}"), &files)
@@ -1526,16 +1555,19 @@ fn a_workspace_adds_and_updates_for_its_members() {
     let a_1 = release("a", "1.0.0", "1");
     let b_1 = release("b", "1.0.0", "1");
     let c_1 = release("c", "1.0.0", "1");
-    let commit = remotes.commit("d", &[("package.hype", &manifest("d", "1.0.0", ""))]);
+    let commit = remotes.commit("d", &[("package.hon", &manifest("d", "1.0.0", ""))]);
     let d = format!(
-        "(git: \"https://example.org/d\", name: \"mona.d\", commit: \"{}\", hash: \"{}\")",
+        "Git(url: \"https://example.org/d\", name: \"mona.d\", at: Commit(\"{}\"), hash: \"{}\")",
         commit.id, commit.hash
     );
     remotes.write(&[
-        ("workspace.hype", "members = [\"app\", \"tool\"]\n"),
-        ("app/package.hype", &app("", "")),
+        (
+            "workspace.hon",
+            "Workspace(members: (app: \"app\", tool: \"tool\"))\n",
+        ),
+        ("app/package.hon", &app("", "")),
         ("app/src/main.hype", MAIN),
-        ("tool/package.hype", "name = \"mona.tool\"\n"),
+        ("tool/package.hon", "Package(name: \"mona.tool\")\n"),
         ("tool/src/tool.hype", ""),
     ]);
     let added = |folder: &str, args: &[&str], stdout: &str| {
@@ -1559,15 +1591,15 @@ fn a_workspace_adds_and_updates_for_its_members() {
         "added a: mona.a, as the workspace has it\n",
     );
     assert_eq!(
-        remotes.read("app/package.hype"),
-        "name = \"mona.app\"\ndependencies = (a: workspace)\n"
+        remotes.read("app/package.hon"),
+        "Package(\n    name: \"mona.app\",\n    dependencies: (a: Workspace),\n)\n"
     );
     assert_eq!(remotes.hype_in("app", &["run"]).end, End::Status(1));
 
     let list = |a: (&str, &str), b: (&str, &str)| {
         format!(
-            "members = [\"app\", \"tool\"]\ndependencies = (\n    // First.\n    a: {},\n    b: {},\n    d: {d},\n)\n\
-             pins = (c: {})\n",
+            "Workspace(\n    members: (app: \"app\", tool: \"tool\"),\n    dependencies: (\n        \
+             // First.\n        a: {},\n        b: {},\n        d: {d},\n    ),\n    pins: (c: {}),\n)\n",
             entry("a", a.0, a.1),
             entry("b", b.0, b.1),
             entry("c", "v1.0.0", &c_1),
@@ -1575,21 +1607,21 @@ fn a_workspace_adds_and_updates_for_its_members() {
     };
     let tool = |a: (&str, &str)| {
         format!(
-            "name = \"mona.tool\"\ndependencies = (own: {})\n",
+            "Package(name: \"mona.tool\", dependencies: (own: {}))\n",
             entry("a", a.0, a.1)
         )
     };
     // As `fmt` has them.
     let holds = |workspace: &str, tool: &str| {
         remotes.write(&[
-            ("formatted/workspace.hype", workspace),
-            ("formatted/app/package.hype", &app("", "")),
+            ("formatted/workspace.hon", workspace),
+            ("formatted/app/package.hon", &app("", "")),
             ("formatted/app/src/a.hype", ""),
-            ("formatted/tool/package.hype", tool),
+            ("formatted/tool/package.hon", tool),
             ("formatted/tool/src/a.hype", ""),
         ]);
         remotes.hype(&["fmt", "formatted"]);
-        for path in ["workspace.hype", "tool/package.hype"] {
+        for path in ["workspace.hon", "tool/package.hon"] {
             assert_eq!(
                 remotes.read(path),
                 remotes.read(&format!("formatted/{path}"))
@@ -1598,8 +1630,8 @@ fn a_workspace_adds_and_updates_for_its_members() {
     };
     let (old_a, old_b) = (("v1.0.0", &*a_1), ("v1.0.0", &*b_1));
     remotes.write(&[
-        ("workspace.hype", &list(old_a, old_b)),
-        ("tool/package.hype", &tool(old_a)),
+        ("workspace.hon", &list(old_a, old_b)),
+        ("tool/package.hon", &tool(old_a)),
     ]);
     assert_eq!(remotes.hype(&["fmt"]).end, End::Status(0));
     let a_2 = release("a", "1.2.0", "2");
@@ -1611,25 +1643,25 @@ fn a_workspace_adds_and_updates_for_its_members() {
         remotes.hype(&["update", "b"]),
         gave(
             0,
-            "workspace.hype: b v1.0.0 -> v2.0.0 of `https://example.org/b`\n",
+            "workspace.hon: b v1.0.0 -> v2.0.0 of `https://example.org/b`\n",
             "fetching `https://example.org/b` v2.0.0\n"
         )
     );
     holds(&list(old_a, new_b), &tool(old_a));
     let stays = format!(
-        "workspace.hype: d stays at the commit {}\nworkspace.hype: the pin of c stays\n",
+        "workspace.hon: d stays at the commit {}\nworkspace.hon: the pin of c stays\n",
         &commit.id[..12]
     );
     // From a member's folder, every file of the workspace.
     let run = remotes.hype_in("app", &["update"]);
-    let up = |line: &str| line.replace("workspace.hype", "../workspace.hype");
+    let up = |line: &str| line.replace("workspace.hon", "../workspace.hon");
     assert_eq!(
         (run.end, run.stdout, run.stderr),
         (
             End::Status(0),
             String::from(
-                "../workspace.hype: a v1.0.0 -> v1.2.0 of `https://example.org/a`\n\
-                 ../tool/package.hype: own v1.0.0 -> v1.2.0 of `https://example.org/a`\n"
+                "../workspace.hon: a v1.0.0 -> v1.2.0 of `https://example.org/a`\n\
+                 ../tool/package.hon: own v1.0.0 -> v1.2.0 of `https://example.org/a`\n"
             ),
             format!("fetching `https://example.org/a` v1.2.0\n{}", up(&stays)),
         )
@@ -1648,7 +1680,7 @@ fn a_workspace_adds_and_updates_for_its_members() {
         gave(
             1,
             "",
-            "workspace.hype: error: no dependency has the name `json`\n"
+            "workspace.hon: error: no dependency has the name `json`\n"
         )
     );
 
@@ -1666,21 +1698,21 @@ fn a_workspace_adds_and_updates_for_its_members() {
     remotes.release(
         "b",
         "v3.0.0",
-        &[("package.hype", &manifest("b", "2.9.0", ""))],
+        &[("package.hon", &manifest("b", "2.9.0", ""))],
     );
     release("a", "1.3.0", "3");
     let run = remotes.hype(&["update"]);
     assert_eq!(run.end, End::Status(1));
     assert!(
         run.stderr
-            .ends_with("workspace.hype: error: `mona.b` at v3.0.0 states the version 2.9.0\n"),
+            .ends_with("workspace.hon: error: `mona.b` at v3.0.0 states the version 2.9.0\n"),
         "{}",
         run.stderr
     );
     remotes.release(
         "b",
         "v3.0.0",
-        &[("package.hype", &manifest("e", "3.0.0", ""))],
+        &[("package.hon", &manifest("e", "3.0.0", ""))],
     );
     let run = remotes.hype(&["update", "b"]);
     assert_eq!(run.end, End::Status(1));
@@ -1696,13 +1728,13 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     copy_library(&folder.join("library"));
     // By which one package of the library names another.
     fs::copy(
-        repository().join("workspace.hype"),
-        folder.join("workspace.hype"),
+        repository().join("workspace.hon"),
+        folder.join("workspace.hon"),
     )
     .unwrap();
     let version_of = |package: &str| {
-        let manifest = remotes.read(&format!("remotes/hype/library/{package}/package.hype"));
-        let (_, version) = manifest.split_once("\nversion = \"").unwrap();
+        let manifest = remotes.read(&format!("remotes/hype/library/{package}/package.hon"));
+        let (_, version) = manifest.split_once("version: \"").unwrap();
         version.split_once('"').unwrap().0.to_owned()
     };
     let version = version_of("std");
@@ -1714,7 +1746,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     remotes.git(&folder, &["tag", &format!("v{version}")]);
 
     remotes.write(&[
-        ("app/package.hype", "name = \"mona.app\"\n"),
+        ("app/package.hon", "Package(name: \"mona.app\")\n"),
         (
             "app/src/main.hype",
             "use std.out.Out\n\nfn main{Out}() -> u8 {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
@@ -1730,10 +1762,10 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     );
     let refused = remotes.hype_in("app", &["run"]);
     assert_eq!(refused.end, End::Status(1));
-    let grant = "allow_unsafe = [\"hype.std\"]";
+    let grant = "allow_unsafe: [\"hype.std\"]";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
-    let added = remotes.read("app/package.hype");
-    remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
+    let added = remotes.read("app/package.hon");
+    remotes.write(&[("app/package.hon", &with_field(&added, grant))]);
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "hello\n", ""));
 
     let run = remotes.hype_in(
@@ -1755,10 +1787,10 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     // Its keys come of `Random`, which the program allows it, whatever it calls of it.
     let refused = remotes.hype_in("app", &["run"]);
     assert_eq!(refused.end, End::Status(1));
-    let grant = "allow_effects = (Random: [\"hype.crypto\"])";
+    let grant = "allow_effects: (Random: [\"hype.crypto\"])";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
-    let added = remotes.read("app/package.hype");
-    remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
+    let added = remotes.read("app/package.hon");
+    remotes.write(&[("app/package.hon", &with_field(&added, grant))]);
     // The first byte of FIPS 180-4's example, `ba7816bf…`.
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "186\n", ""));
 
@@ -1778,7 +1810,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);
     assert_eq!(refused.end, End::Status(1));
-    let grant = "allow_unsafe = [\"hype.tls\"]";
+    let grant = "allow_unsafe: [\"hype.tls\"]";
     assert!(refused.stderr.contains(grant), "{}", refused.stderr);
     let mut effects = String::from("[\"hype.crypto\", \"hype.tls\"]");
     for effect in ["Clock", "Fs", "Net", "Tasks"] {
@@ -1787,10 +1819,10 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         write!(effects, ", {grant}").unwrap();
     }
     let grants = remotes
-        .read("app/package.hype")
+        .read("app/package.hon")
         .replace("[\"hype.std\"]", "[\"hype.std\", \"hype.tls\"]")
         .replace("[\"hype.crypto\"]", &effects);
-    remotes.write(&[("app/package.hype", &grants)]);
+    remotes.write(&[("app/package.hon", &grants)]);
     assert_eq!(
         remotes.hype_in("app", &["run"]),
         gave(0, "example.com\n", "")

@@ -1,50 +1,61 @@
+use collections.id.Id
 use collections.interner.StrInterner
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
-use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use dependency.Dependency
-use entries.{Reader, find}
-use error.{Form, ManifestError, ManifestFile}
-use folder_path.is_inward
+use dependency.{Dependency, Source, StatedBy}
+use error.{Form, ManifestError}
+use files
+use folder_path.{is_inward, within}
 use portable_name.PortableNames
+use reader.{NamedField, Reader}
 use root_rules.RootRules
+use source.span.Span
 use syntax.ast.Ast
-use syntax.node.NodeId
+use written.{Entry, Fields}
 
 /// The name of a workspace's file.
-export comptime WORKSPACE_FILE: &Str = "workspace.hype"
+export comptime WORKSPACE_FILE: &Str = "workspace.hon"
 
 /// The member that lies in the workspace's own folder.
 export comptime ROOT: &Str = "."
 
-/// What a `workspace.hype` states.
+/// What a `workspace.hon` states.
 @derive(Eq)
-export struct Workspace { members: Vec<Member>, rules: RootRules, dependencies: Vec<Dependency> }
+export struct Workspace {
+    members: Vec<Member>,
+    rules: RootRules,
+    /// Its members by their names, and what these take from elsewhere.
+    dependencies: Vec<Dependency>,
+}
 
-/// A package of a workspace.
+/// A package of a workspace: `game: "game"`.
 @derive(Eq)
 export struct Member {
+    name: Id<Str>,
+    /// Where the name is written.
+    at: Span,
     /// Its folder from the workspace's, with a `/` between names, or `ROOT`.
     export path: String,
 }
 
-/// A key of a workspace's file.
-@derive(Copy, Eq)
-enum Key { Members, AllowUnsafe, AllowEffects, Dependencies, Pins }
+impl Entry for Member {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        let heap = reader.heap
+        let path = reader.read_text(field.value, Form.Member, |text| {
+            (text == ROOT || is_inward(text)).then(|| String.from(heap, text))
+        })?
+        Some(Member(name:, at: field.name_at, path: path.move()))
+    }
 
-impl Key {
-    fn from_name(name: &Str) -> Option<Self> {
-        Some(match name {
-            "members" => Key.Members,
-            "allow_unsafe" => Key.AllowUnsafe,
-            "allow_effects" => Key.AllowEffects,
-            "dependencies" => Key.Dependencies,
-            "pins" => Key.Pins,
-            _ => return None,
-        })
+    fn form() -> Form {
+        Form.Members
+    }
+
+    fn is_required() -> bool {
+        true
     }
 }
 
@@ -60,28 +71,48 @@ impl Workspace {
         errors: &mut Vec<ManifestError>,
     ) -> Option<Self> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
-        let entries = reader.entries(ManifestFile.Workspace, |name| Key.from_name(name))
-        let entries = entries.as_slice()
-        mut members = Vec.new(heap)
-        match find(entries, Key.Members) {
-            Some(entry) => { members = Member.read_all(&mut reader, entry.value) },
-            // With a syntax error, a line that is no entry may be the one that lists them.
-            None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
-        }
-        let dependencies = match find(entries, Key.Dependencies) {
-            Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
-            None => Vec.new(heap),
-        }
-        let value = |key: Key| find(entries, key).map(|entry| entry.value)
-        let rules = RootRules.read(
-            &mut reader,
-            value(Key.AllowUnsafe),
-            value(Key.AllowEffects),
-            value(Key.Pins),
-        )
+        let root = reader.root()?
+        let written = files.Workspace.read_fields(&mut reader, root)?
+        // What hangs on several fields is looked at where each is right.
         if reader.is_wrong {
             return None
         }
+        let files.Workspace(
+            members:,
+            dependencies: from_elsewhere,
+            set_options:,
+            pins:,
+            allow_unsafe:,
+            allow_effects:,
+        ) = written.move()
+        mut dependencies: Vec<Dependency> = Vec.new(heap)
+        for member in &members {
+            dependencies.push(
+                Dependency(
+                    name: member.name,
+                    source: Source.Folder(String.from(heap, member.path.as_str())),
+                    stated_by: StatedBy.Itself,
+                    at: member.at,
+                ),
+            )
+        }
+        for one in from_elsewhere.move() {
+            if members.iter().any(|member| member.name == one.name) {
+                reader.error(ManifestError.MemberName(one.at))
+            }
+            dependencies.push(one.move())
+        }
+        each_folder_once(&mut reader, dependencies.as_slice())
+        reader.each_is_named(&set_options, dependencies.as_slice())
+        if reader.is_wrong {
+            return None
+        }
+        let rules = RootRules(
+            allow_unsafe: allow_unsafe.move(),
+            allow_effects: allow_effects.move(),
+            pins: pins.move(),
+            set_options: set_options.move(),
+        )
         Some(
             Workspace(
                 members: members.move(),
@@ -101,39 +132,48 @@ impl Workspace {
         &self.rules
     }
 
-    /// What its members may take by `workspace`, in the order written.
+    /// Those of its `dependencies` whose options it sets.
+    export fn with_options(self: &Self, heap: Heap) -> Vec<&Dependency> {
+        self.dependencies
+            .iter()
+            .filter(|one| self.rules.set_options.iter().any(|set| set.name == one.name))
+            .collect(heap)
+    }
+
+    /// What its members may take by `Workspace`: these themselves, then the others, each in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
     }
 }
 
-impl Member {
-    /// Reads `members`, `value`: an array of folders, each once on every system. Each that is wrong is reported.
-    fn read_all(reader: &mut Reader, value: NodeId) -> Vec<Member> {
-        let ast = reader.ast
-        let text = reader.text
-        mut members: Vec<Member> = Vec.new(reader.heap)
-        mut names = PortableNames.new(reader.heap)
-        let items = match ast.node(value) {
-            .ArrayLiteral(items) => ast.list(items),
+/// Reports each folder that has a name already, so a package has one in all members. Two are one where a system
+/// that does not tell the cases apart takes them so.
+fn each_folder_once(reader: &mut Reader, dependencies: &[Dependency]) {
+    let heap = reader.heap
+    mut inward = PortableNames.new(heap)
+    mut others: Vec<&Str> = Vec.new(heap)
+    mut known: Vec<String> = Vec.new(heap)
+    for one in dependencies {
+        let path = match &one.source {
+            .Folder(path) => path.as_str(),
+            .Repository(_) => { continue },
+        }
+        let is_new = match within(heap, "", path) {
+            // One that is not `is_inward` is no member's.
+            Some(folder) if folder.is_empty() || is_inward(folder.as_str()) => {
+                let is_new = !known.contains(&folder) &&
+                    (folder.is_empty() || inward.add(folder.as_str()))
+                known.push(folder.move())
+                is_new
+            },
             _ => {
-                reader.expected(Form.Members, value)
-                return members
+                let is_new = !others.contains(&path)
+                others.push(path)
+                is_new
             },
         }
-        for item in items {
-            let path = reader.string(*item) else { continue }
-            let is_root = path.as_str() == ROOT
-            let at = ast.span(text, *item)
-            if !is_root && !is_inward(path.as_str()) {
-                reader.error(ManifestError.MemberForm(at))
-            } else if members.iter().any(|member| member.path == path) ||
-                    !is_root && !names.add(path.as_str()) {
-                reader.error(ManifestError.DuplicateMember(at))
-            } else {
-                members.push(Member(path: path.move()))
-            }
+        if !is_new {
+            reader.error(ManifestError.DuplicateFolder(one.at))
         }
-        members
     }
 }

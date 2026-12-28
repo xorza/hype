@@ -1,6 +1,6 @@
-package.hype:2:39: error: the dependency `main` has the name the module in `src/main.hype` starts with
-dependencies = (json: (path: "json"), main: (path: "text"))
-                                      ^^^^
+package.hon:3:40: error: the dependency `main` has the name the module in `src/main.hype` starts with
+    dependencies: (json: Path("json"), main: Path("text")),
+                                       ^^^^
 src/main.hype:1:16: error: `hidden` is private to its module
 use json.parse.hidden
                ^^^^^^

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.method_names"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), before: (path: "before"), after: (path: "after"))
+//- package.hon
+Package(
+    name: "corpus.method_names",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), before: Path("before"), after: Path("after")),
+)
 //- src/main.hype
 // A trait of this package and a type of another's, before and after the type gets a method of the
 // trait's name: the calls that name one of the two mean the same with both.
@@ -53,16 +55,20 @@ fn main{Out}() {
     Out.print(NewPoint.hidden(&new))
     Out.print(new.seen())
 }
-//- before/package.hype
-name = "corpus.before"
+//- before/package.hon
+Package(
+    name: "corpus.before",
+)
 //- before/src/point.hype
 export struct Point { }
 
 export fn point() -> Point {
     Point()
 }
-//- after/package.hype
-name = "corpus.after"
+//- after/package.hon
+Package(
+    name: "corpus.after",
+)
 //- after/src/point.hype
 export struct NewPoint { }
 

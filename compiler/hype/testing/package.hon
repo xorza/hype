@@ -1,0 +1,11 @@
+// Tests and benches run, and what is told of them.
+Package(
+    name: "hype.testing",
+    dependencies: (
+        std: Workspace,
+        collections: Workspace,
+        source: Workspace,
+        sema: Workspace,
+        packages: Workspace,
+    ),
+)

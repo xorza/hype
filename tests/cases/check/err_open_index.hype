@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_open_index"
+//- package.hon
+Package(name: "corpus.err_open_index")
 //- src/main.hype
 // What an index that is a number of no type is given to is asked for `IndexMut` where nothing of the
 // receiver could be it, whatever type the number has.

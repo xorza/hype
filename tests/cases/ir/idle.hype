@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.idle"
+//- package.hon
+Package(name: "corpus.idle")
 //- src/main.hype
 // A loop that counts up and does nothing else is left out, and any other stays.
 struct Plain { value: u8 }

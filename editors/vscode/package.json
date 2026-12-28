@@ -24,7 +24,8 @@
           "Hype"
         ],
         "extensions": [
-          ".hype"
+          ".hype",
+          ".hon"
         ],
         "configuration": "./language-configuration.json",
         "icon": {

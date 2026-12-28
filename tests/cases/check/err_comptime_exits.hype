@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_comptime_exits"
+//- package.hon
+Package(name: "corpus.err_comptime_exits")
 //- src/main.hype
 // No function is around a `comptime` value, so nothing in one returns.
 comptime GONE = { return }

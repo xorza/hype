@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_too_many_cases"
+//- package.hon
+Package(name: "corpus.err_too_many_cases")
 //- src/main.hype
 // Whether the last arm is reached asks each way through the pairs above it.
 fn cases(a: bool) -> i32 {

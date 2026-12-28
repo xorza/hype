@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.closure_exits"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.closure_exits",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // `return`, `?` and `fail` leave the closure they are written in, and the function around it goes on.
 use core.alloc.Heap

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.iterators"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.iterators",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // The iterators over another: what each gives, that it asks for no more than it needs, and the
 // iterators that end at either end.

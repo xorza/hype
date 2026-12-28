@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_shapes_beside_wrong_types"
+//- package.hon
+Package(name: "corpus.err_shapes_beside_wrong_types")
 //- src/main.hype
 // How many parameters a function of an impl takes, and whether one is `self`, is held to its trait's
 // also where a type of either is wrong. The types are not.

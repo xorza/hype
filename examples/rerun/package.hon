@@ -1,0 +1,5 @@
+// Runs a command again each time that something changes.
+Package(
+    name: "examples.rerun",
+    dependencies: (std: Workspace, args: Workspace),
+)

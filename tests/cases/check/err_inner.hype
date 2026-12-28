@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_inner"
+//- package.hon
+Package(name: "corpus.err_inner")
 //- src/main.hype
 // `inner` where it names nothing that a parameter refers to, and a body or a caller that does not
 // keep to it.

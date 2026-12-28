@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_fn_names"
+//- package.hon
+Package(name: "corpus.err_fn_names")
 //- src/main.hype
 // A function given by its name is held to what a closure that calls it is: each pair is refused alike.
 struct Item { name: &Str }

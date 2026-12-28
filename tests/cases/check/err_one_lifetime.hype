@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_one_lifetime"
+//- package.hon
+Package(name: "corpus.err_one_lifetime")
 //- src/main.hype
 // What the header of an impl has one type parameter for is one type, with the lifetimes of its
 // references, wherever a call goes by the impl.

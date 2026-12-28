@@ -1,1 +1,1 @@
-a/package.hype: error: the package depends on itself: a -> b -> a
+a/package.hon: error: the package depends on itself: a -> b -> a

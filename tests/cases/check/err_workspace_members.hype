@@ -1,4 +1,20 @@
-//- package.hype
-name = "corpus.err_workspace_members"
-//- workspace.hype
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+//- package.hon
+Package(name: "corpus.err_workspace_members")
+//- workspace.hon
+Workspace(
+    members: (
+        a: "a",
+        a: "b",
+        end: "e/",
+        root: "/b",
+        out: "../c",
+        aux: "aux",
+        back: "b\\c",
+        dot: "b.",
+        number: 1,
+        around: "a/../b",
+        accent: "é",
+        empty: "",
+        "f",
+    ),
+)

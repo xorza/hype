@@ -2,6 +2,7 @@
 
 use collections.interner.StrInterner
 use core.alloc.Heap
+use core.io_error.IoError
 use core.iter.Iterator
 use core.map.Map
 use core.mem.replace
@@ -336,6 +337,11 @@ impl PackageGraph {
                 Ok(workspace) => (file: self.manifest_file(source.move(), workspace), workspace:),
                 Err(cause) => (file: ManifestFile.Unread(cause.move()), workspace: None),
             },
+            Err(.Io(path:, cause: .NotFound)) => {
+                let missing = LoadError.Io(path: path.move(), cause: IoError.NotFound)
+                let why = old_manifest(self.heap, &folder) else missing.move()
+                (file: ManifestFile.Unread(why.move()), workspace: None)
+            },
             Err(cause) => (file: ManifestFile.Unread(cause.move()), workspace: None),
         }
         let (file:, workspace:) = node.move()
@@ -451,7 +457,7 @@ impl PackageGraph {
     ) -> Result<Manifest, Report> {
         let heap = self.heap
         mut errors: Vec<ManifestError> = Vec.new(heap)
-        let ast = Ast.parse_manifest(heap, source.text())
+        let ast = Ast.parse_hon(heap, source.text())
         let standing = standing(&self.workspaces, workspace)
         let symbols = &mut self.symbols
         match Manifest.read(heap, &ast, source.text(), standing, symbols, &mut errors) {
@@ -519,7 +525,7 @@ impl PackageGraph {
     fn add_workspace(self: &mut Self, folder: Folder, source: SourceFile) -> usize {
         let heap = self.heap
         mut errors: Vec<ManifestError> = Vec.new(heap)
-        let ast = Ast.parse_manifest(heap, source.text())
+        let ast = Ast.parse_hon(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
         let stated = match stated.move() {
             Some(stated) => Ok(stated.move()),
@@ -857,6 +863,17 @@ impl PackageGraph {
     }
 }
 
+/// That `folder`, which has no manifest, has a file as one was called.
+fn old_manifest{Fs}(heap: Heap, folder: &Folder) -> Option<LoadError> {
+    for name in &["package.hype", "workspace.hype"] {
+        let (at:, shown:) = folder.file(heap, *name)
+        if exists(heap, at.as_str()) is Ok(true) {
+            return Some(LoadError.OldName(shown.move()))
+        }
+    }
+    None
+}
+
 /// The folder `inner` of `folder`, or `folder` itself where that is empty.
 fn below(heap: Heap, folder: &Str, inner: &Str) -> String {
     if inner.is_empty() { String.from(heap, folder) } else { join(heap, folder, inner) }
@@ -873,8 +890,9 @@ impl WorkspaceNode {
 }
 
 impl PackageNode {
-    /// The manifest of a package in a folder: `None` where it has errors, which the check reports.
-    fn manifest(self: &Self) -> Option<&Manifest> {
+    /// The manifest of a package in a folder: `None` where it is not read, or has errors, which the check reports. Its
+    /// dependencies are in the order of the `needs`, once these are known.
+    export fn manifest(self: &Self) -> Option<&Manifest> {
         match &self.file {
             .Read(manifest:, ..) => Some(manifest),
             _ => None,
@@ -888,12 +906,6 @@ impl PackageNode {
             .Released(name:, ..) => Some(name.as_str()),
             .Unread(_) | .Wrong(..) | .Told => None,
         }
-    }
-
-    /// The dependencies that the manifest of a package in a folder names, in the order of its `needs`, once these are known. `None`
-    /// where it is not read, or has errors.
-    export fn dependencies(self: &Self) -> Option<&[Dependency]> {
-        Some(self.manifest()?.dependencies())
     }
 
     /// The text of the manifest of a package in a folder, which has no error. It is asked for before the program has it.
@@ -959,22 +971,25 @@ test "a manifest is read once, also to find the member that is `core`" fn{
 ) {
     // `core` is read again, as a package, where it is not asked for.
     for (last:, folder:, core: core_folder, opened_count:) in &[
-        (last: "name = \"mona.d\"", folder: "w", core: None, opened_count: 4_usize),
-        (last: "name = \"mona.d\"", folder: "w/a", core: None, opened_count: 4),
-        (last: "name = \"hype.core\"", folder: "w", core: Some("w/d"), opened_count: 4),
-        (last: "name = \"hype.core\"", folder: "w/a", core: Some("w/d"), opened_count: 5),
+        (last: "Package(name: \"mona.d\")", folder: "w", core: None, opened_count: 4_usize),
+        (last: "Package(name: \"mona.d\")", folder: "w/a", core: None, opened_count: 4),
+        (last: "Package(name: \"hype.core\")", folder: "w", core: Some("w/d"), opened_count: 4),
+        (last: "Package(name: \"hype.core\")", folder: "w/a", core: Some("w/d"), opened_count: 5),
         // One with an error is none.
-        (last: "name = \"hype.core\"\nx = 1", folder: "w/a", core: None, opened_count: 4),
+        (last: "Package(name: \"hype.core\", x: 1)", folder: "w/a", core: None, opened_count: 4),
     ] {
         let files = ListedFs.new(
             heap,
             "/",
             &[
-                (path: "w/workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\"]\n"),
-                (path: "w/a/package.hype", text: "name = \"mona.a\"\n"),
-                (path: "w/b/package.hype", text: "name = \"mona.b\"\n"),
-                (path: "w/c/package.hype", text: "name = \"mona.c\"\n"),
-                (path: "w/d/package.hype", text: *last),
+                (
+                    path: "w/workspace.hon",
+                    text: "Workspace(members: (a: \"a\", b: \"b\", c: \"c\", d: \"d\"))\n",
+                ),
+                (path: "w/a/package.hon", text: "Package(name: \"mona.a\")\n"),
+                (path: "w/b/package.hon", text: "Package(name: \"mona.b\")\n"),
+                (path: "w/c/package.hon", text: "Package(name: \"mona.c\")\n"),
+                (path: "w/d/package.hon", text: *last),
             ],
         )
         with Fs = &files {
@@ -997,33 +1012,36 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         heap,
         "/",
         &[
-            (path: "all/workspace.hype", text: "members = [\"b\", \"a\", \"in/c\"]\n"),
-            (path: "all/a/package.hype", text: "name = \"mona.a\"\n"),
+            (
+                path: "all/workspace.hon",
+                text: "Workspace(members: (b: \"b\", a: \"a\", c: \"in/c\"))\n",
+            ),
+            (path: "all/a/package.hon", text: "Package(name: \"mona.a\")\n"),
             (path: "all/a/src/main.hype", text: ""),
-            (path: "all/b/package.hype", text: "name = \"mona.b\"\n"),
-            (path: "all/in/c/package.hype", text: "name = \"mona.c\"\n"),
-            (path: "own/workspace.hype", text: "members = [\"a\", \".\"]\n"),
-            (path: "own/package.hype", text: "name = \"mona.own\"\n"),
+            (path: "all/b/package.hon", text: "Package(name: \"mona.b\")\n"),
+            (path: "all/in/c/package.hon", text: "Package(name: \"mona.c\")\n"),
+            (path: "own/workspace.hon", text: "Workspace(members: (a: \"a\", here: \".\"))\n"),
+            (path: "own/package.hon", text: "Package(name: \"mona.own\")\n"),
             (path: "own/src/main.hype", text: ""),
-            (path: "own/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "own/a/package.hon", text: "Package(name: \"mona.a\")\n"),
             (path: "own/a/src/main.hype", text: ""),
-            (path: "two/workspace.hype", text: "members = [\"b\", \"a\"]\n"),
-            (path: "two/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "two/workspace.hon", text: "Workspace(members: (b: \"b\", a: \"a\"))\n"),
+            (path: "two/a/package.hon", text: "Package(name: \"mona.a\")\n"),
             (path: "two/a/src/main.hype", text: ""),
-            (path: "two/b/package.hype", text: "name = \"mona.b\"\n"),
+            (path: "two/b/package.hon", text: "Package(name: \"mona.b\")\n"),
             (path: "two/b/src/main.hype", text: ""),
-            (path: "none/workspace.hype", text: "members = [\"a\"]\n"),
-            (path: "none/a/package.hype", text: "name = \"mona.a\"\n"),
-            (path: "far/workspace.hype", text: "members = [\"in/a\"]\n"),
-            (path: "far/in/workspace.hype", text: "members = [\"a\"]\n"),
-            (path: "far/in/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "none/workspace.hon", text: "Workspace(members: (a: \"a\"))\n"),
+            (path: "none/a/package.hon", text: "Package(name: \"mona.a\")\n"),
+            (path: "far/workspace.hon", text: "Workspace(members: (a: \"in/a\"))\n"),
+            (path: "far/in/workspace.hon", text: "Workspace(members: (a: \"a\"))\n"),
+            (path: "far/in/a/package.hon", text: "Package(name: \"mona.a\")\n"),
             (path: "far/in/a/src/main.hype", text: ""),
         ],
     )
     let several =
-        "two/workspace.hype: error: several members have a program: `two/b`, `two/a`: the command takes the folder of one\n"
+        "two/workspace.hon: error: several members have a program: `two/b`, `two/a`: the command takes the folder of one\n"
     let far =
-        "far/workspace.hype: error: the member `in/a` is behind a link, or in a workspace of its own\n"
+        "far/workspace.hon: error: the member `in/a` is behind a link, or in a workspace of its own\n"
     for (folder:, packages:, programs:, program:) in &[
         (folder: "all", packages: "all/b all/a all/in/c", programs: "all/a", program: "all/a"),
         (folder: "./all/b", packages: "all/b", programs: "all/b", program: "all/b"),
@@ -1033,8 +1051,8 @@ test "a command takes the members of a workspace, and the program of one" fn{Fs}
         (
             folder: "none",
             packages: "none/a",
-            programs: "none/workspace.hype: error: no member has a `src/main.hype`\n",
-            program: "none/workspace.hype: error: no member has a `src/main.hype`\n",
+            programs: "none/workspace.hon: error: no member has a `src/main.hype`\n",
+            program: "none/workspace.hon: error: no member has a `src/main.hype`\n",
         ),
         (folder: "far", packages: far, programs: far, program: far),
     ] {
@@ -1075,21 +1093,27 @@ test "two programs of a workspace have two names" fn(heap: Heap) {
         heap,
         "/",
         &[
-            (path: "workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\", \"e\"]\n"),
-            (path: "a/package.hype", text: "name = \"mona.a\"\nexecutable = \"game\"\n"),
+            (
+                path: "workspace.hon",
+                text: "Workspace(members: (a: \"a\", b: \"b\", c: \"c\", d: \"d\", e: \"e\"))\n",
+            ),
+            (path: "a/package.hon", text: "Package(name: \"mona.a\", executable: \"game\")\n"),
             (path: "a/src/main.hype", text: ""),
             // One whose manifest has an error is passed over, and so is one with no program.
-            (path: "b/package.hype", text: "name = \"mona.b\"\nexecutable = \"game\"\nx = 1\n"),
+            (
+                path: "b/package.hon",
+                text: "Package(name: \"mona.b\", executable: \"game\", x: 1)\n",
+            ),
             (path: "b/src/main.hype", text: ""),
-            (path: "c/package.hype", text: "name = \"mona.game\"\n"),
-            (path: "d/package.hype", text: "name = \"mona.d\"\n"),
+            (path: "c/package.hon", text: "Package(name: \"mona.game\")\n"),
+            (path: "d/package.hon", text: "Package(name: \"mona.d\")\n"),
             (path: "d/src/main.hype", text: ""),
-            (path: "e/package.hype", text: "name = \"rita.d\"\n"),
+            (path: "e/package.hon", text: "Package(name: \"rita.d\")\n"),
             (path: "e/src/main.hype", text: ""),
         ],
     )
     let two =
-        "workspace.hype: error: the executables of `mona.d` and `rita.d` are both `d`: an `executable` in the manifest of one names it another way\n"
+        "workspace.hon: error: the executables of `mona.d` and `rita.d` are both `d`: an `executable` in the manifest of one names it another way\n"
     for (folder:, name:) in &[(folder: "a", name: "game"), (folder: "d", name: two)] {
         let found = with Fs = &files {
             match PackageGraph.asked(heap, *folder, Reader.Command) {

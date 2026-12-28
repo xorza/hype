@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_arrays"
+//- package.hon
+Package(name: "corpus.err_arrays")
 //- src/main.hype
 @must_close struct Handle { fd: i32 }
 

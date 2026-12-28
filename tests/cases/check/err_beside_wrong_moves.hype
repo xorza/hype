@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_moves"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_moves")
 //- src/main.hype
 // What is moved is told of where the move stands, also where what it is lent to ends with it.
 use core.string.String

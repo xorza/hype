@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_called_by_c"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_called_by_c",
+    has_unsafe: true,
+)
 //- src/main.hype
 use core.alloc.Heap
 use core.box.Box

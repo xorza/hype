@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness::{Fixture, Outcome, is_manifest_path, with_root};
+use harness::{Fixture, Outcome, is_hon_path, with_root};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
@@ -25,16 +25,19 @@ impl Program {
     /// `modules` is the text of its `main`, and what other files a case has behind that.
     pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
         let text = format!(
-            "//- package.hype\nname = \"corpus.{name}\"\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- src/main.hype\n{modules}"
+            "//- package.hon\nPackage(name: \"corpus.{name}\", allow_unsafe: [\"hype.std\"], \
+             dependencies: (std: Path(\"{{repo}}/library/std\")))\n\
+             //- src/main.hype\n{modules}"
         );
         Self::of_case(group, name, &text)
     }
 
     /// `corpus.<name>`, which depends on nothing. `modules` is as in [`Self::new`].
     pub(crate) fn alone(group: &str, name: &str, modules: &str) -> Self {
-        let text =
-            format!("//- package.hype\nname = \"corpus.{name}\"\n//- src/main.hype\n{modules}");
+        let text = format!(
+            "//- package.hon\nPackage(name: \"corpus.{name}\")\n\
+                     //- src/main.hype\n{modules}"
+        );
         Self::of_case(group, name, &text)
     }
 
@@ -50,8 +53,8 @@ impl Program {
         let read: Vec<_> = files
             .map(|&(path, text)| (path, as_read(path, text)))
             .collect();
-        let is_package = read.iter().any(|&(path, _)| path == "package.hype");
-        assert!(is_package, "{name}: a case has a `package.hype`");
+        let is_package = read.iter().any(|&(path, _)| path == "package.hon");
+        assert!(is_package, "{name}: a case has a `package.hon`");
         let files: Vec<(&str, &[u8])> = read
             .iter()
             .map(|(path, text)| (*path, text.as_bytes()))
@@ -159,7 +162,7 @@ impl Program {
 
 /// A file of a case as a compiler reads it.
 fn as_read<'t>(path: &str, text: &'t str) -> Cow<'t, str> {
-    if is_manifest_path(path) {
+    if is_hon_path(path) {
         Cow::Owned(with_root(text))
     } else {
         Cow::Borrowed(text)

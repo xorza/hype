@@ -11,7 +11,7 @@ typedef struct {
 #include "core.inc"
 
 Text core_version(void) {
-    static const char key[] = "\nversion = \"";
+    static const char key[] = "\n    version: \"";
     const char *line = strstr(files[0].text.data, key);
     assert(line);
     const char *start = line + sizeof key - 1;
@@ -66,14 +66,6 @@ static bool read_file(Program *program, const char *path, Syntax *s) {
                             (Text){.data = input.data ? input.data : "", .length = input.length})};
     return true;
 }
-static void manifest_errors(Manifest *m, Buffer *out) {
-    if (m->missing) {
-        prefix(out, m->syntax.file.path);
-        write_string(out, m->missing);
-        write_string(out, "\n");
-    }
-    report(&m->syntax, out);
-}
 
 static bool workspace_at(Program *program, const char *folder, const char *real,
                          Workspace **workspace) {
@@ -85,7 +77,7 @@ static bool workspace_at(Program *program, const char *folder, const char *real,
     }
     Workspace *w = NEW(program->arena, Workspace, 1);
     *w = (Workspace){.folder = folder, .real = real, .next = program->workspaces};
-    const char *path = join(program->arena, folder, "workspace.hype");
+    const char *path = join(program->arena, folder, "workspace.hon");
     if (!read_file(program, path, &w->manifest.syntax)) {
         return false;
     }
@@ -102,7 +94,7 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
     const size_t root = path_root(above).length;
     const char *base = folder;
     for (;;) {
-        const char *path = join(arena, above, "workspace.hype");
+        const char *path = join(arena, above, "workspace.hon");
         const PathKind kind = source_kind(program, path);
         if (kind == PATH_ERROR) {
             return fail(program, path, NULL);
@@ -164,7 +156,7 @@ bool packages_for(Program *program, const char *path_arg, Selection selection, R
         return fail(program, path_arg, "no such file or folder");
     }
     const char *folder = shown(path_arg);
-    const char *path = join(arena, folder, "workspace.hype");
+    const char *path = join(arena, folder, "workspace.hon");
     const PathKind kind = source_kind(program, path);
     if (kind == PATH_ERROR) {
         return fail(program, path, NULL);
@@ -183,7 +175,7 @@ bool packages_for(Program *program, const char *path_arg, Selection selection, R
         return false;
     }
     if (!manifest_valid(&ws->manifest)) {
-        manifest_errors(&ws->manifest, &program->diagnostics);
+        report(&ws->manifest.syntax, &program->diagnostics);
         return false;
     }
     Request **tail = out;
@@ -399,7 +391,7 @@ static bool unique_executable(Program *program, const Package *package, const ch
         const Package *found = loaded(program, real);
         Manifest other = {0};
         if (!found) {
-            const char *path = join(arena, folder, "package.hype");
+            const char *path = join(arena, folder, "package.hon");
             if (source_kind(program, path) == PATH_MISSING) {
                 continue;
             }
@@ -455,12 +447,30 @@ static void append_package(Program *program, Package *p) {
         program->core = p;
     }
 }
+// A folder with no `package.hon` may have a manifest of the form and the name before it.
+static bool told_old_manifest(Program *program, const char *folder) {
+    static const char *const names[] = {"package.hype", "workspace.hype"};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        const char *path = join(program->arena, folder, names[i]);
+        if (source_kind(program, path) == PATH_FILE) {
+            fail(program, path,
+                 ("a manifest is a `package.hon` or a `workspace.hon`, as "
+                  "`Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`"));
+            return true;
+        }
+    }
+    return false;
+}
+
 static OpenPackage *open_package(Program *program, const char *folder, const char *real,
                                  OpenPackage *parent) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = folder, .real = real, .built = parent == NULL};
-    const char *path = join(arena, folder, "package.hype");
+    const char *path = join(arena, folder, "package.hon");
+    if (source_kind(program, path) == PATH_MISSING && told_old_manifest(program, folder)) {
+        return NULL;
+    }
     if (!read_file(program, path, &p->manifest.syntax) ||
         !workspace_of(program, folder, real, &p->workspace)) {
         return NULL;
@@ -626,7 +636,7 @@ static bool load_workspace(Program *program, const Request *requests) {
         }
         for (const Entry *m = ws->manifest.members; m; m = m->next) {
             const char *folder = join(program->arena, ws->folder, m->name);
-            const char *path = join(program->arena, folder, "package.hype");
+            const char *path = join(program->arena, folder, "package.hon");
             if (source_kind(program, path) == PATH_MISSING) {
                 continue;
             }
@@ -711,10 +721,10 @@ static void module_name(const Module *m) {
 bool report_errors(Program *program) {
     Buffer *out = &program->diagnostics;
     for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
-        manifest_errors(&ws->manifest, out);
+        report(&ws->manifest.syntax, out);
     }
     for (Package *p = program->packages; p; p = p->next) {
-        manifest_errors(&p->manifest, out);
+        report(&p->manifest.syntax, out);
         for (Module *m = p->modules; m; m = m->next) {
             module_name(m);
             if (m->syntax != &p->manifest.syntax) {

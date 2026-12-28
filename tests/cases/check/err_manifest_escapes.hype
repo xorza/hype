@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.\u{4d}"
-version = "1.\q"
-executable = "a\0b"
-dependencies = (std: (path: "..\u{2f}none"))
+//- package.hon
+Package(
+    name: "corpus.\u{4d}",
+    version: "1.\u{71}",
+    executable: "a\0b",
+    dependencies: (std: Path("..\u{2f}none")),
+)
 //- src/main.hype
 fn main() { }

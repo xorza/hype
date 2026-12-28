@@ -42,7 +42,7 @@ impl Show for EditError {
         match self {
             .NoManifest => {
                 out.put(
-                    "there is no such file: one that says `name = \"owner.package\"` makes a package",
+                    "there is no such file: one that says `Package(name: \"owner.package\")` makes a package",
                 )
             },
             .Known(label:, name:) => out.write(

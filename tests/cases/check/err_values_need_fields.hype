@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_values_need_fields"
+//- package.hon
+Package(name: "corpus.err_values_need_fields")
 //- src/main.hype
 // A body that holds a value of a struct, or reads a field of one, needs its fields, whatever else is
 // wrong. One that names it alone needs them as it is computed.

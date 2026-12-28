@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.channels"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.channels",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Tasks that hand values to each other, and a number of them that changes.
 use core.alloc.Heap

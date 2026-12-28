@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_args_beside_error"
+//- package.hon
+Package(name: "corpus.err_args_beside_error")
 //- src/main.hype
 // Where one generic argument is of an error, what states no other is not told of: what is wrong
 // there may have stated it.

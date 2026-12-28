@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.async_frames"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.async_frames",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // What a function that waits keeps while it does, run a turn at a time.
 use core.alloc.Heap

@@ -1,0 +1,6 @@
+// Files in one file, tar and zip: read, written, and unpacked into a folder.
+Package(
+    name: "hype.archive",
+    version: "0.1.0",
+    dependencies: (std: Workspace, compress: Workspace),
+)

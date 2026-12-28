@@ -1,0 +1,6 @@
+// Runs what takes a secret with the secret marked as undefined, for Valgrind to tell of each branch and address made of it.
+Package(
+    name: "tests.timing",
+    has_unsafe: true,
+    dependencies: (std: Workspace, crypto: Workspace),
+)

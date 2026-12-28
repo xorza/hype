@@ -1,3 +1,0 @@
-// Computes with `hype.crypto` what each line of its input asks, for `library/crypto/tests/compare.py`.
-name = "tests.crypto"
-dependencies = (std: workspace, crypto: workspace)

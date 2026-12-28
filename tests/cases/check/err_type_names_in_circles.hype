@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_type_names_in_circles"
+//- package.hon
+Package(name: "corpus.err_type_names_in_circles")
 //- src/main.hype
 // Of names for types that need each other the first is told of, in whatever order they are used.
 struct Uses { b: Second, a: First }

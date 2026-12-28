@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_static"
+//- package.hon
+Package(name: "corpus.err_static")
 //- src/main.hype
 // `from static` where it says nothing, and a body, an impl or a `fn` that does not keep to it.
 struct Named { name: &Str, count: i64 }

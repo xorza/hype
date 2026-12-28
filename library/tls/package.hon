@@ -1,0 +1,9 @@
+// TLS, translated from rustls and webpki, which were audited. Nobody has audited the translation.
+Package(
+    name: "hype.tls",
+    version: "0.1.0",
+
+    // Asks macOS and Windows whether a certificate is trusted.
+    has_unsafe: true,
+    dependencies: (std: Workspace, crypto: Workspace),
+)

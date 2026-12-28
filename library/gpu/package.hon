@@ -1,0 +1,12 @@
+// The GPU, by the system's own driver.
+Package(
+    name: "hype.gpu",
+    version: "0.1.0",
+
+    // Calls the systems' libraries.
+    has_unsafe: true,
+
+    // The first with Metal 4.
+    macos: 26,
+    dependencies: (std: Workspace, platform: Workspace, linear: Workspace),
+)

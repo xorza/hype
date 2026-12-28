@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_unread_bounds"
+//- package.hon
+Package(name: "corpus.err_beside_unread_bounds")
 //- src/main.hype
 // A bound that is wrong leaves what is known of a call to be held to the rest.
 use the.marker.Copy

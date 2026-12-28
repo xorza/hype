@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Where a place is: a field, an index, a range, and what a reference and a pointer lead to.
 @intrinsic

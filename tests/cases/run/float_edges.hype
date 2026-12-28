@@ -1,5 +1,7 @@
-//- package.hype
-name = "corpus.float_edges"
+//- package.hon
+Package(
+    name: "corpus.float_edges",
+)
 //- src/main.hype
 fn neg(x: f64) -> f64 {
     -x

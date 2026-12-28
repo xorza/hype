@@ -27,10 +27,10 @@ pub fn without_root(said: &str) -> String {
     said.replace(&*ROOT, ROOT_MARK)
 }
 
-/// Every Hype file of the repository but the ones of the editors' extensions, which are other
+/// Every file of the repository in Hype, or in the format of its values, but the ones of the editors' extensions, which are other
 /// projects' examples, and this package's own, which its tests write: each a path from the root with `/` in it, in the order of the names.
 pub fn hype_files() -> Vec<String> {
-    let mut files = vec![String::from("workspace.hype")];
+    let mut files = vec![String::from("workspace.hon")];
     for folder in ["compiler/hype", "examples", "library", "tests"] {
         hype_files_below(&repository(), folder, 0, &mut files);
     }
@@ -38,19 +38,16 @@ pub fn hype_files() -> Vec<String> {
     files
 }
 
-/// Whether the file at `path` of the repository is a package's or a workspace's manifest, by its name, or a
-/// case of the suite of these.
-pub fn is_manifest_path(path: &str) -> bool {
-    let name = path.rsplit('/').next();
-    matches!(name, Some("package.hype" | "workspace.hype"))
-        || path.starts_with("tests/cases/manifest/")
+/// Whether the file at `path` holds a value, as a manifest does, and not a module.
+pub fn is_hon_path(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|it| it == "hon")
 }
 
 fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {
     /// Deeper than a package nests.
     const DEPTH_MAX: u32 = 8;
     assert!(depth <= DEPTH_MAX, "{folder} nests too deep");
-    let is_package = root.join(folder).join("package.hype").exists();
+    let is_package = root.join(folder).join("package.hon").exists();
     for entry in fs::read_dir(root.join(folder)).unwrap() {
         let entry = entry.unwrap();
         let path = format!("{folder}/{}", entry.file_name().to_str().unwrap());
@@ -61,7 +58,10 @@ fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<Strin
         }
         if entry.file_type().unwrap().is_dir() {
             hype_files_below(root, &path, depth + 1, files);
-        } else if Path::new(&path).extension().is_some_and(|it| it == "hype") {
+        } else if Path::new(&path)
+            .extension()
+            .is_some_and(|it| it == "hype" || it == "hon")
+        {
             files.push(path);
         }
     }
@@ -73,13 +73,13 @@ mod tests {
 
     #[test]
     fn a_case_names_the_repository_by_a_mark() {
-        let case = "dependencies = (std: (path: \"{repo}/library/std\"), b: (path: \"../b\"))";
+        let case = "Package(dependencies: (std: Path(\"{repo}/library/std\"), b: Path(\"../b\")))";
         let written = with_root(case);
         let root = written
-            .strip_prefix("dependencies = (std: (path: \"")
+            .strip_prefix("Package(dependencies: (std: Path(\"")
             .unwrap();
         let (root, rest) = root.split_once("/library/std\"").unwrap();
-        assert_eq!(rest, "), b: (path: \"../b\"))");
+        assert_eq!(rest, "), b: Path(\"../b\")))");
         assert!(!root.contains('\\'), "{root}");
         assert_eq!(
             Path::new(root).canonicalize().unwrap(),
@@ -96,9 +96,9 @@ mod tests {
             fs::create_dir_all(root.join(folder)).unwrap();
         }
         for path in [
-            "library/a/package.hype",
+            "library/a/package.hon",
             "library/a/src/build/b.hype",
-            "library/a/build/nested/package.hype",
+            "library/a/build/nested/package.hon",
             "tests/cases/build/case.hype",
             "tests/cases/build/case.out",
         ] {
@@ -112,7 +112,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
         // The folders `build` that stand beside no manifest are a module's and a suite's.
         let expected = [
-            "library/a/package.hype",
+            "library/a/package.hon",
             "library/a/src/build/b.hype",
             "tests/cases/build/case.hype",
         ];

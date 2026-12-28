@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_comptime_match"
+//- package.hon
+Package(name: "corpus.err_comptime_match")
 //- src/main.hype
 enum Os { Linux, Macos, Windows }
 

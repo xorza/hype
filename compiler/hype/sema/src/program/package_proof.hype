@@ -165,7 +165,7 @@ fn three_packages(
     far: &Str,
 ) -> (program: Program, near: PackageId, far: PackageId) {
     (mut program:, package: let near) = dependent_program(heap, main, near)
-    let far_id = add_package(&mut program, "name = \"test.far\"", Role.Dependency)
+    let far_id = add_package(&mut program, "Package(name: \"test.far\")", Role.Dependency)
     let name = program.symbols.intern("far")
     program.add_dependency(near, name, far_id)
     program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)).drop()
@@ -342,8 +342,8 @@ test "a dependency with a syntax error is not found right, though an editor has 
     ] {
         let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
         mut program = Program.for_editor(heap, target, None)
-        let root = add_package(&mut program, "name = \"test.program\"", Role.Built)
-        let near = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+        let root = add_package(&mut program, "Package(name: \"test.program\")", Role.Built)
+        let near = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
         let name = program.symbols.intern("lib")
         program.add_dependency(root, name, near)
         let main = file_of(heap, "src/main.hype", "use lib.lib.near\nfn main() { near() }")

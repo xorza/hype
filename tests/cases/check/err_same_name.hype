@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_same_name"
+//- package.hon
+Package(name: "corpus.err_same_name")
 //- src/main.hype
 use a
 use b

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_params"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_params")
 //- src/main.hype
 // A parameter that has the language's name, or one of another, is told of once, and what a body with it
 // says is told of beside. A function whose signature is not read is told of there alone.

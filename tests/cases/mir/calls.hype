@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.calls"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.calls",
+    has_unsafe: true,
+)
 //- src/main.hype
 use math
 use math.square

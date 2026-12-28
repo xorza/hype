@@ -59,33 +59,33 @@ fn digits(heap: Heap, digit: &Str, count: usize) -> String {
 
 /// The manifest of the package `name` that depends on `needs`.
 fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Manifest {
-    mut text = String.from(heap, "name = \"mona.${name}\"\n")
+    mut text = String.from(heap, "Package(name: \"mona.${name}\", ")
     if version != "" {
-        text.append("version = \"${version}\"\n")
+        text.append("version: \"${version}\", ")
     }
-    text.append("dependencies = (")
+    text.append("dependencies: (")
     mut nth = 0_usize
     for need in needs.split_whitespace() {
         nth += 1
-        text.append("d${nth}: (")
+        text.append("d${nth}: ")
         if need.starts_with('.') {
-            text.append("path: \"${need}\"), ")
+            text.append("Path(\"${need}\"), ")
             continue
         }
         let one = written(need)
-        text.append("git: \"https://x.org/${one.repository}\", name: \"mona.${one.name}\"")
+        text.append("Git(url: \"https://x.org/${one.repository}\", name: \"mona.${one.name}\"")
         if one.folder != "" {
-            text.append(", path: \"${one.folder}\"")
+            text.append(", folder: \"${one.folder}\"")
         }
         if one.version != "" {
-            text.append(", tag: \"v${one.version}\"")
+            text.append(", at: Tag(\"v${one.version}\")")
         } else {
-            text.append(", commit: \"${digits(heap, one.commit, 40)}\"")
+            text.append(", at: Commit(\"${digits(heap, one.commit, 40)}\")")
         }
-        text.append(", hash: \"h1:${digits(heap, one.hash, 64)}\"), ")
+        text.append(", hash: \"h2:${digits(heap, one.hash, 64)}\"), ")
     }
-    text.append(")")
-    let ast = Ast.parse_manifest(heap, text.as_str())
+    text.append("))")
+    let ast = Ast.parse_hon(heap, text.as_str())
     mut symbols = StrInterner.new(heap)
     mut errors: Vec<ManifestError> = Vec.new(heap)
     let standing = Standing.Alone
@@ -155,14 +155,14 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
         }
         let stated = manifest(heap, "root", "", pin)
         if &stated.dependencies()[0].source is .Repository(release) {
-            roots.add_pin(release, "package.hype")?
+            roots.add_pin(release, "package.hon")?
         }
     }
     mut choice = Choice.new(heap, roots.move())?
     let stated = manifest(heap, "root", "", root.needs)
     for dependency in stated.dependencies() {
         if &dependency.source is .Repository(release) {
-            choice.ask(release, "package.hype")?
+            choice.ask(release, "package.hon")?
         }
     }
     let candidates: Result<Candidates, Unchosen<&Str>> = choice.move().read(|origin, _| {
@@ -190,7 +190,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
 
 /// A package that was read, which lies in no workspace.
 fn fetched(heap: Heap, origin: &Origin, manifest: Manifest) -> Fetched {
-    let path = String.from(heap, "${manifest.name().package()}@${origin.at}/package.hype")
+    let path = String.from(heap, "${manifest.name().package()}@${origin.at}/package.hon")
     Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move())
 }
 
@@ -245,16 +245,16 @@ test "a name is of one package" fn(heap: Heap) {
     ]
     assert(
         choose(heap, needs("b@1.0.0 a@1.0.0"), &packages, "").as_str() ==
-            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hype` names, and `https://x.org/y`, which `a@v1.0.0/package.hype` does",
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hon` names, and `https://x.org/y`, which `a@v1.0.0/package.hon` does",
     )
     // A package that moved to another folder of its repository is another place.
     assert(
         choose(heap, needs("b@1.0.0 b!b/lib@2.0.0"), &packages, "").as_str() ==
-            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hype` names, and `https://x.org/b`, folder `lib`, which `package.hype` does",
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hon` names, and `https://x.org/b`, folder `lib`, which `package.hon` does",
     )
     assert(
         choose(heap, needs("b@1.0.0 e@1.0.0"), &packages, "").as_str() ==
-            "`mona.b` at v1.0.0 has another hash in `package.hype` than in `e@v1.0.0/package.hype`",
+            "`mona.b` at v1.0.0 has another hash in `package.hon` than in `e@v1.0.0/package.hon`",
     )
     // A pin says which, and what it does not name is not read: there is no `y` here.
     let without = [packages[0], packages[1], Stated(package: "b@0.5.0", needs: "")]
@@ -275,7 +275,7 @@ test "a folder takes the place of what is fetched" fn(heap: Heap) {
     let root = Root(needs: "a@1.0.0", folders: "b@1.4.9", pins: "")
     assert(
         choose(heap, root, &packages, "").as_str() ==
-            "`mona.b` in `../b` is of the version 1.4.9, and `a@v1.0.0/package.hype` asks for 1.5.0",
+            "`mona.b` in `../b` is of the version 1.4.9, and `a@v1.0.0/package.hon` asks for 1.5.0",
     )
     // A pin is what the root wants, whatever its version.
     let root = Root(needs: "a@1.0.0", folders: "b@1.4.9", pins: "b")
@@ -301,11 +301,11 @@ test "a package reaches its neighbours" fn(heap: Heap) {
     )
     assert(
         choose(heap, needs("d@1.0.0"), &packages, "").as_str() ==
-            "`../d` in `d@v1.0.0/package.hype` leads out of its repository",
+            "`../d` in `d@v1.0.0/package.hon` leads out of its repository",
     )
     assert(
         choose(heap, needs("e!r/e@1.0.0"), &packages, "").as_str() ==
-            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/s`, which `e@v1.0.0/package.hype` names, and `https://x.org/r`, folder `b`, which `e@v1.0.0/package.hype` does",
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/s`, which `e@v1.0.0/package.hon` names, and `https://x.org/r`, folder `b`, which `e@v1.0.0/package.hon` does",
     )
     let root = Root(needs: "a!r/a@1.0.0", folders: "b", pins: "")
     assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
@@ -347,7 +347,7 @@ fn asking(heap: Heap, root: &Manifest) -> Choice {
     mut choice = choice.move() catch _ { panic("nothing is pinned") }
     for dependency in root.dependencies() {
         if &dependency.source is .Repository(release) {
-            assert(choice.ask(release, "package.hype") is Ok(_))
+            assert(choice.ask(release, "package.hon") is Ok(_))
         }
     }
     choice
@@ -421,10 +421,10 @@ test "a pin puts another package in the place of one that lies in a folder" fn(h
     assert(!roots.is_replaced("mona.a", 3))
     assert(!roots.is_replaced("mona.b", 1))
     mut roots = Roots.new(heap)
-    assert(roots.add_pin(release, "package.hype") is Ok(_))
+    assert(roots.add_pin(release, "package.hon") is Ok(_))
     assert(roots.is_replaced("mona.a", 1))
     let again = Conflict.TwoPins(String.from(heap, "mona.a"))
-    assert(roots.add_pin(release, "package.hype") == Err(again.move()))
+    assert(roots.add_pin(release, "package.hon") == Err(again.move()))
 }
 
 test "a commit is taken of no folder that has a version" fn(heap: Heap) {
@@ -454,15 +454,15 @@ test "a release with an error needs nothing and stops nothing" fn(heap: Heap) {
 }
 
 test "a path of the workspace is taken from its folder" fn(heap: Heap) {
-    let text = "members = [\"in/a\"]\ndependencies = (b: (path: \"b\"))"
-    let ast = Ast.parse_manifest(heap, text)
+    let text = "Workspace(members: (a: \"in/a\"), dependencies: (b: Path(\"b\")))"
+    let ast = Ast.parse_hon(heap, text)
     mut symbols = StrInterner.new(heap)
     mut errors: Vec<ManifestError> = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
     let text =
-        "name = \"mona.a\"\nversion = \"1.0.0\"\ndependencies = (b: workspace, c: (path: \"../c\"))"
-    let ast = Ast.parse_manifest(heap, text)
+        "Package(name: \"mona.a\", version: \"1.0.0\", dependencies: (b: Workspace, c: Path(\"../c\")))"
+    let ast = Ast.parse_hon(heap, text)
     let root = manifest(heap, "root", "", "a!r/all/in/a@1.0.0")
     mut folders = String.new(heap)
     let candidates = asking(heap, &root).read(|origin, _| {
@@ -477,7 +477,7 @@ test "a path of the workspace is taken from its folder" fn(heap: Heap) {
             Fetched(
                 manifest: read.move(),
                 workspace: String.from(heap, "all"),
-                path: String.from(heap, "package.hype"),
+                path: String.from(heap, "package.hon"),
             ),
         )
     })
@@ -515,7 +515,7 @@ test "a package is held to its name and its tag" fn(heap: Heap) {
         (
             name: "b",
             version: "1.0.0",
-            text: "`package.hype` names a package `mona.a`, which declares the name `mona.b`",
+            text: "`package.hon` names a package `mona.a`, which declares the name `mona.b`",
         ),
         (name: "a", version: "1.0.1", text: "`mona.a` at v1.0.0 states the version 1.0.1"),
         (name: "a", version: "", text: "`mona.a` at v1.0.0 states no version"),

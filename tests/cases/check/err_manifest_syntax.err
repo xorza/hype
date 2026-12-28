@@ -1,0 +1,3 @@
+package.hon:1:37: error: no escape has this name
+Package(name: "Corpus", version: "1.\q", colour: 1)
+                                    ^^

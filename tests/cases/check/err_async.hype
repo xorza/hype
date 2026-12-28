@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_async"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_async",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Where a call waits, and what takes a function or a closure that does.
 use core.alloc.Heap

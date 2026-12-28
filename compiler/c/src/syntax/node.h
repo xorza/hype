@@ -4,8 +4,7 @@
 typedef enum {
     N_FILE,
     N_DOC,
-    N_MANIFEST,
-    N_ENTRY,
+    N_HON,
     N_ATTRIBUTE,
     N_WHEN,
     N_FN,
@@ -91,7 +90,6 @@ typedef enum {
     R_DOCS,
     R_WHEN,
     R_ITEMS,
-    R_ENTRIES,
     R_KEY,
     R_VALUE,
     R_CONDITION,
@@ -235,7 +233,7 @@ struct Node {
     Field fields[];
 };
 
-typedef enum { MODULE, MANIFEST } Grammar;
+typedef enum { MODULE, HON } Grammar;
 Node *parse(Syntax *s, Grammar grammar);
 const Token *token_of(const Node *node, Role role);
 Tag tag_of(const Node *node, Role role);

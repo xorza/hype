@@ -105,7 +105,7 @@ static void check_grants(Program *program) {
                 }
                 const char *start = combine(arena, "`", name,
                                             "` may have `unsafe` code, which this file allows only "
-                                            "to the packages it lists, as `allow_unsafe = [\"");
+                                            "to the packages it lists, as `allow_unsafe: [\"");
                 diagnose(&list->syntax, (Problem){.span = list->allow_span,
                                                   .place = list->allow_span.end ? AT_SPAN : AT_FILE,
                                                   .text = combine(arena, start, name, "\"]`"),
@@ -157,7 +157,7 @@ static void check_use(const Taken *taken, const EffectUse *use) {
     write_string(&text, use->name);
     write_string(&text, "`, which this file allows only to the packages it lists, as `");
     if (!at.end) {
-        write_string(&text, "allow_effects = (");
+        write_string(&text, "allow_effects: (");
     }
     write_string(&text, use->name);
     write_string(&text, ": [\"");
@@ -190,7 +190,7 @@ static void unused_grants(const Taken *taken) {
 }
 void check_effect_grants(const Program *program) {
     for (const Taken *t = program->taken; t; t = t->next) {
-        if (t->rules->missing || (!t->rules->members && !t->rules->name)) {
+        if (!t->rules->members && !t->rules->name) {
             continue;
         }
         for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {

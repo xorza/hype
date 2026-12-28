@@ -1,19 +1,19 @@
 use collections.id.Id
+use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
-use core.vec.Vec
-use entries.{NamedField, Reader}
 use error.{Form, ManifestError}
-use package_option.PackageOption
-use release.Release
+use offered.{Cursor, OfferedForm, Offers}
+use reader.{NamedField, Reader}
+use release.{Git, Release}
 use source.span.Span
 use standing.Standing
-use syntax.node.{Node, NodeId}
-use syntax.tokens.token_text
+use syntax.node.NodeId
+use written.{Entry, Fields, Written}
 
-/// A package another depends on, as `dependencies` names it, `std: (path: "../std")`, or a pin, which
+/// A package another depends on, as `dependencies` names it, `std: Path("../std")`, or a pin, which
 /// is written as one.
 @derive(Eq)
 export struct Dependency {
@@ -21,8 +21,6 @@ export struct Dependency {
     export name: Id<Str>,
     export source: Source,
     export stated_by: StatedBy,
-    /// The options of it that the file sets: what a workspace sets is in its own alone.
-    export options: Vec<PackageOption>,
     /// Where its name is written.
     export at: Span,
 }
@@ -42,170 +40,137 @@ export enum Source {
 export enum StatedBy {
     /// The one that names it.
     Itself,
-    /// That of the workspace, for a member that writes `workspace`.
+    /// That of the workspace, for a member that writes `Workspace`.
     Workspace,
 }
 
-/// What a member writes for a dependency its workspace states.
-comptime SHARED: &Str = "workspace"
+/// A dependency as a package's manifest has it.
+pub struct Asked { name: Id<Str>, at: Span, value_at: Span, from: AskedOf }
+
+enum AskedOf {
+    /// `Workspace`: what the workspace has of the name.
+    Workspace,
+    Source(source: Source),
+}
 
 /// What every package calls [`CORE_PACKAGE`](package.CORE_PACKAGE) with no entry.
 export comptime CORE: &Str = "core"
 
-impl Dependency {
-    /// Reads `dependencies`, `value`, of a package that stands as `standing`, or of a workspace,
-    /// where there is none: a named tuple, a field a dependency, each name once. The first that
-    /// is wrong is what is reported.
-    pub fn read_all(
-        reader: &mut Reader,
-        value: NodeId,
-        standing: Option<Standing>,
-    ) -> Vec<Dependency> {
-        mut dependencies: Vec<Dependency> = Vec.new(reader.heap)
-        mut read = |reader: &mut Reader, field: NamedField| {
-            if field.name == CORE {
-                reader.error(ManifestError.CoreDependency(field.name_at))
-                return false
-            }
-            let name = reader.symbols.intern(field.name)
-            if dependencies.iter().any(|dependency| dependency.name == name) {
-                reader.error(ManifestError.DuplicateDependency(field.name_at))
-                return false
-            }
-            let dependency = Dependency.read(reader, name, field.name_at, field.value, standing)
-            let dependency = dependency.move() else { return false }
-            dependencies.push(dependency.move())
-            true
-        }
-        reader.each_field(value, Form.Dependencies, &mut read)
-        dependencies
+impl Entry for Dependency {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        not_core(reader, field)?
+        let source = Source.read(reader, field.value)?
+        let at = field.name_at
+        Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Itself, at:))
     }
 
-    /// Reads `pins`, `value`, each of which says where a package is and no more.
-    pub fn read_pins(reader: &mut Reader, value: NodeId) -> Vec<Dependency> {
-        let pins = Dependency.read_all(reader, value, None)
-        for pin in &pins {
-            if !pin.options.is_empty() {
-                reader.error(ManifestError.PinOptions(pin.at))
-            }
-        }
-        pins
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+        Source.offer(cursor, offers)
     }
 
-    /// Reads where the dependency `name`, written at `at`, is: `value`. `None` where that is
-    /// wrong, which is reported, or where the workspace that states it is.
-    fn read(
-        reader: &mut Reader,
-        name: Id<Str>,
-        at: Span,
-        value: NodeId,
-        standing: Option<Standing>,
-    ) -> Option<Dependency> {
-        let value_at = reader.ast.span(reader.text, value)
+    fn form() -> Form {
+        Form.Dependencies
+    }
+}
+
+impl Entry for Asked {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        not_core(reader, field)?
+        let from = if reader.is_name(field.value, "Workspace") {
+            AskedOf.Workspace
+        } else {
+            AskedOf.Source(Source.read(reader, field.value)?)
+        }
+        let value_at = reader.ast.span(reader.text, field.value)
+        Some(Asked(name:, at: field.name_at, value_at:, from: from.move()))
+    }
+
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+        Source.offer(cursor, offers)
+        if cursor.is_here() {
+            let about = "The package that the workspace has by this name."
+            offers.add("Workspace", OfferedForm.Variant, about)
+        }
+    }
+
+    fn form() -> Form {
+        Form.Dependencies
+    }
+}
+
+/// Reports an entry with the name that every package has with none.
+fn not_core(reader: &mut Reader, field: &NamedField) -> Option<()> {
+    if reader.text_at(field.name_at) == CORE {
+        reader.error(ManifestError.CoreDependency(field.name_at))
+        return None
+    }
+    Some(())
+}
+
+impl Asked {
+    /// Where the dependency is, of a package that stands as `standing`. `None` where that is wrong, which is
+    /// reported, or where the workspace that states it is.
+    pub fn found(self: Self, reader: &mut Reader, standing: Standing) -> Option<Dependency> {
+        let Asked(name:, at:, value_at:, from:) = self.move()
         let shared = match standing {
-            Some(.Member(Some(workspace))) => {
-                let all = workspace.dependencies()
-                all.iter().position(|dependency| dependency.name == name).map(|nth| &all[nth])
+            .Member(Some(workspace)) => {
+                workspace.dependencies().iter().find(|one| one.name == name)
             },
             _ => None,
         }
-        let is_shared = reader.ast.node(value) == Node.Name &&
-            &reader.text[value_at.start()..value_at.end()] == SHARED
-        match if is_shared { standing } else { None } {
-            Some(.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
-            Some(.Member(Some(_))) => if shared is None {
-                reader.error(ManifestError.NotShared(at))
-            },
-            // What the workspace shares is not known, as its file has errors.
-            Some(.Member(None)) => { },
-            None => {
+        match from.move() {
+            .Source(source) => {
                 if shared is Some(_) {
                     reader.error(ManifestError.Restated(value_at))
                     return None
                 }
-                let (source:, options:) = Dependency.entry(reader, value, standing)?
-                let stated_by = StatedBy.Itself
-                return Some(
-                    Dependency(
-                        name:,
-                        source: source.move(),
-                        stated_by:,
-                        options: options.move(),
-                        at:,
-                    ),
-                )
+                Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Itself, at:))
+            },
+            .Workspace => {
+                match standing {
+                    .Alone => reader.error(ManifestError.NoWorkspace(value_at)),
+                    .Member(Some(_)) => if shared is None {
+                        reader.error(ManifestError.NotShared(at))
+                    },
+                    // What the workspace shares is not known, as its file has errors.
+                    .Member(None) => { },
+                }
+                let source = shared?.source.copy(reader.heap)
+                Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Workspace, at:))
             },
         }
-        let source = match &shared?.source {
-            .Folder(path) => Source.Folder(String.from(reader.heap, path.as_str())),
-            .Repository(release) => Source.Repository(release.copy(reader.heap)),
+    }
+}
+
+/// `Path("../std")`, or the `Git(…)` of a `Release`.
+impl Written for Source {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        if reader.variant(value, "Path") is Some(folder) {
+            return Some(Source.Folder(reader.string(folder)?))
         }
-        let options = Vec.new(reader.heap)
-        let stated_by = StatedBy.Workspace
-        Some(Dependency(name:, source: source.move(), stated_by:, options: options.move(), at:))
+        let is_git = reader.named(value) is Some(named) &&
+            named.args is Some(_) &&
+            reader.text_at(named.name_at) == "Git"
+        if is_git {
+            return Some(Source.Repository(Git.read_fields(reader, value)?.release(reader.heap)))
+        }
+        reader.expected(Form.Source, value)
+        None
     }
 
-    /// Reads an entry of a package that stands as `standing`, or of a workspace: where the
-    /// dependency is, and the options set beside it. What is wrong with it is reported.
-    fn entry(
-        reader: &mut Reader,
-        value: NodeId,
-        standing: Option<Standing>,
-    ) -> Option<(source: Source, options: Vec<PackageOption>)> {
-        let ast = reader.ast
-        let text = reader.text
-        let fields = match ast.node(value) {
-            .Tuple(fields) => ast.list(fields),
-            _ => &[],
+    fn offer(cursor: Cursor, offers: &mut Offers) {
+        if cursor.is_here() {
+            offers.add("Path", OfferedForm.Fields, "A folder, from that of this file.")
         }
-        mut options = None
-        mut sources: Vec<NodeId> = Vec.new(reader.heap)
-        for field in fields {
-            let (name:, inner:) = match ast.node(*field) {
-                .Labeled(name:, value:) => (name:, inner: value),
-                _ => {
-                    reader.expected(Form.Source, value)
-                    return None
-                },
-            }
-            if options is None && token_text(ast.tokens(), text, name) == "options" {
-                if standing is Some(.Member(..)) {
-                    let at = ast.tokens().span(text, name)
-                    reader.error(ManifestError.OfWorkspace(at))
-                    return None
-                }
-                options = Some(PackageOption.read_all(reader, inner))
-            } else {
-                sources.push(*field)
-            }
-        }
-        let source = Source.read(reader, value, sources.as_slice())?
-        Some((source: source.move(), options: options.move() else Vec.new(reader.heap)))
+        Git.offer_fields(cursor, offers)
     }
 }
 
 impl Source {
-    /// Reads where a package is, by the fields of the entry `value` that say so: `(path: "…")`, or a
-    /// `Release`. What is wrong with it is reported.
-    fn read(reader: &mut Reader, value: NodeId, fields: &[NodeId]) -> Option<Source> {
-        let ast = reader.ast
-        let text = reader.text
-        for field in fields {
-            if ast.node(*field) is .Labeled(name:, ..) &&
-                    token_text(ast.tokens(), text, name) == "git" {
-                let release = Release.read(reader, value, fields)?
-                return Some(Source.Repository(release.move()))
-            }
+    fn copy(self: &Self, heap: Heap) -> Source {
+        match self {
+            .Folder(path) => Source.Folder(String.from(heap, path.as_str())),
+            .Repository(release) => Source.Repository(release.copy(heap)),
         }
-        if fields.len() == 1 &&
-                ast.node(fields[0]) is .Labeled(name:, value: path) &&
-                token_text(ast.tokens(), text, name) == "path" {
-            if reader.string(path) is Some(written) {
-                return Some(Source.Folder(written.move()))
-            }
-        } else {
-            reader.expected(Form.Source, value)
-        }
-        None
     }
 }

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_core"
+//- package.hon
+Package(name: "corpus.err_core")
 //- src/main.hype
 // Every package sees `core`, so nothing of a package's own is named so.
 use core.nothing.Thing

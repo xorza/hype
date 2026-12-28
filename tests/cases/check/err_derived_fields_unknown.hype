@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_derived_fields_unknown"
+//- package.hon
+Package(name: "corpus.err_derived_fields_unknown")
 //- src/main.hype
 // Which fields a struct has is told not to be known only where what computes them is right.
 struct A<T> { comptime for f in T.a { f.name: f.type } }

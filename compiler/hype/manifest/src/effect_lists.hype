@@ -1,11 +1,12 @@
 use collections.id.Id
 use core.cmp.Eq
 use core.vec.Vec
-use entries.{NamedField, Reader}
-use error.{Form, ManifestError}
+use error.Form
 use package_list.PackageList
+use reader.{NamedField, Reader}
 use source.span.Span
 use syntax.node.NodeId
+use written.{Entry, Written}
 
 /// What `allow_effects` lists: for each effect, the packages a build takes from outside that may use it.
 @derive(Eq)
@@ -22,26 +23,25 @@ export struct EffectList {
     export packages: PackageList,
 }
 
-impl EffectLists {
-    /// Reads `value`: a named tuple, a field an effect, each name once. The first that is wrong is what is
-    /// reported.
-    pub fn read(reader: &mut Reader, value: NodeId) -> EffectLists {
-        let at = reader.ast.span(reader.text, value)
-        mut lists = EffectLists(lists: Vec.new(reader.heap), at:)
-        mut read = |reader: &mut Reader, field: NamedField| {
-            let effect_name = reader.symbols.intern(field.name)
-            if lists.of(effect_name) is Some(_) {
-                reader.error(ManifestError.DuplicateEffect(field.name_at))
-                return false
-            }
-            let packages = PackageList.read(reader, field.value)
-            lists.lists.push(EffectList(effect_name:, packages: packages.move()))
-            true
-        }
-        reader.each_field(value, Form.Effects, &mut read)
-        lists
+impl Written for EffectLists {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let lists = Vec.read(reader, value)?
+        Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value)))
+    }
+}
+
+impl Entry for EffectList {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        let packages = PackageList.read(reader, field.value)?
+        Some(EffectList(effect_name: name, packages: packages.move()))
     }
 
+    fn form() -> Form {
+        Form.Effects
+    }
+}
+
+impl EffectLists {
     /// The packages that may use the effects of a name, where any are listed.
     export fn of(self: &Self, effect_name: Id<Str>) -> Option<&PackageList> {
         for list in &self.lists {

@@ -1,0 +1,12 @@
+err_two_values.hon:2:1: error: expected the end of the file, found a name
+Package(name: "c.d")
+^^^^^^^
+
+Hon
+  value: Call
+    callee: Name Package
+    args:
+      Labeled name=name
+        value: Str
+          pieces:
+            StrText a.b

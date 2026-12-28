@@ -1,0 +1,13 @@
+// What an editor asks of a program, answered in places and names of Hype.
+Package(
+    name: "hype.ide",
+    dependencies: (
+        std: Workspace,
+        source: Workspace,
+        syntax: Workspace,
+        manifest: Workspace,
+        target: Workspace,
+        sema: Workspace,
+        fmt: Workspace,
+    ),
+)

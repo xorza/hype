@@ -1,2 +1,0 @@
-name = "examples.overflow"
-dependencies = (std: workspace)

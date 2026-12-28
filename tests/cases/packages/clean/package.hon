@@ -1,0 +1,5 @@
+// A package with nothing wrong.
+Package(
+    name: "corpus.clean",
+    has_unsafe: false,
+)

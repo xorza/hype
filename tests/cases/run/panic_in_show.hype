@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.panic_in_show"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_in_show",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A panic while the message of one is written: what was not written yet is lost, and the
 // line is the second's.

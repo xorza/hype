@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_cycles"
+//- package.hon
+Package(name: "corpus.err_cycles")
 //- src/main.hype
 struct Own { next: Own }
 

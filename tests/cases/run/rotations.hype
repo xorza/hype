@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.rotations"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.rotations",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Two shifts of one number whose counts are its bits together turn it, however they are joined, and shifts that only look so
 // do not.

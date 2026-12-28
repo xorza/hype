@@ -30,7 +30,7 @@ struct Nothing { }
 @derive(Decode, Encode, Eq, Show)
 struct Package {
     name: String,
-    version: String,
+    version: Option<String>,
     has_unsafe: bool = false,
     macos: Option<u32>,
     allow_unsafe: Option<Vec<String>>,
@@ -46,6 +46,7 @@ struct Save {
     whole: Option<Vec<i64>>,
     floats: Option<Vec<f64>>,
     marks: Option<Vec<char>>,
+    texts: Option<Vec<String>>,
     nothing: Option<()>,
     empty: Option<Nothing>,
 }

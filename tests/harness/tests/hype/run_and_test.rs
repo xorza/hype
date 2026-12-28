@@ -14,11 +14,13 @@ use crate::program::Program;
 use crate::run::{End, Run, ended, fed, gave, printed};
 
 /// Tests that end in each way there is, the first of them the slowest.
-const TESTED: &str = r#"//- package.hype
-name = "mona.tested"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), lib: (path: "../lib"))
+const TESTED: &str = r#"//- package.hon
+Package(
+    name: "mona.tested",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), lib: Path("../lib")),
+)
 //- src/main.hype
 use lib.number.one
 use core.panic.assert
@@ -75,10 +77,12 @@ fn tests_of(folder: &Path, args: &[&str]) -> Run {
 }
 
 /// A type that says it is written as a struct, and is a text.
-const MISTOLD: &str = r#"//- package.hype
-name = "mona.mistold"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), serial: (path: "{repo}/library/serial"))
+const MISTOLD: &str = r#"//- package.hon
+Package(
+    name: "mona.mistold",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), serial: Path("{repo}/library/serial")),
+)
 //- src/main.hype
 use core.alloc.Heap
 use serial.encode.Encode
@@ -103,7 +107,7 @@ fn tested(group: &str, case: &str) -> PathBuf {
     SCRATCH.folder(
         &format!("{group}/lib"),
         &[
-            ("package.hype", b"name = \"mona.lib\""),
+            ("package.hon", b"Package(name: \"mona.lib\")"),
             (
                 "src/number.hype",
                 b"export fn one() -> i32 { 1 }\ntest \"is not run\" { let _x = 1_i32 / (one() - 1) }\n",
@@ -245,7 +249,7 @@ test main: a throw is the same in each run ... failed
 fn a_pipe_is_no_place_for_an_executable() {
     use std::os::unix::fs::{FileTypeExt, symlink};
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let root = SCRATCH.folder("run/pipe", &files);
@@ -272,10 +276,12 @@ fn a_pipe_is_no_place_for_an_executable() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_failure_is_told_where_its_case_is_not_found() {
-    const LEAVES: &str = r#"//- package.hype
-name = "mona.leaves"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+    const LEAVES: &str = r#"//- package.hon
+Package(
+    name: "mona.leaves",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.panic.panic
 use std.env.Env
@@ -365,10 +371,12 @@ fn a_case_of_a_test_runs_alone() {
     assert_eq!(ran.stderr, made.stderr);
 }
 
-const BENCHED: &str = r#"//- package.hype
-name = "mona.benched"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+const BENCHED: &str = r#"//- package.hon
+Package(
+    name: "mona.benched",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.alloc.Heap
 use core.vec.Vec
@@ -449,7 +457,7 @@ fn a_package_with_no_tests_passes() {
     let folder = SCRATCH.folder(
         "no-tests/lib",
         &[
-            ("package.hype", b"name = \"mona.lib\""),
+            ("package.hon", b"Package(name: \"mona.lib\")"),
             ("src/lib.hype", b"export fn one() -> i32 { 1 }\n"),
         ],
     );
@@ -489,15 +497,15 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
         "tests-when/app",
         &[
             (
-                "package.hype",
+                "package.hon",
                 with_root(
-                    "name = \"mona.app\"\nallow_unsafe = [\"hype.std\"]\n\
-                     dependencies = (std: (path: \"{repo}/library/std\"), lib: (path: \"lib\"))",
+                    "Package(name: \"mona.app\", allow_unsafe: [\"hype.std\"], \
+                     dependencies: (std: Path(\"{repo}/library/std\"), lib: Path(\"lib\")))",
                 )
                 .as_bytes(),
             ),
             ("src/main.hype", MAIN.as_bytes()),
-            ("lib/package.hype", b"name = \"mona.lib\""),
+            ("lib/package.hon", b"Package(name: \"mona.lib\")"),
             ("lib/src/kind.hype", KIND.as_bytes()),
         ],
     );
@@ -589,16 +597,19 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     );
 
     // Two programs: `run` is told which.
-    let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
+    let several = "workspace.hon: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
     assert_eq!(hype(&root, &["run"]), gave(1, "", several));
     assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
-        root.join("workspace.hype"),
-        with_root("members = [\"libs/lib\"]\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n"),
+        root.join("workspace.hon"),
+        with_root(
+            "Workspace(members: (lib: \"libs/lib\"), allow_unsafe: [\"hype.std\"], \
+                   dependencies: (std: Path(\"{repo}/library/std\")))\n",
+        ),
     )
     .unwrap();
-    let none = "workspace.hype: error: no member has a `src/main.hype`\n";
+    let none = "workspace.hon: error: no member has a `src/main.hype`\n";
     assert_eq!(hype(&root, &["run"]), gave(1, "", none));
 }
 
@@ -632,16 +643,19 @@ test "adds" fn{Threads}(heap: Heap) {
     let root = SCRATCH.folder("run/shared/workspace", &[]);
     let allowed = members.map(|name| format!("\"mona.{name}\"")).join(", ");
     let file = format!(
-        "members = [\"loads\", \"apart\", \"loads_too\"]\nallow_unsafe = [\"hype.std\", {allowed}]\n\
-         dependencies = (std: (path: \"{{repo}}/library/std\"))\n"
+        "Workspace(members: (loads: \"loads\", apart: \"apart\", loads_too: \"loads_too\"), \
+         allow_unsafe: [\"hype.std\", {allowed}], \
+         dependencies: (std: Path(\"{{repo}}/library/std\")))\n"
     );
-    fs::write(root.join("workspace.hype"), with_root(&file)).unwrap();
+    fs::write(root.join("workspace.hon"), with_root(&file)).unwrap();
     for name in members {
         let folder = root.join(name);
         fs::create_dir_all(folder.join("src")).unwrap();
-        let package =
-            format!("name = \"mona.{name}\"\nunsafe = true\ndependencies = (std: workspace)\n");
-        fs::write(folder.join("package.hype"), package).unwrap();
+        let package = format!(
+            "Package(name: \"mona.{name}\", has_unsafe: true, \
+                     dependencies: (std: Workspace))\n"
+        );
+        fs::write(folder.join("package.hon"), package).unwrap();
         let code = if name == "apart" { APART } else { &loads };
         fs::write(folder.join("src/number.hype"), code).unwrap();
     }
@@ -665,12 +679,14 @@ test "adds" fn{Threads}(heap: Heap) {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_built_and_run() {
-    const PROGRAM: &str = r#"//- package.hype
-name = "corpus.program"
-executable = "greet"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+    const PROGRAM: &str = r#"//- package.hon
+Package(
+    name: "corpus.program",
+    executable: "greet",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.alloc.Heap
 use std.env.Env

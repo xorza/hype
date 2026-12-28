@@ -229,7 +229,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
             Edited(
                 path: path.move(),
                 before: String.from(heap, *before),
-                text: String.from(heap, "// new\n"),
+                text: String.from(heap, "New\n"),
                 moves: String.from(heap, "${*name}\n"),
             ),
         )
@@ -240,7 +240,7 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
     }
     printed.text.lock(|text| assert(text.as_str() == "a\n"))
     for (one:, text:) in &[
-        (one: 0_usize, text: "// new\n"),
+        (one: 0_usize, text: "New\n"),
         (one: 1, text: "// b\n"),
         (one: 2, text: "// c\n"),
     ] {

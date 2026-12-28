@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_package_names"
-dependencies = (json: (path: "json"), text: (path: "text"), other: (path: "other"))
+//- package.hon
+Package(
+    name: "corpus.err_package_names",
+    dependencies: (json: Path("json"), text: Path("text"), other: Path("other")),
+)
 //- src/main.hype
 use json.parse.read
 use text.parse.read_all
@@ -9,15 +11,17 @@ fn main() {
     read()
     read_all()
 }
-//- json/package.hype
-name = "corpus.util"
+//- json/package.hon
+Package(name: "corpus.util")
 //- json/src/parse.hype
 export fn read() { }
-//- text/package.hype
-version = "1.0.0"
-name = "corpus.util"
+//- text/package.hon
+Package(
+    version: "1.0.0",
+    name: "corpus.util",
+)
 //- text/src/parse.hype
 export fn read_all() { }
-//- other/package.hype
-name = "corpus.err_package_names"
+//- other/package.hon
+Package(name: "corpus.err_package_names")
 //- other/src/main.hype

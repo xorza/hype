@@ -1,0 +1,11 @@
+// Asks by `hype.http`, for `library/http/tests/connect.py`.
+Package(
+    name: "tests.http_client",
+    dependencies: (
+        std: Workspace,
+        args: Workspace,
+        tls: Workspace,
+        support: Workspace,
+        http: Workspace,
+    ),
+)

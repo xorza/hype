@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.markers"
+//- package.hon
+Package(name: "corpus.markers")
 //- src/main.hype
 // A marker is named beside the function it is of, and by its module where it is of a type or a field.
 struct Arg { help: i32 }

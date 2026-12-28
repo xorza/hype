@@ -37,7 +37,7 @@ void problem(Parser *p, const Token *at, SyntaxError error) {
     syntax_problem(p, at, (Problem){.error = error});
 }
 void expected(Parser *p, Expected what, Kind kind) {
-    if (peek(p) == T_DOC && what != EXPECT_KEY) {
+    if (peek(p) == T_DOC) {
         problem(p, p->at, ERR_STRAY_DOC);
     } else {
         syntax_problem(
@@ -171,7 +171,7 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) 
         }
     }
     const bool deep = nested >= DEPTH_MAX;
-    if (kind == N_FILE || kind == N_MANIFEST) {
+    if (kind == N_FILE || kind == N_HON) {
         nested = 0;
     } else if (deep || height > HEIGHT_MAX) {
         abandon(p, deep ? ERR_TOO_DEEP : ERR_TOO_LONG);
@@ -404,32 +404,19 @@ Node *braces(Parser *p, ParseOne one) {
                            : NULL;
 }
 
-static Node *manifest(Parser *p) {
-    List entries = {0};
-    for (;;) {
-        newlines(p);
-        const Token *before = p->at;
-        const Kind k = peek(p);
-        if (k == T_EOF) {
-            break;
+// One value to the end of the file. Past an error nothing is said of what follows it.
+static Node *hon(Parser *p) {
+    newlines(p);
+    const size_t problem_count = p->s->problem_count;
+    Node *value = expression(p);
+    newlines(p);
+    if (peek(p) != T_EOF) {
+        if (p->s->problem_count == problem_count) {
+            expected(p, EXPECT_FILE_END, T_EOF);
         }
-        if (k == T_DOC || k == T_MODULE_DOC) {
-            expected(p, EXPECT_KEY, T_IDENT);
-            bump(p);
-            continue;
-        }
-        if (k == T_IDENT || (k >= T_ASYNC && k <= T_WITH)) {
-            bump(p);
-            expect(p, T_EQ);
-            Node *value = expression(p);
-            add(&entries, MAKE(p, before, ENTRY, TOKEN_OF(KEY, before), CHILD_OF(VALUE, value)));
-        } else {
-            expected(p, EXPECT_KEY, T_IDENT);
-            add(&entries, leaf(p, before, N_ERROR));
-        }
-        end_line(p, before);
+        p->at = p->limit;
     }
-    return MAKE(p, p->s->tokens, MANIFEST, LIST_OF(ENTRIES, entries.head));
+    return MAKE(p, p->s->tokens, HON, CHILD_OF(VALUE, value));
 }
 
 Node *parse(Syntax *s, Grammar grammar) {
@@ -439,8 +426,8 @@ Node *parse(Syntax *s, Grammar grammar) {
     const Token *end = s->tokens + s->count;
     Parser state = {.s = s, .at = s->tokens, .limit = end - 1, .sure_end = end};
     Parser *p = &state;
-    if (grammar == MANIFEST) {
-        return manifest(p);
+    if (grammar == HON) {
+        return hon(p);
     }
     find_unclosed(p);
     Node *doc = docs(p, T_MODULE_DOC);

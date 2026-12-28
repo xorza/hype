@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_shapes_beside_wrong_items"
+//- package.hon
+Package(name: "corpus.err_shapes_beside_wrong_items")
 //- src/main.hype
 // A function of an `impl` is held to its trait by each type that is known, and a type that is wrong is told of
 // alone.

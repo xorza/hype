@@ -54,10 +54,11 @@ pub fn set_options(program: &mut Program) {
         let file = package.manifest_file
         let role = package.place.role
         mut set = Vec.new(program.heap)
-        for dependency in manifest.dependencies() {
+        let rules = manifest.rules() else { continue }
+        for one in &rules.set_options {
             // The driver found no such package, and says so.
-            let to = package.dependencies.get(&dependency.name) else { continue }
-            for option in &dependency.options {
+            let to = package.dependencies.get(&one.name) else { continue }
+            for option in &one.options {
                 set.push((to: *to, option: *option))
             }
         }
@@ -84,9 +85,9 @@ pub fn set_options(program: &mut Program) {
             _ => { continue },
         }
         mut options = Vec.new(program.heap)
-        for dependency in stated.dependencies() {
-            if dependency.name == name {
-                options.push_all(dependency.options.as_slice())
+        for one in &stated.rules().set_options {
+            if one.name == name {
+                options.push_all(one.options.as_slice())
             }
         }
         for option in &options {

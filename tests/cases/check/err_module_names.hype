@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_module_names"
+//- package.hon
+Package(name: "corpus.err_module_names")
 //- src/my-file.hype
 fn a() { }
 //- src/fn.hype

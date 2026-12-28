@@ -148,7 +148,7 @@ static Operand core_files(Builder *b, const Expr *call) {
     Expr *files = NULL, **tail = &files;
     const Module *module = core ? core->modules : NULL;
     for (size_t j = 0; j < count; j += 2) {
-        const char *name = "package.hype";
+        const char *name = "package.hon";
         Text source = core->manifest.syntax.file.text;
         if (j) {
             assert(module);

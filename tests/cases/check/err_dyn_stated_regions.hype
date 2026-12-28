@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_dyn_stated_regions"
+//- package.hon
+Package(name: "corpus.err_dyn_stated_regions")
 //- src/main.hype
 // What a `dyn` states for an associated type keeps the lifetimes that what is behind it has there,
 // each its own.

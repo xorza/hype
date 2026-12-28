@@ -229,8 +229,7 @@ pub struct CacheOptions {
 
 @derive(Args)
 pub struct Syntax {
-    @Arg(help: "Each is a manifest and no module") pub manifest: bool,
-    @Place @Arg(help: "The files") pub files: Vec<String>,
+    @Place @Arg(help: "The files: one of the ending `.hon` holds a value") pub files: Vec<String>,
 }
 
 /// A form of the checked program, as text: what the compiler is compared with the bootstrap by.
@@ -363,8 +362,8 @@ pub fn texts(heap: Heap, given: &[String]) -> Vec<&Str> {
 }
 
 comptime MORE: &Str = "
-    A package is a folder with a `package.hype` and a `src`. In the folder of a
-    `workspace.hype` a command takes each package that it lists, and run the one that
+    A package is a folder with a `package.hon` and a `src`. In the folder of a
+    `workspace.hon` a command takes each package that it lists, and run the one that
     has a program.
 
 "
@@ -381,11 +380,11 @@ pub fn about() -> About {
 
 /// The version that `manifest` states.
 fn version(manifest: &Str) -> &Str {
-    let (after:, ..) = manifest.split_once("\nversion = \"") else { panic("`core` has a version") }
+    let (after:, ..) = manifest.split_once("version: \"") else { panic("`core` has a version") }
     let (before:, ..) = after.split_once('"') else { panic("`core` has a version") }
     before
 }
 
 test "the version is that of the library" {
-    assert(version("name = \"hype.core\"\nversion = \"1.20.3\"\noptions = ()\n") == "1.20.3")
+    assert(version("Package(name: \"hype.core\", version: \"1.20.3\", options: ())\n") == "1.20.3")
 }

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_range_inside"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_range_inside",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A range of a text whose last position is the first byte of a character of two.
 use std.out.Out

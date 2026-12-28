@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_slot_map_loans"
+//- package.hon
+Package(name: "corpus.err_slot_map_loans")
 //- src/main.hype
 // What reads a map keeps it from being changed.
 use core.alloc.Heap

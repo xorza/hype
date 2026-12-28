@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.traits"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.traits",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator

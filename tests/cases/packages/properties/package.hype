@@ -1,3 +1,0 @@
-name = "corpus.properties"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../../../../library/std"))

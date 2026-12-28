@@ -12,11 +12,13 @@ fn main() {
     none().drop()
 }
 
-//- package.hype
-name = "hype.core"
-dependencies = (json: (path: "json"))
-//- json/package.hype
-name = "corpus.json"
+//- package.hon
+Package(
+    name: "hype.core",
+    dependencies: (json: Path("json")),
+)
+//- json/package.hon
+Package(name: "corpus.json")
 //- json/src/none.hype
 @lang(option)
 export enum Option<T> { Some(value: T), None }

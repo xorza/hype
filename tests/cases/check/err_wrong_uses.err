@@ -43,25 +43,25 @@ fn c(f: &fn{dyn Missing}(i32)) { f(true) }
 src/main.hype:31:17: error: expected an effect
 fn d(f: &fn{dyn Quiet}(i32)) { f(true) }
                 ^^^^^
-src/main.hype:32:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:32:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn g{dyn Net}(x: i32)
                  ^
 src/main.hype:32:20: error: an external function is passed no implementation, and names its effect alone, as `{Out}`
 unsafe extern fn g{dyn Net}(x: i32)
                    ^^^^^^^
-src/main.hype:33:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:33:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn h{Net, Net}(x: i32)
                  ^
 src/main.hype:33:25: error: this effect is already in the list
 unsafe extern fn h{Net, Net}(x: i32)
                         ^^^
-src/main.hype:34:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:34:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn i{Missing}(x: i32)
                  ^
 src/main.hype:34:20: error: `Missing` is not declared
 unsafe extern fn i{Missing}(x: i32)
                    ^^^^^^^
-src/main.hype:35:10: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:35:10: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 fn j() { unsafe { g(true) } 
          ^^^^^^
 src/main.hype:35:19: error: `j` does not declare `Net`, which `g` uses
@@ -70,7 +70,7 @@ fn j() { unsafe { g(true) }
 src/main.hype:35:21: error: expected `i32`, found `bool`
 fn j() { unsafe { g(true) } 
                     ^^^^
-src/main.hype:36:2: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:36:2: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
  unsafe { h(true) } 
  ^^^^^^
 src/main.hype:36:11: error: `j` does not declare `Net`, which `h` uses
@@ -79,7 +79,7 @@ src/main.hype:36:11: error: `j` does not declare `Net`, which `h` uses
 src/main.hype:36:13: error: expected `i32`, found `bool`
  unsafe { h(true) } 
             ^^^^
-src/main.hype:37:2: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:37:2: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
  unsafe { i(true) } }
  ^^^^^^
 src/main.hype:38:13: error: this effect is already in the list

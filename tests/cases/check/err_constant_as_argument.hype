@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_constant_as_argument"
+//- package.hon
+Package(name: "corpus.err_constant_as_argument")
 //- src/main.hype
 // What a block with parameters computes is no argument of a type, in a body as in a header.
 struct S { it: i32 }

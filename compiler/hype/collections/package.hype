@@ -1,2 +1,0 @@
-name = "hype.collections"
-dependencies = (std: workspace)

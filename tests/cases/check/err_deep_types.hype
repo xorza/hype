@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // Two headers are held against each other as deep as a type may be nested, and no further: no program has
 // a type that would fit both past it.

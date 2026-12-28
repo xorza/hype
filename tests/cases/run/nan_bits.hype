@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.nan_bits"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.nan_bits",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A NaN that is computed as the program is compiled has the same bits on every host, where processors
 // give different ones: 0x7fc00000 and 0x7ff8000000000000. A negation turns its sign.

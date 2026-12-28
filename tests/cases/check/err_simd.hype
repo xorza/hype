@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_simd"
+//- package.hon
+Package(name: "corpus.err_simd")
 //- src/main.hype
 use core.simd.{rotated, Simd}
 

@@ -8,7 +8,7 @@ use crate::repository::repository;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Suite {
     Syntax,
-    Manifest,
+    Hon,
     Fmt,
     Check,
     Mir,
@@ -22,7 +22,7 @@ pub enum Suite {
 impl Suite {
     pub const ALL: [Self; 10] = [
         Self::Syntax,
-        Self::Manifest,
+        Self::Hon,
         Self::Fmt,
         Self::Check,
         Self::Mir,
@@ -36,7 +36,7 @@ impl Suite {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Syntax => "syntax",
-            Self::Manifest => "manifest",
+            Self::Hon => "hon",
             Self::Fmt => "fmt",
             Self::Check => "check",
             Self::Mir => "mir",
@@ -51,9 +51,12 @@ impl Suite {
     pub fn corpus(self) -> Corpus {
         Corpus {
             folder: cases_folder().join(self.name()),
-            case_extension: "hype",
+            case_extension: match self {
+                Self::Hon => "hon",
+                _ => "hype",
+            },
             expectation_extensions: match self {
-                Self::Syntax | Self::Manifest => &["ast", "err"],
+                Self::Syntax | Self::Hon => &["ast", "err"],
                 Self::Fmt => &["fmt"],
                 Self::Check => &["hir", "err"],
                 Self::Mir => &["mir"],

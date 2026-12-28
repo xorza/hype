@@ -23,7 +23,7 @@ pub fn add_core(program: &mut Program) {
         chooser: Chooser.Root,
         release: None,
     )
-    let core = program.add_package(file_of(heap, "/core/package.hype", files[1]), place)
+    let core = program.add_package(file_of(heap, "/core/package.hon", files[1]), place)
     mut at = 2_usize
     while at < files.len() {
         let path = files[at]

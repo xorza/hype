@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.async"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.async",
+    has_unsafe: true,
+)
 //- src/main.hype
 // A function that waits is a `run(frame, task)`: it goes on from the state its frame starts with, and
 // gives whether it ended. A call that may wait makes the frame of what it calls, and calls its `run` in

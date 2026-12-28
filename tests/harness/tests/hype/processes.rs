@@ -455,8 +455,10 @@ fn main{Env, Out, Threads}() {
     for (name, target, library, call) in programs {
         let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
         let text = format!(
-            "//- package.hype\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-             dependencies = (std: (path: \"{{repo}}/library/std\"))\n//- src/main.hype\n{main}"
+            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true, \
+             allow_unsafe: [\"hype.std\"], \
+             dependencies: (std: Path(\"{{repo}}/library/std\")))\n\
+             //- src/main.hype\n{main}"
         );
         let program = Program::of_case(group, name, &text);
         assert_eq!(program.build_for(asked, target), printed(""));

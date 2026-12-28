@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_args_at_wrong_places"
+//- package.hon
+Package(name: "corpus.err_args_at_wrong_places")
 //- src/main.hype
 // An argument is held to its parameter also where the call gives what its place, a wrong type, does not say.
 use core.alloc.Heap

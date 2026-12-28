@@ -12,14 +12,12 @@ use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::lsp::{Server, asked, changed, edited, opened_as, told};
 use crate::run::{End, Run, fed, gave, printed};
 use crate::texts::{Facts, Text, deepest, facts};
-use harness::{
-    Fixture, Mode, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
-};
+use harness::{Fixture, Mode, Outcome, Suite, hype_files, is_hon_path, repository, side_by_side};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Source {
-    is_manifest: bool,
+    is_hon: bool,
     pub(crate) text: String,
 }
 
@@ -28,7 +26,7 @@ impl Source {
         let texts = sources.iter().map(|source| Text {
             path: "",
             text: &source.text,
-            is_manifest: source.is_manifest,
+            is_hon: source.is_hon,
         });
         facts(&texts.collect::<Vec<_>>())
     }
@@ -60,8 +58,8 @@ fn texts_formatted(sources: &[Source]) -> Vec<String> {
     let mut server = Server::start();
     let mut texts = Vec::new();
     for (nth, source) in sources.iter().enumerate() {
-        let name = if source.is_manifest { "package" } else { "a" };
-        let uri = format!("untitled:{nth}/{name}.hype");
+        let extension = if source.is_hon { "hon" } else { "hype" };
+        let uri = format!("untitled:{nth}.{extension}");
         server.send(&opened_as(&uri, &source.text));
         let text = text_formatted(&mut server, &uri, 1, &source.text);
         server.send(&changed(&uri, 2, &text));
@@ -96,7 +94,7 @@ pub(crate) fn sources_of(path: &str, text: &str) -> Vec<Source> {
     case.files()
         .iter()
         .map(|&(path, text)| Source {
-            is_manifest: is_manifest_path(path),
+            is_hon: is_hon_path(path),
             text: String::from(text),
         })
         .collect()
@@ -123,7 +121,7 @@ fn fmt() {
     corpus.check(Mode::from_env(), |case, text| {
         let text = Fixture::parse(case, text).rewritten(|path, text| {
             let source = Source {
-                is_manifest: is_manifest_path(path),
+                is_hon: is_hon_path(path),
                 text: String::from(text),
             };
             let formatted = formatted.get(&source);
@@ -174,7 +172,7 @@ fn a_file_is_formatted_to_one_text_whatever_its_layout() {
                 }
             });
             let changed = Source {
-                is_manifest: source.is_manifest,
+                is_hon: source.is_hon,
                 text: lines.collect(),
             };
             laid_out.push((path, source, changed));
@@ -236,7 +234,7 @@ fn a_comment_stays_where_it_is_put() {
                 commented.extend(token_ends(&item).into_iter().map(|end| {
                     let (before, after) = item.split_at(end);
                     let changed = Source {
-                        is_manifest: source.is_manifest,
+                        is_hon: source.is_hon,
                         text: format!("{before} {COMMENT}\n{after}"),
                     };
                     (without_blanks(before), changed)
@@ -285,7 +283,7 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
         let count = deepest(nested);
         assert!(count >= 60, "{open}{middle}{close}: {count}");
         Source {
-            is_manifest: false,
+            is_hon: false,
             text: nested(count),
         }
     });
@@ -303,10 +301,12 @@ fn the_code_of_the_repository_is_formatted() {
         "tests/cases/fmt/",
         "tests/cases/interpret/",
         "tests/cases/ir/",
-        "tests/cases/manifest/",
+        "tests/cases/hon/",
         "tests/cases/mir/",
         "tests/cases/syntax/",
         "tests/cases/target/",
+        "tests/hon/invalid/",
+        "tests/hon/valid/",
     ];
     let mut files = every_file();
     files.retain(|(path, _)| !apart.iter().any(|folder| path.starts_with(folder)));
@@ -316,7 +316,7 @@ fn the_code_of_the_repository_is_formatted() {
     for (path, text) in &files {
         let styled = Fixture::parse(path, text).rewritten(|path, text| {
             let source = Source {
-                is_manifest: is_manifest_path(path),
+                is_hon: is_hon_path(path),
                 text: String::from(text),
             };
             // One with an error is there for it.
@@ -347,23 +347,23 @@ fn fmt_writes_the_files_of_a_package_that_change() {
         "formatter/package",
         &[
             (
-                "app/package.hype",
-                b"\xef\xbb\xbfname=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
+                "app/package.hon",
+                b"\xef\xbb\xbfPackage(name:\"mona.app\", dependencies: (json: Path(\"../json\")))\n",
             ),
             ("app/src/main.hype", UGLY),
             ("app/src/same.hype", FORMATTED),
             ("app/src/deep/one.hype", UGLY),
             ("app/src/deep/two.hype", MARKED),
-            ("json/package.hype", b"name=\"mona.json\"\n"),
+            ("json/package.hon", b"Package(name: \"mona.json\")\n"),
             ("json/src/main.hype", UGLY),
-            ("wrong/package.hype", b"name = \"mona.wrong\"\n"),
+            ("wrong/package.hon", b"Package(\n    name: \"mona.wrong\",\n)\n"),
             ("wrong/src/a.hype", WRONG),
             ("wrong/src/b.hype", UGLY),
         ],
     );
     let read = |path: &str| fs::read(folder.join(path)).unwrap();
     let app = folder.join("app");
-    let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\nsrc/deep/two.hype\n";
+    let names = "package.hon\nsrc/main.hype\nsrc/deep/one.hype\nsrc/deep/two.hype\n";
 
     let checked = hype(&app, &["fmt", "--check"]);
     assert_eq!(checked, gave(1, names, "4 files are not formatted\n"));
@@ -382,8 +382,8 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     permissions.set_readonly(false);
     fs::set_permissions(&same, permissions).unwrap();
     assert_eq!(
-        read("app/package.hype"),
-        b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"))\n"
+        read("app/package.hon"),
+        b"Package(\n    name: \"mona.app\",\n    dependencies: (json: Path(\"../json\")),\n)\n"
     );
     assert_eq!(read("app/src/main.hype"), FORMATTED);
     assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
@@ -415,21 +415,27 @@ fn a_file_of_two_names_is_formatted_once() {
     let root = SCRATCH.folder(
         "fmt/linked",
         &[
-            ("workspace.hype", b"members = [\"a\", \"b\"]\n"),
-            ("a/package.hype", b"name=\"t.linked\""),
+            (
+                "workspace.hon",
+                b"Workspace(\n    members: (a: \"a\", b: \"b\"),\n)\n",
+            ),
+            ("a/package.hon", b"Package(name: \"t.linked\")"),
             ("a/src/a.hype", b"fn  one(){}"),
             ("b/src/b.hype", b"fn  one(){}"),
         ],
     );
-    std::os::unix::fs::symlink("../a/package.hype", root.join("b/package.hype")).unwrap();
+    std::os::unix::fs::symlink("../a/package.hon", root.join("b/package.hon")).unwrap();
     assert_eq!(
         hype(&root, &["fmt"]),
-        printed("a/package.hype\na/src/a.hype\nb/package.hype\nb/src/b.hype\n")
+        printed("a/package.hon\na/src/a.hype\nb/package.hon\nb/src/b.hype\n")
     );
     let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
-    assert_eq!(read("b/package.hype"), "name = \"t.linked\"\n");
+    assert_eq!(
+        read("b/package.hon"),
+        "Package(\n    name: \"t.linked\",\n)\n"
+    );
     assert_eq!(read("b/src/b.hype"), "fn one() { }\n");
-    let link = fs::symlink_metadata(root.join("b/package.hype")).unwrap();
+    let link = fs::symlink_metadata(root.join("b/package.hon")).unwrap();
     assert!(link.is_symlink());
 }
 
@@ -439,7 +445,10 @@ fn a_text_is_formatted_from_the_standard_input() {
     let cases: [(&[u8], Run); 10] = [
         (b"\xef\xbb\xbffn  one(){}", printed("fn one() { }\n")),
         (b"fn  one(){}", printed("fn one() { }\n")),
-        (b"name=\"mona.app\"", printed("name = \"mona.app\"\n")),
+        (
+            b"Package(name: \"mona.app\")",
+            printed("Package(\n    name: \"mona.app\",\n)\n"),
+        ),
         (
             b"// a comment\n\n\n// two",
             printed("// a comment\n\n// two\n"),
@@ -455,20 +464,20 @@ fn a_text_is_formatted_from_the_standard_input() {
             ),
         ),
         (
-            b"name = 1\nname",
+            b"Package(name)\n1",
             gave(
                 1,
                 "",
-                "<stdin>:2:5: error: expected `=`, found the end of the file\nname\n    ^\n",
+                "<stdin>:2:1: error: expected the end of the file, found a number\n1\n^\n",
             ),
         ),
         // Even: a module's.
         (
-            b"1",
+            b"+",
             gave(
                 1,
                 "",
-                "<stdin>:1:1: error: expected an item, found a number\n1\n^\n",
+                "<stdin>:1:1: error: expected an item, found `+`\n+\n^\n",
             ),
         ),
         (
@@ -496,30 +505,30 @@ fn a_workspace_is_formatted_with_its_members() {
     assert_eq!(hype(&root, &["fmt"]).end, End::Status(0));
     assert_eq!(hype(&root, &["fmt", "--check"]), gave(0, "", ""));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
-    let file = fs::read_to_string(root.join("workspace.hype")).unwrap();
+    let file = fs::read_to_string(root.join("workspace.hon")).unwrap();
     // A mark at its start keeps no command that takes it away from its packages.
     write(
-        "workspace.hype",
-        &format!("\u{feff}{}", file.replace(" = ", "=")),
+        "workspace.hon",
+        &format!("\u{feff}{}", file.replace(": ", ":")),
     );
     write("app/src/main.hype", "fn  main(){}");
     write("alone/src/main.hype", "fn  main(){}");
     // A package that is not listed is none of it.
-    let names = "workspace.hype\napp/src/main.hype\n";
+    let names = "workspace.hon\napp/src/main.hype\n";
     assert_eq!(hype(&root, &["fmt"]), printed(names));
     assert_eq!(
-        fs::read_to_string(root.join("workspace.hype")).unwrap(),
+        fs::read_to_string(root.join("workspace.hon")).unwrap(),
         file
     );
     assert_eq!(
         hype(&root, &["fmt", "alone"]),
-        printed("alone/src/main.hype\n")
+        printed("alone/package.hon\nalone/src/main.hype\n")
     );
 
     // The members of a workspace whose file is wrong are not known, so it alone is told of.
     write("app/src/main.hype", "fn  main(){}");
-    write("workspace.hype", "members = [\"app\", 1]\n");
-    let error = "workspace.hype:1:19: error: expected a string with no substitution\n\
-                 members = [\"app\", 1]\n                  ^\n";
+    write("workspace.hon", "Workspace(members: (app: 1))\n");
+    let error = "workspace.hon:1:26: error: expected a string on one line, with no substitution\n\
+                 Workspace(members: (app: 1))\n                         ^\n";
     assert_eq!(hype(&root, &["fmt"]), gave(1, "", error));
 }

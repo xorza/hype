@@ -1,0 +1,4 @@
+Package(
+    name: "corpus.app",
+    dependencies: (lib: Workspace),
+)

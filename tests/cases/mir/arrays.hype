@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.arrays"
+//- package.hon
+Package(name: "corpus.arrays")
 //- src/main.hype
 fn get(xs: &[i64], at: usize) -> i64 { xs[at] }
 

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_bounds_beside_fields"
+//- package.hon
+Package(name: "corpus.err_bounds_beside_fields")
 //- src/main.hype
 // A bound that states an argument is asked beside a wrong field, and another is not.
 trait Has { type Of }

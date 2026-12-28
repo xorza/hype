@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_trait_named"
+//- package.hon
+Package(name: "corpus.err_trait_named")
 //- src/main.hype
 // A trait, and a `comptime` value, named where a value, a type or a function is.
 trait Shape {

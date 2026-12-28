@@ -63,7 +63,7 @@ fn branches(target: &str, code: &[u8]) -> bool {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_secret_is_branched_by_nowhere() {
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", CODE.as_bytes()),
     ];
     let folder = SCRATCH.folder("secrets", &files);

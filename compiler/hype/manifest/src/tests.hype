@@ -5,10 +5,11 @@
 use collections.interner.StrInterner
 use content_hash.ContentHash
 use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use dependency.Source
+use dependency.{Source, StatedBy}
 use error.{Form, ManifestError}
 use package.Manifest
 use package_name.PackageName
@@ -22,13 +23,13 @@ use syntax.ast.Ast
 use version.Version
 use workspace.Workspace
 
-comptime HASH: &Str = "h1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+comptime HASH: &Str = "h2:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 comptime COMMIT: &Str = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
 
-/// The manifest `lines`, less its name, of a package that stands alone.
-fn read(heap: Heap, lines: &Str) -> (manifest: Option<Manifest>, errors: Vec<ManifestError>) {
-    let text = String.from(heap, "${lines}\nname = \"mona.game\"\n")
-    let ast = Ast.parse_manifest(heap, text.as_str())
+/// The manifest with `fields`, less its name, of a package that stands alone. The first is at 8.
+fn read(heap: Heap, fields: &Str) -> (manifest: Option<Manifest>, errors: Vec<ManifestError>) {
+    let text = String.from(heap, "Package(${fields}, name: \"mona.game\")\n")
+    let ast = Ast.parse_hon(heap, text.as_str())
     assert(ast.errors().is_empty())
     mut symbols = StrInterner.new(heap)
     mut errors = Vec.new(heap)
@@ -57,11 +58,11 @@ test "an entry names a release of a repository" fn(heap: Heap) {
     let commit = CommitId.new(COMMIT) else { panic("a commit") }
     let entry = String.from(
         heap,
-        "git: \"https://x.org/json\", name: \"mona.json\", hash: \"${HASH}\"",
+        "url: \"https://x.org/json\", name: \"mona.json\", hash: \"${HASH}\"",
     )
     let lines = String.from(
         heap,
-        "dependencies = (a: (${entry}, tag: \"v1.4.0\"), b: (commit: \"${COMMIT}\", path: \"library/json\", ${entry}), c: (path: \"../c\"))\npins = (a: (${entry}, commit: \"${COMMIT}\"))\nversion = \"0.10.2\"",
+        "dependencies: (a: Git(${entry}, at: Tag(\"v1.4.0\")), b: Git(at: Commit(\"${COMMIT}\"), folder: \"library/json\", ${entry}), c: Path(\"../c\")), pins: (a: Git(${entry}, at: Commit(\"${COMMIT}\"))), version: \"0.10.2\", set_options: (c: (x: 1_u8), a: (y: true))",
     )
     let (manifest:, errors:) = read(heap, lines.as_str())
     assert(errors.is_empty())
@@ -73,9 +74,13 @@ test "an entry names a release of a repository" fn(heap: Heap) {
     assert(dependencies[1].source == release(heap, "library/json", At.Commit(commit)))
     let folder = Source.Folder(String.from(heap, "../c"))
     assert(dependencies[2].source == folder)
-    let RootRules(allow_unsafe:, allow_effects:, pins:) = manifest.rules() else {
+    let RootRules(allow_unsafe:, allow_effects:, pins:, set_options:) = manifest.rules() else {
         panic("it is alone")
     }
+    assert(set_options.len() == 2)
+    assert(set_options[0].name == dependencies[2].name)
+    assert(set_options[1].name == dependencies[0].name)
+    assert(set_options[0].options.len() == 1)
     assert(allow_unsafe is None)
     assert(allow_effects is None)
     assert(pins.len() == 1)
@@ -114,24 +119,24 @@ test "the address of a repository is one that no program takes for an option" fn
 }
 
 test "each wrong field of a release is an error" fn(heap: Heap) {
-    let tag = "tag: \"v1.4.0\""
-    let git = "git: \"https://x.org/json\""
+    let tag = "at: Tag(\"v1.4.0\")"
+    let git = "url: \"https://x.org/json\""
     let name = "name: \"mona.json\""
     let hash = String.from(heap, "hash: \"${HASH}\"")
     let hash = hash.as_str()
     // What is written of the four, and the value with the error in it, or the entry where that is empty.
     let cases = [
         (
-            git: "git: \"http://x.org\"",
+            git: "url: \"http://x.org\"",
             name:,
             at: tag,
             hash:,
             form: Form.Repository,
             value: "\"http://x.org\"",
         ),
-        (git: "git: \"-u\"", name:, at: tag, hash:, form: Form.Repository, value: "\"-u\""),
+        (git: "url: \"-u\"", name:, at: tag, hash:, form: Form.Repository, value: "\"-u\""),
         (
-            git: "git: \"ssh://-oProxyCommand=x/json\"",
+            git: "url: \"ssh://-oProxyCommand=x/json\"",
             name:,
             at: tag,
             hash:,
@@ -139,7 +144,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
             value: "\"ssh://-oProxyCommand=x/json\"",
         ),
         (
-            git: "git: \"ext::sh\"",
+            git: "url: \"ext::sh\"",
             name:,
             at: tag,
             hash:,
@@ -147,7 +152,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
             value: "\"ext::sh\"",
         ),
         (
-            git: "git: \"https://\"",
+            git: "url: \"https://\"",
             name:,
             at: tag,
             hash:,
@@ -155,7 +160,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
             value: "\"https://\"",
         ),
         (
-            git: "git: \"ssh:///x\"",
+            git: "url: \"ssh:///x\"",
             name:,
             at: tag,
             hash:,
@@ -163,89 +168,127 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
             value: "\"ssh:///x\"",
         ),
         (
-            git: "git: \"https://x.org/a b\"",
+            git: "url: \"https://x.org/a b\"",
             name:,
             at: tag,
             hash:,
             form: Form.Repository,
             value: "\"https://x.org/a b\"",
         ),
-        (git: "git: 1", name:, at: tag, hash:, form: Form.Text, value: "1"),
+        (git: "url: 1", name:, at: tag, hash:, form: Form.Text, value: "1"),
         (git:, name: "name: \"json\"", at: tag, hash:, form: Form.Name, value: "\"json\""),
-        (git:, name:, at: "tag: \"1.4.0\"", hash:, form: Form.Tag, value: "\"1.4.0\""),
-        (git:, name:, at: "tag: \"v1.4\"", hash:, form: Form.Tag, value: "\"v1.4\""),
-        (git:, name:, at: "commit: \"da39a3e\"", hash:, form: Form.Commit, value: "\"da39a3e\""),
-        (git:, name:, at: tag, hash: "hash: \"h2:00\"", form: Form.Hash, value: "\"h2:00\""),
+        (git:, name:, at: "at: Tag(\"1.4.0\")", hash:, form: Form.Tag, value: "\"1.4.0\""),
+        (git:, name:, at: "at: Tag(\"v1.4\")", hash:, form: Form.Tag, value: "\"v1.4\""),
         (
             git:,
             name:,
-            at: "tag: \"v1.4.0\", path: \"../x\"",
+            at: "at: Commit(\"da39a3e\")",
+            hash:,
+            form: Form.Commit,
+            value: "\"da39a3e\"",
+        ),
+        (git:, name:, at: tag, hash: "hash: \"h1:00\"", form: Form.Hash, value: "\"h1:00\""),
+        (
+            git:,
+            name:,
+            at: "at: Tag(\"v1.4.0\"), folder: \"../x\"",
             hash:,
             form: Form.Inward,
             value: "\"../x\"",
         ),
-        (git:, name:, at: "tag: \"v1.4.0\", path: \".\"", hash:, form: Form.Inward, value: "\".\""),
+        (
+            git:,
+            name:,
+            at: "at: Tag(\"v1.4.0\"), folder: \".\"",
+            hash:,
+            form: Form.Inward,
+            value: "\".\"",
+        ),
     ]
     for case in &cases {
-        let entry = String.from(heap, "(${case.git}, ${case.name}, ${case.at}, ${case.hash})")
-        let lines = String.from(heap, "dependencies = (a: ${entry})")
+        let entry = String.from(heap, "Git(${case.git}, ${case.name}, ${case.at}, ${case.hash})")
+        let lines = String.from(heap, "dependencies: (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
         let start = lines.as_str().find(case.value) else { panic("the value") }
-        let at = Span.new(start, start + case.value.len())
+        let at = Span.new(8 + start, 8 + start + case.value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: case.form, at:)])
     }
-    // One missing, one twice, one of no meaning, a tag and a commit.
-    let wrong = [
-        String.from(heap, "(${git}, ${name}, ${tag})"),
-        String.from(heap, "(${git}, ${name}, ${hash})"),
-        String.from(heap, "(${git}, ${tag}, ${hash})"),
-        String.from(heap, "(${git}, ${git}, ${name}, ${tag}, ${hash})"),
-        String.from(heap, "(${git}, ${name}, ${tag}, ${hash}, branch: \"main\")"),
-        String.from(heap, "(${git}, ${name}, ${tag}, commit: \"${COMMIT}\", ${hash})"),
+    // One missing is told at the name of the whole, which is from byte 8 + 18 on.
+    let whole = Span.new(26, 29)
+    let missing = [
+        String.from(heap, "Git(${git}, ${name}, ${tag})"),
+        String.from(heap, "Git(${git}, ${name}, ${hash})"),
+        String.from(heap, "Git(${git}, ${tag}, ${hash})"),
+        String.from(heap, "Git(${name}, ${tag}, ${hash})"),
     ]
-    for entry in &wrong {
-        let lines = String.from(heap, "dependencies = (a: ${entry})")
+    for entry in &missing {
+        let lines = String.from(heap, "dependencies: (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
-        // The entry is from byte 19 on.
-        let at = Span.new(19, 19 + entry.len())
-        assert(errors.as_slice() == &[ManifestError.ReleaseFields(at)])
+        assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Git, at: whole)])
+    }
+    // One twice, and one of no meaning.
+    let after = 26 + String.from(heap, "Git(${git}, ").as_str().len()
+    for (field:, error:) in &[
+        (field: git, error: ManifestError.DuplicateField(Span.new(after, after + 3))),
+        (field: "tag: 1", error: ManifestError.UnknownField(Span.new(after, after + 3))),
+    ] {
+        let lines = String.from(
+            heap,
+            "dependencies: (a: Git(${git}, ${*field}, ${name}, ${tag}, ${hash}))",
+        )
+        let (errors:, ..) = read(heap, lines.as_str())
+        assert(errors.as_slice() == &[*error])
     }
 }
 
 test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
-        let lines = String.from(heap, "version = ${*value}")
+        let lines = String.from(heap, "version: ${*value}")
         let (errors:, ..) = read(heap, lines.as_str())
-        let at = Span.new(10, 10 + value.len())
+        let at = Span.new(17, 17 + value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Version, at:)])
     }
 }
 
-test "a workspace has the pins of its members" fn(heap: Heap) {
-    let text = "members = [\"a\", \".\"]\npins = (std: (path: \"../std\"))"
-    let ast = Ast.parse_manifest(heap, text)
-    mut symbols = StrInterner.new(heap)
+/// The workspace that the file `text` states, and what is wrong with it.
+fn read_workspace(
+    heap: Heap,
+    text: &Str,
+    symbols: &mut StrInterner,
+) -> (workspace: Option<Workspace>, errors: Vec<ManifestError>) {
+    let ast = Ast.parse_hon(heap, text)
+    assert(ast.errors().is_empty())
     mut errors = Vec.new(heap)
-    let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
+    let workspace = Workspace.read(heap, &ast, text, symbols, &mut errors)
+    assert((workspace is Some(_)) == errors.is_empty())
+    (workspace: workspace.move(), errors: errors.move())
+}
+
+test "a workspace has the pins of its members" fn(heap: Heap) {
+    let text = "Workspace(members: (a: \"a\", here: \".\"), pins: (std: Path(\"../std\")))"
+    mut symbols = StrInterner.new(heap)
+    let (workspace:, ..) = read_workspace(heap, text, &mut symbols)
     let workspace = workspace.move() else { panic("a workspace") }
     let path = Source.Folder(String.from(heap, "../std"))
     assert(workspace.members().len() == 2)
     assert(workspace.members()[1].path.as_str() == ".")
-    let RootRules(allow_unsafe:, allow_effects:, pins:) = workspace.rules()
+    let RootRules(allow_unsafe:, allow_effects:, pins:, set_options:) = workspace.rules()
     assert(allow_unsafe is None)
     assert(allow_effects is None)
+    assert(set_options.is_empty())
     assert(pins.len() == 1)
     assert(pins[0].source == path)
     // What a workspace with an error shares is not known, so nothing is said of what is taken from it.
-    let text = "name = \"mona.a\"\ndependencies = (std: workspace, c: (path: \"../c\"))"
-    let ast = Ast.parse_manifest(heap, text)
+    let text = "Package(name: \"mona.a\", dependencies: (std: Workspace, c: Path(\"../c\")))"
+    let ast = Ast.parse_hon(heap, text)
+    mut errors = Vec.new(heap)
     let standing = Standing.Member(None)
     let manifest = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
     assert(errors.is_empty())
     assert(manifest is Some(_))
     // A member has none to state, which is not to say that it states none.
-    let text = "name = \"mona.a\""
-    let ast = Ast.parse_manifest(heap, text)
+    let text = "Package(name: \"mona.a\")"
+    let ast = Ast.parse_hon(heap, text)
     for (standing:, is_root:) in &[
         (standing: Standing.Alone, is_root: true),
         (standing: Standing.Member(None), is_root: false),
@@ -258,40 +301,68 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
             assert(rules.allow_unsafe is None)
             assert(rules.allow_effects is None)
             assert(rules.pins.is_empty())
+            assert(rules.set_options.is_empty())
         }
     }
     // A pin is of a package, never the word for one of the workspace's own.
-    let (errors:, ..) = read(heap, "pins = (std: workspace)")
-    let at = Span.new(13, 22)
+    let (errors:, ..) = read(heap, "pins: (std: Workspace)")
+    let at = Span.new(20, 29)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
-    // With a field that has no name nothing more of an entry is read.
-    let (errors:, ..) = read(heap, "dependencies = (a: (1, options: (x: \"t\")))")
-    let at = Span.new(19, 41)
-    assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
-    // Nor does it set the options of one, which the entry of the package does.
-    let (errors:, ..) = read(heap, "pins = (std: (path: \"../std\", options: (a: true)))")
-    assert(errors.as_slice() == &[ManifestError.PinOptions(Span.new(8, 11))])
 }
 
-test "a member is a folder on every system" fn(heap: Heap) {
+test "a member takes another by the name that the workspace has for it" fn(heap: Heap) {
+    let text = "Workspace(members: (a: \"in/a\", b: \"in/b\"), dependencies: (c: Path(\"../c\")))"
+    mut symbols = StrInterner.new(heap)
+    let (workspace:, ..) = read_workspace(heap, text, &mut symbols)
+    let workspace = workspace.move() else { panic("a workspace") }
+    let text =
+        "Package(name: \"mona.a\", dependencies: (c: Workspace, b: Workspace, d: Path(\"d\")))"
+    let ast = Ast.parse_hon(heap, text)
+    mut errors = Vec.new(heap)
+    let standing = Standing.Member(Some(&workspace))
+    let manifest = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
+    let manifest = manifest.move() else { panic("a manifest") }
+    let expected = [
+        (path: "../c", stated_by: StatedBy.Workspace),
+        (path: "in/b", stated_by: StatedBy.Workspace),
+        (path: "d", stated_by: StatedBy.Itself),
+    ]
+    let dependencies = manifest.dependencies()
+    assert(dependencies.len() == expected.len())
+    for (at: nth, item: (path:, stated_by:)) in expected.iter().enumerate() {
+        assert(dependencies[nth].source == Source.Folder(String.from(heap, *path)))
+        assert(dependencies[nth].stated_by == *stated_by)
+    }
+}
+
+test "a workspace has one name for a folder that every system has" fn(heap: Heap) {
+    let wrong = |start: usize, end: usize| {
+        ManifestError.Expected(form: Form.Member, at: Span.new(start, end))
+    }
+    let twice = |start: usize| ManifestError.DuplicateFolder(Span.new(start, start + 1))
     let cases = [
-        (text: "members = [\"aux\"]", error: ManifestError.MemberForm(Span.new(11, 16))),
-        (text: "members = [\"a./b\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
-        (text: "members = [\"../a\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
+        (text: "Workspace(members: (a: \"aux\"))", error: wrong(23, 28)),
+        (text: "Workspace(members: (a: \"a./b\"))", error: wrong(23, 29)),
+        (text: "Workspace(members: (a: \"../a\"))", error: wrong(23, 29)),
+        (text: "Workspace(members: (a: \"b\", c: \"B/c\"))", error: twice(28)),
+        (text: "Workspace(members: (a: \"b/c\", d: \"b/c\"))", error: twice(30)),
+        (text: "Workspace(members: (a: \".\", d: \".\"))", error: twice(28)),
         (
-            text: "members = [\"b\", \"B/c\"]",
-            error: ManifestError.DuplicateMember(Span.new(16, 21)),
+            text: "Workspace(members: (a: \"b\"), dependencies: (c: Path(\"./b/\")))",
+            error: twice(44),
         ),
         (
-            text: "members = [\"b/c\", \"b/c\"]",
-            error: ManifestError.DuplicateMember(Span.new(18, 23)),
+            text: "Workspace(members: (), dependencies: (c: Path(\"../b\"), d: Path(\"../b\")))",
+            error: twice(55),
+        ),
+        (
+            text: "Workspace(members: (a: \"b\"), dependencies: (a: Path(\"../b\")))",
+            error: ManifestError.MemberName(Span.new(44, 45)),
         ),
     ]
     for (text:, error:) in &cases {
-        let ast = Ast.parse_manifest(heap, *text)
         mut symbols = StrInterner.new(heap)
-        mut errors: Vec<ManifestError> = Vec.new(heap)
-        assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
+        let (errors:, ..) = read_workspace(heap, *text, &mut symbols)
         assert(errors.as_slice() == &[*error])
     }
 }
@@ -311,11 +382,11 @@ fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> String {
 
 test "a package says that it opens windows, or it does not" fn(heap: Heap) {
     for (lines:, is_windowed:) in &[
-        (lines: "", is_windowed: false),
-        (lines: "windowed = false", is_windowed: false),
-        (lines: "windowed = true", is_windowed: true),
-        // That of another key is not taken for it.
-        (lines: "unsafe = true", is_windowed: false),
+        (lines: "version: \"1.0.0\"", is_windowed: false),
+        (lines: "windowed: false", is_windowed: false),
+        (lines: "windowed: true", is_windowed: true),
+        // That of another field is not taken for it.
+        (lines: "has_unsafe: true", is_windowed: false),
     ] {
         let (manifest:, errors:) = read(heap, *lines)
         assert(errors.is_empty())
@@ -325,9 +396,10 @@ test "a package says that it opens windows, or it does not" fn(heap: Heap) {
 
 test "a package says the first macOS it runs on, or none" fn(heap: Heap) {
     for (lines:, macos:) in &[
-        (lines: "", macos: None),
-        (lines: "macos = 13", macos: Some(13_u16)),
-        (lines: "macos = 26", macos: Some(26)),
+        (lines: "version: \"1.0.0\"", macos: None),
+        (lines: "macos: 13", macos: Some(13_u16)),
+        (lines: "macos: 0x1a", macos: Some(26)),
+        (lines: "macos: None", macos: None),
     ] {
         let (manifest:, errors:) = read(heap, *lines)
         assert(errors.is_empty())
@@ -337,87 +409,111 @@ test "a package says the first macOS it runs on, or none" fn(heap: Heap) {
 
 test "each error says what is written there" fn(heap: Heap) {
     let of_workspaces = [
-        "title = 1",
-        "members = [\"/a\", \"b\", \"b\"]\nmembers = []",
-        "members = 1\nallow_unsafe = 1",
-        "members = [\"a\"]\nallow_unsafe = [\"a.b\", \"a.b\"]",
-        "members = [\"a\"]\npins = (a: (path: \"a\", options: (b: 1)))",
-        "members = [\"a\"]\nallow_effects = [\"a.b\"]",
+        "Workspace(title: 1)",
+        "Package(name: \"a.b\")",
+        "Workspace(members: (a: \"/a\", b: \"b\"), members: ())",
+        "Workspace(members: (a: \"a\", b: \"b\", c: \"b\"))",
+        "Workspace(members: [\"a\"], allow_unsafe: 1)",
+        "Workspace(members: (a: \"a\", b: \"c\", b: \"b\"), allow_unsafe: [\"a.b\", \"a.b\"])",
+        "Workspace(members: (a: \"a\"), dependencies: (a: Path(\"../a\"), b: Path(\"a\")))",
+        "Workspace(members: (a: \"a\"), allow_effects: [\"a.b\"])",
+        "Workspace(members: (a: \"a\"), set_options: (a: (d: 1), c: (d: 1)))",
     ]
     let of_members = [
-        "name = \"a.b\"\npins = ()",
-        "name = \"a.b\"\nallow_effects = ()",
-        "name = \"a.b\"\ndependencies = (a: (path: \"../b\"))",
-        "name = \"a.b\"\ndependencies = (b: workspace)",
+        "Package(name: \"a.b\", pins: ())",
+        "Package(name: \"a.b\", allow_effects: (), set_options: (), allow_unsafe: [])",
+        "Package(name: \"a.b\", dependencies: (a: Path(\"../b\")))",
+        "Package(name: \"a.b\", dependencies: (b: Workspace))",
     ]
     let of_packages = [
-        "title = 1",
-        "name = \"game\"\nexecutable = \"Game\"\nunsafe = 1",
-        "name = \"a.b\"\nwindowed = \"yes\"",
-        "name = \"a.b\"\nmacos = 12",
-        "name = \"a.b\"\nmacos = \"26\"",
-        "name = \"a.b\"\nmacos = 26.1",
-        "name = \"a.b\"\nversion = \"1\"",
-        "name = \"a.b\"\nversion = 1",
-        "name = \"a.b\"\nallow_effects = (Fs: [\"a.b\"], Fs: [\"a.c\"])",
-        "name = \"a.b\"\nallow_effects = (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"])",
-        "name = \"a.b\"\nallow_effects = (1, 2)",
-        "name = \"a.b\"\ndependencies = 1",
-        "name = \"a.b\"\ndependencies = (a: 1)",
-        "name = \"a.b\"\ndependencies = (a: workspace)",
-        "name = \"a.b\"\ndependencies = (a: (path: \"a\"), a: (path: \"b\"))",
-        "name = \"a.b\"\ndependencies = (core: (path: \"a\"))",
-        "name = \"a.b\"\ndependencies = (a: (path: \"a\", options: 1))",
-        "name = \"a.b\"\noptions = (a: \"b\")",
-        "name = \"a.b\"\noptions = (a: true, a: false)",
-        "name = \"a.b\"\ndependencies = (a: (git: \"g\"))",
-        "name = \"a.b\"\ndependencies = (a: (git: \"g\", name: \"m\", path: \"/a\", tag: \"1\", hash: \"h\"))",
-        "name = \"a.b\"\ndependencies = (a: (git: \"g\", name: \"m\", commit: \"1\", hash: \"h\"))",
+        "Package(title: 1)",
+        "Package",
+        "Package()",
+        "1",
+        "(name: \"a.b\")",
+        "Workspace(members: ())",
+        "Package(\"a.b\")",
+        "Package(name: \"game\", executable: \"Game\", has_unsafe: 1)",
+        "Package(name: \"a.b\", windowed: \"yes\")",
+        "Package(name: \"a.b\", macos: 12)",
+        "Package(name: \"a.b\", macos: \"26\")",
+        "Package(name: \"a.b\", macos: 26.1)",
+        "Package(name: \"a.b\", macos: 26_u16)",
+        "Package(name: \"a.b\", macos: 65536)",
+        "Package(name: \"a.b\", version: \"1\")",
+        "Package(name: \"a.b\", version: 1)",
+        "Package(name: \"a.b\", allow_effects: (Fs: [\"a.b\"], Fs: [\"a.c\"]))",
+        "Package(name: \"a.b\", allow_effects: (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"]))",
+        "Package(name: \"a.b\", allow_effects: (1, 2))",
+        "Package(name: \"a.b\", dependencies: 1)",
+        "Package(name: \"a.b\", dependencies: (a: 1, b: Path, c: Path(folder: \"c\"), d: Some(\"d\")))",
+        "Package(name: \"a.b\", dependencies: (a: Workspace))",
+        "Package(name: \"a.b\", dependencies: (a: Workspace, b: Workspace()))",
+        "Package(name: \"a.b\", dependencies: (a: Path(\"a\"), a: Path(\"b\")))",
+        "Package(name: \"a.b\", dependencies: (core: Path(\"a\")))",
+        "Package(name: \"a.b\", dependencies: (a: Path(\"a\")), set_options: (a: 1))",
+        // Only what is wrong with it is told of a dependency that is set too.
+        "Package(name: \"a.b\", dependencies: (a: 2), set_options: (a: (c: 1)))",
+        "Package(name: \"a.b\", dependencies: (a: Path(\"a\")), set_options: (b: (c: 1)))",
+        "Package(name: \"a.b\", options: (a: \"b\", c: - 1, d: (1), e: -1))",
+        "Package(name: \"a.b\", options: (a: true, a: false))",
+        "Package(name: \"a.b\", dependencies: (a: Git(url: \"g\")))",
+        "Package(name: \"a.b\", dependencies: (a: Git(url: \"g\", name: \"m\", folder: \"/a\", at: Tag(\"1\"), hash: \"h\")))",
+        "Package(name: \"a.b\", dependencies: (a: Git(url: \"https://x.org\", name: \"m.n\", at: Commit(\"1\"), hash: \"h\")))",
+        "Package(name: \"a.b\", dependencies: (a: Git(url: \"https://x.org\", name: \"m.n\", at: \"v1.0.0\", hash: \"h\")))",
     ]
     mut symbols = StrInterner.new(heap)
     mut said = String.new(heap)
     for text in &of_workspaces {
-        let ast = Ast.parse_manifest(heap, *text)
-        mut errors = Vec.new(heap)
-        assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
+        let (workspace:, errors:) = read_workspace(heap, *text, &mut symbols)
+        assert(workspace is None)
         said.append(told(heap, *text, errors.as_slice()).as_str())
     }
-    let shared = "members = [\"a\"]\ndependencies = (a: (path: \"../a\"))"
-    let ast = Ast.parse_manifest(heap, shared)
-    mut errors = Vec.new(heap)
-    let shared = Workspace.read(heap, &ast, shared, &mut symbols, &mut errors)
+    let shared = "Workspace(members: (a: \"a\"))"
+    let (workspace: shared, ..) = read_workspace(heap, shared, &mut symbols)
     let shared = shared.move() else { panic("a workspace") }
-    for text in &of_members {
-        let ast = Ast.parse_manifest(heap, *text)
+    mut each = |text: &Str, standing: Standing| {
+        let ast = Ast.parse_hon(heap, text)
         mut errors = Vec.new(heap)
-        let standing = Standing.Member(Some(&shared))
-        assert(Manifest.read(heap, &ast, *text, standing, &mut symbols, &mut errors) is None)
-        said.append(told(heap, *text, errors.as_slice()).as_str())
+        assert(Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors) is None)
+        said.append(told(heap, text, errors.as_slice()).as_str())
+    }
+    for text in &of_members {
+        each(*text, Standing.Member(Some(&shared)))
     }
     for text in &of_packages {
-        let ast = Ast.parse_manifest(heap, *text)
-        mut errors = Vec.new(heap)
-        let standing = Standing.Alone
-        assert(Manifest.read(heap, &ast, *text, standing, &mut symbols, &mut errors) is None)
-        said.append(told(heap, *text, errors.as_slice()).as_str())
+        each(*text, Standing.Alone)
     }
     let expected = "
-        title: a workspace has no key of this name
-        a workspace lists its packages, as `members = ["game", "library/std"]`
-        members: this key is set twice
+        title: there is no field of this name
+        Workspace: a workspace lists its packages, as `Workspace(members: (game: "game"))`
+        Package(name: "a.b"): a workspace lists its packages, as `Workspace(members: (game: "game"))`
         "/a": a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-        "b": this member is listed already, or differs from one by its capitals alone
-        1: expected an array of folders, as `["game", "library/std"]`
+        members: this field is set twice
+        c: this folder has a name here already, or differs from one that has by its capitals alone
+        ["a"]: expected folders by their names, as `(game: "game", std: "library/std")`
         1: expected an array of packages' names, as `["hype.std"]`
+        b: this name stands here twice
         "a.b": this package is listed twice
-        a: a pin says where a package is, and its entry among the `dependencies` sets its options
-        ["a.b"]: expected a named tuple of effects, each with the packages that may use it, as `(Fs: ["mona.toml"])`
-        pins: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-        allow_effects: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-        (path: "../b"): the workspace has a dependency of this name, which is taken by `workspace`
-        b: the workspace has no dependency of this name
-        title: a manifest has no key of this name
-        a manifest states its package's name, as `name = "mona.game"`
+        a: a member of the workspace has this name
+        b: this folder has a name here already, or differs from one that has by its capitals alone
+        ["a.b"]: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
+        c: no dependency has this name
+        pins: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+        allow_effects: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+        set_options: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+        allow_unsafe: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+        Path("../b"): the workspace has a package of this name, which is taken by `Workspace`
+        b: the workspace has no package of this name
+        title: there is no field of this name
+        Package: a package states its name, as `Package(name: "mona.game")`
+        Package: a package states its name, as `Package(name: "mona.game")`
+        Package: a package states its name, as `Package(name: "mona.game")`
+        1: a package states its name, as `Package(name: "mona.game")`
+        (name: "a.b"): a package states its name, as `Package(name: "mona.game")`
+        Workspace(members: ()): a package states its name, as `Package(name: "mona.game")`
+        "a.b": expected a field with its name before it, as `version: "1.4.0"`
+        Package: a package states its name, as `Package(name: "mona.game")`
         "game": a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
         "Game": an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
         1: expected `true` or `false`
@@ -425,31 +521,42 @@ test "each error says what is written there" fn(heap: Heap) {
         12: expected a version of macOS from 13 on, as `26`: each program needs 12
         "26": expected a version of macOS from 13 on, as `26`: each program needs 12
         26.1: expected a version of macOS from 13 on, as `26`: each program needs 12
+        26_u16: expected a version of macOS from 13 on, as `26`: each program needs 12
+        65536: expected a version of macOS from 13 on, as `26`: each program needs 12
         "1": expected a version of three numbers, as `"1.4.0"`
-        1: expected a string with no substitution
-        Fs: this effect is listed twice
+        1: expected a string on one line, with no substitution
+        Fs: this name stands here twice
         "a.b": expected an array of packages' names, as `["hype.std"]`
         "a.b": this package is listed twice
-        1: expected a named tuple of effects, each with the packages that may use it, as `(Fs: ["mona.toml"])`
-        1: expected a named tuple of dependencies, as `(std: (path: "../std"))`
-        1: expected where the package is, as `(path: "../std")`
-        workspace: no workspace lists this package, so it has no dependency to take from one
-        a: this dependency is named twice
+        1: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
+        2: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
+        1: expected dependencies by their names, as `(std: Path("../std"))`
+        1: expected where the package is, as `Path("../std")`
+        Path: expected where the package is, as `Path("../std")`
+        Path(folder: "c"): expected where the package is, as `Path("../std")`
+        Some("d"): expected where the package is, as `Path("../std")`
+        Workspace: no workspace lists this package, so it has no dependency to take from one
+        Workspace(): expected where the package is, as `Path("../std")`
+        a: this name stands here twice
         core: every package has `core` with no entry, and no other dependency is named so
-        1: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
+        1: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
+        2: expected where the package is, as `Path("../std")`
+        b: no dependency has this name
         "b": expected `true`, `false` or a number, as `8_usize`
-        a: this option is named twice
+        - 1: expected `true`, `false` or a number, as `8_usize`
+        (1): expected `true`, `false` or a number, as `8_usize`
+        a: this name stands here twice
         "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
-        (git: "g"): a package of a repository is written as `(git: "https://example.org/mona/json", name: "mona.json", tag: "v1.4.0", hash: "h1:…")`, with a `path` where it is not at the root, or a `commit` in place of the `tag`: `hype add` writes one
+        Git: a package of a repository is written as `Git(url: "https://example.org/mona/json", name: "mona.json", at: Tag("v1.4.0"), hash: "h2:…")`, with a `folder` where it is not at the root: `hype add` writes one
         "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
-        "m": expected the name the package declares, as `"mona.json"`
+        "m": a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
         "/a": expected the package's folder in its repository, as `"library/std"`
         "1": expected the tag of a version, as `"v1.4.0"`
-        "h": expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case
-        "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
-        "m": expected the name the package declares, as `"mona.json"`
+        "h": expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case
         "1": expected a commit by its whole name, 40 digits of base 16 in lower case
-        "h": expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case
+        "h": expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case
+        "v1.0.0": expected a tag or a commit, as `Tag("v1.4.0")`
+        "h": expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case
 
     "
     assert(said.as_str() == expected)

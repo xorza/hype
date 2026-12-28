@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.slot_maps"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.slot_maps",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Values named by ids, and more about some of them in a table of its own. What both do at their ends is tested where
 // they are written.

@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Each place the language calls an item that this `core` has none of.
 struct Point { x: i32 }

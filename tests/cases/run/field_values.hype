@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.field_values"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.field_values",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.cmp.Eq
 use core.marker.Copy

@@ -43,6 +43,6 @@ src/main.hype:20:13: error: expected a type
 src/main.hype:21:16: error: a variable of a library is read and written in an `unsafe` block
     let read = foo
                ^^^
-safe/src/main.hype:1:31: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+safe/src/main.hype:1:31: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern "libfoo.so" let refused: i32
                               ^^^^^^^

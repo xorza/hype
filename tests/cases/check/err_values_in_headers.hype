@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_values_in_headers"
+//- package.hon
+Package(name: "corpus.err_values_in_headers")
 //- src/main.hype
 // A header and a bound are read before any value is computed and before the blocks that hold those of a type, so they
 // name none, by a name for a type or a default either.

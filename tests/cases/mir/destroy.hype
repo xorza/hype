@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // A drop of a value that may run a destructor, written out: its own, given a `&mut` to it,
 // then each part's in the order declared; an enum's by its variant, an array's in a loop.

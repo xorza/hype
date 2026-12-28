@@ -1,23 +1,22 @@
-//- package.hype
-name = "corpus.err_effect_lists"
-allow_unsafe = ["corpus.trusted"]
-allow_effects = (
-    Net: ["corpus.listed", "corpus.err_effect_lists"],
-    Clock: [],
-)
-dependencies = (
-    world: (path: "world"),
-    listed: (path: "listed"),
-    called: (path: "called"),
-    named: (path: "named"),
-    written: (path: "written"),
-    handle: (path: "handle"),
-    reference: (path: "reference"),
-    trusted: (path: "trusted"),
-    generic: (path: "generic"),
-    options: (path: "optional"),
-    tested: (path: "tested"),
-    quiet: (path: "quiet"),
+//- package.hon
+Package(
+    name: "corpus.err_effect_lists",
+    allow_unsafe: ["corpus.trusted"],
+    allow_effects: (Net: ["corpus.listed", "corpus.err_effect_lists"], Clock: []),
+    dependencies: (
+        world: Path("world"),
+        listed: Path("listed"),
+        called: Path("called"),
+        named: Path("named"),
+        written: Path("written"),
+        handle: Path("handle"),
+        reference: Path("reference"),
+        trusted: Path("trusted"),
+        generic: Path("generic"),
+        options: Path("optional"),
+        tested: Path("tested"),
+        quiet: Path("quiet"),
+    ),
 )
 //- src/main.hype
 // Each package that uses an effect of another one, at its first use, where the list of the effect leaves it out.
@@ -25,8 +24,8 @@ dependencies = (
 use world.net.Net
 
 fn sends{Net}() { Net.send(1) }
-//- world/package.hype
-name = "corpus.world"
+//- world/package.hon
+Package(name: "corpus.world")
 //- world/src/net.hype
 use core.box.Box
 
@@ -49,17 +48,21 @@ export struct Line { net: &dyn Net }
 impl Line {
     export fn close{Net}(self: &Self) { Net.send(3) }
 }
-//- listed/package.hype
-name = "corpus.listed"
-dependencies = (world: (path: "../world"), far: (path: "../far"))
+//- listed/package.hon
+Package(
+    name: "corpus.listed",
+    dependencies: (world: Path("../world"), far: Path("../far")),
+)
 //- listed/src/lib.hype
 use world.net.{Clock, Net}
 
 // Listed for `Net` alone.
 export fn run{Net, Clock}() { Net.send(Clock.now()) }
-//- far/package.hype
-name = "corpus.far"
-dependencies = (world: (path: "../world"))
+//- far/package.hon
+Package(
+    name: "corpus.far",
+    dependencies: (world: Path("../world")),
+)
 //- far/src/lib.hype
 use world.net.Net
 
@@ -68,16 +71,20 @@ export fn run{Net}() {
     Net.send(1)
     Net.send(2)
 }
-//- called/package.hype
-name = "corpus.called"
-dependencies = (world: (path: "../world"))
+//- called/package.hon
+Package(
+    name: "corpus.called",
+    dependencies: (world: Path("../world")),
+)
 //- called/src/lib.hype
 use world.net.{Net, send_all}
 
 export fn run{Net}() { send_all{Net}() }
-//- named/package.hype
-name = "corpus.named"
-dependencies = (world: (path: "../world"))
+//- named/package.hon
+Package(
+    name: "corpus.named",
+    dependencies: (world: Path("../world")),
+)
 //- named/src/lib.hype
 use core.alloc.Heap
 use core.box.Box
@@ -85,18 +92,22 @@ use world.net.{Hook, send_all}
 
 // No effect is named here, nor in the next.
 export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, send_all)) }
-//- written/package.hype
-name = "corpus.written"
-dependencies = (world: (path: "../world"))
+//- written/package.hon
+Package(
+    name: "corpus.written",
+    dependencies: (world: Path("../world")),
+)
 //- written/src/lib.hype
 use core.alloc.Heap
 use core.box.Box
 use world.net.{Hook, Net}
 
 export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }
-//- handle/package.hype
-name = "corpus.handle"
-dependencies = (world: (path: "../world"))
+//- handle/package.hon
+Package(
+    name: "corpus.handle",
+    dependencies: (world: Path("../world")),
+)
 //- handle/src/lib.hype
 use world.net.{Fake, Line, Net}
 
@@ -104,26 +115,32 @@ use world.net.{Fake, Line, Net}
 export fn close{Net}(line: &Line) {
     with Net = Fake() { line.close{Net}() }
 }
-//- reference/package.hype
-name = "corpus.reference"
-dependencies = (world: (path: "../world"))
+//- reference/package.hon
+Package(
+    name: "corpus.reference",
+    dependencies: (world: Path("../world")),
+)
 //- reference/src/lib.hype
 use world.net.{Fake, Net}
 
 export fn send{Net}(net: &dyn Net) {
     with Net = Fake() { net.send{Net}(5) }
 }
-//- trusted/package.hype
-name = "corpus.trusted"
-unsafe = true
-dependencies = (world: (path: "../world"))
+//- trusted/package.hon
+Package(
+    name: "corpus.trusted",
+    has_unsafe: true,
+    dependencies: (world: Path("../world")),
+)
 //- trusted/src/lib.hype
 use world.net.Net
 
 export fn run{Net}() { Net.send(6) }
-//- generic/package.hype
-name = "corpus.generic"
-dependencies = (world: (path: "../world"))
+//- generic/package.hon
+Package(
+    name: "corpus.generic",
+    dependencies: (world: Path("../world")),
+)
 //- generic/src/lib.hype
 use world.net.Net
 
@@ -131,19 +148,23 @@ use world.net.Net
 export fn run<T>{Net}(x: &T) {
     comptime for field in T.fields { Net.send(7) }
 }
-//- optional/package.hype
-name = "corpus.optional"
-options = (is_loud: false)
-dependencies = (world: (path: "../world"))
+//- optional/package.hon
+Package(
+    name: "corpus.optional",
+    options: (is_loud: false),
+    dependencies: (world: Path("../world")),
+)
 //- optional/src/lib.hype
 use options
 use world.net.Net
 
 @when(options.is_loud)
 export fn run{Net}() { Net.send(8) }
-//- tested/package.hype
-name = "corpus.tested"
-dependencies = (world: (path: "../world"))
+//- tested/package.hon
+Package(
+    name: "corpus.tested",
+    dependencies: (world: Path("../world")),
+)
 //- tested/src/lib.hype
 use world.net.{Fake, Net}
 
@@ -153,9 +174,11 @@ fn helper{Net}() { Net.send(9) }
 test "sends" fn() {
     with Net = Fake() { helper() }
 }
-//- quiet/package.hype
-name = "corpus.quiet"
-dependencies = (world: (path: "../world"))
+//- quiet/package.hon
+Package(
+    name: "corpus.quiet",
+    dependencies: (world: Path("../world")),
+)
 //- quiet/src/lib.hype
 use world.net.{Fake, Net}
 

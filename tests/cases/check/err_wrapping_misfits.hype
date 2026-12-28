@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_wrapping_misfits"
+//- package.hon
+Package(name: "corpus.err_wrapping_misfits")
 //- src/main.hype
 // A value that is wrapped in no `Some` and no `Ok` is told to be of another type than its place, whole.
 fn a() -> Option<Result<i32, u32>> { Err(true) }

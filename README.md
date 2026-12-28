@@ -36,7 +36,7 @@ version `tests/harness/rust-toolchain.toml` pins.
 ## Use
 
 `hype help` lists the commands: they check, build, run, test and format a package, add and update what it depends on, and
-answer an editor. A package is a folder with a `package.hype` and a `src`; [`examples/tour`](examples/tour) is one to try
+answer an editor. A package is a folder with a `package.hon` and a `src`; [`examples/tour`](examples/tour) is one to try
 them on, with a comment for each thing it shows.
 
 `hype build` writes an executable for Linux on aarch64 and x86-64, for macOS on Apple silicon and for Windows on x86-64, from
@@ -50,13 +50,13 @@ in this repository:
 hype add https://github.com/xorza/hype library/std --at <commit>
 ```
 
-`std` has `unsafe` code, which the program's `package.hype` allows by a line of its own:
+`std` has `unsafe` code, which the program's `package.hon` allows by a field of its own:
 
 ```
-allow_unsafe = ["hype.std"]
+allow_unsafe: ["hype.std"],
 ```
 
-A package that uses an effect of another one, as the network, is allowed that by name too, `allow_effects = (Net: ["mona.http"])`.
+A package that uses an effect of another one, as the network, is allowed that by name too, `allow_effects: (Net: ["mona.http"])`.
 
 `hype lsp` answers an editor by the [language server protocol](https://microsoft.github.io/language-server-protocol/).
 [`editors/zed`](editors/zed) is an extension for Zed that starts it. Zed shows exact colors and the types that are

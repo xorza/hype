@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // What a number has no trait of, and impls that fit a type which has the trait already.
 @lang(eq)

@@ -1,21 +1,30 @@
-apart/package.hype:2:23: error: no workspace lists this package, so it has no dependency to take from one
-dependencies = (json: workspace)
-                      ^^^^^^^^^
-own/package.hype:2:23: error: the workspace has a dependency of this name, which is taken by `workspace`
-dependencies = (json: (path: "../json"))
-                      ^^^^^^^^^^^^^^^^^
-other/package.hype:2:17: error: the workspace has no dependency of this name
-dependencies = (std: workspace)
-                ^^^
-shared/package.hype:2:1: error: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-allow_unsafe = 1
-^^^^^^^^^^^^
-shared/package.hype:3:1: error: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-pins = ()
-^^^^
-shared/package.hype:4:1: error: a manifest has no key of this name
-members = ["a"]
-^^^^^^^
-option/package.hype:2:43: error: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-dependencies = (apart: (path: "../apart", options: (a: true)))
-                                          ^^^^^^^
+apart/package.hon:3:26: error: no workspace lists this package, so it has no dependency to take from one
+    dependencies: (json: Workspace),
+                         ^^^^^^^^^
+own/package.hon:3:26: error: the workspace has a package of this name, which is taken by `Workspace`
+    dependencies: (json: Path("../json")),
+                         ^^^^^^^^^^^^^^^
+other/package.hon:3:20: error: the workspace has no package of this name
+    dependencies: (std: Workspace),
+                   ^^^
+shared/package.hon:3:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+    allow_unsafe: 1,
+    ^^^^^^^^^^^^
+shared/package.hon:3:19: error: expected an array of packages' names, as `["hype.std"]`
+    allow_unsafe: 1,
+                  ^
+shared/package.hon:4:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+    pins: (),
+    ^^^^
+shared/package.hon:5:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+    allow_effects: (),
+    ^^^^^^^^^^^^^
+shared/package.hon:6:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+    set_options: (),
+    ^^^^^^^^^^^
+shared/package.hon:7:5: error: there is no field of this name
+    members: (a: "a"),
+    ^^^^^^^
+option/package.hon:4:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
+    set_options: (apart: (a: true)),
+    ^^^^^^^^^^^

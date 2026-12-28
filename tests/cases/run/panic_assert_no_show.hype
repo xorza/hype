@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_assert_no_show"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_assert_no_show",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Two values of a type with no `Show`, after conditions that hold: of floats, of a value that is
 // made once, and of ones that are no comparison.

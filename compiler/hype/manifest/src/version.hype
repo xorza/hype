@@ -7,6 +7,10 @@ use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
+use error.Form
+use reader.Reader
+use syntax.node.NodeId
+use written.Written
 
 /// A package's version, `1.4.0`: three numbers, each of 32 bits, which
 /// say its place in the order and nothing else.
@@ -25,6 +29,12 @@ impl Version {
     /// The version a tag names, `v1.4.0`.
     export fn of_tag(tag: &Str) -> Option<Self> {
         Version.new(tag.strip_prefix('v')?)
+    }
+}
+
+impl Written for Version {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        reader.read_text(value, Form.Version, |text| Version.new(text))
     }
 }
 

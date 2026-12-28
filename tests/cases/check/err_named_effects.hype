@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.err_named_effects"
-dependencies = (far: (path: "far"))
-//- far/package.hype
-name = "corpus.far"
+//- package.hon
+Package(
+    name: "corpus.err_named_effects",
+    dependencies: (far: Path("far")),
+)
+//- far/package.hon
+Package(name: "corpus.far")
 //- far/src/far.hype
 export effect Log {
     export fn line(self: &Self, n: i64)

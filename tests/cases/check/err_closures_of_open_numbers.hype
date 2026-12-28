@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_closures_of_open_numbers"
+//- package.hon
+Package(name: "corpus.err_closures_of_open_numbers")
 //- src/main.hype
 // A number that nothing gives a type is told of, and what is wrong in the body of a closure that takes one is too.
 fn run(f: fn()) { }

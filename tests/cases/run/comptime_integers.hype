@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.comptime_integers"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.comptime_integers",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Each operator of integers of each kind of width gives at compile time what it gives in a run, by a hash of
 // all results, where the numbers of the run are known to nobody.

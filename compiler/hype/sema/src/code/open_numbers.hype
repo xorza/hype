@@ -109,8 +109,7 @@ impl Open {
             // No value is one of these.
             .File(..) |
             .Doc |
-            .Manifest(_) |
-            .Entry(..) |
+            .Hon(_) |
             .Attribute(_) |
             .When(_) |
             .Fn(..) |

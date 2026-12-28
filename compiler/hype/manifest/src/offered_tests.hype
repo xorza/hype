@@ -1,0 +1,122 @@
+@when(test) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use offered.{ManifestFile, offered}
+use source.span.Span
+use syntax.tokens.Tokens
+
+/// What is offered at the `|` of `marked`, in the place of the letters before it.
+fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> String {
+    let (before:, after:) = marked.split_once("|") else { panic("${marked} has no mark") }
+    let text = String.from(heap, "${before}${after}")
+    let bytes = before.as_bytes()
+    mut start = bytes.len()
+    while start > 0 && char.from(bytes[start - 1]).is_ascii_letter() {
+        start -= 1
+    }
+    let word = Span.new(start, bytes.len())
+    mut errors = Vec.new(heap)
+    let tokens = Tokens.lex(heap, text.as_str(), &mut errors)
+    mut names = String.new(heap)
+    for one in offered(heap, file, &tokens, text.as_str(), word) {
+        if !names.is_empty() {
+            names.append(" ")
+        }
+        names.append("${one.name}:${one.form}")
+    }
+    names
+}
+
+test "what may be written in a manifest is offered" fn(heap: Heap) {
+    let of_source = "Path:Fields Git:Fields"
+    let cases = [
+        (text: "|", names: "Package:Fields"),
+        (text: "// A comment.\nPa|", names: "Package:Fields"),
+        // Each field but those that stand there, before the cursor and after it, with commas left out.
+        (
+            text:
+                "Package(\n    name: \"a.b\", macos: 26, |\n    dependencies: (version: 1), options: (), pins: (), executable: \"b\", set_options: (),\n)",
+            names:
+                "version:Field has_unsafe:Field windowed:Field allow_unsafe:Field allow_effects:Field",
+        ),
+        // The one that the cursor is in is no other.
+        (
+            text:
+                "Package(name|: \"a.b\", version: \"1.0.0\", executable: \"b\", macos: 26, options: (), dependencies: (), set_options: (), pins: (), allow_unsafe: [], allow_effects: ())",
+            names: "name:Field has_unsafe:Field windowed:Field",
+        ),
+        (text: "Package(has_unsafe: |", names: "true:Word false:Word"),
+        (text: "Package(has_unsafe: t|, name: \"a.b\")", names: "true:Word false:Word"),
+        (text: "Package(options: (loud: |))", names: "true:Word false:Word"),
+        (text: "Package(set_options: (json: (loud: |)))", names: "true:Word false:Word"),
+        (text: "Package(dependencies: (std: |", names: "Path:Fields Git:Fields Workspace:Variant"),
+        (
+            text: "Package(dependencies: (std:\n    // Here.\n    |",
+            names: "Path:Fields Git:Fields Workspace:Variant",
+        ),
+        (text: "Package(pins: (std: |))", names: of_source),
+        (
+            text: "Package(dependencies: (std: Path(\"a\"), json: Git(name: \"a.b\", |)))",
+            names: "url:Field at:Field folder:Field hash:Field",
+        ),
+        (text: "Package(pins: (json: Git(at: |)))", names: "Tag:Fields Commit:Fields"),
+        // Texts, numbers, comments, and names that the file gives itself.
+        (text: "Package(name: |)", names: ""),
+        (text: "Package(name: \"a|\")", names: ""),
+        (text: "Package(name: \"|\")", names: ""),
+        (text: "Package(name: \"a.b\", // na|\n)", names: ""),
+        (text: "Package(macos: |)", names: ""),
+        (text: "Package(dependencies: (|))", names: ""),
+        (text: "Package(dependencies: (std: Path(|)))", names: ""),
+        (text: "Package(pins: (json: Git(at: Tag(|))))", names: ""),
+        (text: "Package(allow_unsafe: [|])", names: ""),
+        // No field, no value and no type of these names.
+        (text: "Package(naem: |)", names: ""),
+        (text: "Package(dependencies: (a: Other(|)))", names: ""),
+        (text: "Workspace(|)", names: ""),
+        (text: "(|)", names: ""),
+        // After the value, and with a bracket too many.
+        (text: "Package(name: \"a.b\") |", names: ""),
+        (text: "Package()) , |", names: ""),
+    ]
+    for one in &cases {
+        let names = names_at(heap, ManifestFile.Package, one.text)
+        if names.as_str() != one.names {
+            panic("${one.text}: ${names}, and not ${one.names}")
+        }
+    }
+    let cases = [
+        (text: "|", names: "Workspace:Fields"),
+        (
+            text: "Workspace(members: (a: \"a\"), |)",
+            names:
+                "dependencies:Field set_options:Field pins:Field allow_unsafe:Field allow_effects:Field",
+        ),
+        // Its dependencies are taken from no workspace.
+        (text: "Workspace(dependencies: (std: |))", names: of_source),
+        (text: "Workspace(members: (a: |))", names: ""),
+    ]
+    for one in &cases {
+        let names = names_at(heap, ManifestFile.Workspace, one.text)
+        if names.as_str() != one.names {
+            panic("${one.text}: ${names}, and not ${one.names}")
+        }
+    }
+}
+
+test "what is offered says what it is for" fn(heap: Heap) {
+    mut errors = Vec.new(heap)
+    let tokens = Tokens.lex(heap, "Package()", &mut errors)
+    let all = offered(heap, ManifestFile.Package, &tokens, "Package()", Span.new(8, 8))
+    assert(all[3].name.as_str() == "has_unsafe")
+    assert(
+        all[3].about.as_str() ==
+            "Whether it may hold `unsafe` blocks and `extern` functions. Without it, it may not.",
+    )
+    // Each has some words.
+    assert(all.iter().all(|one| one.about.len() > 10))
+}

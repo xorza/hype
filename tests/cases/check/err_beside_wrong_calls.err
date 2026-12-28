@@ -103,7 +103,7 @@ fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go
 src/main.hype:74:79: error: `T` has no method `go`
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                                                               ^^
-src/main.hype:79:5: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:79:5: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
     unsafe { (*p).a.move() }
     ^^^^^^
 src/main.hype:79:14: error: `.move()` and `.drop()` end a place, and this one is behind a pointer

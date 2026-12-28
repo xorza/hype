@@ -33,7 +33,7 @@ fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
     let package = SCRATCH.folder(
         &asked.place("async"),
         &[
-            ("package.hype", b"name = \"mona.game\""),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             ("src/jobs.hype", b"pub async fn size() -> usize { 7 }\n"),
             (
                 "src/main.hype",
@@ -53,15 +53,15 @@ fn every_error_of_a_package_prints_in_one_order(asked: Compiler) {
     // The manifest, then each folder's files by name, then its folders: `src/b.hype` is
     // read, has no error, and stands before `src/a/deep.hype`.
     let expected = "\
-errors/package.hype:1:10: error: expected `true` or `false`
-unsafe = maybe
-         ^^^^^
-errors/package.hype:2:8: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
-name = \"game\"
-       ^^^^^^
-errors/package.hype:3:1: error: a manifest has no key of this name
-title = \"Game\"
-^^^^^
+errors/package.hon:2:17: error: expected `true` or `false`
+    has_unsafe: maybe,
+                ^^^^^
+errors/package.hon:3:11: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+    name: \"game\",
+          ^^^^^^
+errors/package.hon:4:5: error: there is no field of this name
+    title: \"Game\",
+    ^^^^^
 errors/src/a.hype:2:19: error: expected `,` or `)`, found the end of the line
     let x = (1 + 2
                   ^
@@ -130,7 +130,7 @@ fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
     SCRATCH.folder(
         &asked.place("warned/game"),
         &[
-            ("package.hype", b"name = \"mona.game\""),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             ("src/main.hype", main.as_bytes()),
         ],
     );
@@ -198,12 +198,16 @@ of_both! {
     a_program_is_found_among_the_members,
     what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path,
     a_member_lies_in_its_workspace,
+    a_manifest_is_read_as_the_format_says,
     a_program_is_the_same_with_a_test_and_without,
 }
 
 fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
+        (
+            "package.hon",
+            b"Package(name: \"mona.game\", has_unsafe: true)",
+        ),
         ("src/main.hype", b"fn main() { }"),
     ];
     let silent = printed("");
@@ -322,7 +326,10 @@ fn a_program_runs_from_inside_its_package(asked: Compiler) {
     let package = SCRATCH.folder(
         &asked.place("interpret_inside"),
         &[
-            ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
+            (
+                "package.hon",
+                b"Package(name: \"mona.game\", has_unsafe: true)",
+            ),
             (
                 "src/main.hype",
                 b"fn take(x: i64) { }\nfn main() {\n    take(7 / (7 - 7))\n}",
@@ -341,7 +348,7 @@ fn a_program_runs_from_inside_its_package(asked: Compiler) {
         let package = SCRATCH.folder(
             &asked.place("run_no_main"),
             &[
-                ("package.hype", b"name = \"mona.game\""),
+                ("package.hon", b"Package(name: \"mona.game\")"),
                 ("src/main.hype", main.as_bytes()),
             ],
         );
@@ -407,21 +414,21 @@ fn assert_not_loaded(asked: Compiler, folder: &Path, line_start: &str) {
 fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
     // The rest of each line is the system's own words.
     let no_manifest = SCRATCH.folder(&asked.place("no_manifest"), &[("src/main.hype", b"")]);
-    assert_not_loaded(asked, &no_manifest, "package.hype: error: ");
+    assert_not_loaded(asked, &no_manifest, "package.hon: error: ");
 
-    assert_not_loaded(asked, &no_manifest.join("src"), "package.hype: error: ");
+    assert_not_loaded(asked, &no_manifest.join("src"), "package.hon: error: ");
     let no_folder = asked.run(&no_manifest, &["check", "src/main.hype"]);
     assert_eq!(no_folder.end, End::Status(1));
     assert!(
         no_folder
             .stderr
-            .starts_with("src/main.hype/package.hype: error: "),
+            .starts_with("src/main.hype/package.hon: error: "),
         "{no_folder:?}"
     );
 
     let no_src = SCRATCH.folder(
         &asked.place("no_src"),
-        &[("package.hype", b"name = \"mona.game\"")],
+        &[("package.hon", b"Package(name: \"mona.game\")")],
     );
     assert_not_loaded(asked, &no_src, "src: error: ");
 
@@ -429,16 +436,16 @@ fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
     let not_text = SCRATCH.folder(
         &asked.place("not_text"),
         &[
-            ("package.hype", b"name = \"mona.game\""),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             ("src/a/main.hype", b"fn main() { }\xff"),
         ],
     );
     assert_not_loaded(asked, &not_text, "src/a/main.hype: error: not UTF-8\n");
     let not_text = SCRATCH.folder(
         &asked.place("not_text_manifest"),
-        &[("package.hype", b"\xff")],
+        &[("package.hon", b"\xff")],
     );
-    assert_not_loaded(asked, &not_text, "package.hype: error: not UTF-8\n");
+    assert_not_loaded(asked, &not_text, "package.hon: error: not UTF-8\n");
 }
 
 /// A file or a folder under `src` whose name is no UTF-8 is told of by the name as it can be shown, whatever the
@@ -460,7 +467,7 @@ fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
         let folder = SCRATCH.folder(
             &asked.place(&format!("name_no_text_{nth}")),
             &[
-                ("package.hype", b"name = \"mona.game\"\n"),
+                ("package.hon", b"Package(name: \"mona.game\")\n"),
                 ("src/main.hype", b"fn main() { }\n"),
             ],
         );
@@ -484,7 +491,7 @@ fn a_name_that_starts_with_a_dot_is_no_module(asked: Compiler) {
     let folder = SCRATCH.folder(
         &asked.place("dot_names"),
         &[
-            ("package.hype", b"name = \"mona.game\"\n"),
+            ("package.hon", b"Package(\n    name: \"mona.game\",\n)\n"),
             ("src/main.hype", b"fn main() { }\n"),
             ("src/._main.hype", b"\x00\x05\x16\x07\xff"),
             ("src/.old/main.hype", b"no module"),
@@ -511,12 +518,12 @@ fn a_link_is_no_module(asked: Compiler) {
     let root = SCRATCH.folder(
         &asked.place("module_links"),
         &[
-            ("app/package.hype", b"name = \"mona.app\"\n"),
+            ("app/package.hon", b"Package(name: \"mona.app\")\n"),
             file("app/src/a.hype"),
             file("app/src/sub/b.hype"),
             file("app/made/c.hype"),
             file("shared/x.hype"),
-            ("other/package.hype", b"name = \"mona.other\"\n"),
+            ("other/package.hon", b"Package(name: \"mona.other\")\n"),
         ],
     );
     let refused = |path: &str| {
@@ -552,7 +559,7 @@ fn folders_nest_to_a_bound(asked: Compiler) {
     let at_bound = SCRATCH.folder(
         &asked.place("depth_32"),
         &[
-            ("package.hype", b"name = \"mona.game\""),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             (&format!("{}/deep.hype", nested(32)), wrong),
         ],
     );
@@ -570,7 +577,7 @@ fn folders_nest_to_a_bound(asked: Compiler) {
     let past_bound = SCRATCH.folder(
         &asked.place("depth_33"),
         &[
-            ("package.hype", b"name = \"mona.game\""),
+            ("package.hon", b"Package(name: \"mona.game\")"),
             (&format!("{}/deep.hype", nested(33)), wrong),
         ],
     );
@@ -584,19 +591,24 @@ fn folders_nest_to_a_bound(asked: Compiler) {
 fn a_package_reached_by_two_paths_is_loaded_once(asked: Compiler) {
     // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
     // twice, its module would be two, and the error in it printed twice.
-    let packages = SCRATCH.folder(&asked.place("two_paths"),
+    let packages = SCRATCH.folder(
+        &asked.place("two_paths"),
         &[
             (
-                "app/package.hype",
-                b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"), text: (path: \"../text/\"))",
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (json: Path(\"../json\"), \
+                  text: Path(\"../text/\")))",
             ),
-            ("app/src/main.hype", b"use text.words\nfn main() { words.f() }"),
             (
-                "json/package.hype",
-                b"name = \"mona.json\"\ndependencies = (text: (path: \"../app/../text\"))",
+                "app/src/main.hype",
+                b"use text.words\nfn main() { words.f() }",
+            ),
+            (
+                "json/package.hon",
+                b"Package(name: \"mona.json\", dependencies: (text: Path(\"../app/../text\")))",
             ),
             ("json/src/parse.hype", b""),
-            ("text/package.hype", b"name = \"mona.text\""),
+            ("text/package.hon", b"Package(name: \"mona.text\")"),
             ("text/src/words.hype", b"export fn f() { 1_i32 }"),
         ],
     );
@@ -622,16 +634,19 @@ fn a_path_through_a_link_is_shown_as_it_is_written(asked: Compiler) {
     let root = SCRATCH.folder(
         &asked.place("links"),
         &[
-            ("workspace.hype", b"members = [\"app\", \"link\"]"),
             (
-                "app/package.hype",
-                b"name = \"mona.app\"\ndependencies = (text: (path: \"../link/../text\"))",
+                "workspace.hon",
+                b"Workspace(members: (app: \"app\", link: \"link\"))",
+            ),
+            (
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (text: Path(\"../link/../text\")))",
             ),
             ("app/src/main.hype", b"fn main() { }"),
-            ("text/package.hype", b"name = \"mona.other\""),
+            ("text/package.hon", b"Package(name: \"mona.other\")"),
             ("text/src/words.hype", b""),
-            ("far/lib/package.hype", b"name = \"mona.lib\""),
-            ("far/text/package.hype", b"name = \"mona.text\""),
+            ("far/lib/package.hon", b"Package(name: \"mona.lib\")"),
+            ("far/text/package.hon", b"Package(name: \"mona.text\")"),
             ("far/text/src/words.hype", wrong),
         ],
     );
@@ -645,22 +660,22 @@ fn a_path_through_a_link_is_shown_as_it_is_written(asked: Compiler) {
             .starts_with("app/../link/../text/src/words.hype:1:12: error: "),
         "{run:?}"
     );
-    let error = "workspace.hype: error: the member `link` is behind a link, or in a workspace of \
+    let error = "workspace.hon: error: the member `link` is behind a link, or in a workspace of \
                  its own\n";
     assert_eq!(stray, gave(1, "", error));
 }
 
 fn packages_that_depend_on_each_other_are_not_loaded(asked: Compiler) {
     let manifest = |name: &str, other: &str| {
-        format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
+        format!("Package(name: \"mona.{name}\", dependencies: ({other}: Path(\"../{other}\")))")
     };
     let (a, b) = (manifest("a", "b"), manifest("b", "a"));
     let packages = SCRATCH.folder(
         &asked.place("cycle"),
         &[
-            ("a/package.hype", a.as_bytes()),
+            ("a/package.hon", a.as_bytes()),
             ("a/src/main.hype", b"fn main() { }"),
-            ("b/package.hype", b.as_bytes()),
+            ("b/package.hon", b.as_bytes()),
             ("b/src/lib.hype", b""),
         ],
     );
@@ -669,7 +684,7 @@ fn packages_that_depend_on_each_other_are_not_loaded(asked: Compiler) {
         gave(
             1,
             "",
-            "package.hype: error: the package depends on itself: . -> ../b -> .\n"
+            "package.hon: error: the package depends on itself: . -> ../b -> .\n"
         )
     );
 }
@@ -722,10 +737,11 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
     fs::metadata(root.join("alone/build").join(*HOST)).unwrap();
 
     // No two members write one file, whether one is built or all, unless a path is named.
-    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
+    let manifest = fs::read_to_string(root.join("tool/package.hon")).unwrap();
     let executable = |name: &str| {
-        let text = format!("{manifest}executable = \"{name}\"\n");
-        fs::write(root.join("tool/package.hype"), text).unwrap();
+        let field = format!("executable: \"{name}\", name:");
+        let text = manifest.replacen("name:", &field, 1);
+        fs::write(root.join("tool/package.hon"), text).unwrap();
     };
     executable("app");
     let shared = |first: &str, second: &str, workspace: &str| {
@@ -735,13 +751,13 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
         );
         gave(1, "", &text)
     };
-    let file = "workspace.hype";
+    let file = "workspace.hon";
     assert_eq!(asked.run(&root, &["build"]), shared("app", "tool", file));
     assert_eq!(
         asked.run(&root, &["build", "tool"]),
         shared("tool", "app", file)
     );
-    let above_file = "../workspace.hype";
+    let above_file = "../workspace.hon";
     let from_tool = asked.run(&root.join("tool"), &["build"]);
     assert_eq!(from_tool, shared("tool", "app", above_file));
     let named = ["build", "tool", "--output", "tool.exe"];
@@ -751,10 +767,10 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
     assert_eq!(asked.run(&root, &["build"]), gave(0, "", ""));
     program("lib");
     program("app");
-    fs::write(root.join("tool/package.hype"), manifest).unwrap();
+    fs::write(root.join("tool/package.hon"), manifest).unwrap();
 
     // Two programs: a command that takes one is told which.
-    let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
+    let several = "workspace.hon: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
     let error = gave(1, "", several);
     assert_eq!(asked.run_program(&root, &[]), error);
@@ -764,21 +780,21 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
 
 fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) {
     let root = workspace(&asked.place("unsafe_packages"));
-    let shared = with_root(
-        "dependencies = (std: (path: \"{repo}/library/std\"), lib: (path: \"libs/lib\"))\n",
+    let stated = with_root(
+        "Workspace(members: (app: \"app\", lib: \"libs/lib\", tool: \"tool\"), \
+         dependencies: (std: Path(\"{repo}/library/std\")))\n",
     );
-    let members = "members = [\"app\", \"libs/lib\", \"tool\"]\n";
-    fs::write(root.join("workspace.hype"), format!("{members}{shared}")).unwrap();
+    fs::write(root.join("workspace.hon"), stated).unwrap();
     // A member has its own word alone.
     fs::write(
-        root.join("libs/lib/package.hype"),
-        "name = \"mona.lib\"\nunsafe = true\ndependencies = (std: workspace)\n",
+        root.join("libs/lib/package.hon"),
+        "Package(name: \"mona.lib\", has_unsafe: true, dependencies: (std: Workspace))\n",
     )
     .unwrap();
-    let refused = "workspace.hype: error: `hype.std` may have `unsafe` code, which this file \
-                   allows only to the packages it lists, as `allow_unsafe = [\"hype.std\"]`\n\
-                   app/package.hype:2:17: note: it is taken here\n\
-                   dependencies = (std: workspace, lib: workspace)\n                ^^^\n";
+    let refused = "workspace.hon: error: `hype.std` may have `unsafe` code, which this file \
+                   allows only to the packages it lists, as `allow_unsafe: [\"hype.std\"]`\n\
+                   app/package.hon:1:42: note: it is taken here\n\
+                   Package(name: \"mona.app\", dependencies: (std: Workspace, lib: Workspace))\n                                         ^^^\n";
     for package in [".", "app"] {
         assert_eq!(
             asked.run(&root, &["check", package]),
@@ -791,31 +807,32 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) 
 fn a_program_is_found_among_the_members(asked: Compiler) {
     let root = workspace(&asked.place("one_program"));
     let list = |members: &str| {
-        let shared = with_root("(std: (path: \"{repo}/library/std\"), lib: (path: \"libs/lib\"))");
+        let std = with_root("Path(\"{repo}/library/std\")");
         let text = format!(
-            "members = [{members}]\nallow_unsafe = [\"hype.std\"]\ndependencies = {shared}\n"
+            "Workspace(members: ({members}), allow_unsafe: [\"hype.std\"], \
+             dependencies: (std: {std}))\n"
         );
-        fs::write(root.join("workspace.hype"), text).unwrap();
+        fs::write(root.join("workspace.hon"), text).unwrap();
     };
-    list("\"libs/lib\", \"tool\"");
+    list("lib: \"libs/lib\", tool: \"tool\"");
     assert_eq!(asked.run_program(&root, &[]), gave(2, "", ""));
-    list("\"libs/lib\"");
+    list("lib: \"libs/lib\"");
     for run in [asked.run_program(&root, &[]), asked.run(&root, &["build"])] {
         assert_eq!(
             run,
             gave(
                 1,
                 "",
-                "workspace.hype: error: no member has a `src/main.hype`\n"
+                "workspace.hon: error: no member has a `src/main.hype`\n"
             )
         );
     }
 
     // A package in the workspace's own folder comes before the others.
     fs::create_dir_all(root.join("src")).unwrap();
-    fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
+    fs::write(root.join("package.hon"), "Package(name: \"mona.root\")\n").unwrap();
     fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
-    list("\"tool\", \".\", \"libs/lib\"");
+    list("tool: \"tool\", root: \".\", lib: \"libs/lib\"");
     assert_eq!(asked.run_program(&root, &[]), gave(7, "", ""));
     assert_eq!(asked.run_program(&root, &["tool"]), gave(2, "", ""));
     assert_eq!(asked.run(&root, &["check"]), gave(0, "", ""));
@@ -853,31 +870,31 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path(asked: Com
 
     // A package that no workspace lists takes nothing from one, though it lies in its folder.
     write(
-        "alone/package.hype",
-        "name = \"mona.alone\"\ndependencies = (lib: workspace)\n",
+        "alone/package.hon",
+        "Package(name: \"mona.alone\", dependencies: (lib: Workspace))\n",
     );
     assert_eq!(
         asked.run(&root, &["check", "alone"]),
         gave(
             1,
             "",
-            "alone/package.hype:2:22: error: no workspace lists this package, so it has no \
+            "alone/package.hon:1:49: error: no workspace lists this package, so it has no \
              dependency to take from one\n\
-             dependencies = (lib: workspace)\n                     ^^^^^^^^^\n"
+             Package(name: \"mona.alone\", dependencies: (lib: Workspace))\n                                                ^^^^^^^^^\n"
         )
     );
 
     // The members of a workspace whose file is wrong are not known, so it alone is told of.
-    write("workspace.hype", "members = [\"app\", 1]\ntitle = 1\n");
+    write("workspace.hon", "Workspace(members: (app: 1), title: 1)\n");
     let of_the_workspace = |file: &str| {
         gave(
             1,
             "",
             &format!(
-                "{file}:1:19: error: expected a string with no substitution\n\
-                 members = [\"app\", 1]\n                  ^\n\
-                 {file}:2:1: error: a workspace has no key of this name\n\
-                 title = 1\n^^^^^\n"
+                "{file}:1:26: error: expected a string on one line, with no substitution\n\
+                 Workspace(members: (app: 1), title: 1)\n                         ^\n\
+                 {file}:1:30: error: there is no field of this name\n\
+                 Workspace(members: (app: 1), title: 1)\n                             ^^^^^\n"
             ),
         )
     };
@@ -887,9 +904,48 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path(asked: Com
         asked.run_program(&root, &[]),
         asked.run(&root, &["check", "tool"]),
     ] {
-        let Run { stderr, .. } = of_the_workspace("workspace.hype");
+        let Run { stderr, .. } = of_the_workspace("workspace.hon");
         assert!(run.stderr.starts_with(&stderr), "{}", run.stderr);
         assert_eq!(run.end, End::Status(1));
+    }
+}
+
+/// The cases of `docs/HON.md` that are a package's: each valid one is taken, and of the others the first error is at the
+/// line that its first comment names.
+fn a_manifest_is_read_as_the_format_says(asked: Compiler) {
+    let cases = |folder: &str| {
+        let folder = repository().join("tests/hon").join(folder);
+        let files = fs::read_dir(folder).unwrap().map(|it| it.unwrap().path());
+        let files = files.filter(|path| path.extension().is_some_and(|it| it == "hon"));
+        let files = files.map(|path| fs::read_to_string(path).unwrap());
+        // The others are of a type that the package there has.
+        let mut files: Vec<String> = files.filter(|text| !text.contains("Save(")).collect();
+        files.sort_unstable();
+        files
+    };
+    let place = asked.place("hon");
+    let checked = |text: &String| {
+        let folder = SCRATCH.folder(
+            &place,
+            &[("package.hon", text.as_bytes()), ("src/a.hype", b"")],
+        );
+        asked.run(&folder, &["check"])
+    };
+    let [valid, invalid] = ["valid", "invalid"].map(cases);
+    assert!(valid.len() > 5, "{}", valid.len());
+    assert!(invalid.len() > 20, "{}", invalid.len());
+    for text in &valid {
+        let run = checked(text);
+        assert_eq!(run.stderr, "", "{text}");
+        assert_eq!(run.end, End::Status(0), "{text}");
+    }
+    for text in &invalid {
+        let (_, line) = text.split_once("// wrong at ").unwrap();
+        let (line, _) = line.split_once(':').unwrap();
+        let run = checked(text);
+        let expected = format!("package.hon:{line}:");
+        assert!(run.stderr.starts_with(&expected), "{text}\n{}", run.stderr);
+        assert_eq!(run.end, End::Status(1), "{text}");
     }
 }
 
@@ -897,20 +953,24 @@ fn a_member_lies_in_its_workspace(asked: Compiler) {
     let root = SCRATCH.folder(
         &asked.place("stray"),
         &[
-            ("workspace.hype", b"members = [\"inner/lib\"]"),
-            ("inner/workspace.hype", b"members = [\"lib\"]"),
-            ("inner/lib/package.hype", b"name = \"mona.lib\""),
+            ("workspace.hon", b"Workspace(members: (lib: \"inner/lib\"))"),
+            ("inner/workspace.hon", b"Workspace(members: (lib: \"lib\"))"),
+            ("inner/lib/package.hon", b"Package(name: \"mona.lib\")"),
             ("inner/lib/src/lib.hype", b""),
         ],
     );
-    let stray = "workspace.hype: error: the member `inner/lib` is behind a link, or in a \
+    let stray = "workspace.hon: error: the member `inner/lib` is behind a link, or in a \
                  workspace of its own\n";
     assert_eq!(asked.run(&root, &["check"]), gave(1, "", stray));
     // The nearest workspace is the one that counts.
     assert_eq!(asked.run(&root, &["check", "inner"]), gave(0, "", ""));
     assert_eq!(asked.run(&root, &["check", "inner/lib"]), gave(0, "", ""));
 
-    fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
+    fs::write(
+        root.join("workspace.hon"),
+        "Workspace(members: (gone: \"gone\"))",
+    )
+    .unwrap();
     assert_not_loaded(asked, &root, "gone: error: ");
 }
 
@@ -936,7 +996,7 @@ fn a_file_and_its_impl_for_f16_are_both_checked() {
     let root = SCRATCH.folder(
         "self/subset",
         &[
-            ("package.hype", b"name = \"test.subset\"\n"),
+            ("package.hon", b"Package(name: \"test.subset\")\n"),
             (
                 "src/main.hype",
                 b"use mixed.value\nfn main() { let n = value() }\n",
@@ -981,7 +1041,10 @@ fn a_program_is_there_while_it_is_built_again() {
     let folder = SCRATCH.folder(
         "self/built_again",
         &[
-            ("package.hype", b"name = \"mona.game\"\nunsafe = true\n"),
+            (
+                "package.hon",
+                b"Package(name: \"mona.game\", has_unsafe: true)\n",
+            ),
             ("src/main.hype", b"fn main() { }\n"),
         ],
     );
@@ -1142,8 +1205,8 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
         );
     }
     assert_eq!(asked.run(&folder, &["build", "--version"]), version);
-    let library = fs::read_to_string(repository().join("library/core/package.hype")).unwrap();
-    let (_, stated) = library.split_once("\nversion = \"").unwrap();
+    let library = fs::read_to_string(repository().join("library/core/package.hon")).unwrap();
+    let (_, stated) = library.split_once("\n    version: \"").unwrap();
     let (stated, _) = stated.split_once('"').unwrap();
     assert_eq!(version, gave(0, &format!("{name} {stated}\n"), ""));
 }
@@ -1155,86 +1218,147 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
     let manifests = [
         "",
         "// Nothing set.\n",
-        "unsafe = true\nversion = \"1.0.0\"\n",
-        "name = \"\"",
-        "name = \"game\"",
-        "name = \"mona.game\"",
-        "name = \"mona.game.extra\"",
-        "name = \"Mona.game\"",
-        "name = \"mona.g\\x61me\"",
-        "name = 1",
-        "name = mona.game",
-        "name = \"${a}.b\"",
-        "name = \"game\"\nname = \"mona.game\"",
-        "name = \"a.b\"\nname = \"a.b\"",
-        "name \"a.b\"",
-        "unsafe = true\ntitle = 1\n",
+        "Package(has_unsafe: true, version: \"1.0.0\")\n",
+        "Package(name: \"\")",
+        "Package(name: \"game\")",
+        "Package(name: \"mona.game\")",
+        "Package(name: \"mona.game.extra\")",
+        "Package(name: \"Mona.game\")",
+        "Package(name: \"mona.g\\x61me\")",
+        "Package(name: 1)",
+        "Package(name: mona.game)",
+        "Package(name: \"${a}.b\")",
+        "Package(name: \"game\", name: \"mona.game\")",
+        "Package(name: \"a.b\", name: \"a.b\")",
+        "Package(name \"a.b\")",
+        "Package(name: \"a.b\") Package",
+        "Package(name: \"a.b\")\n// More.\n\n1",
+        "Package(name: \"a.b\", name)",
+        "Package(name: \"a.b\", \"c.d\")",
+        "Package(name: \"a.b\", ..)",
+        "Package(name:)",
+        "Package(name: \"a.b\",)",
+        "Package(name: \"\n    a.b\n\")",
+        "Package{A}(name: \"a.b\")",
+        "Package.New(name: \"a.b\")",
+        "Package",
+        "Package()",
+        "Package (name: \"a.b\")",
+        "package(name: \"a.b\")",
+        "Workspace(members: ())",
+        "(name: \"a.b\")",
+        "(Package(name: \"a.b\"))",
+        "[Package(name: \"a.b\")]",
+        "\"a.b\"",
+        "None",
+        "name: \"a.b\"",
+        "/// Of the package.\nPackage(name: \"a.b\")",
+        "//! Of the file.\nPackage(name: \"a.b\")",
+        "\u{feff}Package(name: \"a.b\")",
+        "Package(name: \"a.b\u{202e}\")",
+        "Package(name: \"a.b\"",
+        "Package(name: \"a.b\"))",
+        "Package(name: \"a.b\", has_unsafe: true, title: 1)\n",
     ];
     // Each of these is of a manifest that names its package, after them.
     let lines = [
-        "title = \"game\"",
-        "unsafe true",
-        "unsafe =",
-        "= true",
-        "unsafe = true false",
-        "unsafe = false",
-        "unsafe = true\nunsafe = true",
-        "unsafe = 1",
-        "unsafe = (a: true)",
-        "a = 1\nunsafe = true\nunsafe = false\nb = 2",
-        "unsafe = 1\nunsafe = true",
-        "windowed = false",
-        "windowed = true",
-        "windowed = 1",
-        "macos = 12",
-        "macos = 13",
-        "macos = 65535",
-        "macos = 65536",
-        "macos = \"26\"",
-        "macos = 26.1",
-        "macos = 2_6",
-        "version = 1",
-        "version = \"${a}\"",
-        "version = \"1.0.0\"\nversion = \"1.0.0\"",
-        "version = \"\"",
-        "version = \"1.2\"",
-        "version = \"1.2.3\"",
-        "version = \"1.2.3.4\"",
-        "version = \"01.2.3\"",
-        "version = \"0.10.0\"",
-        "version = \"1.2.3-a\"",
-        "version = \"1.2.3+b\"",
-        "version = \"1.2.4294967295\"",
-        "version = \"1.2.4294967296\"",
-        "version = \"1.2.18446744073709551616\"",
-        "executable = \"game\"",
-        "executable = \"my-game\"",
-        "executable = 1",
-        "executable = \"a\"\nexecutable = \"b\"",
-        "dependencies = ()",
-        "dependencies = \"std\"",
-        "dependencies = (1, 2)",
-        "dependencies = (a: 1)",
-        "dependencies = (a: (b: \"x\"))",
-        "dependencies = (a: (path: \"x\", path: \"y\"))",
-        "dependencies = (a: (path: 1))",
-        "dependencies = (a: (path: \"x\"), a: (path: \"y\"))",
-        "dependencies = (std: (path: \"../std\"), json: (path: \"\"))",
-        "allow_unsafe = true",
-        "allow_unsafe = [1, \"std\", \"a.b\", \"a.b\"]",
-        "allow_unsafe = [\"a.b\"]",
-        "allow_effects = ()",
-        "allow_effects = (Fs: [\"a.b\"], Fs: [])",
-        "allow_effects = (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"])",
-        "allow_effects = (1, 2)",
+        "title: \"game\"",
+        "has_unsafe true",
+        "has_unsafe: ",
+        ": true",
+        "has_unsafe: true false",
+        "has_unsafe: None",
+        "has_unsafe: false",
+        "has_unsafe: true, has_unsafe: true",
+        "has_unsafe: 1",
+        "has_unsafe: (a: true)",
+        "a: 1, has_unsafe: true, has_unsafe: false, b: 2",
+        "has_unsafe: 1, has_unsafe: true",
+        "windowed: false",
+        "windowed: true",
+        "windowed: 1",
+        "macos: 12",
+        "macos: 13",
+        "macos: 65535",
+        "macos: 65536",
+        "macos: \"26\"",
+        "macos: 26.1",
+        "macos: 2_6",
+        "macos: 0x1a",
+        "macos: 0b11010",
+        "macos: 26_u16",
+        "macos: 26_",
+        "macos: -26",
+        "macos: None",
+        "macos: 99999999999999999999",
+        "version: 1",
+        "version: None",
+        "version: Some(\"1.0.0\")",
+        "version: \"${a}\"",
+        "version: \"1.0.0\", version: \"1.0.0\"",
+        "version: \"\"",
+        "version: \"1.2\"",
+        "version: \"1.2.3\"",
+        "version: \"1.2.3.4\"",
+        "version: \"01.2.3\"",
+        "version: \"0.10.0\"",
+        "version: \"1.2.3-a\"",
+        "version: \"1.2.3+b\"",
+        "version: \"1.2.4294967295\"",
+        "version: \"1.2.4294967296\"",
+        "version: \"1.2.18446744073709551616\"",
+        "executable: \"game\"",
+        "executable: \"my-game\"",
+        "executable: 1",
+        "executable: \"a\", executable: \"b\"",
+        "dependencies: ()",
+        "dependencies: \"std\"",
+        "dependencies: (1, 2)",
+        "dependencies: (a: 1)",
+        "dependencies: (a: (b: \"x\"))",
+        "dependencies: (a: Path(\"\n    x\n\"))",
+        "dependencies: (a: Path(\"x\", \"y\"))",
+        "dependencies: (a: Path(path: \"x\"))",
+        "dependencies: (a: Path)",
+        "dependencies: (a: Path())",
+        "dependencies: (a: Other(\"x\"))",
+        "dependencies: (a: Workspace)",
+        "dependencies: (a: Workspace())",
+        "dependencies: (core: Path(\"x\"))",
+        "dependencies: (Path(\"x\"), Path(\"y\"))",
+        "dependencies: [Path(\"x\")]",
+        "dependencies: None",
+        "dependencies: (a: Path(1))",
+        "dependencies: (a: Path(\"x\"), a: Path(\"y\"))",
+        "dependencies: (std: Path(\"../std\"), json: Path(\"\"))",
+        "allow_unsafe: true",
+        "allow_unsafe: [1, \"std\", \"a.b\", \"a.b\"]",
+        "allow_unsafe: [\"a.b\"]",
+        "allow_effects: ()",
+        "allow_effects: (Fs: [\"a.b\"], Fs: [])",
+        "allow_effects: (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"])",
+        "allow_effects: (1, 2)",
+        "allow_effects: None, allow_unsafe: None",
+        "options: (a: true, b: 1, c: -1, d: 1.5, e: -0.5_f32, f: 0x1f_u8)",
+        "options: (a: - 1, b: +1, c: \"x\", d: (1), e: true_, f: --1, g: None)",
+        "options: (a: true, a: false, true)",
+        "options: [a]",
+        "options: ()",
+        "options: None",
+        "set_options: (a: (b: 1))",
+        "set_options: (a: 1), dependencies: (a: Path(\"x\"))",
+        "set_options: (a: (b: 1), a: (c: 1)), dependencies: (a: 1)",
+        "set_options: (a: (b: 1)), allow_unsafe: 1",
+        "set_options: 1",
+        "members: ()",
     ];
-    let named = lines.map(|lines| format!("{lines}\nname = \"mona.game\"\n"));
+    let named = lines.map(|lines| format!("Package({lines}, name: \"mona.game\")\n"));
     let manifests: Vec<&str> = manifests
         .into_iter()
         .chain(named.iter().map(String::as_str))
         .collect();
     let paths: Vec<[String; 2]> = (0..manifests.len())
-        .map(|nth| ["package", "src/main"].map(|file| format!("{nth}/{file}.hype")))
+        .map(|nth| ["package.hon", "src/main.hype"].map(|file| format!("{nth}/{file}")))
         .collect();
     let files: Vec<(&str, &[u8])> = paths
         .iter()
@@ -1263,18 +1387,18 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
 }
 
 fn a_package_or_workspace_can_list_effects(asked: Compiler) {
-    let entry = "allow_effects = (Net: [\"mona.client\"])";
-    let manifest = "name = \"mona.app\"\n";
-    let package = format!("{manifest}{entry}\n");
-    let group = format!("members = [\"app\"]\n{entry}\n");
+    let entry = "allow_effects: (Net: [\"mona.client\"])";
+    let manifest = "Package(name: \"mona.app\")\n";
+    let package = format!("Package(name: \"mona.app\", {entry})\n");
+    let group = format!("Workspace(members: (app: \"app\"), {entry})\n");
     let main = b"fn main() { let allow_effects = 1_u8 }\n";
     let root = SCRATCH.folder(
         &asked.place("effect_lists"),
         &[
-            ("alone/package.hype", package.as_bytes()),
+            ("alone/package.hon", package.as_bytes()),
             ("alone/src/main.hype", main),
-            ("group/workspace.hype", group.as_bytes()),
-            ("group/app/package.hype", manifest.as_bytes()),
+            ("group/workspace.hon", group.as_bytes()),
+            ("group/app/package.hon", manifest.as_bytes()),
             ("group/app/src/main.hype", main),
         ],
     );
@@ -1291,60 +1415,82 @@ fn a_package_or_workspace_can_list_effects(asked: Compiler) {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_is_read_as_the_bootstrap_reads_it() {
-    const SHARED: &str = "members = [\"a\"]\ndependencies = (b: (path: \"b\"))\n";
+    const SHARED: &str = "Workspace(members: (a: \"a\"), dependencies: (b: Path(\"b\")))\n";
     let files = [
         "",
-        "members = []",
-        "members = [\"a\"]",
-        "members = [\"a\", \"b\"]",
-        "members = \"a\"",
-        "members = [1, \"a\", \"a\"]",
-        "members = [\"\", \"/a\", \"a/\", \"./a\", \"../a\", \"a/../b\", \"a//b\", \"C:/a\", \"a\\\\b\"]",
-        "members = [\"${a}\"]",
-        "members [\"a\"]",
-        "members = [\"a\"]\nmembers = []",
-        "members = [\"a\"]\nname = \"mona.a\"",
-        "members = [\"a\"]\nallow_unsafe = [1, \"a\", \"a.b\", \"a.b\"]",
-        "members = [\"a\"]\nallow_effects = [\"a.b\"]",
-        "members = [\"a\"]\ndependencies = (b: workspace)",
-        "members = [\"a\"]\ndependencies = 1",
-        "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
-        "members = [\"gone\"]",
-        "members = [\"file\"]",
-        "members = [\"file/a\"]",
+        "Workspace(members: ())",
+        "Workspace(members: (a: \"a\"))",
+        "Workspace(members: (a: \"a\", b: \"b\"))",
+        "Workspace(members: \"a\")",
+        "Workspace(members: (a: \"a\", a: \"a\"))",
+        "Workspace(members: (here: \"\", _a: \"/a\", a_: \"a/\", __a: \"./a\", ___a: \"../a\", \
+         ___b: \"a/../b\", _b: \"a//b\", C__a: \"C:/a\", a__b: \"a\\\\b\"))",
+        "Workspace(members: (__a_: \"${a}\"))",
+        "Workspace(members (a: \"a\"))",
+        "Workspace(members: [\"a\"])",
+        "Workspace(members: (\"a\"))",
+        "Workspace(members: (a: 1, a: \"a\", b: \"a\"))",
+        "Workspace(members: (a: \"a\", b: \"A\"))",
+        "Workspace(members: (a: \"a\"), dependencies: (a: Path(\"b\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (c: Path(\"b/../a\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (c: Path(\"A\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (c: Path(\"../x\"), d: Path(\"../x\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (c: Path(\"\"), d: Path(\".\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (c: Path(\"aux\"), d: Path(\"./aux\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (core: Path(\"b\")))",
+        "Workspace(members: (core: \"a\"))",
+        "Package(name: \"a.b\")",
+        "Workspace(members: (a: \"a\"), members: (a: \"a\"))",
+        "Workspace(members: (a: \"a\"), name: \"mona.a\")",
+        "Workspace(members: (a: \"a\"), allow_unsafe: [1, \"a\", \"a.b\", \"a.b\"])",
+        "Workspace(members: (a: \"a\"), allow_effects: [\"a.b\"])",
+        "Workspace(members: (a: \"a\"), dependencies: (b: Workspace))",
+        "Workspace(members: (a: \"a\"), dependencies: 1)",
+        "Workspace(title: 1, dependencies: (fn: Path(\"b\"), b: 1))",
+        "Workspace(members: (gone: \"gone\"))",
+        "Workspace(members: (file: \"file\"))",
+        "Workspace(members: (a: \"file/a\"))",
         // The options of `b` are set for every member, whether or not it takes the entry.
-        "members = [\"a\"]\ndependencies = (b: (path: \"b\", options: (loud: true, size: 9)))",
-        "members = [\"a\", \"b\"]\ndependencies = (b: (path: \"b\", options: (size: 300, other: 1)))",
-        "members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (loud: true)), c: (path: \"b\", options: (loud: false)))",
+        "Workspace(members: (a: \"a\"), dependencies: (b: Path(\"b\")), \
+         set_options: (b: (loud: true, size: 9)))",
+        "Workspace(members: (a: \"a\", b: \"b\"), set_options: (b: (size: 300, other: 1)))",
+        "Workspace(members: (c: \"b\"), set_options: (b: (loud: true), c: (loud: false)))",
     ]
-    .map(|file| (file, "dependencies = ()"));
+    .map(|file| (file, "Package(dependencies: ())"));
     let members = [
-        "dependencies = (b: workspace)",
-        "dependencies = (b: (path: \"../b\"))",
-        "dependencies = (b: elsewhere)",
-        "dependencies = (c: workspace)",
-        "dependencies = (c: (path: \"../b\"), b: workspace)",
-        "dependencies = (c: (path: \"../b\", options: (loud: true)))",
-        "pins = ()\nallow_unsafe = []",
-        "allow_effects = ()",
+        "Package(dependencies: (b: Workspace))",
+        "Package(dependencies: (b: Path(\"../b\")))",
+        "Package(dependencies: (b: elsewhere))",
+        "Package(dependencies: (c: Workspace))",
+        "Package(dependencies: (c: Path(\"../b\"), b: Workspace))",
+        "Package(dependencies: (c: Path(\"../b\")), set_options: (c: (loud: true)))",
+        "Package(pins: (), allow_unsafe: [])",
+        "Package(allow_effects: ())",
     ]
     .map(|member| (SHARED, member));
-    let alone = [("members = []", "dependencies = (b: workspace)")];
-    let wrong = [("title = 1", "dependencies = (b: workspace)")];
+    let alone = [(
+        "Workspace(members: ())",
+        "Package(dependencies: (b: Workspace))",
+    )];
+    let wrong = [(
+        "Workspace(title: 1)",
+        "Package(dependencies: (b: Workspace))",
+    )];
     let cases: Vec<(&str, &str)> = [&files[..], &members, &alone, &wrong].concat();
     let mut checks = Vec::new();
     for (nth, (workspace, member)) in cases.iter().enumerate() {
-        let member = format!("{member}\nname = \"mona.a\"\n");
+        let member = member.replacen("Package(", "Package(name: \"mona.a\", ", 1);
         let folder = SCRATCH.folder(
             &format!("self/workspaces/{nth}"),
             &[
-                ("workspace.hype", workspace.as_bytes()),
+                ("workspace.hon", workspace.as_bytes()),
                 ("file", b""),
-                ("a/package.hype", member.as_bytes()),
+                ("a/package.hon", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
                 (
-                    "b/package.hype",
-                    b"name = \"mona.b\"\nunsafe = true\noptions = (loud: false, size: 8_u8)\n",
+                    "b/package.hon",
+                    b"Package(name: \"mona.b\", has_unsafe: true, options: (loud: false, \
+                      size: 8_u8))\n",
                 ),
                 (
                     "b/src/lib.hype",
@@ -1369,12 +1515,12 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         "self/workspace_options",
         &[
             (
-                "workspace.hype",
-                b"members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (size: 9)))\n",
+                "workspace.hon",
+                b"Workspace(members: (b: \"b\"), set_options: (b: (size: 9)))\n",
             ),
             (
-                "b/package.hype",
-                b"name = \"mona.b\"\noptions = (size: 8_u8)\n",
+                "b/package.hon",
+                b"Package(name: \"mona.b\", options: (size: 8_u8))\n",
             ),
             (
                 "b/src/lib.hype",
@@ -1422,7 +1568,7 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     assert_eq!(same(&root, &["build", ".///.//app"]), 1);
     for args in [
         &["build", "libs/lib"][..],
-        &["build", "workspace.hype"],
+        &["build", "workspace.hon"],
         &["check", "--dump", "mir", "app"],
     ] {
         assert_eq!(same(&root, args), 0, "{args:?}");
@@ -1430,16 +1576,16 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
 
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     // Two packages of one name are no program, in which each function has a name of its own.
-    let manifest = fs::read_to_string(root.join("libs/lib/package.hype")).unwrap();
+    let manifest = fs::read_to_string(root.join("libs/lib/package.hon")).unwrap();
     write(
-        "libs/lib/package.hype",
+        "libs/lib/package.hon",
         &manifest.replace("mona.lib", "mona.app"),
     );
     for args in [&["check"][..], &["build", "app"]] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
     assert_eq!(hype(&root, &["build", "app"]).end, End::Status(1));
-    write("libs/lib/package.hype", &manifest);
+    write("libs/lib/package.hon", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
     write(
         "libs/lib/src/number.hype",
@@ -1454,22 +1600,25 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     write("app/src/main.hype", "fn main() { }\n");
     write("libs/lib/src/number.hype", "export fn one() -> u8 { 1 }\n");
     // A member with a workspace of its own: whoever takes the members is told, and who builds another is not.
-    write("tool/workspace.hype", "members = [\".\"]\n");
+    write("tool/workspace.hon", "Workspace(members: (here: \".\"))\n");
     for args in [&["check"][..], &["build"]] {
         assert_eq!(same(&root, args), 0, "{args:?}");
-        let stray = "workspace.hype: error: the member `tool` is behind a link, or in a workspace of its own\n";
+        let stray = "workspace.hon: error: the member `tool` is behind a link, or in a workspace of its own\n";
         assert_eq!(hype(&root, args), gave(1, "", stray), "{args:?}");
     }
     assert_eq!(same(&root, &["build", "app"]), 1);
-    fs::remove_file(root.join("tool/workspace.hype")).unwrap();
-    write("workspace.hype", "members = [\"libs/lib\"]\n");
+    fs::remove_file(root.join("tool/workspace.hon")).unwrap();
+    write("workspace.hon", "Workspace(members: (lib: \"libs/lib\"))\n");
     same(&root, &["build"]);
-    write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");
+    write(
+        "workspace.hon",
+        "Workspace(members: (a: 1, b: 2), title: 1)\n",
+    );
     for args in [&["check"][..], &["build"], &["check", "app"]] {
         same(&root, args);
     }
-    write("workspace.hype", "members = [\"libs/lib\"]\n");
-    write("libs/workspace.hype", "members = [\"lib\"]\n");
+    write("workspace.hon", "Workspace(members: (lib: \"libs/lib\"))\n");
+    write("libs/workspace.hon", "Workspace(members: (lib: \"lib\"))\n");
     same(&root, &["check"]);
     same(&root.join("libs"), &["check"]);
 }
@@ -1481,7 +1630,10 @@ fn the_name_of_a_file_is_told_by_what_it_holds() {
     let folder = SCRATCH.folder(
         "hidden_names",
         &[
-            ("a\u{202e}b/package.hype", b"name = \"a.b\"\n"),
+            (
+                "a\u{202e}b/package.hon",
+                b"Package(\n    name: \"a.b\",\n)\n",
+            ),
             ("a\u{202e}b/src/main.hype", b"fn main() { x }"),
         ],
     );

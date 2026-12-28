@@ -322,7 +322,7 @@ fn a_step_of_a_body_begins_a_row() {
     let package = SCRATCH.folder(
         "debug_info/steps/steps",
         &[
-            ("package.hype", b"name = \"mona.steps\"\n"),
+            ("package.hon", b"Package(name: \"mona.steps\")\n"),
             ("src/main.hype", steps.as_bytes()),
             ("src/main/t.hype", b"@cold pub fn get() -> i32 { 2 }\n"),
         ],
@@ -461,15 +461,15 @@ fn main() {
     let above = SCRATCH.folder(
         "debug_info/alike",
         &[
-            ("a/util/package.hype", b"name = \"mona.first\"\n"),
+            ("a/util/package.hon", b"Package(name: \"mona.first\")\n"),
             ("a/util/src/m.hype", P.as_bytes()),
-            ("b/util/package.hype", b"name = \"mona.second\"\n"),
+            ("b/util/package.hon", b"Package(name: \"mona.second\")\n"),
             ("b/util/src/m.hype", b"@cold export fn one() -> i32 { 1 }\n"),
             ("b/util/src/n.hype", P.as_bytes()),
             (
-                "app/package.hype",
-                b"name = \"mona.app\"\n\
-                  dependencies = (a: (path: \"../a/util\"), b: (path: \"../b/util\"))\n",
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (a: Path(\"../a/util\"), \
+                  b: Path(\"../b/util\")))\n",
             ),
             ("app/src/main.hype", main.as_bytes()),
         ],
@@ -540,7 +540,7 @@ fn a_function_has_its_variables_where_they_are_known() {
     let package = SCRATCH.folder(
         "debug_info/names",
         &[
-            ("package.hype", b"name = \"mona.names\"\n"),
+            ("package.hon", b"Package(name: \"mona.names\")\n"),
             ("src/main.hype", NAMES.as_bytes()),
         ],
     );
@@ -664,7 +664,7 @@ fn a_pdb_has_the_types_of_variables_and_how_they_are_shown() {
     let package = SCRATCH.folder(
         "debug_info/held",
         &[
-            ("package.hype", b"name = \"mona.held\"\n"),
+            ("package.hon", b"Package(name: \"mona.held\")\n"),
             ("src/main.hype", HELD.as_bytes()),
         ],
     );
@@ -801,7 +801,7 @@ fn an_executable_and_its_debug_file_are_of_one_build() {
     SCRATCH.folder(
         "debug_info/beside/pong",
         &[
-            ("package.hype", b"name = \"mona.game\"\n"),
+            ("package.hon", b"Package(name: \"mona.game\")\n"),
             ("src/main.hype", b"fn main() { }\n"),
         ],
     );
@@ -929,7 +929,7 @@ pub fn twice(of: i64) -> i64 {
     let package = SCRATCH.folder(
         "debug_info/calls",
         &[
-            ("package.hype", b"name = \"mona.calls\"\n"),
+            ("package.hon", b"Package(name: \"mona.calls\")\n"),
             ("src/main.hype", main.as_bytes()),
             ("src/shapes.hype", shapes.as_bytes()),
         ],

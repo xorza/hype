@@ -13,6 +13,6 @@ def package_with(modules, folder):
     shutil.copytree(LIBRARY / "tls/src", folder / "src")
     for module in modules:
         shutil.copy(module, folder / "src")
-    manifest = (HERE / "inside/package.hype").read_text()
-    (folder / "package.hype").write_text(manifest.replace("{repo}", LIBRARY.parent.as_posix()))
+    manifest = (HERE / "inside/package.hon").read_text()
+    (folder / "package.hon").write_text(manifest.replace("{repo}", LIBRARY.parent.as_posix()))
     return folder

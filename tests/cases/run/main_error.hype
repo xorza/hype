@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.main_error"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.main_error",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An error `main` returns: what it deferred has run, and the error is printed with what it holds.
 // One that `main` keeps ends as any value does.

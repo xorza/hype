@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_threads_beside_wrong"
+//- package.hon
+Package(name: "corpus.err_threads_beside_wrong")
 //- src/main.hype
 // Whether threads may share a closure is not asked where its body holds an error.
 use core.marker.Sync

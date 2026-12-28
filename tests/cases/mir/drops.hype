@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.drops"
+//- package.hon
+Package(name: "corpus.drops")
 //- src/main.hype
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack, spare: Pack }

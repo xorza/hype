@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unused"
+//- package.hon
+Package(name: "corpus.err_unused")
 //- src/main.hype
 struct Point { x: i32 }
 

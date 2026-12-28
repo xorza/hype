@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_wrong_elements"
+//- package.hon
+Package(name: "corpus.err_wrong_elements")
 //- src/main.hype
 // Of a field with something wrong in its type, or of a struct with a wrong field, nothing more is told where it is used.
 struct Row { cells: Array<Missing, 2>, pair: (a: Array<Missing, 2>, b: u8), at: &[Array<Missing, 2>] }

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_enums"
+//- package.hon
+Package(name: "corpus.err_enums")
 //- src/main.hype
 struct Hidden { x: i32 }
 

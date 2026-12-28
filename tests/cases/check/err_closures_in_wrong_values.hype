@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_closures_in_wrong_values"
+//- package.hon
+Package(name: "corpus.err_closures_in_wrong_values")
 //- src/main.hype
 // What is asked of a whole body is asked of the closures within a wrong value too.
 fn each(f: &fn(i32)) { }

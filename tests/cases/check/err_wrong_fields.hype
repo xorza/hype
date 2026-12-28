@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_wrong_fields"
+//- package.hon
+Package(name: "corpus.err_wrong_fields")
 //- src/main.hype
 // A struct or an enum with a field that is wrong is told of where the field is: that nothing states
 // an argument of it may be for that.

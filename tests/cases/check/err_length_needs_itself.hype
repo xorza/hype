@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_length_needs_itself"
+//- package.hon
+Package(name: "corpus.err_length_needs_itself")
 //- src/main.hype
 // A length that needs the struct whose field it is of is told of where nothing else is wrong with
 // what computes it, and beside a wrong element too.

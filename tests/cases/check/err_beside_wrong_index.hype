@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_index"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_index")
 //- src/main.hype
 // What indexes a type, or what it gives, is wrong, and what is done with it is held to nothing.
 use core.ops.Index

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_uses_beside"
+//- package.hon
+Package(name: "corpus.err_uses_beside")
 //- src/main.hype
 // What a call uses is told beside how many arguments it takes, a comparison gives a `bool` whatever is wrong
 // with what it compares, and what `into_iter` gives is held to be an iterator.

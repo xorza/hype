@@ -1,21 +1,33 @@
-package.hype:1:8: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
-name = "Corpus.values"
-       ^^^^^^^^^^^^^^^
-package.hype:2:11: error: expected a version of three numbers, as `"1.4.0"`
-version = "1.4"
-          ^^^^^
-package.hype:3:14: error: an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
-executable = "Game"
-             ^^^^^^
-package.hype:4:10: error: expected `true` or `false`
-unsafe = 1
-         ^
-package.hype:5:11: error: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
-options = [audio]
-          ^^^^^^^
-package.hype:6:16: error: expected an array of packages' names, as `["hype.std"]`
-allow_unsafe = "hype.std"
-               ^^^^^^^^^^
-package.hype:7:16: error: expected a named tuple of dependencies, as `(std: (path: "../std"))`
-dependencies = "std"
-               ^^^^^
+package.hon:2:11: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+    name: "Corpus.values",
+          ^^^^^^^^^^^^^^^
+package.hon:3:14: error: expected a version of three numbers, as `"1.4.0"`
+    version: "1.4",
+             ^^^^^
+package.hon:4:17: error: an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+    executable: "Game",
+                ^^^^^^
+package.hon:5:17: error: expected `true` or `false`
+    has_unsafe: 1,
+                ^
+package.hon:6:15: error: expected `true` or `false`
+    windowed: "yes",
+              ^^^^^
+package.hon:7:12: error: expected a version of macOS from 13 on, as `26`: each program needs 12
+    macos: 12,
+           ^^
+package.hon:8:14: error: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
+    options: [audio],
+             ^^^^^^^
+package.hon:9:18: error: expected dependencies by their names, each with its options, as `(json: (comments: true))`
+    set_options: [audio],
+                 ^^^^^^^
+package.hon:10:19: error: expected an array of packages' names, as `["hype.std"]`
+    allow_unsafe: "hype.std",
+                  ^^^^^^^^^^
+package.hon:11:20: error: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
+    allow_effects: ["hype.std"],
+                   ^^^^^^^^^^^^
+package.hon:12:19: error: expected dependencies by their names, as `(std: Path("../std"))`
+    dependencies: "std",
+                  ^^^^^

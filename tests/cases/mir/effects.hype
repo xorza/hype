@@ -45,10 +45,12 @@ fn start() {
 fn sized{Sizes}() -> i32 { sum(|| sum(|| Sizes.size())) }
 
 fn sum(f: &fn() -> i32) -> i32 { f() + 1 }
-//- package.hype
-name = "corpus.effects"
-dependencies = (other: (path: "other"))
-//- other/package.hype
-name = "corpus.other"
+//- package.hon
+Package(
+    name: "corpus.effects",
+    dependencies: (other: Path("other")),
+)
+//- other/package.hon
+Package(name: "corpus.other")
 //- other/src/sizes.hype
 export effect Sizes { export fn size(self: &Self) -> i32 }

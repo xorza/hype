@@ -1,12 +1,13 @@
 use collections.id.Id
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use entries.{NamedField, Reader}
-use error.{Form, ManifestError}
+use error.Form
+use offered.{Cursor, Offers}
+use reader.{NamedField, Reader}
 use source.span.Span
 use syntax.node.NodeId
+use written.{Entry, Written}
 
 /// An option as a package declares it, with its default, or as what is built sets it:
 /// `audio: false`.
@@ -21,32 +22,57 @@ export struct PackageOption {
     export written: Span,
 }
 
-impl PackageOption {
-    /// Reads `options`, `value`: a named tuple, a field an option, each name once. The first that is
-    /// wrong is what is reported.
-    pub fn read_all(reader: &mut Reader, value: NodeId) -> Vec<PackageOption> {
-        mut options: Vec<PackageOption> = Vec.new(reader.heap)
-        mut read = |reader: &mut Reader, field: NamedField| {
-            let NamedField(name:, name_at: at, value:, field:) = field
-            let name = reader.symbols.intern(name)
-            if options.iter().any(|option| option.name == name) {
-                reader.error(ManifestError.DuplicateOption(at))
-                return false
-            }
-            let number = match reader.ast.node(value) {
-                .Unary(op: .Neg, operand:) => operand,
-                _ => value,
-            }
-            let is_number = reader.ast.node(number) is .Int | .Float
-            if !is_number && !(reader.ast.node(value) is .True | .False) {
-                reader.expected(Form.OptionValue, value)
-                return false
-            }
-            let written = reader.ast.span(reader.text, field)
-            options.push(PackageOption(name:, at:, field:, written:))
-            true
+/// What `set_options` has of one package: `json: (comments: true)`.
+@derive(Eq)
+export struct SetOptions {
+    /// The package's, among what the file depends on.
+    export name: Id<Str>,
+    /// Where the name is written.
+    export at: Span,
+    export options: Vec<PackageOption>,
+}
+
+impl Entry for PackageOption {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        let ast = reader.ast
+        let written = ast.span(reader.text, field.field)
+        let value = field.value
+        let is_value = match ast.node(value) {
+            .True | .False | .Int | .Float => true,
+            // Nothing stands between the sign and the number.
+            .Unary(op: .Neg, operand:) if ast.node(operand) is .Int | .Float => {
+                let start = ast.span(reader.text, value).start()
+                ast.span(reader.text, operand).start() == start + 1
+            },
+            _ => false,
         }
-        reader.each_field(value, Form.Options, &mut read)
-        options
+        if !is_value {
+            reader.expected(Form.OptionValue, value)
+            return None
+        }
+        Some(PackageOption(name:, at: field.name_at, field: field.field, written:))
+    }
+
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+        bool.offer(cursor, offers)
+    }
+
+    fn form() -> Form {
+        Form.Options
+    }
+}
+
+impl Entry for SetOptions {
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
+        let options = Vec.read(reader, field.value)?
+        Some(SetOptions(name:, at: field.name_at, options: options.move()))
+    }
+
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) {
+        Vec<PackageOption>.offer(cursor, offers)
+    }
+
+    fn form() -> Form {
+        Form.SetOptions
     }
 }

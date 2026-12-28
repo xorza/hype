@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // What a trait builds on has an end: a circle is told of once, and what it would give is not said to lack.
 struct Box<T> { value: T }

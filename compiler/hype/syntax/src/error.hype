@@ -186,10 +186,10 @@ export enum Expected {
     CommaOr(close: TokenKind),
     Item,
     Expression,
-    /// A manifest's key: a name or a keyword.
-    Key,
     /// The end of a statement or an item: its line's end.
     LineEnd,
+    /// The end of a `.hon` file, after its one value.
+    FileEnd,
 }
 
 impl Expected {
@@ -202,8 +202,8 @@ impl Expected {
             },
             .Item => "an item",
             .Expression => "an expression",
-            .Key => "a key",
             .LineEnd => "the end of the line",
+            .FileEnd => "the end of the file",
         }
         out.put(text)
     }

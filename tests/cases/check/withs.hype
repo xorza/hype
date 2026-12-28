@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.withs"
+//- package.hon
+Package(name: "corpus.withs")
 //- src/main.hype
 // What a `with` answers for with no effect declared: what is made under it, by the function or by a closure of
 // its.

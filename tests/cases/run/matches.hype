@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.matches"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.matches",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // `match` of several values and guards: the arm taken, how often a guard is asked, and what
 // ends when.

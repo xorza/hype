@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_places"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_places")
 //- src/main.hype
 // A value that is given for a type that is wrong is given all the same, and one not copyable is told of.
 struct Big { a: i32 }

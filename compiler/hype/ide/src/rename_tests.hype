@@ -34,7 +34,7 @@ pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Progra
         chooser: Chooser.Root,
         release: None,
     )
-    let package = program.add_package(file_of(heap, "/w/package.hype", manifest), place)
+    let package = program.add_package(file_of(heap, "/w/package.hon", manifest), place)
     program.add_module(package, &["main"], file_of(heap, "/w/src/main.hype", main)).drop()
     program.add_module(package, &["shapes"], file_of(heap, "/w/src/shapes.hype", shapes)).drop()
     let place = PackagePlace(
@@ -43,7 +43,7 @@ pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Progra
         chooser: Chooser.Root,
         release: None,
     )
-    let other = program.add_package(file_of(heap, "/other/package.hype", OTHER), place)
+    let other = program.add_package(file_of(heap, "/other/package.hon", OTHER), place)
     let text =
         "export fn far(near: u8) { }\n@non_exhaustive\nexport enum Wide { A, B(n: bool) }\nexport struct Pair { export a: bool, export b: bool }\n"
     program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", text)).drop()
@@ -52,8 +52,8 @@ pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Progra
     program
 }
 
-pub comptime NAMED: &Str = "name = \"a.b\""
-comptime OTHER: &Str = "name = \"a.other\"\noptions = (deep: 1_u8)"
+pub comptime NAMED: &Str = "Package(name: \"a.b\")"
+comptime OTHER: &Str = "Package(name: \"a.other\", options: (deep: 1_u8))"
 comptime MANIFEST: FileId = FileId.new(0)
 pub comptime MAIN: FileId = FileId.new(1)
 pub comptime SHAPES: FileId = FileId.new(2)
@@ -336,7 +336,7 @@ test "a name stays where another would make another program" fn(heap: Heap) {
 
 test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let manifest =
-        "name = \"a.b\"\noptions = (loud: false)\ndependencies = (other: (path: \"../other\", options: (deep: 2)))"
+        "Package(name: \"a.b\", options: (loud: false), dependencies: (other: Path(\"../other\")), set_options: (other: (deep: 2)))"
     let marked =
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
     let (text: main, cursor:) = unmarked(heap, marked)
@@ -352,7 +352,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let main = changed(heap, tried.changes.as_slice(), MAIN, main.as_str()) else {
         panic("it asks the option")
     }
-    assert(manifest.as_str().contains("options = (noisy: false)"))
+    assert(manifest.as_str().contains("options: (noisy: false)"))
     assert(
         main.as_str() ==
             "use options\nuse other.options.deep\n@when(options.noisy)\nfn f() { }\nfn g() -> bool { options.noisy }\nfn h() -> u8 { deep }\n",
@@ -369,10 +369,10 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
         let at = source.line_col(place.span.start())
         places.append(" ${source.name()}:${at.line + 1}:${at.col + 1}")
     }
-    // `dependencies = (other: (path: "../other", options: (` is 52 bytes, and `options = (` 11.
+    // What stands before `deep` in each manifest is 109 bytes and 35.
     assert(
         places.as_str() ==
-            " /w/package.hype:3:53 /w/src/main.hype:2:19 /w/src/main.hype:6:16 /other/package.hype:2:12",
+            " /w/package.hon:1:110 /w/src/main.hype:2:19 /w/src/main.hype:6:16 /other/package.hon:1:36",
     )
 }
 

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_numbers"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_numbers")
 //- src/main.hype
 // A number that is no value of the type a place has is told of once, and not asked for its own type.
 fn a() -> &[i32] { &4 }

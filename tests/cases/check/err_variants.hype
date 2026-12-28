@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_variants"
+//- package.hon
+Package(name: "corpus.err_variants")
 //- src/main.hype
 enum Mark { Named(text: &Str, n: i32), Owned(of: Own), Bare }
 enum Round { Dot, Ring(r: f32) }

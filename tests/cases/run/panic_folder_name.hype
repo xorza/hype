@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.panic_folder_name"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_folder_name",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // What a program keeps lies in a folder of one name, where no system reads two.
 use core.alloc.Heap

@@ -51,7 +51,7 @@ struct Side { ast: &Ast, text: &Str }
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
 fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option<Difference> {
     let again = match ast.node(ast.root()) {
-        .Manifest(..) => Ast.parse_manifest(heap, formatted),
+        .Hon(..) => Ast.parse_hon(heap, formatted),
         _ => Ast.parse(heap, formatted),
     }
     let before = Side(ast:, text:)

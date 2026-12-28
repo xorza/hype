@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_sources_in_doubt"
+//- package.hon
+Package(name: "corpus.err_sources_in_doubt")
 //- src/main.hype
 // A struct with a field that is wrong may hold a reference or none, so nothing is said of a result that
 // borrows from one but where what is known says it.

@@ -1,10 +1,10 @@
 src/main.hype:2:1: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
 @missing
 ^^^^^^^^
-src/main.hype:3:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:3:11: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe fn both() { }
           ^^^^
-src/main.hype:4:11: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:4:11: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe fn one() { }
           ^^^
 src/main.hype:5:1: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital

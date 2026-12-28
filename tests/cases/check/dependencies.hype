@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.dependencies"
-dependencies = (json: (path: "json"), text: (path: "text"))
+//- package.hon
+Package(
+    name: "corpus.dependencies",
+    dependencies: (json: Path("json"), text: Path("text")),
+)
 //- src/main.hype
 use json.parse.Value
 use json.parse
@@ -16,17 +18,19 @@ fn main() {
 fn sized{Sizes}() -> i32 { call(|| Sizes.size()) }
 
 fn call(f: &fn() -> i32) -> i32 { f() }
-//- json/package.hype
-name = "corpus.json"
-dependencies = (text: (path: "../text"))
+//- json/package.hon
+Package(
+    name: "corpus.json",
+    dependencies: (text: Path("../text")),
+)
 //- json/src/parse.hype
 use text.words
 
 export struct Value { export n: i32 }
 
 export fn read(n: i32) -> Value { Value(n: words.count() + n) }
-//- text/package.hype
-name = "corpus.text"
+//- text/package.hon
+Package(name: "corpus.text")
 //- text/src/sizes.hype
 export effect Sizes { export fn size(self: &Self) -> i32 }
 //- text/src/words.hype

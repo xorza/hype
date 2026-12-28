@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.effects"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.effects",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.

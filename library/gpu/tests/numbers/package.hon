@@ -1,0 +1,14 @@
+// Holds `hype.gpu` to what the GPU gives back, with no window.
+Package(
+    name: "tests.gpu",
+
+    // The driver takes the shaders on this program's word.
+    has_unsafe: true,
+    dependencies: (
+        std: Workspace,
+        args: Workspace,
+        platform: Workspace,
+        gpu: Workspace,
+        linear: Workspace,
+    ),
+)

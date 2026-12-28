@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.undefined_not_locked"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.undefined_not_locked",
+    has_unsafe: true,
+)
 //- src/main.hype
 // A lock given up that is not held.
 @intrinsic

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_operand_types"
+//- package.hon
+Package(name: "corpus.err_operand_types")
 //- src/main.hype
 // What an operand, a branch and a receiver are of is what they give, told of once where it is wrong.
 use core.alloc.Heap

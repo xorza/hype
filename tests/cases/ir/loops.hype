@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.loops"
+//- package.hon
+Package(name: "corpus.loops")
 //- src/main.hype
 // What an innermost loop computes that is the same in each turn is taken before it, where that is a product, a quotient or of floats.
 

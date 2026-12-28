@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.literals"
+//- package.hon
+Package(name: "corpus.literals")
 //- src/main.hype
 struct Sample { byte: u8, ratio: f64 }
 

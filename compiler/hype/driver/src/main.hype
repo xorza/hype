@@ -126,7 +126,7 @@ fn work{Clock, Env, Fs, In, Out, Processes, Terminal, Threads}(heap: Heap, asked
         .Lsp => serve(heap),
         .Syntax(asked) => {
             let files = command.texts(heap, asked.files.as_slice())
-            syntax(heap, files.as_slice(), asked.manifest)
+            syntax(heap, files.as_slice())
         },
     }
 }
@@ -401,14 +401,14 @@ fn bench{Clock, Env, Fs, Out, Processes, Terminal, Threads}(
 }
 
 /// Prints the tree of each file, after what is wrong with it.
-fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 {
+fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> u8 {
     for path in files {
         let source = match package_files.read{Fs}(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, error.move()),
         }
         mut out = String.new(heap)
-        describe(heap, source.move(), is_manifest, Page(), &mut out)
+        describe(heap, source.move(), path.ends_with(".hon"), Page(), &mut out)
         if print_all{Out}(heap, out.as_str()) is Err(error) {
             return not_read(heap, error.move())
         }
@@ -417,9 +417,9 @@ fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str], is_manifest: bool) -> u
 }
 
 /// Appends the tree of a file, after what is wrong with it.
-fn describe(heap: Heap, source: SourceFile, is_manifest: bool, page: Page, out: &mut String) {
+fn describe(heap: Heap, source: SourceFile, is_hon: bool, page: Page, out: &mut String) {
     let text = source.text()
-    let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
+    let ast = if is_hon { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
     mut files = Table.new(heap)
     let file = files.push(source.move())
     render_errors(heap, &ast, &files, file, page, out)

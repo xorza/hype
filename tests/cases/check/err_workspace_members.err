@@ -1,36 +1,36 @@
-workspace.hype:1:17: error: this member is listed already, or differs from one by its capitals alone
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+workspace.hon:4:9: error: this name stands here twice
+        a: "b",
+        ^
+workspace.hon:5:14: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        end: "e/",
+             ^^^^
+workspace.hon:6:15: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        root: "/b",
+              ^^^^
+workspace.hon:7:14: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        out: "../c",
+             ^^^^^^
+workspace.hon:8:14: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        aux: "aux",
+             ^^^^^
+workspace.hon:9:15: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        back: "b\\c",
+              ^^^^^^
+workspace.hon:10:14: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        dot: "b.",
+             ^^^^
+workspace.hon:11:17: error: expected a string on one line, with no substitution
+        number: 1,
+                ^
+workspace.hon:12:17: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        around: "a/../b",
+                ^^^^^^^^
+workspace.hon:13:17: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        accent: "é",
                 ^^^
-workspace.hype:1:22: error: this member is listed already, or differs from one by its capitals alone
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                     ^^^
-workspace.hype:1:27: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                          ^^^^
-workspace.hype:1:33: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                ^^^^
-workspace.hype:1:39: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                      ^^^^^^
-workspace.hype:1:47: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                              ^^^^^
-workspace.hype:1:54: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                     ^^^^^^
-workspace.hype:1:62: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                             ^^^^
-workspace.hype:1:68: error: expected a string with no substitution
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                                   ^
-workspace.hype:1:71: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                                      ^^^^^^^^
-workspace.hype:1:81: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                                                ^^^
-workspace.hype:1:86: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
-members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
-                                                                                     ^^
+workspace.hon:14:16: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        empty: "",
+               ^^
+workspace.hon:15:9: error: expected folders by their names, as `(game: "game", std: "library/std")`
+        "f",
+        ^^^

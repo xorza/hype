@@ -1,73 +1,89 @@
-//- package.hype
-name = "corpus.err_dependency_forms"
-dependencies = (
-    none: (path: "none"),
-    name: (path: "name"),
-    number: (path: "number"),
-    text: (path: "text"),
-    list: (path: "list"),
-    folder: (path: "folder"),
-    more: (path: "more"),
-    where: (path: "where"),
-    twice: (path: "twice"),
-    word: (path: "word"),
-    option: (path: "option"),
-    options: (path: "options"),
-    value: (path: "value"),
+//- package.hon
+Package(
+    name: "corpus.err_dependency_forms",
+    dependencies: (
+        none: Path("none"),
+        name: Path("name"),
+        number: Path("number"),
+        text: Path("text"),
+        list: Path("list"),
+        folder: Path("folder"),
+        more: Path("more"),
+        where: Path("where"),
+        twice: Path("twice"),
+        word: Path("word"),
+        called: Path("called"),
+        option: Path("option"),
+        value: Path("value"),
+        set: Path("set"),
+        unknown: Path("unknown"),
+    ),
 )
 //- src/main.hype
 fn main() { }
-//- none/package.hype
-version = "1.0.0"
+//- none/package.hon
+Package(version: "1.0.0")
 //- none/src/lib.hype
-//- name/package.hype
-name = "corpus.name"
-dependencies = (std)
+//- name/package.hon
+Package(name: "corpus.name", dependencies: (std: Path("../json"), Path("../json")))
 //- name/src/lib.hype
-//- number/package.hype
-name = "corpus.number"
-dependencies = (json: 1)
+//- number/package.hon
+Package(
+    name: "corpus.number",
+    dependencies: (json: 1),
+)
 //- number/src/lib.hype
-//- text/package.hype
-name = "corpus.text"
-dependencies = (json: (path: 1))
+//- text/package.hon
+Package(
+    name: "corpus.text",
+    dependencies: (json: Path(1)),
+)
 //- text/src/lib.hype
-//- list/package.hype
-name = "corpus.list"
-dependencies = (json: ("a", "b"))
+//- list/package.hon
+Package(name: "corpus.list", dependencies: (json: ["a", "b"], text: ("a", "b")))
 //- list/src/lib.hype
-//- folder/package.hype
-name = "corpus.folder"
-dependencies = (json: (folder: "../json"))
+//- folder/package.hon
+Package(name: "corpus.folder", dependencies: (json: Path(folder: "../json"), text: Folder("../text")))
 //- folder/src/lib.hype
-//- more/package.hype
-name = "corpus.more"
-dependencies = (json: (path: "../json", at: "1.0.0"))
+//- more/package.hon
+Package(name: "corpus.more", dependencies: (json: Path("../json", "1.0.0")))
 //- more/src/lib.hype
-//- where/package.hype
-name = "corpus.where"
-dependencies = (json: (options: ()))
+//- where/package.hon
+Package(name: "corpus.where", dependencies: (json: Path, text: Path()))
 //- where/src/lib.hype
-//- twice/package.hype
-name = "corpus.twice"
-dependencies = (json: (path: "../json"), json: (path: "../json"))
+//- twice/package.hon
+Package(name: "corpus.twice", dependencies: (json: Path("../json"), json: 1))
 //- twice/src/lib.hype
-//- word/package.hype
-name = "corpus.word"
-dependencies = (json: workspace)
+//- word/package.hon
+Package(name: "corpus.word", dependencies: (json: Workspace))
 //- word/src/lib.hype
-//- option/package.hype
-name = "corpus.option"
-options = (a: 1_u8, a: true, b)
+//- called/package.hon
+Package(name: "corpus.called", dependencies: (json: Workspace, text: Workspace()))
+//- called/src/lib.hype
+//- option/package.hon
+Package(name: "corpus.option", options: (a: 1_u8, a: true, 2))
 //- option/src/lib.hype
-//- options/package.hype
-name = "corpus.options"
-options = (a: 1_u8, b)
-//- options/src/lib.hype
-//- value/package.hype
-name = "corpus.value"
-options = (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8)
+//- set/package.hon
+Package(
+    name: "corpus.set",
+    dependencies: (json: Path("../json"), text: 1),
+    // Of `text` only what is wrong with it is told.
+    set_options: (json: 1, text: (a: 1), json: ()),
+)
+//- set/src/lib.hype
+//- unknown/package.hon
+Package(
+    name: "corpus.unknown",
+    dependencies: (json: Path("../json")),
+    set_options: (text: (a: 1)),
+)
+//- unknown/src/lib.hype
+//- value/package.hon
+Package(
+    name: "corpus.value",
+    options: (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8, e: - 1, f: (1)),
+)
 //- value/src/lib.hype
-//- json/package.hype
-name = "corpus.json"
+//- json/package.hon
+Package(name: "corpus.json")
 //- json/src/lib.hype

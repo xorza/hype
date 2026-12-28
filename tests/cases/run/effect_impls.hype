@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.effect_impls"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.effect_impls",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An implementation asks the effects that its `impl` names, through what it keeps.
 use core.sync.Mutex

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_captured_given"
+//- package.hon
+Package(name: "corpus.err_captured_given")
 //- src/main.hype
 // Why a closure may not give away what it captures, with or without `.move()`.
 struct Kept { n: i32 }

@@ -1,3 +1,0 @@
-// Runs a command again each time that something changes.
-name = "examples.rerun"
-dependencies = (std: workspace, args: workspace)

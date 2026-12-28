@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_instance_count"
+//- package.hon
+Package(name: "corpus.err_instance_count")
 //- src/main.hype
 // Each instance makes two more, so the bound on how deep they are made inside one another holds nothing.
 // One call makes both, as which of two would be past the limit depends on how many `core` has.

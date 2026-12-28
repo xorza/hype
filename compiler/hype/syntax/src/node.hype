@@ -335,10 +335,8 @@ export enum Node {
     /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
     /// are its `docs`, and stand before its first token.
     Doc,
-    /// A manifest: its lines.
-    Manifest(entries: NodeList),
-    /// `key = value`, a line of a manifest. `key` is a name or a keyword, as `unsafe`.
-    Entry(key: TokenId, value: NodeId),
+    /// A `.hon` file: its one value.
+    Hon(value: NodeId),
 
     /// `@derive(Copy)`, `@Skip`: what follows the `@`.
     Attribute(value: NodeId),

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.letter_case"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.letter_case",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 use core.alloc.Heap
 use core.panic.assert

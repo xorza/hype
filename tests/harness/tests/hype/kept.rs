@@ -122,7 +122,7 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
             let manifests = case
                 .files()
                 .iter()
-                .filter(|(path, _)| path.ends_with("package.hype"));
+                .filter(|(path, _)| path.ends_with("package.hon"));
             if manifests.count() > 1 {
                 written.push((format!("{}_{name}", suite.name()), text));
             }
@@ -249,10 +249,12 @@ fn a_program_is_written_again_only_where_it_is_another() {
 }
 
 /// Tests that end the same way each time, but for the last two: one uses an effect, and one fails.
-const TESTED: &str = r#"//- package.hype
-name = "mona.tested"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), lib: (path: "lib"))
+const TESTED: &str = r#"//- package.hon
+Package(
+    name: "mona.tested",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), lib: Path("lib")),
+)
 //- src/main.hype
 use core.panic.assert
 use lib.number.one
@@ -268,8 +270,8 @@ test "of a dependency" { assert(one() == 1) }
 test "a line" fn{Out}() { Out.print("a") }
 
 test "wrong" { assert(one() == 2) }
-//- lib/package.hype
-name = "mona.lib"
+//- lib/package.hon
+Package(name: "mona.lib")
 //- lib/src/number.hype
 export fn one() -> i32 { 1 }
 "#;
@@ -368,11 +370,11 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
     ] {
         let main = "use lib.lib.one\nfn main() { one() }\n";
         let files: [(&str, &[u8]); 4] = [
-            ("lib/package.hype", b"name = \"t.lib\"\n"),
+            ("lib/package.hon", b"Package(name: \"t.lib\")\n"),
             ("lib/src/lib.hype", library.as_bytes()),
             (
-                "app/package.hype",
-                b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+                "app/package.hon",
+                b"Package(name: \"t.app\", dependencies: (lib: Path(\"../lib\")))\n",
             ),
             ("app/src/main.hype", main.as_bytes()),
         ];

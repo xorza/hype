@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.endless_types"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.endless_types",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 //! A struct whose references name ever larger types, of which a program holds as many as it writes.
 

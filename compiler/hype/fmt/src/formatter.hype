@@ -6,12 +6,14 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use formatter.item.{assigned, file}
+use formatter.expression.value
+use formatter.item.file
+use formatter.list.{Brackets, Items, comma_list}
 use gap.Gap
 use layout.{GroupKind, Layout, Mark, Op}
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 
 /// One walk over a tree.
@@ -52,8 +54,8 @@ impl Formatter {
         formatter.reach(0)
         match ast.node(ast.root()) {
             .File(docs:, when:, items:) => file(&mut formatter, docs, when, items),
-            .Manifest(entries) => formatter.manifest(entries),
-            _ => { panic("a root is a file or a manifest") },
+            .Hon(value) => hon(&mut formatter, value),
+            _ => { panic("a root is a `File` or a `Hon`") },
         }
         formatter.last_comments()
         assert(formatter.kind() == TokenKind.Eof)
@@ -272,22 +274,15 @@ impl Formatter {
     pub fn dedent(self: &mut Self) {
         self.layout.push(Op.Dedent(1))
     }
+}
 
-    /// The manifest's lines.
-    fn manifest(self: &mut Self, entries: NodeList) {
-        mut is_first = true
-        for entry in self.ast.list(entries) {
-            if !is_first {
-                self.line_end()
-            }
-            is_first = false
-            let value = match self.node(*entry) {
-                .Entry(value:, ..) => value,
-                _ => { panic("a manifest's lines are entries") },
-            }
-            self.take_any()
-            self.space()
-            assigned(self, TokenKind.Eq, value).drop()
-        }
+/// The one value of a file, whose fields have a line each.
+fn hon(f: &mut Formatter, id: NodeId) {
+    match f.node(id) {
+        .Call(callee:, args:, ..) if !f.ast.list(args).is_empty() => {
+            value(f, callee)
+            comma_list(f, TokenKind.LParen, args, Brackets.Lines, Items.Argument).drop()
+        },
+        _ => value(f, id),
     }
 }

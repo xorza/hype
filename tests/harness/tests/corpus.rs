@@ -314,10 +314,13 @@ fn a_fixture_is_split_at_its_marks() {
         );
     }
     // A file runs to the next mark, and its text starts on the line after its own.
-    let text = "//- package.hype\nname = \"a\"\n//- src/a.hype\nfn f() { }\n\n//- b/src/map v2.hype  \n//- src/last.hype\nx";
+    let text = "//- package.hon\nPackage(name: \"a\")\n\
+                //- src/a.hype\nfn f() { }\n\n\
+                //- b/src/map v2.hype  \n\
+                //- src/last.hype\nx";
     let case = Fixture::parse("case", text);
     let files = [
-        ("package.hype", "name = \"a\"\n"),
+        ("package.hon", "Package(name: \"a\")\n"),
         ("src/a.hype", "fn f() { }\n\n"),
         ("b/src/map v2.hype", ""),
         ("src/last.hype", "x"),
@@ -325,7 +328,8 @@ fn a_fixture_is_split_at_its_marks() {
     assert_eq!(case.files(), files);
     assert_eq!(case.case(), "case");
     let written = case.rewritten(|path, text| format!("{}{text}", path.len()));
-    let expected = "//- package.hype\n12name = \"a\"\n//- src/a.hype\n10fn f() { }\n\n\
+    let expected = "//- package.hon\n11Package(name: \"a\")\n\
+                    //- src/a.hype\n10fn f() { }\n\n\
                     //- b/src/map v2.hype\n17//- src/last.hype\n13x";
     assert_eq!(written, expected);
 
@@ -337,8 +341,10 @@ fn a_fixture_is_split_at_its_marks() {
 
 #[test]
 fn a_manifest_that_gives_a_name_alone_is_not_changed() {
-    let text = "//- package.hype\nname = \"a\"\n//- src/a.hype\nname = \"a\"\n\
-                //- b/package.hype\nname = \"b\"\nunsafe = true\n//- workspace.hype\nmembers = []\n";
+    let text = "//- package.hon\nPackage(name: \"a\")\n\
+                //- src/a.hype\nname = \"a\"\n\
+                //- b/package.hon\nPackage(\n    name: \"b\",\n    has_unsafe: true,\n)\n\
+                //- workspace.hon\nWorkspace(members: ())\n";
     assert_eq!(Fixture::parse("case", text).changeable(), [1, 2, 3]);
 }
 

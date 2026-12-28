@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_several_circles"
+//- package.hon
+Package(name: "corpus.err_several_circles")
 //- src/main.hype
 // Of circles that share a value or a struct each is told of once, at the place that both compilers come by first.
 use core.mem.size_of

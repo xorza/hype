@@ -191,7 +191,7 @@ typedef enum {
     EXPECT_COMMA_OR,
     EXPECT_ITEM,
     EXPECT_EXPRESSION,
-    EXPECT_KEY,
+    EXPECT_FILE_END,
     EXPECT_LINE_END
 } Expected;
 typedef struct {

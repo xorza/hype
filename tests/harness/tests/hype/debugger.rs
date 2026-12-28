@@ -344,7 +344,7 @@ fn a_debugger_steps_by_line() {
     let package = SCRATCH.folder(
         "debugger/pong",
         &[
-            ("package.hype", b"name = \"mona.pong\"\n"),
+            ("package.hon", b"Package(name: \"mona.pong\")\n"),
             ("src/main.hype", MAIN.as_bytes()),
         ],
     );
@@ -412,13 +412,13 @@ fn kept_registers() -> Vec<String> {
 fn a_debugger_shows_what_a_callers_registers_held() {
     let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/std");
     let manifest = format!(
-        "name = \"mona.pong\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-         dependencies = (std: (path: {std:?}))\n"
+        "Package(name: \"mona.pong\", has_unsafe: true, allow_unsafe: [\"hype.std\"], \
+         dependencies: (std: Path({std:?})))\n"
     );
     let package = SCRATCH.folder(
         "debugger/holds",
         &[
-            ("package.hype", manifest.as_bytes()),
+            ("package.hon", manifest.as_bytes()),
             ("src/main.hype", include_bytes!("debugger/holds.hype")),
         ],
     );
@@ -445,13 +445,13 @@ fn a_debugger_shows_what_a_callers_registers_held() {
 fn a_debugger_shows_variables() {
     let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/std");
     let manifest = format!(
-        "name = \"mona.pong\"\nallow_unsafe = [\"hype.std\"]\n\
-         dependencies = (std: (path: {std:?}))\n"
+        "Package(name: \"mona.pong\", allow_unsafe: [\"hype.std\"], \
+         dependencies: (std: Path({std:?})))\n"
     );
     let package = SCRATCH.folder(
         "debugger/shown",
         &[
-            ("package.hype", manifest.as_bytes()),
+            ("package.hon", manifest.as_bytes()),
             ("src/main.hype", include_bytes!("debugger/shown.hype")),
         ],
     );

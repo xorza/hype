@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::repository::is_manifest_path;
+use crate::repository::is_hon_path;
 
 /// One case that holds several files: a line `//- path` starts the file at that path, which runs to the next such line. As
 /// rust-analyzer's test fixtures mark their files with `//- /path`, and Go's `txtar` with `-- path --`.
@@ -60,7 +60,7 @@ impl<'t> Fixture<'t> {
     /// changes to that.
     pub fn changeable(&self) -> Vec<usize> {
         let is_name_alone = |path: &str, text: &str| {
-            is_manifest_path(path) && text.starts_with("name = ") && text.lines().count() == 1
+            is_hon_path(path) && text.starts_with("Package(name: \"") && text.lines().count() == 1
         };
         let files = self.files.iter().enumerate();
         files

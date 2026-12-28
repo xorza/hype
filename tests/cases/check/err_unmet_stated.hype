@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unmet_stated"
+//- package.hon
+Package(name: "corpus.err_unmet_stated")
 //- src/main.hype
 // A bound that is not met leaves what it states of the type with no value, and is told of all the same.
 trait Has { type Of }

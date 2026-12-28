@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_open_projections"
+//- package.hon
+Package(name: "corpus.err_open_projections")
 //- src/main.hype
 // What an associated type of a value with an open number is, beside a type that it is not.
 struct Kept<T> { value: T }

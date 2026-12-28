@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.dyn"
+//- package.hon
+Package(name: "corpus.dyn")
 //- src/main.hype
 // `dyn Trait`: a reference to a value of any type that implements the trait, made where a
 // place states one, and called through, its trait's functions and those of the traits it

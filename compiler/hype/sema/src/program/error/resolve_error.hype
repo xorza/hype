@@ -335,7 +335,7 @@ impl ResolveError {
             .UnsafeRefused(at) => (
                 message: String.from(
                     program.heap,
-                    "this package does not allow unsafe code: its manifest has no `unsafe = true`",
+                    "this package does not allow unsafe code: its manifest does not say `has_unsafe: true`",
                 ),
                 location: at,
             ),

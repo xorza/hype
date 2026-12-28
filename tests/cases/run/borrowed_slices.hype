@@ -1,5 +1,7 @@
-//- package.hype
-name = "corpus.borrowed_slices"
+//- package.hon
+Package(
+    name: "corpus.borrowed_slices",
+)
 //- src/main.hype
 fn last(part: &[u8]) -> u8 {
     part[part.len() - 1]

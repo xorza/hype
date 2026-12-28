@@ -1,0 +1,10 @@
+[
+    "
+        Of several
+          lines.
+    ",
+    'x',
+    '\n',
+    Some(-1),
+    text.Form.Round(1, of: "a\tb"),
+]

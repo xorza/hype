@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // Each struct holds the next one twice, and the last the first: what is asked of a type is asked of each
 // type in it once, not once for each of the 2^40 ways to it.

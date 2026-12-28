@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.unread_results"
+//- package.hon
+Package(name: "corpus.unread_results")
 //- src/main.hype
 // A name of a `Result` that nothing reads is told of, once however many instances its body has, whatever
 // binds it.

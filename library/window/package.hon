@@ -1,0 +1,13 @@
+// Windows and what is done to them, by the keyboard, the pointer and touch.
+Package(
+    name: "hype.window",
+    version: "0.1.0",
+
+    // Calls the systems' libraries.
+    has_unsafe: true,
+    windowed: true,
+
+    // The one macOS that this library is written for and tried on.
+    macos: 26,
+    dependencies: (std: Workspace, platform: Workspace),
+)

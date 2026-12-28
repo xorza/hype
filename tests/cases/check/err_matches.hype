@@ -1,9 +1,11 @@
-//- package.hype
-name = "corpus.err_matches"
-unsafe = true
-dependencies = (shapes: (path: "shapes"))
-//- shapes/package.hype
-name = "corpus.shapes"
+//- package.hon
+Package(
+    name: "corpus.err_matches",
+    has_unsafe: true,
+    dependencies: (shapes: Path("shapes")),
+)
+//- shapes/package.hon
+Package(name: "corpus.shapes")
 //- shapes/src/main.hype
 @non_exhaustive
 export enum Shape { Circle(r: i32), Empty }

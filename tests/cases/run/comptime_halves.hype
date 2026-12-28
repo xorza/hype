@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.comptime_halves"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.comptime_halves",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Each conversion from and to an `f16` gives at compile time what it gives in a run, by a hash of all results,
 // where the numbers of the run are known to nobody. The operators are in `half`.

@@ -1,11 +1,11 @@
-//- package.hype
-name = "corpus.err_workspace_nested"
-//- workspace.hype
-members = [".", "inner"]
+//- package.hon
+Package(name: "corpus.err_workspace_nested")
+//- workspace.hon
+Workspace(members: (here: ".", inner: "inner"))
 //- src/main.hype
 fn main() { }
-//- inner/package.hype
-name = "corpus.inner"
-//- inner/workspace.hype
-members = ["."]
+//- inner/package.hon
+Package(name: "corpus.inner")
+//- inner/workspace.hon
+Workspace(members: (here: "."))
 //- inner/src/lib.hype

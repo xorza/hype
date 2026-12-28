@@ -1,11 +1,13 @@
-//- package.hype
-name = "corpus.effect_lists"
-allow_effects = (
+//- package.hon
+Package(
+    name: "corpus.effect_lists",
+    allow_effects: (
     Net: ["corpus.sender", "corpus.quiet", "corpus.absent", "corpus.effect_lists"],
     Clock: ["corpus.sender"],
     Gone: ["corpus.quiet"],
+),
+    dependencies: (sender: Path("sender"), quiet: Path("quiet"), world: Path("world")),
 )
-dependencies = (sender: (path: "sender"), quiet: (path: "quiet"), world: (path: "world"))
 //- src/main.hype
 // The list of an effect lets a package use it. One listed for what it does not use is told of. One that is not in
 // the build is not, nor is what is built.
@@ -16,8 +18,8 @@ fn send_both{Net}() {
     send{Net}()
     Net.send(2)
 }
-//- world/package.hype
-name = "corpus.world"
+//- world/package.hon
+Package(name: "corpus.world")
 //- world/src/net.hype
 export effect Net { export fn send(self: &Self, x: i64) }
 
@@ -25,16 +27,20 @@ export effect Clock { export fn now(self: &Self) -> i64 }
 
 // Its own, so it is in no list.
 export fn send_now{Net, Clock}() { Net.send(Clock.now()) }
-//- sender/package.hype
-name = "corpus.sender"
-dependencies = (world: (path: "../world"))
+//- sender/package.hon
+Package(
+    name: "corpus.sender",
+    dependencies: (world: Path("../world")),
+)
 //- sender/src/lib.hype
 use world.net.Net
 
 export fn send{Net}() { Net.send(1) }
-//- quiet/package.hype
-name = "corpus.quiet"
-dependencies = (world: (path: "../world"))
+//- quiet/package.hon
+Package(
+    name: "corpus.quiet",
+    dependencies: (world: Path("../world")),
+)
 //- quiet/src/lib.hype
 use world.net.Net
 

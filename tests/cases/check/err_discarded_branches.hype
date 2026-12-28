@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_discarded_branches"
+//- package.hon
+Package(name: "corpus.err_discarded_branches")
 //- src/main.hype
 // What an arm or a branch gives is discarded where the whole is, each told of on its own; one beside an
 // error is not asked for a type that the other may have stated.

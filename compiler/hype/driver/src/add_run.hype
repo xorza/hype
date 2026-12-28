@@ -91,20 +91,20 @@ pub fn add{Clock, Env, Fs, Out, Processes}(heap: Heap, wanted: Wanted) -> Result
     let label = wanted.label else manifest.name().package()
     let shared = shared_label(heap, &mut listing, label, name, by)?
     let entry = match &shared {
-        Some(label) => String.from(heap, "${label}: workspace"),
+        Some(label) => String.from(heap, "${label}: Workspace"),
         None => {
             let at = match at {
-                .Tag(_) => String.from(heap, "tag: \"${at}\""),
-                .Commit(_) => String.from(heap, "commit: \"${at}\""),
+                .Tag(_) => String.from(heap, "Tag(\"${at}\")"),
+                .Commit(_) => String.from(heap, "Commit(\"${at}\")"),
             }
             let folder = if origin.folder.is_empty() {
                 String.new(heap)
             } else {
-                String.from(heap, "path: \"${origin.folder}\", ")
+                String.from(heap, "folder: \"${origin.folder}\", ")
             }
             String.from(
                 heap,
-                "${label}: (git: \"${origin.repository}\", ${folder}name: \"${name}\", ${at}, hash: \"${hash}\")",
+                "${label}: Git(url: \"${origin.repository}\", name: \"${name}\", at: ${at}, ${folder}hash: \"${hash}\")",
             )
         },
     }
@@ -168,7 +168,7 @@ pub fn write_formatted{Clock, Fs}(
     before: &Str,
     text: &Str,
 ) -> Result<(), LoadError> {
-    let ast = Ast.parse_manifest(heap, text)
+    let ast = Ast.parse_hon(heap, text)
     assert(ast.errors().is_empty())
     replace{Clock, Fs}(heap, path, before, format(heap, path, &ast, text).as_str())
 }

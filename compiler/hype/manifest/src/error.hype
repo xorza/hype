@@ -11,80 +11,77 @@ use source.span.Span
 /// What is wrong with a manifest. Each is about one file, which the reader of it knows.
 @derive(Copy, Eq)
 export enum ManifestError {
-    /// A package's with no `name`. It is about the file itself.
-    NoName,
-    /// A workspace's with no `members`. It is about the file itself.
-    NoMembers,
-    /// A `name` that is no owner and package. `at` is the value.
-    NameForm(at: Span),
-    /// An `executable` that is no name of one. `at` is the value.
-    ExecutableForm(at: Span),
-    /// A key the file does not have. `at` is the key.
-    UnknownKey(of: ManifestFile, at: Span),
-    /// A key written a second time. `at` is the second.
-    DuplicateKey(at: Span),
-    /// A value of another form than what it stands for takes. `at` is the value.
+    /// A value of another form than what it stands for takes, or without a field that it has to have. `at` is the value,
+    /// or the name it starts with.
     Expected(form: Form, at: Span),
-    /// A dependency named a second time. `at` is the second.
-    DuplicateDependency(at: Span),
+    /// A field that the struct it stands in does not have. `at` is its name.
+    UnknownField(at: Span),
+    /// A field written a second time. `at` is the second's name.
+    DuplicateField(at: Span),
+    /// A name that stands in a list a second time. `at` is the second.
+    DuplicateName(at: Span),
     /// A dependency by the name `core`. `at` is the name.
     CoreDependency(at: Span),
-    /// An option named a second time. `at` is the second.
-    DuplicateOption(at: Span),
-    /// A pin that sets options. `at` is the pin's name.
-    PinOptions(at: Span),
-    /// A member that is no folder of the workspace's. `at` is the member.
-    MemberForm(at: Span),
-    /// A member listed a second time. `at` is the second.
-    DuplicateMember(at: Span),
-    /// `workspace` in place of a source, in a package no workspace lists. `at` is the word.
+    /// Options set of a name that no dependency has. `at` is the name.
+    NoDependency(at: Span),
+    /// A dependency of a workspace by the name of one of its members. `at` is the name.
+    MemberName(at: Span),
+    /// A folder that a workspace has a name for already. `at` is the second name.
+    DuplicateFolder(at: Span),
+    /// `Workspace` in place of a source, in a package no workspace lists. `at` is the word.
     NoWorkspace(at: Span),
     /// A dependency taken from the workspace, which has none of the name. `at` is the name.
     NotShared(at: Span),
     /// A dependency with a source of its own, whose name the workspace has. `at` is the source.
     Restated(at: Span),
-    /// A key of a member that its workspace has for all of them. `at` is the key.
+    /// A field of a member that its workspace has for all of them. `at` is its name.
     OfWorkspace(at: Span),
     /// A package listed a second time. `at` is the second.
     DuplicatePackage(at: Span),
-    /// An effect listed a second time. `at` is the second.
-    DuplicateEffect(at: Span),
-    /// An entry of a repository with a field too many, one twice, or one missing. `at` is the entry.
-    ReleaseFields(at: Span),
 }
-
-/// The file an error is in.
-@derive(Copy, Eq)
-export enum ManifestFile { Package, Workspace }
 
 /// The form of a value.
 @derive(Copy, Eq)
 export enum Form {
+    Package,
+    Workspace,
+    /// A field with its name.
+    Field,
     Bool,
-    /// A string of text alone, with no substitution.
+    /// A string of text alone, on one line.
     Text,
-    /// A named tuple, a field a dependency.
+    /// Names, each with where the dependency is.
     Dependencies,
-    /// Where a dependency is: `(path: "…")`.
+    /// Where a dependency is.
     Source,
-    /// A named tuple, a field an option.
+    /// A release of a repository.
+    Git,
+    /// Which commit a release is.
+    At,
+    /// Names, each with what the option is.
     Options,
     /// What an option is.
     OptionValue,
-    /// An array of the members' folders.
+    /// Names, each with the options that are set of the package.
+    SetOptions,
+    /// Names, each with the folder of a member.
     Members,
+    /// A folder of the workspace's, or its own.
+    Member,
     /// An array of packages' names.
     Packages,
-    /// A named tuple, a field an effect and the packages that may use it.
+    /// Names, each with the packages that may use the effect.
     Effects,
+    /// The name of a package.
+    Name,
+    /// The name of an executable.
+    Executable,
     /// Three numbers, `1.4.0`.
     Version,
     /// The first number of a version of macOS, `26`.
-    MacosVersion,
+    Macos,
     /// The address of a repository.
     Repository,
-    /// The name a package declares.
-    Name,
     /// A folder of the repository, `library/std`.
     Inward,
     /// The tag of a version, `v1.4.0`.
@@ -98,91 +95,44 @@ export enum Form {
 impl ManifestError {
     /// The error as a reader sees it, in the file it is about.
     export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
-        let (message:, span:) = match self {
-            .NoName => (
-                message: "a manifest states its package's name, as `name = \"mona.game\"`",
-                span: None,
-            ),
-            .NoMembers => (
-                message:
-                    "a workspace lists its packages, as `members = [\"game\", \"library/std\"]`",
-                span: None,
-            ),
-            .NameForm(at) => (
-                message:
-                    "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
-                span: Some(at),
-            ),
-            .ExecutableForm(at) => (
-                message:
-                    "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
-                span: Some(at),
-            ),
-            .UnknownKey(of: .Package, at:) => (
-                message: "a manifest has no key of this name",
-                span: Some(at),
-            ),
-            .UnknownKey(of: .Workspace, at:) => (
-                message: "a workspace has no key of this name",
-                span: Some(at),
-            ),
-            .DuplicateKey(at) => (message: "this key is set twice", span: Some(at)),
-            .Expected(form:, at:) => (message: form.expected(), span: Some(at)),
-            .DuplicateDependency(at) => (message: "this dependency is named twice", span: Some(at)),
+        let (message:, at:) = match self {
+            .Expected(form:, at:) => (message: form.expected(), at:),
+            .UnknownField(at) => (message: "there is no field of this name", at:),
+            .DuplicateField(at) => (message: "this field is set twice", at:),
+            .DuplicateName(at) => (message: "this name stands here twice", at:),
             .CoreDependency(at) => (
                 message:
                     "every package has `core` with no entry, and no other dependency is named so",
-                span: Some(at),
+                at:,
             ),
-            .DuplicateOption(at) => (message: "this option is named twice", span: Some(at)),
-            .PinOptions(at) => (
+            .NoDependency(at) => (message: "no dependency has this name", at:),
+            .MemberName(at) => (message: "a member of the workspace has this name", at:),
+            .DuplicateFolder(at) => (
                 message:
-                    "a pin says where a package is, and its entry among the `dependencies` sets its options",
-                span: Some(at),
-            ),
-            .MemberForm(at) => (
-                message:
-                    "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one",
-                span: Some(at),
-            ),
-            .DuplicateMember(at) => (
-                message: "this member is listed already, or differs from one by its capitals alone",
-                span: Some(at),
+                    "this folder has a name here already, or differs from one that has by its capitals alone",
+                at:,
             ),
             .NoWorkspace(at) => (
                 message:
                     "no workspace lists this package, so it has no dependency to take from one",
-                span: Some(at),
+                at:,
             ),
-            .NotShared(at) => (
-                message: "the workspace has no dependency of this name",
-                span: Some(at),
-            ),
+            .NotShared(at) => (message: "the workspace has no package of this name", at:),
             .Restated(at) => (
-                message:
-                    "the workspace has a dependency of this name, which is taken by `workspace`",
-                span: Some(at),
+                message: "the workspace has a package of this name, which is taken by `Workspace`",
+                at:,
             ),
             .OfWorkspace(at) => (
                 message:
-                    "a workspace lists this package, and has this key for all it lists, in `workspace.hype`",
-                span: Some(at),
+                    "a workspace lists this package, and has this field for all it lists, in `workspace.hon`",
+                at:,
             ),
-            .DuplicatePackage(at) => (message: "this package is listed twice", span: Some(at)),
-            .DuplicateEffect(at) => (message: "this effect is listed twice", span: Some(at)),
-            .ReleaseFields(at) => (
-                message:
-                    "a package of a repository is written as `(git: \"https://example.org/mona/json\", name: \"mona.json\", tag: \"v1.4.0\", hash: \"h1:…\")`, with a `path` where it is not at the root, or a `commit` in place of the `tag`: `hype add` writes one",
-                span: Some(at),
-            ),
+            .DuplicatePackage(at) => (message: "this package is listed twice", at:),
         }
         Diagnostic(
             severity: Severity.Error,
             message: String.from(heap, message),
-            place: match span {
-                Some(span) => Place.Span(Location(file:, span:)),
-                None => Place.File(file),
-            },
+            place: Place.Span(Location(file:, span: at)),
             notes: Vec.new(heap),
         )
     }
@@ -191,33 +141,51 @@ impl ManifestError {
 impl Form {
     fn expected(self: Self) -> &Str {
         match self {
+            .Package => "a package states its name, as `Package(name: \"mona.game\")`",
+            .Workspace => {
+                "a workspace lists its packages, as `Workspace(members: (game: \"game\"))`"
+            },
+            .Field => "expected a field with its name before it, as `version: \"1.4.0\"`",
             .Bool => "expected `true` or `false`",
-            .MacosVersion =>
-                "expected a version of macOS from 13 on, as `26`: each program needs 12",
-            .Text => "expected a string with no substitution",
+            .Text => "expected a string on one line, with no substitution",
             .Dependencies => {
-                "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`"
+                "expected dependencies by their names, as `(std: Path(\"../std\"))`"
             },
-            .Source => "expected where the package is, as `(path: \"../std\")`",
-            .Options => {
-                "expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`"
+            .Source => "expected where the package is, as `Path(\"../std\")`",
+            .Git => {
+                "a package of a repository is written as `Git(url: \"https://example.org/mona/json\", name: \"mona.json\", at: Tag(\"v1.4.0\"), hash: \"h2:…\")`, with a `folder` where it is not at the root: `hype add` writes one"
             },
+            .At => "expected a tag or a commit, as `Tag(\"v1.4.0\")`",
+            .Options => "expected options by their names, as `(audio: false, tracks_max: 8_usize)`",
             .OptionValue => "expected `true`, `false` or a number, as `8_usize`",
-            .Members => "expected an array of folders, as `[\"game\", \"library/std\"]`",
+            .SetOptions => {
+                "expected dependencies by their names, each with its options, as `(json: (comments: true))`"
+            },
+            .Members =>
+                "expected folders by their names, as `(game: \"game\", std: \"library/std\")`",
+            .Member => {
+                "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one"
+            },
             .Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
             .Effects => {
-                "expected a named tuple of effects, each with the packages that may use it, as `(Fs: [\"mona.toml\"])`"
+                "expected effects by their names, each with the packages that may use it, as `(Fs: [\"mona.toml\"])`"
+            },
+            .Name => {
+                "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`"
+            },
+            .Executable => {
+                "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`"
             },
             .Version => "expected a version of three numbers, as `\"1.4.0\"`",
+            .Macos => "expected a version of macOS from 13 on, as `26`: each program needs 12",
             .Repository => {
                 "expected a repository's address, by `https` or `ssh`, as `\"https://example.org/mona/json\"`"
             },
-            .Name => "expected the name the package declares, as `\"mona.json\"`",
             .Inward => "expected the package's folder in its repository, as `\"library/std\"`",
             .Tag => "expected the tag of a version, as `\"v1.4.0\"`",
             .Commit => "expected a commit by its whole name, 40 digits of base 16 in lower case",
             .Hash => {
-                "expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case"
+                "expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case"
             },
         }
     }

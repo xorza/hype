@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.text_in_substitution"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.text_in_substitution",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Texts inside a substitution, which hold substitutions of their own.
 use core.alloc.Heap

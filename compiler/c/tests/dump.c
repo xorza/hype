@@ -4,8 +4,7 @@
 static const char *const nodes[] = {
     [N_FILE] = "File",
     [N_DOC] = "Doc",
-    [N_MANIFEST] = "Manifest",
-    [N_ENTRY] = "Entry",
+    [N_HON] = "Hon",
     [N_ATTRIBUTE] = "Attribute",
     [N_WHEN] = "When",
     [N_FN] = "Fn",
@@ -91,7 +90,6 @@ static const char *const roles[] = {
     [R_DOCS] = "docs",
     [R_WHEN] = "when",
     [R_ITEMS] = "items",
-    [R_ENTRIES] = "entries",
     [R_KEY] = "key",
     [R_VALUE] = "value",
     [R_CONDITION] = "condition",

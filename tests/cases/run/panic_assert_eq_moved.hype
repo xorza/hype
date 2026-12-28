@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.panic_assert_eq_moved"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_assert_eq_moved",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Two values of a type of the program's, which are given away and end before the panic does.
 use core.cmp.Eq

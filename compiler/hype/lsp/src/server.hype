@@ -19,6 +19,7 @@ use document_answers.{answer_folds, answer_formatted, answer_outline}
 use documents.Documents
 use ide.change.changed
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
+use ide.field_completion.field_completion
 use ide.file_kind.FileKind
 use ide.trial.{Trial, Tried}
 use offers.completion_list
@@ -188,6 +189,16 @@ impl Server {
         let heap = self.heap
         let document = self.documents.of_question(name.as_str())
         let at = offset(&document.source, at, self.client.encoding)
+        if document.kind is .Manifest(file) {
+            let source = &document.source
+            let ast = document.kind.parse(heap, source.text())
+            if field_completion(heap, file, &ast, source.text(), at) is Some(completion) {
+                answer(heap, &id, completion_list(heap, source, &completion, self.client), out)
+            } else {
+                answer_null(heap, &id, out)
+            }
+            return None
+        }
         let asked = AskedText.new(heap, document.source.text(), at)
         match &document.place, &document.home, asked.move() {
             .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
@@ -307,7 +318,7 @@ impl Server {
     export fn on_disk(self: &mut Self, path: &Str, text: Option<String>, out: &mut String) {
         if self.documents.take_closed(path) is Some(closed) {
             let is_known = self.workspaces.hold(closed.uri.as_str(), text_of(&text), None)
-            if !is_known && closed.kind == FileKind.Manifest {
+            if !is_known && closed.kind is .Manifest(_) {
                 self.ask_again()
             }
         }
@@ -329,7 +340,7 @@ impl Server {
             }
             let (text:, kind:) = (text: document.source.text(), kind: document.kind)
             let is_known = self.workspaces.hold(uri, Some(text), home)
-            if !is_known && kind == FileKind.Manifest {
+            if !is_known && kind is .Manifest(_) {
                 self.ask_again()
             }
         }
@@ -730,7 +741,7 @@ impl Server {
                 let OfDocument(text_document:) = noticed(heap, message)?
                 let document = self.documents.get(text_document.uri.as_str())?
                 let is_known = self.client.tells_files &&
-                    document.kind != FileKind.Manifest &&
+                    !(document.kind is .Manifest(_)) &&
                     self.workspaces.may_hold(document)
                 if !is_known {
                     self.ask_again()

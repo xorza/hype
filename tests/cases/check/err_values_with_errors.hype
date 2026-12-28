@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_values_with_errors"
+//- package.hon
+Package(name: "corpus.err_values_with_errors")
 //- src/discarded.hype
 // A number that does not fit its own type is told of also where its value is wrong in another way.
 fn a() { 128_i8

@@ -1,0 +1,4 @@
+// Every file parses, so every one is checked.
+Package(
+    name: "corpus.mistyped",
+)

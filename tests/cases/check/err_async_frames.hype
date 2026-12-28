@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_async_frames"
+//- package.hon
+Package(name: "corpus.err_async_frames")
 //- src/main.hype
 // What the state of a function that waits has no end for.
 use core.alloc.Heap

@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-dependencies = (other: (path: "other"))
+//- package.hon
+Package(
+    name: "hype.core",
+    dependencies: (other: Path("other")),
+)
 //- src/main.hype
 use ops.Mul
 use vec.Vec2
@@ -214,8 +216,8 @@ impl<T> Mul<T> for f32 {
     fn mul(self: Self, rhs: T) -> f32 { self }
 }
 impl<T> Mul<T> for u8 { }
-//- other/package.hype
-name = "corpus.other"
+//- other/package.hon
+Package(name: "corpus.other")
 //- other/src/things.hype
 export trait Show { }
 

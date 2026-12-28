@@ -32,7 +32,7 @@ pub enum Place {
 export struct Homed {
     /// The folder of the workspace, or of the package in none.
     export folder: String,
-    /// A module may have the name of a manifest.
+    /// By the name that the file has itself, where a link has another.
     export kind: FileKind,
 }
 

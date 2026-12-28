@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.mixed"
-dependencies = (main: (path: "lib"))
-options = (strict: false)
+//- package.hon
+Package(
+    name: "corpus.mixed",
+    dependencies: (main: Path("lib")),
+    options: (strict: false),
+)
 //- src/main.hype
 fn main() {
     undeclared()
@@ -9,8 +11,10 @@ fn main() {
 }
 //- src/options.hype
 fn read() { }
-//- lib/package.hype
-name = "corpus.mixed"
-unsafe = true
+//- lib/package.hon
+Package(
+    name: "corpus.mixed",
+    has_unsafe: true,
+)
 //- lib/src/module.hype
 export fn other() { }

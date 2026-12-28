@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_untyped_operands"
+//- package.hon
+Package(name: "corpus.err_untyped_operands")
 //- src/main.hype
 // A number whose type nothing states takes no closure, and what an operator gives of one states none.
 fn a() { 2 + (|x| x) }

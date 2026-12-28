@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Closures refused: one that changes what it captures where it is taken as `&fn`, one that
 // moves out what it captures by reference or what it may be called again after, `return`, `?`

@@ -1,73 +1,26 @@
 #include "inference.h"
 #include "sema/value/float.h"
+#include "syntax/number_text.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
-static unsigned digit_value(char ch) {
-    if (ch >= '0' && ch <= '9') {
-        return (unsigned)(ch - '0');
-    }
-    if (ch >= 'a' && ch <= 'f') {
-        return (unsigned)(ch - 'a') + 10;
-    }
-    if (ch >= 'A' && ch <= 'F') {
-        return (unsigned)(ch - 'A') + 10;
-    }
-    return 16;
-}
 typedef struct Number {
     Type suffix;
-    Text digits;
-    unsigned radix;
+    NumberText text;
 } Number;
 static Number number(Checker *c, const Node *n) {
-    Text digits = spelling(c->syntax, n->first);
-    unsigned radix = 10;
-    if (digits.length >= 2 && digits.data[0] == '0') {
-        if (digits.data[1] == 'x') {
-            radix = 16;
-        }
-        if (digits.data[1] == 'o') {
-            radix = 8;
-        }
-        if (digits.data[1] == 'b') {
-            radix = 2;
-        }
-    }
-    if (radix != 10) {
-        digits.data += 2;
-        digits.length -= 2;
-    }
-    Type suffix = unknown_type();
-    for (size_t i = digits.length; i > 0; i--) {
-        if (digits.data[i - 1] != '_') {
-            continue;
-        }
-        const char *rest = digits.data + i;
-        if (*rest == 'i' || *rest == 'u' || (*rest == 'f' && radix == 10)) {
-            suffix =
-                primitive(copy_text(c->arena, (Text){.data = rest, .length = digits.length - i}));
-            digits.length = i - 1;
-        }
-        break;
-    }
-    return (Number){.suffix = suffix, .digits = digits, .radix = radix};
+    const NumberText text = number_text(spelling(c->syntax, n->first));
+    const Type suffix =
+        text.suffix.length ? primitive(copy_text(c->arena, text.suffix)) : unknown_type();
+    return (Number){.suffix = suffix, .text = text};
 }
 static bool integer_bits(Number number_value, Sign sign, Type type, uint64_t *bits) {
     const uint64_t mask = mask_of(type);
     const uint64_t limit = type.kind == SIGNED ? (mask >> 1U) + (sign == NEGATIVE ? 1U : 0U) : mask;
     uint64_t magnitude = 0;
-    for (size_t i = 0; i < number_value.digits.length; ++i) {
-        const char ch = number_value.digits.data[i];
-        if (ch == '_') {
-            continue;
-        }
-        const unsigned digit = digit_value(ch);
-        if (digit > limit || magnitude > (limit - digit) / number_value.radix) {
-            return false;
-        }
-        magnitude = magnitude * number_value.radix + digit;
+    if (!whole_number(number_value.text, limit, &magnitude)) {
+        return false;
     }
     if (type.kind == UNSIGNED && sign == NEGATIVE && magnitude) {
         return false;
@@ -126,7 +79,7 @@ static void convert_number(Checker *c, Expr *e, Number parsed) {
     e->value.bits = 0;
     bool fits = false;
     if (floating) {
-        fits = parse_float(type.bits, parsed.digits, &e->value.bits);
+        fits = parse_float(type.bits, parsed.text.digits, &e->value.bits);
         if (sign == NEGATIVE) {
             e->value.bits ^= UINT64_C(1) << (type.bits - 1U);
         }

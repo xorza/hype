@@ -1,0 +1,10 @@
+// What this package may do, and what it stands on.
+Package(
+    name: "a.b", // the owner, then the package
+    has_unsafe: true,
+    macos: 13,
+    dependencies: (std: Path("../../library/std"), json: Workspace),
+    allow_effects: (Fs: ["a.b", "c.d"], Net: []),
+    options: (gain: -0.5_f32, size: 0x1f_u8, none: None, one: ()),
+)
+// And no more.

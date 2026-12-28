@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.closures"
+//- package.hon
+Package(name: "corpus.closures")
 //- src/main.hype
 // `DESIGN.md`'s closures: each captures what it uses, by `&` where it reads it, by `&mut`
 // where it changes it, by value under `move`; a plain function where a `fn` is taken; and a

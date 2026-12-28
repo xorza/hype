@@ -298,7 +298,7 @@ fn only_paths_in_diagnostics_take_the_common_separator() {
     assert_eq!(diagnostic_paths(text.to_owned(), "/"), text);
     let messages = concat!(
         "src\\world.hype:1:4: error: `map` is also the module in `src\\world\\map.hype`\n",
-        "package.hype: error: the package depends on itself: . -> ..\\b -> .\n",
+        "package.hon: error: the package depends on itself: . -> ..\\b -> .\n",
         "C:\\a\\f: error: see `C:\\a\\some folder/files` and `src/\\u{0007}.hype`\n",
         "a\\u{202E}b\\c.hype:1:1: error: see `d\\u{202E}\\e`\n",
     );
@@ -306,7 +306,7 @@ fn only_paths_in_diagnostics_take_the_common_separator() {
         diagnostic_paths(messages.to_owned(), "\\"),
         concat!(
             "src/world.hype:1:4: error: `map` is also the module in `src/world/map.hype`\n",
-            "package.hype: error: the package depends on itself: . -> ../b -> .\n",
+            "package.hon: error: the package depends on itself: . -> ../b -> .\n",
             "C:/a/f: error: see `C:/a/some folder/files` and `src/\\u{0007}.hype`\n",
             "a\\u{202E}b/c.hype:1:1: error: see `d\\u{202E}/e`\n",
         )

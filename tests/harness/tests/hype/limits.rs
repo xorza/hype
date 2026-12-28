@@ -276,9 +276,10 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
-        "//- package.hype\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"{repo}/library/std\"))\n\
-         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array<Array<u64, 16>, 16>\n\n\
-         @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
+        "//- package.hon\nPackage(name: \"corpus.far\", allow_unsafe: [\"hype.std\"], \
+         dependencies: (std: Path(\"{repo}/library/std\")))\n\
+         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array<Array<u64, 16>, 16>\n\
+         \n@cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
     for nth in 0..1_000 {
         writeln!(
@@ -317,14 +318,14 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
         return;
     }
     let mut text = String::from(
-        "//- package.hype\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
-         dependencies = (std: (path: \"{repo}/library/std\"))\n//- src/main.hype\nuse core.panic.assert\n\n\
-         @intrinsic\nunsafe fn start_run(job: &mut async fn())\n\n\
-         @intrinsic\nunsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n\
-         @intrinsic\nasync unsafe fn end_turn()\n\n\
-         async fn given(n: u32) -> u32 {\n    \
-         if n % 3 != 0 {\n        unsafe { end_turn().await() }\n    }\n    n\n}\n\n\
-         async fn long(sum: &mut u32) {\n",
+        "//- package.hon\nPackage(name: \"corpus.long\", has_unsafe: true, \
+         allow_unsafe: [\"hype.std\"], dependencies: (std: Path(\"{repo}/library/std\")))\n\
+         //- src/main.hype\nuse core.panic.assert\n\n@intrinsic\n\
+         unsafe fn start_run(job: &mut async fn())\n\n@intrinsic\n\
+         unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n@intrinsic\n\
+         async unsafe fn end_turn()\n\n\
+         async fn given(n: u32) -> u32 {\n    if n % 3 != 0 {\n        unsafe { end_turn().await() }\n    }\n    n\n\
+         }\n\nasync fn long(sum: &mut u32) {\n",
     );
     let mut sum = 0_u32;
     for nth in 0..2_000_u32 {

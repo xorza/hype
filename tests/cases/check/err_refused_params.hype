@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_refused_params"
+//- package.hon
+Package(name: "corpus.err_refused_params")
 //- src/main.hype
 // A generic parameter with a name of the language is told of alone: the name keeps what it means.
 trait Plain { }

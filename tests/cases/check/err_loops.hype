@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_loops"
+//- package.hon
+Package(name: "corpus.err_loops")
 //- src/main.hype
 fn outside() {
     break

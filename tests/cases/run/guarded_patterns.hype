@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.guarded_patterns"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.guarded_patterns",
+    has_unsafe: true,
+)
 //- src/main.hype
 enum Slot<T> { Full(value: T), Half(value: T), Bare }
 struct Pair<A, B> { first: A, second: B }

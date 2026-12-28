@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.structs"
+//- package.hon
+Package(name: "corpus.structs")
 //- src/main.hype
 struct Point { x: i32, y: i32 }
 struct Line { from: Point, to: Point, width: u8 }

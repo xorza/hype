@@ -50,8 +50,7 @@ int main(int argc, char **argv) {
     if (setjmp(exhausted)) {
         return 1;
     }
-    const int status =
-        check(&arena, argv[2], strcmp(argv[1], "manifest") == 0 ? MANIFEST : MODULE, argv[3]);
+    const int status = check(&arena, argv[2], strcmp(argv[1], "hon") == 0 ? HON : MODULE, argv[3]);
     arena_clear(&arena);
     return status;
 }

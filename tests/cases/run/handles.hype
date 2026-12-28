@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.handles"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.handles",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A file and a child ask the implementation that made them, whichever is in force when they are
 // used.

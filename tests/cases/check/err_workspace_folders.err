@@ -1,0 +1,21 @@
+workspace.hon:2:23: error: this folder has a name here already, or differs from one that has by its capitals alone
+    members: (a: "a", second: "a", capital: "A", below: "a/c", capital_below: "A/d", here: "."),
+                      ^^^^^^
+workspace.hon:2:36: error: this folder has a name here already, or differs from one that has by its capitals alone
+    members: (a: "a", second: "a", capital: "A", below: "a/c", capital_below: "A/d", here: "."),
+                                   ^^^^^^^
+workspace.hon:2:64: error: this folder has a name here already, or differs from one that has by its capitals alone
+    members: (a: "a", second: "a", capital: "A", below: "a/c", capital_below: "A/d", here: "."),
+                                                               ^^^^^^^^^^^^^
+workspace.hon:4:9: error: a member of the workspace has this name
+        a: Path("../out"),
+        ^
+workspace.hon:5:9: error: this folder has a name here already, or differs from one that has by its capitals alone
+        again: Path("b/../a"),
+        ^^^^^
+workspace.hon:6:9: error: this folder has a name here already, or differs from one that has by its capitals alone
+        out: Path("../out"),
+        ^^^
+workspace.hon:7:9: error: this folder has a name here already, or differs from one that has by its capitals alone
+        self: Path("a/.."),
+        ^^^^

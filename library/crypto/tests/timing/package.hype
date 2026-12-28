@@ -1,4 +1,0 @@
-// Runs what takes a secret with the secret marked as undefined, for Valgrind to tell of each branch and address made of it.
-name = "tests.timing"
-unsafe = true
-dependencies = (std: workspace, crypto: workspace)

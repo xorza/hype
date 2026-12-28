@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.closure_stores"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.closure_stores",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A closure stores a reference wherever the function it is written in could: what it captured, and what a `fn`
 // is given for a type parameter, in each other.

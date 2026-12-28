@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.panic_assert"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_assert",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // An `assert` that does not hold is where the program calls it.
 use core.panic.assert

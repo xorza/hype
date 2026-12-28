@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_field_markers"
+//- package.hon
+Package(name: "corpus.err_field_markers")
 //- src/turns.hype
 // The markers of the fields that a `comptime for` writes are read where what it goes through is.
 struct E<x> { comptime for f in T.fields { @missing

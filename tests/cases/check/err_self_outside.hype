@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_self_outside"
+//- package.hon
+Package(name: "corpus.err_self_outside")
 //- src/main.hype
 // Every place that names `Self` outside an `impl` block tells the same of it.
 struct Point { x: i32 }

@@ -29,7 +29,7 @@ export enum SymbolKind {
     Constant,
     /// Of a library.
     Variable,
-    /// A line of a manifest.
+    /// A field of the value that a `.hon` file holds.
     Entry,
 }
 
@@ -50,8 +50,10 @@ export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec<Symbol> {
     mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
     match ast.node(ast.root()) {
         .File(items:, ..) => outline.add_all(items, SymbolKind.Function),
-        .Manifest(entries) => outline.add_all(entries, SymbolKind.Function),
-        _ => panic("a tree is of a file or a manifest"),
+        .Hon(value) => if ast.node(value) is .Call(args:, ..) {
+            outline.add_all(args, SymbolKind.Function)
+        },
+        _ => panic("a tree is of a module or a value"),
     }
     outline.symbols.move()
 }
@@ -96,7 +98,7 @@ impl Outline {
             .ExternLet(docs:, name:, ..) => {
                 self.named(id, docs, name, SymbolKind.Variable, None)
             },
-            .Entry(key:, ..) => self.named(id, NO_NODES, key, SymbolKind.Entry, None),
+            .Labeled(name:, ..) => self.named(id, NO_NODES, name, SymbolKind.Entry, None),
             .Impl(docs:, implemented:, ty:, items:, ..) => {
                 mut name = String.from(self.heap, "impl ")
                 if implemented is Some(implemented) {
@@ -220,12 +222,12 @@ test "an outline of a broken text has what is whole" fn(heap: Heap) {
     assert(last.name.as_str() == "c")
 }
 
-test "a manifest is outlined by its keys" fn(heap: Heap) {
-    let text = "name = \"a.b\"\nunsafe = true\n"
+test "a value is outlined by its fields" fn(heap: Heap) {
+    let text = "Package(name: \"a.b\", has_unsafe: true)\n"
     outlines(
         heap,
-        &Ast.parse_manifest(heap, text),
+        &Ast.parse_hon(heap, text),
         text,
-        "name [name] 0..12\nunsafe [unsafe] 13..26\n",
+        "name [name] 8..19\nhas_unsafe [has_unsafe] 21..37\n",
     )
 }

@@ -22,8 +22,8 @@ can be missing.
   say "embed"; one function whose result is told by the type asked for, by which a text that is not UTF-8 is found or not by what stands far from the call.
 - **The files are those of `assets/`, beside `src/`, and a path starts there**, with a `/` between names on every system. Refused: a path from the source file on, as Rust and Zig have it, which breaks as the source moves, and by which only a read of all the code tells which files are the package's; a list in the manifest, a second
   place for each name.
-- **The hash of a repository covers each `assets/` that lies beside a manifest**, by the rules for `.hype` files: no link, no name that starts with a `.` or that some system does not hold. So does what the cache keeps of it. The hash's form gets a new name, `h2:`, and `h1:` goes. The same name covers the `.hon` files of
-  [manifests as data](hon.md): whichever is built first brings it, and the other adds what it covers. So a picture for the readme still changes no package. Cost: a file in `assets/` that nothing embeds does, and so does that of a neighbour in the repository, as its source does now.
+- **The hash of a repository covers each `assets/` that lies beside a manifest**, by the rules for `.hype` files: no link, no name that starts with a `.` or that some system does not hold. So does what the cache keeps of it. The hash's form keeps its name, `h2:`, as a repository with no
+  `assets/` has the hash that it had. So a picture for the readme still changes no package. Cost: a file in `assets/` that nothing embeds does, and so does that of a neighbour in the repository, as its source does now.
 - **A file that git ignores is there like any other**, as [a module is](../DESIGN.md), and one that is to stand aside gets a `.` before its name.
 - **Both are `@intrinsic` functions with an ordinary signature**, by [`DESIGN.md`](../DESIGN.md#implementation), "The compiler treats no name in its own way", as no Hype can read a file of the package. A package may declare them itself.
 - **`embed_text` holds the file to UTF-8**, and an error shows the place of the first byte that is none. A file that is not there is an error at the path, in a branch for another system too. The bytes are the file's, with no line end changed.
@@ -36,6 +36,6 @@ can be missing.
 ## The plan
 
 1. **The two functions, in both compilers**, for a package in a folder. Tests: a text and bytes, exact; an empty file; one that is missing, that is no UTF-8, that is a link, that lies outside by `..`; a variable as the path; one file by two calls, once in the program; a call in comptime code; a library's file and the program's of one name.
-2. **The hash, the fetch and the key of the compiler's cache take `assets/` along**, the hash as `h2:`, and each hash written in the repository is made anew. Tests: a changed, an added and a renamed file, one outside `assets/`, and a fetched package that embeds.
+2. **The hash, the fetch and the key of the compiler's cache take `assets/` along**, and each hash written in the repository of one that has them is made anew. Tests: a changed, an added and a renamed file, one outside `assets/`, and a fetched package that embeds.
 3. **The editor**: a path is completed, goes to its file, and is told of as the file is added or removed.
 4. **`DESIGN.md` has the rules**, under "Data known at compile time" and at the hash, and this file is deleted.

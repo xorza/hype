@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_extern"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_extern",
+    has_unsafe: true,
+)
 //- src/main.hype
 struct Pair { a: i32, b: i32 }
 

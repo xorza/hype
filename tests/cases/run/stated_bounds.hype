@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.stated_bounds"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.stated_bounds",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A bound states the associated types of its trait: what is of them is that type in the body, and a
 // type parameter stated for one is known from what the type gives.

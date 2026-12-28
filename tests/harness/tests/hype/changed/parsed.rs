@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::slice;
 
-use harness::{Mutator, hype_files, is_manifest_path, repository, side_by_side};
+use harness::{Mutator, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::compared::first_difference;
@@ -25,19 +25,18 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     const MUTANTS_PER_CASE: usize = 16;
 
     let root = repository();
-    let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
-        .into_iter()
-        .partition(|path| is_manifest_path(path));
+    let files = hype_files();
 
     // Changes of the cases of a suite, one piled on the other, and the folder they lie in.
-    let mutants_of = |suite: &str, paths: &[String]| {
+    let mutants_of = |suite: &str| {
         let mut mutants = Vec::new();
-        for path in paths.iter().filter(|path| path.starts_with(suite)) {
+        for path in files.iter().filter(|path| path.starts_with(suite)) {
             let mut text = fs::read_to_string(root.join(path)).unwrap();
+            let (_, extension) = path.rsplit_once('.').unwrap();
             let mut mutator = Mutator::of(path);
             for _ in 0..MUTANTS_PER_CASE {
                 mutator.mutate(&mut text);
-                mutants.push((format!("{}.hype", mutants.len()), text.clone()));
+                mutants.push((format!("{}.{extension}", mutants.len()), text.clone()));
             }
         }
         let written: Vec<(&str, &[u8])> = mutants
@@ -48,44 +47,39 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
         let paths: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
         (folder, paths)
     };
-    let (source_folder, source_mutants) = mutants_of("tests/cases/syntax/", &sources);
-    let (manifest_folder, manifest_mutants) = mutants_of("tests/cases/manifest/", &manifests);
+    let (source_folder, source_mutants) = mutants_of("tests/cases/syntax/");
+    let (value_folder, value_mutants) = mutants_of("tests/cases/hon/");
 
-    let runs: Vec<(&Path, bool, &[String])> = [
-        (root.as_path(), true, &manifests),
-        (root.as_path(), false, &sources),
-        (source_folder.as_path(), false, &source_mutants),
-        (manifest_folder.as_path(), true, &manifest_mutants),
+    let runs: Vec<(&Path, &[String])> = [
+        (root.as_path(), &files),
+        (source_folder.as_path(), &source_mutants),
+        (value_folder.as_path(), &value_mutants),
     ]
     .into_iter()
-    .flat_map(|(folder, is_manifest, paths)| {
+    .flat_map(|(folder, paths)| {
         assert!(!paths.is_empty());
         let runs = paths.chunks(FILES_PER_RUN);
-        runs.map(move |paths| (folder, is_manifest, paths))
+        runs.map(move |paths| (folder, paths))
     })
     .collect();
-    let given = |folder: &Path, is_manifest: bool, paths: &[String]| {
-        let flag = is_manifest.then_some("--manifest");
+    let given = |folder: &Path, paths: &[String]| {
         let mut command = Command::new(&*COMPILER);
-        ended(command.arg("syntax").args(flag).args(paths), folder)
+        ended(command.arg("syntax").args(paths), folder)
     };
-    let wrong = side_by_side(&runs, |_, &(folder, is_manifest, paths)| {
+    let wrong = side_by_side(&runs, |_, &(folder, paths)| {
         let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
         let texts: Vec<String> = paths.iter().map(read).collect();
-        let texts = paths.iter().zip(&texts).map(|(path, text)| Text {
-            path,
-            text,
-            is_manifest,
-        });
+        let texts = paths.iter().zip(&texts);
+        let texts = texts.map(|(path, text)| Text::of_file(path, text));
         let expected = trees(&texts.collect::<Vec<_>>());
-        if given(folder, is_manifest, paths) == printed(&expected.concat()) {
+        if given(folder, paths) == printed(&expected.concat()) {
             return String::new();
         }
         let alone: String = paths
             .iter()
             .zip(expected)
             .filter_map(|(path, expected)| {
-                let run = given(folder, is_manifest, slice::from_ref(path));
+                let run = given(folder, slice::from_ref(path));
                 let expected = printed(&expected);
                 (run != expected).then(|| {
                     let place = folder.join(path);

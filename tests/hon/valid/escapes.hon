@@ -1,5 +1,5 @@
-Package(
-    name: "mona.game",
-    version: "0.3.0",
-    allow_unsafe: ["\n\r\t\0\\\"\'\$", "\x41\x7f", "\u{e9}\u{1F600}\u{00000a}", "\${name} $ {x} $5"],
+Save(
+    level: 7,
+    name: "Ann",
+    texts: ["\n\r\t\0\\\"\'\$", "\x41\x7f", "\u{e9}\u{1F600}\u{00000a}", "\${name} $ {x} $5"],
 )

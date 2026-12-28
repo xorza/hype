@@ -1,0 +1,25 @@
+Hon
+  value: Array
+    items:
+      Str
+        pieces:
+          StrText Of several
+          LineEnd
+          StrText   lines.
+      Char 'x'
+      Char '\n'
+      Call
+        callee: Name Some
+        args:
+          Unary op=Neg
+            operand: Int 1
+      Call
+        callee: Field name=Round
+          base: Field name=Form
+            base: Name text
+        args:
+          Int 1
+          Labeled name=of
+            value: Str
+              pieces:
+                StrText a\tb

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_functions_as_values"
+//- package.hon
+Package(name: "corpus.err_functions_as_values")
 //- src/shapes.hype
 // A generic function given as another `fn` is told of once, with `_` for each argument that nothing states.
 fn g1<T>() -> Option<T> { None }

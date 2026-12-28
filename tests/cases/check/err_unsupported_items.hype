@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unsupported_items"
+//- package.hon
+Package(name: "corpus.err_unsupported_items")
 //- src/main.hype
 trait Has {
     type Item

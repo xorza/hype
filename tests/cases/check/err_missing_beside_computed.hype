@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_missing_beside_computed"
+//- package.hon
+Package(name: "corpus.err_missing_beside_computed")
 //- src/main.hype
 // The fields that a value leaves out are told beside a name that a `comptime` block computes and that is
 // of none, as beside one that is written, and not where what the block writes is no name.

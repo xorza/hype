@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_unparsed"
+//- package.hon
+Package(name: "corpus.err_unparsed")
 //- src/main.hype
 // What does not parse is told alone: the other module's wrong type waits.
 fn f( { }

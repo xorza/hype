@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.dyn_states_args"
+//- package.hon
+Package(name: "corpus.dyn_states_args")
 //- src/main.hype
 // A `dyn` that states an associated type settles what a value lent as it has left open.
 trait Tagged {

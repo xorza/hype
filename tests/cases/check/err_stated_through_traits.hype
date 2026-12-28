@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_stated_through_traits"
+//- package.hon
+Package(name: "corpus.err_stated_through_traits")
 //- src/main.hype
 // An argument is what the trait that its bound builds on states, however far up that is.
 use core.alloc.Heap

@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.visibility"
-dependencies = (lib: (path: "lib"))
+//- package.hon
+Package(
+    name: "corpus.visibility",
+    dependencies: (lib: Path("lib")),
+)
 //- src/main.hype
 use lib.api.{Api, Say, make}
 use world.map.Map
@@ -49,8 +51,8 @@ use world.map.tile.{Tile, near}
 
 // A module further below names it as well.
 fn edge() -> i32 { near().near + Tile.new(2).near }
-//- lib/package.hype
-name = "corpus.lib"
+//- lib/package.hon
+Package(name: "corpus.lib")
 //- lib/src/api.hype
 use inner.step
 

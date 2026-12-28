@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_impl_constant"
+//- package.hon
+Package(name: "corpus.err_impl_constant")
 //- src/shapes.hype
 export comptime LIMIT = 4_usize
 

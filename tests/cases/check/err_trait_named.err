@@ -19,7 +19,7 @@ fn parameter(shape: Shape) { }
 src/main.hype:13:16: error: expected a type
 fn result() -> SIDE { 3 }
                ^^^^
-src/main.hype:14:18: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:14:18: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 unsafe extern fn foreign(side: SIDE)
                  ^^^^^^^
 src/main.hype:14:32: error: expected a type

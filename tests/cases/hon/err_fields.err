@@ -1,0 +1,17 @@
+err_fields.hon:1:14: error: expected `,` or `)`, found a string
+Package(name "a.b", has_unsafe:, dependencies: (std Path("a")))
+             ^
+err_fields.hon:1:53: error: expected `,` or `)`, found a name
+Package(name "a.b", has_unsafe:, dependencies: (std Path("a")))
+                                                    ^^^^
+
+Hon
+  value: Call
+    callee: Name Package
+    args:
+      Name name
+      Labeled name=has_unsafe
+        value: Name has_unsafe
+      Labeled name=dependencies
+        value: Paren
+          inner: Name std

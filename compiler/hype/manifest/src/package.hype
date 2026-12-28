@@ -1,26 +1,29 @@
-//! The two files that say what is built: a package's `package.hype` and a workspace's
-//! `workspace.hype`, each read from its tree once.
+//! The two files that say what is built: a package's `package.hon` and a workspace's
+//! `workspace.hon`, each read from its tree once.
 
 use collections.interner.StrInterner
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
-use core.number.parse_digits
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
-use entries.{Reader, find}
-use error.{Form, ManifestError, ManifestFile}
+use error.{Form, ManifestError}
+use files.Package
 use package_name.PackageName
 use package_option.PackageOption
+use reader.Reader
 use root_rules.RootRules
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+use syntax.number_literal.NumberLiteral
 use version.Version
+use written.{Fields, Stated, Written}
 
 /// The name of a package's manifest.
-export comptime MANIFEST_FILE: &Str = "package.hype"
+export comptime MANIFEST_FILE: &Str = "package.hon"
 
 /// The name of the package that every other one sees and no manifest names.
 export comptime CORE_PACKAGE: &Str = "hype.core"
@@ -30,17 +33,15 @@ comptime MACOS_OF_ALL = 12_u64
 /// As high as the number may be, by the 16 bits that an executable has for it.
 comptime MACOS_MAX = 0xffff_u64
 
-/// What a `package.hype` states.
+/// What a `package.hon` states.
 @derive(Eq)
 export struct Manifest {
-    name: PackageName,
-    /// Where the name is written.
-    name_at: Span,
+    name: Stated<PackageName>,
     version: Option<Version>,
-    executable: Option<Executable>,
+    executable: Option<Stated<ExecutableName>>,
     unsafe_code: UnsafeCode,
     is_windowed: bool,
-    macos: Option<u16>,
+    macos: Option<FirstMacos>,
     /// `None` for a member, whose workspace states them.
     rules: Option<RootRules>,
     dependencies: Vec<Dependency>,
@@ -49,52 +50,41 @@ export struct Manifest {
 
 /// The name a package gives its executable.
 @derive(Eq)
-struct Executable {
-    name: String,
-    /// Where it is written.
-    at: Span,
-}
+pub struct ExecutableName { text: String }
+
+/// The first number of a version of macOS that not every program runs on.
+@derive(Copy, Eq)
+pub struct FirstMacos { number: u16 }
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
 @derive(Copy, Eq)
 export enum UnsafeCode {
-    /// What a manifest without the `unsafe` key states.
+    /// What a manifest that does not say `has_unsafe: true` states.
     Refused,
     Allowed,
 }
 
-/// A key of a package's manifest.
-@derive(Copy, Eq)
-enum Key {
-    Name,
-    Version,
-    Executable,
-    Unsafe,
-    Windowed,
-    Macos,
-    AllowUnsafe,
-    AllowEffects,
-    Dependencies,
-    Pins,
-    Options,
+impl Written for ExecutableName {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let heap = reader.heap
+        reader.read_text(value, Form.Executable, |text| {
+            PackageName.is_part(text).then(|| ExecutableName(text: String.from(heap, text)))
+        })
+    }
 }
 
-impl Key {
-    fn from_name(name: &Str) -> Option<Self> {
-        Some(match name {
-            "name" => Key.Name,
-            "version" => Key.Version,
-            "executable" => Key.Executable,
-            "unsafe" => Key.Unsafe,
-            "windowed" => Key.Windowed,
-            "macos" => Key.Macos,
-            "allow_unsafe" => Key.AllowUnsafe,
-            "allow_effects" => Key.AllowEffects,
-            "dependencies" => Key.Dependencies,
-            "pins" => Key.Pins,
-            "options" => Key.Options,
-            _ => return None,
-        })
+impl Written for FirstMacos {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        if reader.ast.node(value) == Node.Int {
+            let at = reader.ast.span(reader.text, value)
+            let literal = NumberLiteral.read(&reader.text[at.start()..at.end()])?
+            let number = if literal.suffix is None { literal.int_value() } else { None }
+            if number is Some(number) && number > MACOS_OF_ALL && number <= MACOS_MAX {
+                return Some(FirstMacos(number: u16.from(number)))
+            }
+        }
+        reader.expected(Form.Macos, value)
+        None
     }
 }
 
@@ -111,102 +101,54 @@ impl Manifest {
         errors: &mut Vec<ManifestError>,
     ) -> Option<Self> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
-        let entries = reader.entries(ManifestFile.Package, |name| Key.from_name(name))
-        let entries = entries.as_slice()
-        mut name = None
-        match find(entries, Key.Name) {
-            Some(entry) => if reader.string(entry.value) is Some(written) {
-                let at = ast.span(text, entry.value)
-                match PackageName.new(heap, written.as_str()) {
-                    Some(read) => { name = Some((name: read.move(), at:)) },
-                    None => reader.error(ManifestError.NameForm(at)),
-                }
-            },
-            // With a syntax error, a line that is no entry may be the one that names the package.
-            None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
+        let root = reader.root()?
+        if standing is .Member(..) {
+            Package.leave_to_root(&mut reader, root)
         }
-        mut version = None
-        if find(entries, Key.Version) is Some(entry) {
-            if reader.string(entry.value) is Some(written) {
-                version = Version.new(written.as_str())
-                if version is None {
-                    reader.expected(Form.Version, entry.value)
-                }
-            }
-        }
-        mut executable = None
-        if find(entries, Key.Executable) is Some(entry) {
-            if reader.string(entry.value) is Some(written) {
-                let at = ast.span(text, entry.value)
-                if PackageName.is_part(written.as_str()) {
-                    executable = Some(Executable(name: written.move(), at:))
-                } else {
-                    reader.error(ManifestError.ExecutableForm(at))
-                }
-            }
-        }
-        let is_true = |reader: &mut Reader, key: Key| {
-            let entry = find(entries, key) else { return false }
-            match ast.node(entry.value) {
-                .True => return true,
-                .False => { },
-                _ => reader.expected(Form.Bool, entry.value),
-            }
-            false
-        }
-        let is_unsafe = is_true(&mut reader, Key.Unsafe)
-        let is_windowed = is_true(&mut reader, Key.Windowed)
-        mut macos = None
-        if find(entries, Key.Macos) is Some(entry) {
-            let at = ast.span(text, entry.value)
-            macos = macos_version(&text[at.start()..at.end()])
-            if macos is None {
-                reader.expected(Form.MacosVersion, entry.value)
-            }
-        }
-        let dependencies = match find(entries, Key.Dependencies) {
-            Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
-            None => Vec.new(heap),
-        }
-        let options = match find(entries, Key.Options) {
-            Some(entry) => PackageOption.read_all(&mut reader, entry.value),
-            None => Vec.new(heap),
-        }
-        let rules = match standing {
-            .Alone => {
-                let value = |key: Key| find(entries, key).map(|entry| entry.value)
-                Some(
-                    RootRules.read(
-                        &mut reader,
-                        value(Key.AllowUnsafe),
-                        value(Key.AllowEffects),
-                        value(Key.Pins),
-                    ),
-                )
-            },
-            .Member(..) => {
-                for key in &[Key.AllowUnsafe, Key.AllowEffects, Key.Pins] {
-                    if find(entries, *key) is Some(entry) {
-                        reader.error(ManifestError.OfWorkspace(entry.key_at))
-                    }
-                }
-                None
-            },
-        }
+        let written = Package.read_fields(&mut reader, root)?
+        // What hangs on several fields is looked at where each is right.
         if reader.is_wrong {
             return None
         }
-        let (name:, at: name_at) = name.move()?
+        let Package(
+            name:,
+            version:,
+            executable:,
+            has_unsafe:,
+            windowed: is_windowed,
+            macos:,
+            options:,
+            dependencies: asked,
+            set_options:,
+            pins:,
+            allow_unsafe:,
+            allow_effects:,
+        ) = written.move()
+        mut dependencies: Vec<Dependency> = Vec.new(heap)
+        for one in asked.move() {
+            if one.move().found(&mut reader, standing) is Some(dependency) {
+                dependencies.push(dependency.move())
+            }
+        }
+        reader.each_is_named(&set_options, dependencies.as_slice())
+        let rules = RootRules(
+            allow_unsafe: allow_unsafe.move(),
+            allow_effects: allow_effects.move(),
+            pins: pins.move(),
+            set_options: set_options.move(),
+        )
+        if reader.is_wrong {
+            return None
+        }
         Some(
             Manifest(
                 name: name.move(),
-                name_at:,
                 version:,
                 executable: executable.move(),
-                unsafe_code: if is_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
+                unsafe_code: if has_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
                 is_windowed:,
                 macos:,
-                rules: rules.move(),
+                rules: if standing is .Alone { Some(rules.move()) } else { None },
                 dependencies: dependencies.move(),
                 options: options.move(),
             ),
@@ -214,12 +156,12 @@ impl Manifest {
     }
 
     export fn name(self: &Self) -> &PackageName {
-        &self.name
+        &self.name.of
     }
 
     /// Where the name is written.
     export fn name_at(self: &Self) -> Span {
-        self.name_at
+        self.name.at
     }
 
     export fn version(self: &Self) -> Option<Version> {
@@ -229,8 +171,8 @@ impl Manifest {
     /// The name of the package's executable: the package's part of its own where none is written.
     export fn executable_name(self: &Self) -> &Str {
         match &self.executable {
-            Some(executable) => executable.name.as_str(),
-            None => self.name.package(),
+            Some(executable) => executable.of.text.as_str(),
+            None => self.name.of.package(),
         }
     }
 
@@ -250,7 +192,7 @@ impl Manifest {
 
     /// The first macOS that a program with this package in it runs on, where the package says one.
     export fn macos(self: &Self) -> Option<u16> {
-        self.macos
+        self.macos.map(|first| first.number)
     }
 
     /// What it states for its own build: `None` for a member, whose workspace does.
@@ -267,13 +209,4 @@ impl Manifest {
     export fn options(self: &Self) -> &[PackageOption] {
         self.options.as_slice()
     }
-}
-
-/// The first number of a version of macOS, digits alone. One that each program runs on is none to state.
-fn macos_version(text: &Str) -> Option<u16> {
-    let number = parse_digits(text, 10) catch _ { return None }
-    if number <= MACOS_OF_ALL || number > MACOS_MAX {
-        return None
-    }
-    Some(u16.from(number))
 }

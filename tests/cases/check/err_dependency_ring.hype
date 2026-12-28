@@ -1,13 +1,19 @@
-//- package.hype
-name = "corpus.err_dependency_ring"
-dependencies = (a: (path: "a"))
+//- package.hon
+Package(
+    name: "corpus.err_dependency_ring",
+    dependencies: (a: Path("a")),
+)
 //- src/main.hype
 fn main() { }
-//- a/package.hype
-name = "corpus.a"
-dependencies = (b: (path: "../b"))
+//- a/package.hon
+Package(
+    name: "corpus.a",
+    dependencies: (b: Path("../b")),
+)
 //- a/src/lib.hype
-//- b/package.hype
-name = "corpus.b"
-dependencies = (a: (path: "../a"))
+//- b/package.hon
+Package(
+    name: "corpus.b",
+    dependencies: (a: Path("../a")),
+)
 //- b/src/lib.hype

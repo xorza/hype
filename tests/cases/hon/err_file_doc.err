@@ -1,0 +1,6 @@
+err_file_doc.hon:1:1: error: expected an expression, found documentation
+//! Of the file.
+^^^^^^^^^^^^^^^^
+
+Hon
+  value: Error //! Of the file.

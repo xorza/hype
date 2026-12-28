@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.inlined"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.inlined",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A call may be replaced by what it calls, and the program gives the same: each of these is small, or
 // is called once.

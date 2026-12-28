@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.matches"
+//- package.hon
+Package(name: "corpus.matches")
 //- src/main.hype
 // How `match` of several values and a guard are lowered.
 enum Slot { Full(n: i32), Half(n: i32), Empty }

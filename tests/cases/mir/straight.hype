@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.straight"
+//- package.hon
+Package(name: "corpus.straight")
 //- src/main.hype
 fn sum(a: i64, b: i64) -> i64 {
     let c = a + b

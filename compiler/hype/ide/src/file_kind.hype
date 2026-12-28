@@ -1,29 +1,35 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use manifest.offered.ManifestFile
 use syntax.ast.Ast
 
 /// What a file holds, by its name.
 @derive(Copy, Eq)
 export enum FileKind {
     Module,
-    /// A `package.hype` or a `workspace.hype`.
-    Manifest,
+    /// A `package.hon` or a `workspace.hon`, which says what is read.
+    Manifest(of: ManifestFile),
+    /// Another `.hon` file, which no program has.
+    Hon,
 }
 
 impl FileKind {
     /// That of the file whose name, with no folder, is `name`.
     export fn of_name(name: &Str) -> FileKind {
-        match name {
-            "package.hype" | "workspace.hype" => FileKind.Manifest,
-            _ => FileKind.Module,
+        if ManifestFile.of_name(name) is Some(of) {
+            FileKind.Manifest(of)
+        } else if name.ends_with(".hon") {
+            FileKind.Hon
+        } else {
+            FileKind.Module
         }
     }
 
     export fn parse(self: Self, heap: Heap, text: &Str) -> Ast {
         match self {
             .Module => Ast.parse(heap, text),
-            .Manifest => Ast.parse_manifest(heap, text),
+            .Manifest(_) | .Hon => Ast.parse_hon(heap, text),
         }
     }
 }

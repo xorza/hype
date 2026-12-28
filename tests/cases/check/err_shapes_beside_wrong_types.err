@@ -46,7 +46,7 @@ impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
 src/main.hype:4:18: note: declared here
 trait Shows { fn show(self: &Self) -> Array<u8, 2> }
                  ^^^^
-src/main.hype:18:36: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:18:36: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 impl Shows for Seventh { unsafe fn show(self: &Self) -> Nope { [1, 2] } }
                                    ^^^^
 src/main.hype:18:57: error: `Nope` is not declared

@@ -1,2 +1,0 @@
-name = "hype.fmt"
-dependencies = (std: workspace, source: workspace, syntax: workspace)

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_counts"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_counts")
 //- src/main.hype
 // Of a call with another number of arguments than its function takes, each that has a parameter is held to
 // it, a closure is checked as it stands, and the bounds of what is known are asked.

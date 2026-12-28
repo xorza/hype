@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_reflection"
+//- package.hon
+Package(name: "corpus.err_reflection")
 //- src/main.hype
 struct Vec2 { x: f32, y: f32 }
 enum Shape { Dot, Circle(r: f32) }

@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.syscall"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.syscall",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A system call the interpreter does not answer: Linux's `getpid` on aarch64.
 use std.out.Out

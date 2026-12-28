@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_large_declarations"
+//- package.hon
+Package(name: "corpus.err_large_declarations")
 //- src/main.hype
 //! A type a declaration writes, or its fields give, with more than 65,536 types.
 

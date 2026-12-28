@@ -11,9 +11,6 @@
 (field_decl
   name: (name) @property)
 
-(entry
-  key: (name) @property)
-
 (call
   callee: (name) @function)
 

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.method_through_type"
+//- package.hon
+Package(name: "corpus.method_through_type")
 //- src/main.hype
 // A method called through its type is the call the dot is short for: the two bodies are one.
 struct Pack { weight: u32 }

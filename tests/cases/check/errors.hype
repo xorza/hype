@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // The forms of DESIGN.md's Errors section, each a match of the library's enum.
 @lang(option)

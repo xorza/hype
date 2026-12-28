@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_unsafe_calls"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.err_unsafe_calls",
+    has_unsafe: true,
+)
 //- src/main.hype
 use sys.exit
 

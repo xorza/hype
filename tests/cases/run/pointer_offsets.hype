@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.pointer_offsets"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.pointer_offsets",
+    has_unsafe: true,
+)
 //- src/main.hype
 use core.mem.{align_of, size_of}
 use core.ptr.from_address

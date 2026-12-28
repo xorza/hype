@@ -29,6 +29,8 @@ export enum LoadError {
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
     Cycle(manifest: String, folders: Vec<String>),
+    /// A folder with no manifest that has a file as manifests were called.
+    OldName(path: String),
     /// A manifest, or a workspace's file, that has errors.
     Manifest(report: Report),
     /// A member that a link leads to, or that lies in a workspace nearer to it.
@@ -79,6 +81,14 @@ impl LoadError {
             .Source(path:, ..) => {
                 Report.of_path(heap, path.move(), String.from(heap, "the file is 4 GiB or larger"))
             },
+            .OldName(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(
+                    heap,
+                    "a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`",
+                ),
+            ),
             .Name(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -255,6 +265,11 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
             (
                 error: LoadError.Io(path: text("p"), cause: IoError.NotFound),
                 shown: "p: error: no such file or folder\n",
+            ),
+            (
+                error: LoadError.OldName(text("package.hype")),
+                shown:
+                    "package.hype: error: a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`\n",
             ),
             (error: LoadError.TooDeep(text("p")), shown: "p: error: folders are nested too deep\n"),
             (

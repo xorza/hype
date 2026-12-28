@@ -1,0 +1,4 @@
+Package(
+    name: "hype.collections",
+    dependencies: (std: Workspace),
+)

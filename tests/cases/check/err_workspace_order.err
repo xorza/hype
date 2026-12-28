@@ -1,15 +1,9 @@
-workspace.hype:1:17: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
-allow_unsafe = ["
-                ^
-workspace.hype:1:17: error: the text is not closed: the `"` that closes it starts a line as far in as this one
-allow_unsafe = ["
-                ^
-workspace.hype:1:18: error: expected `,` or `]`, found the end of the line
-allow_unsafe = ["
-                 ^
-workspace.hype:2:11: error: expected an array of folders, as `["game", "library/std"]`
-members = '["a", 1, "b.", "é"]
-          ^^^^^^^^^^^^^^^^^^^^
-workspace.hype:2:11: error: the character literal is not closed on its line
-members = '["a", 1, "b.", "é"]
-          ^^^^^^^^^^^^^^^^^^^^
+workspace.hon:2:20: error: the string is not closed on its line
+    allow_unsafe: ["],
+                   ^^^
+workspace.hon:2:23: error: expected `,` or `]`, found the end of the line
+    allow_unsafe: ["],
+                      ^
+workspace.hon:3:18: error: the character literal is not closed on its line
+    members: (a: '1),
+                 ^^^^

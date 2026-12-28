@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.undefined_overlap"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.undefined_overlap",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Two copies of four bytes, the second to a place that shares one with where they are.
 @intrinsic

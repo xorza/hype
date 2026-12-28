@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.deprecated"
-dependencies = (lib: (path: "lib"))
+//- package.hon
+Package(
+    name: "corpus.deprecated",
+    dependencies: (lib: Path("lib")),
+)
 //- src/main.hype
 use lib.old.Meter
 use lib.old.append
@@ -90,8 +92,8 @@ pub enum Shape {
     Box(@deprecated("use `Oval`") side: i32, depth: i32),
     @deprecated("use no shape") Empty,
 }
-//- lib/package.hype
-name = "corpus.lib"
+//- lib/package.hon
+Package(name: "corpus.lib")
 //- lib/src/old.hype
 @deprecated("use `metres`")
 export struct Meter { @deprecated("use `len`") export count: i32 }

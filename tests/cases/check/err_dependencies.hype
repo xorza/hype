@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_dependencies"
-dependencies = (json: (path: "json"), main: (path: "text"))
+//- package.hon
+Package(
+    name: "corpus.err_dependencies",
+    dependencies: (json: Path("json"), main: Path("text")),
+)
 //- src/main.hype
 use json.parse.hidden
 use json.parse.missing
@@ -8,11 +10,11 @@ use json
 use json.nothing.here
 
 fn main() { json.read().drop() }
-//- json/package.hype
-name = "corpus.json"
+//- json/package.hon
+Package(name: "corpus.json")
 //- json/src/parse.hype
 fn hidden() { }
-//- text/package.hype
-name = "corpus.text"
+//- text/package.hon
+Package(name: "corpus.text")
 //- text/src/read.hype
 fn read() { }

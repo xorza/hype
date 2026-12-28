@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.operators"
+//- package.hon
+Package(name: "corpus.operators")
 //- src/main.hype
 fn integers(a: i32, b: i32) -> i32 {
     let sum = a + b - a * b / a % b

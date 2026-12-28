@@ -1,16 +1,16 @@
-//- package.hype
-name = "corpus.err_programs"
-//- workspace.hype
-members = ["game", "library", "tool"]
-//- game/package.hype
-name = "corpus.game"
+//- package.hon
+Package(name: "corpus.err_programs")
+//- workspace.hon
+Workspace(members: (game: "game", library: "library", tool: "tool"))
+//- game/package.hon
+Package(name: "corpus.game")
 //- game/src/main.hype
 fn main() { }
-//- library/package.hype
-name = "corpus.library"
+//- library/package.hon
+Package(name: "corpus.library")
 //- library/src/list.hype
 fn first() { }
-//- tool/package.hype
-name = "corpus.tool"
+//- tool/package.hon
+Package(name: "corpus.tool")
 //- tool/src/main.hype
 fn main() { }

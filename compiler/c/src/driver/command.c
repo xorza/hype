@@ -139,8 +139,8 @@ static void help(Buffer *out, CommandKind kind) {
     }
     if (kind == COMMAND_NONE) {
         write_string(
-            out, "\nA package is a folder with a `package.hype` and a `src`. In the folder of a\n"
-                 "`workspace.hype`, check takes every member and build takes every program.\n");
+            out, "\nA package is a folder with a `package.hon` and a `src`. In the folder of a\n"
+                 "`workspace.hon`, check takes every member and build takes every program.\n");
     }
 }
 

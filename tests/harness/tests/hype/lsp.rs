@@ -359,12 +359,15 @@ pub(crate) fn real(folder: &Path) -> PathBuf {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_is_checked_while_its_files_are_open() {
     let files: [(&str, &[u8]); 5] = [
-        ("workspace.hype", b"members = [\"app\", \"lib\"]\n"),
-        ("lib/package.hype", b"name = \"t.lib\"\n"),
+        (
+            "workspace.hon",
+            b"Workspace(members: (app: \"app\", lib: \"lib\"))\n",
+        ),
+        ("lib/package.hon", b"Package(name: \"t.lib\")\n"),
         ("lib/src/lib.hype", b"export fn one() -> u8 { 1 }\n"),
         (
-            "app/package.hype",
-            b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+            "app/package.hon",
+            b"Package(name: \"t.app\", dependencies: (lib: Workspace))\n",
         ),
         (
             "app/src/main.hype",
@@ -402,12 +405,15 @@ fn a_workspace_is_checked_while_its_files_are_open() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_name_is_changed_in_the_files_as_they_are() {
     let files: [(&str, &[u8]); 5] = [
-        ("workspace.hype", b"members = [\"app\", \"lib\"]\n"),
-        ("lib/package.hype", b"name = \"t.lib\"\n"),
+        (
+            "workspace.hon",
+            b"Workspace(members: (app: \"app\", lib: \"lib\"))\n",
+        ),
+        ("lib/package.hon", b"Package(name: \"t.lib\")\n"),
         ("lib/src/lib.hype", b"export fn one() { }\n"),
         (
-            "app/package.hype",
-            b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+            "app/package.hon",
+            b"Package(name: \"t.app\", dependencies: (lib: Workspace))\n",
         ),
         (
             "app/src/main.hype",
@@ -459,7 +465,7 @@ fn a_name_is_changed_in_the_files_as_they_are() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_file_is_found_once_its_folder_is_made() {
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let root = real(&SCRATCH.folder("lsp/missing", &files));
@@ -488,7 +494,7 @@ fn a_file_is_found_once_its_folder_is_made() {
 fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) { }\n";
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", text.as_bytes()),
     ];
     let root = real(&SCRATCH.folder("lsp/core", &files));
@@ -526,7 +532,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
 fn a_program_is_checked_with_no_cache() {
     let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) -> u8 { true }\n";
     let files: [(&str, &[u8]); 3] = [
-        ("app/package.hype", b"name = \"t.app\"\n"),
+        ("app/package.hon", b"Package(name: \"t.app\")\n"),
         ("app/src/main.hype", text.as_bytes()),
         ("cache", b""),
     ];
@@ -546,17 +552,18 @@ fn a_program_is_checked_with_no_cache() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
     let manifest = format!(
-        "name = \"t.app\"\ndependencies = (a: (git: \"https://example.org/a\", name: \"mona.a\", tag: \"v1.0.0\", hash: \"h1:{}\"))\n",
+        "Package(name: \"t.app\", dependencies: (a: Git(url: \"https://example.org/a\", \
+         name: \"mona.a\", at: Tag(\"v1.0.0\"), hash: \"h2:{}\")))\n",
         "0".repeat(64)
     );
     let files: [(&str, &[u8]); 2] = [
-        ("package.hype", manifest.as_bytes()),
+        ("package.hon", manifest.as_bytes()),
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let root = real(&SCRATCH.folder("lsp/release", &files));
     let mut server = Server::start();
     server.send(&opened(&root, "src/main.hype", "fn main() { }\n"));
-    let package = root.join("package.hype");
+    let package = root.join("package.hon");
     let why = "`https://example.org/a` at v1.0.0 is not fetched: `hype check` fetches it";
     assert_eq!(server.next(), told(&uri(&package), None, &[(0, 0, 0, why)]));
     assert_eq!(
@@ -571,23 +578,26 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_errors_of_a_workspace_are_at_their_places() {
     // The syntax error is in the second case alone.
-    let field = "a workspace has no key of this name";
+    let field = "there is no field of this name";
     let comma = "expected `,` or `)`, found a number";
     let cases: [(&str, &[Wrong<'_>]); 2] = [
-        ("members = [\"a\"]\n\nnope = 1\n", &[(2, 0, 4, field)]),
         (
-            "members = [\"a\"]\n\noptions = (a: 1 2)\n",
-            &[(2, 0, 7, field), (2, 16, 17, comma)],
+            "Workspace(\n    members: (a: \"a\"),\n    nope: 1,\n)\n",
+            &[(2, 4, 8, field)],
+        ),
+        (
+            "Workspace(\n    members: (a: \"a\"),\n    options: (a: 1 2),\n)\n",
+            &[(2, 19, 20, comma)],
         ),
     ];
     for (nth, (text, errors)) in cases.into_iter().enumerate() {
         let files: [(&str, &[u8]); 3] = [
-            ("workspace.hype", text.as_bytes()),
-            ("a/package.hype", b"name = \"t.a\"\n"),
+            ("workspace.hon", text.as_bytes()),
+            ("a/package.hon", b"Package(name: \"t.a\")\n"),
             ("a/src/main.hype", b"fn main() { }\n"),
         ];
         let root = real(&SCRATCH.folder(&format!("lsp/wrong_workspace_{nth}"), &files));
-        let workspace = uri(&root.join("workspace.hype"));
+        let workspace = uri(&root.join("workspace.hon"));
         let main = uri(&root.join("a/src/main.hype"));
 
         let mut server = Server::start();
@@ -597,24 +607,24 @@ fn the_errors_of_a_workspace_are_at_their_places() {
         server.end();
 
         let mut server = Server::start();
-        server.send(&opened(&root, "workspace.hype", text));
+        server.send(&opened(&root, "workspace.hon", text));
         assert_eq!(server.next(), told(&workspace, Some(1), errors));
         server.end();
     }
 }
 
-/// A module may have the name of a manifest, and is told of with its package.
+/// A value that lies among the modules is told of alone.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_module_named_as_a_manifest_is_a_module() {
-    let text = "export fn one() -> u8 { true }\n";
+fn a_value_among_the_modules_is_no_module() {
+    let text = "Save(level: 7,\n    name \"Ann\")\n";
     let files: [(&str, &[u8]); 3] = [
-        ("package.hype", b"name = \"t.app\"\n"),
+        ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", b"fn main() { }\n"),
-        ("src/deep/package.hype", text.as_bytes()),
+        ("src/deep/save.hon", text.as_bytes()),
     ];
-    let root = real(&SCRATCH.folder("lsp/module", &files));
-    let path = "src/deep/package.hype";
+    let root = real(&SCRATCH.folder("lsp/value", &files));
+    let path = "src/deep/save.hon";
     let mut server = Server::start();
     server.send(&opened(&root, path, text));
     assert_eq!(
@@ -622,7 +632,7 @@ fn a_module_named_as_a_manifest_is_a_module() {
         told(
             &uri(&root.join(path)),
             Some(1),
-            &[(0, 24, 28, "expected `u8`, found `bool`")]
+            &[(1, 9, 10, "expected `,` or `)`, found a string")]
         )
     );
     server.end();

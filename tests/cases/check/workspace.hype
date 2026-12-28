@@ -1,9 +1,13 @@
-//- workspace.hype
-members = [".", "audio"]
-dependencies = (json: (path: "json"), audio: (path: "audio"))
-//- package.hype
-name = "corpus.workspace"
-dependencies = (json: workspace, audio: workspace, own: (path: "own"))
+//- workspace.hon
+Workspace(
+    members: (here: ".", audio: "audio"),
+    dependencies: (json: Path("json")),
+)
+//- package.hon
+Package(
+    name: "corpus.workspace",
+    dependencies: (json: Workspace, audio: Workspace, own: Path("own")),
+)
 //- src/main.hype
 // A workspace of two packages, which use two that it does not list. What it lists as dependencies its members take by one word, from its own folder.
 use audio.level.volume
@@ -13,18 +17,20 @@ use own.list.first
 fn main() {
     let sum: i32 = volume() + depth() + first()
 }
-//- audio/package.hype
-name = "corpus.audio"
-dependencies = (json: workspace)
+//- audio/package.hon
+Package(
+    name: "corpus.audio",
+    dependencies: (json: Workspace),
+)
 //- audio/src/level.hype
 use json.parse.depth
 
 export fn volume() -> i32 { depth() }
-//- json/package.hype
-name = "corpus.json"
+//- json/package.hon
+Package(name: "corpus.json")
 //- json/src/parse.hype
 export fn depth() -> i32 { 1 }
-//- own/package.hype
-name = "corpus.own"
+//- own/package.hon
+Package(name: "corpus.own")
 //- own/src/list.hype
 export fn first() -> i32 { 2 }

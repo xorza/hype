@@ -223,7 +223,7 @@ test "an executable is the same whichever thread writes each function" fn{
     (mut program:, let root:) = loaded(
         heap,
         &[
-            (path: "app/package.hype", text: "name = \"mona.app\""),
+            (path: "app/package.hon", text: "Package(name: \"mona.app\")"),
             (path: "app/src/main.hype", text: text.as_str()),
         ],
     )
@@ -310,11 +310,12 @@ test "an executable is the same whether its dependencies are checked with it, pr
     "
     let files = [
         (
-            path: "app/package.hype",
-            text: "name = \"mona.app\"\nunsafe = true\ndependencies = (lib: (path: \"../lib\"))",
+            path: "app/package.hon",
+            text:
+                "Package(name: \"mona.app\", has_unsafe: true, dependencies: (lib: Path(\"../lib\")))",
         ),
         (path: "app/src/main.hype", text: main),
-        (path: "lib/package.hype", text: "name = \"mona.lib\""),
+        (path: "lib/package.hon", text: "Package(name: \"mona.lib\")"),
         (path: "lib/src/lib.hype", text: lib),
     ]
     mut written: Vec<Linked> = Vec.new(heap)

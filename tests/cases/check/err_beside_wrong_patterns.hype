@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_patterns"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_patterns")
 //- src/main.hype
 // A pattern that is wrong, or that stands beside what is, is read for all that it holds, and what is told
 // of it once is told of nowhere else.

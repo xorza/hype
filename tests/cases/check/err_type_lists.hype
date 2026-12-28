@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_type_lists"
+//- package.hon
+Package(name: "corpus.err_type_lists")
 //- src/main.hype
 //! Types in `< >` after what takes none, and a comparison that reads as a list of them.
 use core.vec.Vec

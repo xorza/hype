@@ -18,7 +18,11 @@ use target.platform.Target
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let package = add_package(&mut program, "name = \"test.program\"\nunsafe = true", Role.Built)
+    let package = add_package(
+        &mut program,
+        "Package(name: \"test.program\", has_unsafe: true)",
+        Role.Built,
+    )
     (program: program.move(), package:)
 }
 
@@ -29,7 +33,7 @@ pub fn dependent_program(
     lib: &Str,
 ) -> (program: Program, package: PackageId) {
     (mut program:, package: let root) = empty_program(heap)
-    let package = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+    let package = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
     let name = program.symbols.intern("lib")
     program.add_dependency(root, name, package)
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -39,7 +43,7 @@ pub fn dependent_program(
 
 pub fn add_package(program: &mut Program, manifest: &Str, role: Role) -> PackageId {
     let place = PackagePlace(workspace: None, role:, chooser: Chooser.Root, release: None)
-    program.add_package(file_of(program.heap, "package.hype", manifest), place)
+    program.add_package(file_of(program.heap, "package.hon", manifest), place)
 }
 
 /// Every error of a program, as a reader sees them.
@@ -198,7 +202,7 @@ fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String 
 }
 
 test "an item with a syntax error has no other and the rest has its own" fn(heap: Heap) {
-    let named = "name = \"test.program\""
+    let named = "Package(name: \"test.program\")"
     let cases = [
         // `true` is no `u8` in both.
         (
@@ -286,10 +290,15 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
 
             ",
         ),
-        (manifest: "name = ", main: "fn c() -> u8 { true }", b: "", told: "
-            package.hype:1:8: error: expected an expression, found the end of the file
+        (
+            manifest: "Package(name: \"a.b\", version: -)",
+            main: "fn c() -> u8 { true }",
+            b: "",
+            told: "
+                package.hon:1:32: error: expected an expression, found `)`
 
-        "),
+            ",
+        ),
     ]
     for (manifest:, main:, b:, told:) in &cases {
         let found = told_in_an_editor(heap, *manifest, *main, *b)

@@ -1,0 +1,6 @@
+err_item.hon:1:4: error: expected `(`, found a name
+fn main() { }
+   ^^^^
+
+Hon
+  value: FnType asyncness=Plain

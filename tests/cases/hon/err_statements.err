@@ -1,0 +1,10 @@
+err_statements.hon:1:6: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+name = "a.b"
+     ^
+
+Hon
+  value: Binary op=Assign
+    lhs: Name name
+    rhs: Str
+      pieces:
+        StrText a.b

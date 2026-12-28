@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.known"
-dependencies = (std: (path: "{repo}/library/std"))
-allow_unsafe = ["hype.std"]
+//- package.hon
+Package(
+    name: "corpus.known",
+    dependencies: (std: Path("{repo}/library/std")),
+    allow_unsafe: ["hype.std"],
+)
 //- src/main.hype
 // What a compiler may know of memory, of the size of a number and of the way a branch goes, and where
 // it does not.

@@ -1,7 +1,10 @@
-//- package.hype
-name = "corpus.options"
-options = (audio: false, rows_max: 8_usize, low: -5_i8, ratio: 0.5_f32)
-dependencies = (json: (path: "json", options: (comments: true, depth_max: 64)))
+//- package.hon
+Package(
+    name: "corpus.options",
+    options: (audio: false, rows_max: 8_usize, low: -5_i8, ratio: 0.5_f32),
+    dependencies: (json: Path("json")),
+    set_options: (json: (comments: true, depth_max: 64)),
+)
 //- src/main.hype
 // A package's options are its module `options`, and the values set of a dependency are its own.
 use json.lib.{depth_of, skip_comment}
@@ -22,9 +25,11 @@ fn main() {
     comptime if options.audio && options.rows_max > 4 { play() }
     comptime if comments { skip() }
 }
-//- json/package.hype
-name = "corpus.json"
-options = (comments: false, depth_max: 16_usize)
+//- json/package.hon
+Package(
+    name: "corpus.json",
+    options: (comments: false, depth_max: 16_usize),
+)
 //- json/src/lib.hype
 use options
 

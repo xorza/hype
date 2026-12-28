@@ -1,3 +1,0 @@
-// Holds `hype.serial` to the files of `valid/` and `invalid/`.
-name = "tests.hon"
-dependencies = (std: workspace, serial: workspace)

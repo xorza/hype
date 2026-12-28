@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.err_executable_of_nothing"
-options = (size: 300_u8)
-executable = "game"
-dependencies = (tool: (path: "tool"), text: (path: "text"))
+//- package.hon
+Package(
+    name: "corpus.err_executable_of_nothing",
+    options: (size: 300_u8),
+    executable: "game",
+    dependencies: (tool: Path("tool"), text: Path("text")),
+)
 //- src/main.hype
 use text.parse.read
 use tool.part.run
@@ -14,17 +16,21 @@ fn start() {
     read()
     run()
 }
-//- tool/package.hype
-name = "corpus.tool"
-executable = "tool"
+//- tool/package.hon
+Package(
+    name: "corpus.tool",
+    executable: "tool",
+)
 //- tool/src/part.hype
 export fn run() { }
 //- tool/src/main.hype
 use part.run
 
 fn main() { run() }
-//- text/package.hype
-name = "corpus.text"
-executable = "text"
+//- text/package.hon
+Package(
+    name: "corpus.text",
+    executable: "text",
+)
 //- text/src/parse.hype
 export fn read() { }

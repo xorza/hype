@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_printed_text"
+//- package.hon
+Package(name: "corpus.err_printed_text")
 //- src/main.hype
 use core.panic.panic
 

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_bound_layout"
+//- package.hon
+Package(name: "corpus.err_bound_layout")
 //- src/main.hype
 use core.iter.Iterator
 

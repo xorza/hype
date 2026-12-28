@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_wrong_names"
+//- package.hon
+Package(name: "corpus.err_wrong_names")
 //- src/main.hype
 // Each name that is wrong is told of once, where it stands, and what only follows from it is not.
 struct Pair<A, B> { a: A, b: B }

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.conditions"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.conditions",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // `is` in a condition: which way is taken, what is bound, and when what is tested ends.
 use core.ops.Destroy

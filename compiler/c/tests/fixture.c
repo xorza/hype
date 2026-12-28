@@ -37,10 +37,9 @@ static bool materialized(Arena *arena, const char *path, Text text) {
     return false;
 }
 
-static bool is_manifest(const char *path) {
-    const char *slash = strrchr(path, '/');
-    const char *name = slash ? slash + 1 : path;
-    return !strcmp(name, "package.hype") || !strcmp(name, "workspace.hype");
+static bool is_hon(const char *path) {
+    const char *dot = strrchr(path, '.');
+    return dot && !strcmp(dot, ".hon");
 }
 
 // Writes the files of a case into a folder.
@@ -57,9 +56,8 @@ static int write_case(Arena *arena, const char *source, const char *folder,
         return BROKEN;
     }
     for (const GivenFile *file = files; file; file = file->next) {
-        const Text text = is_manifest(file->path)
-                              ? replaced(arena, file->text, root_mark, repository)
-                              : file->text;
+        const Text text =
+            is_hon(file->path) ? replaced(arena, file->text, root_mark, repository) : file->text;
         if (!materialized(arena, join(arena, folder, file->path), text)) {
             return BROKEN;
         }

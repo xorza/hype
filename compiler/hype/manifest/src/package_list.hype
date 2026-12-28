@@ -1,10 +1,11 @@
 use core.cmp.Eq
 use core.vec.Vec
-use entries.Reader
 use error.{Form, ManifestError}
 use package_name.PackageName
+use reader.Reader
 use source.span.Span
 use syntax.node.NodeId
+use written.Written
 
 /// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 @derive(Eq)
@@ -17,34 +18,33 @@ export struct PackageList {
 @derive(Eq)
 struct Listed { name: PackageName, at: Span }
 
-impl PackageList {
-    /// Reads `value`: an array of packages' names, each once. Each that is wrong is reported.
-    pub fn read(reader: &mut Reader, value: NodeId) -> PackageList {
+/// An array of packages' names, each once.
+impl Written for PackageList {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
         let ast = reader.ast
         let text = reader.text
-        mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
                 reader.expected(Form.Packages, value)
-                return list
+                return None
             },
         }
+        mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
         for item in items {
-            let written = reader.string(*item) else { continue }
+            let name = PackageName.read(reader, *item) else { continue }
             let at = ast.span(text, *item)
-            match PackageName.new(reader.heap, written.as_str()) {
-                None => reader.error(ManifestError.NameForm(at)),
-                Some(name) => if list.contains(&name) {
-                    reader.error(ManifestError.DuplicatePackage(at))
-                } else {
-                    list.names.push(Listed(name: name.move(), at:))
-                },
+            if list.contains(&name) {
+                reader.error(ManifestError.DuplicatePackage(at))
+            } else {
+                list.names.push(Listed(name: name.move(), at:))
             }
         }
-        list
+        Some(list.move())
     }
+}
 
+impl PackageList {
     export fn contains(self: &Self, name: &PackageName) -> bool {
         self.place_of(name) is Some(_)
     }

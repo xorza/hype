@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_large_types"
+//- package.hon
+Package(name: "corpus.err_large_types")
 //- src/main.hype
 //! A type written with more than 65,536 types: each here doubles until it is one.
 

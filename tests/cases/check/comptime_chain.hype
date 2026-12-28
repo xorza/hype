@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.comptime_chain"
+//- package.hon
+Package(name: "corpus.comptime_chain")
 //- src/main.hype
 // As many as may wait on one: `C128` is computed as 128 others wait. One more is `err_comptime_chain`.
 comptime C0: i32 = C1

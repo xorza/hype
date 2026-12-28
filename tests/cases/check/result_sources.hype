@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.result_sources"
+//- package.hon
+Package(name: "corpus.result_sources")
 //- src/main.hype
 // What a result refers to is settled where it is declared: a type parameter counts for nothing,
 // whatever type is put in for it.

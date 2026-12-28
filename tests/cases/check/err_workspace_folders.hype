@@ -1,0 +1,13 @@
+//- package.hon
+Package(name: "corpus.err_workspace_folders")
+//- workspace.hon
+Workspace(
+    members: (a: "a", second: "a", capital: "A", below: "a/c", capital_below: "A/d", here: "."),
+    dependencies: (
+        a: Path("../out"),
+        again: Path("b/../a"),
+        out: Path("../out"),
+        self: Path("a/.."),
+        lower: Path("../Out"),
+    ),
+)

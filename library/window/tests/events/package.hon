@@ -1,0 +1,8 @@
+// Tells what a window is told, for `library/window/tests`.
+Package(
+    name: "tests.window_events",
+
+    // Moves a gamepad by the functions of the system.
+    has_unsafe: true,
+    dependencies: (std: Workspace, args: Workspace, platform: Workspace, window: Workspace),
+)

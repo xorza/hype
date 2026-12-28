@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 // Beside a language item of another shape no value is computed: that `LEN` is no `usize` is not told.
 @lang(add)

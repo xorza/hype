@@ -1,8 +1,8 @@
 # Files that a package names by address and hash
 
 A field of the manifest, `files`: what a program needs beside it and no Hype source can give, as a C library. `hype` fetches the one for the target, holds it to its hash and puts it beside the executable.
-The facts are [here](../research/2026-12-26-sqlite-watch-folders-archives.md#files-of-a-package). The first package with one is [`hype.sqlite`](sqlite.md). It comes after
-[`.hon`](hon.md), by which a manifest is a struct that gains a field.
+The facts are [here](../research/2026-12-26-sqlite-watch-folders-archives.md#files-of-a-package). The first package with one is [`hype.sqlite`](sqlite.md). It is a field
+of the struct that [a manifest is](../DESIGN.md#modules).
 
 ## Why
 

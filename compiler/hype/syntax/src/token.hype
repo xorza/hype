@@ -186,15 +186,6 @@ impl TokenKind {
         }
     }
 
-    /// Whether this is a name or a keyword: what a manifest's key may be.
-    pub fn is_word(self: Self) -> bool {
-        self == TokenKind.Ident || match self {
-            comptime for v in Self.variants {
-                v(_) => v.name.starts_with("Kw"),
-            }
-        }
-    }
-
     /// The words that are keywords.
     export fn keywords(heap: Heap) -> Vec<&Str> {
         mut words = Vec.new(heap)
@@ -363,13 +354,4 @@ test "a word is its keyword or a name" {
     for name in &names {
         assert(TokenKind.of_word(*name) == TokenKind.Ident)
     }
-}
-
-test "a word is a name or a keyword" {
-    assert(TokenKind.Ident.is_word())
-    assert(TokenKind.KwAsync.is_word())
-    assert(TokenKind.KwWith.is_word())
-    assert(!TokenKind.Underscore.is_word())
-    assert(!TokenKind.LParen.is_word())
-    assert(!TokenKind.Newline.is_word())
 }

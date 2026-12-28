@@ -1,6 +1,8 @@
-//- package.hype
-name = "hype.core"
-unsafe = true
+//- package.hon
+Package(
+    name: "hype.core",
+    has_unsafe: true,
+)
 //- src/main.hype
 use ops.Destroy
 // How a closure is lent: one that captures nothing is the program's data, as a `fn` held by value

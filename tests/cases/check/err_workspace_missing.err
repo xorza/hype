@@ -1,1 +1,3 @@
-workspace.hype: error: a workspace lists its packages, as `members = ["game", "library/std"]`
+workspace.hon:1:1: error: a workspace lists its packages, as `Workspace(members: (game: "game"))`
+Workspace(allow_unsafe: ["hype.std"])
+^^^^^^^^^

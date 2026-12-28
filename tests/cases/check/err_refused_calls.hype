@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_refused_calls"
+//- package.hon
+Package(name: "corpus.err_refused_calls")
 //- src/main.hype
 // What a refused call or value is given is looked at all the same, and what comes of it is told of
 // nowhere else.

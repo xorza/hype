@@ -1,0 +1,172 @@
+use collections.interner.StrInterner
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use dependency.Dependency
+use error.{Form, ManifestError}
+use package_option.SetOptions
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId, NodeList}
+use syntax.token.TokenKind
+
+/// A manifest being read: its tree, which has no error, and where what it names and what is wrong with it go.
+pub struct Reader {
+    pub heap: Heap,
+    pub ast: &Ast,
+    /// The text of the tree.
+    pub text: &Str,
+    pub symbols: &mut StrInterner,
+    errors: &mut Vec<ManifestError>,
+    /// Whether something in the file is reported, so that it is no manifest.
+    pub is_wrong: bool,
+}
+
+/// A field with its name: `name: value`.
+@derive(Copy)
+pub struct NamedField { pub name_at: Span, pub value: NodeId, pub field: NodeId }
+
+/// A value that starts with a name: a struct's, or a variant's.
+@derive(Copy)
+pub struct Named {
+    pub name_at: Span,
+    /// What stands in its brackets, where it has them.
+    pub args: Option<NodeList>,
+}
+
+impl Reader {
+    pub fn new(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        symbols: &mut StrInterner,
+        errors: &mut Vec<ManifestError>,
+    ) -> Reader from (ast, text, symbols, errors) {
+        Reader(heap:, ast:, text:, symbols:, errors:, is_wrong: false)
+    }
+
+    /// The value that the file holds. With an error of syntax in it there is none to read, and only that is told, as of an
+    /// item of a module.
+    pub fn root(self: &Self) -> Option<NodeId> {
+        if !self.ast.errors().is_empty() {
+            return None
+        }
+        match self.ast.node(self.ast.root()) {
+            .Hon(value) => Some(value),
+            _ => panic("the tree is `Ast.parse_hon`'s"),
+        }
+    }
+
+    /// Reports each name of `set_options` that no dependency has. The last of all, as with something wrong before it may be
+    /// the dependency that is.
+    pub fn each_is_named(self: &mut Self, all: &Vec<SetOptions>, dependencies: &[Dependency]) {
+        if self.is_wrong {
+            return
+        }
+        for one in all {
+            if !dependencies.iter().any(|dependency| dependency.name == one.name) {
+                self.error(ManifestError.NoDependency(one.at))
+            }
+        }
+    }
+
+    pub fn error(self: &mut Self, error: ManifestError) {
+        self.errors.push(error)
+        self.is_wrong = true
+    }
+
+    /// Reports that `value` is not of the form it should be.
+    pub fn expected(self: &mut Self, form: Form, value: NodeId) {
+        let at = self.ast.span(self.text, value)
+        self.error(ManifestError.Expected(form:, at:))
+    }
+
+    pub fn text_at(self: &Self, at: Span) -> &Str {
+        &self.text[at.start()..at.end()]
+    }
+
+    /// The name that `value` is or starts with, where it is or has one.
+    pub fn named(self: &Self, value: NodeId) -> Option<Named> {
+        let (name:, args:) = match self.ast.node(value) {
+            .Name => (name: value, args: None),
+            .Call(callee:, used_effects:, args:) => {
+                let is_plain = self.ast.node(callee) == Node.Name &&
+                    self.ast.list(used_effects).is_empty()
+                if !is_plain {
+                    return None
+                }
+                (name: callee, args: Some(args))
+            },
+            _ => return None,
+        }
+        let name_at = self.ast.span(self.text, name)
+        Some(Named(name_at:, args:))
+    }
+
+    /// Whether `value` is the name `name` alone.
+    pub fn is_name(self: &Self, value: NodeId, name: &Str) -> bool {
+        self.named(value) is Some(named) &&
+            named.args is None &&
+            self.text_at(named.name_at) == name
+    }
+
+    /// The value of `value` where that is the variant `name` of one field: `Path("../std")`.
+    pub fn variant(self: &Self, value: NodeId, name: &Str) -> Option<NodeId> {
+        let Named(name_at:, args:) = self.named(value)?
+        let args = self.ast.list(args?)
+        let is_it = self.text_at(name_at) == name &&
+            args.len() == 1 &&
+            !(self.ast.node(args[0]) is .Labeled(..))
+        is_it.then(|| args[0])
+    }
+
+    /// The field that `node` is. One with no name is reported, as not of `form`.
+    pub fn field(self: &mut Self, node: NodeId, form: Form) -> Option<NamedField> {
+        let (name:, value:) = match self.ast.node(node) {
+            .Labeled(name:, value:) => (name:, value:),
+            _ => {
+                self.expected(form, node)
+                return None
+            },
+        }
+        let name_at = self.ast.tokens().span(self.text, name)
+        Some(NamedField(name_at:, value:, field: node))
+    }
+
+    /// The text of a string on one line that is text alone. A value of another form is reported.
+    pub fn string(self: &mut Self, value: NodeId) -> Option<String> {
+        let tokens = self.ast.tokens()
+        let is_line = tokens.get(self.ast.first_token(value)).kind == TokenKind.StrStart
+        if is_line && self.ast.node(value) is .StrLiteral(pieces) {
+            let pieces = self.ast.list(pieces)
+            mut read = String.new(self.heap)
+            if pieces.is_empty() {
+                return Some(read.move())
+            }
+            if pieces.len() == 1 && self.ast.node(pieces[0]) == Node.StrText {
+                tokens.push_text(self.text, self.ast.first_token(pieces[0]), &mut read)
+                return Some(read.move())
+            }
+        }
+        self.expected(Form.Text, value)
+        None
+    }
+
+    /// What the text `value` says by `read`. One that says nothing is reported as not of `form`.
+    pub fn read_text<T>(
+        self: &mut Self,
+        value: NodeId,
+        form: Form,
+        read: &fn(&Str) -> Option<T>,
+    ) -> Option<T> {
+        let written = self.string(value)?
+        let given = read(written.as_str())
+        if given is None {
+            self.expected(form, value)
+        }
+        given.move()
+    }
+}

@@ -1,0 +1,50 @@
+//! What may be written in a manifest where the cursor is.
+
+use completion.{Completion, Form, Item, ItemKind, Rank, word_at}
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use manifest.offered.{ManifestFile, offered}
+use syntax.ast.Ast
+
+/// What may stand in the place of the word at `cursor` in `file`, whose tree `ast` is of `text`.
+export fn field_completion(
+    heap: Heap,
+    file: ManifestFile,
+    ast: &Ast,
+    text: &Str,
+    cursor: usize,
+) -> Option<Completion> {
+    let word = word_at(text, cursor)?
+    let after = &text[word.end()..]
+    mut items: Vec<Item> = Vec.new(heap)
+    for one in offered(heap, file, ast.tokens(), text, word) {
+        let (kind:, form:) = match one.form {
+            .Field => (kind: ItemKind.Field, form: Form.Label),
+            .Fields => (kind: ItemKind.Variant, form: Form.Call),
+            .Variant => (kind: ItemKind.Variant, form: Form.Nothing),
+            .Word => (kind: ItemKind.Keyword, form: Form.Nothing),
+        }
+        let is_written = match form {
+            .Label => after.starts_with(':'),
+            .Call => after.starts_with('('),
+            .Nothing | .Empty => true,
+        }
+        items.push(
+            Item(
+                name: one.name.move(),
+                kind:,
+                form: if is_written { Form.Nothing } else { form },
+                rank: Rank.Near,
+                detail: String.new(heap),
+                from: None,
+                docs: one.about.move(),
+                used: None,
+            ),
+        )
+    }
+    if items.is_empty() {
+        return None
+    }
+    Some(Completion(at: word, items: items.move(), is_incomplete: false))
+}

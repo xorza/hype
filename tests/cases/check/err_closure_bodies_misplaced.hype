@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_closure_bodies_misplaced"
+//- package.hon
+Package(name: "corpus.err_closure_bodies_misplaced")
 //- src/main.hype
 // The body of a closure is checked wherever the closure stands: a place whose type is wrong says nothing
 // of what the closure takes and gives, and all of what is wrong inside it is told.

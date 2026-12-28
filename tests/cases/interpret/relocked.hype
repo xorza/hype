@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.relocked"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.relocked",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A `Mutex` locked by a closure it is locked for. An executable never returns from it.
 use std.out.Out

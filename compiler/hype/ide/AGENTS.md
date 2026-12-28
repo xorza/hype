@@ -4,6 +4,7 @@ Answers in places and names of the language. It knows no protocol and does no I/
 editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contributing/architecture.html) have it.
 
 - **What only `actions` uses lies in its folder, and is no package**, as rust-analyzer's [`ide-assists`](https://rust-analyzer.github.io/book/contributing/architecture.html) is: it shares `edit`, `names` and `standing` with the rest.
+- **What may be written in a manifest is told by the tokens before the cursor and by the structs that the compiler reads the file as**, with the words that a marker of each field has. So a field is declared once, and a file with an open bracket is answered. Refused: the tree, which an error leaves without what stands around the cursor. Cost: a member is offered the fields that its workspace has for it too, which the check then tells.
 - **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
   of a binding its type. A field written short, `Point(x:)`, is shown as both things it is. A value of several lines, or of more
   than 120 characters, is ` = …`, here and in completion, as a table was sent whole at each letter.

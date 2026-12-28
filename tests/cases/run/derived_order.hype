@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.derived_order"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.derived_order",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // `@derive(Ord)`: a struct stands where its first field that differs has it, an enum's value where its
 // variant is written and then where its fields have it, and `None` below every `Some`.

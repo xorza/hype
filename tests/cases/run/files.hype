@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.files"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.files",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // The library's `Fs` and `File` over the system, from the folder above the package: what is
 // written is read, what is not there is an error, and an implementation in memory stands in.
@@ -195,7 +197,7 @@ fn main{Fs, Out}(heap: Heap) {
     mut closed = 0_i64
     with Fs = Memory(text: "in memory\n", at: &mut at, closed: &mut closed) {
         show(heap, "a")
-        show(heap, "files/package.hype")
+        show(heap, "files/package.hon")
         let saved = save("a", OpenMode.Write, "x")
         match saved {
             Ok(_) => Out.print("saved"),

@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.ordered_containers"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.ordered_containers",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A `Set`, a `Deque` and an `OrderedMap`, each held to what a list says, and each value ended once.
 use core.alloc.Heap

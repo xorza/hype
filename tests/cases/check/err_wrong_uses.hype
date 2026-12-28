@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_wrong_uses"
+//- package.hon
+Package(name: "corpus.err_wrong_uses")
 //- src/main.hype
 // A list that names an effect twice, or in the form of another list, uses what it names. Of a call of
 // a function whose list names what is no effect nothing is told, but for its arguments' own errors.

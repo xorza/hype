@@ -1,0 +1,278 @@
+//! What a manifest holds, by types: a file is read by going over the fields of a struct, so a field is
+//! declared once.
+
+use collections.id.Id
+use content_hash.ContentHash
+use core.alloc.Heap
+use core.cmp.Eq
+use core.vec.Vec
+use error.{Form, ManifestError}
+use files.OfRoot
+use offered.{About, Cursor, OfferedForm, Offers}
+use reader.{Named, NamedField, Reader}
+use repository.Repository
+use source.span.Span
+use syntax.node.{NodeId, NodeList}
+
+/// A type that a value of a manifest is read as.
+pub trait Written {
+    /// Reads `value`. What is wrong with it is reported.
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self>
+
+    /// What a field of it is that a file leaves out. `None` where that is wrong.
+    fn where_missing(heap: Heap) -> Option<Self> {
+        None
+    }
+
+    /// Offers what may be written at `cursor`, which stands from a value of the type on. Nothing of a text or a number.
+    fn offer(cursor: Cursor, offers: &mut Offers) { }
+}
+
+/// An entry of a list whose names the file chooses: `std: Path("../std")`.
+pub trait Entry {
+    /// Reads the entry that `field` is, by `name`. What is wrong with it is reported.
+    fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self>
+
+    /// Offers what may be written at `cursor`, which stands from the value of an entry on.
+    fn offer_entry(cursor: Cursor, offers: &mut Offers) { }
+
+    /// What a list of them is written as.
+    fn form() -> Form
+
+    /// Whether a file has the list even where it holds none.
+    fn is_required() -> bool {
+        false
+    }
+}
+
+/// A value, and where it is written.
+@derive(Eq)
+pub struct Stated<T> { pub of: T, pub at: Span }
+
+/// A field of a struct as a file is read.
+enum Slot<T> {
+    Missing,
+    /// It is reported.
+    Wrong,
+    Read(value: T),
+}
+
+struct Slots<T> { comptime for f in T.fields { f.name: Slot<f.type> } }
+
+/// A struct that a file writes as its name and its fields.
+pub trait Fields {
+    /// What a reader is told where it is not that, or leaves out a field that it has to have.
+    fn form() -> Form
+
+    /// The name and the fields of the struct, where `value` is one.
+    fn written(reader: &Reader, value: NodeId) -> Option<(at: Span, args: NodeList)> {
+        let Named(name_at:, args:) = reader.named(value)?
+        let args = args?
+        (reader.text_at(name_at) == Self.name).then(|| (at: name_at, args:))
+    }
+
+    /// Reads the struct that `value` is. Everything wrong is reported.
+    fn read_fields(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let ast = reader.ast
+        let (at:, args:) = Self.written(reader, value) else {
+            reader.expected(Self.form(), value)
+            return None
+        }
+        mut slots = Slots<Self>(comptime for f in Self.fields { f.name: Slot.Missing })
+        for arg in ast.list(args) {
+            let field = reader.field(*arg, Form.Field) else { continue }
+            mut is_known = false
+            comptime for f in Self.fields {
+                if reader.text_at(field.name_at) == f.name {
+                    is_known = true
+                    fill(reader, &field, &mut slots.field<f.name>())
+                }
+            }
+            if !is_known {
+                reader.error(ManifestError.UnknownField(field.name_at))
+            }
+        }
+        mut is_whole = true
+        comptime for f in Self.fields {
+            if &slots.field<f.name>() is .Missing {
+                let given = comptime if f.has_default {
+                    Some(f.default)
+                } else {
+                    where_missing<f.type>(reader.heap)
+                }
+                slots.field<f.name>() = match given.move() {
+                    Some(value) => Slot.Read(value.move()),
+                    None => {
+                        is_whole = false
+                        Slot.Wrong
+                    },
+                }
+            }
+        }
+        if !is_whole {
+            reader.error(ManifestError.Expected(form: Self.form(), at:))
+        }
+        Some(
+            Self(comptime for f in Self.fields {
+                f.name: match slots.field<f.name>().move() {
+                    .Read(value) => value.move(),
+                    _ => { return None },
+                },
+            }),
+        )
+    }
+
+    /// Offers the struct, or what may be written in it.
+    fn offer_fields(cursor: Cursor, offers: &mut Offers) {
+        if cursor.is_here() {
+            offers.add(Self.name, OfferedForm.Fields, Self.attr<About>().text)
+        }
+        let (field:, rest:) = cursor.within(Self.name) else { return }
+        comptime for f in Self.fields {
+            if field is Some(name) {
+                if name == f.name {
+                    offer<f.type>(rest, offers)
+                }
+            } else {
+                offers.add(f.name, OfferedForm.Field, f.attr<About>().text)
+            }
+        }
+    }
+
+    /// Reports each field of the root's that `value` has: a member has none.
+    fn leave_to_root(reader: &mut Reader, value: NodeId) {
+        let ast = reader.ast
+        let (args:, ..) = Self.written(reader, value) else { return }
+        for arg in ast.list(args) {
+            // One with no name is told of as the fields are read.
+            let name = match ast.node(*arg) {
+                .Labeled(name:, ..) => name,
+                _ => { continue },
+            }
+            let at = ast.tokens().span(reader.text, name)
+            comptime for f in Self.fields {
+                comptime if f.has<OfRoot>() {
+                    if reader.text_at(at) == f.name {
+                        reader.error(ManifestError.OfWorkspace(at))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn fill<T: Written>(reader: &mut Reader, field: &NamedField, slot: &mut Slot<T>) {
+    if !(slot is .Missing) {
+        reader.error(ManifestError.DuplicateField(field.name_at))
+        return
+    }
+    *slot = match T.read(reader, field.value) {
+        Some(value) => Slot.Read(value.move()),
+        None => Slot.Wrong,
+    }
+}
+
+fn offer<T: Written>(cursor: Cursor, offers: &mut Offers) {
+    T.offer(cursor, offers)
+}
+
+fn where_missing<T: Written>(heap: Heap) -> Option<T> {
+    T.where_missing(heap)
+}
+
+/// What a list of names holds: a field for each, a name once. Everything wrong is reported.
+impl<T: Entry> Written for Vec<T> {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        mut entries: Vec<T> = Vec.new(reader.heap)
+        mut names: Vec<Id<Str>> = Vec.new(reader.heap)
+        let fields = match reader.ast.node(value) {
+            .Tuple(fields) => reader.ast.list(fields),
+            .Unit => return Some(entries.move()),
+            _ => {
+                reader.expected(T.form(), value)
+                return None
+            },
+        }
+        for field in fields {
+            let field = reader.field(*field, T.form()) else { continue }
+            let text = reader.text
+            let name = reader.symbols.intern(&text[field.name_at.start()..field.name_at.end()])
+            if names.contains(&name) {
+                reader.error(ManifestError.DuplicateName(field.name_at))
+                continue
+            }
+            names.push(name)
+            if T.read_entry(reader, name, &field) is Some(entry) {
+                entries.push(entry.move())
+            }
+        }
+        Some(entries.move())
+    }
+
+    fn where_missing(heap: Heap) -> Option<Self> {
+        if T.is_required() { None } else { Some(Vec.new(heap)) }
+    }
+
+    fn offer(cursor: Cursor, offers: &mut Offers) {
+        if cursor.within("") is Some((field: Some(_), rest:)) {
+            T.offer_entry(rest, offers)
+        }
+    }
+}
+
+impl<T: Written> Written for Stated<T> {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let of = T.read(reader, value)?
+        Some(Stated(of: of.move(), at: reader.ast.span(reader.text, value)))
+    }
+}
+
+impl<T: Written> Written for Option<T> {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        if reader.is_name(value, "None") {
+            return Some(None)
+        }
+        Some(Some(T.read(reader, value)?))
+    }
+
+    fn offer(cursor: Cursor, offers: &mut Offers) {
+        T.offer(cursor, offers)
+    }
+
+    fn where_missing(heap: Heap) -> Option<Self> {
+        Some(None)
+    }
+}
+
+impl Written for Repository {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        let heap = reader.heap
+        reader.read_text(value, Form.Repository, |text| Repository.new(heap, text))
+    }
+}
+
+impl Written for ContentHash {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        reader.read_text(value, Form.Hash, |text| ContentHash.new(text))
+    }
+}
+
+impl Written for bool {
+    fn read(reader: &mut Reader, value: NodeId) -> Option<Self> {
+        match reader.ast.node(value) {
+            .True => Some(true),
+            .False => Some(false),
+            _ => {
+                reader.expected(Form.Bool, value)
+                None
+            },
+        }
+    }
+
+    fn offer(cursor: Cursor, offers: &mut Offers) {
+        if cursor.is_here() {
+            offers.add("true", OfferedForm.Word, "")
+            offers.add("false", OfferedForm.Word, "")
+        }
+    }
+}

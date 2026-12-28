@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_dyn_stated"
+//- package.hon
+Package(name: "corpus.err_dyn_stated")
 //- src/base.hype
 pub trait Low { type Zed }
 //- src/main.hype

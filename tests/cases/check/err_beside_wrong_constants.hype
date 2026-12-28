@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_wrong_constants"
+//- package.hon
+Package(name: "corpus.err_beside_wrong_constants")
 //- src/main.hype
 // A constant of a block that has a type for its value is told of there alone.
 use core.nowhere.Heap

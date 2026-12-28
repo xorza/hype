@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_errors"
+//- package.hon
+Package(name: "corpus.err_beside_errors")
 //- src/main.hype
 // What a program that is wrong once has beside it is checked, and no compiler ends at it.
 use core.iter.Iterator

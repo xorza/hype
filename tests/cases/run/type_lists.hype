@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.type_lists"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.type_lists",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 //! Types in `< >` after a name, and `<` and `>` between values.
 use core.alloc.Heap

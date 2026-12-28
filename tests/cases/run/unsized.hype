@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.unsized"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.unsized",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked
 // `@unsized`, whose argument may be a `Str` or a slice.

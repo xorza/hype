@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_field_defaults"
+//- package.hon
+Package(name: "corpus.err_field_defaults")
 //- src/other.hype
 pub struct Half { pub a: i32, b: i32 = 1 }
 

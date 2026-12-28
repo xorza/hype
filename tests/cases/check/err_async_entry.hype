@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_async_entry"
+//- package.hon
+Package(name: "corpus.err_async_entry")
 //- src/main.hype
 // No package it depends on has what runs these.
 async fn main() { }

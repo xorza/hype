@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.hidden"
-unsafe = true
+//- package.hon
+Package(
+    name: "corpus.hidden",
+    has_unsafe: true,
+)
 //- src/main.hype
 // An address that is hidden: nothing is known of it, nor of what is there after.
 use core.mem.{forget, hidden_address}

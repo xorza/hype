@@ -1,4 +1,0 @@
-// What this package may do, and what it stands on.
-unsafe = true
-
-dependencies = (std: (path: "../../library/std"), json: (path: "../json"))

@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_borrows"
+//- package.hon
+Package(name: "corpus.err_borrows")
 //- src/main.hype
 use core.ops.Destroy
 

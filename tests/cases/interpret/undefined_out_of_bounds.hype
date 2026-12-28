@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.undefined_out_of_bounds"
-unsafe = true
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.undefined_out_of_bounds",
+    has_unsafe: true,
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A pointer moved past the one after the array's end.
 fn main() {

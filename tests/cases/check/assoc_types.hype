@@ -1,5 +1,5 @@
-//- package.hype
-name = "hype.core"
+//- package.hon
+Package(name: "hype.core")
 //- src/main.hype
 // What a trait says of its associated types holds of each impl's, and code generic over the trait
 // uses it. An iterator is an `IntoIterator` by itself, and a range in the brackets picks the impl of

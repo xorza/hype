@@ -1,6 +1,8 @@
-//- package.hype
-name = "corpus.err_visibility"
-dependencies = (lib: (path: "lib"))
+//- package.hon
+Package(
+    name: "corpus.err_visibility",
+    dependencies: (lib: Path("lib")),
+)
 //- src/main.hype
 // A module at the top has none above it.
 use lib.api.{Api, Say, hidden, make}
@@ -68,8 +70,8 @@ local struct Tile { }
 local fn near() -> Tile { Tile() }
 //- src/world/sound.hype
 use world.map.tile.near
-//- lib/package.hype
-name = "corpus.lib"
+//- lib/package.hon
+Package(name: "corpus.lib")
 //- lib/src/api.hype
 export struct Api { export wide: i32, pub own: i32 }
 

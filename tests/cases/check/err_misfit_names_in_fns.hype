@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_misfit_names_in_fns"
+//- package.hon
+Package(name: "corpus.err_misfit_names_in_fns")
 //- src/main.hype
 // A function that is told not to fit the `fn` it is given as is not told again to give a closure there.
 struct Own { n: i32 }

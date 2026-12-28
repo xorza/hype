@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.dependencies"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"), parts: (path: "parts"), waits: (path: "waits"))
+//- package.hon
+Package(
+    name: "corpus.dependencies",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std"), parts: Path("parts"), waits: Path("waits")),
+)
 //- src/main.hype
 use parts.math
 use std.clock.Duration
@@ -15,8 +17,10 @@ fn main{Out}() {
     Out.print(wait(math.half(0) - 1).ns)
     Out.print(wait(math.per(10, math.half(1))).ns)
 }
-//- parts/package.hype
-name = "corpus.parts"
+//- parts/package.hon
+Package(
+    name: "corpus.parts",
+)
 //- parts/src/math.hype
 export fn half(n: i64) -> i64 {
     n / 2
@@ -25,9 +29,11 @@ export fn half(n: i64) -> i64 {
 export fn per(n: i64, d: i64) -> i64 {
     n / d
 }
-//- waits/package.hype
-name = "corpus.waits"
-dependencies = (std: (path: "{repo}/library/std"))
+//- waits/package.hon
+Package(
+    name: "corpus.waits",
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- waits/src/wait.hype
 use std.clock.Duration
 

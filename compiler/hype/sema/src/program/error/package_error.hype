@@ -87,7 +87,7 @@ impl PackageError {
                 let name = named(program, package).name
                 let message = String.from(
                     program.heap,
-                    "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = [\"${name}\"]`",
+                    "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe: [\"${name}\"]`",
                 )
                 notes = note(program, "it is taken here", taken)
                 let place = match list {
@@ -113,7 +113,7 @@ impl PackageError {
                 let entry = String.from(program.heap, "${effect_name}: [\"${name}\"]")
                 let shown = match list {
                     Some(_) => entry.move(),
-                    None => String.from(program.heap, "allow_effects = (${entry})"),
+                    None => String.from(program.heap, "allow_effects: (${entry})"),
                 }
                 let message = String.from(
                     program.heap,
@@ -147,7 +147,7 @@ impl PackageError {
             .OptionsModule(module) => {
                 let message = String.from(
                     program.heap,
-                    "the module `options` is the options that `package.hype` declares, so no file is it too",
+                    "the module `options` is the options that `package.hon` declares, so no file is it too",
                 )
                 (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },

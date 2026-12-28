@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.panic_assert_unsized"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.panic_assert_unsized",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // Two values of no size of their own, compared where they stand.
 use core.cmp.Eq

@@ -1,0 +1,8 @@
+// The standard library: an ordinary package, which a program names among its dependencies.
+Package(
+    name: "hype.std",
+    version: "0.1.0",
+
+    // Its pointers, its allocators and its system calls are unsafe code.
+    has_unsafe: true,
+)

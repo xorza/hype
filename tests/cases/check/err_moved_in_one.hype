@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_moved_in_one"
+//- package.hon
+Package(name: "corpus.err_moved_in_one")
 //- src/main.hype
 // A place that one statement takes twice: the second is wrong, and the first is where it went.
 struct Pack { a: i32 }

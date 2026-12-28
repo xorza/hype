@@ -23,7 +23,7 @@ void check_unsafe(Module *module, Span at) {
     if (unsafe_refused(&module->scope->package->manifest)) {
         diagnose(module->syntax, (Problem){.span = at,
                                            .text = "this package does not allow unsafe code: its "
-                                                   "manifest has no `unsafe = true`"});
+                                                   "manifest does not say `has_unsafe: true`"});
     }
 }
 bool reserved_name(const char *name) {

@@ -330,10 +330,10 @@ fn four_packages(
     mut program = Program.new(heap, target)
     let root = add_package(
         &mut program,
-        "name = \"test.program\"\nallow_effects = (One: [\"test.lib\"], Two: [\"test.lib\"])",
+        "Package(name: \"test.program\", allow_effects: (One: [\"test.lib\"], Two: [\"test.lib\"]))",
         Role.Built,
     )
-    let near = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+    let near = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
     let name_of = program.symbols.intern("lib")
     program.add_dependency(root, name_of, near)
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -352,7 +352,7 @@ fn four_packages(
     ]
     for nth in 0_usize..2 {
         let (name:, text:) = far[if is_turned { 1 - nth } else { nth }]
-        let manifest = String.from(heap, "name = \"test.${name}\"")
+        let manifest = String.from(heap, "Package(name: \"test.${name}\")")
         let package = add_package(&mut program, manifest.as_str(), Role.Dependency)
         let name_of = program.symbols.intern(name)
         program.add_dependency(near, name_of, package)

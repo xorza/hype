@@ -315,8 +315,8 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         case EXPECT_EXPRESSION:
             write_string(out, "an expression");
             break;
-        case EXPECT_KEY:
-            write_string(out, "a key");
+        case EXPECT_FILE_END:
+            write_string(out, "the end of the file");
             break;
         case EXPECT_LINE_END:
             write_string(out, "the end of the line");

@@ -1,4 +1,0 @@
-// The command line of a program, read into its own struct.
-name = "hype.args"
-version = "0.1.0"
-dependencies = (std: workspace)

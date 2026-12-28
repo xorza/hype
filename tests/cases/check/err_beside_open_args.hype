@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_beside_open_args"
+//- package.hon
+Package(name: "corpus.err_beside_open_args")
 //- src/main.hype
 // An argument that nothing states is asked for once, by the first thing that needs it.
 trait Conv<T> { type Out

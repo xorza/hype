@@ -1,8 +1,10 @@
-//- package.hype
-name = "corpus.matches"
-dependencies = (shapes: (path: "shapes"))
-//- shapes/package.hype
-name = "corpus.shapes"
+//- package.hon
+Package(
+    name: "corpus.matches",
+    dependencies: (shapes: Path("shapes")),
+)
+//- shapes/package.hon
+Package(name: "corpus.shapes")
 //- shapes/src/main.hype
 use core.cmp.Eq
 use core.fmt.Show

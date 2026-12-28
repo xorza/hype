@@ -1,0 +1,50 @@
+Hon
+  value: Call
+    callee: Name Package
+    args:
+      Labeled name=name
+        value: Str
+          pieces:
+            StrText a.b
+      Labeled name=has_unsafe
+        value: True true
+      Labeled name=macos
+        value: Int 13
+      Labeled name=dependencies
+        value: Tuple
+          fields:
+            Labeled name=std
+              value: Call
+                callee: Name Path
+                args:
+                  Str
+                    pieces:
+                      StrText ../../library/std
+            Labeled name=json
+              value: Name Workspace
+      Labeled name=allow_effects
+        value: Tuple
+          fields:
+            Labeled name=Fs
+              value: Array
+                items:
+                  Str
+                    pieces:
+                      StrText a.b
+                  Str
+                    pieces:
+                      StrText c.d
+            Labeled name=Net
+              value: Array
+      Labeled name=options
+        value: Tuple
+          fields:
+            Labeled name=gain
+              value: Unary op=Neg
+                operand: Float 0.5_f32
+            Labeled name=size
+              value: Int 0x1f_u8
+            Labeled name=none
+              value: Name None
+            Labeled name=one
+              value: Unit

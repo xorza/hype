@@ -51,47 +51,6 @@ const TYPE_OPS = BINARY_OPS.filter(([_, power]) => power >= POWER.SUM);
 
 const ASSIGNMENT_OPS = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="];
 
-// `TokenKind.is_word`: what a manifest's key may be, beside a name.
-const KEYWORDS = [
-  "async",
-  "await",
-  "break",
-  "catch",
-  "comptime",
-  "continue",
-  "defer",
-  "drop",
-  "dyn",
-  "effect",
-  "else",
-  "enum",
-  "export",
-  "extern",
-  "fail",
-  "false",
-  "fn",
-  "for",
-  "if",
-  "impl",
-  "in",
-  "is",
-  "let",
-  "loop",
-  "match",
-  "move",
-  "mut",
-  "pub",
-  "return",
-  "static",
-  "struct",
-  "trait",
-  "true",
-  "unsafe",
-  "use",
-  "while",
-  "with",
-];
-
 const DIGITS = /[0-9][0-9_]*/;
 const EXPONENT = /[eE][+-]?[0-9][0-9_]*/;
 // What follows a number's digits is part of it, so `5u8` is one wrong number.
@@ -182,12 +141,16 @@ module.exports = grammar({
   word: ($) => $._word,
 
   rules: {
-    // A source file's items or a manifest's entries: one extension names both.
+    // The items of a `.hype` file, or the one value of a `.hon`: the compiler tells them apart by the ending, which no
+    // grammar is given.
     file: ($) =>
-      seq(
-        repeat(field("docs", alias($.module_doc, $.doc))),
-        optional(seq(field("when", $.when), "module", optional($._newline))),
-        optional(lines($, choice(field("items", $._item), field("entries", $.entry)))),
+      choice(
+        seq(
+          repeat(field("docs", alias($.module_doc, $.doc))),
+          optional(seq(field("when", $.when), "module", optional($._newline))),
+          optional(lines($, field("items", $._item))),
+        ),
+        seq(field("value", $._operand), optional($._newline)),
       ),
 
     doc: (_) => /\/\/\/([^\/\r\n][^\r\n]*)?/,
@@ -199,13 +162,6 @@ module.exports = grammar({
     // What stands above an item, a field or a variant. A rule of its own, as each optional part
     // of a rule doubles the parser's table.
     _above: ($) => choice($._docs, $._attributes, seq($._docs, $._attributes)),
-
-    entry: ($) =>
-      seq(
-        field("key", choice($.name, alias(choice(...KEYWORDS, "type"), $.name))),
-        "=",
-        field("value", $._expression),
-      ),
 
     _item: ($) =>
       choice(

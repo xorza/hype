@@ -1,5 +1,5 @@
-//- package.hype
-name = "corpus.err_closure_values"
+//- package.hon
+Package(name: "corpus.err_closure_values")
 //- src/main.hype
 // Closures that a `let` holds, used as what their bodies do not allow: one that changes what it
 // captured lent as a `&fn`, one that gives a capture away lent or called twice; one given with no

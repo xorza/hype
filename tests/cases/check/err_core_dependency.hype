@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.err_core_dependency"
-dependencies = (core: (path: "core"))
+//- package.hon
+Package(
+    name: "corpus.err_core_dependency",
+    dependencies: (core: Path("core")),
+)
 //- src/main.hype
 fn main() { }
-//- core/package.hype
-name = "corpus.core"
+//- core/package.hon
+Package(name: "corpus.core")

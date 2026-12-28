@@ -1,7 +1,9 @@
-//- package.hype
-name = "corpus.returned"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "{repo}/library/std"))
+//- package.hon
+Package(
+    name: "corpus.returned",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
 //- src/main.hype
 // A returned value is held to what the function's `Option` or `Result` holds, and wrapped then.
 use core.alloc.Heap

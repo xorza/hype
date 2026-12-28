@@ -1,10 +1,13 @@
-//- package.hype
-name = "corpus.err_options"
-options = (audio: false, tracks: 8, bool: true, level: 300_u8)
-dependencies = (
-    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
-    again: (path: "json", options: (strict: false)),
-    plain: (path: "plain", options: (any: true)),
+//- package.hon
+Package(
+    name: "corpus.err_options",
+    options: (audio: false, tracks: 8, bool: true, level: 300_u8),
+    dependencies: (json: Path("json"), again: Path("json"), plain: Path("plain")),
+    set_options: (
+        json: (comments: 1, coments: true, depth_max: 300, strict: true),
+        again: (strict: false),
+        plain: (any: true),
+    ),
 )
 //- src/main.hype
 use json.lib.skip_comment
@@ -19,15 +22,18 @@ fn main() {
 }
 //- src/options.hype
 // The module is the manifest's.
-//- json/package.hype
-name = "corpus.json"
-options = (comments: false, depth_max: 16_u8, strict: false)
-dependencies = (plain: (path: "../plain", options: (any: true)))
+//- json/package.hon
+Package(
+    name: "corpus.json",
+    options: (comments: false, depth_max: 16_u8, strict: false),
+    dependencies: (plain: Path("../plain")),
+    set_options: (plain: (any: true)),
+)
 //- json/src/lib.hype
 use options
 
 @when(options.comments)
 export fn skip_comment() { }
-//- plain/package.hype
-name = "corpus.plain"
+//- plain/package.hon
+Package(name: "corpus.plain")
 //- plain/src/lib.hype
