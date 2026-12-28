@@ -20,8 +20,9 @@ struct Asked {
     const Trait *effect;
     // What is called, and what runs: of a type that is known, a trait's function is the impl's.
     const Function *callee, *runs;
-    // Whether the effect's name stands before the dot.
-    bool said;
+    // Whether the effect's name stands before the dot, and whether the code may use the effect.
+    // What is reported of one that it may not is all that is said.
+    bool said, allowed;
     const Asked *before;
 };
 typedef struct {

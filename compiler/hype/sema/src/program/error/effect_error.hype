@@ -8,7 +8,7 @@ use program.def.DefId
 use program.entry.Entry
 use program.error.{note, told}
 use program.names.item_name
-use program.used_effect.effects_of_impl
+use program.used_effect.{EffectsId, effects_of_impl}
 use source.diagnostic.Diagnostic
 use source.location.Location
 use value.symbol.Symbol
@@ -37,6 +37,11 @@ pub enum EffectError {
     EffectDyn(effect_def: DefId, why: EffectDynWhy, at: Location),
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
+    /// A call at `at` of `callee`, which is of another package or a value, that does not name `effects`,
+    /// which it uses.
+    EffectUnnamed(effects: EffectsId, callee: EffectCallee, at: Location),
+    /// The function `def` of another package, which uses `effect`, named at `at` where nothing calls it.
+    EffectHidden(effect_def: DefId, def: DefId, at: Location),
     /// A call at `at` of `callee`, which takes the implementation of `effect` in force, in `user`,
     /// which is handed none.
     EffectNotPassed(effect_def: DefId, callee: EffectCallee, user: UnpassedUser, at: Location),
@@ -196,6 +201,30 @@ impl EffectError {
                 }
                 (message: message.move(), location: at)
             },
+            .EffectUnnamed(effects:, callee:, at:) => {
+                let of = match callee {
+                    .Fn => "a value",
+                    _ => "another package's function",
+                }
+                let callee = callee_phrase(program, callee)
+                mut unnamed = String.new(program.heap)
+                for used in &program.types.effects[effects] {
+                    let before = if unnamed.is_empty() { "" } else { ", " }
+                    unnamed.append("${before}${program.name(used.def)}")
+                }
+                let message = String.from(
+                    program.heap,
+                    "${callee} uses `{${unnamed}}`, and a call of ${of} says so before its `(`",
+                )
+                (message: message.move(), location: at)
+            },
+            .EffectHidden(effect_def:, def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${item_name(program, def)}` uses `${program.name(effect_def)}`, which its name alone does not say: a closure that calls it does",
+                ),
+                location: at,
+            ),
             .EffectNotPassed(effect_def:, callee:, user:, at:) => {
                 let callee = callee_phrase(program, callee)
                 let effect_def = program.name(effect_def)

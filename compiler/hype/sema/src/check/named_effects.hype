@@ -9,9 +9,10 @@ use core.vec.Vec
 use hir.ExprId
 use program.audience.Audience
 use program.def.DefId
-use program.error.effect_error.EffectCallee
+use program.error.SemaError
+use program.error.effect_error.{EffectCallee, EffectError}
 use program.ty.ArgsId
-use program.used_effect.effect_of_block
+use program.used_effect.{Passing, UsedEffect, effect_of_block}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.effect_uses
 use resolve.effect_uses.UsesOf
@@ -20,7 +21,12 @@ use types.impls.match_impl
 
 /// An effect that a call being checked uses.
 @derive(Copy)
-pub struct Asked { pub effect_def: DefId, pub callee: EffectCallee }
+pub struct Asked {
+    pub effect_def: DefId,
+    pub callee: EffectCallee,
+    /// Whether the code may use it. What is reported of one that it may not is all that is said.
+    pub is_allowed: bool,
+}
 
 /// Who says that a call uses an effect.
 @derive(Copy)
@@ -33,14 +39,32 @@ enum SaidBy {
     Package,
 }
 
-/// Keeps that the code at `node` uses `effect_def`, as `callee` does, for the call there to be held to.
-pub(parent) fn ask(checker: &mut Checker, effect_def: DefId, callee: EffectCallee, node: NodeId) {
-    if !(callee is .Reference | .Implementation(..)) && checker.names.node(node) is .Call(..) {
-        checker.walk.asked.push(Asked(effect_def:, callee:))
+/// Keeps that the code at `node` uses `effect_def`, as `callee` does, for the call there to be held to. A
+/// function that is no call's hides what it uses, and is one of the same package.
+pub(parent) fn ask(
+    checker: &mut Checker,
+    effect_def: DefId,
+    callee: EffectCallee,
+    node: NodeId,
+    is_allowed: bool,
+) {
+    let def = match callee {
+        // It names the effect.
+        .Reference | .Implementation(..) => return,
+        .Fn => None,
+        .Function(def) | .Given(by: def, ..) | .Operation(def) => Some(def),
+    }
+    if checker.names.node(node) is .Call(..) {
+        checker.walk.asked.push(Asked(effect_def:, callee:, is_allowed:))
+    } else if def is Some(def) && is_allowed && !is_of_package(checker, def) {
+        let at = checker.names.at(node)
+        checker.names
+            .error(SemaError.Effect(EffectError.EffectHidden(effect_def:, def:, at:)))
+            .drop()
     }
 }
 
-/// Holds what the call `called` names in `used_effects` to the effects that it uses: those that were asked since
+/// Holds the call `called` at `node` to name each effect it uses in `used_effects`: those that were asked since
 /// `asked` was `first` long. A name that says nothing is a warning, so that a function that uses less breaks no
 /// build.
 pub(parent) fn hold_to_named(
@@ -48,9 +72,9 @@ pub(parent) fn hold_to_named(
     used_effects: NodeList,
     first: usize,
     called: ExprId,
+    node: NodeId,
 ) {
-    if used_effects.is_empty() {
-        checker.walk.asked.truncate(first)
+    if used_effects.is_empty() && checker.walk.asked.len() == first {
         return
     }
     let asked = Vec.from_slice(checker.heap, &checker.walk.asked[first..])
@@ -61,6 +85,20 @@ pub(parent) fn hold_to_named(
         UsesOf.Call,
         Audience.Module,
     ) catch _ { return }
+    mut unnamed: Vec<UsedEffect> = Vec.new(checker.heap)
+    for Asked(effect_def: def, callee:, is_allowed:) in &asked {
+        let is_named = named.iter().any(|read| read.used.def == *def)
+        if !is_named && *is_allowed && said_by(checker, *def, *callee) is .Call {
+            unnamed.push(UsedEffect(def: *def, passing: Passing.Nothing))
+        }
+    }
+    if !unnamed.is_empty() {
+        let effects = checker.names.program.types.effects.intern(unnamed.as_slice())
+        let at = checker.names.at(node)
+        // A call has one callee.
+        let error = EffectError.EffectUnnamed(effects:, callee: asked[0].callee, at:)
+        checker.names.error(SemaError.Effect(error)).drop()
+    }
     for read in &named {
         let effect_def = read.used.def
         let found = asked.iter().find(|asked| asked.effect_def == effect_def)

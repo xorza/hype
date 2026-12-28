@@ -122,12 +122,12 @@ pub(parent) fn in_force(
             if found.effect_def == effect_def {
                 let at = checker.names.at(node)
                 note_effect_use(checker.names.program, function, effect_def, at)
-                ask(checker, effect_def, callee, node)
+                ask(checker, effect_def, callee, node, true)
                 return found
             }
         }
     }
-    ask(checker, effect_def, callee, node)
+    ask(checker, effect_def, callee, node, false)
     let at = checker.names.at(node)
     fail checker.names.error(
         SemaError.Effect(EffectError.EffectUndeclared(effect_def:, callee:, user:, at:)),

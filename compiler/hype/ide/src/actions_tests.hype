@@ -321,6 +321,19 @@ test "what else is missing is written" fn(heap: Heap) {
             written:
                 "use shapes.{Far, Out}\nstruct S { far: &dyn Far }\nimpl{Far} Out for S {\n    fn put(self: &mut Self, n: u8) {\n        self.far.go(n)\n    }\n}\n",
         ),
+        // A call names what it uses.
+        (
+            text: "use shapes.Out\nfn g{Out}(f: &fn{dyn Out}(u8)) { ‹f(1) }\n",
+            title: "Name `Out` in the call",
+            written: "use shapes.Out\nfn g{Out}(f: &fn{dyn Out}(u8)) {\n    f{Out}(1)\n}\n",
+        ),
+        (
+            text:
+                "use shapes.{Far, Out}\nfn g{Far, Out}(f: &fn{dyn Far, dyn Out}(u8)) { ‹(f){Out}(1) }\n",
+            title: "Name `Far` in the call",
+            written:
+                "use shapes.{Far, Out}\nfn g{Far, Out}(f: &fn{dyn Far, dyn Out}(u8)) {\n    (f){Out, Far}(1)\n}\n",
+        ),
         (
             text: "use shapes.waited\nasync fn f() -> u8 { ‹waited() + 1 }\n",
             title: "Write `.await()`",

@@ -14,14 +14,14 @@ use http.url.Url
 use tls.client_config.ClientConfig
 use tls.trust.Trust
 
-let trust = Trust.system(heap)?
+let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
-let client = Client.new(heap, &config, ClientLimits())
+let client = Client.new{Net}(heap, &config, ClientLimits())
 let url = Url.parse(heap, "https://example.com/")?
-let answer = client.get(&url).await()?
-let page = answer.body.read_all(heap, 1_000_000).await()?
-answer.close()
-client.close()
+let answer = client.get{Clock, Net, Random, Tasks}(&url).await()?
+let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).await()?
+answer.close{Net}()
+client.close{Net}()
 ```
 
 - **A program has one `Client`** and lends it to each task that asks, as it keeps the connections for the requests that come after.
@@ -32,12 +32,12 @@ client.close()
   piece, while another task may read the answer:
 
   ```
-  let exchange = client.start(Method.Post, &url, &headers, Length.Unknown).await()?
-  exchange.write(piece).await()?
-  exchange.finish().await()?
-  let head = exchange.answer().await()?
-  let count = exchange.body().read(&mut room).await()?
-  exchange.close()
+  let exchange = client.start{Clock, Net, Random, Tasks}(Method.Post, &url, &headers, Length.Unknown).await()?
+  exchange.write{Clock, Net, Random, Tasks}(piece).await()?
+  exchange.finish{Net, Tasks}().await()?
+  let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
+  let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
+  exchange.close{Net}()
   ```
 - **`Tasks.timeout` bounds a request**, as it does any other wait. Each wait for the server is bounded without it too, by `ClientLimits`: 30 s for reaching it, 60 s
   for the headers and for each piece of a body. The wait for a turn, where as many connections as may be are in use, is as long as the requests before it take, and
@@ -59,22 +59,22 @@ use tls.certified_key.CertifiedKey
 use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
-let config = ServerConfig.new(heap, certified.move())
+let config = ServerConfig.new{Clock, Random}(heap, certified.move())
 let listener = Net.listen(Address.any(443))?
 let signals = Signals.listen()
-let result = serve(
+let result = serve{Clock, Net, Random, Tasks}(
     heap,
     Listener.Tcp(&listener),
     Over.Tls(&config),
     ServerLimits(),
-    async || signals.wait().await().drop(),
+    async || signals.wait{Signals}().await().drop(),
     async |request| match request.path() {
-        "/" => request.answer(Status.OK, "hello".as_bytes()).await().drop(),
-        _ => request.answer(Status.NOT_FOUND, "".as_bytes()).await().drop(),
+        "/" => request.answer{Clock, Net, Random, Tasks}(Status.OK, "hello".as_bytes()).await().drop(),
+        _ => request.answer{Clock, Net, Random, Tasks}(Status.NOT_FOUND, "".as_bytes()).await().drop(),
     },
 ).await()
-signals.close()
-listener.close()
+signals.close{Signals}()
+listener.close{Net}()
 ```
 
 - **`Over.Tcp` speaks `http`**, and a program that has both calls `serve` twice, by `Tasks.join`.

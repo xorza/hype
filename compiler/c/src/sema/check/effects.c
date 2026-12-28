@@ -294,19 +294,29 @@ static void undeclared(Checker *c, const Node *n, const Trait *effect, const cha
 static bool same_package(const Checker *c, const Function *callee) {
     return callee->package == c->module->scope->package;
 }
-// Keeps that the code at `n` uses `effect`, as `callee` does, for the call there to be held to.
+// Keeps that the code at `n` uses `effect`, as `callee` does, for the call there to be held to. A
+// function that is no call's hides what it uses, and is one of the same package.
 static void ask(Checker *c, const Node *n, const Trait *effect, const Function *callee,
                 const Function *runs, bool said) {
-    if (n->kind != N_CALL) {
-        return;
+    const bool allowed = !c->function->constant &&
+                         (in_force(c, effect) || keeper(c, effect) || declared_to_c(c, effect));
+    if (n->kind == N_CALL) {
+        Asked *asked = NEW(c->arena, Asked, 1);
+        *asked = (Asked){.effect = effect,
+                         .callee = callee,
+                         .runs = runs,
+                         .said = said || callee->effect_owner == effect,
+                         .allowed = allowed,
+                         .before = c->asked};
+        c->asked = asked;
+    } else if (allowed && callee->node->kind != N_FN_TYPE && !same_package(c, runs)) {
+        const char *start =
+            combine(c->arena, callee_text(c, callee), " uses `", effect->item->name);
+        check_error(c, n,
+                    combine(c->arena, start,
+                            "`, which its name alone does not say: a closure that calls it does",
+                            ""));
     }
-    Asked *asked = NEW(c->arena, Asked, 1);
-    *asked = (Asked){.effect = effect,
-                     .callee = callee,
-                     .runs = runs,
-                     .said = said || callee->effect_owner == effect,
-                     .before = c->asked};
-    c->asked = asked;
 }
 // What a call of `f` with the arguments `g` runs: for a trait's function of a type that is known,
 // what the impl gives.
@@ -341,18 +351,42 @@ static bool by_call(const Checker *c, const Asked *asked) {
     return asked->callee->node->kind == N_FN_TYPE ||
            (!asked->said && !same_package(c, asked->runs));
 }
-// Holds what the call names to the effects that it uses. A name that says nothing is a warning, so
-// that a function that uses less breaks no build.
+// Writes those that are not named, the first asked first.
+static void write_unnamed(const Checker *c, Buffer *out, const Asked *last, const Asked *around,
+                          const Effects *named) {
+    if (last == around) {
+        return;
+    }
+    write_unnamed(c, out, last->before, around, named);
+    if (last->allowed && by_call(c, last) && !names_effect(named, last->effect)) {
+        write_string(out, out->length ? ", " : "");
+        write_string(out, last->effect->item->name);
+    }
+}
+// Holds the call to name each effect it uses. A name that says nothing is a warning, so that a
+// function that uses less breaks no build.
 void hold_to_named(Checker *c, const Node *call, const Asked *around, const Expr *value) {
     const Asked *last = c->asked;
     const Node *written = child(call, R_EFFECTS);
     c->asked = around;
-    if (!written) {
+    if (last == around && !written) {
         return;
     }
     Effects named = {0};
     if (!read_uses(c, written, OF_CALL, &named)) {
         return;
+    }
+    Buffer unnamed = {.arena = c->arena};
+    write_unnamed(c, &unnamed, last, around, &named);
+    if (unnamed.length) {
+        repeat(&unnamed, 0, 1);
+        const Function *callee = last->callee;
+        const char *start = combine(c->arena, callee_text(c, callee), " uses `{", unnamed.data);
+        const char *of =
+            callee->node->kind == N_FN_TYPE
+                ? "}`, and a call of a value says so before its `(`"
+                : "}`, and a call of another package's function says so before its `(`";
+        check_error(c, call, combine(c->arena, start, of, ""));
     }
     for (size_t i = 0; i < named.count; i++) {
         const UsedEffect *use = &named.items[i];

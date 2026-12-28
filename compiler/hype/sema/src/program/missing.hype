@@ -31,6 +31,8 @@ export enum What {
     Fields(fields: &[MissingField]),
     /// `used`, among the effects that the function `user` declares.
     Effect(used: DefId, user: DefId),
+    /// These effects, named by the call there.
+    CallEffects(effects: Vec<DefId>),
     /// The `.await()` of the call there.
     Await,
     /// `mut`, for the binding that this token names first.
@@ -93,6 +95,10 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             .Effect(.EffectUndeclared(effect_def: used, user: .Function(user), at:, ..)) => {
                 let user = declaring(program, user, used) else { continue }
                 (at:, what: What.Effect(used:, user:))
+            },
+            .Effect(.EffectUnnamed(effects:, at:, ..)) => {
+                let used = program.types.effects[effects].iter().map(|used| used.def)
+                (at:, what: What.CallEffects(used.collect(program.heap)))
             },
             .Check(.NotAwaited(at:, ..)) => (at:, what: What.Await),
             .Place(.NotMutable(at:, declared:, ..)) => (at:, what: What.Mut(declared.span)),

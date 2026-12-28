@@ -56,21 +56,6 @@ let first = items[0]
 - **`x[i]` is always a place**, so what a field's array holds is called as `table.each[1](4)`. `(button.on_click)()` keeps its parentheses, as a method may have the name.
 - **Empty ones say nothing and are errors**, `Vec<>` and `load{}(url)`, as `A[]` is now.
 
-### Effects
-
-- **A call of another package's function names each effect of it**, and one left out is an error that says which. What a call says already is not said twice: `Out.print(x)` names `Out`, and only an effect beside it is written, as in
-  `Net.connect{Tasks}(heap, name, port)`. A method is no exception, so one that had no effect and gains it stops the build. By an earlier count that is 231 calls in the 318,000 lines of the library, the compiler and the examples, 54 of them with two effects or
-  more; it passed over each call that names an effect, `Net.connect` too. Refused: a word at the import, `use std.net.{TcpStream uses Net}`, by which a method that gains `Net` is not told of; a mark that does not name the effect, as the `!` that ends a name in [Roc](https://roc-lang.org/docs/main/langref/functions/), by which a second
-  one is not told of; a comparison of signatures by a command, as [Flix](https://github.com/flix/book/blob/master/src/locking-effects.md) has, which nobody runs for a package in a local folder.
-- **A call within a package names none**, as who changes the function sees its callers. The package is the unit, not the workspace, so a package reads the same wherever it is built. The library's packages mark their calls of each other.
-- **Whose function it is follows from what the call is checked against**: the trait's for a `T` or a `dyn`, and for a method that the trait itself gives; the impl's for a type that is known.
-- **A call of a value names the effects of its type, in every package**: `job{Clock, Net}(&client)`. A value does not say which package wrote its type. A search of the text finds about ten such calls.
-- **A function with effects of another package is passed on in a closure**, `urls.each(|url| fetch{Net}(url))`, and its bare name is an error, as it would hide them. Refused: `urls.each(fetch{Net})`, as braces with no call after them are a block.
-- **An effect named and not used is a warning**, as is one written where none is asked for, so a version that uses less breaks no build.
-- **The names say what is used, not how**: a call writes `{Out}` where the signature has `{dyn Out}`. They stand in any order.
-- **A `{` after an expression opens a block, but where names and a `}` with a `(` right after it follow.** `if ready {Fs}(path)` is an error today, so no program changes its meaning.
-- **A mark promises the name of the effect and no more.** A function with `Fs` that read a file may delete one tomorrow.
-
 ### `with`
 
 - **The block stays, and stays the one way to put another implementation in force**: `with Net = fake { ... }`. It covers what no mark at one call can: operations called by the effect's name, `Clock.now()`; closures, which hold the
@@ -89,9 +74,6 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes
 before all else that is proposed. The examples of every proposal are in the new form already.
 
-6. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
-   Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,
-   and one named and not used.
 7. **`local`**, taken beside `pub(parent)`; then the rewrite, alone in its commit; then the old form goes, with an error that shows the new one. Tests: a field named `local`, a field that is `local`, one that is both, and each kind of item.
 8. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of each `AGENTS.md` are rewritten, its refusal of `apply(same[i32])` goes, and this file is deleted.
 

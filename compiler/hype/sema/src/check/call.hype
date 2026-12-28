@@ -400,7 +400,7 @@ pub(parent) fn call(
 ) -> ExprId {
     let asked = checker.walk.asked.len()
     let called = call_of(checker, callee, args, node, expect)
-    hold_to_named(checker, used_effects, asked, called)
+    hold_to_named(checker, used_effects, asked, called, node)
     called
 }
 

@@ -1,7 +1,8 @@
 //! What may be written at a place, by a title that a person picks.
 
 use actions.fixes.{
-    impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions,
+    impl_at, mut_of, value_at, write_arms, write_call_effects, write_effect, write_fields,
+    write_functions,
 }
 use actions.join_if.join_if
 use actions.put_body.put_body
@@ -84,6 +85,8 @@ enum Fix {
     Fields(at: Span, fields: Vec<MissingField>),
     /// Adds `used` to the effects of `user`.
     Effect(used: DefId, user: DefId),
+    /// Names `effects` in the call at `at`.
+    CallEffects(at: Span, effects: Vec<DefId>),
     /// Puts `text` at `at`.
     Put(at: Span, text: String),
 }
@@ -104,6 +107,9 @@ impl Fix {
             },
             .Fields(at:, fields:) => write_fields(program, file, *at, fields.as_slice(), rewrite)?,
             .Effect(used:, user:) => write_effect(program, *used, *user, rewrite)?,
+            .CallEffects(at:, effects:) => {
+                write_call_effects(program, file, *at, effects.as_slice(), rewrite)?
+            },
             .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())),
         }
         Ok(())
@@ -278,6 +284,17 @@ impl Offers {
                 (
                     title: String.from(heap, "Add `${program.name(used)}` to the effects of ${of}"),
                     fix: Fix.Effect(used:, user:),
+                )
+            },
+            .CallEffects(effects) => {
+                mut names = String.new(heap)
+                for used in &effects {
+                    let before = if names.is_empty() { "" } else { ", " }
+                    names.append("${before}${program.name(*used)}")
+                }
+                (
+                    title: String.from(heap, "Name `${names}` in the call"),
+                    fix: Fix.CallEffects(at:, effects: effects.move()),
                 )
             },
             .Await => {

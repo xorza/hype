@@ -32,16 +32,16 @@ use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls.trust.Trust
 
-let trust = Trust.system(heap)?
+let trust = Trust.system{Fs}(heap)?
 let config = ClientConfig.new(heap, &trust)
 
 let name = ServerName.parse("example.com")?
-let tcp = Net.connect(heap, "example.com", 443).await()?
-let stream = TlsStream.connect(heap, tcp.move(), &config, name, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
-stream.write(request).await()?
-stream.finish().await()?
-let count = stream.read(&mut room).await()?
-stream.close()
+let tcp = Net.connect{Tasks}(heap, "example.com", 443).await()?
+let stream = TlsStream.connect{Clock, Net, Random, Tasks}(heap, tcp.move(), &config, name, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
+stream.write{Net}(request).await()?
+stream.finish{Net}().await()?
+let count = stream.read{Clock, Net, Random}(&mut room).await()?
+stream.close{Net}()
 ```
 
 A server shows its certificate, whose key PKCS #8, PKCS #1 or SEC 1 has:
@@ -51,10 +51,10 @@ use tls.certified_key.CertifiedKey
 use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
-let config = ServerConfig.new(heap, certified.move())
+let config = ServerConfig.new{Clock, Random}(heap, certified.move())
 
-let tcp = listener.accept().await()?
-let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
+let tcp = listener.accept{Net}().await()?
+let stream = TlsStream.accept{Clock, Net, Random, Tasks}(heap, tcp.move(), &config, &["http/1.1"], Duration(ns: 10_000_000_000)).await()?
 ```
 
 - **The settings and who is trusted are made once** and lent to each connection.
