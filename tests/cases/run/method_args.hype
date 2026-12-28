@@ -92,5 +92,5 @@ fn main()
     Out.print("${Sized<i32>.pair<u16>(&two)} ${sizes.Sized<u8>.pair<u64>(&two)}")
     Out.print("${two.wide<u8>()} ${wide(&two)}")
     let table = Table(each: [|n| n + 1, |n| n * 10])
-    Out.print("${(table.each[1])(4)} ${table.each<u32>()}")
+    Out.print("${table.each[1](4)} ${table.each<u32>()}")
 }

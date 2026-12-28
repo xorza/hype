@@ -103,21 +103,16 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
 }
 Expr *index_expr(Checker *c, const Node *n, Type want) {
     const Node *of = required(n, R_BASE);
-    const Node *arg = child(n, R_ARGS);
+    const Node *arg = required(n, R_INDEX);
     Expr *base = NULL;
     if (of->kind == N_ARRAY && want.kind != UNKNOWN) {
-        Type array = arg && arg->kind == N_RANGE ? want : slice_of(c->arena, want);
+        Type array = arg->kind == N_RANGE ? want : slice_of(c->arena, want);
         base = array_literal(c, of, array, PLACE);
     } else {
         base = through_boxes(c, check_as(c, of, unknown_type(), PLACE));
     }
     const Type type = base->type;
     if (type.kind == UNKNOWN) {
-        return make_expr(c, n, INDEX, unknown_type(), base);
-    }
-    if (!arg || arg->next) {
-        check_error(c, n,
-                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`");
         return make_expr(c, n, INDEX, unknown_type(), base);
     }
     const bool range = arg->kind == N_RANGE;

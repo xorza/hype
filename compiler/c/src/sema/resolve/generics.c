@@ -191,7 +191,7 @@ static bool may_own(const Checker *c, const Node *base) {
 static bool all_stated(Checker *c, const Item *item, const Node *site) {
     const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
     const Generics g = item->value.record->generics;
-    const size_t written = has_types(n) ? count(child(n, R_ARGS)) : 0;
+    const size_t written = n->kind == N_GENERIC ? count(child(n, R_ARGS)) : 0;
     size_t min = g.count;
     while (min && child(g.params[min - 1]->node, R_DEFAULT)) {
         --min;
@@ -294,14 +294,14 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         if (!value_taken(c, n)) {
             return false;
         }
-        const Node *head = has_types(base) ? required(base, R_BASE) : base;
+        const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
         const Item *owner = constant ? NULL : path_item(c->module, head);
         if (owner && owner->node &&
             (owner->node->kind == N_STRUCT || owner->node->kind == N_ENUM) &&
             !all_stated(c, owner, base)) {
             return false;
         }
-        if (has_types(base) && head->kind == N_NAME) {
+        if (base->kind == N_GENERIC && head->kind == N_NAME) {
             const char *name = token_text(c->syntax, head->first);
             if ((primitive(name).kind != UNKNOWN || !strcmp(name, "Self") || type_name(owner)) &&
                 type_expression(c, base).kind == UNKNOWN) {
@@ -325,7 +325,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
                                    : NULL;
     if (!e && n->kind == N_FIELD) {
         const Node *base = required(n, R_BASE);
-        const Node *head = has_types(base) ? required(base, R_BASE) : base;
+        const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
         const char *name = head->kind == N_NAME ? token_text(c->syntax, head->first) : "";
         if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") ||
             (base->kind == N_NAME && type_name(item_named(c->module, name)))) {
@@ -551,7 +551,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
                     size_t total) {
     const Node *callee = at->kind == N_CALL ? required(at, R_CALLEE) : at;
     const Node *owner = callee->kind == N_FIELD ? required(callee, R_BASE) : callee;
-    const Node *list = has_types(owner) ? child(owner, R_ARGS) : NULL;
+    const Node *list = owner->kind == N_GENERIC ? child(owner, R_ARGS) : NULL;
     const size_t written = count(list);
     if (written > total) {
         wrong_generic_count(c, owner, name, total, total, written);
@@ -672,7 +672,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     if (!all_stated(c, item, site)) {
         return unknown_type();
     }
-    const size_t written = has_types(n) ? count(child(n, R_ARGS)) : 0;
+    const size_t written = n->kind == N_GENERIC ? count(child(n, R_ARGS)) : 0;
     Generics args = fresh_arguments(c->arena, g);
     if (!read_arguments(c, n, item->name, args, 0, g.count)) {
         return unknown_type();

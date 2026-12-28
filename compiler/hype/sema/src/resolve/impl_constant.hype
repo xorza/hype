@@ -154,7 +154,7 @@ fn constant_after(
 /// block of one, and no type parameter.
 fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
     let named = match resolver.node(node) {
-        .Bracket(base:, ..) | .Generic(base:, ..) => base,
+        .Generic(base:, ..) => base,
         _ => node,
     }
     if resolver.node(named) == Node.Name {

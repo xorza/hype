@@ -23,14 +23,11 @@ src/main.hype:12:19: error: `Heap` takes 0 generic arguments, and 1 is written
 fn not_generic(x: Heap<u8>) { }
                   ^^^^^^^^
 src/main.hype:13:18: error: this takes no generic arguments
-fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
+fn applied<T>(x: Never<u8>, y: T<u32>) { }
                  ^^^^^^^^^
 src/main.hype:13:32: error: this takes no generic arguments
-fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
+fn applied<T>(x: Never<u8>, y: T<u32>) { }
                                ^^^^^^
-src/main.hype:13:44: error: expected a type
-fn applied<T>(x: Never<u8>, y: T<u32>, z: &2[u8]) { }
-                                           ^
 src/main.hype:15:17: error: `Boxed` has no field `wrong`
     let bad = x.wrong
                 ^^^^^

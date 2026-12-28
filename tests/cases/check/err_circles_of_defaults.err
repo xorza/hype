@@ -8,16 +8,16 @@ src/beside_wrong.hype:4:29: error: `V0` needs its own value
 struct G0<U> { c: Array<u8, V0> }
                             ^^
 src/beside_wrong.hype:6:10: note: declared here
-comptime V0 = size_of<G1[u8]>()
+comptime V0 = size_of<G1<u8>>()
          ^^
 src/beside_wrong.hype:5:34: error: `T` is not declared
-struct G2<U = G0[u8]> { a: Array<T, V0>, b: U }
+struct G2<U = G0<u8>> { a: Array<T, V0>, b: U }
                                  ^
 src/holds_itself.hype:4:28: error: this field makes `G0` hold itself
-struct G0<T, U> { a: T, c: G0[U, U] }
+struct G0<T, U> { a: T, c: G0<U, U> }
                            ^^^^^^^^
 src/holds_itself.hype:8:23: error: this field makes `Argument` hold itself
-struct Argument { it: G0[u8, Argument] }
+struct Argument { it: G0<u8, Argument> }
                       ^^^^^^^^^^^^^^^^
 src/named_again.hype:4:33: error: `V0` needs its own value
 struct G1<T = u8> { a: Array<T, V0> }

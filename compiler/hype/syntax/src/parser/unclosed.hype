@@ -81,7 +81,7 @@ impl Unclosed {
     pub(parent) fn braces_of(self: &Self, item: usize) -> &[Lost] {
         let lost = self.lost.as_slice()
         &lost[
-            lost.count_before(|lost| lost.item < item)..lost.count_before(|lost| lost.item <= item),
+            lost.count_before(|lost| lost.item < item)..lost.count_before(|lost| lost.item <= item)
         ]
     }
 

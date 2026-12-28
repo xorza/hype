@@ -59,7 +59,7 @@ pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool
                 .Tuple(_) |
                 .ArrayLiteral(_) |
                 .Call(..) |
-                .Bracket(..) |
+                .Index(..) |
                 .Generic(..) |
                 .Field(..) |
                 .Try(_) |
@@ -77,7 +77,7 @@ pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool
         .ArrayLiteral(_) |
         .Subst(..) |
         .Return(_) => false,
-        .Call(callee: base, ..) | .Bracket(base:, ..) | .Generic(base:, ..) => base == place,
+        .Call(callee: base, ..) | .Index(base:, ..) => base == place,
         .Arm(value: of, ..) if of == place => false,
         // It is what comes after an `else`.
         .If(otherwise: Some(of), ..) if of == place => !(value is .If(..) | .Block(_)),

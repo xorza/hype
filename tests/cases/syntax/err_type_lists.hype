@@ -13,3 +13,10 @@ fn d() {
     let a: Array<u8, 1..> = [0]
 }
 effect Named<T> { }
+// The form of types before `< >`, and what is no index.
+struct Old[T] { a: T }
+fn old[T: Copy](x: Vec[T], y: Map[u8, Vec[T]]) {
+    let a = f[u8, u8](x)
+    let b = x[0, 1] + x[] + x[0,]
+}
+impl[T] Old<T> { }

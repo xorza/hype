@@ -111,7 +111,7 @@ impl StandIn {
                     meant: Meant.AsWritten,
                 ),
                 .Field(..) => return Met(place: name, node: lent, meant: Meant.AsWritten),
-                .Bracket(base:, ..) | .Generic(base:, ..) if base == name => {
+                .Index(base:, ..) if base == name => {
                     return Met(place: name, node: lent, meant: Meant.AsWritten)
                 },
                 _ => { },

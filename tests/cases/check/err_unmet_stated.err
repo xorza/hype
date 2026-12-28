@@ -19,9 +19,6 @@ fn c() { let k: fn(i32) = free }
 src/main.hype:16:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn d() { let k = free }
                  ^^^^
-src/main.hype:17:27: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn e() { let k: fn(i32) = free[i32] }
-                          ^^^^^^^^^
 src/main.hype:18:44: error: `Of` of `Crate` is `i32`, and `u8` is stated
 fn f() { let k: fn(&Crate) -> Option<u8> = gives }
                                            ^^^^^

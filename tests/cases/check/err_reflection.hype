@@ -35,7 +35,7 @@ fn forms<T>(x: &T) {
         let a = f.what
         let b = f
         let c: f.name = 3
-        let d: f.type[i32] = 3
+        let d: f.type<i32> = 3
         let e = x.field(x)
         let g = x.field("none")
         let h = x.field(f.name)

@@ -76,57 +76,54 @@ fn elsewhere(list: &Vec<T = u8>, array: Array<u8, N = 4>) { }
 src/main.hype:74:51: error: an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator<Item = i32>`
 fn elsewhere(list: &Vec<T = u8>, array: Array<u8, N = 4>) { }
                                                   ^^^^^
-src/main.hype:75:36: error: an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator<Item = i32>`
-fn indexed(xs: &[i32]) -> i32 { xs[i = i32] }
-                                   ^^^^^^^
-src/main.hype:80:39: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+src/main.hype:79:39: error: `Tag` of `Crate` is `i64`, and `i32` is stated
     let one: &dyn Tagged<Tag = i32> = it
                                       ^^
-src/main.hype:81:39: error: `Tag` of `dyn Labelled<Tag = i64>` is `i64`, and `i32` is stated
+src/main.hype:80:39: error: `Tag` of `dyn Labelled<Tag = i64>` is `i64`, and `i32` is stated
     let two: &dyn Tagged<Tag = i32> = labelled
                                       ^^^^^^^^
-src/main.hype:83:42: error: expected `&dyn Labelled<Tag = i32>`, found `&dyn Labelled<Tag = i64>`
+src/main.hype:82:42: error: expected `&dyn Labelled<Tag = i32>`, found `&dyn Labelled<Tag = i64>`
     let four: &dyn Labelled<Tag = i32> = labelled
                                          ^^^^^^^^
-src/main.hype:84:38: error: `Out` of `Crate` is `u8`, and `i32` is stated
+src/main.hype:83:38: error: `Out` of `Crate` is `u8`, and `i32` is stated
     let five: &dyn Both<Out = i32> = it
                                      ^^
-src/main.hype:86:54: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+src/main.hype:85:54: error: `Tag` of `Crate` is `i64`, and `i32` is stated
 fn boxed(heap: Heap) -> Box<dyn Tagged<Tag = i32>> { Box.new(heap, Crate(side: 1)) }
                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:87:79: error: `Tag` of `dyn Labelled<Tag = i64>` is `i64`, and `i32` is stated
+src/main.hype:86:79: error: `Tag` of `dyn Labelled<Tag = i64>` is `i64`, and `i32` is stated
 fn boxed_up(of: Box<dyn Labelled<Tag = i64>>) -> Box<dyn Tagged<Tag = i32>> { of.move() }
                                                                               ^^
-src/main.hype:90:15: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+src/main.hype:89:15: error: `Tag` of `Crate` is `i64`, and `i32` is stated
     read<i32>(it).drop()
               ^^
-src/main.hype:100:57: error: expected `i32`, found `&dyn Sub<Zed = i32, Own = i64>`
+src/main.hype:99:57: error: expected `i32`, found `&dyn Sub<Zed = i32, Own = i64>`
 fn ordered(it: &dyn Sub<Own = i64, Zed = i32>) -> i32 { it }
                                                         ^^
-src/main.hype:103:14: error: `Missing` is not declared
+src/main.hype:102:14: error: `Missing` is not declared
 trait Wrong: Missing + Low { type Own }
              ^^^^^^^
-src/main.hype:106:69: error: `main.Sub` has no associated type `Other`, and builds on no trait that has one
+src/main.hype:105:69: error: `main.Sub` has no associated type `Other`, and builds on no trait that has one
 trait Early: Takes<&dyn Sub<Own = i64, Zed = i32>> + Takes<&dyn Sub<Other = i64>> { }
                                                                     ^^^^^
-src/main.hype:111:49: error: `dyn Iterator<Item = i32>` is reached through a reference alone, and a function that takes `self` by value is not called through one
+src/main.hype:110:49: error: `dyn Iterator<Item = i32>` is reached through a reference alone, and a function that takes `self` by value is not called through one
 fn mapped(it: &mut dyn Iterator<Item = i32>) { (*it).map(|x| x + 1_i32).drop() }
                                                 ^^^
-src/main.hype:112:18: error: `dyn Puts` calls its trait's functions through a table, and `main.Puts.put` has parameters of its own
+src/main.hype:111:18: error: `dyn Puts` calls its trait's functions through a table, and `main.Puts.put` has parameters of its own
 fn puts(it: &mut dyn Puts) { }
                  ^^^^^^^^
-src/main.hype:110:17: note: declared here
+src/main.hype:109:17: note: declared here
 trait Puts { fn put<T>(self: &mut Self, value: T) }
                 ^^^
-src/main.hype:134:6: error: `dyn Over<Of = i32>` has `Rooted` from what is behind it, and takes no impl of it
+src/main.hype:133:6: error: `dyn Over<Of = i32>` has `Rooted` from what is behind it, and takes no impl of it
 impl Rooted for dyn Over<Of = i32> {
      ^^^^^^
-src/main.hype:138:6: error: `dyn Plain` has `Plain` from what is behind it, and takes no impl of it
+src/main.hype:137:6: error: `dyn Plain` has `Plain` from what is behind it, and takes no impl of it
 impl Plain for dyn Plain { fn plain(self: &Self) { } }
      ^^^^^
-src/main.hype:141:6: error: `dyn Gen<u16, Of = u8>` has `Gen<u16>` from what is behind it, and takes no impl of it
+src/main.hype:140:6: error: `dyn Gen<u16, Of = u8>` has `Gen<u16>` from what is behind it, and takes no impl of it
 impl Gen<u16> for dyn Gen<u16, Of = u8> { type Of = i32 }
      ^^^^^^^^
-src/main.hype:142:25: error: `T` may be a `dyn` of the trait, which states its own `Of`: a parameter with no `@unsized` is none
+src/main.hype:141:25: error: `T` may be a `dyn` of the trait, which states its own `Of`: a parameter with no `@unsized` is none
 impl<@unsized T: Plain> Given<i32> for T { type Of = i32 }
                         ^^^^^^^^^^

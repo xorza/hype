@@ -134,8 +134,8 @@ pub enum ResolveError {
     SelfOfNoAdt(ty: TyId, at: Location),
     /// A name for `ty`, which has no name of its own, as a tuple has none, where a value is.
     NamelessType(ty: TyId, at: Location),
-    /// `pick[i32]`, a function with its arguments, where a value is.
-    ArgsOfValue(at: Location),
+    /// Types in `[ ]` after a name of what is generic.
+    TypesInBrackets(at: Location),
     /// Generic arguments after a value.
     TypesOfValue(at: Location),
     /// An associated type of a type that is known, `Self.Item` in an `impl` of no trait.
@@ -393,7 +393,7 @@ impl ResolveError {
                 }
                 let params = &program.defs.generic_params[
                     program.defs.generics[def].start() + first..program.defs.generics[def].start() +
-                        written_generic_count(program, def),
+                        written_generic_count(program, def)
                 ]
                 let most = params.len()
                 mut least = 0_usize
@@ -595,10 +595,10 @@ impl ResolveError {
                 ),
                 location: at,
             ),
-            .ArgsOfValue(at) => (
+            .TypesInBrackets(at) => (
                 message: String.from(
                     program.heap,
-                    "a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it",
+                    "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
                 ),
                 location: at,
             ),

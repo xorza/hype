@@ -10,9 +10,6 @@ comptime BY_CLOSURE: i32 = takes(&|x| x)
 src/main.hype:35:11: error: `move` is called: `held.move()`
     known(held.move)
           ^^^^^^^^^
-src/main.hype:36:19: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-    let _picked = pick[i32]
-                  ^^^^^^^^^
 src/main.hype:37:17: error: expected a value
     let _type = Type
                 ^^^^
@@ -32,7 +29,7 @@ src/main.hype:46:5: error: `Never` has nothing that is named after it, as a modu
     Never.now()
     ^^^^^
 src/main.hype:47:5: error: this takes no generic arguments
-    i32[u8].max(1, 2)
+    i32<u8>.max(1, 2)
     ^^^^^^^
 src/main.hype:48:16: error: expected a value
     let _all = Held<i32>

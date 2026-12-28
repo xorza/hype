@@ -77,7 +77,7 @@ static const char *const nodes[] = {
     [N_CATCH] = "Catch",
     [N_TRY] = "Try",
     [N_CALL] = "Call",
-    [N_BRACKET] = "Bracket",
+    [N_INDEX] = "Index",
     [N_GENERIC] = "Generic",
     [N_FIELD] = "Field",
     [N_EXTERN_FN_TYPE] = "ExternFnType",
@@ -149,6 +149,7 @@ static const char *const roles[] = {
     [R_CALLEE] = "callee",
     [R_ARGS] = "args",
     [R_BASE] = "base",
+    [R_INDEX] = "index",
     [R_SIGNATURE] = "signature",
 };
 static const char *const tags[] = {

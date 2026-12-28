@@ -51,5 +51,5 @@ struct AbsentFieldType { value: Plain, missing: Unknown }
 // `@layout(c)` alone lays out for C.
 @layout.c
 struct Dotted { a: i32 }
-@layout[c]
+@layout<c>
 struct Bracketed { a: i32 }

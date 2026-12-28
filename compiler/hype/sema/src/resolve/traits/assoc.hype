@@ -232,7 +232,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
 pub(parent) fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec<TraitRef> {
     mut bounds: Vec<TraitRef> = Vec.new(resolver.program.heap)
     for bound in &resolver.program.defs.predicates[
-        resolver.scope.env.start()..resolver.scope.env.end(),
+        resolver.scope.env.start()..resolver.scope.env.end()
     ] {
         if self_arg(resolver.program, bound.trait_ref) == ty {
             bounds.push(bound.trait_ref)

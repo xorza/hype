@@ -31,8 +31,6 @@ pub enum CheckError {
     /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
     /// name.
     FieldCalled(at: Location),
-    /// A call of `value.name[…]`, whose `name` is a field and no function.
-    ElementCalled(at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver(at: Location, declared: Location),
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
@@ -72,8 +70,6 @@ pub enum CheckError {
     ClosureInFn(at: Location),
     /// An `async` closure or function that no `async fn` takes.
     AsyncUnstated(at: Location),
-    /// An index of other than one position or one range.
-    IndexArgs(at: Location),
     /// An index of a value of the type `ty`, which is no array or slice.
     NotIndexable(ty: TyId, at: Location),
     /// `[]` where no type states what its values are.
@@ -214,16 +210,6 @@ impl CheckError {
                     message: String.from(
                         program.heap,
                         "`${name}` is a field, which is called as `(value.${name})()`",
-                    ),
-                    location: at,
-                )
-            },
-            .ElementCalled(at) => {
-                let name = text_at(program, at)
-                (
-                    message: String.from(
-                        program.heap,
-                        "`${name}` is a field, and what it holds is called as `(value.${name}[..])()`",
                     ),
                     location: at,
                 )
@@ -405,13 +391,6 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it",
-                ),
-                location: at,
-            ),
-            .IndexArgs(at) => (
-                message: String.from(
-                    program.heap,
-                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`",
                 ),
                 location: at,
             ),

@@ -68,45 +68,35 @@ File
             rhs: Range limits=HalfOpen
               start: Name a
               end: Name b
-          Bracket
+          Index
             base: Name x
-            args:
-              Range limits=HalfOpen
-                start: Binary op=Or
-                  lhs: Name a
-                  rhs: Name b
-          Bracket
+            index: Range limits=HalfOpen
+              start: Binary op=Or
+                lhs: Name a
+                rhs: Name b
+          Index
             base: Name x
-            args:
-              Range limits=HalfOpen
-                start: Name a
-          Bracket
+            index: Range limits=HalfOpen
+              start: Name a
+          Index
             base: Name x
-            args:
-              Range limits=HalfOpen
-                start: Name a
-              Range limits=HalfOpen
-                end: Name b
-          Bracket
+            index: Range limits=HalfOpen
+              end: Name b
+          Index
             base: Name x
-            args:
-              Range limits=HalfOpen
-                end: Binary op=Or
-                  lhs: Name a
-                  rhs: Name b
-          Bracket
+            index: Range limits=HalfOpen
+              end: Binary op=Or
+                lhs: Name a
+                rhs: Name b
+          Index
             base: Name x
-            args:
-              Range limits=Closed
-                end: Name a
-          Bracket
+            index: Range limits=Closed
+              end: Name a
+          Index
             base: Name x
-            args:
-              Range limits=Closed
-                start: Name a
-                end: Name b
-              Range limits=HalfOpen
-                start: Name c
+            index: Range limits=Closed
+              start: Name a
+              end: Name b
           Binary op=Mul
             lhs: Unary op=Neg
               operand: Name a

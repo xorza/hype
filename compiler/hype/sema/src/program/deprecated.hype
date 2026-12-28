@@ -88,7 +88,7 @@ fn deprecated_blocks(program: &Program) -> Vec<Location> {
         let target = match block.of {
             .Ty(target: .Done(Ok(OwnerRef(owner: .Adt(def) | .Effect(def), ..))), ..) => def,
             .Trait(header: .Done(Ok(header)), ..) => match program.types[
-                self_arg(program, header),
+                self_arg(program, header)
             ] {
                 .Adt(def:, ..) => def,
                 _ => continue,

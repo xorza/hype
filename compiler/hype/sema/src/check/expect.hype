@@ -107,7 +107,7 @@ pub enum Use {
     Captured,
 }
 
-/// The generic arguments in `[]` after a name, `node` the name with them.
+/// The generic arguments in `< >` after a name, `node` the name with them.
 @derive(Copy)
 pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
 
@@ -115,7 +115,7 @@ pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
 @derive(Copy)
 pub enum StatedArgs {
     Unstated,
-    /// Those in `[]` after it: the first ones.
+    /// Those in `< >` after it: the first ones.
     First(value: WrittenArgs),
     /// Those of `Self` or of a name for a type, which has every argument.
     Own(value: ArgsId),
@@ -129,7 +129,7 @@ impl StatedArgs {
         }
     }
 
-    /// Those in `[]`, where any are.
+    /// Those in `< >`, where any are.
     pub fn first(self: Self) -> Option<WrittenArgs> {
         match self {
             .First(args) => Some(args),

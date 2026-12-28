@@ -64,10 +64,9 @@ File
       ret: Name T
       body: Block
         statements:
-          Bracket
+          Index
             base: Name xs
-            args:
-              Int 0
+            index: Int 0
     Impl safety=Safe
       implemented: Generic
         base: Name Index
@@ -90,11 +89,10 @@ File
           body: Block
             statements:
               Unary op=Ref
-                operand: Bracket
+                operand: Index
                   base: Field name=tiles
                     base: Name self
-                  args:
-                    Name i
+                  index: Name i
     Effect visibility=Private name=Clock
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=now
@@ -146,11 +144,10 @@ File
           body: Block
             statements:
               Unary op=Ref
-                operand: Bracket
+                operand: Index
                   base: Field name=items
                     base: Name self
-                  args:
-                    Int 0
+                  index: Int 0
     Impl safety=Safe
       implemented: Name Shape
       ty: Name Circle

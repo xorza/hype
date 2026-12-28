@@ -438,7 +438,7 @@ pub(parent) fn call(
                 }
             }
         },
-        .Name | .Bracket(..) | .Generic(..) => match checker.named_before_dot(callee) {
+        .Name | .Generic(..) => match checker.named_before_dot(callee) {
             Some((named:, stated: written)) => match named {
                 Ok(named) => Ok((named:, stated: written)),
                 Err(reported) => Err(reported),
@@ -453,7 +453,7 @@ pub(parent) fn call(
                     Err(reported) => Err(reported),
                 }
             } else {
-                // A binding or a value indexed, which may be a `fn` or refer to one.
+                // A binding, which may be a `fn` or refer to one.
                 let place = place(checker, callee, Expect.Anything)
                 return call_fn(checker, place, callee, args, node)
             },
@@ -496,21 +496,19 @@ pub(parent) fn call(
 /// after it, which its enum takes and it does not.
 fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
     match names.node(callee) {
-        .Bracket(base:, ..) | .Generic(base:, ..) => names.node(base) == Node.Name &&
+        .Generic(base:, ..) => names.node(base) == Node.Name &&
             is_lang_variant(names, names.first_token(base)),
         _ => false,
     }
 }
 
 /// The callee, `x.f` of `x.f<T>` with the `<T>` apart where what stands before the dot is no module.
-/// A field that holds what is indexed and then called is written in parentheses, `(x.f[0])(1)`, so
-/// what a type has does not change how a call is read.
 fn method_named_at(
     checker: &mut Checker,
     callee: NodeId,
 ) -> (callee: NodeId, written: Option<WrittenArgs>) {
     match checker.names.node(callee) {
-        .Bracket(base: dotted, args:) | .Generic(base: dotted, args:) => {
+        .Generic(base: dotted, args:) => {
             if checker.names.node(dotted) is .Field(base:, ..) &&
                     checker.module_before_dot(base) is None {
                 return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
@@ -1032,12 +1030,8 @@ fn method_call(
             continue
         }
         if written is Some(written) && has_field(checker, ty, name) {
-            let error = if checker.names.node(written.node) is .Generic(..) {
-                SemaError.Resolve(ResolveError.TypesOfValue(checker.names.at(written.node)))
-            } else {
-                SemaError.Check(CheckError.ElementCalled(checker.names.at_token(name)))
-            }
-            checker.names.error(error).drop()
+            let at = checker.names.at(written.node)
+            checker.names.error(SemaError.Resolve(ResolveError.TypesOfValue(at))).drop()
             break
         }
         if fn_field(checker, receiver, name) is Some(callee) {

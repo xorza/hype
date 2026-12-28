@@ -3,7 +3,9 @@ use core.marker.Copy
 use core.panic.panic
 use formatter.{Formatter, Place}
 use formatter.item.{annotation, assigned, assigned_value, is_item, item, returned, uses_of}
-use formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
+use formatter.list.{
+    Brackets, Items, comma_items, comma_list, empty, end_list, index_value, start_list,
+}
 use layout.{Mark, Op}
 use syntax.node.{BinaryOp, NO_NODES, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
@@ -180,7 +182,7 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
-        .Try(..) | .Await(..) | .Call(..) | .Bracket(..) | .Generic(..) | .Field(..) => {
+        .Try(..) | .Await(..) | .Call(..) | .Index(..) | .Generic(..) | .Field(..) => {
             postfix(f, id)
         },
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
@@ -564,7 +566,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     loop {
         let inner = match f.node(base) {
             .Call(callee: inner, ..) => inner,
-            .Bracket(base: inner, ..) | .Generic(base: inner, ..) => inner,
+            .Index(base: inner, ..) | .Generic(base: inner, ..) => inner,
             .Field(base: inner, ..) => inner,
             .Try(inner) | .Await(inner) => inner,
             _ => break,
@@ -588,8 +590,8 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 let list = comma_list(f, TokenKind.LParen, args, Brackets.Tight, Items.Argument)
                 tail = list.tail
             },
-            .Bracket(args:, ..) => {
-                comma_list(f, TokenKind.LBracket, args, Brackets.Tight, Items.Argument).drop()
+            .Index(index:, ..) => {
+                index_value(f, index)
                 tail = None
             },
             .Generic(args:, ..) => {
@@ -653,7 +655,7 @@ fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
         return None
     }
     // The type's own arguments are of its name.
-    let of = if first > start && f.node(f.links[first - 1]) is .Bracket(..) | .Generic(..) {
+    let of = if first > start && f.node(f.links[first - 1]) is .Generic(..) {
         first - 1
     } else {
         first

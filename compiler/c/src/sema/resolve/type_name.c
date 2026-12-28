@@ -53,7 +53,6 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
             }
             n = required(n, R_VALUE);
             break;
-        case N_BRACKET:
         case N_GENERIC:
             n = required(n, R_BASE);
             break;
@@ -132,7 +131,7 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     Constant *name = item->value.constant;
     item = name->item;
     assert(name->kind == TYPE_NAME);
-    if (has_types(at)) {
+    if (at->kind == N_GENERIC) {
         // What it leaves out or names is nothing to what is wrong with how it is written.
         KeptNames names = {0}, *outer = c->kept;
         c->kept = &names;

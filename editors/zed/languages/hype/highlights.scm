@@ -77,7 +77,7 @@
 (impl
   implemented: [
     (name) @type.interface
-    (bracket
+    (generic
       base: (name) @type.interface)
   ])
 

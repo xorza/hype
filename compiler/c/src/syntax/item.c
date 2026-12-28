@@ -231,16 +231,7 @@ static Node *generic(Parser *p) {
                 CHILD_OF(BOUND, bound), CHILD_OF(DEFAULT, def));
 }
 static Node *generics(Parser *p) {
-    if (peek(p) != T_LB && peek(p) != T_LT) {
-        return NULL;
-    }
-    const bool in_brackets = peek(p) == T_LB;
-    const Kind close = in_brackets ? T_RB : T_GT;
-    if (nth(p, 1) == close) {
-        problem(p, p->at, in_brackets ? ERR_EMPTY_BRACKETS : ERR_EMPTY_TYPES);
-    }
-    bump(p);
-    return commas(p, close, generic);
+    return type_list(p, generic);
 }
 Node *param(Parser *p) {
     const Token *start = p->at;
@@ -374,7 +365,9 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     }
     Node *types = generics(p);
     const Token *variadic = NULL;
-    Node *params = expect(p, T_LP) ? sequence(p, COMMA_LIST, T_RP, param, &variadic) : NULL;
+    Node *params = expect(p, T_LP)
+                       ? sequence(p, COMMA_LIST, T_RP, param, (Items){.variadic = &variadic})
+                       : NULL;
     Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
     refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
@@ -573,7 +566,8 @@ static Node *item_after(Parser *p, Node *doc) {
         return type_item(p, start, m, visible, safety);
     }
     if (eat(p, T_IMPL)) {
-        Node *types = generics(p);
+        // A `[` here starts a slice, as in `impl [u8]`.
+        Node *types = peek(p) == T_LT ? generics(p) : NULL;
         Node *first = ty(p);
         Node *implemented = eat(p, T_FOR) ? first : NULL;
         Node *type = implemented ? ty(p) : first;

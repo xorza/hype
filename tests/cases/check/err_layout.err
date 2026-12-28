@@ -49,6 +49,6 @@ struct AbsentFieldType { value: Plain, missing: Unknown }
 src/main.hype:49:1: error: the compiler has no marker `@layout.c`, and one of the program's own is a struct, named with a capital
 @layout.c
 ^^^^^^^^^
-src/main.hype:51:1: error: the compiler has no marker `@layout[c]`, and one of the program's own is a struct, named with a capital
-@layout[c]
+src/main.hype:51:1: error: the compiler has no marker `@layout<c>`, and one of the program's own is a struct, named with a capital
+@layout<c>
 ^^^^^^^^^^

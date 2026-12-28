@@ -17,7 +17,7 @@ fn a() { let k: fn(&Other) = some }
 fn b() { let k: fn(&Other) -> Option<i32> = gives }
 fn c() { let k: fn(i32) = free }
 fn d() { let k = free }
-fn e() { let k: fn(i32) = free[i32] }
+fn e() { let k: fn(i32) = free<i32> }
 fn f() { let k: fn(&Crate) -> Option<u8> = gives }
 fn g(it: &Other) { some(it) }
 fn h(it: &Other) { gives(it).drop() }

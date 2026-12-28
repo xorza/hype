@@ -269,19 +269,19 @@ src/main.hype:52:27: error: the compiler has no marker `@unknown`, and one of th
 @Skip @cold @derive(Same) @unknown
                           ^^^^^^^^
 src/main.hype:56:1: error: the compiler has no marker `@must_close(1)`, and one of the program's own is a struct, named with a capital
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+@must_close(1) @inline() @derive @derive() @unsized<i32>
 ^^^^^^^^^^^^^^
 src/main.hype:56:16: error: the compiler has no marker `@inline()`, and one of the program's own is a struct, named with a capital
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+@must_close(1) @inline() @derive @derive() @unsized<i32>
                ^^^^^^^^^
 src/main.hype:56:26: error: the compiler has no marker `@derive`, and one of the program's own is a struct, named with a capital
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+@must_close(1) @inline() @derive @derive() @unsized<i32>
                          ^^^^^^^
 src/main.hype:56:34: error: the compiler has no marker `@derive()`, and one of the program's own is a struct, named with a capital
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+@must_close(1) @inline() @derive @derive() @unsized<i32>
                                  ^^^^^^^^^
-src/main.hype:56:44: error: the compiler has no marker `@unsized[i32]`, and one of the program's own is a struct, named with a capital
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+src/main.hype:56:44: error: the compiler has no marker `@unsized<i32>`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized<i32>
                                            ^^^^^^^^^^^^^
 src/main.hype:60:13: error: `@must_close` is written twice
 @must_close @must_close

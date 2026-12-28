@@ -30,7 +30,6 @@ fn slices(xs: &[i32]) {
 
 fn indexes(n: i32, xs: Array<i32, 2>) {
     let a = n[0]
-    let b = xs[0, 1]
     let c = xs[1_i32]
     let d = []
 }

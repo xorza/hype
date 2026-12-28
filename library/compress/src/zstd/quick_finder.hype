@@ -135,7 +135,7 @@ impl QuickFinder {
                     fives[
                         usize.wrapping_from(
                             (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
-                        ),
+                        )
                     ] = u32.wrapping_from(*known)
                     if TABLES == 2 {
                         eights[usize.wrapping_from(word.wrapping_mul(MULTIPLIER) >> eight_shift)] =
@@ -156,7 +156,7 @@ impl QuickFinder {
                     fives[
                         usize.wrapping_from(
                             (word << five_past).wrapping_mul(MULTIPLIER) >> five_shift,
-                        ),
+                        )
                     ] = u32.wrapping_from(at)
                     steps.push(bytes, at, at, distance, len)
                     at += len

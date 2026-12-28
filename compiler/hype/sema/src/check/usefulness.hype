@@ -550,7 +550,7 @@ impl Check {
             }
             let name = match ctor {
                 .Variant(variant) => &program.symbols[
-                    variant_fields(program, ty, variant)[nth].name,
+                    variant_fields(program, ty, variant)[nth].name
                 ],
                 _ => field_name(program, ty, nth),
             }

@@ -3,9 +3,11 @@
 Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s.
 
 - **Types and expressions share one grammar**, as in
-  [Zig](https://ziglang.org/documentation/master/#Grammar): `Vec<i32>`, `players[i]` and `[u8]` parse one
+  [Zig](https://ziglang.org/documentation/master/#Grammar): `Vec<i32>`, `&Point` and `[u8]` parse one
   way, and the checker decides which is a type. Refused: a grammar of types, where the parser must know
-  what stands in `[...]` before names are resolved.
+  what `size_of<..>()` and a `comptime` binding hold before names are resolved.
+- **Types in `[ ]` are read as a list where `< >` would be one, and reported once**, so an old or a mistaken `Vec[u8]` in a declaration has no other error.
+- **Whether a `<` opens a list is looked up ahead of it**, up to the first token that no list holds. One that began inside another is not looked through again, so the parse stays linear in the file.
 - **The lexer ends statements, by one `Newline` token**, as
   [Go](https://go.dev/ref/spec#Semicolons) inserts semicolons. Refused: a flag on each token that the
   parser reads where it sees fit, which spreads one rule over every statement form.

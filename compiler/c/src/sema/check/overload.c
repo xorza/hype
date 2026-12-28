@@ -205,13 +205,13 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
 }
 
 Expr *mutable_index(Checker *c, Expr *call) {
-    if (call->kind != CALL || !has_types(call->node)) {
+    if (call->kind != CALL || call->node->kind != N_INDEX) {
         return NULL;
     }
     Expr *lent = call->first;
     const Function *shared = call->value.callee;
     // What it calls is not known before the number has a type, and what it lends is.
-    const Node *index = child(call->node, R_ARGS);
+    const Node *index = child(call->node, R_INDEX);
     const bool awaits = !shared && lent && lent->kind == BORROW && lent->next &&
                         awaits_number(resolve_type(c->arena, lent->next->type)) &&
                         rhs_hint(c, LI_INDEX, lent->first->type, index).candidate;

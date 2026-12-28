@@ -322,7 +322,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
             prefix = "index: ";
         }
         if (item != expr->first && expr->kind == SLICE) {
-            const Node *range = required(expr->node, R_ARGS);
+            const Node *range = required(expr->node, R_INDEX);
             prefix = item == expr->first->next && child(range, R_START) ? "start: "
                      : expr->value.op == V_CLOSED                       ? "last: "
                                                                         : "end: ";

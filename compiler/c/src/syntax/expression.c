@@ -251,7 +251,7 @@ static Node *unary(Parser *p) {
 }
 
 static bool open_end(const Parser *p) {
-    return peek(p) == T_DOTS && (nth(p, 1) == T_RB || nth(p, 1) == T_COMMA);
+    return peek(p) == T_DOTS && nth(p, 1) == T_RB;
 }
 
 static Node *binary(Parser *p, Power min) {
@@ -319,12 +319,6 @@ static Node *index_arg(Parser *p) {
         return MAKE(p, start, RANGE, CHILD_OF(START, NULL), CHILD_OF(END, end),
                     TAG_OF(LIMITS, limits));
     }
-    if (peek(p) == T_IDENT && nth(p, 1) == T_EQ) {
-        bump(p);
-        bump(p);
-        Node *stated = ty(p);
-        return MAKE(p, start, STATED_TYPE, TOKEN_OF(NAME, start), CHILD_OF(VALUE, stated));
-    }
     Node *value = expression(p);
     if (!open_end(p)) {
         return value;
@@ -343,7 +337,13 @@ static Node *index_arg(Parser *p) {
 // What stands in the `< >` after a name: a type, a value that a type is generic over, or a type
 // stated of a trait.
 static Node *type_argument(Parser *p) {
-    return peek(p) == T_IDENT && nth(p, 1) == T_EQ ? index_arg(p) : binary(p, SUM);
+    if (peek(p) != T_IDENT || nth(p, 1) != T_EQ) {
+        return binary(p, SUM);
+    }
+    const Token *start = bump(p);
+    bump(p);
+    Node *stated = ty(p);
+    return MAKE(p, start, STATED_TYPE, TOKEN_OF(NAME, start), CHILD_OF(VALUE, stated));
 }
 // Reports each stated type among `args` that an argument follows.
 static void refuse_stated_first(Parser *p, const Node *args) {
@@ -469,26 +469,26 @@ Node *postfix(Parser *p) {
         if (eat(p, T_LP)) {
             Node *args = commas(p, T_RP, call_arg);
             node = MAKE(p, start, CALL, CHILD_OF(CALLEE, node), LIST_OF(ARGS, args));
-        } else if (peek(p) == T_LB) {
-            if (nth(p, 1) == T_RB) {
-                problem(p, p->at, ERR_EMPTY_BRACKETS);
-            }
+        } else if (peek(p) == T_LB && p->reads == READS_VALUE) {
             bump(p);
             const Naming around = p->naming;
             p->naming = PLAIN_PATTERN;
-            Node *args = commas(p, T_RB, index_arg);
+            Node *index = index_arg(p);
             p->naming = around;
-            refuse_stated_first(p, args);
-            node = MAKE(p, start, BRACKET, CHILD_OF(BASE, node), LIST_OF(ARGS, args));
-        } else if (peek(p) == T_LT && (node->kind == N_NAME || node->kind == N_FIELD) &&
-                   at_type_list(p)) {
-            if (nth(p, 1) == T_GT) {
-                problem(p, p->at, ERR_EMPTY_TYPES);
+            if (peek(p) == T_COMMA) {
+                problem(p, p->at, ERR_TYPES_IN_BRACKETS);
+                recover(p, SKIP_LINE, T_LC);
+            } else if (peek(p) != T_RB) {
+                expected(p, EXPECT_TOKEN, T_RB);
+                recover(p, SKIP_LINE, T_LC);
             }
-            bump(p);
+            expect(p, T_RB);
+            node = MAKE(p, start, INDEX, CHILD_OF(BASE, node), CHILD_OF(INDEX, index));
+        } else if ((peek(p) == T_LT || peek(p) == T_LB) &&
+                   (node->kind == N_NAME || node->kind == N_FIELD) && at_type_list(p)) {
             const Naming around = p->naming;
             p->naming = PLAIN_PATTERN;
-            Node *args = commas(p, T_GT, type_argument);
+            Node *args = type_list(p, type_argument);
             p->naming = around;
             refuse_stated_first(p, args);
             node = MAKE(p, start, GENERIC, CHILD_OF(BASE, node), LIST_OF(ARGS, args));

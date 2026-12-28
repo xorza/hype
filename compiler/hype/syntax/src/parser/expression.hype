@@ -383,19 +383,13 @@ fn range_limits(kind: TokenKind) -> Option<RangeLimits> {
 }
 
 fn ends_open_range(parser: &Parser) -> bool {
-    parser.at(TokenKind.DotDot) && parser.nth(1) is .Comma | .RBracket
+    parser.at(TokenKind.DotDot) && parser.nth(1) == TokenKind.RBracket
 }
 
-/// What stands in the brackets after an expression. A range there may leave an end out:
+/// What stands in the brackets after a value. A range there may leave an end out:
 /// `a..`, `..b` or `..=b`.
 fn index_argument(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
-    if parser.at(TokenKind.Ident) && parser.nth(1) == TokenKind.Eq {
-        let name = parser.bump()
-        parser.skip()
-        let value = ty(parser)
-        return parser.finish(start, Node.StatedType(name:, value:))
-    }
     if range_limits(parser.kind()) is Some(limits) {
         parser.skip()
         let end = binary(parser, RANGE.tighter())
@@ -515,25 +509,21 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
                 let args = parser.comma_list(TokenKind.RParen, call_argument)
                 Node.Call(callee: node, args:)
             },
-            .LBracket => {
-                parser.refuse_empty(TokenKind.RBracket, SyntaxErrorKind.EmptyBrackets)
+            .LBracket if parser.reads is .Value => {
                 parser.skip()
-                let args = naming_by(
-                    parser,
-                    Naming.Pattern,
-                    |parser| parser.comma_list(TokenKind.RBracket, index_argument),
-                )
-                refuse_stated_first(parser, args)
-                Node.Bracket(base: node, args:)
+                let index = naming_by(parser, Naming.Pattern, index_argument)
+                if parser.at(TokenKind.Comma) {
+                    parser.error(SyntaxErrorKind.TypesInBrackets)
+                    parser.skip_until(|kind| kind == TokenKind.LBrace)
+                } else if !parser.at(TokenKind.RBracket) {
+                    parser.expected(Expected.Token(TokenKind.RBracket))
+                    parser.skip_until(|kind| kind == TokenKind.LBrace)
+                }
+                parser.expect(TokenKind.RBracket).drop()
+                Node.Index(base: node, index:)
             },
-            .Lt if parser.node(node) is .Name | .Field(..) && parser.at_type_list() => {
-                parser.refuse_empty(TokenKind.Gt, SyntaxErrorKind.EmptyTypes)
-                parser.skip()
-                let args = naming_by(
-                    parser,
-                    Naming.Pattern,
-                    |parser| parser.comma_list(TokenKind.Gt, type_argument),
-                )
+            .Lt | .LBracket if parser.node(node) is .Name | .Field(..) && parser.at_type_list() => {
+                let args = naming_by(parser, Naming.Pattern, |parser| parser.types(type_argument))
                 refuse_stated_first(parser, args)
                 Node.Generic(base: node, args:)
             },

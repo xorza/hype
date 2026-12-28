@@ -69,8 +69,14 @@ void end_line(Parser *p, const Token *before);
 Node *docs(Parser *p, Kind kind);
 void stray(Parser *p, const Node *doc);
 bool at_entry(Parser *p);
-Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token **variadic);
+// How the items of a list are read, and where the `...` among them goes, if one may stand there.
+typedef struct {
+    Reads reads;
+    const Token **variadic;
+} Items;
+Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, Items of);
 Node *commas(Parser *p, Kind close, ParseOne one);
+Node *type_list(Parser *p, ParseOne one);
 Node *braces(Parser *p, ParseOne one);
 void find_unclosed(Parser *p);
 bool at_item(const Parser *p);

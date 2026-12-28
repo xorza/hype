@@ -56,7 +56,7 @@ impl Same for Marked {
 comptime LIMIT: i32 = 1
 
 // What is written with something it does not take is not known.
-@must_close(1) @inline() @derive @derive() @unsized[i32]
+@must_close(1) @inline() @derive @derive() @unsized<i32>
 struct Arguments { a: i32 }
 
 // Twice.

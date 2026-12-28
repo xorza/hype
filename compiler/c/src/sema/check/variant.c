@@ -2,7 +2,7 @@
 #include <string.h>
 
 static Type owner_of(Checker *c, const Node *base) {
-    const Node *id = has_types(base) ? required(base, R_BASE) : base;
+    const Node *id = base->kind == N_GENERIC ? required(base, R_BASE) : base;
     const char *name = token_text(c->syntax, id->first);
     if (id->kind == N_NAME && !strcmp(name, "Self") && c->function) {
         return c->function->owner;

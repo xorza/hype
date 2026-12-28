@@ -766,8 +766,8 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner, Co
     const Node *base = required(n, R_BASE);
     const Item *type = record_if_any(owner) ? named_record(owner)->item : NULL;
     if (type && record_if_any(owner) == type->value.record &&
-        (has_types(base) || (named_record(owner)->generics.count &&
-                             !equals(spelling(c->syntax, base->first), "Self")))) {
+        (base->kind == N_GENERIC || (named_record(owner)->generics.count &&
+                                     !equals(spelling(c->syntax, base->first), "Self")))) {
         owner = infer_instance(c, base, type->value.record);
         if (owner.kind == UNKNOWN) {
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
@@ -847,7 +847,7 @@ typedef struct {
 } MemberConstant;
 static MemberConstant member_constant(Checker *c, const Node *n) {
     const Node *base = required(n, R_BASE);
-    const Node *head = has_types(base) ? required(base, R_BASE) : base;
+    const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
     if (head->kind != N_NAME && head->kind != N_FIELD) {
         return (MemberConstant){0};
     }

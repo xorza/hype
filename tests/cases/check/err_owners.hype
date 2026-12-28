@@ -142,10 +142,10 @@ fn o(o: Option<i32>) { match o { Str.Some<Str> => { }, None => { } } }
 fn a() { let a: Array<u8, Two<u8>.LEN> = [1] }
 fn b() { let a: Array<u8, Two.LEN> = [1] }
 fn c() { let a = Two<u8>.LEN }
-fn d() { let a: Array<u8, i32[u8].LEN> = [1] }
+fn d() { let a: Array<u8, i32<u8>.LEN> = [1] }
 fn e() { let a: Array<u8, K<u8>.LEN> = [1] }
-fn f() { let a: Array<u8, main[u8].LEN> = [1] }
-fn g() { let a: Array<u8, x[u8].LEN> = [1] }
+fn f() { let a: Array<u8, main<u8>.LEN> = [1] }
+fn g() { let a: Array<u8, x<u8>.LEN> = [1] }
 comptime K = 1_i32
 //- src/kinds.hype
 // Whatever that names.
@@ -154,7 +154,7 @@ comptime Alias = S
 comptime Al2 = Missing
 fn a<T>(x: T) { let a: Array<u8, T<u8>.LEN> = [1] }
 fn b<T>(x: T) { let a: Array<u8, T.X.LEN> = [1] }
-fn c(x: i32) { let a: Array<u8, x[u8].LEN> = [1] }
+fn c(x: i32) { let a: Array<u8, x<u8>.LEN> = [1] }
 fn d(x: i32) { let a: Array<u8, x.y.LEN> = [1] }
 fn e(x: i32) { let a: Array<u8, Alias<u8>.LEN> = [1] }
 fn f(x: i32) { let a: Array<u8, Al2<u8>.LEN> = [1] }
@@ -162,9 +162,9 @@ fn g(x: i32) { let a: Array<u8, Array<u8, 2>.LEN> = [1] }
 fn h(x: i32) { let a: Array<u8, S<u8>.LEN> = [1] }
 fn i(x: i32) { let a: Array<u8, i32.a.LEN> = [1] }
 fn j(x: i32) { let a: Array<u8, Zed.a.LEN> = [1] }
-fn k(x: i32) { let a: Array<u8, Zed.a[1].LEN> = [1] }
+fn k(x: i32) { let a: Array<u8, Zed.a<1>.LEN> = [1] }
 fn l(x: a.b) { }
-fn m(x: a[u8].b) { }
+fn m(x: a<u8>.b) { }
 impl S { fn n() { let a: Array<u8, Self<u8>.LEN> = [1] } }
 //- src/main.hype
 fn main() { }

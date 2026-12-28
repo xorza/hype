@@ -98,7 +98,6 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes
 before all else that is proposed. The examples of every proposal are in the new form already.
 
-3. **`[ ]` holds no types.** The checker's code that tells the two apart goes, and an old `Vec[u8]` is an error that shows the new form.
 4. **Compile-time arguments in `< >`.** A text as a value parameter of a function; then `field`, `get`, `has` and `attr` by it, their calls rewritten in the same commit. Tests: a text, a `comptime` binding of one, the name of a field in a `comptime for`, one text in two places, a variable in `< >`, and the errors for
    `p.field("hp")`, `fn f(comptime n: i32)` and `comptime fn`.
 5. **Effects in braces in signatures, `fn` types and impls**, taken beside `uses`; then the rewrite, alone in its commit; then `uses` goes. The rule by which a comma goes on a `fn` type's effects goes with it.

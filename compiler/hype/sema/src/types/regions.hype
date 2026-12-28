@@ -191,7 +191,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
                     _ => { continue },
                 }
                 let inner = program.defs.generic_params[
-                    program.defs.generics[def].start() + nth,
+                    program.defs.generics[def].start() + nth
                 ].held
                 let held = Held(
                     by_value: held.by_value && inner.by_value,

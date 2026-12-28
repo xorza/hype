@@ -13,9 +13,9 @@ err_brackets.hype:4:9: error: expected `,` or `)`, found a name
 err_brackets.hype:5:15: error: expected `,` or `]`, found `..`
     let y = [1..]
               ^^
-err_brackets.hype:6:8: error: expected `,` or `)`, found `..`
+err_brackets.hype:6:10: error: expected an expression, found `,`
     h(1.., ..2)
-       ^^
+         ^
 err_brackets.hype:6:12: error: expected an expression, found `..`
     h(1.., ..2)
            ^^
@@ -34,18 +34,24 @@ fn stated(a: &dyn Into<Error = i32, u8>, b: &dyn Into<A = i32, u8, B = u8, u16>)
 err_brackets.hype:11:68: error: an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`
 fn stated(a: &dyn Into<Error = i32, u8>, b: &dyn Into<A = i32, u8, B = u8, u16>) {
                                                                    ^
+err_brackets.hype:12:14: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+    xs[i == 1, j = 2]
+             ^
 err_brackets.hype:13:10: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     xs[i += 1]
          ^^
 err_brackets.hype:14:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     xs[*i = 1]
           ^
-err_brackets.hype:15:14: error: expected `,` or `]`, found `=`
+err_brackets.hype:15:10: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    xs[i = j = k]
+         ^
+err_brackets.hype:15:14: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     xs[i = j = k]
              ^
-err_brackets.hype:16:12: error: these parentheses hold nothing apart: leave them out
+err_brackets.hype:16:10: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     xs[i = (Item)]
-           ^
+         ^
 err_brackets.hype:19:10: error: expected an expression, found `)`
 fn g() { ) }
          ^
@@ -81,21 +87,21 @@ File
           Call
             callee: Name h
             args:
-              Int 1
+              Range limits=HalfOpen
+                start: Int 1
+                end: Error ,
               Range limits=HalfOpen
                 start: Error ..
                 end: Int 2
-          Bracket
+          Index
             base: Name x
-            args:
-              Range limits=HalfOpen
-                end: Error ]
-          Bracket
+            index: Range limits=HalfOpen
+              end: Error ]
+          Index
             base: Name x
-            args:
-              Range limits=Closed
-                start: Int 1
-                end: Error ]
+            index: Range limits=Closed
+              start: Int 1
+              end: Error ]
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=stated
       params:
         Param mutability=Shared name=a
@@ -121,38 +127,35 @@ File
                   Name u16
       body: Block
         statements:
-          Bracket
+          Index
             base: Name xs
-            args:
-              Binary op=Eq
+            index: Binary op=Eq
+              lhs: Name i
+              rhs: Int 1
+          Index
+            base: Name xs
+            index: Binary op=AddAssign
+              lhs: Name i
+              rhs: Int 1
+          Index
+            base: Name xs
+            index: Binary op=Assign
+              lhs: Unary op=Deref
+                operand: Name i
+              rhs: Int 1
+          Index
+            base: Name xs
+            index: Binary op=Assign
+              lhs: Binary op=Assign
                 lhs: Name i
-                rhs: Int 1
-              StatedType name=j
-                value: Int 2
-          Bracket
+                rhs: Name j
+              rhs: Name k
+          Index
             base: Name xs
-            args:
-              Binary op=AddAssign
-                lhs: Name i
-                rhs: Int 1
-          Bracket
-            base: Name xs
-            args:
-              Binary op=Assign
-                lhs: Unary op=Deref
-                  operand: Name i
-                rhs: Int 1
-          Bracket
-            base: Name xs
-            args:
-              StatedType name=i
-                value: Name j
-          Bracket
-            base: Name xs
-            args:
-              StatedType name=i
-                value: Paren
-                  inner: Name Item
+            index: Binary op=Assign
+              lhs: Name i
+              rhs: Paren
+                inner: Name Item
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:

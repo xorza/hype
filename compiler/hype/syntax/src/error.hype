@@ -130,8 +130,8 @@ export enum SyntaxErrorKind {
     ImplOfEffect,
     /// The parameters of an effect, at the `[`.
     GenericEffect,
-    /// `[]` with nothing in it, after a name or an expression, at the `[`.
-    EmptyBrackets,
+    /// Types in `[ ]`, at the `[` or at the comma after the first.
+    TypesInBrackets,
     /// `<>`.
     EmptyTypes,
     /// `()` after a variant that has no fields, at the `(`.
@@ -285,7 +285,7 @@ impl SyntaxErrorKind {
             .GenericEffect => {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
             },
-            .EmptyBrackets => "`[]` with nothing in it is left out",
+            .TypesInBrackets => "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
             .EmptyTypes => "`<>` with nothing in it is left out",
             .EmptyFields => "a variant with no fields is written with no `()`",
             .CommaInParens => {

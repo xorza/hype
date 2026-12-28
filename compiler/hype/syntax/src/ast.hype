@@ -46,7 +46,7 @@ export enum Unreadable {
 }
 
 /// A marker as it is written: `@name`, `@name(args)`, or one whose name is a path or takes arguments
-/// in `[]`.
+/// in `< >`.
 @derive(Copy)
 export struct Marker {
     /// What it is written by, where that is one word alone.
@@ -304,7 +304,7 @@ impl Ast {
             _ => (callee: value, args: None),
         }
         let path = match self.node(callee) {
-            .Bracket(base:, ..) | .Generic(base:, ..) => base,
+            .Generic(base:, ..) => base,
             _ => callee,
         }
         let name = if self.node(callee) == Node.Name {

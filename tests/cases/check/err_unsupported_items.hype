@@ -36,7 +36,7 @@ fn pick<T>(value: T) -> T { value }
 fn main() {
     let held = Held(value: 1)
     known(held.move)
-    let _picked = pick[i32]
+    let _picked = pick<i32>
     let _type = Type
     Type()
     (held.value)()
@@ -47,7 +47,7 @@ fn main() {
 fn dots(held: &Held) {
     known.now()
     Never.now()
-    i32[u8].max(1, 2)
+    i32<u8>.max(1, 2)
     let _all = Held<i32>
 }
 

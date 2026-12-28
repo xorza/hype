@@ -524,7 +524,7 @@ export enum Node {
     Tuple(fields: NodeList),
     /// `x: 0`, in a tuple or among arguments.
     Labeled(name: TokenId, value: NodeId),
-    /// `Item = i32`, in the brackets after a trait: that its associated type is the one of the value.
+    /// `Item = i32`, in the `< >` after a trait: that its associated type is the one of the value.
     StatedType(name: TokenId, value: NodeId),
     /// `..`, last in a pattern's fields: those it leaves out.
     Rest,
@@ -581,8 +581,8 @@ export enum Node {
     Try(value: NodeId),
     /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.
     Call(callee: NodeId, args: NodeList),
-    /// `a[b]`: an index or generic arguments.
-    Bracket(base: NodeId, args: NodeList),
+    /// `a[b]`: an element or a part of `a`.
+    Index(base: NodeId, index: NodeId),
     /// `Map<Name, i32>`: a name with what it is generic over.
     Generic(base: NodeId, args: NodeList),
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.

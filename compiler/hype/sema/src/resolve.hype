@@ -519,7 +519,7 @@ impl Resolver {
     /// The item that a single name at `node` stands for, with arguments after it or none.
     fn item_before_args(self: &mut Self, node: NodeId) -> Option<DefId> {
         let path = match self.node(node) {
-            .Bracket(base:, ..) | .Generic(base:, ..) => base,
+            .Generic(base:, ..) => base,
             _ => node,
         }
         if !(self.node(path) is .Name) {
@@ -874,7 +874,7 @@ impl Resolver {
     /// The module the expression before a dot names, in a type.
     pub fn module_at(self: &mut Self, node: NodeId) -> Result<ModuleId, Reported> {
         mut root = node
-        while self.node(root) is .Field(base:, ..) | .Bracket(base:, ..) | .Generic(base:, ..) {
+        while self.node(root) is .Field(base:, ..) | .Generic(base:, ..) {
             root = base
         }
         if self.node(root) == Node.Name {

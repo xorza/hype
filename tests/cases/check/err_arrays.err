@@ -28,66 +28,63 @@ src/main.hype:25:15: error: a slice is reached through a reference alone, as `&a
 src/main.hype:29:13: error: `i32` is no array or slice, and has no values to index
     let a = n[0]
             ^^^^
-src/main.hype:30:13: error: an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`
-    let b = xs[0, 1]
-            ^^^^^^^^
-src/main.hype:31:16: error: expected `usize`, found `i32`
+src/main.hype:30:16: error: expected `usize`, found `i32`
     let c = xs[1_i32]
                ^^^^^
-src/main.hype:32:13: error: nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`
+src/main.hype:31:13: error: nothing states the type of this array's values: state it, as `let a: Array<u8, 0> = []`
     let d = []
             ^^
-src/main.hype:36:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:35:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
     xs[0] = 1
     ^^^^^
-src/main.hype:37:5: error: `ys` is not declared `mut`
+src/main.hype:36:5: error: `ys` is not declared `mut`
     ys[0] = 2
     ^^^^^
-src/main.hype:35:27: note: declared here
+src/main.hype:34:27: note: declared here
 fn mutability(xs: &[i32], ys: Array<i32, 2>) {
                           ^^
-src/main.hype:38:25: error: expected `&mut [i32]`, found `&Array<i32, 2>`
+src/main.hype:37:25: error: expected `&mut [i32]`, found `&Array<i32, 2>`
     let r: &mut [i32] = &ys
                         ^^^
-src/main.hype:41:24: error: this field makes `Itself` hold itself
+src/main.hype:40:24: error: this field makes `Itself` hold itself
 struct Itself { cells: Array<Itself, 2> }
                        ^^^^^^^^^^^^^^^^
-src/main.hype:44:16: error: `Str` is no array or slice, and has no values to index
+src/main.hype:43:16: error: `Str` is no array or slice, and has no values to index
     let byte = text[0]
                ^^^^^^^
-src/main.hype:45:16: error: this is a value of an array, and what is not copyable is not moved out of one
+src/main.hype:44:16: error: this is a value of an array, and what is not copyable is not moved out of one
     let part = text[0..1]
                ^^^^^^^^^^
-src/main.hype:46:24: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:45:24: error: this is behind a `&`, and only a `&mut` changes what it refers to
     let changed = &mut text[0..1]
                        ^^^^^^^^^^
-src/main.hype:47:41: error: expected `usize`, found `i32`
+src/main.hype:46:41: error: expected `usize`, found `i32`
     let at_a_number_with_a_sign = &text[0_i32..1]
                                         ^^^^^
-src/main.hype:51:14: error: `missing` is not declared
+src/main.hype:50:14: error: `missing` is not declared
     let a = [missing, 1, 2]
              ^^^^^^^
-src/main.hype:52:17: error: `missing` is not declared
+src/main.hype:51:17: error: `missing` is not declared
     let b = [1, missing, 2]
                 ^^^^^^^
-src/main.hype:53:14: error: `missing` is not declared
+src/main.hype:52:14: error: `missing` is not declared
     let c = [missing, 3, 4_i32]
              ^^^^^^^
-src/main.hype:54:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:53:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let normal = [1, 2]
                   ^
-src/main.hype:55:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:54:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let mismatch = [1, 2.0_f32]
                     ^
-src/main.hype:55:24: error: expected an integer, found `f32`
+src/main.hype:54:24: error: expected an integer, found `f32`
     let mismatch = [1, 2.0_f32]
                        ^^^^^^^
-src/main.hype:56:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:55:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let other = [1.0, 2_i32]
                  ^^^
-src/main.hype:56:23: error: expected a float, found `i32`
+src/main.hype:55:23: error: expected a float, found `i32`
     let other = [1.0, 2_i32]
                       ^^^^^
-src/main.hype:57:27: error: expected an integer, found a float
+src/main.hype:56:27: error: expected an integer, found a float
     let fixed_later = [1, 1.0, 2_u8]
                           ^^^

@@ -379,73 +379,66 @@ File
             value: Binary op=Add
               lhs: Binary op=Add
                 lhs: Binary op=Add
-                  lhs: Bracket
+                  lhs: Index
                     base: Name xs
-                    args:
-                      Range limits=HalfOpen
-                        start: Else
-                          value: Name x
-                          otherwise: Int 1
-                  rhs: Bracket
-                    base: Name xs
-                    args:
-                      Else
+                    index: Range limits=HalfOpen
+                      start: Else
                         value: Name x
-                        otherwise: Range limits=HalfOpen
-                          start: Int 1
-                          end: Int 4
-                rhs: Bracket
+                        otherwise: Int 1
+                  rhs: Index
+                    base: Name xs
+                    index: Else
+                      value: Name x
+                      otherwise: Range limits=HalfOpen
+                        start: Int 1
+                        end: Int 4
+                rhs: Index
                   base: Name xs
-                  args:
-                    Range limits=HalfOpen
-                      start: Paren
-                        inner: Else
-                          value: Name x
-                          otherwise: Int 1
-              rhs: Bracket
+                  index: Range limits=HalfOpen
+                    start: Paren
+                      inner: Else
+                        value: Name x
+                        otherwise: Int 1
+              rhs: Index
                 base: Name xs
-                args:
-                  Else
-                    value: Name x
-                    otherwise: Int 1
+                index: Else
+                  value: Name x
+                  otherwise: Int 1
           Let
             pattern: Name n
             value: Binary op=Add
               lhs: Binary op=Add
-                lhs: Bracket
+                lhs: Index
                   base: Name xs
-                  args:
-                    Range limits=HalfOpen
-                      start: If
-                        condition: Name x
-                        then: Block
-                          statements:
-                            Int 1
-                        otherwise: Block
-                          statements:
-                            Int 2
-                rhs: Bracket
+                  index: Range limits=HalfOpen
+                    start: If
+                      condition: Name x
+                      then: Block
+                        statements:
+                          Int 1
+                      otherwise: Block
+                        statements:
+                          Int 2
+                rhs: Index
                   base: Name xs
-                  args:
-                    Range limits=HalfOpen
-                      start: Catch
-                        value: Name x
-                        handler: Block
-                          statements:
-                            Int 0
-              rhs: Bracket
+                  index: Range limits=HalfOpen
+                    start: Catch
+                      value: Name x
+                      handler: Block
+                        statements:
+                          Int 0
+              rhs: Index
                 base: Name xs
-                args:
-                  Range limits=HalfOpen
-                    start: Paren
-                      inner: If
-                        condition: Name x
-                        then: Block
-                          statements:
-                            Int 1
-                        otherwise: Block
-                          statements:
-                            Int 2
+                index: Range limits=HalfOpen
+                  start: Paren
+                    inner: If
+                      condition: Name x
+                      then: Block
+                        statements:
+                          Int 1
+                      otherwise: Block
+                        statements:
+                          Int 2
           Let
             pattern: Name l
             value: Else

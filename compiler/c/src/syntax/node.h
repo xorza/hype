@@ -77,7 +77,7 @@ typedef enum {
     N_CATCH,
     N_TRY,
     N_CALL,
-    N_BRACKET,
+    N_INDEX,
     N_GENERIC,
     N_FIELD,
     N_FN_TYPE,
@@ -149,6 +149,7 @@ typedef enum {
     R_CALLEE,
     R_ARGS,
     R_BASE,
+    R_INDEX,
     R_SIGNATURE
 } Role;
 typedef enum {
@@ -240,8 +241,4 @@ const Token *token_of(const Node *node, Role role);
 Tag tag_of(const Node *node, Role role);
 Span span_of(const Node *node);
 const Node *child(const Node *node, Role role);
-// Whether types are written after a name, as `base[args]` may be an index too.
-static inline bool has_types(const Node *node) {
-    return node->kind == N_BRACKET || node->kind == N_GENERIC;
-}
 const Node *required(const Node *node, Role role);

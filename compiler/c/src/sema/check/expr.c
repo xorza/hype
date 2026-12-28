@@ -119,57 +119,64 @@ Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *val
     e->value.operation.op = op;
     return e;
 }
-// A value with something in brackets after it: its element, or types in `< >`, which none takes.
-static Expr *value_before_brackets(Checker *c, const Node *n, Type want) {
-    if (n->kind == N_BRACKET) {
+// What stands before an index or before types: a value, an item, or what is reported as neither.
+typedef struct {
+    enum { WRONG_BASE, VALUE_BASE, ITEM_BASE } kind;
+    const Item *item;
+} Base;
+static Base base_of(Checker *c, const Node *base) {
+    const Item *item = path_item(c->module, base);
+    const char *name = token_text(c->syntax, base->first);
+    if ((base->kind != N_NAME && !item) || local_binding(c, name)) {
+        return (Base){.kind = VALUE_BASE};
+    }
+    if (item ? item->node->kind == N_EXTERN_LET ||
+                   (item->node->kind == N_COMPTIME_LET && !type_name(item))
+             : implicit_variant(spelling(c->syntax, base->first)) != LI_NONE ||
+                   turn_named(c, base)) {
+        return (Base){.kind = VALUE_BASE};
+    }
+    if (!item && !strcmp(name, "Self")) {
+        if (type_expression(c, base).kind == UNKNOWN) {
+            return (Base){0};
+        }
+    } else if (!item && primitive(name).kind == UNKNOWN && strcmp(name, "Array") != 0) {
+        item = lookup_item(c->module, base);
+        if (!item || !item->node) {
+            return (Base){0};
+        }
+    }
+    if (item && type_name(item) && named_type(c, item, base).kind == UNKNOWN) {
+        return (Base){0};
+    }
+    if (item) {
+        check_available(c->module, base->last, item->module, item->node);
+    }
+    return (Base){.kind = ITEM_BASE, .item = item};
+}
+static Expr *indexed(Checker *c, const Node *n, Type want) {
+    const Base base = base_of(c, required(n, R_BASE));
+    if (base.kind == VALUE_BASE) {
         return index_expr(c, n, want);
     }
-    if (check_as(c, required(n, R_BASE), unknown_type(), INVALID_HINT)->type.kind != UNKNOWN) {
-        check_error(c, n, TYPES_OF_VALUE);
+    if (base.kind == ITEM_BASE) {
+        check_error(c, n, "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index");
     }
     return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
-static Expr *bracket_value(Checker *c, const Node *n, Type want) {
-    const Node *base = required(n, R_BASE);
-    const Item *item = path_item(c->module, base);
-    const char *name = token_text(c->syntax, base->first);
-    if ((base->kind == N_NAME || item) && !local_binding(c, name)) {
-        if (!item && (implicit_variant(spelling(c->syntax, base->first)) != LI_NONE ||
-                      turn_named(c, base))) {
-            return value_before_brackets(c, n, want);
-        }
-        if (item && (item->node->kind == N_EXTERN_LET ||
-                     (item->node->kind == N_COMPTIME_LET && !type_name(item)))) {
-            return value_before_brackets(c, n, want);
-        }
-        if (!item && !strcmp(name, "Self")) {
-            if (type_expression(c, base).kind == UNKNOWN) {
-                return make_expr(c, n, LITERAL, unknown_type(), NULL);
-            }
-        } else if (!item && primitive(name).kind == UNKNOWN && strcmp(name, "Array") != 0) {
-            item = lookup_item(c->module, base);
-            if (!item || !item->node) {
-                return make_expr(c, n, LITERAL, unknown_type(), NULL);
-            }
-        }
-        if (item && type_name(item) && named_type(c, item, base).kind == UNKNOWN) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
-        if (item) {
-            check_available(c->module, base->last, item->module, item->node);
-            if (item->node->kind == N_FN && n->kind == N_GENERIC) {
-                return check_closure(c, n, want, item->value.function);
-            }
-        }
-        check_error(
-            c, n,
-            item && item->node->kind == N_FN
-                ? "a function is given as a `fn` by its name alone, which says its arguments, "
-                  "or by a closure that calls it"
-                : "expected a value");
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+static Expr *with_types(Checker *c, const Node *n, Type want) {
+    const Base base = base_of(c, required(n, R_BASE));
+    if (base.item && base.item->node->kind == N_FN) {
+        return check_closure(c, n, want, base.item->value.function);
     }
-    return value_before_brackets(c, n, want);
+    if (base.kind == ITEM_BASE) {
+        check_error(c, n, "expected a value");
+    } else if (base.kind == VALUE_BASE &&
+               check_as(c, required(n, R_BASE), unknown_type(), INVALID_HINT)->type.kind !=
+                   UNKNOWN) {
+        check_error(c, n, TYPES_OF_VALUE);
+    }
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
 }
 static Expr *library_variable(Checker *c, const Node *n, Function *address) {
     signature(c->checked, address);
@@ -215,7 +222,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
         return constant;
     }
     const Node *of = required(n, R_BASE);
-    if (has_types(of)) {
+    if (of->kind == N_GENERIC) {
         const Node *head = required(of, R_BASE);
         const Item *item = path_item(c->module, head);
         if (item && item->node->kind == N_FN &&
@@ -437,9 +444,10 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return let_statement(c, n);
     case N_ARRAY:
         return array_literal(c, n, want, expect);
-    case N_BRACKET:
+    case N_INDEX:
+        return indexed(c, n, want);
     case N_GENERIC:
-        return bracket_value(c, n, want);
+        return with_types(c, n, want);
     case N_TUPLE: {
         Expr *value = make_expr(c, n, TUPLE, unknown_type(), NULL);
         value->type = type_of_tuple(c, n, value, want);

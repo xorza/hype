@@ -282,7 +282,7 @@ impl Code {
             value = next else { break }
         }
         // `a[b]` is what a function of the type of `a` gives a reference to.
-        if self.ast().node(node) is .Bracket(..) &&
+        if self.ast().node(node) is .Index(..) &&
                 hir.tables.exprs[value] is .Call(..) &&
                 value != outer {
             value = self.parents[value]?

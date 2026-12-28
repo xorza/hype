@@ -205,8 +205,8 @@ fn a<T>(x: T) { let a: Array<u8, T<u8>.LEN> = [1] }
 src/kinds.hype:6:34: error: `T.X` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn b<T>(x: T) { let a: Array<u8, T.X.LEN> = [1] }
                                  ^^^
-src/kinds.hype:7:33: error: `x[u8]` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn c(x: i32) { let a: Array<u8, x[u8].LEN> = [1] }
+src/kinds.hype:7:33: error: `x<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+fn c(x: i32) { let a: Array<u8, x<u8>.LEN> = [1] }
                                 ^^^^^
 src/kinds.hype:8:33: error: `x.y` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn d(x: i32) { let a: Array<u8, x.y.LEN> = [1] }
@@ -227,13 +227,13 @@ src/kinds.hype:14:33: error: `Zed` is not declared
 fn j(x: i32) { let a: Array<u8, Zed.a.LEN> = [1] }
                                 ^^^
 src/kinds.hype:15:33: error: `Zed` is not declared
-fn k(x: i32) { let a: Array<u8, Zed.a[1].LEN> = [1] }
+fn k(x: i32) { let a: Array<u8, Zed.a<1>.LEN> = [1] }
                                 ^^^
 src/kinds.hype:16:9: error: `a` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn l(x: a.b) { }
         ^
-src/kinds.hype:17:9: error: `a[u8]` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
-fn m(x: a[u8].b) { }
+src/kinds.hype:17:9: error: `a<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+fn m(x: a<u8>.b) { }
         ^^^^^
 src/kinds.hype:18:36: error: this takes no generic arguments
 impl S { fn n() { let a: Array<u8, Self<u8>.LEN> = [1] } }
@@ -248,16 +248,16 @@ src/lengths.hype:4:18: error: `Two` is not declared
 fn c() { let a = Two<u8>.LEN }
                  ^^^
 src/lengths.hype:5:27: error: this takes no generic arguments
-fn d() { let a: Array<u8, i32[u8].LEN> = [1] }
+fn d() { let a: Array<u8, i32<u8>.LEN> = [1] }
                           ^^^^^^^
 src/lengths.hype:6:27: error: `K<u8>` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 fn e() { let a: Array<u8, K<u8>.LEN> = [1] }
                           ^^^^^
 src/lengths.hype:7:27: error: `main` is not declared
-fn f() { let a: Array<u8, main[u8].LEN> = [1] }
+fn f() { let a: Array<u8, main<u8>.LEN> = [1] }
                           ^^^^
 src/lengths.hype:8:27: error: `x` is not declared
-fn g() { let a: Array<u8, x[u8].LEN> = [1] }
+fn g() { let a: Array<u8, x<u8>.LEN> = [1] }
                           ^
 src/markers.hype:2:16: error: `no` is not declared
 comptime Val = no

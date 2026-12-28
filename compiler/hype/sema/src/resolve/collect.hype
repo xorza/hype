@@ -43,7 +43,7 @@ impl Collector {
             let first = self.program.defs.len()
             self.module(module)
             let package = &mut self.program.sources.packages[
-                self.program.sources.modules[module].package,
+                self.program.sources.modules[module].package
             ]
             if package.declared.is_empty() {
                 package.declared = Run.new(first, self.program.defs.len())

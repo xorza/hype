@@ -876,7 +876,7 @@ impl Checker {
             .Field(base:, name:) => field(self, base, name, node, expect),
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),
-            .Bracket(base:, args:) => index(self, base, args, node),
+            .Index(base:, index: at) => index(self, base, at, node),
             .Generic(base:, args:) => self.generic_value(base, args, node, expect),
             .Match(scrutinees:, arms:) => {
                 match_(self, scrutinees, arms, ArmValues.Written, node, expect)
@@ -1060,15 +1060,11 @@ impl Checker {
                 let named = member_with_args(&mut self.names, module, name, node)
                 self.with_own(named)
             },
-            .Bracket(base:, args:) | .Generic(base:, args:) => {
-                // Only the first after a name are its arguments, and what is after those is an index.
-                if self.names.node(base) is .Bracket(..) | .Generic(..) {
-                    return None
-                }
+            .Generic(base:, args:) => {
                 let (named:, stated: written) = self.named_before_dot(base)?
                 let named = match written {
                     .Unstated => named,
-                    .First(..) => panic("no bracket is before this one"),
+                    .First(..) => panic("one list follows a name"),
                     .Own(..) => {
                         let at = self.names.at(node)
                         Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))

@@ -71,7 +71,7 @@ src/main.hype:115:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:35:16: error: this takes no generic arguments
-        let d: f.type[i32] = 3
+        let d: f.type<i32> = 3
                ^^^^^^^^^^^
 src/main.hype:115:5: note: found in the instance `forms<Vec2>`
     forms(&v)

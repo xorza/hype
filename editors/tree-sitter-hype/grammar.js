@@ -331,13 +331,7 @@ module.exports = grammar({
     // Above an array, and its names above names: after `impl`, a `[` opens generics and never a
     // slice (`Parser.implementation`).
     _generics: ($) =>
-      prec(
-        1,
-        choice(
-          seq("[", commaList($._generic_param), "]"),
-          seq(alias($._types_open, "<"), commaList($._generic_param), ">"),
-        ),
-      ),
+      prec(1, seq(alias($._types_open, "<"), commaList($._generic_param), ">")),
 
     _generic_param: ($) => field("generics", choice($.type_param, $.value_param)),
 
@@ -567,7 +561,7 @@ module.exports = grammar({
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix, $.closure, $.return, $.fail),
 
-    _postfix: ($) => choice($._primary, $.call, $.bracket, $.generic, $.field, $.await, $.try),
+    _postfix: ($) => choice($._primary, $.call, $.index, $.generic, $.field, $.await, $.try),
 
     _primary: ($) =>
       choice(
@@ -640,9 +634,9 @@ module.exports = grammar({
       ),
 
     // `Parser.index_argument`: an end of a range in the brackets of an index may be left out.
-    _index_argument: ($) => choice($._expression, alias($._open_range, $.range), $.stated_type),
+    _index_argument: ($) => choice($._expression, alias($._open_range, $.range)),
 
-    // An associated type that a trait is written with, `Item = i32` of `dyn Iterator[Item = i32]`.
+    // An associated type that a trait is written with, `Item = i32` of `dyn Iterator<Item = i32>`.
     stated_type: ($) => prec(1, seq(field("name", $.name), "=", field("value", $._type))),
 
     _open_range: ($) =>
@@ -679,10 +673,10 @@ module.exports = grammar({
         ),
       ),
 
-    bracket: ($) =>
+    index: ($) =>
       prec(
         POWER.POSTFIX,
-        seq(field("base", $._postfix), "[", commaList(field("args", $._index_argument)), "]"),
+        seq(field("base", $._postfix), "[", field("index", $._index_argument), "]"),
       ),
 
     generic: ($) =>

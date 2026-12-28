@@ -134,7 +134,7 @@ const Node *required(const Node *node, Role role) {
 }
 
 static bool is_postfix(NodeKind kind) {
-    return kind == N_CALL || kind == N_BRACKET || kind == N_GENERIC || kind == N_FIELD ||
+    return kind == N_CALL || kind == N_INDEX || kind == N_GENERIC || kind == N_FIELD ||
            kind == N_TRY || kind == N_AWAIT;
 }
 
@@ -148,7 +148,7 @@ static bool goes_on_from(NodeKind kind, const Field *fields, const Field *of) {
                same_power(fields[0].value.tag, tag_of(before, R_OP));
     }
     if (is_postfix(kind)) {
-        return of->role != R_ARGS && is_postfix(before->kind);
+        return of->role != R_ARGS && of->role != R_INDEX && is_postfix(before->kind);
     }
     return kind == N_IF && of->role == R_OTHERWISE && before->kind == N_IF;
 }
@@ -336,15 +336,15 @@ static bool ends_block(const Node *node) {
     return body->kind == N_MEMBERS || body->kind == N_FIELDS || body->kind == N_ARMS;
 }
 
-Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token **variadic) {
+Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, Items of) {
     List list = {0};
     const Reads around = p->reads;
-    p->reads = close == T_GT ? READS_TYPE : READS_VALUE;
+    p->reads = of.reads;
     while (mode == BRACE_LIST ? at_entry(p) : (peek(p) != close && peek(p) != T_EOF)) {
         const Token *before = p->at;
-        if (variadic && peek(p) == T_ELLIPSIS) {
+        if (of.variadic && peek(p) == T_ELLIPSIS) {
             if (nth(p, 1) == close || (nth(p, 1) == T_COMMA && nth(p, 2) == close)) {
-                *variadic = before;
+                *of.variadic = before;
             } else {
                 problem(p, before, ERR_VARIADIC_NOT_LAST);
             }
@@ -383,10 +383,25 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
     return list.head;
 }
 Node *commas(Parser *p, Kind close, ParseOne one) {
-    return sequence(p, COMMA_LIST, close, one, NULL);
+    return sequence(p, COMMA_LIST, close, one, (Items){.reads = READS_VALUE});
+}
+// A list of types in `< >`, or nothing. One in `[ ]` is reported and read too.
+Node *type_list(Parser *p, ParseOne one) {
+    const Kind open = peek(p);
+    if (open != T_LT && open != T_LB) {
+        return NULL;
+    }
+    if (open == T_LB) {
+        problem(p, p->at, ERR_TYPES_IN_BRACKETS);
+    } else if (nth(p, 1) == T_GT) {
+        problem(p, p->at, ERR_EMPTY_TYPES);
+    }
+    bump(p);
+    return sequence(p, COMMA_LIST, open == T_LB ? T_RB : T_GT, one, (Items){.reads = READS_TYPE});
 }
 Node *braces(Parser *p, ParseOne one) {
-    return expect(p, T_LC) ? sequence(p, BRACE_LIST, T_RC, one, NULL) : NULL;
+    return expect(p, T_LC) ? sequence(p, BRACE_LIST, T_RC, one, (Items){.reads = READS_VALUE})
+                           : NULL;
 }
 
 static Node *manifest(Parser *p) {

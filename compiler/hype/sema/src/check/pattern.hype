@@ -483,7 +483,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
 /// the type: `Point<i32>`, `Shape<f64>.Circle`.
 pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructor, Reported> {
     let (callee:, written:) = match checker.names.node(callee) {
-        .Bracket(base:, args:) | .Generic(base:, args:) => {
+        .Generic(base:, args:) => {
             (callee: base, written: Some(WrittenArgs(args:, node: callee)))
         },
         _ => (callee:, written: None),

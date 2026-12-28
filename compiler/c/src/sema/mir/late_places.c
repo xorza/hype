@@ -132,7 +132,7 @@ static Operand reach_part(Builder *b, Reach *r, const Expr *e) {
         } else {
             Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
             const Expr *at = of->next;
-            if (e->kind == INDEX || child(required(e->node, R_ARGS), R_START)) {
+            if (e->kind == INDEX || child(required(e->node, R_INDEX), R_START)) {
                 start = next_position(r);
                 at = at->next;
             }

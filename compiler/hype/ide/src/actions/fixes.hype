@@ -294,7 +294,7 @@ pub fn write_functions(
     let text = program.sources.files()[file].text()
     let (node:, header:, items:) = impl_at(program, file, at) else { panic("it was offered") }
     let args = match ast.node(header) {
-        .Bracket(args:, ..) | .Generic(args:, ..) => ast.list(args),
+        .Generic(args:, ..) => ast.list(args),
         _ => &[],
     }
     let of = match program.defs[functions[0]].parent {

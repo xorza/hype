@@ -33,17 +33,14 @@ File
             args:
               Name alloc
           Field name=hp
-            base: Bracket
+            base: Index
               base: Name players
-              args:
-                Name i
-          Bracket
-            base: Bracket
+              index: Name i
+          Index
+            base: Index
               base: Name a
-              args:
-                Name i
-            args:
-              Name j
+              index: Name i
+            index: Name j
           Call
             callee: Field name=read
               base: Field name=fs

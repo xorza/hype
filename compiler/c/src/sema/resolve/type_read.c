@@ -39,7 +39,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         return unknown_type();
     }
     if (c->turn) {
-        const Node *of = has_types(n) ? required(n, R_BASE) : n;
+        const Node *of = n->kind == N_GENERIC ? required(n, R_BASE) : n;
         const Node *root = of;
         while (root->kind == N_FIELD) {
             root = required(root, R_BASE);
@@ -68,7 +68,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         return unit_type();
     }
     if (n->kind == N_ARRAY ||
-        ((n->kind == N_NAME || (has_types(n) && required(n, R_BASE)->kind == N_NAME)) &&
+        ((n->kind == N_NAME || (n->kind == N_GENERIC && required(n, R_BASE)->kind == N_NAME)) &&
          equals(spelling(c->syntax, n->first), "Array"))) {
         return read_array(c, n);
     }
@@ -127,16 +127,16 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     } else if (n->kind == N_STATED_TYPE) {
         stated_elsewhere(c, n);
         return unknown_type();
-    } else if (n->kind != N_FIELD && !has_types(n)) {
+    } else if (n->kind != N_FIELD && n->kind != N_GENERIC) {
         check_error(c, n, "expected a type");
         return unknown_type();
     }
-    const Node *base = has_types(n) ? required(n, R_BASE) : n;
+    const Node *base = n->kind == N_GENERIC ? required(n, R_BASE) : n;
     if (base->kind != N_NAME && base->kind != N_FIELD) {
         check_error(c, base, "expected a type");
         return unknown_type();
     }
-    if (has_types(n) && base->kind == N_NAME) {
+    if (n->kind == N_GENERIC && base->kind == N_NAME) {
         const char *name = token_text(c->syntax, base->first);
         if (!strcmp(name, "Self") && (!c->function || !c->function->owner.name)) {
             return type_expression(c, base);
@@ -169,7 +169,8 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         }
     }
     if (base->kind == N_NAME && implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {
-        check_error(c, n, has_types(n) ? "this takes no generic arguments" : "expected a type");
+        check_error(c, n,
+                    n->kind == N_GENERIC ? "this takes no generic arguments" : "expected a type");
         return unknown_type();
     }
     const Item *item = lookup_item(c->module, base);
@@ -184,7 +185,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         check_exposure(c->module, base->last, c->exposure, item);
         return read_instance(c, item, n);
     }
-    check_error(c, n, has_types(n) ? "this takes no generic arguments" : "expected a type");
+    check_error(c, n, n->kind == N_GENERIC ? "this takes no generic arguments" : "expected a type");
     return unknown_type();
 }
 Type type_expression(Checker *c, const Node *n) {

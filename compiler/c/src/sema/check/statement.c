@@ -273,7 +273,7 @@ Expr *defer_call(Checker *c, const Node *n) {
 }
 Expr *attribute_value(Checker *c, const Node *n, Type want) {
     const Node *written = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    const Node *head = has_types(written) ? required(written, R_BASE) : written;
+    const Node *head = written->kind == N_GENERIC ? required(written, R_BASE) : written;
     const Node *root = head;
     while (root->kind == N_FIELD) {
         root = required(root, R_BASE);

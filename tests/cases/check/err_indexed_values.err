@@ -1,60 +1,93 @@
-src/main.hype:3:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-comptime LIST = [1, 2]
-                 ^
-src/main.hype:4:10: error: `u8` is no array or slice, and has no values to index
-fn a() { SMALL[u8]() }
-         ^^^^^^^^^
-src/main.hype:5:10: error: `u8` is no array or slice, and has no values to index
-fn b() { SMALL[0]() }
+src/main.hype:8:10: error: `u8` is no array or slice, and has no values to index
+fn a() { SMALL[0]() }
          ^^^^^^^^
-src/main.hype:6:10: error: `u8` is no array or slice, and has no values to index
-fn c() { SMALL[missing]() }
+src/main.hype:9:10: error: `u8` is no array or slice, and has no values to index
+fn b() { SMALL[missing]() }
          ^^^^^^^^^^^^^^
-src/main.hype:7:10: error: `u8` is no array or slice, and has no values to index
-fn d() { SMALL[u8](1) }
-         ^^^^^^^^^
-src/main.hype:10:16: error: `i32` is no array or slice, and has no values to index
-fn g(n: i32) { n[u8]() }
-               ^^^^^
+src/main.hype:10:10: error: expected a function
+fn c() { LIST[0]() }
+         ^^^^^^^
 src/main.hype:11:10: error: expected a function
-fn h() { SMALL() }
-         ^^^^^
-src/main.hype:12:10: error: an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`
-fn i() { SMALL[u8, u8]() }
-         ^^^^^^^^^^^^^
+fn d() { LIST[u8]() }
+         ^^^^^^^^
+src/main.hype:11:15: error: expected a value
+fn d() { LIST[u8]() }
+              ^^
+src/main.hype:12:16: error: `i32` is no array or slice, and has no values to index
+fn e(n: i32) { n[0] }
+               ^^^^
 src/main.hype:14:10: error: `fs` is not declared
-fn k() { fs[0]() }
+fn h() { fs[0]() }
          ^^
 src/main.hype:15:18: error: `missing` is not declared
 comptime WRONG = missing
                  ^^^^^^^
 src/main.hype:16:14: error: `u8` is no array or slice, and has no values to index
-comptime L = SMALL[u8]()
-             ^^^^^^^^^
+comptime L = SMALL[0]()
+             ^^^^^^^^
 src/main.hype:17:10: error: `u8` is no array or slice, and has no values to index
-fn m() { SMALL[u8] }
-         ^^^^^^^^^
-src/main.hype:18:10: error: `u8` is no array or slice, and has no values to index
-fn n() { SMALL[u8].x() }
-         ^^^^^^^^^
-src/main.hype:19:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
-fn o() { 1[u8]() }
+fn i() { SMALL[0].x() }
+         ^^^^^^^^
+src/main.hype:18:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn j() { 1[0]() }
          ^
-src/main.hype:19:10: error: an integer is no array or slice, and has no values to index
-fn o() { 1[u8]() }
-         ^^^^^
-src/main.hype:20:10: error: `bool` is no array or slice, and has no values to index
-fn p() { true[missing]() }
+src/main.hype:18:10: error: an integer is no array or slice, and has no values to index
+fn j() { 1[0]() }
+         ^^^^
+src/main.hype:19:10: error: `bool` is no array or slice, and has no values to index
+fn k() { true[missing]() }
          ^^^^^^^^^^^^^
-src/main.hype:21:11: error: `u8` is no array or slice, and has no values to index
-fn q() { (SMALL[u8])() }
-          ^^^^^^^^^
-src/main.hype:22:26: error: `i32` is no array or slice, and has no values to index
-fn r(n: Array[i32, 2]) { n[0][1]() }
+src/main.hype:20:11: error: `u8` is no array or slice, and has no values to index
+fn l() { (SMALL[0])() }
+          ^^^^^^^^
+src/main.hype:21:26: error: `i32` is no array or slice, and has no values to index
+fn m(n: Array<i32, 2>) { n[0][1]() }
                          ^^^^^^^
-src/main.hype:25:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn u() { (s[u8])() }
-          ^^^^^
-src/main.hype:26:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn v() { (t[u8])() }
-          ^^^^^
+src/main.hype:23:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_a() { n[0]() }
+            ^^^^
+src/main.hype:24:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_b() { n[0][1] }
+            ^^^^
+src/main.hype:25:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_c() { g[u8]() }
+            ^^^^^
+src/main.hype:26:13: error: `()` does not implement `Index<{integer}>`
+fn of_d() { g<u8>()[1] }
+            ^^^^^^^^^^
+src/main.hype:27:13: error: a closure does not implement `Index<{integer}>`
+fn of_e() { (g<u8>)[1]() }
+            ^^^^^^^^^^
+src/main.hype:28:14: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_f() { (n[0])[1]() }
+             ^^^^
+src/main.hype:29:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_g() { i32[0][1]() }
+            ^^^^^^
+src/main.hype:30:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_h() { Pair[u8](a: 1) }
+            ^^^^^^^^
+src/main.hype:31:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_i() { Pair[u8].new() }
+            ^^^^^^^^
+src/main.hype:32:14: error: expected a value
+fn of_j() { (Pair<u8>)[1](a: 1) }
+             ^^^^^^^^
+src/main.hype:33:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn of_k() { Alias[u8].new() }
+            ^^^^^^^^^
+src/main.hype:34:13: error: `nope` is not declared
+fn of_l() { nope[u8].new() }
+            ^^^^
+src/main.hype:35:13: error: `nope` is not declared
+fn of_m() { nope[u8][1](a: 1) }
+            ^^^^
+src/main.hype:36:16: error: `T` is not declared
+fn of_n<T>() { T[0].drop() }
+               ^
+src/main.hype:37:32: error: `N` is not declared
+fn of_o<comptime N: usize>() { N[0].drop() }
+                               ^
+src/main.hype:38:29: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+impl Pair<u8> { fn of_p() { Self[0].drop() } }
+                            ^^^^^^^

@@ -1,30 +1,24 @@
 src/main.hype:10:11: warning: `t` is deprecated: no
-fn a() { (t[u8]) }
+fn a() { (t<u8>) }
           ^
-src/main.hype:10:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn a() { (t[u8]) }
+src/main.hype:10:11: error: this value is not used: `.drop()` discards it
+fn a() { (t<u8>) }
           ^^^^^
 src/main.hype:11:11: warning: `t` is deprecated: no
-fn b() { (t[u8])() }
+fn b() { (t<u8>)() }
           ^
-src/main.hype:11:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn b() { (t[u8])() }
-          ^^^^^
 src/main.hype:12:10: warning: `t` is deprecated: no
 fn c() { t<u8>() }
          ^
 src/main.hype:13:10: warning: `t` is deprecated: no
-fn d() { t[u8] }
+fn d() { t<u8> }
          ^
-src/main.hype:13:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn d() { t[u8] }
+src/main.hype:13:10: error: this value is not used: `.drop()` discards it
+fn d() { t<u8> }
          ^^^^^
 src/main.hype:14:18: warning: `t` is deprecated: no
-fn e() { let x = t[u8] }
+fn e() { let x = t<u8> }
                  ^
-src/main.hype:14:18: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn e() { let x = t[u8] }
-                 ^^^^^
 src/main.hype:15:18: error: nothing here states the argument of `T`: a call states it in `< >`
 fn f() { let x = t }
                  ^
@@ -35,10 +29,10 @@ src/main.hype:16:19: warning: `n` is deprecated: no
 fn g() { let x = (n) }
                   ^
 src/main.hype:17:18: warning: `n` is deprecated: no
-fn h() { let x = n[u8] }
+fn h() { let x = n<u8> }
                  ^
-src/main.hype:17:18: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
-fn h() { let x = n[u8] }
+src/main.hype:17:18: error: `n` takes 0 generic arguments, and 1 is written
+fn h() { let x = n<u8> }
                  ^^^^^
 src/main.hype:18:18: warning: `S` is deprecated: no
 fn i() { let x = S<u8> }

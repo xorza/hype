@@ -67,7 +67,7 @@ fn need<T: Has<i32>>(value: T) { }
 src/main.hype:34:9: note: required by this impl
 @derive(Has<i32>)
         ^^^^^^^^
-src/main.hype:41:5: error: expected a value
+src/main.hype:41:5: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
     i32[0] = 4
     ^^^^^^
 src/main.hype:42:13: error: expected a value

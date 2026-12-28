@@ -219,7 +219,7 @@ fn destroyed_arg(program: &Program, block: ImplId, nth: usize) -> NodeId {
         _ => node,
     }
     match ast.node(ty) {
-        .Bracket(args:, ..) | .Generic(args:, ..) => match ast.list(args).get(nth) {
+        .Generic(args:, ..) => match ast.list(args).get(nth) {
             Some(arg) => *arg,
             None => ty,
         },

@@ -261,3 +261,12 @@ fn texts() {
     )
     let d = f("éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", b)
 }
+fn indexed() {
+    let a = table[i]
+    let b = the_long_name_of_the_table[
+        the_index_of_the_first_row_of_it + the_count_of_the_rows_before
+    ]
+    let c = the_long_name_of_the_table[
+        the_index_of_the_first_row_of_it..the_count_of_the_rows_before_it
+    ]
+}

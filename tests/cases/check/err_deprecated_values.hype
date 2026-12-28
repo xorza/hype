@@ -10,14 +10,14 @@ fn n() { }
 struct S { }
 @deprecated("no")
 comptime K = 3_i32
-fn a() { (t[u8]) }
-fn b() { (t[u8])() }
+fn a() { (t<u8>) }
+fn b() { (t<u8>)() }
 fn c() { t<u8>() }
-fn d() { t[u8] }
-fn e() { let x = t[u8] }
+fn d() { t<u8> }
+fn e() { let x = t<u8> }
 fn f() { let x = t }
 fn g() { let x = (n) }
-fn h() { let x = n[u8] }
+fn h() { let x = n<u8> }
 fn i() { let x = S<u8> }
 fn j() { let x = K[0] }
 fn k() { let x = S }

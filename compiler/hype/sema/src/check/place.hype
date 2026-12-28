@@ -34,7 +34,7 @@ use resolve.{Named, types}
 use resolve.reflection.reflected
 use resolve.signatures.signature
 use source.location.Location
-use syntax.node.{Mutability, NodeId, NodeList}
+use syntax.node.{Mutability, NodeId}
 use syntax.number_type.IntType
 use syntax.token.TokenId
 use types.shape.is_derived
@@ -538,22 +538,14 @@ pub(parent) fn field_of(
 
 /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
 /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
-/// its `Index` gives. Where `base` names an item, the brackets are its generic
-/// arguments, which only a call or a dot takes.
-pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    // One indexed already is a value, whose own check tells where it is none.
-    let named = if checker.names.node(base) is .Bracket(..) {
-        None
-    } else {
-        checker.named_before_dot(base)
-    }
-    if named is Some((named:, ..)) {
+/// its `Index` gives.
+pub(parent) fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -> ExprId {
+    if checker.named_before_dot(base) is Some((named:, ..)) {
         match named {
-            Ok(.Def(def)) if checker.names.program.defs[def].kind == DefKind.Fn => {
+            Ok(_) => {
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.Resolve(ResolveError.ArgsOfValue(at))).drop()
+                checker.names.error(SemaError.Resolve(ResolveError.TypesInBrackets(at))).drop()
             },
-            Ok(_) => checker.expected(Expected.Value, node),
             Err(_) => { },
         }
         return checker.error_expr(node)
@@ -571,11 +563,6 @@ pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: 
         return checker.error_expr(node)
     }
     let at = checker.names.at(node)
-    if args.len() != 1 {
-        checker.names.error(SemaError.Check(CheckError.IndexArgs(at))).drop()
-        return checker.error_expr(node)
-    }
-    let arg = checker.names.nth(args, 0)
     let is_range = checker.names.node(arg) is .Range(..)
     let elem = match checker.kind(ty) {
         .ArrayTy(elem:, ..) | .Slice(elem) => elem,

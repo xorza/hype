@@ -91,6 +91,17 @@ pub(parent) fn comma_list(
     List(group: Some(mark), tail:)
 }
 
+/// The one value in the brackets after another, with no comma where it has lines of its own.
+pub(parent) fn index_value(f: &mut Formatter, index: NodeId) {
+    f.take(TokenKind.LBracket)
+    let mark = f.layout.open(GroupKind.Whole)
+    start_list(f, Brackets.Tight)
+    let tail = one(f, Items.Argument, index)
+    end_list(f, Brackets.Tight)
+    f.close(mark, tail)
+    f.take_any()
+}
+
 /// The items of a list and the line ends inside its brackets, which are the group's
 /// around it.
 pub(parent) fn comma_items(

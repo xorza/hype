@@ -183,7 +183,7 @@ fn types_before(ast: &Ast, at: usize) -> Option<usize> {
     None
 }
 
-/// The name that ends before the token at `at`, with generic arguments after it or not.
+/// The name that ends before the token at `at`, with types after it or not.
 fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
     let tokens = ast.tokens()
     if at == 0 {

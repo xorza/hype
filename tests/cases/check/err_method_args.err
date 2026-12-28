@@ -34,18 +34,12 @@ fn conv_r() -> i32 { Conv<bool>.conv(&C(), true) }
 src/main.hype:35:22: error: `C` does not implement `Conv<&u8>`
 fn conv_s() -> i32 { Conv<&u8>.conv(&C(), &4) }
                      ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:43:27: error: `table` is a field, and what it holds is called as `(value.table[..])()`
-fn of_a(t: &T) -> i32 { t.table[0](3) }
-                          ^^^^^
-src/main.hype:45:27: error: `n` is a field, and what it holds is called as `(value.n[..])()`
+src/main.hype:45:25: error: `i32` is no array or slice, and has no values to index
 fn of_c(t: &T) -> i32 { t.n[0](3) }
-                          ^
-src/main.hype:46:27: error: `one` is a field, and what it holds is called as `(value.one[..])()`
+                        ^^^^^^
+src/main.hype:46:25: error: `fn(i32) -> i32` does not implement `Index<{integer}>`
 fn of_d(t: &T) -> i32 { t.one[3](3) }
-                          ^^^
-src/main.hype:47:56: error: `x` is a field, and what it holds is called as `(value.x[..])()`
-fn of_e(t: &(x: Array<&fn(i32) -> i32, 2>)) -> i32 { t.x[0](3) }
-                                                       ^
+                        ^^^^^^^^
 src/main.hype:49:25: error: `T.plain` takes 0 generic arguments, and 1 is written
 fn of_g(t: &T) -> i32 { t.plain<i32>() }
                         ^^^^^^^^^^^^
@@ -115,9 +109,9 @@ fn by_g<M: Made>(m: M) -> M { M.made<Str>(3) }
 src/main.hype:82:43: error: expected `Str`, found an integer
 fn by_g<M: Made>(m: M) -> M { M.made<Str>(3) }
                                           ^
-src/main.hype:83:32: error: `x` is a field, and what it holds is called as `(value.x[..])()`
+src/main.hype:83:30: error: `i32` is no array or slice, and has no values to index
 fn by_h(x: &S<i32>) -> i32 { x.x[1](1) }
-                               ^
+                             ^^^^^^
 src/main.hype:84:40: error: `S` has no field `of`
 fn by_i(x: &S<i32>) -> i32 { let f = x.of<u8>
                                        ^^

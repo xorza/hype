@@ -424,12 +424,12 @@ impl Parser {
                 _ => None,
             },
             .Call(callee: of, ..) |
-            .Bracket(base: of, ..) |
+            .Index(base: of, ..) |
             .Generic(base: of, ..) |
             .Field(base: of, ..) |
             .Try(of) |
             .Await(of) => if self.node(of) is
-                    .Call(..) | .Bracket(..) | .Generic(..) | .Field(..) | .Try(..) | .Await(..) {
+                    .Call(..) | .Index(..) | .Generic(..) | .Field(..) | .Try(..) | .Await(..) {
                 Some(of)
             } else {
                 None
@@ -1252,13 +1252,6 @@ impl Parser {
         self.finish(start, Node.Param(mutability:, name:, ty:))
     }
 
-    /// Reports the opening bracket here by `kind` where `close` is right after it.
-    pub fn refuse_empty(self: &mut Self, close: TokenKind, kind: SyntaxErrorKind) {
-        if self.nth(1) == close {
-            self.error(kind)
-        }
-    }
-
     /// The comma right before the `)` that was read, if there is one.
     pub fn last_comma(self: &Self) -> Option<TokenId> {
         let comma = TokenId.new(self.pos - 2)
@@ -1270,14 +1263,26 @@ impl Parser {
 
     /// `<T, A: Bound = Heap, @must_close U, comptime N: usize>`, or nothing.
     fn generics(self: &mut Self) -> NodeList {
-        let (close:, empty:) = match self.kind() {
-            .LBracket => (close: TokenKind.RBracket, empty: SyntaxErrorKind.EmptyBrackets),
-            .Lt => (close: TokenKind.Gt, empty: SyntaxErrorKind.EmptyTypes),
+        self.types(|parser| parser.generic_param())
+    }
+
+    /// A list of types in `< >`, or nothing. One in `[ ]` is reported and read too.
+    pub fn types(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
+        let close = match self.kind() {
+            .Lt => {
+                if self.nth(1) == TokenKind.Gt {
+                    self.error(SyntaxErrorKind.EmptyTypes)
+                }
+                TokenKind.Gt
+            },
+            .LBracket => {
+                self.error(SyntaxErrorKind.TypesInBrackets)
+                TokenKind.RBracket
+            },
             _ => return NO_NODES,
         }
-        self.refuse_empty(close, empty)
         self.skip()
-        self.comma_list(close, |parser| parser.generic_param())
+        self.reading(Reads.Type, |parser| parser.comma_items(close, |parser| Some(item(parser))))
     }
 
     fn generic_param(self: &mut Self) -> NodeId {
@@ -1450,9 +1455,8 @@ impl Parser {
 
     fn implementation(self: &mut Self, start: usize, marks: Marks, safety: Safety) -> NodeId {
         self.skip()
-        // A `[` here is always the block's generics, so a slice type is implemented as
-        // `impl<T> [T]`.
-        let generics = self.generics()
+        // A `[` here starts a slice, as in `impl [u8]`.
+        let generics = if self.at(TokenKind.Lt) { self.generics() } else { NO_NODES }
         let first = expression.ty(self)
         let second = self.ty_after(TokenKind.KwFor)
         let used_effects = self.used_effects(UsesOf.Item)
@@ -1537,7 +1541,9 @@ impl Parser {
         let attributes = self.attributes()
         let name = self.name() else { return self.finish(start, Node.Error) }
         let fields = if self.at(TokenKind.LParen) {
-            self.refuse_empty(TokenKind.RParen, SyntaxErrorKind.EmptyFields)
+            if self.nth(1) == TokenKind.RParen {
+                self.error(SyntaxErrorKind.EmptyFields)
+            }
             self.skip()
             self.comma_list(TokenKind.RParen, |parser| parser.member())
         } else if self.at(TokenKind.LBrace) {
@@ -1598,11 +1604,10 @@ impl Parser {
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Option<NodeId>,
     ) -> NodeList {
-        let reads = if close == TokenKind.Gt { Reads.Type } else { Reads.Value }
-        self.reading(reads, |parser| parser.comma_list_unguarded(close, item))
+        self.reading(Reads.Value, |parser| parser.comma_items(close, item))
     }
 
-    fn comma_list_unguarded(
+    fn comma_items(
         self: &mut Self,
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Option<NodeId>,

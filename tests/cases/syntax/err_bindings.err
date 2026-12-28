@@ -178,10 +178,9 @@ File
             args:
               MutBind name=x
           Let
-            pattern: Bracket
+            pattern: Index
               base: Name a
-              args:
-                Error let
+              index: Error let
             value: Int 3
           If
             condition: Is
@@ -215,10 +214,9 @@ File
               base: Name a
             value: Int 3
           Let
-            pattern: Bracket
+            pattern: Index
               base: Name a
-              args:
-                Int 0
+              index: Int 0
             value: Int 3
           Let
             pattern: Tuple

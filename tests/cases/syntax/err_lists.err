@@ -73,9 +73,9 @@ fn none<>() { f<>(xs[], []) }
 err_lists.hype:39:16: error: `<>` with nothing in it is left out
 fn none<>() { f<>(xs[], []) }
                ^
-err_lists.hype:39:21: error: `[]` with nothing in it is left out
+err_lists.hype:39:22: error: expected an expression, found `]`
 fn none<>() { f<>(xs[], []) }
-                    ^
+                     ^
 err_lists.hype:40:11: error: a variant with no fields is written with no `()`
 enum G { A(), B(,), C }
           ^
@@ -278,8 +278,9 @@ File
             callee: Generic
               base: Name f
             args:
-              Bracket
+              Index
                 base: Name xs
+                index: Error ]
               Array
     Enum visibility=Private name=G
       variants:

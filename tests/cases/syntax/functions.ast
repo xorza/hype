@@ -340,7 +340,7 @@ File
             pattern: Name size
             value: Call
               callee: Field name=len
-                base: Bracket
+                base: Index
                   base: Field name=body
                     base: Try
                       value: Await
@@ -353,8 +353,7 @@ File
                                   callee: Name first
                                   args:
                                     Name url
-                  args:
-                    Int 0
+                  index: Int 0
           Await
             value: Call
               callee: Name next

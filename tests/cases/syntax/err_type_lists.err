@@ -34,6 +34,36 @@ err_type_lists.hype:13:23: error: expected `,` or `>`, found `..`
 err_type_lists.hype:15:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
 effect Named<T> { }
             ^
+err_type_lists.hype:17:11: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+struct Old[T] { a: T }
+          ^
+err_type_lists.hype:18:7: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn old[T: Copy](x: Vec[T], y: Map[u8, Vec[T]]) {
+      ^
+err_type_lists.hype:18:23: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn old[T: Copy](x: Vec[T], y: Map[u8, Vec[T]]) {
+                      ^
+err_type_lists.hype:18:34: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn old[T: Copy](x: Vec[T], y: Map[u8, Vec[T]]) {
+                                 ^
+err_type_lists.hype:18:42: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+fn old[T: Copy](x: Vec[T], y: Map[u8, Vec[T]]) {
+                                         ^
+err_type_lists.hype:19:17: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+    let a = f[u8, u8](x)
+                ^
+err_type_lists.hype:20:16: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+    let b = x[0, 1] + x[] + x[0,]
+               ^
+err_type_lists.hype:20:25: error: expected an expression, found `]`
+    let b = x[0, 1] + x[] + x[0,]
+                        ^
+err_type_lists.hype:20:32: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+    let b = x[0, 1] + x[] + x[0,]
+                               ^
+err_type_lists.hype:22:9: error: expected `{`, found a name
+impl[T] Old<T> { }
+        ^^^
 
 File
   items:
@@ -131,3 +161,56 @@ File
               items:
                 Int 0
     Effect visibility=Private name=Named
+    Struct visibility=Private name=Old
+      generics:
+        TypeParam name=T
+      members:
+        FieldDecl visibility=Private
+          name: Name a
+          ty: Name T
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=old
+      generics:
+        TypeParam name=T
+          bound: Name Copy
+      params:
+        Param mutability=Shared name=x
+          ty: Generic
+            base: Name Vec
+            args:
+              Name T
+        Param mutability=Shared name=y
+          ty: Generic
+            base: Name Map
+            args:
+              Name u8
+              Generic
+                base: Name Vec
+                args:
+                  Name T
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Call
+              callee: Index
+                base: Name f
+                index: Name u8
+              args:
+                Name x
+          Let
+            pattern: Name b
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Index
+                  base: Name x
+                  index: Int 0
+                rhs: Index
+                  base: Name x
+                  index: Error ]
+              rhs: Index
+                base: Name x
+                index: Int 0
+    Impl safety=Safe
+      ty: Array
+        items:
+          Name T

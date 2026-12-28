@@ -148,7 +148,7 @@ src/main.hype:70:25: error: this value is in no place, and is given away without
 src/main.hype:71:13: error: expected a value
     let b = i32.move()
             ^^^
-src/main.hype:72:13: error: `value[u8]` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/main.hype:72:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
     let c = value[u8].go(absent)
             ^^^^^^^^^
 src/main.hype:72:26: error: `absent` is not declared

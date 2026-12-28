@@ -123,7 +123,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     read_bounds(c, c->generics, 0);
     c->reading_header = true;
     c->indirect = true;
-    const Item *target = path_item(c->module, has_types(ty) ? required(ty, R_BASE) : ty);
+    const Item *target = path_item(c->module, ty->kind == N_GENERIC ? required(ty, R_BASE) : ty);
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
     const bool own = target && target->module == c->module &&
                      (target->node->kind == N_STRUCT || target->node->kind == N_ENUM);
@@ -147,7 +147,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
     }
     if (effect) {
-        if (has_types(ty)) {
+        if (ty->kind == N_GENERIC) {
             wrong_generic_count(c, ty, target->name, 0, 0, node_count(child(ty, R_ARGS)));
             return false;
         }

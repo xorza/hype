@@ -116,7 +116,7 @@ Operand indexed(Builder *b, const Expr *e) {
     const Expr *arg = of->next;
     Operand start = {.slot = SIZE_MAX}, end = {.slot = SIZE_MAX};
     bool changed = false;
-    if (e->kind == INDEX || child(required(e->node, R_ARGS), R_START)) {
+    if (e->kind == INDEX || child(required(e->node, R_INDEX), R_START)) {
         start = in_temp(b, arg);
         changed = !inert(arg);
         arg = arg->next;
