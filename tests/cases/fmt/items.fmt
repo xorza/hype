@@ -249,18 +249,17 @@ comptime ELEVEN = fn(heap: Heap) -> Result<Array<SomethingWithALongName, 4>, &St
 }
 @deprecated("use `b`")
 pub comptime A = 1_i32
-export struct Seen { pub(parent) a: i32, export b: i32 }
-pub(parent) fn near() { }
-pub(parent) async unsafe fn all() { }
+export struct Seen { local a: i32, export b: i32 }
+local fn near() { }
+local async unsafe fn all() { }
 unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 /// Of a library.
 @deprecated("x")
-pub(parent) unsafe extern "libc.so.6" mut optind: i32
+local unsafe extern "libc.so.6" mut optind: i32
 unsafe extern let stdout: *mut u8
-pub(parent) comptime NEAR = 1
-local comptime NEARER = 1
+local comptime NEAR = 1
 @inline
-local async unsafe fn all() { }
+local async unsafe fn below() { }
 local struct Seen { local: i32, local local: i32 }
 
 /// Of a test.

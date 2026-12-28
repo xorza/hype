@@ -19,7 +19,7 @@ fn speak{Say}() { Say.say(1) }
 //- src/world.hype
 use world.map.{Map, near_count}
 
-// What is above a module names what the module marks `pub(parent)`.
+// What is above a module names what the module marks `local`.
 pub fn total(map: &Map) -> i32 { map.size + near_count() }
 //- src/world/map.hype
 use world.map.tile.{Tile, near}
@@ -28,7 +28,7 @@ pub struct Map { pub size: i32 }
 
 local fn near_count() -> i32 { near().near + kept(near()) }
 
-// What it names is `pub(parent)` of the module below, which sees as much of this one.
+// What it names is `local` of the module below, which sees as much of this one.
 local fn kept(tile: Tile) -> i32 { tile.near }
 //- src/world/map/tile.hype
 use world.map.Map

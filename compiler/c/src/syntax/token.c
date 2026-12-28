@@ -196,13 +196,13 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_INT_SUFFIX_ON_FLOAT] =
             "an integer type cannot follow a number with a point or an exponent",
         [ERR_FLOAT_SUFFIX_ON_PREFIXED] = "a float type cannot follow a number with a base prefix",
-        [ERR_UNMARKABLE] = "an attribute, `pub` or `export` cannot stand before this",
+        [ERR_UNMARKABLE] = "an attribute, `local`, `pub` or `export` cannot stand before this",
         [ERR_WHEN_TWICE] = "one condition stands before an item: `@when(test && options.audio)`",
         [ERR_WHEN_PLACE] = "a condition stands before an item that has a name, or an `impl`",
         [ERR_VARIADIC_NOT_LAST] = "`...` is the last parameter",
         [ERR_WORD_ORDER] = "the words before `fn` stand in one order: `pub async unsafe extern fn`",
-        [ERR_PUB_OF_OTHER] = ("`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its "
-                              "package, and `export` in every one"),
+        [ERR_PUB_OF_OTHER] = ("`pub` takes nothing: `local` is seen in the module above and all "
+                              "under it, `pub` in its package, and `export` in every one"),
         [ERR_TEST_NAME] = ("a test is named by a text of one line, which is not empty and has no "
                            "`${}` and no `\\`"),
         [ERR_BENCH_NAME] = ("a bench is named by a text of one line, which is not empty and has no "

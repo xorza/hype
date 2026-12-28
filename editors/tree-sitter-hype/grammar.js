@@ -127,7 +127,7 @@ function lines($, rule) {
 
 // `Parser.visibility`
 function visibility() {
-  const level = choice("export", "pub", seq("pub", "(", "parent", ")"), "local");
+  const level = choice("export", "pub", "local");
   return optional(field("visibility", level));
 }
 

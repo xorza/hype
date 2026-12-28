@@ -269,8 +269,7 @@ impl Ast {
         }
         // Markers stand before it.
         mut at = self.first_token(node)
-        while !(self.tokens.kind_at(at.index()) == TokenKind.KwPub ||
-            is_local(&self.tokens, text, at)) {
+        while !is_local(&self.tokens, text, at) {
             at = TokenId.new(at.index() + 1)
         }
         Some(at)

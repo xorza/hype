@@ -808,14 +808,12 @@ impl Parser {
         if !self.eat(TokenKind.LParen) {
             return Visibility.Package
         }
-        if !self.at_word("parent") {
-            self.error(SyntaxErrorKind.PubOfOther)
-        }
+        self.error_at(TokenId.new(self.pos - 1), SyntaxErrorKind.PubOfOther)
         if !(self.kind() is .RParen | .Newline | .Eof) {
             self.skip()
         }
         self.expect(TokenKind.RParen).drop()
-        Visibility.Parent
+        Visibility.Package
     }
 
     /// Whether an item starts here, and no statement.
@@ -869,7 +867,7 @@ impl Parser {
         // It ends at `Eof`, which is none of the words.
         loop {
             match self.nth(n) {
-                // `pub(parent)`
+                // `pub(crate)`, which is an error.
                 .KwPub if self.nth(n + 1) == TokenKind.LParen => n += 3,
                 .KwAsync | .KwPub | .KwExport => { },
                 .KwUnsafe => is_unsafe = true,

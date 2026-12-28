@@ -1,21 +1,27 @@
-err_visibility.hype:1:5: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+err_visibility.hype:1:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 pub(super) fn a() { }
-    ^^^^^
-err_visibility.hype:2:5: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+   ^
+err_visibility.hype:2:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 pub() struct B { }
-    ^
+   ^
+err_visibility.hype:3:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
+pub(parent fn c() { }
+   ^
 err_visibility.hype:3:12: error: expected `)`, found `fn`
 pub(parent fn c() { }
            ^^
+err_visibility.hype:4:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
+pub(parent.parent) enum D { X }
+   ^
 err_visibility.hype:4:11: error: expected `)`, found `.`
 pub(parent.parent) enum D { X }
           ^
 err_visibility.hype:4:18: error: expected the end of the line, found `)`
 pub(parent.parent) enum D { X }
                  ^
-err_visibility.hype:5:16: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+err_visibility.hype:5:15: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 struct E { pub(package) a: i32, export pub b: i32 }
-               ^^^^^^^
+              ^
 err_visibility.hype:5:40: error: expected an expression, found `pub`
 struct E { pub(package) a: i32, export pub b: i32 }
                                        ^^^
@@ -25,31 +31,40 @@ export pub struct F { }
 err_visibility.hype:7:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
 unsafe pub(parent) fn g() { }
        ^^^
+err_visibility.hype:7:11: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
+unsafe pub(parent) fn g() { }
+          ^
 err_visibility.hype:8:7: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
 async export fn h() { }
       ^^^^^^
+err_visibility.hype:9:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
+pub(parent) export fn i() { }
+   ^
 err_visibility.hype:9:13: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
 pub(parent) export fn i() { }
             ^^^^^^
-err_visibility.hype:10:8: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:10:8: error: an attribute, `local`, `pub` or `export` cannot stand before this
 export use a.b
        ^^^
-err_visibility.hype:11:13: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:11:4: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
+pub(parent) impl A { }
+   ^
+err_visibility.hype:11:13: error: an attribute, `local`, `pub` or `export` cannot stand before this
 pub(parent) impl A { }
             ^^^^
-err_visibility.hype:12:18: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:12:18: error: an attribute, `local`, `pub` or `export` cannot stand before this
 trait T { export type J }
                  ^^^^
-err_visibility.hype:13:7: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:13:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
 local impl A { }
       ^^^^
-err_visibility.hype:14:7: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:14:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
 local use a.b
       ^^^
-err_visibility.hype:15:7: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:15:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
 local type B = u8
       ^^^^
-err_visibility.hype:16:7: error: an attribute, `pub` or `export` cannot stand before this
+err_visibility.hype:16:7: error: an attribute, `local`, `pub` or `export` cannot stand before this
 local test "a" { }
       ^^^^
 err_visibility.hype:17:5: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
@@ -82,10 +97,10 @@ struct G { local comptime if a { b: i32 } }
 
 File
   items:
-    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=a
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=a
       body: Block
-    Struct visibility=Parent name=B
-    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=c
+    Struct visibility=Package name=B
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=c
       body: Block
     Error
     Error )
@@ -94,14 +109,14 @@ File
         Variant name=X
     Struct visibility=Private name=E
       members:
-        FieldDecl visibility=Parent
+        FieldDecl visibility=Package
           name: Name a
           ty: Name i32
         FieldDecl visibility=Exported
           name: Error pub
           ty: Error pub
     Error
-    Fn visibility=Parent asyncness=Plain safety=Unsafe linkage=Own name=g
+    Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Own name=g
       body: Block
     Fn visibility=Exported asyncness=Async safety=Safe linkage=Own name=h
       body: Block

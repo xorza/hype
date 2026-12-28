@@ -175,7 +175,7 @@ impl Field for NodeList {
 export enum Visibility {
     /// Its module.
     Private,
-    /// `pub(parent)`: the module above its own, and all under it.
+    /// `local`: the module above its own, and all under it.
     Parent,
     /// `pub`: its package.
     Package,

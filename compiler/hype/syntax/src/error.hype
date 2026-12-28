@@ -82,7 +82,7 @@ export enum SyntaxErrorKind {
     FloatSuffixOnPrefixed,
     /// A token that cannot stand where it is.
     Expected(expected: Expected, found: TokenKind),
-    /// An attribute, `pub` or `export` before an item that takes none.
+    /// An attribute, `local`, `pub` or `export` before an item that takes none.
     Unmarkable,
     /// A second condition before an item.
     WhenTwice,
@@ -90,9 +90,9 @@ export enum SyntaxErrorKind {
     WhenPlace,
     /// `...` before another parameter.
     VariadicNotLast,
-    /// `async`, `unsafe`, `extern`, `pub` or `export` before `fn`, after a word it stands before.
+    /// `async`, `unsafe`, `extern`, `local`, `pub` or `export` before `fn`, after a word it stands before.
     WordOrder,
-    /// Anything but `parent` in the parentheses after `pub`.
+    /// Parentheses after `pub`.
     PubOfOther,
     /// An item where a statement stands, in a body.
     ItemInBody,
@@ -250,13 +250,13 @@ impl SyntaxErrorKind {
             .IntSuffixOnFloat =>
                 "an integer type cannot follow a number with a point or an exponent",
             .FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
-            .Unmarkable => "an attribute, `pub` or `export` cannot stand before this",
+            .Unmarkable => "an attribute, `local`, `pub` or `export` cannot stand before this",
             .WhenTwice => "one condition stands before an item: `@when(test && options.audio)`",
             .WhenPlace => "a condition stands before an item that has a name, or an `impl`",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
             .PubOfOther => {
-                "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one"
+                "`pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one"
             },
             .Unclosed => "nothing closes this `{`",
             .TestName(.Bench) => {

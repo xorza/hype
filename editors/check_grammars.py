@@ -34,7 +34,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
-VISIBILITY = {"export": "Exported", "local": "Parent", "parent": "Parent", "pub": "Package", None: "Private"}
+VISIBILITY = {"export": "Exported", "local": "Parent", "pub": "Package", None: "Private"}
 UNARY = {
     ("-",): "Neg",
     ("!",): "Not",
@@ -160,7 +160,7 @@ class Dumper:
                 else:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "Visibility":
-                level = next((word for word in ("export", "local", "parent", "pub") if word in tokens), None)
+                level = next((word for word in ("export", "local", "pub") if word in tokens), None)
                 line += f" {name}={VISIBILITY[level]}"
             elif ty == "TestKind":
                 line += f" {name}={tokens[0].capitalize()}"
@@ -491,12 +491,13 @@ EXPECTATIONS = r"""
 ["await" "catch" "else" "fail" "for" "if" "in" "is" "loop" "match" "return" "while"] @p08.keyword.control
 "fn" @p08.storage.type.function
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
-["let" "mut" "comptime" "export" "pub" "parent" "local" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
+["let" "mut" "comptime" "export" "pub" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
 ["use" "with" "defer"] @p08.keyword.other
 (fn "from" @p08.keyword.other)
 (fn_type "from" @p08.keyword.other)
 (inner "inner" @p08.keyword.other)
 (static) @p08.keyword.other
+(_ visibility: "local" @p08.storage.modifier)
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)

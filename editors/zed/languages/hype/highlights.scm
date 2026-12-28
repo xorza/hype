@@ -217,11 +217,9 @@
   "impl"
   "inner"
   "let"
-  "local"
   "module"
   "move"
   "mut"
-  "parent"
   "pub"
   (static)
   "struct"
@@ -235,6 +233,9 @@
 ; Elsewhere it is a name.
 (test
   ["test" "bench"] @keyword)
+
+(_
+  visibility: "local" @keyword)
 
 [
   "await"

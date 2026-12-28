@@ -174,14 +174,12 @@ Tag exposed_by(Module *module, const Node *item, Tag outer) {
     Tag visible = tag_of(item, R_VISIBILITY);
     if (visible == V_PARENT && !parent(module).length) {
         const Token *keyword = item->first;
-        while (keyword < item->last && keyword->kind != T_PUB &&
-               !is_local(module->syntax, keyword)) {
+        while (!is_local(module->syntax, keyword)) {
             keyword++;
         }
         diagnose(module->syntax,
-                 (Problem){
-                     .span = keyword->span,
-                     .text = "no module is above this one, so `pub(parent)` is `pub`: write that"});
+                 (Problem){.span = keyword->span,
+                           .text = "no module is above this one, so `local` is `pub`: write that"});
         visible = V_PACKAGE;
     }
     return visible < outer ? visible : outer;
@@ -201,9 +199,7 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
         }
     }
     Syntax *s = from->syntax;
-    const char *name = exposed == V_EXPORTED  ? "export"
-                       : exposed == V_PACKAGE ? "pub"
-                                              : "pub(parent)";
+    const char *name = exposed == V_EXPORTED ? "export" : exposed == V_PACKAGE ? "pub" : "local";
     const char *start = combine(s->arena, "`", item->name, privacy(s->arena, item->module, own));
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, start, ", and what is `",

@@ -250,15 +250,7 @@ fn write_visibility(f: &mut Formatter, visibility: Visibility) {
         .Private => { },
         .Exported => f.word(TokenKind.KwExport),
         .Package => f.word(TokenKind.KwPub),
-        .Parent => {
-            if f.eat(TokenKind.KwPub) {
-                f.take(TokenKind.LParen)
-                f.take(TokenKind.Ident)
-                f.word(TokenKind.RParen)
-            } else {
-                f.word(TokenKind.Ident)
-            }
-        },
+        .Parent => f.word(TokenKind.Ident),
     }
 }
 

@@ -1,10 +1,10 @@
 err_when.hype:1:10: error: one condition stands before an item: `@when(test && options.audio)`
 @when(a) @when(b) fn twice() { }
          ^
-err_when.hype:2:10: error: an attribute, `pub` or `export` cannot stand before this
+err_when.hype:2:10: error: an attribute, `local`, `pub` or `export` cannot stand before this
 @when(a) use b
          ^^^
-err_when.hype:3:10: error: an attribute, `pub` or `export` cannot stand before this
+err_when.hype:3:10: error: an attribute, `local`, `pub` or `export` cannot stand before this
 @when(a) let b = 1
          ^^^
 err_when.hype:4:7: error: expected an expression, found `)`

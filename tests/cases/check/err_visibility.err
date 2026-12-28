@@ -22,10 +22,10 @@ use world.map.{Grid, Kept, count}
 src/world/map.hype:6:10: note: declared here
 local fn count(own: &Own) -> Kept { Kept(a: 1) }
          ^^^^^
-src/main.hype:6:1: error: no module is above this one, so `pub(parent)` is `pub`: write that
+src/main.hype:6:1: error: no module is above this one, so `local` is `pub`: write that
 local fn top() { }
 ^^^^^
-src/main.hype:7:18: error: no module is above this one, so `pub(parent)` is `pub`: write that
+src/main.hype:7:18: error: no module is above this one, so `local` is `pub`: write that
 pub struct Top { local a: i32 }
                  ^^^^^
 src/main.hype:13:28: error: `own` is private to its package
@@ -121,7 +121,7 @@ use world.map.tile.{Tile, near}
 src/world/map/tile.hype:2:10: note: declared here
 local fn near() -> Tile { Tile() }
          ^^^^
-src/world/map.hype:4:62: error: `Own` is private to its module, and what is `pub(parent)` names it
+src/world/map.hype:4:62: error: `Own` is private to its module, and what is `local` names it
 pub struct Grid { pub size: i32, local kept: i32, local own: Own, pub near: Kept }
                                                              ^^^
 src/world/map.hype:2:8: note: declared here
@@ -133,7 +133,7 @@ pub struct Grid { pub size: i32, local kept: i32, local own: Own, pub near: Kept
 src/world/map.hype:3:14: note: declared here
 local struct Kept { a: i32 }
              ^^^^
-src/world/map.hype:6:22: error: `Own` is private to its module, and what is `pub(parent)` names it
+src/world/map.hype:6:22: error: `Own` is private to its module, and what is `local` names it
 local fn count(own: &Own) -> Kept { Kept(a: 1) }
                      ^^^
 src/world/map.hype:2:8: note: declared here
@@ -157,13 +157,13 @@ export fn wider(grid: Grid, kept: Kept) { }
 src/world/map.hype:3:14: note: declared here
 local struct Kept { a: i32 }
              ^^^^
-src/world/map.hype:11:35: error: `Own` is private to its module, and what is `pub(parent)` names it
+src/world/map.hype:11:35: error: `Own` is private to its module, and what is `local` names it
     local fn turn(self: &Self) -> Own { Own() }
                                   ^^^
 src/world/map.hype:2:8: note: declared here
 struct Own { }
        ^^^
-src/world/map.hype:16:21: error: `Tile` is private to `world.map` and the modules under it, and what is `pub(parent)` names it
+src/world/map.hype:16:21: error: `Tile` is private to `world.map` and the modules under it, and what is `local` names it
 local fn above() -> Tile { near() }
                     ^^^^
 src/world/map/tile.hype:1:14: note: declared here
@@ -175,7 +175,7 @@ impl Holds for Grid { type Held = Own }
 src/world/map.hype:2:8: note: declared here
 struct Own { }
        ^^^
-src/world/map.hype:25:35: error: `Own` is private to its module, and what is `pub(parent)` names it
+src/world/map.hype:25:35: error: `Own` is private to its module, and what is `local` names it
 impl Holds for Kept { type Held = Own }
                                   ^^^
 src/world/map.hype:2:8: note: declared here

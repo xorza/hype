@@ -3538,27 +3538,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -4019,27 +4007,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -4675,27 +4651,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -5237,27 +5201,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -6112,27 +6064,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -6883,27 +6823,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -11281,27 +11209,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -12025,27 +11941,15 @@
         ]
       },
       "visibility": {
-        "multiple": true,
+        "multiple": false,
         "required": false,
         "types": [
-          {
-            "type": "(",
-            "named": false
-          },
-          {
-            "type": ")",
-            "named": false
-          },
           {
             "type": "export",
             "named": false
           },
           {
             "type": "local",
-            "named": false
-          },
-          {
-            "type": "parent",
             "named": false
           },
           {
@@ -14424,10 +14328,6 @@
   },
   {
     "type": "mut",
-    "named": false
-  },
-  {
-    "type": "parent",
     "named": false
   },
   {

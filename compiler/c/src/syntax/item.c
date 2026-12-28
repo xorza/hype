@@ -98,14 +98,12 @@ static Tag visibility(Parser *p) {
     if (!eat(p, T_LP)) {
         return V_PACKAGE;
     }
-    if (!at_word(p, "parent")) {
-        problem(p, p->at, ERR_PUB_OF_OTHER);
-    }
+    problem(p, p->at - 1, ERR_PUB_OF_OTHER);
     if (peek(p) != T_RP && peek(p) != T_NL) {
         bump(p);
     }
     expect(p, T_RP);
-    return V_PARENT;
+    return V_PACKAGE;
 }
 
 static bool at_function(const Parser *p) {
