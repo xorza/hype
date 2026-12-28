@@ -1,5 +1,6 @@
 use check.{Checker, impl_constant}
 use check.branches.Branches
+use check.call.forget_args
 use check.expect.Expect
 use check.flow.LoopFrame
 use check.impl_constant.constant_ty
@@ -301,7 +302,8 @@ fn comptime_body(
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)
     signature.params = program.types.lists.intern(params.as_slice())
-    if !program.defs.generics[def].is_empty() {
+    // One whose value has a type that is wrong has none, as `constant_body` keeps.
+    if !program.defs.generics[def].is_empty() && ty != checker.error {
         program.defs.signatures[def] = Lazy.Done(Ok(signature))
     }
     let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
@@ -471,7 +473,11 @@ pub(parent) fn named_constant(
         return comptime_value(checker, def, node)
     }
     let at = checker.names.at(node)
-    let ty = constant_ty(checker.names.program, def, at) catch _ { return checker.error_expr(node) }
+    let ty = constant_ty(checker.names.program, def, at) catch _ {
+        // Its type may have stated them.
+        forget_args(checker, generics)
+        return checker.error_expr(node)
+    }
     let ty = subst(checker.names.program, ty, generics)
     checker.push(Expr.Constant(def:, generics:), ty, node)
 }

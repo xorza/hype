@@ -429,7 +429,8 @@ static void check_value(Checker *c) {
         }
     }
     if (f->result.kind == UNKNOWN) {
-        if (n->kind == N_FIELD_DECL) {
+        // One that states a type which is wrong has none.
+        if (n->kind == N_FIELD_DECL || child(n, R_TY)) {
             f->invalid = true;
         } else {
             f->result = f->body->type;
@@ -808,6 +809,8 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
         compute_item(c, f->constant->item, n);
     }
     if (f->result.kind == UNKNOWN) {
+        // Its type may have stated them.
+        abandon_arguments(g);
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (oversized_list(argument_types(g))) {

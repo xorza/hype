@@ -37,6 +37,8 @@ fn ob() -> i32 { G.B }
 fn oc() -> i32 { G.C }
 fn od() -> i32 { G.D }
 fn oe() -> i32 { G.E }
+fn from_later() { let x = G.F
+ let y: G[u8] = x }
 fn of() -> i32 { G.F }
 fn sa() -> i32 { S.A }
 fn sb() -> i32 { S.B }
