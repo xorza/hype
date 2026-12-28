@@ -472,7 +472,7 @@ static Function *new_method(Checker *c, const Node *n, const char *prefix, Gener
                     .owner = owner,
                     .generics = args,
                     .impl_count = args.count};
-    if (!f->package->embedded) {
+    if (!is_brought(f->package)) {
         enqueue(c->checked, f);
     }
     return f;

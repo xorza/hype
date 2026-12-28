@@ -160,7 +160,7 @@ bool check_declarations(Checked *checked) {
     check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
         if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
-            (child(f->node, R_GENERICS) || child(f->node, R_EFFECTS)) && !f->package->embedded &&
+            (child(f->node, R_GENERICS) || child(f->node, R_EFFECTS)) && !is_brought(f->package) &&
             !f->qualified) {
             Checker header = signature_context(checked, f);
             function_bounds(&header, f);
@@ -227,7 +227,7 @@ void check_program(Checked *checked) {
         // One of what the compiler brings is checked as it is reached.
         if (!method->reflecting || method->invalid ||
             method->generics.count != impl->header.args.count ||
-            impl->module->scope->package->embedded) {
+            is_brought(impl->module->scope->package)) {
             continue;
         }
         Generics args = method->generics;

@@ -4,11 +4,14 @@
 #include "sema/mir/mir.h"
 #include <stdlib.h>
 
-static bool build(Arena *arena, Target target, const Request *requests, const char *output,
+static bool build(Arena *arena, const Command *command, const Request *requests, const char *output,
                   Stages *stages) {
     for (const Request *r = requests; r; r = r->next) {
         Arena own = {.exhausted = arena->exhausted};
-        Program program = {.arena = &own, .target = target, .diagnostics = {.arena = &own}};
+        Program program = {.arena = &own,
+                           .target = command->target,
+                           .proven = command->proven,
+                           .diagnostics = {.arena = &own}};
         Checked checked = {.program = &program};
         const Request one = {.folder = r->folder};
         bool ok = prepare_entry(&checked, &one, stages);
@@ -57,7 +60,10 @@ static int compile(Arena *arena, HostArguments args) {
         return flush(&out) && result == BAD_USAGE ? EXIT_USAGE : EXIT_FAILURE;
     }
 
-    Program program = {.arena = arena, .target = command.target, .diagnostics = {.arena = arena}};
+    Program program = {.arena = arena,
+                       .target = command.target,
+                       .proven = command.proven,
+                       .diagnostics = {.arena = arena}};
     Stages stages = stages_start();
     const char *path = host_path(arena, command.package);
     const char *output = command.kind == COMMAND_BUILD && command.options.output
@@ -73,7 +79,7 @@ static int compile(Arena *arena, HostArguments args) {
     if (ok) {
         ok = command.kind == COMMAND_CHECK
                  ? check_sources(&program, requests, command.options.check.dump, &stages)
-                 : build(arena, command.target, requests, output, &stages);
+                 : build(arena, &command, requests, output, &stages);
     }
     if (command.is_timed) {
         stages_tell(&stages, &program.diagnostics);

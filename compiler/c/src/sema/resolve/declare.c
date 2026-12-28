@@ -63,7 +63,7 @@ void signature(Checked *checked, Function *f) {
     if (f->qualified) {
         return;
     }
-    if (f->package->embedded && !f->trait) {
+    if (is_brought(f->package) && !f->trait) {
         enqueue(checked, f);
     }
     Checker c = signature_context(checked, f);

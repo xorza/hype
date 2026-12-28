@@ -6,27 +6,37 @@
 
 static int run(Arena *arena, HostArguments args) {
     Program program = {.arena = arena, .diagnostics = {.arena = arena}};
-    int first = 1;
-    if (first < args.count && !strcmp(args.values[first], "--target")) {
-        ++first;
-        if (first == args.count || !target_parse(args.values[first], &program.target)) {
-            return EXIT_USAGE;
-        }
-        ++first;
-    } else if (!host_target(&program.target)) {
-        return EXIT_USAGE;
-    }
-    if (first < args.count && !strcmp(args.values[first], "--stdin")) {
-        ++first;
-        if (!take_given(&program)) {
-            return flush(&program.diagnostics) ? EXIT_USAGE : EXIT_FAILURE;
-        }
-    }
+    bool has_target = host_target(&program.target);
+    bool is_given = false;
     // One check is of the executable too, which is written where `build` writes it.
     bool is_built = false;
-    if (first < args.count && !strcmp(args.values[first], "--build")) {
-        ++first;
-        is_built = true;
+    int first = 1;
+    for (; first < args.count && !strncmp(args.values[first], "--", 2) && args.values[first][2];
+         ++first) {
+        const char *option = args.values[first];
+        if (!strcmp(option, "--stdin")) {
+            is_given = true;
+            continue;
+        }
+        if (!strcmp(option, "--build")) {
+            is_built = true;
+            continue;
+        }
+        const bool is_target = !strcmp(option, "--target");
+        if ((!is_target && strcmp(option, "--proven") != 0) || ++first == args.count) {
+            return EXIT_USAGE;
+        }
+        if (is_target) {
+            has_target = target_parse(args.values[first], &program.target);
+        } else {
+            program.proven = args.values[first];
+        }
+    }
+    if (!has_target) {
+        return EXIT_USAGE;
+    }
+    if (is_given && !take_given(&program)) {
+        return flush(&program.diagnostics) ? EXIT_USAGE : EXIT_FAILURE;
     }
     const char *folder = ".";
     if (first < args.count && strcmp(args.values[first], "--") != 0) {

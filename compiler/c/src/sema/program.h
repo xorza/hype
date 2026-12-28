@@ -37,7 +37,7 @@ struct Package {
     struct Function *entry;
     struct EffectUse *effect_uses;
     Import *imports;
-    bool built, embedded;
+    bool built, embedded, proven;
     size_t index;
     Package *next, *following;
 };
@@ -50,7 +50,12 @@ typedef struct {
     size_t package_count;
     // What `driver/given.c` reads instead of the current folder.
     const struct Given *given;
+    // The name of the package that `--proven` gives, or none.
+    const char *proven;
     Buffer diagnostics;
 } Program;
 
 bool program_has_error(const Program *program);
+// Whether its bodies are checked as they are reached, as all of them are right: those of the `core`
+// that the compiler has, and of a dependency that is proven.
+bool is_brought(const Package *package);

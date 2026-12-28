@@ -12,6 +12,8 @@ typedef struct {
     Target target;
     // How long each stage took is told.
     bool is_timed;
+    // The name of a package that is right where it is a dependency.
+    const char *proven;
     union {
         struct {
             Dump dump;

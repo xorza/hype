@@ -18,3 +18,6 @@ bool program_has_error(const Program *program) {
     }
     return false;
 }
+bool is_brought(const Package *package) {
+    return package->embedded || (package->proven && !package->built);
+}

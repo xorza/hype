@@ -343,12 +343,14 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
         let folder = Program::of_fixture(&group, name, &case).folder();
         let given = Program::given("", &case);
         let args = ["check", "--dump", "mir", "--target", *HOST];
-        let of_given = fed(
-            asked.command().args(args).arg("--stdin"),
-            &NOWHERE,
-            given.as_bytes(),
-        );
-        assert_eq!(of_given, asked.run(&folder, &args), "{name}");
+        let check = || {
+            let mut check = asked.command();
+            asked.take_library(check.args(args));
+            check
+        };
+        let of_disk = ended(&mut check(), &folder);
+        let of_given = fed(check().arg("--stdin"), &NOWHERE, given.as_bytes());
+        assert_eq!(of_given, of_disk, "{name}");
         if asked != Compiler::InHype {
             let of_given = asked.interpret_given(*HOST, &given, Duration::from_mins(1));
             let of_disk = ended(asked.runner(*HOST).arg("."), &folder);

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::path::Path;
 
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
@@ -75,22 +76,17 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
     mutants
 }
 
-/// Whether a case is past a limit of a whole program, which the members of a workspace share: which of
-/// them is past it hangs on all the others, and each takes seconds.
-fn is_past_shared_limit(suite: Suite, case: &str) -> bool {
-    let told = suite.corpus().folder.join(case).with_extension("err");
-    fs::read_to_string(told).is_ok_and(|told| told.contains(" a program may have\n"))
+/// Whether a case is past a limit of a whole program. Both compilers take seconds to reach it, and the copies asked nothing
+/// else of them, for most of the time of all copies. The members of a workspace share the limit besides.
+fn is_past_shared_limit(case: &Path) -> bool {
+    fs::read_to_string(case.with_extension("err"))
+        .is_ok_and(|told| told.contains(" a program may have\n"))
 }
 
 /// The copies as packages: each that a workspace can have is in one with others.
 fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Check>, Vec<Batch>) {
     const MANIFEST: &str = "package.hon";
 
-    let past_limit: HashSet<&str> = mutants
-        .iter()
-        .map(|mutant| mutant.case.case())
-        .filter(|case| is_past_shared_limit(suite, case))
-        .collect();
     let suite = format!("mutants/{}", suite.name());
     let mut checks = Vec::new();
     let mut batches: BTreeMap<String, Batch> = BTreeMap::new();
@@ -134,16 +130,11 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
         let name = format!("Package(name: \"corpus.{mutant_name}\"");
         let renamed = case.files()[manifest].1.replace(&own_name, &name);
         let case = case.with_text(manifest, &renamed);
-        let group = if past_limit.contains(mutant.case.case()) {
-            // The first in the order of the groups, so that none is left to run at the end.
-            format!("{suite}/alone_{mutant_name}")
-        } else {
-            // One that does not parse keeps every other package from being checked.
-            let count = &mut counts[usize::from(mutant.parses)];
-            let kind = if mutant.parses { "parsed" } else { "unparsed" };
-            *count += 1;
-            format!("{suite}/{kind}_{}", (*count - 1) / Batch::MEMBERS_MAX)
-        };
+        // One that does not parse keeps every other package from being checked.
+        let count = &mut counts[usize::from(mutant.parses)];
+        let kind = if mutant.parses { "parsed" } else { "unparsed" };
+        let group = format!("{suite}/{kind}_{}", *count / Batch::MEMBERS_MAX);
+        *count += 1;
         let text = Program::given(&format!("{mutant_name}/"), &case);
         let batch = batches.entry(group).or_insert_with_key(|group| Batch {
             name: group.clone(),
@@ -166,7 +157,8 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
     let mut checks = Vec::new();
     let mut batches = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
-        let paths = suite.corpus().cases();
+        let mut paths = suite.corpus().cases();
+        paths.retain(|path| !is_past_shared_limit(path));
         let written: Vec<(&str, String)> = paths
             .iter()
             .map(|path| {

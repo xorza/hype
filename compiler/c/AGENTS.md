@@ -77,6 +77,10 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
 - **An interpreted program has 8 MiB of stack, as a built one**, so one that calls itself without end is told of by both. It is blocks of the arena that double, and
   no call of the interpreter's own. Cost: a program that is near the end of its stack may pass the one and not the other, as their frames differ in size.
 
+- **`--proven <package>`, which no help names, has what a dependency of that name reaches checked, and no more of it**, as `core` is and as the compiler in Hype has it for a [dependency that is known to be right](../hype/driver/AGENTS.md#what-the-compiler-made).
+  The [harness](../../tests/harness/AGENTS.md) asks it of `hype.std` for its cases, most of whose cost was a check of it whole. The compiler takes nobody's word but the caller's, keeps nothing and knows no name. Refused: a cache, by which this compiler would no longer
+  start from source; a check of many cases as one program, by which the executable of each is not made as `build` makes it. Cost: the functions of a program stand in another order.
+
 ## Verification
 
 Run from this folder. Each workflow configures and builds in `build/c/<preset>` of the repository, and the [harness](../../tests/harness/AGENTS.md) tests what it built.

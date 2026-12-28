@@ -595,7 +595,7 @@ void verify_traits(Checker *c) {
             read_impl_effects(c, impl);
             check_default(c, impl);
         }
-        if (impl->module->scope->package->embedded) {
+        if (is_brought(impl->module->scope->package)) {
             continue;
         }
         const size_t before = c->syntax->error_count;

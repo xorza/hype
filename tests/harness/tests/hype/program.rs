@@ -123,7 +123,9 @@ impl Program {
 
     /// Builds it for this machine, with nothing said.
     pub(crate) fn build(&self, asked: Compiler) {
-        assert_eq!(asked.run(&self.above, &["build", &self.name]), printed(""));
+        let mut command = asked.command();
+        asked.take_library(command.args(["build", &self.name]));
+        assert_eq!(ended(&mut command, &self.above), printed(""));
     }
 
     /// Builds for one target and checks register allocation where the backend has an allocator.
@@ -133,6 +135,7 @@ impl Program {
         if asked == Compiler::InHype {
             command.arg("--verify");
         }
+        asked.take_library(&mut command);
         ended(command.args(["--target", target, &self.name]), &self.above)
     }
 

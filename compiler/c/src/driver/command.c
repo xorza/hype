@@ -3,7 +3,18 @@
 
 #include <string.h>
 
-typedef enum { NO_OPTION, TARGET, DUMP, GIVEN, STAGES, OUTPUT, HELP, VERSION, OPTION_COUNT } Option;
+typedef enum {
+    NO_OPTION,
+    TARGET,
+    DUMP,
+    GIVEN,
+    STAGES,
+    PROVEN,
+    OUTPUT,
+    HELP,
+    VERSION,
+    OPTION_COUNT
+} Option;
 
 typedef struct {
     const char *name, *value, *help;
@@ -17,6 +28,7 @@ static const Named options[] = {
     [DUMP] = {.name = "dump", .value = "dump", .help = NULL},
     [GIVEN] = {.name = "stdin", .value = NULL, .help = NULL},
     [STAGES] = {.name = "stages", .value = NULL, .help = NULL},
+    [PROVEN] = {.name = "proven", .value = "package", .help = NULL},
     [OUTPUT] =
         {.name = "output",
          .value = "path",
@@ -35,10 +47,10 @@ static const CommandShape commands[] = {
     [COMMAND_NONE] = {.name = "", .says = "The C compiler for Hype", .named = {HELP, VERSION}},
     [COMMAND_CHECK] = {.name = "check",
                        .says = "Report every error in a package",
-                       .named = {TARGET, DUMP, GIVEN, STAGES, HELP}},
+                       .named = {TARGET, DUMP, GIVEN, STAGES, PROVEN, HELP}},
     [COMMAND_BUILD] = {.name = "build",
                        .says = "Compile a package's program to an executable",
-                       .named = {TARGET, STAGES, OUTPUT, HELP}},
+                       .named = {TARGET, STAGES, PROVEN, OUTPUT, HELP}},
 };
 enum { COMMAND_COUNT = sizeof(commands) / sizeof(commands[0]) };
 
@@ -409,6 +421,7 @@ static void read_command(Command *command, Line *line) {
     command->kind = line->kind;
     command->package = line->package ? line->package : ".";
     command->is_timed = values[STAGES] != NULL;
+    command->proven = values[PROVEN];
     if (values[TARGET] && !target_parse(values[TARGET], &command->target)) {
         invalid(line, TARGET, "a target, as `aarch64-linux`");
     }

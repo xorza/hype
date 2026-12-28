@@ -9,6 +9,7 @@ use harness::{repository, side_by_side};
 use crate::SCRATCH;
 use crate::asked::Compiler;
 use crate::bootstrap::UNDER_TEST;
+use crate::host::TARGETS;
 use crate::run::{End, ended, gave, printed};
 
 /// Each looks at what no command line reaches.
@@ -61,6 +62,60 @@ fn a_file_of_core_has_a_plain_name() {
     run.stderr = run.stderr.replace("\r\n", "\n");
     let says = "src/No.hype: a name is of small letters, digits, `_`, `.` and `/`\n";
     assert_eq!(run, gave(1, "", says));
+}
+
+/// Whole and for every target, tests and all, on which rests that the cases are asked with `--proven hype.std`.
+#[test]
+fn the_library_is_right() {
+    side_by_side(&TARGETS, |_, (target, _)| {
+        let args = ["check", "library/std", "--target", target];
+        assert_eq!(Compiler::InC.run(&repository(), &args), printed(""));
+    });
+}
+
+/// By `--proven`, which no help names. What is asked for is checked whole whatever it says.
+#[test]
+fn a_proven_dependency_is_checked_as_it_is_reached() {
+    let files: [(&str, &[u8]); 4] = [
+        (
+            "app/package.hon",
+            b"Package(name: \"mona.app\", dependencies: (lib: Path(\"../lib\")))",
+        ),
+        ("app/src/main.hype", b"use lib.a\nfn main() { a.right() }"),
+        ("lib/package.hon", b"Package(name: \"mona.lib\")"),
+        (
+            "lib/src/a.hype",
+            b"export fn right() { }\nexport fn wrong() { 1_u8 }\ntest \"t\" { 2_u8 }",
+        ),
+    ];
+    let above = SCRATCH.folder("proven", &files);
+    let check = |package: &str, proven: &str| {
+        Compiler::InC.run(&above, &["check", package, "--proven", proven])
+    };
+    let told = |lines: &[(&str, &str, &str)]| {
+        let lines = lines.iter().map(|(at, line, mark)| {
+            let says = "error: this value is not used: `.drop()` discards it";
+            format!("lib/src/a.hype:{at}: {says}\n{line}\n{mark}\n")
+        });
+        gave(1, "", &lines.collect::<String>())
+    };
+    let wrong = (
+        "2:21",
+        "export fn wrong() { 1_u8 }",
+        "                    ^^^^",
+    );
+    let of_test = ("3:12", "test \"t\" { 2_u8 }", "           ^^^^");
+    assert_eq!(check("app", "mona.lib"), printed(""));
+    assert_eq!(check("app", "mona.app"), told(&[wrong, of_test]));
+    assert_eq!(check("lib", "mona.lib"), told(&[wrong, of_test]));
+    // As of `core`, a dump has nothing of it.
+    let args = ["check", "app", "--dump", "mir", "--proven", "mona.lib"];
+    let main =
+        "main.main\n    _0: ()\nbb0:\n    _0 = call mona.lib/a.right() -> bb1\nbb1:\n    return\n";
+    assert_eq!(Compiler::InC.run(&above, &args), printed(main));
+    let main = "use lib.a\nfn main() { a.wrong() }";
+    fs::write(above.join("app/src/main.hype"), main).unwrap();
+    assert_eq!(check("app", "mona.lib"), told(&[wrong]));
 }
 
 /// Ninja is told which headers a file takes, by TinyCC too, or a change of one builds nothing.

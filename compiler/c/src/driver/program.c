@@ -477,6 +477,7 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
     }
     const Manifest *ws = p->workspace ? &p->workspace->manifest : NULL;
     read_manifest(&p->manifest, ws ? MEMBER : PACKAGE, ws && manifest_valid(ws) ? ws : NULL);
+    p->proven = program->proven && p->manifest.name && !strcmp(p->manifest.name, program->proven);
     if (!modules(program, p)) {
         return NULL;
     }

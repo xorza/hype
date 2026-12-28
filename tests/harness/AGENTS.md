@@ -53,10 +53,10 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   The bootstrap writes what both compilers are held to.
 - **Each compiler is asked for a build of each `run/` case, which runs**, and the C test interpreter gives what both are held to, from the same check as the C compiler's build. Where a library call needs
   a real machine, `.interpret` holds the expected refusal on x86-64 Linux so the system call number is fixed. Every executable runs on its own target in CI. Refused:
-  every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
+  every case for every target on every machine, five times as long. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
-- **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
-  functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
+- **A case takes `std` for right**, the C compiler by [`--proven`](../../compiler/c/AGENTS.md) and `hype` by its cache, as a check of it whole was most of what a case costs: 436 s of processor time for the builds of `run/`, and 117 without. `the_library_is_right` checks it whole for every target, and command lines are asked without the option.
+  Refused: the whole check in every case, which finds the same error a thousand times. Cost: a case may end as it should beside an error in `std`, which that test tells.
 - **`gate-changed` asks both compilers of changed copies of the cases**: that they are parsed and checked alike, that `hype fmt` and `hype lsp` handle them, and that what is accepted does nothing undefined. It is a lane apart, as it is
   most of the work of these tests, and a job of CI apart on each system but macOS, which has [one for all](../../AGENTS.md#verification). A filter after its name adds tests and takes none away, so one alone is `cargo test --test hype -- --ignored <name>`.
 - **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which takes each on its standard input, so none is written to the disk, and which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
@@ -64,8 +64,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **`gate-self` holds the compiler in Hype to the bootstrap** and checks its tools and debug output against the shared suites and readers. It is a lane of its own, as it builds that compiler, twice: what it
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:
   `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/cases/fmt/` and the repository's own code anew.
-- **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is
-  most of what one costs. The cases with the library that are not built are checked as one workspace; the debug info is read of the compiler
+- **What `gate-self` asks of a case is what the case alone can answer.** The cases with the library that are not built are checked as one workspace; the debug info is read of the compiler
   itself and of the tour, not of each case; and a case is built for this machine, where it runs, and for one other target in
   turn, the compiler itself and `FOR_EVERY_TARGET`, whose instructions differ most, for all. Refused: every case for every target, which takes the suite past the 30 seconds one may
   take. Cost: a build that fails for one other target alone may go unseen on this machine.
@@ -81,8 +80,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   reading `core` and checking `std` are most of what one alone costs
   ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the
   compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
-  name and `unsafe`, or that has several packages, stays alone, and so does a copy whose last line has no end, as no other file can follow it in one text. So does one past a limit of a whole program, which the members share: which of them is
-  past it hangs on all the others.
+  name and `unsafe`, or that has several packages, stays alone, and so does a copy whose last line has no end, as no other file can follow it in one text.
+- **A case past a limit of a whole program has no changed copies.** Each compiler takes seconds to reach one, and 13 copies of one case were most of the time of all. Cost: a change to such a case is judged by none.
 - **Both compilers check the workspace. Only `hype` runs its package tests.** Refused: a member at a time, side
   by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).

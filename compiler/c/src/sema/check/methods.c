@@ -112,7 +112,7 @@ static bool names_type(Checker *c, const Node *n) {
 }
 static bool methods(Checker *c, const Node *block, ImplMark mark) {
     const Node *trait = child(block, R_IMPLEMENTED);
-    const bool library = c->module->scope->package->embedded;
+    const bool brought = is_brought(c->module->scope->package);
     if (trait) {
         return implement(c, block);
     }
@@ -278,7 +278,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
         if (!old) {
             *head = f;
         }
-        if (!library) {
+        if (!brought) {
             enqueue(c->checked, f);
         }
     }
@@ -377,14 +377,14 @@ void collect_functions(Checker *c) {
                         }
                         derive(c, item);
                     }
-                } else if (n->kind == N_TEST && !p->embedded) {
+                } else if (n->kind == N_TEST && !is_brought(p)) {
                     collect_test(c, p, n);
                 } else if (n->kind == N_IMPL) {
                     impl_items(c, n);
                     c->generics = (Generics){0};
                 } else if ((n->kind == N_FN || n->kind == N_EXTERN_LET ||
                             n->kind == N_COMPTIME_LET) &&
-                           !p->embedded) {
+                           !is_brought(p)) {
                     const char *name = token_text(c->syntax, token_of(n, R_NAME));
                     const Item *it = item_named(m, name);
                     if (it && it->node == n) {
