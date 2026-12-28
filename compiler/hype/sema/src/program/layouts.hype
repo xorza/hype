@@ -55,8 +55,9 @@ pub enum Filled {
 pub enum Lies {
     /// A parameter is in it.
     Open,
-    /// What it holds is being found, since `depth` values were being computed.
-    Filling(depth: usize),
+    /// What it holds is being found, since `depth` values were being computed. Of one that is broken by now
+    /// more values may turn out to need themselves until all of it is.
+    Filling(depth: usize, is_broken: bool),
     At(laid: Id[Laid]),
     /// It has no size, for what is reported.
     Nowhere,

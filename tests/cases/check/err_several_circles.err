@@ -25,12 +25,24 @@ struct Inmost { cells: Array[Array[u8, INSIDE], OUTSIDE] }
 src/main.hype:22:10: note: declared here
 comptime INSIDE = size_of[Outmost]()
          ^^^^^^
+src/main.hype:20:49: error: `OUTSIDE` needs its own value
+struct Inmost { cells: Array[Array[u8, INSIDE], OUTSIDE] }
+                                                ^^^^^^^
+src/main.hype:16:10: note: declared here
+comptime OUTSIDE = BY_NAME
+         ^^^^^^^
 src/main.hype:28:32: error: `FRONT` needs its own value
 struct Part { first: Array[u8, FRONT], last: Array[u8, LAST] }
                                ^^^^^
 src/main.hype:29:10: note: declared here
 comptime FRONT = size_of[Holder]()
          ^^^^^
+src/main.hype:28:56: error: `LAST` needs its own value
+struct Part { first: Array[u8, FRONT], last: Array[u8, LAST] }
+                                                       ^^^^
+src/main.hype:26:10: note: declared here
+comptime LAST = size_of[Holder]()
+         ^^^^
 src/main.hype:34:17: error: `TOTAL` needs its own value
 comptime ROWS = TOTAL
                 ^^^^^
@@ -43,6 +55,12 @@ struct Row { first: Array[u8, ROWS], rest: Array[Array[u8, WIDTH], HEIGHT] }
 src/main.hype:38:10: note: declared here
 comptime WIDTH = size_of[Table]()
          ^^^^^
+src/main.hype:35:68: error: `HEIGHT` needs its own value
+struct Row { first: Array[u8, ROWS], rest: Array[Array[u8, WIDTH], HEIGHT] }
+                                                                   ^^^^^^
+src/main.hype:36:10: note: declared here
+comptime HEIGHT = size_of[Table]()
+         ^^^^^^
 src/main.hype:43:17: error: `WHOLE` needs its own value
 comptime COPY = WHOLE
                 ^^^^^

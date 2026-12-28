@@ -26,3 +26,8 @@ Refused: what breaks first, by which each of those steps is built at today's pac
 13. **[`gpu fn`](proposals/gpu-fn.md)**. Its batch 0, `test_assert`, needs none of the rest and may come at any time.
 14. **[Files that a package names by address](proposals/package-files.md)**, and then **[SQLite](proposals/sqlite.md)**, the first to need them.
 15. **[Unicode's rules for text](proposals/unicode-text.md)**, in a package `hype.unicode`: where a text may be cut, normal forms, and text from right to left. Fonts and text layout stand on it.
+
+## Declined
+
+- **Which values that need each other are told is not held the same in both compilers where several circles share a wrong type.** 4 of 60,000 random programs made of such circles still differ, each refused by both, with a circle that is there. What a computation reaches through a type that
+  another found wrong is not known any more, so a full answer needs a graph of what every value and type asked for, kept by both compilers through every check, for programs that nobody writes.

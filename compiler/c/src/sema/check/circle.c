@@ -80,7 +80,7 @@ static bool hold_circle(const Checked *checked, Computing *v, Record *record, St
     return true;
 }
 bool awaits_value(const Checked *checked, const Record *record) {
-    return record->state == LAYING_OUT && !record->incomplete &&
+    return record->state == LAYING_OUT && !record->invalid_fields &&
            record->read_in != checked->computing;
 }
 bool field_cycle(Checked *checked, Record *record) {

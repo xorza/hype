@@ -1,0 +1,45 @@
+src/another_first.hype:4:43: error: `V0` needs its own value
+struct G1[T = Array[u8, 2]] { a: Array[T, V0] }
+                                          ^^
+src/another_first.hype:6:10: note: declared here
+comptime V0 = size_of[G0]()
+         ^^
+src/beside_wrong.hype:4:29: error: `V0` needs its own value
+struct G0[U] { c: Array[u8, V0] }
+                            ^^
+src/beside_wrong.hype:6:10: note: declared here
+comptime V0 = size_of[G1[u8]]()
+         ^^
+src/beside_wrong.hype:5:34: error: `T` is not declared
+struct G2[U = G0[u8]] { a: Array[T, V0], b: U }
+                                 ^
+src/holds_itself.hype:4:28: error: this field makes `G0` hold itself
+struct G0[T, U] { a: T, c: G0[U, U] }
+                           ^^^^^^^^
+src/holds_itself.hype:8:23: error: this field makes `Argument` hold itself
+struct Argument { it: G0[u8, Argument] }
+                      ^^^^^^^^^^^^^^^^
+src/named_again.hype:4:33: error: `V0` needs its own value
+struct G1[T = u8] { a: Array[T, V0] }
+                                ^^
+src/named_again.hype:6:10: note: declared here
+comptime V0 = size_of[G0]()
+         ^^
+src/one_by_other.hype:3:33: error: `V1` needs its own value
+struct G1[T = S0] { a: Array[T, V1], b: Array[(b: u8), V0] }
+                                ^^
+src/one_by_other.hype:5:10: note: declared here
+comptime V1 = size_of[G0]()
+         ^^
+src/two_values.hype:4:34: error: `V2` needs its own value
+struct G1[T = u8] { b: Array[u8, V2], c: T }
+                                 ^^
+src/two_values.hype:6:10: note: declared here
+comptime V2 = size_of[S0]()
+         ^^
+src/two_values.hype:5:34: error: `V0` needs its own value
+struct G0[T = u8] { a: Array[u8, V0] }
+                                 ^^
+src/two_values.hype:3:10: note: declared here
+comptime V0 = size_of[S0]()
+         ^^

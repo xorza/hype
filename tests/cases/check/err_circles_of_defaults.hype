@@ -1,0 +1,51 @@
+//- package.hype
+name = "corpus.err_circles_of_defaults"
+//- src/another_first.hype
+// A default names the value that the struct itself names, and another struct is read first.
+use core.mem.size_of
+struct S0 { f0: G0 }
+struct G1[T = Array[u8, 2]] { a: Array[T, V0] }
+struct G0[T = G1, U = (a: T, b: Array[u8, 2])] { a: Array[T, V0], b: U }
+comptime V0 = size_of[G0]()
+//- src/named_again.hype
+// The value is named again by what the default holds, which stands first in the file.
+use core.mem.size_of
+struct S0 { f0: G0 }
+struct G1[T = u8] { a: Array[T, V0] }
+struct G0[T = G1] { a: Array[u8, V0], b: T }
+comptime V0 = size_of[G0]()
+//- src/two_values.hype
+// Two values need themselves through one struct.
+use core.mem.size_of
+comptime V0 = size_of[S0]()
+struct G1[T = u8] { b: Array[u8, V2], c: T }
+struct G0[T = u8] { a: Array[u8, V0] }
+comptime V2 = size_of[S0]()
+struct S0 { f0: G1[G0] }
+//- src/one_by_other.hype
+// One of them needs the other, and both what holds them.
+use core.mem.size_of
+struct G1[T = S0] { a: Array[T, V1], b: Array[(b: u8), V0] }
+comptime V0 = size_of[Array[u8, V1]]()
+comptime V1 = size_of[G0]()
+struct G0[U = S1] { a: U }
+struct S0 { f0: u8 }
+struct S1 { f1: G1 }
+//- src/beside_wrong.hype
+// A field is wrong beside the value, and what holds it has a parameter.
+use core.mem.size_of
+struct G1[T] { b: G2 }
+struct G0[U] { c: Array[u8, V0] }
+struct G2[U = G0[u8]] { a: Array[T, V0], b: U }
+comptime V0 = size_of[G1[u8]]()
+//- src/holds_itself.hype
+// What holds itself holds no argument by that field, but one that is an argument of it holds itself too.
+use core.mem.size_of
+struct G1[T = Array[u8, V1]] { b: Array[u8, V0] }
+struct G0[T, U] { a: T, c: G0[U, U] }
+struct G2 { b: G1 }
+comptime V0 = size_of[G1]()
+comptime V1 = size_of[G0[u8, G2]]()
+struct Argument { it: G0[u8, Argument] }
+//- src/main.hype
+fn main() { }

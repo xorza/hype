@@ -16,8 +16,8 @@ static bool names_format(Type type) {
         return names_format(*element_of(type));
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            if (names_format(record_of(type)->members[i].type)) {
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            if (names_format(named_record(type)->members[i].type)) {
                 return true;
             }
         }
@@ -345,6 +345,51 @@ static Nesting *nest(Arena *arena, Record *record, Nesting *outer) {
     }
     return top;
 }
+static bool holds_argument(Type type, const Parameter *p) {
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+        type = *element_of(type);
+    }
+    if (type.kind == TYPE_PARAM) {
+        const Parameter *held = type_parameter(type);
+        return (held->reflected ? held->reflected->owner : held) == p;
+    }
+    const Record *record = record_if_any(type) ? type.data.record : NULL;
+    if (!record) {
+        return false;
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record->count; ++i) {
+            if (holds_argument(record->members[i].type, p)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Generics g = record->generics;
+    for (size_t i = 0; i < g.count; ++i) {
+        if (g.params[i]->by_value && holds_argument(g.args[i].type, p)) {
+            return true;
+        }
+    }
+    return false;
+}
+// Whether a field of `declared` that is not wrong holds the argument of `p`, which `by_value` says
+// of the fields as they are written.
+static bool still_holds(const Record *declared, const Parameter *p) {
+    bool wrong = false;
+    for (size_t i = 0; i < declared->count; ++i) {
+        wrong = wrong || declared->members[i].type.kind == UNKNOWN;
+    }
+    if (!wrong) {
+        return true;
+    }
+    for (size_t i = 0; i < declared->count; ++i) {
+        if (holds_argument(declared->members[i].type, p)) {
+            return true;
+        }
+    }
+    return false;
+}
 static void order_layout(Checker *c, Record *record, Record **records, size_t *count) {
     Nesting *top = record->nesting == UNSEEN_NEST ? nest(c->arena, record, NULL) : NULL;
     while (top) {
@@ -554,6 +599,17 @@ static void finish_declaration(Checker *c, Record *record) {
 static bool is_declaration(const Record *record) {
     return record->item && record->item->value.record == record;
 }
+void settle_fields(Checker *c, Record *record) {
+    if (!record->pending) {
+        return;
+    }
+    Checker inner = checking(c, record);
+    for (const PendingField *field = record->pending; field; field = field->next) {
+        inner.field = required(field->member->declaration, R_TY);
+        field->member->type = with_values(&inner, field->references, field->member->type);
+    }
+    record->pending = NULL;
+}
 static bool start_layout(Checker *c, Record *record) {
     if (record->state == READING) {
         return false;
@@ -569,19 +625,19 @@ static bool start_layout(Checker *c, Record *record) {
         if (record->state == UNREAD) {
             declare_fields(c, record);
         }
-        if (record->pending) {
-            Checker inner = checking(c, record);
-            for (const PendingField *field = record->pending; field; field = field->next) {
-                inner.field = required(field->member->declaration, R_TY);
-                field->member->type = with_values(&inner, field->references, field->member->type);
-            }
-            record->pending = NULL;
-        }
+        settle_fields(c, record);
         if (record->state != DECLARED) {
             return false;
         }
-    } else if (!record->unfilled || record->incomplete) {
-        return false;
+    } else {
+        if (record->item) {
+            // Before it is being laid out: a value that they name and that needs it goes through
+            // all of it.
+            settle_fields(c, record->item->value.record);
+        }
+        if (!record->unfilled || record->incomplete) {
+            return false;
+        }
     }
     record->state = LAYING_OUT;
     record->read_in = c->checked->computing;
@@ -598,51 +654,6 @@ static Record *held_record(Type type) {
         type = *element_of(type);
     }
     return record_if_any(type) ? type.data.record : NULL;
-}
-static bool holds_argument(Type type, const Parameter *p) {
-    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
-        type = *element_of(type);
-    }
-    if (type.kind == TYPE_PARAM) {
-        const Parameter *held = type_parameter(type);
-        return (held->reflected ? held->reflected->owner : held) == p;
-    }
-    const Record *record = record_if_any(type) ? type.data.record : NULL;
-    if (!record) {
-        return false;
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record->count; ++i) {
-            if (holds_argument(record->members[i].type, p)) {
-                return true;
-            }
-        }
-        return false;
-    }
-    const Generics g = record->generics;
-    for (size_t i = 0; i < g.count; ++i) {
-        if (g.params[i]->by_value && holds_argument(g.args[i].type, p)) {
-            return true;
-        }
-    }
-    return false;
-}
-// Whether a field of `declared` that is not wrong holds the argument of `p`, which `by_value` says
-// of the fields as they are written.
-static bool still_holds(const Record *declared, const Parameter *p) {
-    bool wrong = false;
-    for (size_t i = 0; i < declared->count; ++i) {
-        wrong = wrong || declared->members[i].type.kind == UNKNOWN;
-    }
-    if (!wrong) {
-        return true;
-    }
-    for (size_t i = 0; i < declared->count; ++i) {
-        if (holds_argument(declared->members[i].type, p)) {
-            return true;
-        }
-    }
-    return false;
 }
 static Record *next_record(Filling *top) {
     Record *r = top->record;
@@ -720,6 +731,14 @@ LayoutOrder order_layouts(Checker *c) {
                     order_layout(c, item->value.record, order.items, &order.count);
                 }
             }
+        }
+    }
+    // Each after those it holds, by which it may hold an argument no more.
+    for (size_t i = 0; i < order.count; ++i) {
+        const Generics g = order.items[i]->generics;
+        for (size_t j = 0; j < g.count; ++j) {
+            g.params[j]->by_value =
+                g.params[j]->by_value && still_holds(order.items[i], g.params[j]);
         }
     }
     return order;

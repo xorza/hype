@@ -70,6 +70,11 @@ static void read_defaults(Checker *c, Item *item) {
         }
     }
 }
+static void settle_record(Checker *c, Item *item) {
+    if (declares_record(item)) {
+        settle_fields(c, item->value.record);
+    }
+}
 static void read_type_item(Checker *c, Item *item) {
     if (!declares_record(item)) {
         return;
@@ -178,6 +183,9 @@ bool check(Checked *checked) {
             (void)declared_type(c, record->item);
         }
     }
+    // Before one with parameters is laid out as if it were a value: what a circle goes through is
+    // an instance of it.
+    each_item(checked, settle_record);
     each_item(checked, read_type_item);
     each_item(checked, settle_defaults);
     settle_argument_uses(c);

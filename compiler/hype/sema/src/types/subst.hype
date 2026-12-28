@@ -196,25 +196,20 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
         .Held(fields:, lies:) => {
-            // A value that a field of it needs, or of what it holds, needs it.
-            if lies is .Filling(depth) && program.comptimes.has_begun_after(depth) {
-                program.cycle_since(depth).drop()
-                program.layouts.set(
-                    &program.types,
-                    ty,
-                    env,
-                    Filled.Held(fields:, lies: Lies.Broken),
-                )
-                return FillEnd.Filled
+            let depth = match lies {
+                .Filling(depth:, ..) => depth,
+                _ => return FillEnd.Filled,
             }
-            if open.as_slice().position(&ty) is Some(nth) &&
-                    holds_itself(program, &open.as_slice()[nth..]) {
-                program.layouts.set(
-                    &program.types,
-                    ty,
-                    env,
-                    Filled.Held(fields:, lies: Lies.Broken),
-                )
+            // A value that a field of it needs, or of what it holds, needs it.
+            let is_needed = program.comptimes.has_begun_after(depth)
+            if is_needed {
+                program.cycle_since(depth).drop()
+            }
+            if is_needed ||
+                    open.as_slice().position(&ty) is Some(nth) &&
+                        holds_itself(program, &open.as_slice()[nth..]) {
+                let lies = Lies.Filling(depth:, is_broken: true)
+                program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
             }
             return FillEnd.Filled
         },
@@ -231,7 +226,7 @@ fn fill_in(program: &mut Program, ty: TyId, env: &Run, open: &mut Vec[TyId]) -> 
         return FillEnd.Filled
     }
     let fields = program.layouts.push_fields(fields.as_slice())
-    let lies = Lies.Filling(program.comptimes.depth())
+    let lies = Lies.Filling(depth: program.comptimes.depth(), is_broken: false)
     program.layouts.set(&program.types, ty, env, Filled.Held(fields:, lies:))
     open.push(ty)
     mut end = FillEnd.Filled
@@ -360,7 +355,8 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
 pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => {
-            program.layouts.get_in(&program.types, ty, env) is .Unknown | .Held(lies: .Broken, ..)
+            program.layouts.get_in(&program.types, ty, env) is
+                .Unknown | .Held(lies: .Broken | .Filling(is_broken: true, ..), ..)
         },
         .ArrayTy(elem:, ..) | .Slice(elem) => is_broken(program, elem, env),
         _ => false,
@@ -430,7 +426,7 @@ fn state(program: &Program, ty: TyId, env: &Run) -> String {
         .Not => return String.from(program.heap, "not"),
         .Unknown => return String.from(program.heap, "unknown"),
         .Derived => return String.from(program.heap, "derived"),
-        .Held(lies: .Open | .Filling(_), ..) => return String.from(program.heap, "open"),
+        .Held(lies: .Open | .Filling(..), ..) => return String.from(program.heap, "open"),
         .Held(lies: .Nowhere, ..) => return String.from(program.heap, "nowhere"),
         .Held(lies: .TooLarge, ..) => return String.from(program.heap, "too large"),
         .Held(lies: .Broken, ..) => return String.from(program.heap, "broken"),
