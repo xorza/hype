@@ -233,10 +233,8 @@ static size_t declare(Checker *c, Function *f) {
             }
         }
     }
-    if (external) {
-        if (f->result.kind != UNIT && f->result.kind != NEVER) {
-            external_type(c, child(n, R_RET), f->result);
-        }
+    if (external && f->result.kind != UNIT && f->result.kind != NEVER) {
+        external_type(c, child(n, R_RET), f->result);
     }
     if (test || (main_function && !external)) {
         check_entry(c, f, at);

@@ -12,7 +12,7 @@ typedef struct {
 
 typedef struct {
     enum {
-        MODE_UNKNOWN,
+        MODE_UNKNOWN = 0,
         MODE_OTHER = 0020000,
         MODE_DIRECTORY = 0040000,
         MODE_REGULAR = 0100000

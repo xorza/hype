@@ -10,14 +10,31 @@ if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
     # TinyCC 0.9.27 diagnoses glibc's format attributes in <stdio.h> with -Wunsupported.
     target_compile_options(checks INTERFACE -std=c99 -Wall -Wwrite-strings)
 elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
-    # GCC limits -Wextra-semi to C++. In C, -Wconversion includes -Wsign-conversion.
+    # All that Clang has, less what does not hold for C99 or for this code. A new version of it brings new ones.
+    set(everything -Weverything
+        # An older Clang does not know the names of all of these.
+        -Wno-unknown-warning-option
+        # C99 declares a variable where it is first needed.
+        -Wno-declaration-after-statement
+        # The code is never read as C++.
+        -Wno-c++-keyword -Wno-implicit-int-enum-cast -Wno-implicit-void-ptr-cast
+        # What the headers of a system bring: glibc's checked `printf` that is marked unused, a folder that is no
+        # part of Apple's SDK, and `<windows.h>`, which is `Windows.h` on the disk.
+        -Wno-nonportable-system-include-path -Wno-poison-system-directories -Wno-used-but-marked-unused
+        # Every index into what a pointer names, which only `std::span` of C++ answers.
+        -Wno-unsafe-buffer-usage
+        # Bytes between fields, and a small struct that is copied as it is returned, are no mistakes.
+        -Wno-nrvo -Wno-padded
+        # -Wswitch asks for a `case` for each enumerator where there is no `default`. The first of these asks for them
+        # beside a `default` too, and the second for a `default` beside all of them, which hides a new enumerator.
+        -Wno-switch-enum -Wno-switch-default)
+    # In C, -Wconversion includes -Wsign-conversion.
     target_compile_options(checks INTERFACE
         -Wall -Wextra -Wpedantic -Wshadow -Wundef -Wcast-qual -Wconversion
         -Wdouble-promotion -Wnull-dereference -Wimplicit-fallthrough -Wformat=2
         -Wstrict-prototypes -Wmissing-prototypes -Wwrite-strings -Wvla
         -Wformat-signedness -Wmissing-variable-declarations -Wunused-macros
-        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wextra-semi;-Wconditional-uninitialized;-Wassign-enum;-Wcast-align>"
-        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wcast-function-type-strict;-Wcomma;-Wunreachable-code-aggressive>"
+        "$<$<C_COMPILER_ID:Clang,AppleClang>:${everything}>"
         "$<$<C_COMPILER_ID:GNU>:-Wcast-align=strict;-Wduplicated-branches;-Wduplicated-cond;-Wlogical-op>"
         # Without it UBSan takes any array that ends a struct for one of no fixed length, and does not check its bounds.
         -fstrict-flex-arrays=3

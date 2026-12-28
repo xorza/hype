@@ -9,7 +9,7 @@ void is(Buffer *out, const char *file, int line, Text expected);
 
 // Slots of the function that is encoded for: one as far below the frame as the immediate of an
 // Arm64 `sub` reaches, and one a byte further.
-enum { NEAR, FAR, FRAME_SIZE = 8192 };
+enum { NEAR = 0, FAR = 1, FRAME_SIZE = 8192 };
 
 typedef struct {
     Instruction instruction;

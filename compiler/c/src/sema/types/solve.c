@@ -346,10 +346,8 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
             }
         }
     }
-    if (type.kind == DYN_TYPE) {
-        if (object_supertrait(type, goal)) {
-            return (Selection){.kind = ASSUMED};
-        }
+    if (type.kind == DYN_TYPE && object_supertrait(type, goal)) {
+        return (Selection){.kind = ASSUMED};
     }
     if (type.kind == TYPE_PARAM) {
         for (const Bound *b = type_parameter(type)->bounds; b; b = b->next) {
@@ -389,11 +387,13 @@ static size_t hash_goal(Generics g) {
     size_t hash = 0;
     for (size_t i = 0; i < g.count; ++i) {
         const Type type = g.args[i].type;
+        const Record *const record = record_if_any(type);
+        const Parameter *const parameter = parameter_if_any(type);
         hash = hash * 31U + type.kind;
-        if (record_if_any(type) && named_record(type)->item) {
-            hash = hash * 31U + (uintptr_t)record_if_any(type) / 8;
+        if (record && record->item) {
+            hash = hash * 31U + (uintptr_t)record / 8;
         } else if (type.kind == TYPE_PARAM) {
-            hash = hash * 31U + (uintptr_t)parameter_if_any(type) / 8;
+            hash = hash * 31U + (uintptr_t)parameter / 8;
         } else if (type.name) {
             for (const char *s = type.name; *s; ++s) {
                 hash = hash * 31U + (unsigned char)*s;

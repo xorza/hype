@@ -525,11 +525,13 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                     combine(c->arena, type_phrase(c->arena, type),
                             " is no tuple, and this pattern matches one", ""));
         return read_pattern(p, n, unknown_type());
-    } else if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
+    }
+    if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
         const Constructor ctor = constructor(c, n, type, PATTERN_CONSTRUCTOR);
         if (ctor.variant) {
             return named_pattern(p, n, type, ctor);
-        } else if (!ctor.base) {
+        }
+        if (!ctor.base) {
             if (of_variant) {
                 if (type.kind == UNKNOWN) {
                     return patterns_alone(p, n);

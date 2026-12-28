@@ -65,10 +65,9 @@ static void reach_written(Arena *arena, Reached *list, const Module *m, const No
 static const Node *declaration(const Trait *trait, Text name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-        if (n->kind == N_ASSOC_TYPE) {
-            if (same_text(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
-                return n;
-            }
+        if (n->kind == N_ASSOC_TYPE &&
+            same_text(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
+            return n;
         }
     }
     return NULL;

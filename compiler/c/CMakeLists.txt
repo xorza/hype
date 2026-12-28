@@ -191,6 +191,10 @@ add_library(compiler OBJECT
     src/target/host.c
     src/target/platform.c)
 target_include_directories(compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+if(CMAKE_C_COMPILER_ID MATCHES "Clang$")
+    # `==` of two floats is an operator of the language, and this file is what it does.
+    set_source_files_properties(src/sema/value/float.c PROPERTIES COMPILE_OPTIONS -Wno-float-equal)
+endif()
 target_link_libraries(compiler PRIVATE frontend checks)
 # Apart from the rest, as the test of what they encode is built with their files.
 add_library(encoders OBJECT src/codegen/arm.c src/codegen/arm_ops.c src/codegen/x86.c)

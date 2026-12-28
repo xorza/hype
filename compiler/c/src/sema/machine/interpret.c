@@ -515,7 +515,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             return;
         }
     }
-    const size_t calls = entry->constant ? CONSTANT_CALLS : FRAME_COUNT;
+    const size_t calls = entry->constant ? (size_t)CONSTANT_CALLS : (size_t)FRAME_COUNT;
     uint64_t steps = entry->constant ? CONSTANT_STEPS : UINT64_MAX;
     size_t depth = 0;
     Frame *frame = enter(machine, NULL, depth, entry);

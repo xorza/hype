@@ -764,10 +764,9 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         if (p && !local_binding(c, id) && p->node->kind == N_TYPE_PARAM) {
             return type_method(c, n, c->generics.args[p->index].type, at, want);
         }
-        if (u && u->node && !local_binding(c, id)) {
-            if (u->node->kind == N_STRUCT || u->node->kind == N_ENUM) {
-                return record_method(c, n, base, u, at, want);
-            }
+        if (u && u->node && !local_binding(c, id) &&
+            (u->node->kind == N_STRUCT || u->node->kind == N_ENUM)) {
+            return record_method(c, n, base, u, at, want);
         }
         if (type_name(u) && !local_binding(c, id)) {
             const Type owner = named_owner(c, u, base);

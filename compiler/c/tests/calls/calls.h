@@ -5,7 +5,7 @@
 #include <string.h>
 
 typedef enum {
-    IO_OK,
+    IO_OK = 0,
     IO_NOT_PERMITTED = 1,
     IO_NOT_FOUND = 2,
     IO_FAILED = 5,
@@ -19,9 +19,9 @@ typedef enum {
     IO_TOO_MANY = 24,
     IO_NO_SPACE = 28,
     IO_PIPE = 32,
-    IO_NO_MORE,
+    IO_NO_MORE = 33,
     IO_NAME_TOO_LONG = 36,
-    IO_UNKNOWN
+    IO_UNKNOWN = 37
 } CallError;
 typedef struct FileSlot FileSlot;
 typedef struct {
