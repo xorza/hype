@@ -297,16 +297,9 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
         schedule(work, callee);
         return;
     }
-    if (callee->origin && callee->origin->invalid_signature) {
+    if (callee->origin->invalid_signature || !valid_instance_arguments(callee->generics)) {
         caller->invalid = true;
         return;
-    }
-    for (size_t i = 0; i < callee->generics.count; ++i) {
-        if (callee->generics.params[i]->invalid_bound ||
-            incomplete_layout(callee->generics.args[i].type)) {
-            caller->invalid = true;
-            return;
-        }
     }
     Checked *checked = work->checked;
     Arena *arena = checked->program->arena;

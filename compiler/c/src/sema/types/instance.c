@@ -35,6 +35,14 @@ bool inferred(Generics g) {
     }
     return true;
 }
+bool valid_instance_arguments(Generics g) {
+    for (size_t i = 0; i < g.count; ++i) {
+        if (g.params[i]->invalid_bound || incomplete_layout(g.args[i].type)) {
+            return false;
+        }
+    }
+    return true;
+}
 bool same_argument(Argument a, Argument b) {
     return a.bits == b.bits && a.symbol == b.symbol && same_type(a.type, b.type);
 }

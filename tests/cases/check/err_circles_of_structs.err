@@ -40,3 +40,18 @@ struct Twice { cells: Array[u8, TWICE] }
 src/main.hype:28:10: note: declared here
 comptime TWICE = twice()
          ^^^^^
+src/main.hype:39:36: error: `CIRCULAR` needs its own value
+struct Circular { bytes: Array[u8, CIRCULAR] }
+                                   ^^^^^^^^
+src/main.hype:44:10: note: declared here
+comptime CIRCULAR = number[Fine, Circular]()
+         ^^^^^^^^
+src/main.hype:42:20: error: `UNKNOWN` needs its own value
+comptime UNKNOWN = UNKNOWN
+                   ^^^^^^^
+src/main.hype:42:10: note: declared here
+comptime UNKNOWN = UNKNOWN
+         ^^^^^^^
+src/main.hype:51:23: error: expected `u16`, found `usize`
+fn pointer() -> u16 { POINTER }
+                      ^^^^^^^

@@ -187,7 +187,7 @@ static LayoutState enum_layout(Record *r, Layout *layout) {
     return state;
 }
 bool incomplete_layout(Type type) {
-    while (type.kind == ARRAY_TYPE) {
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
         type = *element_of(type);
     }
     return type.kind == UNKNOWN || (record_if_any(type) && record_of(type)->incomplete);

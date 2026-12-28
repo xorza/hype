@@ -11,6 +11,7 @@ Type substitute(Arena *arena, Generics g, Type pattern);
 void infer(Generics g, Type pattern, Type actual);
 void infer_arguments(Generics g, Generics from, Generics to);
 bool inferred(Generics g);
+bool valid_instance_arguments(Generics g);
 bool same_argument(Argument a, Argument b);
 bool same_arguments(Generics a, Generics b);
 Nested argument_types(Generics g);

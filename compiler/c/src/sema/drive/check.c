@@ -170,8 +170,7 @@ bool check(Checked *checked) {
         }
         Generics args = method->generics;
         args.args = impl->header.args.args;
-        if (incomplete_layout(args.args[0].type)) {
-            // What is wrong with the type is told of where it is declared.
+        if (!valid_instance_arguments(args)) {
             continue;
         }
         Function *f = function_instance(c->arena, method, args);

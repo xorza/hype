@@ -103,6 +103,17 @@ struct Pending {
     Function *function;
     Pending *next;
 };
+// A constant can run an instance before the declarations of its type arguments are read.
+static bool prepare_arguments(Checker *c, Generics g) {
+    for (size_t i = 0; i < g.count; ++i) {
+        Type type = g.args[i].type;
+        if (type.kind == SLICE_TYPE) {
+            type = *element_of(type);
+        }
+        read_held(c, type);
+    }
+    return !c->function->invalid && valid_instance_arguments(g);
+}
 static bool prepare_function(Checker *c, Function *caller, Function *f, const Instruction *call,
                              Pending **tail) {
     if (!f) {
@@ -118,7 +129,8 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     }
     lower_body(c->checked, master, c->checked->program->arena);
     if (f->origin && !f->mir) {
-        if (caller->depth >= 128 || oversized_list(argument_types(f->generics))) {
+        if (caller->depth >= 128 || oversized_list(argument_types(f->generics)) ||
+            !prepare_arguments(c, f->generics)) {
             return false;
         }
         f->depth = caller->depth + 1;
@@ -526,6 +538,10 @@ static void check_own_value(Checker *c) {
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
+    if (f->origin && !prepare_arguments(c, f->generics)) {
+        f->invalid = true;
+        return;
+    }
     if (f->origin && !f->origin->reflecting) {
         lower_body(c->checked, f->origin, c->checked->program->arena);
         if (!f->origin->mir || f->origin->invalid) {

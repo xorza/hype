@@ -35,3 +35,20 @@ struct Wide { fine: Fine }
 comptime FINE = size_of[u32]()
 comptime WIDE = size_of[Wide]()
 fn main() { let _: Array[u8, WIDE] = [1, 2, 3, 4] }
+
+// A generic instance needs each argument's layout even if the body ignores it.
+fn number[T, @unsized U]() -> usize { 1 }
+struct Before { bytes: Array[u8, BROKEN] }
+struct Circular { bytes: Array[u8, CIRCULAR] }
+struct Later { bytes: Array[u8, UNKNOWN] }
+struct Sized { bytes: Array[u8, 3] }
+comptime UNKNOWN = UNKNOWN
+comptime BROKEN = number[Fine, [Later]]()
+comptime CIRCULAR = number[Fine, Circular]()
+comptime FIRST_BAD = number[Held, Fine]()
+comptime SECOND_BAD = number[Fine, Array[Held, 2]]()
+comptime POINTER = number[Sized, *Held]()
+fn broken() -> u16 { BROKEN }
+fn first_bad() -> u16 { FIRST_BAD }
+fn second_bad() -> u16 { SECOND_BAD }
+fn pointer() -> u16 { POINTER }
