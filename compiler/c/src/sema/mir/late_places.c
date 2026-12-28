@@ -170,7 +170,11 @@ static Path path_to(Arena *arena, const Expr *e) {
         length += step->kind == PROJECT;
     }
     Path path = {.fields = NEW(arena, size_t, length)};
-    while (e->kind != BINDING) {
+    for (; e; e = e->first) {
+        if (e->kind == BINDING) {
+            path.root = e->value.binding;
+            return path;
+        }
         if (e->kind == PROJECT) {
             path.fields[path.count++] = e->value.member->index;
         } else if (e->kind == INDEX || e->kind == SLICE) {
@@ -178,9 +182,7 @@ static Path path_to(Arena *arena, const Expr *e) {
         } else if (e->kind != DEREF && e->kind != TAKE) {
             return path;
         }
-        e = e->first;
     }
-    path.root = e->value.binding;
     return path;
 }
 static bool overlap(Path a, Path b) {

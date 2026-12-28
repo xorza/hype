@@ -1,6 +1,5 @@
 #include "dynamic.h"
 #include "instance.h"
-#include "named_values.h"
 #include "sema/check/effects.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"

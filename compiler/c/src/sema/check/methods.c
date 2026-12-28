@@ -6,6 +6,7 @@
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
+#include <stdlib.h>
 #include <string.h>
 
 static bool builtin_owner(Type a, Type b) {
@@ -18,9 +19,9 @@ static bool builtin_owner(Type a, Type b) {
     return element_if_any(b) || same_type(a, b);
 }
 Function *associated_item(const Checked *checked, Type type, const char *name) {
-    const bool nominal = record_if_any(type) && named_record(type)->item;
-    Function *head =
-        nominal ? named_record(type)->item->value.record->methods : checked->builtin_methods;
+    const Record *record = record_if_any(type);
+    const bool nominal = record && record->item;
+    Function *head = nominal ? record->item->value.record->methods : checked->builtin_methods;
     for (Function *f = head; f; f = f->next_method) {
         if (!nominal && !builtin_owner(type, f->owner)) {
             continue;
@@ -212,7 +213,13 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     if (!check_impl_parameters(c, used)) {
         return false;
     }
-    Record *record = !effect && item ? item->value.record : NULL;
+    Record *record = NULL;
+    if (!effect && item) {
+        record = item->value.record;
+        if (!record) {
+            abort();
+        }
+    }
     Function **head = effect   ? &effect->functions
                       : record ? &record->methods
                                : &c->checked->builtin_methods;
