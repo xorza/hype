@@ -11,7 +11,7 @@ use sink.{Sink, VariantHead}
 
 comptime STYLE: Style = Style(step: 4, space: " ", has_last_comma: true)
 
-pub struct TextSink {
+pub struct HonSink {
     heap: Heap,
     page: Page,
     /// Whether the field that is next is the only one of its variant, and stands without its name.
@@ -27,9 +27,9 @@ impl<T: Show> Show for Quoted<T> {
     }
 }
 
-impl TextSink {
-    pub fn new(heap: Heap, layout: Layout) -> TextSink {
-        TextSink(heap:, page: Page.new(heap, layout, STYLE), is_bare: false)
+impl HonSink {
+    pub fn new(heap: Heap, layout: Layout) -> HonSink {
+        HonSink(heap:, page: Page.new(heap, layout, STYLE), is_bare: false)
     }
 
     pub fn finish(self: Self) -> String {
@@ -37,7 +37,7 @@ impl TextSink {
     }
 }
 
-impl Sink for TextSink {
+impl Sink for HonSink {
     fn boolean(self: &mut Self, value: bool) {
         self.page.put(value)
     }
@@ -142,7 +142,7 @@ impl Sink for TextSink {
     }
 }
 
-impl TextSink {
+impl HonSink {
     /// The entry before the next key, or before the end of its map, ends.
     fn entry_end(self: &mut Self) {
         if !self.page.is_first {

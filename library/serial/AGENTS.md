@@ -3,7 +3,7 @@
 Values to text and bytes, and back. The language server goes by its JSON.
 
 `Encode` and `Decode` are derived, and alone see a program's types. They speak to a `Sink` and from a `Source`, of which each format has one:
-`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too, and `text/text_sink.hype` and `text/text_source.hype`. `page.hype` is how a text is laid out and `cursor.hype` how one is gone through, for JSON and for Hype's syntax, and `name.hype` what a
+`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too, and `hon/hon_sink.hype` and `hon/hon_source.hype`. `page.hype` is how a text is laid out and `cursor.hype` how one is gone through, for JSON and for Hype's syntax, and `name.hype` what a
 field is called in each.
 
 **All of it**
@@ -83,9 +83,9 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 
 **Hype's syntax**
 
-What it looks like is in the documentation of `text.hype`. The parser of the compiler takes what it writes, which the language server's `values.hype` holds.
+What it looks like is in the documentation of `hon.hype`. The parser of the compiler takes what it writes, which the language server's `values.hype` holds.
 
-- **`text` is written by the rules of the language's own syntax**: a variant with one field has it without its name, `Potion(20)`, one with none is its name, and `Some(3)` is written so. It is no program, as a
+- **`hon` is written by the rules of the language's own syntax**: a variant with one field has it without its name, `Potion(20)`, one with none is its name, and `Some(3)` is written so. It is no program, as a
   `String` is made by a heap. Cost: a variant that gains a second field, and a field that becomes an `Option`, are written another way, so an older text of either is an error.
 - **A map is a list of its entries, `[(key: "a", value: 1)]`**, as the language has no literal of a map and gives the entries of one so. Refused: `{"a": 1}`, which is no expression of the language.
 - **A variant stands without its enum**, as `Show` writes it, and `Item.Potion(20)` is read too, where the enum is that one.

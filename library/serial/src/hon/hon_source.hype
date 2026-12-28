@@ -11,7 +11,7 @@ use name.TypeName
 use read_error.{Kind, ReadError, ReadErrorKind}
 use source.{Found, Source, Tag}
 
-pub struct TextSource {
+pub struct HonSource {
     cursor: Cursor,
     /// What was read last: a text with its escapes as their characters, or the digits of a number with no `_`.
     plain: String,
@@ -29,10 +29,10 @@ struct Written {
     base: u32,
 }
 
-impl TextSource {
-    pub fn new(heap: Heap, text: &Str) -> TextSource {
-        TextSource(
-            cursor: Cursor.new(heap, text, Rules.Hype),
+impl HonSource {
+    pub fn new(heap: Heap, text: &Str) -> HonSource {
+        HonSource(
+            cursor: Cursor.new(heap, text, Rules.Hon),
             plain: String.new(heap),
             bare: Vec.new(heap),
         )
@@ -283,7 +283,7 @@ fn is_type(name: &TypeName, found: &Str) -> bool {
     found == name.own || !name.was.is_empty() && found == name.was
 }
 
-impl Source for TextSource {
+impl Source for HonSource {
     fn heap(self: &Self) -> Heap {
         self.cursor.heap
     }
@@ -528,7 +528,7 @@ impl Source for TextSource {
     }
 }
 
-impl TextSource {
+impl HonSource {
     /// Goes past the bracket that ends one value, and a comma before it.
     fn end(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.skip_space()

@@ -16,7 +16,7 @@ pub enum Rules {
     /// Space, and a comma between two values.
     Json,
     /// Comments too, and a comma after the last value.
-    Hype,
+    Hon,
 }
 
 /// Where a reader is in a text, and what brackets it is in.

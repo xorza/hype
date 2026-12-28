@@ -22,20 +22,20 @@ use core.alloc.Heap
 use core.string.String
 use decode.Decode
 use encode.Encode
+use hon.hon_sink.HonSink
+use hon.hon_source.HonSource
 use layout.Layout
 use read_error.ReadError
-use text.text_sink.TextSink
-use text.text_source.TextSource
 
 export fn write<T: Encode>(heap: Heap, value: &T, layout: Layout) -> String {
-    mut to = TextSink.new(heap, layout)
+    mut to = HonSink.new(heap, layout)
     value.encode(&mut to)
     to.move().finish()
 }
 
 /// The value that `text` is.
 export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    mut from = TextSource.new(heap, text)
+    mut from = HonSource.new(heap, text)
     let value = T.decode(&mut from)?
     from.finish()?
     Ok(value.move())

@@ -10,31 +10,29 @@ use core.string.String
 use core.vec.Vec
 use decode.Decode
 use encode.Encode
+use hon
 use json.value.Json
 use layout.Layout
 use name.Was
 use read_error.{ReadError, ReadErrorKind}
 use tests.{Item, Nothing, Place, Save, Side, Tree, error_of, save}
-use text
 
 /// `value` is `line` on one line, and comes back from it and from what is laid out.
 fn is_text<T: Encode + Decode + Eq>(heap: Heap, value: &T, line: &Str) {
-    let written = text.write(heap, value, Layout.OneLine)
+    let written = hon.write(heap, value, Layout.OneLine)
     if written.as_str() != line {
         panic("it is ${written}, and not ${line}")
     }
     for layout in &[Layout.OneLine, Layout.Pretty] {
-        let written = text.write(heap, value, *layout)
-        let back: T = text.read(heap, written.as_str()) catch error {
-            panic("${written}: ${error}")
-        }
+        let written = hon.write(heap, value, *layout)
+        let back: T = hon.read(heap, written.as_str()) catch error { panic("${written}: ${error}") }
         assert(back == *value)
     }
 }
 
 /// `line` is read as `expected`.
 fn reads<T: Decode + Eq + Show>(heap: Heap, line: &Str, expected: T) {
-    let read: T = text.read(heap, line) catch error { panic("${line}: ${error}") }
+    let read: T = hon.read(heap, line) catch error { panic("${line}: ${error}") }
     if read != expected {
         panic("${line} is read as ${read}")
     }
@@ -42,7 +40,7 @@ fn reads<T: Decode + Eq + Show>(heap: Heap, line: &Str, expected: T) {
 
 /// `line` is no `T`, and the error says `told`.
 fn is_wrong<T: Decode>(heap: Heap, line: &Str, told: &Str) {
-    let read: Result<T, ReadError> = text.read(heap, line)
+    let read: Result<T, ReadError> = hon.read(heap, line)
     let error = String.from(heap, error_of(read.move()))
     if error.as_str() != told {
         panic("${line}: it says ${error}")
@@ -56,7 +54,7 @@ test "a value is what it is in a program" fn(heap: Heap) {
         &save,
         "Save(level: 7, name: \"Ann\", lives: 3, items: [Key, Potion(20), Map(of: \"north\", folds: None)], place: None)",
     )
-    let pretty = text.write(heap, &save, Layout.Pretty)
+    let pretty = hon.write(heap, &save, Layout.Pretty)
     let whole = "
         Save(
             level: 7,
@@ -122,7 +120,7 @@ test "each kind of value is written and comes back" fn(heap: Heap) {
         &all,
         "All(a: (), b: Nothing(), c: [], d: [0.1, -1.0, inf], e: '\\'', f: [(key: \"k\", value: [Right, Left]), (key: \"l\", value: [])], g: Err(-9223372036854775808), h: Some(Place(x: 1.5, y: -2.0)), i: Holder(of: Some(3)), j: [(key: 5, value: [(key: 1, value: 2), (key: 3, value: 4)])])",
     )
-    let pretty = text.write(heap, &all, Layout.Pretty)
+    let pretty = hon.write(heap, &all, Layout.Pretty)
     let whole = "
         All(
             a: (),
@@ -168,10 +166,10 @@ test "a text and a character come back whatever is in them" fn(heap: Heap) {
     ]
     for one in &texts {
         let own = String.from(heap, *one)
-        let written = text.write(heap, &own, Layout.OneLine)
+        let written = hon.write(heap, &own, Layout.OneLine)
         reads(heap, written.as_str(), own.move())
         for c in one.chars() {
-            let written = text.write(heap, &c, Layout.OneLine)
+            let written = hon.write(heap, &c, Layout.OneLine)
             reads(heap, written.as_str(), c)
         }
     }
@@ -180,18 +178,18 @@ test "a text and a character come back whatever is in them" fn(heap: Heap) {
 
 test "every number comes back" fn(heap: Heap) {
     for one in &[0.0_f64, -0.0, 0.1, 1e300, 5e-324, 1.0 / 0.0, -1.0 / 0.0, 123_456_789.125] {
-        let written = text.write(heap, one, Layout.OneLine)
-        let back: f64 = text.read(heap, written.as_str()) catch error { panic("${error}") }
+        let written = hon.write(heap, one, Layout.OneLine)
+        let back: f64 = hon.read(heap, written.as_str()) catch error { panic("${error}") }
         assert(back == *one)
         // The sign of a zero too.
         assert(1.0 / back == 1.0 / *one)
     }
-    let none = text.write(heap, &(0.0_f32 / 0.0), Layout.OneLine)
-    let back: f32 = text.read(heap, none.as_str()) catch error { panic("${error}") }
+    let none = hon.write(heap, &(0.0_f32 / 0.0), Layout.OneLine)
+    let back: f32 = hon.read(heap, none.as_str()) catch error { panic("${error}") }
     assert(back != back)
     is_text(heap, &0xffff_ffff_ffff_ffff_u64, "18446744073709551615")
     is_text(heap, &-128_i8, "-128")
-    let json: Json = text.read(
+    let json: Json = hon.read(
         heap,
         "List([Null, Number(-1_0.5), Object([(key: \"a\", value: Bool(true))])])",
     ) catch error { panic("${error}") }
@@ -309,7 +307,7 @@ test "a number is by the rules of a literal" fn(heap: Heap) {
         (line: "0b12", at: 3),
     ]
     for (line:, at:) in &malformed {
-        let read: Result<i64, ReadError> = text.read(heap, *line)
+        let read: Result<i64, ReadError> = hon.read(heap, *line)
         let error = error_of(read.move())
         if error.at() != *at {
             panic("${line}: ${error}")
@@ -362,16 +360,16 @@ fn nested(heap: Heap, count: usize) -> String {
 
 test "128 values in each other are read, and one more is an error" fn(heap: Heap) {
     // The list of the last is one more than its trees.
-    let read: Result<Tree, ReadError> = text.read(heap, nested(heap, 127).as_str())
+    let read: Result<Tree, ReadError> = hon.read(heap, nested(heap, 127).as_str())
     assert(read is Ok(_))
-    let read: Result<Tree, ReadError> = text.read(heap, nested(heap, 128).as_str())
+    let read: Result<Tree, ReadError> = hon.read(heap, nested(heap, 128).as_str())
     assert(error_of(read.move()).kind() == ReadErrorKind.TooDeep)
 }
 
 test "a text that is cut short or changed is an error or a value" fn(heap: Heap) {
-    let written = text.write(heap, &save(heap), Layout.OneLine)
+    let written = hon.write(heap, &save(heap), Layout.OneLine)
     for len in 0..written.len() {
-        let read: Result<Save, ReadError> = text.read(heap, &written.as_str()[..len])
+        let read: Result<Save, ReadError> = hon.read(heap, &written.as_str()[..len])
         error_of(read.move()).drop()
     }
     mut bytes = Vec.from_slice(heap, written.as_str().as_bytes())
@@ -380,7 +378,7 @@ test "a text that is cut short or changed is an error or a value" fn(heap: Heap)
         for byte in 0..128_u32 {
             bytes[at] = u8.from(byte)
             let line = Str.from_bytes(bytes.as_slice()) else { continue }
-            let read: Result<Save, ReadError> = text.read(heap, line)
+            let read: Result<Save, ReadError> = hon.read(heap, line)
             read.drop()
         }
         bytes[at] = was

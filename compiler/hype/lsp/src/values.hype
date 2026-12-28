@@ -7,8 +7,8 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use serial.encode.Encode
+use serial.hon
 use serial.layout.Layout
-use serial.text
 use syntax.ast.Ast
 
 @derive(Encode)
@@ -43,7 +43,7 @@ test "a value in the language's syntax is an expression to its parser" fn(heap: 
         none: (),
     )
     for layout in &[Layout.OneLine, Layout.Pretty] {
-        let written = text.write(heap, &save, *layout)
+        let written = hon.write(heap, &save, *layout)
         let manifest = String.from(heap, "value = ${written.as_str()}\n")
         let ast = Ast.parse_manifest(heap, manifest.as_str())
         for error in ast.errors() {
