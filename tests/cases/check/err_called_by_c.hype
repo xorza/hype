@@ -63,6 +63,8 @@ fn values(x: i64) {
     let f = prints
     let f: &fn(i64) -> i64 = trusts
     let f: &fn(i64) -> i64 = doubled
+    let f: &fn(i32) -> i64 = doubled
+    let f: &fn() = doubled
     let f = trusts
     f(1).drop()
     unsafe {

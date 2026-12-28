@@ -492,6 +492,7 @@ pub(parent) fn function_value(
     mut is_open = false
     if !takes_and_returns(checker, written, expected, Unify.Bind, &mut is_open) {
         forget_args(checker, generics)
+        let found = own_ty(checker, def, signature, found, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
     if is_open {
@@ -515,6 +516,7 @@ pub(parent) fn function_value(
     let is_given = !checker.names.program.types.positions[given].is_empty()
     if !is_lent_by_effects && !is_given && !borrows_within(checker, signature, taken.fn_ty) {
         forget_args(checker, generics)
+        let found = own_ty(checker, def, signature, found, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
     let first = checker.body.hir.bindings.len()
@@ -583,10 +585,28 @@ fn extern_fn_value(
             return checker.error_expr(node)
         }
     }
+    let ty = extern_ty(checker, signature, generics)
+    checker.push(Expr.Function(def), ty, node)
+}
+
+fn extern_ty(checker: &mut Checker, signature: Signature, generics: ArgsId) -> TyId {
     let Signature(params:, ret:, ..) = signature
     let ty = checker.names.intern(TyKind.ExternFn(params:, ret:))
-    let ty = declared(checker, ty, generics)
-    checker.push(Expr.Function(def), ty, node)
+    declared(checker, ty, generics)
+}
+
+/// The type of the function `def` itself, which is `fn_ty` where it is called as Hype's are.
+fn own_ty(
+    checker: &mut Checker,
+    def: DefId,
+    signature: Signature,
+    fn_ty: FnTy,
+    generics: ArgsId,
+) -> TyId {
+    match checker.names.program.linkage(def) {
+        .Own => checker.names.intern(TyKind.Fn(fn_ty)),
+        .Extern => extern_ty(checker, signature, generics),
+    }
 }
 
 /// The `fn` type of a function of `signature` with the generic arguments `generics`, each effect it
@@ -634,12 +654,14 @@ fn fn_of(
 }
 
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
-fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
-    let program = &*checker.names.program
-    let is_count_same = fn_written_count(program, found.params) ==
-        fn_written_count(program, expected.params)
+fn other_fn(checker: &mut Checker, found: TyId, expected: FnTy, node: NodeId) -> ExprId {
+    let found_count = match checker.kind(found) {
+        .Fn(fn_ty) => fn_written_count(checker.names.program, fn_ty.params),
+        .ExternFn(params:, ..) => checker.names.program.types.lists[params].len(),
+        _ => panic("a function is of the type of one"),
+    }
+    let is_count_same = found_count == fn_written_count(checker.names.program, expected.params)
     let expected = checker.names.intern(TyKind.Fn(expected))
-    let found = checker.names.intern(TyKind.Fn(found))
     // Beside one that is reported nothing says that the two are not of one type, but for how many each
     // takes.
     if is_count_same && checker.names.program.types.facts(found).holds_error {
@@ -986,6 +1008,7 @@ pub(parent) fn closure_as(
         let ty = checker.names.intern(TyKind.Fn(found))
         let ty = resolved(checker, ty)
         if checker.kind(ty) is .Fn(found) && !checker.names.program.types.facts(ty).holds_error {
+            let found = checker.names.intern(TyKind.Fn(found))
             other_fn(checker, found, fn_ty, node).drop()
         }
         // What it is not explains what nothing states of it.

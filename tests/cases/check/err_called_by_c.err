@@ -76,24 +76,30 @@ src/main.hype:59:13: error: `values` does not declare `Out`, which `prints` uses
 src/main.hype:60:30: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
     let f: &fn(i64) -> i64 = trusts
                              ^^^^^^
-src/main.hype:63:5: error: an `extern fn` is called in an `unsafe` block, as C may have given it
+src/main.hype:62:30: error: expected `fn(i32) -> i64`, found `extern fn(i64) -> i64`
+    let f: &fn(i32) -> i64 = doubled
+                             ^^^^^^^
+src/main.hype:63:20: error: expected `fn()`, found `extern fn(i64) -> i64`
+    let f: &fn() = doubled
+                   ^^^^^^^
+src/main.hype:65:5: error: an `extern fn` is called in an `unsafe` block, as C may have given it
     f(1).drop()
     ^^^^
-src/main.hype:65:9: error: expected 1 argument, found 2
+src/main.hype:67:9: error: expected 1 argument, found 2
         f(1, 2).drop()
         ^^^^^^^
-src/main.hype:66:11: error: expected `i64`, found `&Str`
+src/main.hype:68:11: error: expected `i64`, found `&Str`
         f("a").drop()
           ^^^
-src/main.hype:67:11: error: a call does not name its arguments
+src/main.hype:69:11: error: a call does not name its arguments
         f(x: 1).drop()
           ^^^^
-src/main.hype:72:40: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+src/main.hype:74:40: error: a comptime value reaches this `extern fn`: a function has an address only in the program
 comptime HELD: extern fn(i64) -> i64 = doubled
                                        ^^^^^^^
-src/main.hype:75:13: error: a comptime value reaches this `extern fn`: a function has an address only in the program
+src/main.hype:77:13: error: a comptime value reaches this `extern fn`: a function has an address only in the program
     let f = doubled
             ^^^^^^^
-src/main.hype:80:33: error: expected `extern fn(*_) -> i32`, found an integer
+src/main.hype:82:33: error: expected `extern fn(*_) -> i32`, found an integer
 fn wrong_result() -> i64 { same(1) }
                                 ^
