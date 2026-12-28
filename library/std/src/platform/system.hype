@@ -275,28 +275,22 @@ pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
 
 /// Makes a file and opens it to write, for it to take the place of `old`: as `open_like` where there is one, else as a new one.
 pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
-    for _ in 0..OPEN_FOR_TRIES_MAX {
-        let there = match unsafe { itself(old) } {
-            Err(.NotFound) => return unsafe { open(path, OpenMode.WriteNew) },
-            there => there?,
-        }
-        // What a link leads to is asked of links alone: of a file that is about to go Windows says for as long as that takes that it
-        // is there, and that nothing is where it leads to.
-        let kind = if there.kind == FileKind.Other {
-            unsafe { info(old) }?.kind
-        } else {
-            there.kind
-        }
-        if kind != FileKind.File {
-            fail IoError.AlreadyExists
-        }
-        match unsafe { open_like(path, old) } {
-            // `old` was taken away since.
-            Err(.NotFound) => (),
-            opened => return opened.move(),
-        }
+    let there = match unsafe { itself(old) } {
+        Err(.NotFound) => return unsafe { open(path, OpenMode.WriteNew) },
+        there => there?,
     }
-    fail IoError.NotFound
+    // What a link leads to is asked of links alone: of a file that is about to go Windows says for as long as that takes that it
+    // is there, and that nothing is where it leads to.
+    let kind = if there.kind == FileKind.Other { unsafe { info(old) }?.kind } else { there.kind }
+    if kind != FileKind.File {
+        fail IoError.AlreadyExists
+    }
+    match unsafe { open_like(path, old) } {
+        // `old` was taken away since, so there is none to be like. One that comes again is not looked for, as that may go on
+        // for ever.
+        Err(.NotFound) => unsafe { open(path, OpenMode.WriteNew) },
+        opened => opened.move(),
+    }
 }
 
 /// Returns once what a file was given is on the disk before whatever is written after.
@@ -698,9 +692,6 @@ pub unsafe fn set_mask(mask: usize) {
 
 /// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.
 local comptime REAL_PATH_TRIES_MAX = 100_u32
-
-/// How often it is asked what is where a file is to be put, where that is gone by the next step.
-comptime OPEN_FOR_TRIES_MAX = 100_u32
 
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result<(), IoError> {
     check_path(path)?

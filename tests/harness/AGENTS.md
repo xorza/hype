@@ -30,6 +30,7 @@ Decisions:
 - **What a command line gives is a test of `commands.rs`, and no suite of cases.** Refused: a form of case with steps, a language of its own
   for some forty tests.
 - **As many programs run at a time as the machine has cores**, by the slots of `slots.rs`, whatever the tests ask for, so that none is slowed by a crowd and reaches a limit of time. The build that starts at the bootstrap takes none, as the whole run waits for it.
+- **What cannot be taken away after a test is an error at once**, also where Windows refuses it for [an executable that just ran](../../docs/ISSUES.md). The user's choice, for now. Refused: to try again for a while, as [Go's `testing`](https://github.com/golang/go/blob/master/src/testing/testing.go) does, which hides what holds the file. Cost: such a refusal fails a run.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **The `hype` processes that a run starts share one compiler cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for the
   many cases that name it. `kept.rs` holds what is built and told by it to what a cache of nothing gives. Each case that is run is built with the checked bodies that are kept, and by
