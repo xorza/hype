@@ -40,6 +40,15 @@ src/main.hype:43:7: error: `@lang(iterator)` marks a trait
 src/main.hype:46:36: error: expected an effect
 test "not an effect" fn() uses dyn i32 { }
                                    ^^^
+src/main.hype:48:22: error: `Absent` is not declared
+struct Defaulted[T = Absent, U = Defaulted] { value: T, other: U }
+                     ^^^^^^
+src/main.hype:49:21: error: `[i32]` has no size of its own, so it is held behind a reference or a pointer
+struct Sizeless[T = [i32]] { value: &T }
+                    ^^^^^
+src/main.hype:52:31: error: `Open` is must-close, and `T` of `Sizeless` takes no must-close type: a parameter marked `@must_close` does
+struct Shut { value: Sizeless[Open] }
+                              ^^^^
 src/shadow.hype:2:12: error: the item `@lang(writer)` marks is named `Writer`
 pub struct u8 { n: i32 }
            ^^

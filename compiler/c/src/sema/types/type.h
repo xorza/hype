@@ -227,11 +227,13 @@ struct Parameter {
     const ReflectedParameter *reflected;
     Variable *inferred;
     KeptNames default_names;
+    // The values that the default names, until they are computed.
+    struct ValueRef *default_references;
     enum { DEFAULT_PENDING, DEFAULT_RUNNING, DEFAULT_READ } default_state;
     // `unread_bound`: one written for it is wrong. `invalid_bound`: that, or what one builds on is.
     bool unread_bound, invalid_bound;
     // `copyable`: a bound says so, or one that is wrong may have.
-    bool copyable, unsized, must_close, indirect;
+    bool copyable, unsized, must_close;
     const Node *exact;
     bool used, lent, invariant, by_value;
 };
@@ -304,7 +306,8 @@ struct Record {
     Generics generics;
     // Those of a declaration with other arguments than its own parameters.
     Interner *instances;
-    enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
+    enum { UNREAD, READING, DECLARED, LAYING_OUT, COMPLETE } state;
+    struct PendingField *pending;
     // The value that was being computed as its fields were begun to be read, where one was.
     const struct Computing *read_in;
     // As the walk of what holds what by value has it.
@@ -330,7 +333,7 @@ static inline Record *whole_record(Type type) {
     if (!record_if_any(type)) {
         return NULL;
     }
-    if (type.data.record->unfilled) {
+    if (type.data.record->unfilled && type.data.record->state != LAYING_OUT) {
         fill(type.data.record);
     }
     return type.data.record;

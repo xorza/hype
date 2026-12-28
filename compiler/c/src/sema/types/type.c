@@ -73,9 +73,6 @@ Type slice_of(Arena *arena, Type element) {
                   .name = combine(arena, "[", nested_type_name(element), "]")};
 }
 Type array_of(Arena *arena, Type element, Argument length) {
-    if (element.kind == UNKNOWN) {
-        return unknown_type();
-    }
     Buffer name = {.arena = arena};
     write_string(&name, "Array[");
     write_string(&name, nested_type_name(element));

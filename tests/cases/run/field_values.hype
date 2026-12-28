@@ -38,7 +38,12 @@ enum Packet { Short(cells: Array[u8, WIDE]), Long(cells: Array[u8, HIGH]), Empty
 
 comptime Row = Array[i32, WIDE]
 
+@derive(Copy)
 struct Boxed[T = Array[u8, HIGH]] { value: T }
+
+// Fields that take the default of another, and a default that does.
+struct Boxes { one: Boxed, more: Array[Boxed, WIDE] }
+struct Around[T = Boxed, U = Array[T, WIDE]] { value: T, all: U }
 
 struct Two { left: i32, right: u8 }
 
@@ -132,6 +137,10 @@ fn main()
     )
     let boxed: Boxed = Boxed(value: [1, 2, 3, 5])
     Out.print("${total(&ROW)} ${boxed.value[3]}")
+    let boxes = Boxes(one: boxed, more: [boxed, boxed, Boxed(value: [6, 7, 8, 9])])
+    let around: Around = Around(value: boxes.one, all: boxes.more)
+    let row: Array[u8, 4] = around.all[2].value
+    Out.print("${row[1]} ${around.value.value[0]} ${size_of[Boxes]()} ${size_of[Around]()}")
     let columns = Columns[Two](left: [1, 2, 3], right: [4, 5, 6], count: [7, 8, 9, 10])
     Out.print("${columns.left[2]} ${columns.right[0]} ${columns.count[3]}")
     Out.print("${5_u8.row()[0]} ${5_u8.out()[3]} ${out_count(&5_u8)}")

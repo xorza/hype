@@ -391,7 +391,7 @@ static FieldLayout field_layout(Type type, size_t depth) {
     const size_t count = tuple ? r->count : g.count;
     FieldLayout found = FINITE_LAYOUT;
     for (size_t j = 0; j < count; j++) {
-        if (!tuple && g.params[j]->indirect) {
+        if (!tuple && !g.params[j]->by_value) {
             continue;
         }
         Type component = tuple ? r->members[j].type : g.args[j].type;
@@ -455,7 +455,7 @@ static bool waits_for_layout(Type type) {
         return true;
     }
     const Record *r = record_if_any(type);
-    return r && r->state == READING && r->item && r == r->item->value.record;
+    return r && r->item && r == r->item->value.record && r->state != COMPLETE;
 }
 static void fill_tuple(Record *record) {
     record->unfilled = false;
@@ -485,7 +485,7 @@ void fill(Record *record) {
     }
     // A pointer can name this instance before one of its by-value arguments has a layout.
     for (size_t i = 0; i < record->generics.count; i++) {
-        if (!record->generics.params[i]->indirect &&
+        if (record->generics.params[i]->by_value &&
             waits_for_layout(record->generics.args[i].type)) {
             return;
         }

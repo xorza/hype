@@ -1,6 +1,7 @@
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/reflection.h"
+#include "sema/types/named_values.h"
 #include <assert.h>
 #include <string.h>
 
@@ -137,11 +138,14 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         const Type type = named_type(c, name->item, required(at, R_BASE));
         c->kept = outer;
         if (type.kind != UNKNOWN || (names.associated && c->reading_header)) {
-            check_error(c, at, "this takes no generic arguments");
+            refuse_generic(c, at, type);
         }
         return unknown_type();
     }
     if (name->state == EVALUATING) {
+        if (c->collect) {
+            see_alias(c, name);
+        }
         // One that a value it names needs is told of by that value, wherever it is entered.
         if (name_cycle(c->checked, name)) {
             return unknown_type();
@@ -172,13 +176,21 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
                          .kept = &name->names,
                          .reading_header = c->reading_header,
                          .indirect = true};
-        name->type = type_expression(&inner, required(item->node, R_VALUE));
+        NamesInType found = {0};
+        name->type = right_whole(
+            declared_as(&inner, required(item->node, R_VALUE), type_expression, &found));
+        name->references = found.first;
         c->checked->naming = name->previous;
         name->previous = NULL;
         // With no bound read yet, what an associated type is waits for who asks later.
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
-    } else {
-        name_brought(c, name);
+    }
+    if (c->collect) {
+        if (name->references) {
+            see_alias(c, name);
+        }
+    } else if (name->references && !c->checked->named.collecting) {
+        settle_name(c, name);
     }
     if (!taken_in_header(c, at, name->type, name->names)) {
         // An array of a wrong length holds its values all the same.

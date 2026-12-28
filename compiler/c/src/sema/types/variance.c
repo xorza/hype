@@ -188,7 +188,7 @@ static size_t visit_records(Program *program, Round round) {
                     continue;
                 }
                 Record *r = item->value.record;
-                if (r->state != COMPLETE) {
+                if (r->state != DECLARED && r->state != COMPLETE) {
                     continue;
                 }
                 if (round == PROPAGATE) {

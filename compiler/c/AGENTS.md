@@ -37,6 +37,8 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
   Two are exempt: the rows of the generated `width.inc`, and an `extern` declaration. Refused: an arena that clears all it gives, by which a forgotten field is a zero that no tool can tell from a meant one.
 - **Where zero is a value, what is absent is `SIZE_MAX`**, as the slot of a local, whose zero is the result, or a place in the image, and it is looked at before use.
   `placed` in [`image.c`](src/codegen/image.c) does so for every address that is written into code, in every build, as a program with a wrong one builds and runs. Zero stays for what is never zero, as the slot of a binding.
+- **Declarations are read with the names of values in place of these, and each value is computed where a type first needs it**, as in Hype, whose [`settle.hype`](../hype/sema/src/drive/settle.hype) is the same step.
+  A field, a name for a type and the default of a parameter are all read so, by `declared_as`. One read otherwise is computed too early, by which a wrong program was accepted. Refused: an order of the structs that is found first, as what a value needs is known only as it is computed.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates

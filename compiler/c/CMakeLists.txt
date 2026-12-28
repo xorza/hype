@@ -115,7 +115,7 @@ add_library(compiler OBJECT
     src/sema/mir/lower_operator.c
     src/sema/resolve/intrinsic.c
     src/sema/mir/primitives.c
-    src/sema/types/layout_order.c
+    src/sema/types/named_values.c
     src/sema/resolve/record.c
     src/sema/check/variant.c
     src/sema/program.c

@@ -46,3 +46,9 @@ comptime Beside = Array[missing, Beside]
 src/main.hype:30:52: error: `MISSING` is not declared
 struct Uses { a: First, b: Second, c: Array[Alone, MISSING] }
                                                    ^^^^^^^
+src/main.hype:35:20: error: this takes no generic arguments
+comptime Refused = OfRight[u8, 2]
+                   ^^^^^^^^^^^^^^
+src/main.hype:36:40: error: this takes no generic arguments
+struct Holding { a: OfWrong[u8, 2], b: OfRight[u8, 2], c: Refused }
+                                       ^^^^^^^^^^^^^^

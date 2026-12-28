@@ -275,15 +275,14 @@ struct Constant {
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
     KeptNames names;
-    bool layout_ordered;
+    struct NamedSymbol *symbols;
+    struct ValueRef *references;
+    bool substituted;
     // Whether it has no value for needing one that was being computed.
     bool circular;
     // Whether it is told that it needs itself.
     bool circular_told;
-    // The struct or the name for a type it needs that waited on a value that was being computed.
-    const struct Awaited *awaited;
-    // Of a name for a type, the values it names that have one.
-    const struct Brought *brought;
+    struct Circle *circle;
     // Of a name for a type, the value that was being computed as it was begun to be read.
     const struct Computing *read_in;
     Type type;
@@ -324,6 +323,13 @@ typedef struct {
     Solution *held;
 } Proofs;
 
+// Value arguments of fields and type names, before and after the declarations are complete.
+typedef struct {
+    struct NamedSymbol *last;
+    Generics values;
+    bool collecting;
+} NamedValues;
+
 typedef struct {
     Program *program;
     DefaultTaken *defaults, **default_tail;
@@ -338,13 +344,12 @@ typedef struct {
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail, *reached;
     size_t built, declared_records, constant_depth, constant_levels, effect_count, effect_queries;
+    NamedValues named;
     Proofs proofs;
     size_t projection_depth;
     bool endless_projection;
     struct Computing *computing;
-    // The first of the declarations being read, each held by the one before.
-    Record *reading;
-    // The values that need themselves, until the structs that hold themselves are refused.
+    // Circular uses discovered in declarations, one per value.
     struct Circle *circles;
     bool circles_refused;
     // The names for types being read, the last first, each with the one before in `previous`.

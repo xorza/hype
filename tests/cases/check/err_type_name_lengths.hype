@@ -31,4 +31,10 @@ comptime Second = Array[u8, First]
 comptime Alone = Array[u8, Alone]
 comptime Beside = Array[missing, Beside]
 struct Uses { a: First, b: Second, c: Array[Alone, MISSING] }
+// Arguments of a name that takes none are told of where the name itself is right.
+comptime OfWrong = Array[u8, Late]
+comptime OfRight = Array[u8, FINE]
+comptime Argued = OfWrong[u8, 2]
+comptime Refused = OfRight[u8, 2]
+struct Holding { a: OfWrong[u8, 2], b: OfRight[u8, 2], c: Refused }
 fn main() { let y: Array[u8, Late] = 1 }

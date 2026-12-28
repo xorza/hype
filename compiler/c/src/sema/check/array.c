@@ -61,7 +61,7 @@ Type read_array(Checker *c, const Node *n) {
         }
         return wrong;
     }
-    if (item.kind == UNKNOWN) {
+    if (!c->collect && item.kind == UNKNOWN) {
         return item;
     }
     if (!allowed(c, n, item)) {
@@ -104,7 +104,7 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     if (open && values) {
         item = result->first->type;
     }
-    if (!reported && allowed(c, n, resolve_type(c->arena, item))) {
+    if (!reported && item.kind != UNKNOWN && allowed(c, n, resolve_type(c->arena, item))) {
         result->type =
             array_of(c->arena, item, (Argument){.type = primitive("usize"), .bits = length});
     }

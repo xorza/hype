@@ -2,8 +2,10 @@
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/types/instance.h"
+#include "sema/types/named_values.h"
 #include "stated_types.h"
 #include "traits.h"
+#include <assert.h>
 #include <string.h>
 
 const Parameter *parameter_named(Generics g, const char *name) {
@@ -70,6 +72,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         *p = (Parameter){.name = name,
                          .node = n,
                          .index = g.count,
+                         .by_value = owner->kind != N_STRUCT && owner->kind != N_ENUM,
                          .unread_bound = !declares && owner->kind == N_FN};
         const Node *def = child(n, R_DEFAULT);
         if (def && owner->kind != N_STRUCT && owner->kind != N_ENUM) {
@@ -233,7 +236,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         // One is meant, whatever is wrong with what is named.
         out->type = type;
     }
-    if (type_name(value)) {
+    if (value && type_name(value)) {
         // What it names is nothing to where it stands, which takes no type.
         KeptNames names = {0}, *outer = c->kept;
         c->kept = &names;
@@ -241,6 +244,11 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         c->kept = outer;
         if (wrong) {
             return false;
+        }
+        if (c->collect && value->value.constant->references) {
+            // Whether it is wrong itself hangs on the values it names.
+            *out = value_parameter(c, value->value.constant, n, type);
+            return true;
         }
     } else if (value && value->node->kind == N_COMPTIME_LET) {
         constant = value->value.constant;
@@ -262,6 +270,10 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         if (!value_taken(c, n)) {
             return false;
         }
+    }
+    if (c->collect && constant) {
+        *out = value_parameter(c, constant, n, type);
+        return true;
     }
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
@@ -326,30 +338,59 @@ void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t mi
     repeat(&message, 0, 1);
     check_error(c, at, message.data);
 }
+typedef enum { USED_AS_ARGUMENT, USED_AS_VALUE, USED_AS_GENERIC } TypeUse;
 typedef struct ArgumentUse ArgumentUse;
 struct ArgumentUse {
+    TypeUse use;
     const Node *at;
     Module *module;
     const char *name;
     const Parameter *param;
     Type type;
+    ValueRef *references;
     ArgumentUse *next;
 };
+static void defer_argument(Checker *c, TypeUse as, const Node *at, const char *name,
+                           const Parameter *param, Type type) {
+    ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
+    *use = (ArgumentUse){.use = as,
+                         .at = at,
+                         .module = c->module,
+                         .name = name,
+                         .param = param,
+                         .type = type,
+                         .references = c->collect ? c->collect->first : NULL,
+                         .next = c->checked->arguments};
+    c->checked->arguments = use;
+}
+void refuse_unsized(Checker *c, const Node *at, Type type) {
+    if (c->collect && c->collect->first) {
+        defer_argument(c, USED_AS_VALUE, at, NULL, NULL, type);
+        return;
+    }
+    check_error(c, at,
+                combine(c->arena, "`", type.name,
+                        "` has no size of its own, so it is held behind a reference or a pointer"));
+}
+void refuse_generic(Checker *c, const Node *at, Type type) {
+    // A wrong length may yet be why the name is no struct's.
+    if (c->collect && c->collect->first) {
+        defer_argument(c, USED_AS_GENERIC, at, NULL, NULL, type);
+        return;
+    }
+    check_error(c, at, "this takes no generic arguments");
+}
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type) {
     const bool too_large = unsized(type) && !p->unsized;
     if (!too_large && !p->must_close && !c->checked->holdings_ready) {
-        // A type can be an argument before the fields of what it holds have been read.
-        ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
-        *use = (ArgumentUse){.at = at,
-                             .module = c->module,
-                             .name = name,
-                             .param = p,
-                             .type = type,
-                             .next = c->checked->arguments};
-        c->checked->arguments = use;
+        defer_argument(c, USED_AS_ARGUMENT, at, name, p, type);
         return true;
     }
     if (!too_large && (p->must_close || !must_close(type))) {
+        return true;
+    }
+    if (c->collect && c->collect->first) {
+        defer_argument(c, USED_AS_ARGUMENT, at, name, p, type);
         return true;
     }
     const char *prefix =
@@ -373,13 +414,44 @@ bool accepts_arguments(Checker *c, const Node *at, Type type) {
     }
     return valid;
 }
+static void check_argument_use(Checker *c, const ArgumentUse *a) {
+    Checker use = {
+        .arena = c->arena, .checked = c->checked, .module = a->module, .syntax = a->module->syntax};
+    const Type type = right_whole(with_values(&use, a->references, a->type));
+    if (type.kind == UNKNOWN) {
+        return;
+    }
+    switch (a->use) {
+    case USED_AS_ARGUMENT:
+        (void)accepts_argument(&use, a->at, a->name, a->param, type);
+        break;
+    case USED_AS_VALUE:
+        refuse_unsized(&use, a->at, type);
+        break;
+    case USED_AS_GENERIC:
+        refuse_generic(&use, a->at, type);
+        break;
+    }
+}
 void check_argument_uses(Checker *c) {
     c->checked->holdings_ready = true;
-    Checker use = {.arena = c->arena, .checked = c->checked};
+    ArgumentUse *next = NULL;
+    ArgumentUse *with_names = NULL;
+    for (ArgumentUse *a = c->checked->arguments; a; a = next) {
+        next = a->next;
+        if (a->references) {
+            a->next = with_names;
+            with_names = a;
+        } else {
+            check_argument_use(c, a);
+        }
+    }
+    c->checked->arguments = with_names;
+}
+void settle_argument_uses(Checker *c) {
+    assert(!c->checked->named.collecting);
     for (const ArgumentUse *a = c->checked->arguments; a; a = a->next) {
-        use.module = a->module;
-        use.syntax = a->module->syntax;
-        (void)accepts_argument(&use, a->at, a->name, a->param, a->type);
+        check_argument_use(c, a);
     }
     c->checked->arguments = NULL;
 }
@@ -388,7 +460,7 @@ bool read_argument(Checker *c, const Node *n, const char *name, const Parameter 
         return read_generic_value(c, n, p->value_type, out);
     }
     const bool outer = c->indirect;
-    c->indirect = outer || p->unsized || p->indirect;
+    c->indirect = outer || p->unsized || !p->by_value;
     const Type ty = type_expression(c, n);
     c->indirect = outer;
     *out = (Argument){.type = ty};
@@ -415,10 +487,15 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
     }
     return valid;
 }
-static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
-    if (p->default_state == DEFAULT_READ) {
-        return p->fallback;
+void settle_default(Checker *c, Parameter *p) {
+    if (p->default_state != DEFAULT_READ || !p->default_references) {
+        return;
     }
+    Checker inner = {.checked = c->checked, .arena = c->arena, .kept = &p->default_names};
+    p->fallback = with_values(&inner, p->default_references, p->fallback);
+    p->default_references = NULL;
+}
+static Type read_fallback(Checker *c, const Item *item, Parameter *p) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
                      .module = item->module,
@@ -436,7 +513,9 @@ static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
         return unknown_type();
     }
     p->default_state = DEFAULT_RUNNING;
-    const Type type = read_type(&inner, def);
+    NamesInType found = {0};
+    const Type type = right_whole(declared_as(&inner, def, read_type, &found));
+    p->default_references = found.first;
     // With no bound read yet, what an associated type is waits for who asks later.
     if (c->reading_header && p->default_names.associated) {
         p->default_state = DEFAULT_PENDING;
@@ -446,9 +525,23 @@ static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
     }
     return type;
 }
+static Type fallback_of(Checker *c, const Item *item, Parameter *p) {
+    const Type type = p->default_state == DEFAULT_READ ? p->fallback : read_fallback(c, item, p);
+    if (!p->default_references || type.kind == UNKNOWN) {
+        return type;
+    }
+    if (c->collect) {
+        see_default(c);
+    }
+    if (c->checked->named.collecting) {
+        return type;
+    }
+    settle_default(c, p);
+    return p->fallback;
+}
 Type default_type(Checker *c, const Item *item, Parameter *p) {
     const Type type = fallback_of(c, item, p);
-    if (!c->indirect && !p->indirect) {
+    if (!c->indirect && p->by_value) {
         read_held(c, type);
     }
     return type;
@@ -501,9 +594,6 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
             Generics given = fresh_arguments(c->arena, g);
             (void)read_arguments(c, n, item->name, given, 0, g.count);
         }
-        return unknown_type();
-    }
-    if (declared_type(c, item).kind == UNKNOWN) {
         return unknown_type();
     }
     Generics args = fresh_arguments(c->arena, g);

@@ -82,10 +82,7 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                                   : op == V_REF_MUT ? MUT_REF
                                   : op == V_DEREF   ? RAW_PTR
                                                     : MUT_PTR;
-            const bool indirect = c->indirect;
-            c->indirect = true;
             const Type target = behind(c, required(n, R_OPERAND), kind);
-            c->indirect = indirect;
             return reference_to(c->arena, kind, target);
         }
     }
@@ -192,15 +189,19 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     return unknown_type();
 }
 Type type_expression(Checker *c, const Node *n) {
-    return behind(c, n, UNKNOWN);
+    const bool indirect = c->indirect;
+    c->indirect = true;
+    const Type type = behind(c, n, UNKNOWN);
+    c->indirect = indirect;
+    if (!indirect) {
+        read_held(c, type);
+    }
+    return type;
 }
 Type read_type(Checker *c, const Node *n) {
     const Type type = type_expression(c, n);
     if (unsized(type) && type.kind != FUNCTION_TYPE) {
-        check_error(
-            c, n,
-            combine(c->arena, "`", type.name,
-                    "` has no size of its own, so it is held behind a reference or a pointer"));
+        refuse_unsized(c, n, type);
         return unknown_type();
     }
     return type;

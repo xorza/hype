@@ -106,11 +106,7 @@ struct Pending {
 // A constant can run an instance before the declarations of its type arguments are read.
 static bool prepare_arguments(Checker *c, Generics g) {
     for (size_t i = 0; i < g.count; ++i) {
-        Type type = g.args[i].type;
-        if (type.kind == SLICE_TYPE) {
-            type = *element_of(type);
-        }
-        read_held(c, type);
+        read_held(c, g.args[i].type);
     }
     return !c->function->invalid && valid_instance_arguments(g);
 }
@@ -447,43 +443,35 @@ static void check_value(Checker *c) {
     constant->type = f->result;
 }
 
-// Whether a value of the type holds one of `record`, which `held` is then.
-static bool is_holder(Checker *c, Type type, const Record *record, Type *held) {
-    if (!holds_by_value(c->arena, type, record)) {
-        return false;
-    }
-    *held = type;
-    return true;
-}
-static bool gives_one(Checker *c, const Expr *e, const Record *record, Type *held) {
+static bool gives_one(Checker *c, const Expr *e, const Record *record) {
     // A field is read of what a reference lends too, whose value stands elsewhere.
     const Type type = e->kind == PROJECT ? without_reference(e->first->type) : e->type;
-    if ((e->kind != DEREF && is_holder(c, type, record, held)) ||
+    if ((e->kind != DEREF && holds_by_value(c->arena, type, record)) ||
         ((e->kind == LET || e->kind == BOUND) && e->value.binding &&
-         is_holder(c, e->value.binding->type, record, held))) {
+         holds_by_value(c->arena, e->value.binding->type, record))) {
         return true;
     }
     for (const Expr *item = e->first; item; item = item->next) {
-        if (gives_one(c, item, record, held)) {
+        if (gives_one(c, item, record)) {
             return true;
         }
     }
     return false;
 }
-// Whether the body holds a value of `record`, or of what holds one, which `held` is then: its
+// Whether the body holds a value of `record`, or of what holds one: its
 // fields say how it ends.
-static bool body_holds(Checker *c, const Record *record, Type *held) {
-    if (is_holder(c, c->function->result, record, held) ||
-        (c->function->body && gives_one(c, c->function->body, record, held))) {
+static bool body_holds(Checker *c, const Record *record) {
+    if (holds_by_value(c->arena, c->function->result, record) ||
+        (c->function->body && gives_one(c, c->function->body, record))) {
         return true;
     }
     for (const Function *f = c->function->first_closure; f; f = f->next_closure) {
         for (size_t i = 0; i < f->arity; ++i) {
-            if (is_holder(c, f->params[i].type, record, held)) {
+            if (holds_by_value(c->arena, f->params[i].type, record)) {
                 return true;
             }
         }
-        if (f->body && gives_one(c, f->body, record, held)) {
+        if (f->body && gives_one(c, f->body, record)) {
             return true;
         }
     }
@@ -505,11 +493,10 @@ static void check_own_value(Checker *c) {
     computing->own_body = false;
     computing->wrong =
         computing->names_wrong || syntax->error_count - before > computing->errors_elsewhere;
-    Type held = {0};
-    if (!computing->needed && computing->layout && body_holds(c, computing->layout, &held)) {
+    if (!computing->needed && computing->layout && body_holds(c, computing->layout)) {
         // The body does not name the struct: what it calls gives it one.
         computing->needed = computing->layout;
-        note_circle(c->checked, circle_through(c->checked, computing, held));
+        note_circle(c->checked, computing->step);
     }
     if (computing->needed || computing->needs_outer) {
         for (const Callee *callee = computing->callees; callee; callee = callee->next) {
@@ -517,12 +504,12 @@ static void check_own_value(Checker *c) {
         }
     }
     if (computing->needed) {
-        if (body_holds(c, computing->needed, &held) ||
+        if (body_holds(c, computing->needed) ||
             (!computing->wrong && (computing->named_here || !computing->in_doubt))) {
             for (const Circle *circle = computing->circles; circle; circle = circle->next) {
                 // Beside one that needs itself it is not known what else the body needs.
-                if (circle->steps->next || !computing->names_circular) {
-                    note_circle(c->checked, *circle);
+                if (!circle->direct || !computing->names_circular) {
+                    note_circle(c->checked, circle->first);
                 }
             }
         }
@@ -584,10 +571,10 @@ static void evaluate(Checker *c) {
 // Notes in the value being computed that its own body names `constant`, which has none.
 static void note_wrong(const Checker *c, const Constant *constant) {
     Computing *computing = c->checked->computing;
-    if (constant->value || c->layout || !computing || !computing->own_body) {
+    if (constant->value || c->layout || c->kept || !computing || !computing->own_body) {
         return;
     }
-    if (constant->circular || constant->awaited) {
+    if (constant->circular) {
         computing->names_circular = true;
     } else {
         computing->names_wrong = true;
@@ -596,7 +583,6 @@ static void note_wrong(const Checker *c, const Constant *constant) {
 void compute_item(Checker *c, const Item *item, const Node *at) {
     Constant *constant = item->value.constant;
     if (constant->state == EVALUATED) {
-        name_awaiting(c, constant, at);
         note_wrong(c, constant);
         return;
     }
@@ -634,24 +620,18 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     constant->state = EVALUATING;
     c->checked->constant_depth++;
     c->checked->constant_levels += height;
-    Computing computing = {
-        .outer = c->checked->computing, .layout = c->layout, .step = step_to(c, item, at)};
+    const ErrorsElsewhere before = errors_elsewhere(c->checked);
+    Computing computing = {.outer = c->checked->computing,
+                           .layout = c->layout,
+                           .step = {.module = c->module, .item = item, .at = at}};
     c->checked->computing = &computing;
-    Record *reading = c->checked->reading;
-    c->checked->reading = NULL;
     evaluate(&inner);
-    c->checked->reading = reading;
     c->checked->computing = computing.outer;
+    add_errors_elsewhere(c->checked, before);
     c->checked->constant_levels -= height;
     c->checked->constant_depth--;
     constant->state = EVALUATED;
     constant->circular = computing.needs_outer;
-    if (!computing.wrong) {
-        constant->awaited = computing.awaited;
-        if (computing.names_awaiting || reads_name(c->checked)) {
-            name_awaiting(c, constant, at);
-        }
-    }
     note_wrong(c, constant);
 }
 

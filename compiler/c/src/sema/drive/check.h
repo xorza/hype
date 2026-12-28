@@ -42,6 +42,7 @@ typedef struct {
     bool reading_header;
     // Of the type being read, where it is one that is kept.
     KeptNames *kept;
+    struct NamesInType *collect;
     bool in_unsafe;
     bool deferred;
 } Checker;
@@ -142,8 +143,12 @@ void begin_record(Checker *c, Item *item);
 Type declared_type(Checker *c, const Item *item);
 // Reads the declarations that a value of the type holds.
 void read_held(Checker *c, Type type);
-// Tells of each field by which `record`, or what it holds by value, holds itself.
-void refuse_circles(Checker *c, Record *record);
+void declare_fields(Checker *c, Record *record);
+typedef struct {
+    Record **items;
+    size_t count;
+} LayoutOrder;
+LayoutOrder order_layouts(Checker *c);
 Type record_type(Record *record);
 // Whether a value of `type` holds one of `held`, or is one.
 bool holds_by_value(Arena *arena, Type type, const Record *held);
@@ -162,17 +167,23 @@ void missing_body(Syntax *syntax, const Node *n);
 void check_body(Checked *checked, Function *f);
 void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
+void refuse_unsized(Checker *c, const Node *at, Type type);
+void refuse_generic(Checker *c, const Node *at, Type type);
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type);
 // Whether the arguments of a value of `type` are ones its item takes, each of them asked.
 bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out);
 bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
+// Those whose types name a value, once each is in its place.
+void settle_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
 // Whether a value parameter of `g` is of no type that one has, which is told of.
 bool wrong_value_type(Generics g);
 bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names);
 Type default_type(Checker *c, const Item *item, Parameter *p);
+// Computes the values that a default names, for what is wrong with them.
+void settle_default(Checker *c, Parameter *p);
 Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);
 bool complete_arguments(Checker *c, const Node *n, Generics args);

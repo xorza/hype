@@ -1,5 +1,6 @@
 #include "dynamic.h"
 #include "instance.h"
+#include "named_values.h"
 #include "sema/check/effects.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"
@@ -602,6 +603,7 @@ struct TypeUse {
     const Node *at;
     Module *module;
     Generics args;
+    bool named;
     TypeUse *next;
 };
 static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
@@ -714,7 +716,11 @@ bool require_bounds(Checker *c, const Node *at, Generics args) {
             }
             // A type can mention a bound before its impl has been read.
             TypeUse *use = NEW(c->arena, TypeUse, 1);
-            *use = (TypeUse){.at = at, .module = c->module, .args = args, .next = c->checked->uses};
+            *use = (TypeUse){.at = at,
+                             .module = c->module,
+                             .args = args,
+                             .named = c->collect && c->collect->first,
+                             .next = c->checked->uses};
             c->checked->uses = use;
             return true;
         }
@@ -727,7 +733,14 @@ void check_type_uses(Checker *c) {
     for (const TypeUse *p = c->checked->uses; p; p = p->next) {
         use.module = p->module;
         use.syntax = p->module->syntax;
-        (void)satisfies_bounds(&use, p->at, p->args);
+        Generics args = p->args;
+        if (p->named) {
+            args = substitute_arguments(c->arena, c->checked->named.values, args);
+            if (!inferred(args)) {
+                continue;
+            }
+        }
+        (void)satisfies_bounds(&use, p->at, args);
     }
     c->checked->uses = NULL;
     check_stated_uses(c);

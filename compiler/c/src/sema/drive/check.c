@@ -6,7 +6,7 @@
 #include "sema/resolve/condition.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
-#include "sema/types/layout_order.h"
+#include "sema/types/named_values.h"
 #include "sema/types/regions.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -47,24 +47,55 @@ static void read_parameter_bounds(Checker *c, Item *item) {
         c->exposure = V_PRIVATE;
     }
 }
-static void read_type_item(Checker *c, Item *item) {
+static void read_record(Checker *c, Item *item) {
+    if (declares_record(item) && item->value.record->state == UNREAD) {
+        declare_fields(c, item->value.record);
+    }
+}
+static void read_name(Checker *c, Item *item) {
+    if (!c->module->scope->package->embedded && type_name(item)) {
+        c->indirect = true;
+        (void)named_type(c, item, item->node);
+        c->indirect = false;
+    }
+}
+static void read_defaults(Checker *c, Item *item) {
     if (!declares_record(item)) {
         return;
     }
     const Generics g = item->value.record->generics;
-    if (g.count) {
-        (void)declared_type(c, item);
-    }
-    collect_defaults(c->checked, item->value.record);
     for (size_t i = 0; i < g.count; i++) {
         if (child(g.params[i]->node, R_DEFAULT)) {
             (void)default_type(c, item, g.params[i]);
         }
     }
 }
-static void refuse_circle(Checker *c, Item *item) {
+static void read_type_item(Checker *c, Item *item) {
+    if (!declares_record(item)) {
+        return;
+    }
+    if (item->value.record->generics.count) {
+        (void)declared_type(c, item);
+    }
+    collect_defaults(c->checked, item->value.record);
+}
+static void settle_defaults(Checker *c, Item *item) {
+    if (!declares_record(item)) {
+        return;
+    }
+    const Generics g = item->value.record->generics;
+    for (size_t i = 0; i < g.count; i++) {
+        settle_default(c, g.params[i]);
+    }
+}
+// Until every circle is told of, the parts of a field that is wrong say what it would hold.
+static void hold_right_fields(Checker *c, Item *item) {
+    (void)c;
     if (declares_record(item)) {
-        refuse_circles(c, item->value.record);
+        const Record *record = item->value.record;
+        for (size_t i = 0; i < record->count; ++i) {
+            record->members[i].type = right_whole(record->members[i].type);
+        }
     }
 }
 static void finish_declaration(Checker *c, Item *item) {
@@ -113,10 +144,14 @@ bool check(Checked *checked) {
             checked->drop_in_place = drop;
         }
     }
-    concrete_layouts(c);
-    each_item(checked, read_type_item);
-    each_item(checked, refuse_circle);
+    // A field can depend on the size of any other type. Read their declarations with
+    // names in place of values, then compute each length in the types that need it.
+    checked->named.collecting = true;
+    each_item(checked, read_record);
     analyze_regions(program);
+    const LayoutOrder order = order_layouts(c);
+    // What is wrong with these is told of where a language item stops the check too.
+    each_item(checked, read_defaults);
     check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
         if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
@@ -134,8 +169,21 @@ bool check(Checked *checked) {
     if (!check_lang_shapes(checked)) {
         return false;
     }
+    each_item(checked, read_name);
+    prepare_substitution(checked);
+    each_item(checked, read_name);
+    for (size_t i = 0; i < order.count; i++) {
+        Record *record = order.items[i];
+        if (!record->generics.count) {
+            (void)declared_type(c, record->item);
+        }
+    }
+    each_item(checked, read_type_item);
+    each_item(checked, settle_defaults);
+    settle_argument_uses(c);
     each_item(checked, finish_declaration);
     tell_circles(checked);
+    each_item(checked, hold_right_fields);
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->node->kind != N_COMPTIME_LET && (f->trait || f->implementation)) {
             signature(checked, f);

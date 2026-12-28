@@ -48,6 +48,15 @@ effect Alarm { fn ring(self: &Self) }
 
 test "not an effect" fn() uses dyn i32 { }
 
+struct Defaulted[T = Absent, U = Defaulted] { value: T, other: U }
+struct Sizeless[T = [i32]] { value: &T }
+@must_close
+struct Open { n: i32 }
+struct Shut { value: Sizeless[Open] }
+// What a value is remains unread.
+struct Counted[T = Array[i32, COUNT]] { value: T }
+comptime COUNT = absent()
+
 //- src/shadow.hype
 @lang(writer)
 pub struct u8 { n: i32 }
