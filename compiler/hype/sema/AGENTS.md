@@ -187,6 +187,15 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **How deep a comptime value may call is a number of calls and of bytes, stated by the compiler**, so a program that
   compiles does so on every machine.
 
+## The bodies of a dependency that is right
+
+- **They are taken from the program that found them right, as its `Mir`, where the program reaches them**, and never by an editor's, which asks what each expression is. What a build saves by it is in [the research](../../../docs/research/2026-12-26-compiler-cache.md#with-the-bodies-of-dependencies).
+- **A definition is named by its package and its place among those that the package declares**, a type, a list or a value by what it is made of, each in one row that all bodies share. A place is enough, as a proof is of the same files. Refused: its path, as rustc's metadata and Clang's
+  [modules](https://clang.llvm.org/docs/PCHInternals.html) have it, which two items may share and which is looked up; a picture of the whole `Program`, which only programs with the same dependencies in the same order could take.
+- **Its declarations are read from the source as before**, 7% of the build of `examples/echo`. Refused, until they are most of what is left: declarations in the entry, a second way to make each table of the program.
+- **What is made of the number of a type, `T.id`, is checked by each program**, as another one numbers its types in another order. `TypeIds` notes who asks: a body, a function that a comptime value runs, a value that is named. So is the body of a function that reflects, which has none but of an instance.
+- **Bodies are taken only where the packages they name are declared in the same order**, as the effects a function is passed stand in the order of their declarations. Of two that do not depend on each other either may come first; then the bodies are checked. Refused: such a list in an order by names, which each comparison of two would pay for.
+
 ## The check, for an editor
 
 - **What each name stands for is written down where it is resolved**, in every file of an editor's program, with the type of

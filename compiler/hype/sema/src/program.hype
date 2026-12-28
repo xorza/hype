@@ -40,6 +40,7 @@ use program.instance.{Instance, InstanceId}
 use program.instances.Instances
 use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
+use program.kept_bodies.BodyStore
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
 use program.layouts.Layouts
@@ -64,6 +65,7 @@ use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TupleField, TyId, TyKind}
+use program.type_ids.TypeIds
 use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
 use program.warning.warning_diagnostics
@@ -94,8 +96,7 @@ export struct Program {
     /// The library items the compiler must find, each where a package declares it.
     pub lang: LangItems,
     pub lang_shapes: LangShapes,
-    /// What `T.id` is of each type it was asked of: its place among them, as in the bootstrap.
-    pub type_ids: Map[TyId, u64],
+    pub type_ids: TypeIds,
     pub options: Options,
     export types: Types,
     pub adts: Adts,
@@ -123,6 +124,7 @@ export struct Program {
     export proven: Set[PackageId],
     /// Those among the rest whose own check found nothing wrong in what it did.
     pub passed: Set[PackageId],
+    pub bodies: BodyStore,
     /// What an editor asks, where the program is one's.
     export editor: Option[Editor],
 }
@@ -140,7 +142,7 @@ impl Program {
             members: Members.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),
-            type_ids: Map.new(heap),
+            type_ids: TypeIds.new(heap),
             options: Options.new(heap),
             types: Types.new(heap),
             adts: Adts.new(heap),
@@ -163,6 +165,7 @@ impl Program {
             progress: Progress.Unread,
             proven: Set.new(heap),
             passed: Set.new(heap),
+            bodies: BodyStore.new(heap),
             editor: None,
         )
     }
@@ -247,6 +250,7 @@ impl Program {
                 place:,
                 entry: None,
                 tests: None,
+                declared: Run.new(0, 0),
             ),
         )
         if first is Some(first) {
@@ -353,6 +357,12 @@ impl Program {
             self.sources.packages[package].modules.insert(path, module).drop()
         }
         module
+    }
+
+    /// Whether a file declares `def`, which the compiler did not make.
+    pub fn is_declared(self: &Self, def: DefId) -> bool {
+        let declared = self.sources.packages[self.package_of(def)].declared
+        declared.start() <= def.index() && def.index() < declared.end()
     }
 
     /// The package that declares `def`.
@@ -509,13 +519,20 @@ impl Program {
             .Instance(instance) => self.instances[instance].def,
         }
         match self.comptime_state(of) {
-            .Done(done) => return done,
+            .Done(done) => {
+                self.type_ids.names(of)
+                return done
+            },
             .Running => fail self.value_cycle(def, at),
             .Pending => { },
         }
         let done = self.nested(def, at, move |program| {
             program.set_comptime(of, Lazy.Running)
+            let asked = program.type_ids.asked()
             let done = compute(program)
+            if program.type_ids.asked() != asked {
+                program.type_ids.note_value(of)
+            }
             program.set_comptime(of, Lazy.Done(done))
             Ok(done)
         })?

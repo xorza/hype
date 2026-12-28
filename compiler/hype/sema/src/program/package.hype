@@ -1,4 +1,4 @@
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
@@ -32,6 +32,8 @@ export struct Package {
     export entry: Option[InstanceId],
     /// Its tests, where it is being built and has one, found by the check.
     pub tests: Option[Tests],
+    /// The definitions that its files declare, one after another.
+    pub declared: Run,
 }
 
 /// What lists a package, and why it is in the program: what its files do not say.

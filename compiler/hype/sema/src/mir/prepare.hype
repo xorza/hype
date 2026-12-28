@@ -24,6 +24,12 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Repor
     for local in &mir.locals {
         prepare_ty(program, local.ty, &mir.env, def, errors)?
     }
+    // The type of a place, which a statement asks below, is found by those on the way to it.
+    mut prepared: Result[(), Reported] = Ok(())
+    mir.places(|place| if prepared is Ok(_) {
+        prepared = prepare_place(program, mir, place, def, errors)
+    })
+    prepared?
     for statement in &mir.statements {
         match *statement {
             .Assign(value: .Measure(ty:, ..), ..) => {
@@ -47,11 +53,7 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Repor
             _ => { },
         }
     }
-    mut prepared: Result[(), Reported] = Ok(())
-    mir.places(|place| if prepared is Ok(_) {
-        prepared = prepare_place(program, mir, place, def, errors)
-    })
-    prepared
+    Ok(())
 }
 
 /// Finds the layout of `ty`, held where the bounds `env` hold, or reports that it has none for its size

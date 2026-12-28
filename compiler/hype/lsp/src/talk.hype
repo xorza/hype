@@ -126,12 +126,22 @@ impl Talk {
                 }
                 mut program = program(heap, self.files.as_slice(), home, &texts)
                 match &reason, &before {
-                    .Trial(..), Some(before) => for proof in &taken(before) {
-                        prove(&mut program, proof)
+                    .Trial(..), Some(before) => {
+                        let proofs = taken(before)
+                        for proof in proofs.move() {
+                            prove(&mut program, proof.move())
+                        }
                     },
                     _, _ => for package in program.sources.packages.ids() {
                         if self.is_proven && !program.sources.packages[package].is_built() {
-                            prove(&mut program, &PackageProof(package:, effects: Vec.new(heap)))
+                            prove(
+                                &mut program,
+                                PackageProof(
+                                    package:,
+                                    effects: Vec.new(heap),
+                                    bodies: Vec.new(heap),
+                                ),
+                            )
                         }
                     },
                 }

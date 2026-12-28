@@ -77,7 +77,7 @@ impl Sources {
     }
 
     /// The first package that declares `name`, where one does.
-    pub(parent) fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
+    pub fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
         for id in self.packages.ids() {
             if self.packages[id].manifest() is Ok(manifest) &&
                     manifest.name().text.as_str() == name {

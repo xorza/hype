@@ -1,7 +1,8 @@
 use collections.bit_set.BitSet
+use collections.id.Run
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.builtin.Builtin
@@ -39,23 +40,38 @@ impl Collector {
     pub fn run(self: &mut Self) {
         for module in &self.modules_in_order() {
             let module = *module
-            self.parents_at_top(module)
-            let file = self.program.sources.modules[module].file
-            let items = match self.program.sources
-                .ast(file)
-                .node(self.program.sources.ast(file).root()) {
-                .File(items:, ..) => items,
-                _ => {
-                    self.options(module)
-                    continue
-                },
-            }
-            for nth in 0..items.len() {
-                let item = self.nth(module, items, nth)
-                self.item(module, item)
+            let first = self.program.defs.len()
+            self.module(module)
+            let package = &mut self.program.sources.packages[
+                self.program.sources.modules[module].package,
+            ]
+            if package.declared.is_empty() {
+                package.declared = Run.new(first, self.program.defs.len())
+            } else {
+                // So the place of a definition in it hangs on no other package.
+                assert(package.declared.end() == first)
+                package.declared = Run.new(package.declared.start(), self.program.defs.len())
             }
         }
         self.program.members.list_functions(&self.program.defs)
+    }
+
+    fn module(self: &mut Self, module: ModuleId) {
+        self.parents_at_top(module)
+        let file = self.program.sources.modules[module].file
+        let items = match self.program.sources
+            .ast(file)
+            .node(self.program.sources.ast(file).root()) {
+            .File(items:, ..) => items,
+            _ => {
+                self.options(module)
+                return
+            },
+        }
+        for nth in 0..items.len() {
+            let item = self.nth(module, items, nth)
+            self.item(module, item)
+        }
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and

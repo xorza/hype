@@ -1,0 +1,84 @@
+//! What `T.id` is of each type.
+
+use core.alloc.Heap
+use core.convert.From
+use core.map.Map
+use core.panic.assert
+use core.set.Set
+use program.comptime_value.ComptimeOf
+use program.def.DefId
+use program.ty.TyId
+
+/// A type's number is its place among those that were asked for one, as in the bootstrap, so another program has others.
+/// What a body or a value is made of by one is therefore none's but this program's, and which ones are is known here.
+pub struct TypeIds {
+    ids: Map[TyId, u64],
+    /// How often a number was asked for, or what is made of one.
+    asked: usize,
+    /// The functions whose bodies did, one that reflects where that of any instance did.
+    functions: Set[DefId],
+    values: Set[ComptimeOf],
+}
+
+impl TypeIds {
+    pub fn new(heap: Heap) -> TypeIds {
+        TypeIds(ids: Map.new(heap), asked: 0, functions: Set.new(heap), values: Set.new(heap))
+    }
+
+    pub fn of(self: &mut Self, ty: TyId) -> u64 {
+        self.asked += 1
+        if self.ids.get(&ty) is Some(id) {
+            return *id
+        }
+        let id = u64.from(self.ids.len())
+        self.ids.insert(ty, id).drop()
+        id
+    }
+
+    /// Goes up with each time a number is asked for, or what is made of one, so what is made between two that are the same
+    /// is made of none.
+    pub fn asked(self: &Self) -> usize {
+        self.asked
+    }
+
+    pub fn note_function(self: &mut Self, def: DefId) {
+        self.functions.insert(def).drop()
+    }
+
+    pub fn note_value(self: &mut Self, of: ComptimeOf) {
+        self.values.insert(of).drop()
+    }
+
+    /// Says that a value is computed by a call of `def`.
+    pub fn runs(self: &mut Self, def: DefId) {
+        if self.functions.contains(&def) {
+            self.asked += 1
+        }
+    }
+
+    /// Says that the value of `of`, which was computed before, is asked for.
+    pub fn names(self: &mut Self, of: ComptimeOf) {
+        if self.values.contains(&of) {
+            self.asked += 1
+        }
+    }
+}
+
+test "what is made of a type's number is known" fn(heap: Heap) {
+    mut ids = TypeIds.new(heap)
+    let (first:, second:) = (first: DefId.new(3), second: DefId.new(4))
+    assert(ids.of(TyId.new(9)) == 0)
+    assert(ids.of(TyId.new(2)) == 1)
+    assert(ids.of(TyId.new(9)) == 0)
+    assert(ids.asked() == 3)
+    ids.note_function(first)
+    ids.runs(second)
+    assert(ids.asked() == 3)
+    ids.runs(first)
+    assert(ids.asked() == 4)
+    ids.note_value(ComptimeOf.Def(second))
+    ids.names(ComptimeOf.Def(first))
+    assert(ids.asked() == 4)
+    ids.names(ComptimeOf.Def(second))
+    assert(ids.asked() == 5)
+}

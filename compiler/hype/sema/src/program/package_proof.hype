@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.iter.Iterator
+use core.map.Map
 use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
@@ -9,6 +10,7 @@ use core.vec.Vec
 use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse
+use program.kept_bodies.KeptBodies
 use program.package.{PackageId, Role}
 use program.tests.{add_package, dependent_program, rendered}
 use source.location.Location
@@ -21,26 +23,53 @@ export struct PackageProof {
     export package: PackageId,
     /// What a file that lists packages may refuse it.
     export effects: Vec[ProvenEffect],
+    /// Its checked bodies, which a program takes in place of a check, as [`KeptBodies`] has them: nothing where none are
+    /// left.
+    export bodies: Vec[u8],
 }
 
 /// An effect of another package that a package uses, and where it does first.
 export struct ProvenEffect { export name: String, export at: Location }
 
 /// Takes `package` for one that is right, as a check of the same files found it: its bodies are checked as they are
-/// reached. For a program that is not checked yet.
-export fn prove(program: &mut Program, proof: &PackageProof) {
-    program.proven.insert(proof.package).drop()
-    for ProvenEffect(name:, at:) in &proof.effects {
-        let effect_name = program.symbols.intern(name.as_str())
-        program.told.effect_uses.insert(EffectUse(package: proof.package, effect_name:), *at).drop()
+/// reached, or taken where the proof has them. For a program that is not checked yet. An editor's takes none, as it asks what
+/// each expression of a body is.
+export fn prove(program: &mut Program, proof: PackageProof) {
+    let PackageProof(package:, effects:, bodies:) = proof.move()
+    program.proven.insert(package).drop()
+    if program.editor is None && KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
+        program.bodies.taken.insert(package, bodies.move()).drop()
     }
+    for ProvenEffect(name:, at:) in &effects {
+        let effect_name = program.symbols.intern(name.as_str())
+        program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at).drop()
+    }
+}
+
+/// Has the check of `program`, which is not begun, keep the bodies of the dependencies that it checks for programs after
+/// it.
+export fn leave_bodies(program: &mut Program) {
+    program.bodies.left = Some(Map.new(program.heap))
+}
+
+/// Those of `package` that `program` leaves, with nothing in them where it leaves none.
+fn bodies_of(program: &Program, package: PackageId) -> Vec[u8] {
+    let rows = match &program.bodies.left {
+        Some(left) => left.get(&package),
+        None => None,
+    }
+    let rows = rows else return Vec.new(program.heap)
+    rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
 }
 
 /// The dependencies that `program` takes for right, for another that has the same files of them.
 export fn taken(program: &Program) -> Vec[PackageProof] {
     mut proofs: Vec[PackageProof] = Vec.new(program.heap)
     for package in &program.proven {
-        proofs.push(PackageProof(package: *package, effects: effects_of(program, *package)))
+        let effects = effects_of(program, *package)
+        proofs.push(
+            PackageProof(package: *package, effects: effects.move(), bodies: Vec.new(program.heap)),
+        )
     }
     proofs
 }
@@ -93,7 +122,9 @@ export fn proofs(program: &Program) -> Vec[PackageProof] {
     mut proofs: Vec[PackageProof] = Vec.new(program.heap)
     for package in program.sources.packages.ids() {
         if right.contains(&package) {
-            proofs.push(PackageProof(package:, effects: effects_of(program, package)))
+            let effects = effects_of(program, package)
+            let bodies = bodies_of(program, package)
+            proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
         }
     }
     proofs
@@ -265,8 +296,8 @@ test "a package that is taken for right uses the effects that it was found to" f
 
     // Of it no body that uses one is checked now.
     (program: mut again, ..) = three_packages(heap, main, near, far)
-    for proof in &found {
-        prove(&mut again, proof)
+    for proof in found.move() {
+        prove(&mut again, proof.move())
     }
     assert(again.proven.contains(&near_id))
     check(&mut again)
@@ -278,8 +309,9 @@ test "a package that is taken for right uses the effects that it was found to" f
 
     // Another program with the same files takes them from it.
     (program: mut third, ..) = three_packages(heap, main, near, far)
-    for proof in &taken(&again) {
-        prove(&mut third, proof)
+    let same = taken(&again)
+    for proof in same.move() {
+        prove(&mut third, proof.move())
     }
     assert(third.proven.len() == 2)
     assert(used(&third) == first)

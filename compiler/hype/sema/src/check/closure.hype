@@ -31,6 +31,7 @@ use hir.{
     Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Init, Role,
     is_misread,
 }
+use program.Program
 use program.audience.Audience
 use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind, Parent}
@@ -919,20 +920,28 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     let program = &mut *checker.names.program
     let name = String.from(checker.heap, "{closure#${checker.body.hir.closures.len()}}")
     let name = program.symbols.intern(name.as_str())
-    let module = program.defs[owner].module
-    let def = program.make_def(
-        Def(
-            kind: DefKind.Closure,
-            name:,
-            module:,
-            node:,
-            visibility: Visibility.Private,
-            parent: Parent.Body(owner),
-        ),
-        Made.Closure(owner),
-    )
+    let def = declare_closure(program, owner, name, node)
     checker.body.closure_defs.push(def)
     def
+}
+
+/// Declares the closure `name` at `node`, in the body of the function `owner`.
+pub(parent) fn declare_closure(
+    program: &mut Program,
+    owner: DefId,
+    name: Symbol,
+    node: NodeId,
+) -> DefId {
+    let module = program.defs[owner].module
+    let row = Def(
+        kind: DefKind.Closure,
+        name:,
+        module:,
+        node:,
+        visibility: Visibility.Private,
+        parent: Parent.Body(owner),
+    )
+    program.make_def(row, Made.Closure(owner))
 }
 
 /// Where the closure `def` is among those of the body.

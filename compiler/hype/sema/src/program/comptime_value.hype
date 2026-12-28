@@ -1,6 +1,7 @@
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hash
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
@@ -30,7 +31,7 @@ pub enum ComptimeValue {
 }
 
 /// What is computed as the program is compiled, once.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub enum ComptimeOf {
     /// A `comptime` binding, a condition or the arm a match picks.
     Def(def: DefId),

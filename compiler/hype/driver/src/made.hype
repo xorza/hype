@@ -19,7 +19,8 @@ use packages.made_store.{MadeKind, MadeStore}
 use packages.package_graph.PackageGraph
 use sema.program.Program
 use sema.program.entry.TestRuns
-use sema.program.package_proof.{PackageProof, ProvenEffect, proofs, prove}
+use sema.program.package.PackageId
+use sema.program.package_proof.{PackageProof, ProvenEffect, leave_bodies, proofs, prove}
 use serial.decode.Decode
 use serial.encode.Encode
 use serial.lists.Lists
@@ -44,7 +45,7 @@ pub struct Made {
 
 /// What is kept of a package that is right.
 @derive(Decode, Encode)
-struct KeptProof { effects: Vec[KeptEffect] }
+struct KeptProof { effects: Vec[KeptEffect], bodies: Vec[u8] }
 
 /// An effect that it uses, and where it does first: in which of its files, from its manifest on, and there from which byte
 /// to which.
@@ -152,32 +153,46 @@ impl Made {
 
     /// Tells `program`, which is not checked yet, which of its dependencies are right.
     pub fn prove(self: &Self, keys: &DependencyKeys, program: &mut Program)
-            uses Clock, Fs {
+            uses Clock, Fs, Threads {
+        // One is some megabytes, whose hash takes most of the time.
+        mut entries: Vec[(package: PackageId, key: Key, proof: Option[KeptProof])] = Vec.new(
+            self.heap,
+        )
         for (at: nth, item: key) in keys.packages.iter().enumerate() {
-            let package = Id.new(nth)
-            let bytes = self.take(MadeKind.Package, *key else { continue }) else { continue }
-            let kept: KeptProof = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
-                continue
+            if *key is Some(key) {
+                entries.push((package: Id.new(nth), key:, proof: None))
             }
+        }
+        Threads.each(entries.as_mut_slice(), |entry| {
+            let bytes = self.take(MadeKind.Package, entry.key) else { return }
+            entry.proof = match packed.read(self.heap, bytes.as_slice(), Lists.ByRows) {
+                Ok(proof) => Some(proof.move()),
+                Err(_) => None,
+            }
+        })
+        for (package:, proof:, ..) in entries.move() {
+            let KeptProof(effects: kept, bodies:) = proof.move() else { continue }
             let first = program.sources.packages[package].manifest_file.index()
             mut effects: Vec[ProvenEffect] = Vec.new(self.heap)
-            for KeptEffect(name:, file:, start:, end:) in &kept.effects {
+            for KeptEffect(name:, file:, start:, end:) in &kept {
                 let file: FileId = Id.new(first + usize.from(*file))
                 let span = Span.new(usize.from(*start), usize.from(*end))
                 let name = String.from(self.heap, name.as_str())
                 effects.push(ProvenEffect(name: name.move(), at: Location(file:, span:)))
             }
-            prove(program, &PackageProof(package:, effects: effects.move()))
+            prove(program, PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
         }
+        leave_bodies(program)
     }
 
     /// Keeps which dependencies the check of `program`, which is through, found right.
     pub fn keep_proofs(self: &mut Self, keys: &DependencyKeys, program: &Program)
             uses Clock, Fs {
-        for proof in &proofs(program) {
-            let first = program.sources.packages[proof.package].manifest_file.index()
+        let found = proofs(program)
+        for PackageProof(package:, effects: proven, bodies:, ..) in found.move() {
+            let first = program.sources.packages[package].manifest_file.index()
             mut effects: Vec[KeptEffect] = Vec.new(self.heap)
-            for ProvenEffect(name:, at:, ..) in &proof.effects {
+            for ProvenEffect(name:, at:, ..) in &proven {
                 effects.push(
                     KeptEffect(
                         name: String.from(self.heap, name.as_str()),
@@ -187,8 +202,9 @@ impl Made {
                     ),
                 )
             }
-            let bytes = packed.write(self.heap, &KeptProof(effects: effects.move()), Lists.ByRows)
-            let key = keys.packages[proof.package.index()] else { panic("it is a dependency") }
+            let kept = KeptProof(effects: effects.move(), bodies: bodies.move())
+            let bytes = packed.write(self.heap, &kept, Lists.ByRows)
+            let key = keys.packages[package.index()] else { panic("it is a dependency") }
             self.keep(MadeKind.Package, key, bytes.move())
         }
     }

@@ -16,6 +16,7 @@ use check.fit.given_to
 use check.flow.Flow
 use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
+use check.kept.{leave_body, note_asked, take_body}
 use check.literal.{character, constant, literal, string}
 use check.marker.markers
 use check.operator.{binary, unary}
@@ -250,6 +251,9 @@ impl Checker {
     /// Checks the body of the function `def` with a checker of its own, where a comptime
     /// value that runs it asks for it before the check of every body reaches it.
     pub fn check_body(program: &mut Program, def: DefId) {
+        if take_body(program, def) {
+            return
+        }
         let module = program.defs[def].module
         Checker.new(program, module).function(def)
     }
@@ -268,6 +272,7 @@ impl Checker {
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.told.errors().len()
+        let asked = self.names.program.type_ids.asked()
         let checked = if kind == DefKind.Comptime {
             constant_body(self, def)
         } else {
@@ -280,8 +285,13 @@ impl Checker {
             Err(self.names.assert_reported())
         }
         self.names.program.defs.bodies[def] = Lazy.Done(body)
-        for closure in closures.move() {
-            self.names.program.defs.bodies[closure] = Lazy.Done(body)
+        for closure in &closures {
+            self.names.program.defs.bodies[*closure] = Lazy.Done(body)
+        }
+        if self.names.program.type_ids.asked() != asked {
+            note_asked(self.names.program, def, closures.as_slice())
+        } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) {
+            leave_body(self.names.program, def, closures.as_slice())
         }
     }
 

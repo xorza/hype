@@ -41,15 +41,7 @@ pub(parent) fn reflected_value(
         .Index(index) => counted(checker, index, node),
         .Id(ty) => {
             let u64_ty = checker.names.intern(TyKind.Int(U64))
-            let ids = &mut checker.names.program.type_ids
-            let id = match ids.get(&ty) {
-                Some(id) => *id,
-                None => {
-                    let next = u64.from(ids.len())
-                    ids.insert(ty, next).drop()
-                    next
-                },
-            }
+            let id = checker.names.program.type_ids.of(ty)
             let id = int_value(U64, id, false) else { panic("a `u64` holds the number of a type") }
             constant(checker, id, u64_ty, node)
         },

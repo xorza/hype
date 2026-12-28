@@ -15,6 +15,8 @@ It keeps what it found right, built and saw pass, and takes it again where nothi
 What is kept:
 
 - **A dependency that is known to be right has its bodies checked as they are reached**, as those of `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
+- **The record of a dependency has its bodies as they were checked, and a build [takes them](../sema/AGENTS.md#the-bodies-of-a-dependency-that-is-right) in place of a check.** The editor leaves them too, as the build after it finds the record there. Read whole, by a thread for each package, as its hash is of all of it. Refused:
+  a file of their own beside the record, by which a package may be right with no bodies; a list with a hash for each body, so that only what is reached is read, as the hash of all is less than a twentieth of a build. Cost: 1.7 MB for `std`, 5.6 for the largest package here.
 - **A package is recorded only where its check is whole and tells nothing**: every body, every default and every instance its own bodies reach, with no error and no warning. So nothing is kept of what was told, and what is wrong is told each time.
 - **One that is asked for and one that is a dependency have two records**, as the warnings of a dependency are told to nobody. All that is asked for has one key together, as what a member of a workspace is told depends on who asks for it. Cost: an edit of one checks them all.
 - **The record of a dependency has the effects it uses**, as `allow_effects` is held to every body, reached or not.

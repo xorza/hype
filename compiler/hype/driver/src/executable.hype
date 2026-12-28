@@ -4,6 +4,7 @@ use codegen.compile.compile
 use codegen.error.CodegenError
 use core.alloc.Heap
 use core.io_error.IoError
+use core.mem.replace
 use core.panic.{assert, panic}
 use core.path
 use core.string.String
@@ -24,6 +25,7 @@ use sema.drive
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.package.PackageId
+use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
 use source.page.Page
 use source.report.Report
 use std.clock.Clock
@@ -229,7 +231,7 @@ test "an executable is the same whichever thread writes each function" fn(heap: 
     }
 }
 
-test "an executable is the same whether its dependencies are proven or checked with it" fn(
+test "an executable is the same whether its dependencies are checked with it, proven or taken" fn(
     heap: Heap,
 )
         uses Clock, Env, Fs, Out, Processes, Threads {
@@ -294,14 +296,18 @@ test "an executable is the same whether its dependencies are proven or checked w
         (path: "lib/src/lib.hype", text: lib),
     ]
     mut written: Vec[Linked] = Vec.new(heap)
-    for is_proven in &[false, true] {
+    // What the first one found of its dependencies, and what the second one is given of that.
+    mut found: Vec[PackageProof] = Vec.new(heap)
+    mut proven: Vec[PackageProof] = Vec.new(heap)
+    for nth in 0_usize..3 {
         (mut program:, let root:) = loaded(heap, &files)
-        if *is_proven {
-            for package in program.sources.packages.ids() {
-                if package != root {
-                    program.proven.insert(package).drop()
-                }
-            }
+        let given = replace(if nth == 1 { &mut proven } else { &mut found }, Vec.new(heap))
+        assert((nth == 0) == given.is_empty())
+        for proof in given.move() {
+            prove(&mut program, proof.move())
+        }
+        if nth == 0 {
+            leave_bodies(&mut program)
         }
         drive.check(&mut program)
         if !program.is_sound() {
@@ -310,6 +316,18 @@ test "an executable is the same whether its dependencies are proven or checked w
                 diagnostic.render(program.sources.files(), Page(), &mut told)
             }
             panic("${told}")
+        }
+        if nth == 0 {
+            found = proofs(&program)
+            for PackageProof(package:, ..) in &found {
+                let proof = PackageProof(
+                    package: *package,
+                    effects: Vec.new(heap),
+                    bodies: Vec.new(heap),
+                )
+                proven.push(proof.move())
+            }
+            assert(!found[0].bodies.is_empty())
         }
         let entry = program.entry(root) else { panic("it has a `main`") }
         mut forms = Forms.unshared(heap)
@@ -320,8 +338,10 @@ test "an executable is the same whether its dependencies are proven or checked w
         )
     }
     // Not in the asserts, which would print the files.
-    let is_same = written[0].executable == written[1].executable
-    let is_same_debug = written[0].debug == written[1].debug
-    assert(is_same)
-    assert(is_same_debug)
+    for other in &(&written)[1..] {
+        let is_same = other.executable == written[0].executable
+        let is_same_debug = other.debug == written[0].debug
+        assert(is_same)
+        assert(is_same_debug)
+    }
 }

@@ -157,8 +157,8 @@ fn read_program(
     mut program = session.into_program()
     match trusted.move() {
         .Made(made) => if &keys is Some(keys) { made.prove(keys, &mut program) },
-        .Same(proofs) => for proof in &proofs {
-            prove(&mut program, proof)
+        .Same(proofs) => for proof in proofs.move() {
+            prove(&mut program, proof.move())
         },
     }
     Ok(ReadProgram(program: program.move(), keys: keys.move()))

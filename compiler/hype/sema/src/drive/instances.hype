@@ -65,7 +65,12 @@ pub fn reach_instances(
     roots: Vec[(instance: InstanceId, depth: usize)],
     run_by: RunBy,
 ) -> Result[(), Reported] {
-    Reach.new(program, roots.move(), run_by).run(program, || false) else { unreachable() }
+    mut reach = Reach.new(program, roots.move(), run_by)
+    let reached = reach.run(program, || false) else { unreachable() }
+    for (instance:, ..) in &reach.queue {
+        program.type_ids.runs(program.instances[*instance].def)
+    }
+    reached
 }
 
 /// The walk of [`reach_instances`], which can stop between two bodies, and goes on from other roots.

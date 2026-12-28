@@ -1,0 +1,376 @@
+//! The bodies that a program leaves to the ones after it, and takes from those before it in place of a check.
+
+use check.closure.declare_closure
+use check.kept.codec.{BodyReader, BodyWriter, Kept}
+use core.alloc.Heap
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use drive.{check, check_more, check_proven}
+use mir.Mir
+use mir.dump.dump_mir
+use mir.prepare.prepare
+use program.Program
+use program.body_state.BodyState
+use program.closures.ClosureEffect
+use program.def.{Def, DefId, DefKind}
+use program.instance.Instance
+use program.kept_bodies.{BodyRows, KeptBodies}
+use program.lazy.Lazy
+use program.package.{PackageId, Role}
+use program.package_proof.{leave_bodies, proofs, prove}
+use program.signature.Signature
+use program.tests.{add_package, rendered}
+use program.trait_ref.BoundsOf
+use program.ty.TyId
+use program.types.NO_ARGS
+use resolve.Resolver
+use resolve.signatures.signature
+use source.source_file.file_of
+use syntax.node.NodeId
+use target.platform.Target
+use value.symbol.Symbol
+
+/// Says that the check of `def`, with `closures` in it, asked for the number of a type.
+pub(parent) fn note_asked(program: &mut Program, def: DefId, closures: &[DefId]) {
+    // The check of an instance has a definition of its own, and a call names the function.
+    if program.defs.specialized.get(&def) is Some(instance) {
+        program.type_ids.note_function(program.instances[*instance].def)
+    }
+    program.type_ids.note_function(def)
+    for closure in closures {
+        program.type_ids.note_function(*closure)
+    }
+}
+
+/// Leaves the body of the function `def`, which is right, with `closures` in it, where the program leaves those of its
+/// package. One that has what no other program knows stays out, and is checked by each.
+pub(parent) fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
+    let package = program.package_of(def)
+    let is_left = program.bodies.left is Some(_) &&
+        program.is_declared(def) &&
+        !program.sources.packages[package].is_built() &&
+        program.sources.core != Some(package)
+    if !is_left {
+        return
+    }
+    let heap = program.heap
+    mut left = replace(&mut program.bodies.left, None) else return
+    if left.get(&package) is None {
+        left.insert(package, BodyRows.new(heap)).drop()
+    }
+    let rows = left.get_mut(&package) else { panic("it was put there") }
+    if body_bytes(program, rows, def, closures) is Some(bytes) {
+        let place = def.index() - program.sources.packages[package].declared.start()
+        rows.push_body(place, bytes.as_slice())
+    }
+    program.bodies.left = Some(left.move())
+}
+
+/// The body of the function `def` and those of `closures` in it, or `None` where they have what no other program knows.
+fn body_bytes(
+    program: &Program,
+    rows: &mut BodyRows,
+    def: DefId,
+    closures: &[DefId],
+) -> Option[Vec[u8]] {
+    mut to = BodyWriter(
+        program:,
+        of: rows,
+        def:,
+        closures:,
+        bytes: Vec.new(program.heap),
+        is_shared: true,
+    )
+    to.number(closures.len())
+    for closure in closures {
+        let Def(name:, node:, ..) = program.defs[*closure]
+        name.write(&mut to)
+        node.write(&mut to)
+    }
+    for closure in closures {
+        program.signature(*closure).write(&mut to)
+        program.closures.captures(*closure).write(&mut to)
+        to.list(program.closures.effects(*closure))
+        body_of(program, *closure).write(&mut to)
+    }
+    body_of(program, def).write(&mut to)
+    let BodyWriter(bytes:, is_shared:, ..) = to.move()
+    if is_shared { Some(bytes.move()) } else { None }
+}
+
+/// The body of a function or a closure that is checked: with its parameters in it where it has any, and that of its one
+/// instance else.
+fn body_of(program: &Program, def: DefId) -> &Mir {
+    if program.instances.generic(def) is Some(mir) {
+        return mir
+    }
+    let instance = program.instances.find(&Instance(def:, args: NO_ARGS))
+    let made = program.instances.made_of(instance else { panic("it is named as it is kept") })
+    &(made else { panic("a body that is right is kept") }).mir
+}
+
+/// Takes the body of the function `def` from those that a program before this one left. Gives whether it is there.
+pub(parent) fn take_body(program: &mut Program, def: DefId) -> bool {
+    let package = program.package_of(def)
+    if program.bodies.taken.get(&package) is None || !program.is_declared(def) {
+        return false
+    }
+    let heap = program.heap
+    let kept = program.bodies.taken.get_mut(&package) else { panic("it is there") }
+    // What reads a body asks for no other.
+    mut kept = replace(kept, KeptBodies.none(heap))
+    if !kept.is_in_order {
+        if !is_in_order(program, &mut kept, def) {
+            program.bodies.taken.remove(&package).drop()
+            return false
+        }
+        kept.is_in_order = true
+    }
+    let place = def.index() - program.sources.packages[package].declared.start()
+    let start = kept.body(place) else {
+        program.bodies.taken.insert(package, kept.move()).drop()
+        return false
+    }
+    let ReadBodies(bodies:, functions:) = read_bodies(program, &mut kept, def, start)
+    program.bodies.taken.insert(package, kept.move()).drop()
+    // What each states says whether the compiler supplies it.
+    for function in &functions {
+        let module = program.defs[*function].module
+        let _ = signature(&mut Resolver.new(program, module), *function)
+    }
+    let env = program.env_of(BoundsOf.Def(def), program.defs.bounds[def])
+    let is_generic = !program.defs.generics[def].is_empty()
+    for (def:, mut mir:) in bodies.move() {
+        mir.env = env
+        prepare(program, &mir, def) catch _ { panic("a body that is right has a layout") }
+        if is_generic {
+            program.instances.keep_generic(heap, def, &mir)
+        } else {
+            let signature = program.signature(def)
+            let instance = program.instances.name(Instance(def:, args: NO_ARGS))
+            program.instances.keep(heap, instance, &mir, signature)
+        }
+        program.defs.bodies[def] = Lazy.Done(Ok(BodyState.Kept))
+    }
+    true
+}
+
+/// A function's body after those of the closures in it, and the functions that they name.
+struct ReadBodies { bodies: Vec[(def: DefId, mir: Mir)], functions: Vec[DefId] }
+
+/// Reads the body of `def` that starts at `start`, and declares the closures in it.
+fn read_bodies(
+    program: &mut Program,
+    kept: &mut KeptBodies,
+    def: DefId,
+    start: usize,
+) -> ReadBodies {
+    let heap = program.heap
+    mut from = BodyReader.new(program, kept, def, start)
+    for _ in 0..from.number() {
+        let name = Symbol.read(&mut from)
+        let node = NodeId.read(&mut from)
+        from.closures.push(declare_closure(from.program, def, name, node))
+    }
+    mut bodies: Vec[(def: DefId, mir: Mir)] = Vec.new(heap)
+    for nth in 0..from.closures.len() {
+        let closure = from.closures[nth]
+        let signature = Signature.read(&mut from)
+        let captures = TyId.read(&mut from)
+        let effects: Vec[ClosureEffect] = from.list()
+        let program = &mut *from.program
+        // Its captures are what it is called with first, by reference where it is not called once.
+        let own = program.types.lists[signature.params][0]
+        let own = match program.types[own] {
+            .Ref(pointee:, ..) => pointee,
+            _ => own,
+        }
+        program.closures.insert(closure, captures, effects.move())
+        program.closures.insert_tuple(own, captures)
+        program.defs.signatures[closure] = Lazy.Done(Ok(signature))
+        bodies.push((def: closure, mir: Mir.read(&mut from)))
+    }
+    bodies.push((def:, mir: Mir.read(&mut from)))
+    mut BodyReader(functions:, ..) = from.move()
+    functions.push(def)
+    ReadBodies(bodies: bodies.move(), functions: functions.move())
+}
+
+/// Whether the packages that `kept` names are declared in the order here that they were in where it was written. What
+/// a function is passed for its effects stands in the order of these, as other lists do. Of two that do not
+/// depend on each other either may be the first. Asked as the body of `def` is taken.
+fn is_in_order(program: &mut Program, kept: &mut KeptBodies, def: DefId) -> bool {
+    mut next = 0_usize
+    for row in &kept.packages(program.heap) {
+        let package = BodyReader.new(program, kept, def, 0).package(*row)
+        let first = program.sources.packages[package].declared.start()
+        if first < next {
+            return false
+        }
+        next = first
+    }
+    true
+}
+
+/// A program of `main` that depends on `lib`, which depends on two packages that know nothing of each other, the second one's
+/// before the first one's where `is_turned`.
+@when(test)
+fn four_packages(
+    heap: Heap,
+    main: &Str,
+    lib: &Str,
+    is_turned: bool,
+) -> (program: Program, lib: PackageId) {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.new(heap, target)
+    let root = add_package(
+        &mut program,
+        "name = \"test.program\"\nallow_effects = (One: [\"test.lib\"], Two: [\"test.lib\"])",
+        Role.Built,
+    )
+    let near = add_package(&mut program, "name = \"test.lib\"", Role.Dependency)
+    let name_of = program.symbols.intern("lib")
+    program.add_dependency(root, name_of, near)
+    program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
+    program.add_module(near, &["lib"], file_of(heap, "lib/src/lib.hype", lib)).drop()
+    let far = [
+        (name: "one", text: "export effect One { export fn one(self: &Self) -> i64 }"),
+        (name: "two", text: "export effect Two { export fn two(self: &Self) -> i64 }"),
+    ]
+    for nth in 0_usize..2 {
+        let (name:, text:) = far[if is_turned { 1 - nth } else { nth }]
+        let manifest = String.from(heap, "name = \"test.${name}\"")
+        let package = add_package(&mut program, manifest.as_str(), Role.Dependency)
+        let name_of = program.symbols.intern(name)
+        program.add_dependency(near, name_of, package)
+        let path = String.from(heap, "${name}/src/${name}.hype")
+        program.add_module(package, &[name], file_of(heap, path.as_str(), text)).drop()
+    }
+    (program: program.move(), lib: near)
+}
+
+/// The names of the functions of `package` whose bodies `program` has from another, or has not.
+@when(test)
+fn names_of(program: &Program, package: PackageId, are_left: bool) -> String {
+    mut names = String.new(program.heap)
+    let kept = program.bodies.taken.get(&package) else return names
+    let declared = program.sources.packages[package].declared
+    for place in 0..declared.len() {
+        let def = DefId.new(declared.start() + place)
+        if program.defs[def].kind == DefKind.Fn && (kept.body(place) is Some(_)) == are_left {
+            names.append("${&program.symbols[program.defs[def].name]} ")
+        }
+    }
+    names
+}
+
+test "a body that another program checked is as one that is checked" fn(heap: Heap) {
+    let lib = "
+        use one.one.One
+        use two.two.Two
+        trait Named { type Tag\n fn name(self: &Self) -> &Str\n fn tag(self: &Self) -> Self.Tag }
+        struct Pair[T] { a: T, b: T }
+        enum Shape { Dot, Line(length: f32), Box(pair: Pair[u8]) }
+        impl[T] Pair[T] { fn into_a(self: Self) -> T { let Pair(a:, ..) = self.move()\n a.move() } }
+        impl Named for Pair[u8] {
+            type Tag = char
+            fn name(self: &Self) -> &Str { \"pair\" }
+            fn tag(self: &Self) -> char { 'ж' }
+        }
+        comptime WIDE: Pair[i64] = Pair(a: -3, b: 4)
+        comptime TABLE = [1_u16, 2, 3]
+        struct Row[comptime N: usize] { items: Array[i64, N] }
+        impl[comptime N: usize] Row[N] {
+            comptime TWICE: usize = N * 2
+            comptime ENDS: Pair[usize] = Pair(a: 0, b: N)
+            fn twice(self: &Self) -> usize { Self.TWICE + Self.ENDS.b }
+        }
+        fn literals(n: i64) -> f64 { if n < -1_i64 << 40 { 1.5e300 } else { 0.0 - f64.from(n) } }
+        fn picks(shape: &Shape) -> u8 {
+            match shape { .Dot => 0, .Line(length) if *length > 1.0 => 1, .Line(..) => 2, .Box(pair) => pair.a }
+        }
+        fn data() -> i64 { i64.from(TABLE[1]) + WIDE.b }
+        fn lent() -> &Array[u8, 2] { &[1, 2] }
+        fn told(named: &dyn Named[Tag = char]) -> char { named.name().drop()\n named.tag() }
+        fn asked[T: Named](named: &T) -> T.Tag { named.tag() }
+        fn erased() -> char { told(&Pair(a: 1_u8, b: 2)) }
+        fn called(of: &fn(i64) -> i64, once: fn() -> i64) -> i64 { of(once()) }
+        fn closures(n: i64) -> i64 {
+            mut sum = 0_i64
+            mut add = |m: i64| {
+                let inner = |k: i64| k * m + n
+                sum += inner(m)
+            }
+            add(1)
+            add(2)
+            called(&|m: i64| m + n, || n) + sum
+        }
+        fn generic[T](x: &T, count: i64) -> i64 {
+            let both = |n: i64| (x:, n:)
+            both(count).n
+        }
+        fn uses_both() -> i64 uses Two, One { let ask = || One.one() - Two.two()\n ask() }
+        fn uses_table() -> i64 uses dyn One { One.one() }
+        async fn waits() -> i64 { 3 }
+        async fn waits_again() -> i64 { waits().await() + 1 }
+        fn right(pair: &mut (left: i8, right: u8)) -> &mut u8 { pair.right += 1\n &mut pair.right }
+        comptime NUMBERED: u64 = numbered()
+        fn numbered() -> u64 { id_of[u8]() }
+        fn id_of[T]() -> u64 { T.id }
+        fn runs_numbered() -> u64 { comptime SAME: bool = numbered() == NUMBERED\n if SAME { 1 } else { 2 } }
+        fn names_numbered() -> bool { NUMBERED == 0 }
+        fn reflects[T]() -> bool { T.is_number }
+        export fn reached() -> i64 { if reflects[u8]() { closures(2) } else { generic(&1_u8, 3) } }
+    "
+    let main = "use lib.lib.reached\nfn main() { reached().drop() }"
+    let other =
+        "use lib.lib.reached\nstruct Own { a: u8 }\nfn main() { let own = Own(a: 1)\n reached().drop()\n own.a.drop() }"
+    (program: mut before, ..) = four_packages(heap, main, lib, false)
+    leave_bodies(&mut before)
+    check(&mut before)
+    if !before.is_sound() {
+        panic("${rendered(&before)}")
+    }
+    for is_turned in &[false, true] {
+        (mut program:, lib: let near) = four_packages(heap, other, lib, *is_turned)
+        let found = proofs(&before)
+        for proof in found.move() {
+            // The first that a program adds have the same places in both.
+            if proof.package == near {
+                prove(&mut program, proof.move())
+            }
+        }
+        check(&mut program)
+        // What is passed for two effects goes by which is declared first.
+        assert((program.bodies.taken.get(&near) is Some(_)) == !*is_turned)
+        if !*is_turned {
+            // What another program numbers in another way is checked by each, and what each instance is by itself.
+            assert(
+                names_of(&program, near, false).as_str() ==
+                    "name tag id_of runs_numbered names_numbered reflects ",
+            )
+            for index in program.sources.packages[near].declared {
+                let def = DefId.new(index)
+                let instance = program.instances.find(&Instance(def:, args: NO_ARGS))
+                if program.defs[def].kind == DefKind.Comptime &&
+                        program.defs.comptimes[def] is .Done(Ok(_)) &&
+                        instance is None {
+                    // Its value was in a body, so nothing asked for what gives it, which the dump has.
+                    program.defs.comptimes[def] = Lazy.Pending
+                }
+            }
+        }
+        check_proven(&mut program)
+        assert(check_more(&mut program, || false))
+        (program: mut whole, ..) = four_packages(heap, other, lib, *is_turned)
+        check(&mut whole)
+        (mut text:, mut expected:) = (text: String.new(heap), expected: String.new(heap))
+        dump_mir(&program, &mut text)
+        dump_mir(&whole, &mut expected)
+        if text != expected {
+            panic("${text}\n---\n${expected}")
+        }
+    }
+}

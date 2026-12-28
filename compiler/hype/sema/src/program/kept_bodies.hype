@@ -1,0 +1,290 @@
+//! The checked bodies of packages, as one program leaves them to another.
+
+use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.convert.From
+use core.hash.Hash
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.set.Set
+use core.vec.Vec
+use program.comptime_value.GlobalId
+use program.def.DefId
+use program.instance.InstanceId
+use program.package.PackageId
+use program.result_source.ResultSource
+use program.ty.{ArgsId, ItemsId, PositionsId, TupleId, TyId, TysId}
+use program.used_effect.EffectsId
+use value.ValueId
+use value.symbol.Symbol
+
+/// The bodies that a program takes from the ones before it, and leaves to those after.
+pub struct BodyStore {
+    /// Those of the packages that are proven.
+    pub taken: Map[PackageId, KeptBodies],
+    /// Those of the packages that are checked, where they are left.
+    pub left: Option[Map[PackageId, BodyRows]],
+}
+
+impl BodyStore {
+    pub fn new(heap: Heap) -> BodyStore {
+        BodyStore(taken: Map.new(heap), left: None)
+    }
+}
+
+/// How many bytes a number of the head has.
+comptime WORD: usize = 4
+
+/// How many numbers are before the lists of the head: how many packages it names, how many bodies there are, and how many
+/// rows.
+comptime COUNTS: usize = 3
+
+/// The bodies of a package, and in rows of their own the names, the types and the lists that they share, so each
+/// is read once and only where a body that the program reaches has it.
+///
+/// `bytes` starts with the head: the counts, the rows of the packages, of each body the place of its definition among those
+/// of the package, in their order, with where it starts, and where each row does. Then come the bodies and the rows.
+pub struct KeptBodies {
+    pub bytes: Vec[u8],
+    package_count: usize,
+    body_count: usize,
+    /// What each row is in this program, one more than its id, or 0 where it is not read yet.
+    known: Vec[u32],
+    /// Whether the packages it names were found to be in the same order here.
+    pub is_in_order: bool,
+}
+
+impl KeptBodies {
+    /// `None` where nothing was left.
+    pub fn new(heap: Heap, bytes: Vec[u8]) -> Option[KeptBodies] {
+        if bytes.is_empty() {
+            return None
+        }
+        let counts = [
+            word(bytes.as_slice(), 0),
+            word(bytes.as_slice(), 1),
+            word(bytes.as_slice(), 2),
+        ]
+        Some(
+            KeptBodies(
+                bytes: bytes.move(),
+                package_count: counts[0],
+                body_count: counts[1],
+                known: Vec.filled(heap, counts[2], 0_u32),
+                is_in_order: false,
+            ),
+        )
+    }
+
+    /// Those of nothing.
+    pub fn none(heap: Heap) -> KeptBodies {
+        let known = Vec.new(heap)
+        KeptBodies(
+            bytes: Vec.new(heap),
+            package_count: 0,
+            body_count: 0,
+            known: known.move(),
+            is_in_order: false,
+        )
+    }
+
+    /// The rows of the packages that it names, in the order they were declared in.
+    pub fn packages(self: &Self, heap: Heap) -> Vec[usize] {
+        mut rows = Vec.new(heap)
+        for nth in 0..self.package_count {
+            rows.push(word(self.bytes.as_slice(), COUNTS + nth))
+        }
+        rows
+    }
+
+    /// Where the body of the definition at `place` starts, where there is one.
+    pub fn body(self: &Self, place: usize) -> Option[usize] {
+        let bytes = self.bytes.as_slice()
+        let list = COUNTS + self.package_count
+        mut first = 0_usize
+        mut end = self.body_count
+        while first < end {
+            let middle = first + (end - first) / 2
+            let found = word(bytes, list + 2 * middle)
+            if found == place {
+                return Some(word(bytes, list + 2 * middle + 1))
+            }
+            if found < place { first = middle + 1 } else { end = middle }
+        }
+        None
+    }
+
+    /// Where the row at `nth` starts.
+    pub fn row(self: &Self, nth: usize) -> usize {
+        let list = COUNTS + self.package_count + 2 * self.body_count
+        word(self.bytes.as_slice(), list + nth)
+    }
+
+    /// The id here of what the row at `nth` has, where it is read.
+    pub fn known(self: &Self, nth: usize) -> Option[usize] {
+        let known = self.known[nth]
+        (known != 0).then(|| usize.from(known - 1))
+    }
+
+    pub fn set_known(self: &mut Self, nth: usize, id: usize) {
+        self.known[nth] = u32.from(id + 1)
+    }
+}
+
+fn word(bytes: &[u8], nth: usize) -> usize {
+    mut number = 0_usize
+    for at in 0..WORD {
+        number = number | usize.from(bytes[nth * WORD + at]) << (8 * at)
+    }
+    number
+}
+
+fn push_word(bytes: &mut Vec[u8], number: usize) {
+    let number = u32.from(number)
+    for at in 0..u32.from(WORD) {
+        bytes.push(u8.wrapping_from(number >> (8 * at)))
+    }
+}
+
+/// What a row has.
+@derive(Copy, Eq, Hash)
+pub enum Named {
+    Text(id: Symbol),
+    Package(id: PackageId),
+    Def(id: DefId),
+    Ty(id: TyId),
+    Tys(id: TysId),
+    Fields(id: TupleId),
+    Args(id: ArgsId),
+    Items(id: ItemsId),
+    Positions(id: PositionsId),
+    Effects(id: EffectsId),
+    Sources(id: Id[[ResultSource]]),
+    Value(id: ValueId),
+    Instance(id: InstanceId),
+    Global(id: GlobalId),
+}
+
+/// The bodies of a package as they are written, and their rows.
+pub struct BodyRows {
+    bodies: Vec[Placed],
+    body_bytes: Vec[u8],
+    /// Where each row starts in `row_bytes`.
+    rows: Vec[usize],
+    row_bytes: Vec[u8],
+    of_named: Map[Named, usize],
+    /// The rows with something that no other program knows.
+    own: Set[usize],
+}
+
+/// A body: the place of its definition among those of the package, and where it starts.
+@derive(Copy)
+struct Placed { place: usize, start: usize }
+
+/// A row that is written, and whether another program knows all that is in it.
+@derive(Copy, Eq)
+pub struct FoundRow { pub nth: usize, pub is_shared: bool }
+
+impl BodyRows {
+    pub fn new(heap: Heap) -> BodyRows {
+        BodyRows(
+            bodies: Vec.new(heap),
+            body_bytes: Vec.new(heap),
+            rows: Vec.new(heap),
+            row_bytes: Vec.new(heap),
+            of_named: Map.new(heap),
+            own: Set.new(heap),
+        )
+    }
+
+    pub fn push_body(self: &mut Self, place: usize, bytes: &[u8]) {
+        self.bodies.push(Placed(place:, start: self.body_bytes.len()))
+        self.body_bytes.push_all(bytes)
+    }
+
+    pub fn row(self: &Self, named: Named) -> Option[FoundRow] {
+        let nth = *self.of_named.get(&named)?
+        Some(FoundRow(nth:, is_shared: !self.own.contains(&nth)))
+    }
+
+    pub fn push_row(self: &mut Self, named: Named, bytes: &[u8], is_shared: bool) -> usize {
+        let nth = self.rows.len()
+        self.rows.push(self.row_bytes.len())
+        self.row_bytes.push_all(bytes)
+        self.of_named.insert(named, nth).drop()
+        if !is_shared {
+            self.own.insert(nth).drop()
+        }
+        nth
+    }
+
+    /// All of them, as [`KeptBodies`] has them. `first_of` gives the first definition of a package.
+    pub fn bytes(self: &Self, heap: Heap, first_of: &fn(PackageId) -> usize) -> Vec[u8] {
+        mut packages: Vec[(first: usize, row: usize)] = Vec.new(heap)
+        for (key: named, value: row) in &self.of_named {
+            if *named is .Package(package) {
+                packages.push((first: first_of(package), row: *row))
+            }
+        }
+        packages.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
+        mut bodies = Vec.from_slice(heap, self.bodies.as_slice())
+        bodies.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
+        let head = (COUNTS + packages.len() + 2 * bodies.len() + self.rows.len()) * WORD
+        mut bytes: Vec[u8] = Vec.new(heap)
+        bytes.reserve(head + self.body_bytes.len() + self.row_bytes.len())
+        push_word(&mut bytes, packages.len())
+        push_word(&mut bytes, bodies.len())
+        push_word(&mut bytes, self.rows.len())
+        for package in &packages {
+            push_word(&mut bytes, package.row)
+        }
+        for Placed(place:, start:) in &bodies {
+            push_word(&mut bytes, *place)
+            push_word(&mut bytes, head + *start)
+        }
+        for start in &self.rows {
+            push_word(&mut bytes, head + self.body_bytes.len() + *start)
+        }
+        assert(bytes.len() == head)
+        bytes.push_all(self.body_bytes.as_slice())
+        bytes.push_all(self.row_bytes.as_slice())
+        bytes
+    }
+}
+
+test "a body and a row are found by where they start" fn(heap: Heap) {
+    mut rows = BodyRows.new(heap)
+    let (near:, far:) = (near: PackageId.new(3), far: PackageId.new(2))
+    let first = Named.Package(near)
+    let second = Named.Package(far)
+    assert(rows.push_row(first, &[7, 8], true) == 0)
+    assert(rows.push_row(second, &[9], false) == 1)
+    assert(rows.row(first) == Some(FoundRow(nth: 0, is_shared: true)))
+    assert(rows.row(second) == Some(FoundRow(nth: 1, is_shared: false)))
+    assert(rows.row(Named.Ty(TyId.new(3))) is None)
+    // In the order they are checked in, which is not that of their places.
+    rows.push_body(300, &[1, 2, 3])
+    rows.push_body(2, &[4])
+    let bytes = rows.bytes(heap, |package| if package == near { 30 } else { 20 })
+    // The counts, two packages, two bodies of two numbers and two rows, of 4 bytes each.
+    let head = (3 + 2 + 2 * 2 + 2) * 4_usize
+    assert(bytes.len() == head + 4 + 3)
+    let kept = KeptBodies.new(heap, bytes.move()) else { panic("it is not empty") }
+    assert(kept.packages(heap).as_slice() == &[1, 0])
+    assert(kept.body(2) == Some(head + 3))
+    assert(kept.body(300) == Some(head))
+    for place in &[0_usize, 3, 299, 301] {
+        assert(kept.body(*place) is None)
+    }
+    assert(kept.row(0) == head + 4)
+    assert(kept.row(1) == head + 6)
+    assert(&kept.bytes.as_slice()[head..] == &[1, 2, 3, 4, 7, 8, 9])
+    assert(kept.known(1) is None)
+    mut kept = kept.move()
+    kept.set_known(1, 0)
+    assert(kept.known(1) == Some(0))
+    assert(kept.known(0) is None)
+    assert(KeptBodies.new(heap, Vec.new(heap)) is None)
+}

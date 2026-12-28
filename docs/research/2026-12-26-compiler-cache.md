@@ -60,6 +60,20 @@ On the same processor, 2026-12-27, medians of five, by copies that stop after ea
   [optimizer](2026-12-26-optimizer-measured.md) has become faster since.
 - **`hype test` with `--rerun` runs the tests of `ir` in 0.15 s, of `sema` in 0.11, of `serial` in 0.22 and of `crypto` in 0.45**, and a build and a run of each from nothing take 1.9, 1.5, 1.1 and 0.8. For the whole repository it is 9.5 s, and 3.5 where what passed is taken.
 
+### With the bodies of dependencies
+
+On the same processor, 2026-12-28, medians of four builds, every dependency found right before and the program built anew. The executables and the debug files are the same byte for byte.
+
+| ms | the compiler | `server` | `echo` |
+|---|---|---|---|
+| Bodies checked again | 2,680 | 706 | 185 |
+| Bodies taken | 1,895 | 487 | 151 |
+| Nothing kept yet, bodies not left | 3,810 | | |
+| Nothing kept yet, bodies left | 3,740 | 1,080 | 500 |
+
+- **What was checked again before**, as the time of each body: 1,333 ms of the compiler's, of which 311 are instances of functions that reflect, 325 and 35 of `server`'s, 64 and 4 of `echo`'s. The instances are checked still.
+- **The entries of the three have 20 MB**, the largest 5.6, `std` 1.7. Their hash was the largest new cost of the first thread, 6% of the compiler's; one thread for each package took 50 ms off it.
+
 ## The order of the checks
 
 Two copies of the compiler check what a program reaches before anything else. One then proves the rest of every dependency, the other takes all of them as proven. The best of 4 builds, 2 of the compiler, on the same processor:
