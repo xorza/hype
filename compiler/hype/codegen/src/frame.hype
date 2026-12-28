@@ -1,22 +1,28 @@
 use any_reg.AnyReg
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.{max, min}
+use core.cmp.{Ord, max, min}
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{Function, Slot}
-use ir.inst.{Class, Inst, Op, ValueId}
-use plan.Plan
+use ir.inst.{Access, Address, Class, Inst, Op, ValueId}
+use plan.{Action, Plan}
 use reg.{FpReg, Reg}
 use size.{SIZE_PAST_ALL, multiple_from, saturating_add}
 
 /// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
-/// calls pass on the stack, the values that left their registers, its slots, and the registers of floats it
-/// gives back. The general registers it gives back, the caller's frame pointer and the address to return to stand above
+/// calls pass on the stack, the values that left their registers and its slots, and the registers of floats it
+/// gives back. Of the values and the slots those that are named most, for their size, are at the two ends, where x86-64 names them by an
+/// offset of a byte. The general registers it gives back, the caller's frame pointer and the address to return to stand above
 /// them.
 pub struct Frame {
     /// Where each slot is, in bytes above the stack pointer.
     slots: Vec<u64>,
+    /// How often each value and each slot is named in memory, by their indexes.
+    value_uses: Vec<u32>,
+    slot_uses: Vec<u32>,
+    parts: Vec<Part>,
     /// Where each value that left its register is, by its index.
     spills: Vec<Option<u64>>,
     /// Where the registers of floats are that it gives back.
@@ -26,6 +32,23 @@ pub struct Frame {
     /// Where the caller's frame pointer is, which the function's own points at.
     record: u64,
 }
+
+/// A value or a slot, and how often it is named.
+@derive(Copy)
+struct Part { of: Of, size: u64, align: u64, uses: u32 }
+
+impl Part {
+    /// Its size as one that the uses are divided by: one past the bound is as large as any.
+    fn share(self: Self) -> u64 {
+        max(min(self.size, SIZE_MAX), 1)
+    }
+}
+
+@derive(Copy)
+enum Of { Value(value: ValueId), Slot(slot: Id<Slot>) }
+
+/// How far x86-64 reaches down from the frame pointer by an offset of a byte.
+comptime NEAR: u64 = 128
 
 /// The bytes the caller's frame pointer and the address to return to take.
 pub comptime RECORD_SIZE: u64 = 16
@@ -54,7 +77,16 @@ fn bounded(end: u64, saved: u64, came: u64) -> Option<u64> {
 
 impl Frame {
     pub fn new(heap: Heap) -> Self {
-        Frame(slots: Vec.new(heap), spills: Vec.new(heap), saved_floats: 0, size: 0, record: 0)
+        Frame(
+            slots: Vec.new(heap),
+            value_uses: Vec.new(heap),
+            slot_uses: Vec.new(heap),
+            parts: Vec.new(heap),
+            spills: Vec.new(heap),
+            saved_floats: 0,
+            size: 0,
+            record: 0,
+        )
     }
 
     /// Lays out the frame of a function whose calls pass `passed_size` bytes on the stack: whether it
@@ -62,19 +94,25 @@ impl Frame {
     pub fn lay_out(self: &mut Self, function: &Function, plan: &Plan, passed_size: u64) -> bool {
         mut end = passed_size
         self.spills.refill(function.insts.len(), None)
-        for value in &plan.spilled {
-            let bytes = function.insts[*value].class.bytes()
-            end = multiple_from(end, min(bytes, ALIGN))
-            self.spills[value.index()] = Some(end)
-            end = saturating_add(end, bytes)
+        self.slots.refill(function.slots.len(), 0)
+        self.gather(function, plan)
+        // From the frame pointer down what is named most, then from the stack pointer up, and the rest between.
+        let saved_size = WORD * u64.from(plan.saved.len()) +
+            WHOLE_FLOAT * u64.from(plan.saved_floats.len())
+        mut high = saved_size
+        mut high_count = 0_usize
+        while high_count < self.parts.len() && high + self.parts[high_count].size <= NEAR {
+            high += self.parts[high_count].size
+            high_count += 1
         }
-        self.slots.clear()
-        for slot in &function.slots {
-            assert(slot.align <= ALIGN)
-            // A size is under 2^63, so what saturated is past the bound.
-            let at = multiple_from(end, slot.align)
-            self.slots.push(at)
-            end = saturating_add(at, slot.size)
+        for nth in high_count..self.parts.len() {
+            end = self.lay(self.parts[nth], end)
+        }
+        // What rounds the frame up goes here, and not between the frame pointer and what is near it.
+        let whole = saturating_add(end, high)
+        end = saturating_add(end, multiple_from(whole, ALIGN) - whole)
+        for from_last in 1..high_count + 1 {
+            end = self.lay(self.parts[high_count - from_last], end)
         }
         // Right under the general registers, so where they are from the frame pointer is no matter of the frame's
         // size, which Windows is told nothing of.
@@ -96,6 +134,65 @@ impl Frame {
             self.spills[value.index()] = Some(self.record + RECORD_SIZE + *offset)
         }
         true
+    }
+
+    /// Finds what the frame holds, that which is named most for each of its bytes first.
+    fn gather(self: &mut Self, function: &Function, plan: &Plan) {
+        self.value_uses.refill(function.insts.len(), 0)
+        self.slot_uses.refill(function.slots.len(), 0)
+        for action in &plan.actions {
+            match *action {
+                .Load(value:, ..) | .Store(value:, ..) => self.value_uses[value.index()] += 1,
+                .CopyWords(to:, from:) => {
+                    self.value_uses[to.index()] += 1
+                    self.value_uses[from.index()] += 1
+                },
+                .Remake(value:, ..) => self.count_slot(function, value),
+                .Inst(value) => match function.insts[value].op {
+                    .Load(from:, ..) => self.count_slot(function, from.base),
+                    .Store(to:, ..) => self.count_slot(function, to.base),
+                    .Copy(to:, from:, ..) => {
+                        self.count_slot(function, to)
+                        self.count_slot(function, from)
+                    },
+                    _ => { },
+                },
+                .Move(..) | .Pass(..) => { },
+            }
+        }
+        self.parts.clear()
+        for value in &plan.spilled {
+            let size = function.insts[*value].class.bytes()
+            // It is written once where it is given.
+            let uses = self.value_uses[value.index()] + 1
+            self.parts.push(Part(of: Of.Value(*value), size:, align: min(size, ALIGN), uses:))
+        }
+        for id in function.slots.ids() {
+            let Slot(size:, align:, ..) = function.slots[id]
+            assert(align <= ALIGN)
+            self.parts.push(Part(of: Of.Slot(id), size:, align:, uses: self.slot_uses[id.index()]))
+        }
+        self.parts.as_mut_slice().sort_by(|a, b| {
+            // The greater share first: a.uses / a.size > b.uses / b.size.
+            (u64.from(b.uses) * a.share()).cmp(&(u64.from(a.uses) * b.share()))
+        })
+    }
+
+    fn count_slot(self: &mut Self, function: &Function, address: ValueId) {
+        if function.slot_place(address) is Some(at) {
+            self.slot_uses[at.slot.index()] += 1
+        }
+    }
+
+    /// Lays a part above `end`, and gives where it ends.
+    fn lay(self: &mut Self, part: Part, end: u64) -> u64 {
+        // A size is under 2^63, so what saturated is past the bound.
+        let at = multiple_from(end, part.align)
+        match part.of {
+            .Value(value) => self.spills[value.index()] = Some(at),
+            .Slot(slot) => self.slots[slot.index()] = at,
+        }
+        saturating_add(at, part.size)
     }
 
     /// Where the register of floats `nth` is that it gives back.
@@ -158,14 +255,45 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     plan.came_on_stack.push((value: last, offset: 40))
     mut frame = Frame.new(heap)
     assert(frame.lay_out(&function, &plan, 8))
-    // From the 8 bytes passed on, a vector at a multiple of 16: 8, 16, 48, 64.
-    let at = [8_u64, 16, 48, 64]
+    // Each is named once, so the smaller ones are nearer to the end, the first of a size last. From the 8 bytes passed
+    // on: the vector of 32 bytes at a multiple of 16, that of 16, the float in 8, and the word.
+    let at = [72_u64, 16, 64, 48]
     for nth in 0..4_usize {
         assert(frame.spill(plan.spilled[nth]) == at[nth])
     }
     assert(frame.size == 80)
     // Past the frame, and the two words above it.
     assert(frame.spill(last) == 80 + 16 + 40)
+}
+
+test "what is named most for its size is near the ends of a frame" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut plan = Plan.new(heap)
+    let origin = Id.new(0)
+    // The size of each slot, and how often it is named: 1/200 a byte, 1/2, 1/8 and 1/8.
+    for (size:, uses:) in &[
+        (size: 400_u64, uses: 2_usize),
+        (size: 120, uses: 60),
+        (size: 8, uses: 1),
+        (size: 8, uses: 1),
+    ] {
+        let slot = function.slots.push(Slot(size: *size, align: 8))
+        let base = function.insts.push(Inst(op: Op.Slot(slot), class: Class.Word, origin:))
+        for _ in 0..*uses {
+            let from = Address(base:, index: None, offset: 0)
+            let load = Inst(op: Op.Load(access: Access.Word, from:), class: Class.Word, origin:)
+            plan.actions.push(Action.Inst(function.insts.push(load)))
+        }
+    }
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &plan, 0))
+    // The 128 bytes that the frame pointer reaches by a byte are those of the second and the third: 544 - 120 and
+    // 544 - 128. The fourth is by the stack pointer, the first after it up to 408, and then the 8 bytes that round 536 up.
+    assert(frame.size == 544)
+    assert(frame.slot(Id.new(1)) == 424)
+    assert(frame.slot(Id.new(2)) == 416)
+    assert(frame.slot(Id.new(3)) == 0)
+    assert(frame.slot(Id.new(0)) == 8)
 }
 
 test "a register of floats is saved whole, below the general ones" fn(heap: Heap) {

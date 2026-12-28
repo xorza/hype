@@ -76,7 +76,7 @@ export struct Slot { export size: u64, export align: u64 }
 
 /// A place in a slot.
 @derive(Copy, Eq)
-pub struct SlotPlace { pub slot: Id<Slot>, pub offset: u64 }
+export struct SlotPlace { export slot: Id<Slot>, export offset: u64 }
 
 /// Where an instruction was written, and the call it was put in the place of.
 @derive(Copy, Eq)
@@ -160,7 +160,7 @@ comptime SUMS_MAX: u32 = 16
 
 impl Function {
     /// The place of a slot that a value is the address of: a slot, or a sum of one and constants.
-    pub fn slot_place(self: &Self, value: ValueId) -> Option<SlotPlace> {
+    export fn slot_place(self: &Self, value: ValueId) -> Option<SlotPlace> {
         mut value = value
         mut offset = 0_u64
         for _ in 0..=SUMS_MAX {

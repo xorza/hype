@@ -524,9 +524,9 @@ test "where two ways meet a value is in the register that both have it in" fn(he
 }
 
 test "a value that has memory is there from where it is written on" fn(heap: Heap) {
-    // The memory is at the stack pointer, 16 bytes under the 16 of the frame pointer and of the address to
+    // The memory is right under the frame pointer, 8 bytes under the 16 of that and of the address to
     // return to.
-    let memory = past(variable.Base.Caller, -32)
+    let memory = past(variable.Base.Caller, -24)
     mut draft = Draft.new(heap)
     draft.block(&[Class.Word]).drop()
     sum(&mut draft, 0, 0)
