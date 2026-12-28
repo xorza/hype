@@ -486,7 +486,7 @@ fn a_file_is_found_once_its_folder_is_made() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
-    let text = "use core.cmp.Ord\nfn f[T: Ord](a: &T) { }\n";
+    let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) { }\n";
     let files: [(&str, &[u8]); 2] = [
         ("package.hype", b"name = \"t.app\"\n"),
         ("src/main.hype", text.as_bytes()),
@@ -524,7 +524,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_checked_with_no_cache() {
-    let text = "use core.cmp.Ord\nfn f[T: Ord](a: &T) -> u8 { true }\n";
+    let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) -> u8 { true }\n";
     let files: [(&str, &[u8]); 3] = [
         ("app/package.hype", b"name = \"t.app\"\n"),
         ("app/src/main.hype", text.as_bytes()),

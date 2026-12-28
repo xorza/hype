@@ -269,14 +269,14 @@ def main():
             print(f'    (name: "{name}", bits: &{turned(data, zstd.decompress(data))}),')
     print("]\n")
     print("/// Frames put together by hand, and samples of zstd, in base 16, and what they give where they are right.")
-    print("pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[")
+    print("pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[")
     for name, data in (MADE | {name: bytes.fromhex(text) for name, text in (SAMPLES | BROKEN).items()}).items():
         print(f'    (name: "{name}", hex: "{data.hex()}", gives: {told(name, data)}),')
     print("]\n")
     print("/// How long the levels 1, 3 and 9 of zstd make 2,000 lines of a log, and 40,000 grains.")
     for name, text in (("LOG", log(2000)), ("GRAIN", grain(40000))):
         lens = ", ".join(str(len(packed(text, level))) for level in (1, 3, 9))
-        print(f"pub comptime {name}: Array[usize, 3] = [{lens}]")
+        print(f"pub comptime {name}: Array<usize, 3> = [{lens}]")
 
 
 if __name__ == "__main__":

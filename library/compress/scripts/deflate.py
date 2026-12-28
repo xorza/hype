@@ -146,7 +146,7 @@ def main():
     print("@when(test) module\n\nuse packed.Packed\n")
     whole({name: (data, zlib.decompress(data)) for name, data in WHOLE.items()})
     print("/// Streams with nothing around them, in base 16, and what they give where they are right.")
-    print("pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[")
+    print("pub comptime RAW: &[(hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[")
     for line in RAW.strip().splitlines():
         raw = bytes(int(part, 16) for part in line.split())
         print(f'    (hex: "{raw.hex()}", gives: {told(raw)}),')
@@ -154,7 +154,7 @@ def main():
     print("/// How long zlib's levels 1, 6 and 9 make 2,000 lines of a log, and 40,000 grains.")
     for name, text in (("LOG", log(2000)), ("GRAIN", grain(40000))):
         lens = ", ".join(str(len(packed(text, level))) for level in (1, 6, 9))
-        print(f"pub comptime {name}: Array[usize, 3] = [{lens}]")
+        print(f"pub comptime {name}: Array<usize, 3> = [{lens}]")
         print(f"pub comptime {name}_SUM = {zlib.adler32(text):#010x}_u32")
 
 

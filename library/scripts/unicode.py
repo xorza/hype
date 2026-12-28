@@ -235,7 +235,7 @@ def unicode(version, cases):
         "/// What the upper case, the lower case and the folding of all characters sum to, and which of the two tables",
         "/// above each is in, by Unicode's files and not by the tables.",
         "@when(test)",
-        "pub comptime SUMS: Array[u64, 4] = [",
+        "pub comptime SUMS: Array<u64, 4> = [",
         *packed([summed(answer) for answer in [of(cases.upper), of(cases.lower), of(cases.folded), beside]]),
         "]",
     ]

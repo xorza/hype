@@ -54,7 +54,7 @@ HAVE = {
 # As the runtime writes a type down, https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/.
 CODES = {
     "Id": "@", "Selector": ":", "u16": "S", "i16": "s", "usize": "Q", "u64": "Q", "isize": "q", "i32": "i", "u32": "I", "bool": "B", "f64": "d", "f32": "f",
-    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "*PanelHandler": "@?", "Option[*PadHandler]": "@?",
+    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "*PanelHandler": "@?", "Option<*PadHandler>": "@?",
     "*mut NSRange": "^",
 }
 # Of these each object may be of another class, which the class itself makes.
@@ -160,7 +160,7 @@ def hold(folder):
     for text in texts:
         for table, body in re.findall(r"export struct (\w+Methods) \{\n(.*?)\n\}", text, re.S):
             for name, types, result in re.findall(
-                r"export (\w+): Method\[\s*extern fn\(([^()]*)\)(?: -> ([^,\]]+?))?,?\s*\]", body
+                r"export (\w+): Method<\s*extern fn\(([^()]*)\)(?: -> ([^,]+?))?,?\s*>,?$", body, re.M
             ):
                 types = [it.strip() for it in types.split(",") if it.strip()]
                 assert types[:2] == ["Id", "Selector"], (table, name)

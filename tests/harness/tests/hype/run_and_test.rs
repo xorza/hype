@@ -683,7 +683,7 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
     let args = Env.args() catch _ { panic("not UTF-8") }
     for arg in &args[1..args.len()] {
         if *arg == "crash" {
-            unsafe { dangling[u64]().write(1) }
+            unsafe { dangling<u64>().write(1) }
         }
         Out.print("[${*arg}]")
     }

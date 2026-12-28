@@ -115,7 +115,7 @@ def table(name, of, interface_messages, listed):
             assert message.made() in listed and len(message.args) == 1, message.name
             types = f"&NEW_{message.made().upper()}"
         lines.append(f'    message("{message.name}\\0", "{message.signature()}\\0", {types}),\n')
-    return f"comptime {name.upper()}_{of}: Array[wl_message, {len(lines)}] = [\n{''.join(lines)}]\n"
+    return f"comptime {name.upper()}_{of}: Array<wl_message, {len(lines)}> = [\n{''.join(lines)}]\n"
 
 
 def request(message, interface, listed):
@@ -137,12 +137,12 @@ def request(message, interface, listed):
             case "fixed":
                 kind, value = "f64", f"to_fixed({name})"
             case "string":
-                kind, value = ("Option[*u8]" if may_miss else "*u8"), name
+                kind, value = ("Option<*u8>" if may_miss else "*u8"), name
             case "object":
                 kind = camel(arg.get("interface"))
                 value = f"{name}.proxy"
                 if may_miss:
-                    kind, value = f"Option[{kind}]", f"proxy_of({name})"
+                    kind, value = f"Option<{kind}>", f"proxy_of({name})"
         params.append(f", {name}: {kind}")
         passed.append(value)
     made = message.made()
@@ -172,14 +172,14 @@ def event_field(arg):
         case "fixed":
             return name, "f64", "as_fixed"
         case "string" if may_miss:
-            return name, "Option[*u8]", "as_optional"
+            return name, "Option<*u8>", "as_optional"
         case "string":
             return name, "*u8", "as_pointer"
         case "array":
             return name, "*wl_array", "as_array"
         case "object" | "new_id":
             # One that the program destroyed meanwhile is null, whatever the protocol says.
-            return name, f"Option[{camel(arg.get('interface'))}]", "as_object"
+            return name, f"Option<{camel(arg.get('interface'))}>", "as_object"
 
 
 def events(name, interface, interface_events, listed):
@@ -252,7 +252,7 @@ def main():
     text = HEAD.format(sources="`wayland` 1.26.0 and `wayland-protocols` 1.50")
     most = max(it.count() for one in found.values() for kind in ("request", "event") for it in messages(one, kind))
     text += "/// The interfaces of the arguments of a message, where C looks none up.\n"
-    text += f"comptime NO_TYPES: Array[Option[*wl_interface], {most}] = Array.filled(None)\n\n"
+    text += f"comptime NO_TYPES: Array<Option<*wl_interface>, {most}> = Array.filled(None)\n\n"
     for wanted in ENUMS:
         name, enum = wanted.split(".")
         text += constants(name, next(it for it in found[name].findall("enum") if it.get("name") == enum)) + "\n"
@@ -264,7 +264,7 @@ def main():
         assert version <= int(interface.get("version")), name
         requests, all_events = messages(interface, "request"), messages(interface, "event")
         for made in filter(None, (it.made() for it in all_events)):
-            text += f"comptime NEW_{made.upper()}: Array[Option[*wl_interface], 1] = [some(&{made.upper()})]\n"
+            text += f"comptime NEW_{made.upper()}: Array<Option<*wl_interface>, 1> = [some(&{made.upper()})]\n"
         text += table(name, "REQUESTS", requests, listed) + table(name, "EVENTS", all_events, listed)
         parts = [f"&{name.upper()}_{of}" if of_kind else "&[]" for of, of_kind in (("REQUESTS", requests), ("EVENTS", all_events))]
         text += f'comptime {name.upper()}: wl_interface = interface("{name}\\0", {interface.get("version")}, {", ".join(parts)})\n\n'
@@ -299,7 +299,7 @@ def main():
         "    fn kind() -> usize\n\n"
         "    /// The newest version whose events are known here.\n"
         "    fn version_max() -> u32\n}\n\n"
-        "fn proxy_of[T: Object](object: Option[T]) -> Option[*mut u8] {\n"
+        "fn proxy_of<T: Object>(object: Option<T>) -> Option<*mut u8> {\n"
         "    match object {\n        Some(object) => Some(object.proxy()),\n        None => None,\n    }\n}\n\n"
         "/// An event of any object, and whose it is.\n"
         f"@derive(Copy)\nexport enum Event {{\n{''.join(kinds)}}}\n\n"

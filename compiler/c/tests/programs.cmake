@@ -169,7 +169,7 @@ fn down(guard: usize, n: u64) -> u64
         return 0
     }
     let rest = down(guard, n + 1)
-    let room: Array[u64, WORDS] = Array.filled(rest)
+    let room: Array<u64, WORDS> = Array.filled(rest)
     room[usize.from(n % 8192)]
 }
 

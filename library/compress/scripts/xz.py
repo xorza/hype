@@ -366,7 +366,7 @@ def main():
     print("@when(test || bench) module\n\nuse packed.Packed\n")
     whole({name: (data, lzma.decompress(data)) for name, data in WHOLE.items()})
     print("/// Files put together by hand, and samples of XZ Utils, in base 16, and what they give where they are right.")
-    print("pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[")
+    print("pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[")
     for name, data in (MADE | {name: base64.b64decode(text) for name, text in SAMPLES.items()}).items():
         print(f'    (name: "{name}", hex: "{data.hex()}", gives: {told(name, data)}),')
     print("]\n")

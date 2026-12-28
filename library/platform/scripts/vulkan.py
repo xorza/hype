@@ -289,7 +289,7 @@ class Writer:
                 self.union(name, kind)
                 return name
             case "funcpointer":
-                return "Option[*u8]"
+                return "Option<*u8>"
         raise AssertionError(name)
 
     def member(self, element, counts):
@@ -304,7 +304,7 @@ class Writer:
             lengths = re.findall(r"\[(\w+)\]", text)
             for length in reversed(lengths):
                 number = int(length) if length.isdigit() else self.registry.value(length)[1]
-                kind = f"Array[{kind}, {number}]"
+                kind = f"Array<{kind}, {number}>"
             return kind, optional[0] == "true"
         assert stars <= 2, text
         for depth in range(stars):
@@ -315,7 +315,7 @@ class Writer:
         # Such a list is read in some cases alone, which its neighbors say.
         is_maybe_read = length != "" and element.get("noautovalidity") == "true"
         is_missing = optional[0] == "true" or counts.get(length) == "true" or is_maybe_read
-        return (f"Option[{kind}]", True) if is_missing else (kind, False)
+        return (f"Option<{kind}>", True) if is_missing else (kind, False)
 
     def fields(self, members):
         counts = {it.findtext("name"): it.get("optional") for it in members}
@@ -347,16 +347,16 @@ class Writer:
         size, word = (max(it) for it in zip(*layouts))
         assert word in (4, 8) and size % word == 0, name
         self.structs[name] = (
-            f"/// A union, by its words.\n@layout(c)\n@derive(Copy)\nexport struct {name} {{ export words: Array[u{word * 8}, {size // word}] }}\n"
+            f"/// A union, by its words.\n@layout(c)\n@derive(Copy)\nexport struct {name} {{ export words: Array<u{word * 8}, {size // word}> }}\n"
         )
 
     def layout(self, type_):
         """How large it is, and what it is aligned to."""
         if type_ in SIZES:
             return SIZES[type_], SIZES[type_]
-        if type_ in self.handles or re.match(r"\*|Option\[\*", type_):
+        if type_ in self.handles or re.match(r"\*|Option<\*", type_):
             return 8, 8
-        if array := re.fullmatch(r"Array\[(.+), (\d+)\]", type_):
+        if array := re.fullmatch(r"Array<(.+), (\d+)>", type_):
             size, align = self.layout(array[1])
             return size * int(array[2]), align
         fields = re.findall(r"^    export \w+: (.+?)(?: = .+)?,$", self.structs[type_], re.MULTILINE)
@@ -369,9 +369,9 @@ class Writer:
         return (end + aligned - 1) // aligned * aligned, aligned
 
     def zero(self, type_):
-        if type_.startswith("Option["):
+        if type_.startswith("Option<"):
             return "None"
-        if array := re.fullmatch(r"Array\[(.+), (\d+)\]", type_):
+        if array := re.fullmatch(r"Array<(.+), (\d+)>", type_):
             return f"Array.filled({self.zero(array[1])})"
         if type_ in ("f32", "f64"):
             return "0.0"
@@ -390,7 +390,7 @@ class Writer:
 
     def returned(self, name):
         if name.startswith("PFN_"):
-            return "Option[*u8]"
+            return "Option<*u8>"
         return self.resolved(name)
 
 
@@ -435,7 +435,7 @@ def main():
     (PACKAGE / "src/vulkan.hype").write_text(text)
 
     names = [*sorted(writer.handles), *sorted(writer.structs)]
-    listed = "".join(f"    print_layout[vulkan.{name}](heap)\n" for name in names)
+    listed = "".join(f"    print_layout<vulkan.{name}>(heap)\n" for name in names)
     TESTED.parent.mkdir(parents=True, exist_ok=True)
     TESTED.write_text(
         "//! Written by `library/platform/scripts/vulkan.py`: not to be changed by hand.\n\n"
