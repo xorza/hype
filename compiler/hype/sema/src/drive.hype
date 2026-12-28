@@ -7,7 +7,6 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
-use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.entry.entries
@@ -129,19 +128,19 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
 /// Has the dependencies that are [proven](Program.proven) checked as the others are, by [`check_more`]: an editor may
 /// ask for each place that names a thing, and some may be in a body that nothing reaches.
 export fn check_proven(program: &mut Program) {
-    let proven = replace(&mut program.proven, Set.new(program.heap))
-    if proven.is_empty() {
+    if program.checks_proven || program.proven.is_empty() {
         return
     }
+    program.checks_proven = true
     program.progress = match replace(&mut program.progress, Progress.Working) {
         .Checking(mut checking) => {
             checking.left = in_order(program, |package| {
-                proven.contains(&package) || checking.left.contains(&package)
+                program.proven.contains(&package) || checking.left.contains(&package)
             })
             Progress.Checking(checking.move())
         },
         .Done(mut checking) => {
-            checking.left = in_order(program, |package| proven.contains(&package))
+            checking.left = in_order(program, |package| program.proven.contains(&package))
             assert(checking.go_on(program))
             Progress.Checking(checking.move())
         },

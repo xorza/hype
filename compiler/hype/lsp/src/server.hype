@@ -253,7 +253,7 @@ impl Server {
             if changed(heap, texts_changed.as_slice(), one, source.text()) is Some(text) {
                 // The program with the changes takes for right what this one does.
                 let package = package_of_file(program, one) else { panic("a module changes") }
-                assert(!program.proven.contains(&package))
+                assert(!program.is_taken(package))
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }

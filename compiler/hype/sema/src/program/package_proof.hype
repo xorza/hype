@@ -62,9 +62,13 @@ fn bodies_of(program: &Program, package: PackageId) -> Vec[u8] {
     rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
 }
 
-/// The dependencies that `program` takes for right, for another that has the same files of them.
+/// The dependencies that `program` takes for right, for another that has the same files of them: none where it checks
+/// them too, as the other is then to know as much of them.
 export fn taken(program: &Program) -> Vec[PackageProof] {
     mut proofs: Vec[PackageProof] = Vec.new(program.heap)
+    if program.checks_proven {
+        return proofs
+    }
     for package in &program.proven {
         let effects = effects_of(program, *package)
         proofs.push(
@@ -74,7 +78,7 @@ export fn taken(program: &Program) -> Vec[PackageProof] {
     proofs
 }
 
-/// The dependencies that this check, which is through, found right. What is wrong with the program itself does not
+/// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
 /// matter to them.
 export fn proofs(program: &Program) -> Vec[PackageProof] {
     mut wrong: Set[PackageId] = Set.new(program.heap)
@@ -102,7 +106,9 @@ export fn proofs(program: &Program) -> Vec[PackageProof] {
     }
     mut right: Set[PackageId] = Set.new(program.heap)
     for package in &program.passed {
-        if !wrong.contains(package) && !program.frames.left_out.contains(package) {
+        if !program.proven.contains(package) &&
+                !wrong.contains(package) &&
+                !program.frames.left_out.contains(package) {
             right.insert(*package).drop()
         }
     }
@@ -316,13 +322,15 @@ test "a package that is taken for right uses the effects that it was found to" f
     assert(third.proven.len() == 2)
     assert(used(&third) == first)
 
-    // Once they are checked too they are found right again, and what is told is told once.
+    // Once they are checked too, what is told is told once, and that they are right is nothing new.
+    assert(again.is_taken(near_id))
     check_proven(&mut again)
-    assert(again.proven.is_empty())
+    assert(!again.is_taken(near_id))
+    assert(taken(&again).is_empty())
     assert(check_more(&mut again, || false))
     assert(rendered(&again) == rendered(&program))
     assert(used(&again) == first)
-    assert(proofs(&again).len() == 2)
+    assert(proofs(&again).is_empty())
 }
 
 test "a dependency with a syntax error is not found right, though an editor has the rest of it checked" fn(

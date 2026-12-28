@@ -65,13 +65,11 @@ fn home_of(program: &Program, def: DefId) -> Option[PackageId] {
     let sources = &program.sources
     mut home = named[0]
     for package in &named {
-        if *package != home && sources.depends_on(program.heap, *package, home) {
+        if sources.knows(program.heap, *package, home) {
             home = *package
         }
     }
-    let knows_all = named
-        .iter()
-        .all(|package| *package == home || sources.depends_on(program.heap, home, *package))
+    let knows_all = named.iter().all(|package| sources.knows(program.heap, home, *package))
     knows_all.then(|| home)
 }
 

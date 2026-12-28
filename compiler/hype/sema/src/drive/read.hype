@@ -85,7 +85,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     let left = in_order(program, |package| {
         Some(package) != program.sources.core &&
             !program.sources.packages[package].is_built() &&
-            !program.proven.contains(&package)
+            !program.is_taken(package)
     })
     program.progress = Progress.Checking(Checking.new(program, program.defs.len(), left.move()))
 }

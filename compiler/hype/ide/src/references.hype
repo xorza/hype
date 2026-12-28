@@ -6,7 +6,6 @@ use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.member_key.NodeKey
-use sema.program.package.PackageId
 use sema.program.package_proof.package_of_file
 use sema.program.record.Meaning
 use source.location.Location
@@ -74,20 +73,6 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
     }
 }
 
-/// Whether what `to` declares may be met in `from`: what is met of a package need not be one that is named, and each
-/// meets `core`.
-pub fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
-    if from == to || program.sources.core == Some(to) {
-        return true
-    }
-    for (value: next, ..) in program.sources.packages[from].dependencies.iter() {
-        if depends_on(program, *next, to) {
-            return true
-        }
-    }
-    false
-}
-
 /// Whether what is named at `offset` may stand in a body that is not checked, as its package is
 /// [proven](Program.proven): one of a package that is, or that such a one depends on.
 export fn may_be_unseen(program: &Program, file: FileId, offset: usize) -> bool {
@@ -96,7 +81,7 @@ export fn may_be_unseen(program: &Program, file: FileId, offset: usize) -> bool 
         with_its_kin(program, *meaning).iter().any(|one| {
             let place = declared_at(program, *one) else { return false }
             let package = package_of_file(program, place.file) else { return false }
-            program.proven.iter().any(|proven| depends_on(program, *proven, package))
+            program.takes_any(|taken| program.sources.knows(program.heap, taken, package))
         })
     })
 }

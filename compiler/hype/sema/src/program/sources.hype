@@ -77,10 +77,10 @@ impl Sources {
         self.modules.push(Module.new(heap, package, path, parent, file))
     }
 
-    /// The first package that declares `name`, where one does.
-    /// Whether `package` depends on `other`, which is another, by itself or by what it depends on.
-    pub fn depends_on(self: &Self, heap: Heap, package: PackageId, other: PackageId) -> bool {
-        if self.core == Some(other) {
+    /// Whether what `other` declares may be met in `package`: it is that one, `core`, or one that it depends on by itself or
+    /// by another. What is met of a package need not be one that is named.
+    export fn knows(self: &Self, heap: Heap, package: PackageId, other: PackageId) -> bool {
+        if package == other || self.core == Some(other) {
             return true
         }
         mut met = Vec.from(heap, [package])
@@ -99,6 +99,7 @@ impl Sources {
         false
     }
 
+    /// The first package that declares `name`, where one does.
     pub fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
         for id in self.packages.ids() {
             if self.packages[id].manifest() is Ok(manifest) &&

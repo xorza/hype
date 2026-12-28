@@ -121,7 +121,9 @@ export struct Program {
     export builds: Option[TestKind],
     pub progress: Progress,
     /// The dependencies whose bodies are known to have nothing wrong: they are checked as they are reached.
-    export proven: Set[PackageId],
+    pub proven: Set[PackageId],
+    /// Whether they are [checked too](drive.check_proven).
+    pub checks_proven: bool,
     /// Those among the rest whose own check found nothing wrong in what it did.
     pub passed: Set[PackageId],
     pub bodies: BodyStore,
@@ -164,6 +166,7 @@ impl Program {
             builds: None,
             progress: Progress.Unread,
             proven: Set.new(heap),
+            checks_proven: false,
             passed: Set.new(heap),
             bodies: BodyStore.new(heap),
             editor: None,
@@ -376,7 +379,17 @@ impl Program {
     pub fn is_brought(self: &Self, def: DefId) -> bool {
         let package = self.package_of(def)
         self.sources.core == Some(package) && !self.sources.packages[package].is_built() ||
-            self.proven.contains(&package)
+            self.is_taken(package)
+    }
+
+    /// Whether `package` is [proven](Program.proven), and its check is left at that.
+    export fn is_taken(self: &Self, package: PackageId) -> bool {
+        !self.checks_proven && self.proven.contains(&package)
+    }
+
+    /// Whether a package that is [taken](Program.is_taken) is one that is asked for.
+    export fn takes_any(self: &Self, is_asked: &mut fn(PackageId) -> bool) -> bool {
+        !self.checks_proven && self.proven.iter().any(|package| is_asked(*package))
     }
 
     /// Whether a file is of a `core` that the compiler [brings](Program.is_brought).

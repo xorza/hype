@@ -11,7 +11,7 @@ use core.string.String
 use core.vec.Vec
 use errors.{errors_of, place_text}
 use names.{colon_of_short, declared_at, def_of, is_field, named, names_of, places_of}
-use references.{depends_on, with_its_kin}
+use references.with_its_kin
 use renamed.{Moves, Rename, entry_count, links}
 use sema.program.Program
 use sema.program.member_key.NodeKey
@@ -181,7 +181,7 @@ fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] 
             node.file == file
         } else {
             program.sources.module_of(node.file) is Some(owner) &&
-                depends_on(program, package, program.sources.modules[owner].package)
+                program.sources.knows(program.heap, package, program.sources.modules[owner].package)
         }
         if is_reached {
             return Some(Span.new(0, text.len()))

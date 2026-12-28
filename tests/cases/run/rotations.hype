@@ -7,21 +7,46 @@ dependencies = (std: (path: "{repo}/library/std"))
 // do not.
 use std.out.Out
 
-@cold fn joined(x: u32) -> u32 { x << 5 | x >> 27 }
-@cold fn differing(x: u64) -> u64 { x >> 5 ^ x << 59 }
-@cold fn added(x: usize) -> usize { (x << 63) + (x >> 1) }
+@cold
+fn joined(x: u32) -> u32 {
+    x << 5 | x >> 27
+}
+@cold
+fn differing(x: u64) -> u64 {
+    x >> 5 ^ x << 59
+}
+@cold
+fn added(x: usize) -> usize {
+    (x << 63) + (x >> 1)
+}
 
 // The upper half of a register is no part of it.
-@cold fn of_wider(x: u64) -> u64 {
+@cold
+fn of_wider(x: u64) -> u64 {
     let low = u32.wrapping_from(x)
     u64.from(low << 31 | low >> 1)
 }
 
-@cold fn signed(x: i32) -> i32 { x << 8 | x >> 24 }
-@cold fn narrow(x: u16) -> u16 { x << 4 | x >> 12 }
-@cold fn too_few(x: u32) -> u32 { x << 5 | x >> 26 }
-@cold fn of_two(x: u32, y: u32) -> u32 { x << 5 | y >> 27 }
-@cold fn both(x: u32) -> u32 { (x << 5) & (x >> 27) }
+@cold
+fn signed(x: i32) -> i32 {
+    x << 8 | x >> 24
+}
+@cold
+fn narrow(x: u16) -> u16 {
+    x << 4 | x >> 12
+}
+@cold
+fn too_few(x: u32) -> u32 {
+    x << 5 | x >> 26
+}
+@cold
+fn of_two(x: u32, y: u32) -> u32 {
+    x << 5 | y >> 27
+}
+@cold
+fn both(x: u32) -> u32 {
+    (x << 5) & (x >> 27)
+}
 
 fn main()
         uses Out {
