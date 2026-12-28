@@ -1,6 +1,7 @@
 #include "driver/windows_io.h"
 #include "runtime.h"
 #include <errno.h>
+#include <stdlib.h>
 #include <string.h>
 
 const char *absolute_path(Arena *arena, const char *path) {

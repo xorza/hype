@@ -25,5 +25,3 @@
 
 - **On macOS a struct that the bootstrap's program and a library of C pass one another arrives wrong.** `a_library_of_c_takes_structs_by_value` of the harness, for the bootstrap, prints `foo_calls_f5 is wrong` on `aarch64-macos` each time, on a Mac and in CI.
   The same test of the compiler in Hype passes there.
-
-- **`compiler/c/tests/calls/windows.c` calls `abort` and does not include `<stdlib.h>`.** TinyCC on Windows with its own headers alone refuses it, `implicit declaration of function 'abort'`, so `interpret` is not built there. With the headers of `winapi-full`, as in CI, it is.
