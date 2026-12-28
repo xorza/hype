@@ -104,6 +104,10 @@ static Association *binding(const Implementation *impl, const char *name) {
     }
     return NULL;
 }
+Type type_given(const Implementation *impl, const char *name) {
+    Association *b = binding(impl, name);
+    return b ? impl_type(impl, b) : unknown_type();
+}
 const Bound *projection_goal(const Parameter *p) {
     return &p->projection->goal;
 }
@@ -321,7 +325,8 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     }
     Association *b = match.impl ? binding(match.impl, a->name) : NULL;
     if (!b) {
-        if (open_arguments(goal.args)) {
+        // One that the impl lacks is told of there.
+        if (!match.impl && open_arguments(goal.args)) {
             return project_type(&goal, a->name, param->node);
         }
         return unknown_type();

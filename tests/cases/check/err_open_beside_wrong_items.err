@@ -10,3 +10,33 @@ fn c() { first(&Held(it: None)) }
 src/main.hype:16:37: error: nothing here states the argument of `T`: a call states it in `[]`
 fn f() { let x: Option[i32] = give(&Held(it: None)) }
                                     ^^^^^^^^^^^^^^
+src/main.hype:24:9: error: the impl lacks `Of`, which the trait declares with no default
+impl[X] Has for Lacks[X] { }
+        ^^^
+src/main.hype:3:18: note: declared here
+trait Has { type Of }
+                 ^^
+src/main.hype:25:9: error: the impl lacks `Other`, which the trait declares with no default
+impl[X] Two for Lacks[X] { type Of = X }
+        ^^^
+src/main.hype:21:10: note: declared here
+    type Other
+         ^^^^^
+src/main.hype:28:18: error: `Missing` is not declared
+    type Other = Missing
+                 ^^^^^^^
+src/main.hype:31:15: error: `Missing` is not declared
+    type Of = Missing
+              ^^^^^^^
+src/main.hype:39:10: error: nothing here states the argument of `T`: a call states it in `[]`
+fn i() { two(&Lacks(it: None)) }
+         ^^^
+src/main.hype:40:10: error: nothing here states the argument of `T`: a call states it in `[]`
+fn j() { two(&Made(it: None)) }
+         ^^^
+src/main.hype:45:15: error: nothing here states the argument of `T`: a call states it in `[]`
+fn o() { has(&Lacks(it: None)) }
+              ^^^^^^^^^^^^^^^
+src/main.hype:46:52: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn p() { let x: Option[i32] = give(&Lacks(it: Some(1))) }
+                                                   ^

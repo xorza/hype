@@ -17,4 +17,34 @@ fn c() { first(&Held(it: None)) }
 fn d() { let x: Option[i32] = give(&Kept(it: None)) }
 fn e() { let x: Option[i32] = give(&Made(it: None)) }
 fn f() { let x: Option[i32] = give(&Held(it: None)) }
+
+// So too where it lacks one, and only of the one that a bound states: what is wrong in another states nothing.
+trait Two {
+    type Of
+    type Other
+}
+struct Lacks[T] { it: Option[T] }
+impl[X] Has for Lacks[X] { }
+impl[X] Two for Lacks[X] { type Of = X }
+impl[X] Two for Made[X] {
+    type Of = X
+    type Other = Missing
+}
+impl[X] Two for Held[X] {
+    type Of = Missing
+    type Other = X
+}
+fn two[T, B: Two[Of = T]](it: &B) { }
+fn both[T, B: Two[Of = T, Other = T]](it: &B) { }
+fn has[B: Has](it: &B) { }
+fn g() { first(&Lacks(it: None)) }
+fn h() { let x: Option[i32] = give(&Lacks(it: None)) }
+fn i() { two(&Lacks(it: None)) }
+fn j() { two(&Made(it: None)) }
+fn k() { two(&Held(it: None)) }
+fn l() { both(&Lacks(it: None)) }
+fn m() { both(&Made(it: None)) }
+fn n() { both(&Held(it: None)) }
+fn o() { has(&Lacks(it: None)) }
+fn p() { let x: Option[i32] = give(&Lacks(it: Some(1))) }
 fn main() { }

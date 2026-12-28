@@ -103,6 +103,8 @@ void associated_bounds(Checker *c, Parameter *p, const Node *node);
 void check_association(Checker *c, const Implementation *impl, Association *assoc,
                        const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
+// What `impl` gives for the associated type `name`, unknown where it lacks it, which is told there.
+Type type_given(const Implementation *impl, const char *name);
 // Holds `type`, which is given at `at` for the associated type that `decl` declares, to what the
 // trait of `of` says of it.
 bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at);

@@ -638,9 +638,9 @@ void infer_stated(Checker *c, const Node *n, Generics g, bool is_whole) {
     }
 }
 
-// Whether an impl of `trait` on what `type` is, whatever its arguments, gives a wrong type for an
-// associated type, which is told there.
-static bool gives_wrong(const Trait *trait, Type type) {
+// Whether an impl of `trait` on what `type` is, whatever its arguments, lacks one of the associated
+// types that `stated` names or gives a wrong one, which is told there.
+static bool gives_wrong(const Trait *trait, Type type, Generics stated) {
     if (!record_if_any(type)) {
         return false;
     }
@@ -649,8 +649,8 @@ static bool gives_wrong(const Trait *trait, Type type) {
         if (!record_if_any(on) || named_record(on)->item != named_record(type)->item) {
             continue;
         }
-        for (Association *a = impl->associated; a; a = a->next) {
-            if (impl_type(impl, a).kind == UNKNOWN) {
+        for (size_t i = 0; i < stated.count; ++i) {
+            if (type_given(impl, stated.params[i]->name).kind == UNKNOWN) {
                 return true;
             }
         }
@@ -658,15 +658,14 @@ static bool gives_wrong(const Trait *trait, Type type) {
     return false;
 }
 // Leaves untold what a bound of `g` alone would state, by an associated type of an argument that is
-// open itself or gives none: that one is told of. Where the impl gives a wrong one, that is told,
+// open itself or gives none: that one is told of. What is wrong with the one of the impl is told,
 // and may have stated the argument too.
 static void abandon_stated(Checker *c, Generics g) {
     for (size_t i = 0; i < g.count; ++i) {
         for (const Bound *b = g.params[i]->bounds; b; b = b->next) {
             Bound need = *b;
             need.args = substitute_arguments(c->arena, g, b->args);
-            if (b->stated.count &&
-                gives_wrong(b->trait, resolve_type(c->arena, need.args.args[0].type))) {
+            if (gives_wrong(b->trait, resolve_type(c->arena, need.args.args[0].type), b->stated)) {
                 abandon_arguments(need.args);
             }
             for (size_t j = 0; j < b->stated.count; ++j) {
