@@ -2,7 +2,7 @@
 
 use alloc.{Alloc, Heap, free_room}
 use box.Box
-use cmp.{Eq, Ord, Ordering, min}
+use cmp.{Eq, Ord, Ordering, max, min}
 use copy.{copy_values, copy_values_down, copy_values_up}
 use fmt.{Show, Writer}
 use hash.{Hash, Hasher}
@@ -31,6 +31,24 @@ export struct Vec<T, A: Alloc = Heap> {
     /// How many values the memory at `start` holds: none is asked for before the first.
     room: usize,
     alloc: A,
+}
+
+/// What a list holds, for whom its values are bytes: how many there are and have room, and the size and the alignment of one.
+@derive(Copy)
+struct Held { len: usize, room: usize, size: usize, align: usize }
+
+/// Moves what is held at `start` to memory for `room` values, and gives where that is. It is one function for the lists of all types.
+@cold
+unsafe fn moved<A: Alloc>(alloc: &A, start: *mut u8, held: Held, room: usize) -> *mut u8 {
+    let to = alloc.alloc(room * held.size, held.align)
+    unsafe {
+        // The products are no greater than the one that was asked for.
+        copy_values(start, to, held.len.wrapping_mul(held.size))
+        if held.room > 0 {
+            alloc.free(start, held.room.wrapping_mul(held.size), held.align)
+        }
+    }
+    to
 }
 
 // A list owns its values and its allocator alone, as a struct that holds them.
@@ -146,24 +164,22 @@ impl<T, A: Alloc> Vec<T, A> {
     /// asked for.
     export fn reserve(self: &mut Self, more: usize) {
         let wanted = self.len + more
-        if wanted <= self.room {
-            return
+        if wanted > self.room {
+            self.grow(wanted)
         }
-        mut room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
-        if room < wanted {
-            room = wanted
-        }
-        self.set_room(room)
+    }
+
+    /// Holds room for `wanted` values, more than there is. Apart, so that a push whose value has room is short.
+    @cold
+    fn grow(self: &mut Self, wanted: usize) {
+        let room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
+        self.set_room(max(room, wanted))
     }
 
     /// Moves the values to memory of `room` values, no fewer than there are.
     fn set_room(self: &mut Self, room: usize) {
-        let start: *mut T = self.alloc.alloc(room * size_of<T>(), align_of<T>()).cast()
-        unsafe {
-            copy_values(self.start, start, self.len)
-            free_room(&self.alloc, self.start, self.room)
-        }
-        self.start = start
+        let held = Held(len: self.len, room: self.room, size: size_of<T>(), align: align_of<T>())
+        self.start = unsafe { moved(&self.alloc, self.start.cast(), held, room) }.cast()
         self.room = room
     }
 
