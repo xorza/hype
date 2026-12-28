@@ -110,7 +110,6 @@ static bool in_types(Kind kind, Kind before) {
     case T_ASYNC:
     case T_EXTERN:
     case T_UNSAFE:
-    case T_USES:
     case T_STATIC:
         return true;
     // Before a type, and no operator between two: that is written in parentheses there.

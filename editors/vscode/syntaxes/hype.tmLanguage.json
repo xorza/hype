@@ -479,7 +479,7 @@
           "name": "storage.modifier.hype"
         },
         {
-          "match": "\\b(?:use|uses|with|defer|static)\\b",
+          "match": "\\b(?:use|with|defer|static)\\b",
           "name": "keyword.other.hype"
         },
         {

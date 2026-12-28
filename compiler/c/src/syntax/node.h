@@ -108,7 +108,7 @@ typedef enum {
     R_VARIADIC,
     R_RET,
     R_FROM,
-    R_USES,
+    R_EFFECTS,
     R_BODY,
     R_PARAM,
     R_FORM,

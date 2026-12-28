@@ -13,16 +13,16 @@ use source.diagnostic.Diagnostic
 use source.location.Location
 use value.symbol.Symbol
 
-/// What is wrong with an effect, an implementation of one, or a `uses`.
+/// What is wrong with an effect, an implementation of one, or a list of them.
 @derive(Copy, Eq)
 pub enum EffectError {
     /// The default of an effect that is not there in each build the effect is. `at` is its marker.
     WhenOfDefault(at: Location),
-    /// An effect of a `uses` list passed in no way its place takes, as `why` says.
+    /// An effect of a list passed in no way its place takes, as `why` says.
     EffectForm(why: EffectFormWhy, at: Location),
-    /// An effect a `uses` list names twice. `at` is the second.
+    /// An effect that a list names twice. `at` is the second.
     EffectTwice(at: Location),
-    /// A `uses` on an `impl` that has none, as `why` says. `at` is its first effect.
+    /// Effects of an `impl` that has none, as `why` says. `at` is the first.
     ImplUses(why: ImplUsesWhy, at: Location),
     /// A function of an effect that every implementation cannot be called with, or one of an
     /// implementation that declares an effect.
@@ -320,7 +320,7 @@ fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
     }
 }
 
-/// Why an effect is not written as a `uses` list of its kind has it.
+/// Why an effect is not written as a list of its kind has it.
 @derive(Copy, Eq)
 pub enum EffectFormWhy {
     /// An external function's is a `dyn`, and it is passed none.
@@ -331,7 +331,7 @@ pub enum EffectFormWhy {
     FnTy(name: Symbol),
 }
 
-/// Why an `impl` has no `uses`.
+/// Why an `impl` has no effects.
 @derive(Copy, Eq)
 pub enum ImplUsesWhy {
     /// It is of a trait that is no effect.

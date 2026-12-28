@@ -177,7 +177,6 @@ fn is_in_types(kind: TokenKind, before: TokenKind) -> bool {
         .KwAsync |
         .KwExtern |
         .KwUnsafe |
-        .KwUses |
         .KwStatic => true,
         // Before a type, and no operator between two: that is written in parentheses there.
         .Amp | .AmpAmp => !before.ends_statement(),

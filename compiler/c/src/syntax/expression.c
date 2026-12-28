@@ -763,7 +763,7 @@ static Node *closure_param(Parser *p) {
 static Node *fn_type_param(Parser *p) {
     return peek(p) == T_IDENT && nth(p, 1) == T_COLON ? param(p) : ty(p);
 }
-// A `+`, a `uses` or a `from` after the result is the function type's own, so one of a `dyn` or of
+// A `+` or a `from` after the result is the function type's own, so one of a `dyn` or of
 // another function type stands in parentheses.
 static Node *fn_type_result(Parser *p) {
     if (!eat(p, T_ARROW)) {
@@ -785,10 +785,9 @@ static Node *function_expression(Parser *p) {
         Node *params = expect(p, T_LP) ? commas(p, T_RP, fn_type_param) : NULL;
         Node *ret = fn_type_result(p);
         Node *from = borrowed(p, ret);
-        named = uses(p, named, FN_TYPE_USES);
         Node *traits = marks(p);
         return MAKE(p, start, FN_TYPE, TAG_OF(ASYNCNESS, asyncness), LIST_OF(PARAMS, params),
-                    CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, named),
+                    CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(EFFECTS, named),
                     LIST_OF(MARKS, traits));
     }
     const Tag capture = eat(p, T_MOVE) ? V_BY_VALUE : V_BY_REF;

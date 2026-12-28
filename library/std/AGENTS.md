@@ -541,7 +541,7 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 
 - **`std` has a log from the start**, so that all agree on one: Go had [several](https://go.dev/blog/slog) before its library had one.
-- **It is an effect, and a function that logs says `uses Log`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more. Refused: one
+- **It is an effect, and a function that logs has `{Log}`.** Swapping it is `with`, for a part of a program or all of it, and a test needs no more. Refused: one
   logger for the process that is set once, as Rust's `log`, which two tests share; an effect that no signature names, the one exception in the language. Cost: the first `Log.debug`
   deep in a program adds a word to each function above it.
 - **Fields for all that a request does are put around it**, `with Log = Log.under((request: id))`, so they stand on a library's records too. Refused: a value `log` that is handed on,
@@ -564,8 +564,8 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **A record that cannot be written is lost, and the program goes on.** A full disk ends no server. Cost: nobody is told.
 - **The time is the system's own, in UTC**, and no `Clock` in force changes it. No variable of the environment is read: a program takes the level from its own arguments. Refused: `RUST_LOG`, a
   setting that no program's help shows.
-- **`FileLog` asks the `Fs` that opened its file**, so [whoever puts it in force](../../docs/DESIGN.md#side-effects) says `uses Fs`, and what logs does not.
-- **No package of the library logs yet, `hype.http` neither.** Each that does puts `uses Log` on the functions of its callers, and a program has to grant it by `allow_effects`. It waits for
+- **`FileLog` asks the `Fs` that opened its file**, so [whoever puts it in force](../../docs/DESIGN.md#side-effects) has `{Fs}`, and what logs does not.
+- **No package of the library logs yet, `hype.http` neither.** Each that does puts `{Log}` on the functions of its callers, and a program has to grant it by `allow_effects`. It waits for
   somebody who misses it.
 - **Left out until a program needs one**: files that turn over, sending over a network, records kept and written later, levels for each library, spans with a start and an end.
 

@@ -91,7 +91,7 @@ File
                   Unary op=Ref
                     operand: Name Request
                 ret: Name Response
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Net
                 marks:
@@ -130,7 +130,7 @@ File
                 operand: Name V
               from:
                 Name map
-              uses:
+              effects:
                 UsedEffect form=Dyn
                   effect: Name Out
               marks:

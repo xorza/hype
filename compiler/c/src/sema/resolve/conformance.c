@@ -490,7 +490,7 @@ static void check_method(Checker *c, Function *f) {
     const bool in_error =
         f->invalid_value || holds_unknown(decl) || !f->result.name || holds_unknown(f);
     // An operation that uses an effect is told of as one.
-    if (is_effect(trait) && (child(f->node, R_USES) || child(decl->node, R_USES))) {
+    if (is_effect(trait) && (child(f->node, R_EFFECTS) || child(decl->node, R_EFFECTS))) {
         f->misfit = true;
         return;
     }

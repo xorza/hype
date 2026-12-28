@@ -58,7 +58,7 @@ fn label(name: &Str) -> &Str {
         "ArrayLiteral" => "Array",
         "StrLiteral" => "Str",
         "effect_path" => "effect",
-        "used_effects" => "uses",
+        "used_effects" => "effects",
         _ => name,
     }
 }
@@ -235,12 +235,12 @@ export enum Linkage {
     Extern,
 }
 
-/// How an effect of a `uses` list is written.
+/// How an effect of a list is written.
 @derive(Copy, Eq, Field)
 export enum EffectForm {
-    /// `uses Fs`
+    /// `{Fs}`
     Plain,
-    /// `uses dyn Fs`
+    /// `{dyn Fs}`
     Dyn,
 }
 
@@ -385,7 +385,7 @@ export enum Node {
     Inner(param: NodeId),
     /// `static` after `from`: nothing the caller lent.
     Static,
-    /// `Fs` or `dyn Out` after `uses`. `effect_path` is its path.
+    /// `Fs` or `dyn Out` in a list of effects. `effect_path` is its path.
     UsedEffect(form: EffectForm, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.
     Param(mutability: Mutability, name: TokenId, ty: NodeId),
@@ -470,8 +470,8 @@ export enum Node {
         name: TokenId,
         items: NodeList,
     ),
-    /// `impl<T> Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The `uses` of an
-    /// effect's names those that the implementation asks.
+    /// `impl<T> Trait for Type { … }`, or without `Trait for`, and `unsafe impl`. The effects of an
+    /// effect's are those that the implementation asks.
     Impl(
         docs: NodeList,
         attributes: NodeList,

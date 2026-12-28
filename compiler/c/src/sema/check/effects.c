@@ -149,7 +149,7 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
 
 void read_effects(Checker *c, Function *f) {
     const Node *n = f->node;
-    const Node *uses = child(n, R_USES);
+    const Node *uses = child(n, R_EFFECTS);
     if (is_effect(f->trait)) {
         check_operation(c, f);
     }
@@ -169,7 +169,7 @@ void read_effects(Checker *c, Function *f) {
 }
 
 void no_impl_effects(Checker *c, const Node *impl) {
-    const Node *uses = child(impl, R_USES);
+    const Node *uses = child(impl, R_EFFECTS);
     if (uses) {
         check_error(c, uses,
                     "an `impl` block declares no effect: each of its functions says its own");
@@ -177,7 +177,7 @@ void no_impl_effects(Checker *c, const Node *impl) {
 }
 
 void read_impl_effects(Checker *c, Implementation *impl) {
-    const Node *uses = child(impl->node, R_USES);
+    const Node *uses = child(impl->node, R_EFFECTS);
     if (!uses) {
         return;
     }

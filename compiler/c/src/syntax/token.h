@@ -55,7 +55,6 @@ typedef enum {
     T_TRUE,
     T_UNSAFE,
     T_USE,
-    T_USES,
     T_WHILE,
     T_WITH,
     T_ELLIPSIS,

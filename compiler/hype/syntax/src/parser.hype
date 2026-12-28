@@ -89,17 +89,6 @@ pub struct Marks {
     pub when: Option<NodeId>,
 }
 
-/// What a `uses` list is written on, which says where it ends.
-@derive(Copy)
-pub enum UsesOf {
-    /// A function or an `impl`: its effects go on past every comma.
-    Item,
-    /// A function type, which may stand in a list: a comma is the effects' only before
-    /// `dyn`, so `f: fn{dyn Out}(), n: i32` is two parameters and
-    /// `Box<fn{dyn Out, dyn Net}()>` one type.
-    FnType,
-}
-
 /// What says whether a name that a pattern binds changes.
 @derive(Copy)
 pub enum Naming {
@@ -1147,7 +1136,6 @@ impl Parser {
         let ret = self.ty_after(TokenKind.Arrow)
         self.refuse_unit(ret)
         let from = self.from(ret)
-        let effects = self.used_effects(effects, UsesOf.Item)
         let body = self.at(TokenKind.LBrace).then(|| expression.block(self))
         self.finish(
             start,
@@ -1191,7 +1179,6 @@ impl Parser {
             }
             ret = self.ty_after(TokenKind.Arrow)
             self.refuse_unit(ret)
-            used_effects = self.used_effects(used_effects, UsesOf.Item)
         }
         if !self.at(TokenKind.LBrace) {
             self.expected(Expected.Token(TokenKind.LBrace))
@@ -1360,16 +1347,17 @@ impl Parser {
             return false
         }
         mut n = 1_usize
-        while self.nth(n) is .Ident |
-                .Dot |
-                .Comma |
-                .KwDyn |
-                .KwImpl |
-                .Lt |
-                .Gt |
-                .LBracket |
-                .RBracket |
-                .Newline {
+        while self.nth(n) is
+                .Ident |
+                    .Dot |
+                    .Comma |
+                    .KwDyn |
+                    .KwImpl |
+                    .Lt |
+                    .Gt |
+                    .LBracket |
+                    .RBracket |
+                    .Newline {
             n += 1
         }
         self.nth(n) == TokenKind.RBrace && self.nth(n + 1) == TokenKind.LParen
@@ -1380,27 +1368,6 @@ impl Parser {
             self.error(SyntaxErrorKind.EmptyEffects)
         }
         self.brace_list(|parser| parser.used_effect())
-    }
-
-    /// `uses Fs, dyn Net`, or nothing.
-    pub fn used_effects(self: &mut Self, before: NodeList, of: UsesOf) -> NodeList {
-        if !self.eat(TokenKind.KwUses) {
-            return before
-        }
-        let mark = self.scratch.len()
-        loop {
-            let used = self.used_effect()
-            self.scratch.push(used)
-            let is_ours = match of {
-                .Item => true,
-                .FnType => self.nth(1) == TokenKind.KwDyn,
-            }
-            if !self.at(TokenKind.Comma) || !is_ours {
-                break
-            }
-            self.skip()
-        }
-        self.list_finish(mark)
     }
 
     /// `+ Send + Sync`, or nothing: the names that end a `fn` type and a `dyn Trait`. A `+`
@@ -1496,10 +1463,9 @@ impl Parser {
         self.skip()
         // A `[` here starts a slice, as in `impl [u8]`.
         let generics = if self.at(TokenKind.Lt) { self.generics() } else { NO_NODES }
-        let effects = if self.at(TokenKind.LBrace) { self.effect_list() } else { NO_NODES }
+        let used_effects = if self.at(TokenKind.LBrace) { self.effect_list() } else { NO_NODES }
         let first = expression.ty(self)
         let second = self.ty_after(TokenKind.KwFor)
-        let used_effects = self.used_effects(effects, UsesOf.Item)
         let items = self.item_body()
         self.finish(
             start,

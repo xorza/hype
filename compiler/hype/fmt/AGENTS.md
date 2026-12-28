@@ -20,11 +20,8 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
 - An array of numbers or characters alone fills its lines, as rustfmt's [short
   items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do.
   Refused: an item a line, which makes a table of 128 numbers three screens long.
-- The `uses` of a function stands on a line of its own, two levels in, apart from the body: what a function touches is
-  read in one place, and a signature does not move when it gains an effect. That of a function type stays on its line.
-  Refused: a line of its own only for two effects or more, a second place to look; one level in, where it lines up with
-  the body; the `{` on the next line, as rustfmt lays out
-  [`where`](https://doc.rust-lang.org/nightly/style-guide/items.html), a line more for each function.
+- The head of a function that does not fit its line breaks at its parameters, and with none at its effects, so its result
+  stays whole.
 - A line of documentation has no blanks at its end, where two of them would end a line in Markdown: `\` [does that
   too](https://spec.commonmark.org/0.31.2/#hard-line-breaks), and is seen. Refused: blanks that no reader sees and that say something.
 - An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.

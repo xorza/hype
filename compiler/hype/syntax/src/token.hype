@@ -83,7 +83,6 @@ export enum TokenKind {
     KwTrue,
     KwUnsafe,
     KwUse,
-    KwUses,
     KwWhile,
     KwWith,
 
@@ -179,7 +178,6 @@ impl TokenKind {
             "true" => TokenKind.KwTrue,
             "unsafe" => TokenKind.KwUnsafe,
             "use" => TokenKind.KwUse,
-            "uses" => TokenKind.KwUses,
             "while" => TokenKind.KwWhile,
             "with" => TokenKind.KwWith,
             _ => TokenKind.Ident,
@@ -261,7 +259,6 @@ impl TokenKind {
             .KwTrue => "`true`",
             .KwUnsafe => "`unsafe`",
             .KwUse => "`use`",
-            .KwUses => "`uses`",
             .KwWhile => "`while`",
             .KwWith => "`with`",
             .LParen => "`(`",
@@ -345,7 +342,6 @@ export comptime TokenId = Id<Token>
 
 test "a word is its keyword or a name" {
     assert(TokenKind.of_word("fn") == TokenKind.KwFn)
-    assert(TokenKind.of_word("uses") == TokenKind.KwUses)
     assert(TokenKind.of_word("use") == TokenKind.KwUse)
     assert(TokenKind.of_word("_") == TokenKind.Underscore)
     let names = ["Fn", "fns", "f", "self", "Self", "__", "_x", "type", "i32"]

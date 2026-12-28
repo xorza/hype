@@ -32,7 +32,6 @@ typedef struct {
     Node *head, *tail;
 } List;
 typedef enum { STATEMENTS, MEMBERS, FIELDS, ARMS } Body;
-typedef enum { ITEM_USES, FN_TYPE_USES } Uses;
 typedef enum { COMMA_LIST, BRACE_LIST } Delimiter;
 typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE, SKIP_SUBST } Recovery;
 typedef Node *(*ParseOne)(Parser *);
@@ -88,7 +87,6 @@ Node *member(Parser *p);
 Node *borrowed(Parser *p, const Node *ret);
 // `{Fs, dyn Net}` before the parameters of a function, or nothing.
 Node *effects(Parser *p);
-Node *uses(Parser *p, Node *before, Uses of);
 Node *marks(Parser *p);
 Node *statement(Parser *p);
 Node *expression(Parser *p);

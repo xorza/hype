@@ -31,7 +31,7 @@ File
         args:
           Unit
           Name IoError
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Fs
         UsedEffect form=Dyn
@@ -49,12 +49,12 @@ File
         args:
           Unit
           Name NetError
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Net
       body: Block
     Test kind=Test asyncness=Plain name=an effect alone
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Clock
       body: Block

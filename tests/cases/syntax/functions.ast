@@ -27,7 +27,7 @@ File
         args:
           Name Config
           Name Error
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Fs
         UsedEffect form=Dyn
@@ -73,7 +73,7 @@ File
         Param mutability=Shared name=len
           ty: Name usize
       ret: Name isize
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
         UsedEffect form=Plain
@@ -115,7 +115,7 @@ File
           ty: Unary op=Ref
             operand: Name Str
       ret: Name Bytes
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Net
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=read
@@ -124,13 +124,13 @@ File
           ty: Unary op=Ref
             operand: Name Str
       ret: Name Bytes
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Fs
         UsedEffect form=Dyn
           effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=log
-      uses:
+      effects:
         UsedEffect form=Dyn
           effect: Name Out
       body: Block
@@ -172,7 +172,7 @@ File
       from:
         Name a
         Name c
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
       body: Block
@@ -278,7 +278,7 @@ File
       from:
         Name a
         Name b
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Net
         UsedEffect form=Dyn
@@ -293,7 +293,7 @@ File
         Param mutability=Shared name=url
           ty: Unary op=Ref
             operand: Name Str
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Net
       body: Block
@@ -426,7 +426,7 @@ File
                 inner: Unary op=Deref
                   operand: Name b
     Fn visibility=Package asyncness=Plain safety=Safe linkage=Extern name=ended
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
       body: Block

@@ -21,22 +21,7 @@ test "a name is one word and no keyword" {
     }
     // Nothing, `_` and keywords; a digit first; what is more than a word, before it, in it or
     // after it; a letter no name is written with.
-    let none = [
-        "",
-        "_",
-        "fn",
-        "uses",
-        "true",
-        "2d",
-        "my-file",
-        "a b",
-        " a",
-        "a ",
-        "a\n",
-        "a.b",
-        "é",
-        "aé",
-    ]
+    let none = ["", "_", "fn", "true", "2d", "my-file", "a b", " a", "a ", "a\n", "a.b", "é", "aé"]
     for name in &none {
         assert(!is_name(*name))
     }

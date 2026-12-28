@@ -23,7 +23,7 @@ pub enum Passing {
     Nothing,
     /// By its type, the function compiled for each.
     Direct,
-    /// Through a table: `uses dyn Fs`.
+    /// Through a table: `{dyn Fs}`.
     Table,
 }
 

@@ -34,9 +34,9 @@ Decisions:
   pinned commit and never runs `tree-sitter generate`. `tree-sitter generate --js-runtime native`
   writes them with the CLI's own JavaScript engine, without Node. The CLI is the version
   `check_grammars.py` names, as each writes its own C.
-- **The scanner is C**, the one language Zed compiles a grammar's code from. It reads the two
+- **The scanner is C**, the one language Zed compiles a grammar's code from. It reads the
   tokens the compiler tells apart by looking past the next one, the line end that closes a
-  statement and the comma that goes on a function type's `uses` list, and the parts of a text of
+  statement and the `<` that opens a list of types, and the parts of a text of
   several lines, which ends at a line as far in as the one that opens it.
 - **`extension.toml` pins the commit of the grammar's last change**, which Zed fetches from GitHub:
   a change to it is pushed, then the pin moves to its commit. Until it does, Zed refuses a language

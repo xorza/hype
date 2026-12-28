@@ -341,10 +341,6 @@
                     },
                     {
                       "type": "STRING",
-                      "value": "uses"
-                    },
-                    {
-                      "type": "STRING",
                       "value": "while"
                     },
                     {
@@ -618,18 +614,6 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "SYMBOL",
-              "name": "_uses"
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
               "type": "FIELD",
               "name": "body",
               "content": {
@@ -768,18 +752,6 @@
                   }
                 }
               ]
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_uses"
             },
             {
               "type": "BLANK"
@@ -1562,89 +1534,6 @@
         ]
       }
     },
-    "_uses": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "uses"
-        },
-        {
-          "type": "FIELD",
-          "name": "uses",
-          "content": {
-            "type": "SYMBOL",
-            "name": "used_effect"
-          }
-        },
-        {
-          "type": "REPEAT",
-          "content": {
-            "type": "SEQ",
-            "members": [
-              {
-                "type": "STRING",
-                "value": ","
-              },
-              {
-                "type": "FIELD",
-                "name": "uses",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "used_effect"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    "_type_uses": {
-      "type": "PREC_RIGHT",
-      "value": 0,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "uses"
-          },
-          {
-            "type": "FIELD",
-            "name": "uses",
-            "content": {
-              "type": "SYMBOL",
-              "name": "used_effect"
-            }
-          },
-          {
-            "type": "REPEAT",
-            "content": {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_effect_comma"
-                  },
-                  "named": false,
-                  "value": ","
-                },
-                {
-                  "type": "FIELD",
-                  "name": "uses",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "used_effect"
-                  }
-                }
-              ]
-            }
-          }
-        ]
-      }
-    },
     "_effects": {
       "type": "PREC",
       "value": 1,
@@ -1660,7 +1549,7 @@
             "members": [
               {
                 "type": "FIELD",
-                "name": "uses",
+                "name": "effects",
                 "content": {
                   "type": "SYMBOL",
                   "name": "used_effect"
@@ -1677,7 +1566,7 @@
                     },
                     {
                       "type": "FIELD",
-                      "name": "uses",
+                      "name": "effects",
                       "content": {
                         "type": "SYMBOL",
                         "name": "used_effect"
@@ -2819,18 +2708,6 @@
                 "type": "SYMBOL",
                 "name": "_type"
               }
-            }
-          ]
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "SYMBOL",
-              "name": "_uses"
-            },
-            {
-              "type": "BLANK"
             }
           ]
         },
@@ -6947,18 +6824,6 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_type_uses"
-              },
-              {
-                "type": "BLANK"
-              }
-            ]
-          },
-          {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
                 "name": "_marks"
               },
               {
@@ -7734,10 +7599,6 @@
     {
       "type": "SYMBOL",
       "name": "_newline"
-    },
-    {
-      "type": "SYMBOL",
-      "name": "_effect_comma"
     },
     {
       "type": "SYMBOL",

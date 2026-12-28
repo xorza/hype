@@ -899,7 +899,7 @@ fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy<TyId>) {
 }
 
 /// `fn{dyn E}(A, B) -> R`, of the parameters `params`, the result `returned`,
-/// the effects `uses`, each the pair its caller passes after them, and the
+/// the effects `used_effects`, each the pair its caller passes after them, and the
 /// marks `marks` at its end.
 fn fn_ty(
     resolver: &mut Resolver,

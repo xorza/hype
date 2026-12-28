@@ -38,7 +38,6 @@ static const char *const symbols[] = {
     [T_TRUE] = "true",
     [T_UNSAFE] = "unsafe",
     [T_USE] = "use",
-    [T_USES] = "uses",
     [T_WHILE] = "while",
     [T_WITH] = "with",
     [T_ELLIPSIS] = "...",

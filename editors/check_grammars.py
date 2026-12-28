@@ -492,7 +492,7 @@ EXPECTATIONS = r"""
 "fn" @p08.storage.type.function
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
 ["let" "mut" "comptime" "export" "pub" "parent" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
-["use" "uses" "with" "defer"] @p08.keyword.other
+["use" "with" "defer"] @p08.keyword.other
 (fn "from" @p08.keyword.other)
 (fn_type "from" @p08.keyword.other)
 (inner "inner" @p08.keyword.other)

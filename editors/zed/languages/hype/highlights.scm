@@ -228,7 +228,6 @@
   "type"
   "unsafe"
   "use"
-  "uses"
   "with"
 ] @keyword
 

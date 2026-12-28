@@ -55,7 +55,7 @@ File
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=empty
       body: Block
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=passed
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
         UsedEffect form=Dyn
@@ -91,7 +91,7 @@ File
               FnType asyncness=Plain
                 params:
                   Name i32
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Out
         Param mutability=Shared name=z
@@ -113,7 +113,7 @@ File
         base: Name Under
         args:
           Name T
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
         UsedEffect form=Plain
@@ -121,7 +121,7 @@ File
     Test kind=Test asyncness=Plain name=a name
       body: Block
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=no_comma
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
       body: Block

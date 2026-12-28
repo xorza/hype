@@ -328,16 +328,6 @@ static bool at_effects(const Parser *p) {
 Node *effects(Parser *p) {
     return at_effects(p) ? effect_list(p) : NULL;
 }
-Node *uses(Parser *p, Node *before, Uses of) {
-    if (!eat(p, T_USES)) {
-        return before;
-    }
-    List list = {0};
-    do {
-        add(&list, used_effect(p));
-    } while ((of == ITEM_USES || nth(p, 1) == T_DYN) && eat(p, T_COMMA));
-    return list.head;
-}
 Node *marks(Parser *p) {
     List list = {0};
     while (eat(p, T_PLUS)) {
@@ -414,13 +404,12 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
     refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
-    named = uses(p, named, ITEM_USES);
     Node *body = peek(p) == T_LC ? block(p) : NULL;
     return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility),
                 TAG_OF(ASYNCNESS, w.asyncness), TAG_OF(SAFETY, w.safety),
                 TAG_OF(LINKAGE, w.linkage), TOKEN_OF(LIBRARY, w.library), TOKEN_OF(NAME, id),
                 LIST_OF(GENERICS, types), LIST_OF(PARAMS, params), TOKEN_OF(VARIADIC, variadic),
-                CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(USES, named),
+                CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(EFFECTS, named),
                 CHILD_OF(BODY, body));
 }
 static Node *extern_let(Parser *p, const Token *start, Marks m, Words w) {
@@ -455,7 +444,6 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
             ret = ty(p);
             refuse_unit(p, ret);
         }
-        named = uses(p, named, ITEM_USES);
     }
     if (peek(p) != T_LC) {
         expected(p, EXPECT_TOKEN, T_LC);
@@ -464,7 +452,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
     Node *body = block(p);
     return MAKE(p, start, TEST, MARKS(m), TAG_OF(KIND, kind), TAG_OF(ASYNCNESS, asyncness),
                 TOKEN_OF(NAME, id ? id : before), LIST_OF(PARAMS, params), CHILD_OF(RET, ret),
-                LIST_OF(USES, named), CHILD_OF(BODY, body));
+                LIST_OF(EFFECTS, named), CHILD_OF(BODY, body));
 }
 
 Node *member(Parser *p) {
@@ -620,10 +608,9 @@ static Node *item_after(Parser *p, Node *doc) {
         Node *first = ty(p);
         Node *implemented = eat(p, T_FOR) ? first : NULL;
         Node *type = implemented ? ty(p) : first;
-        named = uses(p, named, ITEM_USES);
         Node *items = item_body(p);
         return MAKE(p, start, IMPL, MARKS(m), TAG_OF(SAFETY, safety), LIST_OF(GENERICS, types),
-                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(USES, named),
+                    CHILD_OF(IMPLEMENTED, implemented), CHILD_OF(TY, type), LIST_OF(EFFECTS, named),
                     LIST_OF(ITEMS, items));
     }
     if (at_test(p)) {

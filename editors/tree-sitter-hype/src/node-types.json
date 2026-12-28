@@ -6600,6 +6600,16 @@
           }
         ]
       },
+      "effects": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
+          }
+        ]
+      },
       "from": {
         "multiple": true,
         "required": false,
@@ -6832,16 +6842,6 @@
           }
         ]
       },
-      "uses": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "used_effect",
-            "named": true
-          }
-        ]
-      },
       "variadic": {
         "multiple": false,
         "required": false,
@@ -6901,6 +6901,16 @@
           {
             "type": "async",
             "named": false
+          }
+        ]
+      },
+      "effects": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
           }
         ]
       },
@@ -7228,16 +7238,6 @@
           },
           {
             "type": "with",
-            "named": true
-          }
-        ]
-      },
-      "uses": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "used_effect",
             "named": true
           }
         ]
@@ -8034,6 +8034,16 @@
           }
         ]
       },
+      "effects": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
+          }
+        ]
+      },
       "generics": {
         "multiple": true,
         "required": false,
@@ -8408,16 +8418,6 @@
           },
           {
             "type": "with",
-            "named": true
-          }
-        ]
-      },
-      "uses": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "used_effect",
             "named": true
           }
         ]
@@ -11522,6 +11522,16 @@
           }
         ]
       },
+      "effects": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -11688,16 +11698,6 @@
           },
           {
             "type": "with",
-            "named": true
-          }
-        ]
-      },
-      "uses": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "used_effect",
             "named": true
           }
         ]
@@ -14422,10 +14422,6 @@
   },
   {
     "type": "use",
-    "named": false
-  },
-  {
-    "type": "uses",
     "named": false
   },
   {

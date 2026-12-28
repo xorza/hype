@@ -1,4 +1,4 @@
-//! What the resolver reads of effects: the `uses` lists, what an operation is declared as, and
+//! What the resolver reads of effects: the lists of them, what an operation is declared as, and
 //! the implementations a program starts with.
 
 use collections.id.Run
@@ -32,7 +32,7 @@ use syntax.node.{Mutability, NodeId, NodeList}
 use types.solve.is_self
 use types.vtable.dyn_why
 
-/// What a `uses` list is written on, which says how its effects may be passed.
+/// What a list of effects is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
 pub(parent) enum UsesOf { Fn, ExternFn, FnTy, Impl }
 
@@ -53,10 +53,10 @@ pub fn effect_named(
     )
 }
 
-/// An effect of a `uses` list, and where in the tree it is written.
+/// An effect of a list, and where in the tree it is written.
 pub(parent) struct ReadUse { pub(parent) used: UsedEffect, node: NodeId }
 
-/// The effects of the list `uses` of `of`, in the order written, each once. An error where one is not known: what is
+/// The effects of the list `used_effects` of `of`, in the order written, each once. An error where one is not known: what is
 /// written twice, or in the form of another list, is told of and is what it names.
 pub(parent) fn used_effects(
     resolver: &mut Resolver,
@@ -248,7 +248,7 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
     }
 }
 
-/// Reads the `uses` of every `impl`, which that of an effect alone has: the effects that the
+/// Reads the effects of every `impl`, which one of an effect alone has: the effects that the
 /// implementation asks through what it keeps. What a program starts with keeps nothing.
 pub(parent) fn impl_effects(resolver: &mut Resolver) {
     for block in resolver.program.defs.impls.ids() {

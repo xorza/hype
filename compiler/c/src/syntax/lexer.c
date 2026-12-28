@@ -504,9 +504,7 @@ bool ends_statement(Kind k) {
 }
 
 static bool continues(const Lexer *l) {
-    return current(l) == '.' || current(l) == ')' || current(l) == ']' || current(l) == '>' ||
-           (l->text.length - l->pos >= 4 && memcmp(l->text.data + l->pos, "uses", 4) == 0 &&
-            !word(byte(l, l->pos + 4)));
+    return current(l) == '.' || current(l) == ')' || current(l) == ']' || current(l) == '>';
 }
 
 static Kind code(Lexer *l) {

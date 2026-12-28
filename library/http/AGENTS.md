@@ -120,7 +120,7 @@ touches no network, and the `Mux` reads and writes for it.
   are full. A request keeps its place until its handler has ended, also after a reset, which is what stops Rapid Reset. One whose answer is whole counts no more
   for the 100 that the client was told of, as it [does not for the client](https://www.rfc-editor.org/rfc/rfc9113#section-5.1.2). A handler whose client left is told by
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
-- **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
+- **The type of a handler declares the effects a request asks**, `{dyn Clock, dyn Net, dyn Random, dyn Tasks}`, as the connection is of the `Net` that
   `serve` was given; [`Net.serve`](../std/AGENTS.md#tasks) runs it.
 - **Room is kept for sockets of Unix**: `serve` takes an enum `Listener`, which has `Tcp` alone for now, and `peer` gives an `Option<Address>`, also of a `TlsStream`. Go's
   `http.Serve` takes any [`net.Listener`](https://pkg.go.dev/net/http#Serve). Refused: all of it now, which nobody asked for; signatures that rule it out.

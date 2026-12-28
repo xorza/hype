@@ -97,7 +97,7 @@ fn held{Out}(call: &fn{dyn Out}(), shown: &dyn Show) {
     use_handle(Handle(call:, shown:))
 }
 
-// A destructor prints by the closure its value holds, in a function with no `uses`.
+// A destructor prints by the closure its value holds, in a function with no effects.
 struct Loud { say: &fn() }
 
 impl Destroy for Loud {

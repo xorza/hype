@@ -212,7 +212,7 @@ File
         ValueParam name=N
           ty: Name usize
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Out
         UsedEffect form=Dyn
@@ -227,7 +227,7 @@ File
         Param mutability=Shared name=f
           ty: Unary op=Ref
             operand: FnType asyncness=Plain
-              uses:
+              effects:
                 UsedEffect form=Plain
                   effect: Name Out
       body: Block

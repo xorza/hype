@@ -23,7 +23,7 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
 - **A type that a program names has a module at the top**: `server_name`, `certified_key`, `client_config`, `server_config` and `certificate_error`, beside `stream`, `conn`,
   `trust` and `authorities`. As rustls's own [root](https://docs.rs/rustls/latest/rustls/) has them. Refused: the paths of the source shown to a user; the whole tree
   anew, by which it no longer reads beside its source. Cost: five files that the source has not.
-- **Whom a program trusts is a value, `Trust.system(heap)?`, which `uses Fs` on every system**, is made once and lent to each connection. On Linux it
+- **Whom a program trusts is a value, `Trust.system(heap)?`, which uses `Fs` on every system**, is made once and lent to each connection. On Linux it
   is the system's list, on macOS and Windows what the program added alone, as those are asked. As
   [rustls](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html) has its roots. Refused: the list read at each connection, a file parsed
   each time and `Fs` in each function that connects; read unseen, as Go does, which no signature would say. Cost: a line in each program, and a list
@@ -49,7 +49,7 @@ is [here](../../docs/research/2026-12-24-cryptography-tls-http.md).
   each public authority too.
 - **`add_pem` adds all of a text or none of it**, so a file with a mistake far down trusts nobody of it. Refused: those before the mistake, by which who is trusted
   hangs on the order of a file.
-- **`SSL_CERT_FILE` is not read**, as `Trust.system` says `uses Fs` and no `Env`. A program that wants it gives the file to `add_pem`. Refused: `Env` in the
+- **`SSL_CERT_FILE` is not read**, as `Trust.system` has `{Fs}` and no `Env`. A program that wants it gives the file to `add_pem`. Refused: `Env` in the
   signature of every program that connects, for the few that are told another list so. Cost: Go, OpenSSL and
   [rustls-native-certs](https://docs.rs/rustls-native-certs/latest/rustls_native_certs/) read it, so a system that sets it for all is not followed.
 - **A Linux with no list of authorities is an error as it is read**, with what to install, and one certificate in it that cannot be read is passed over.

@@ -128,8 +128,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
     missing
 }
 
-/// Where the `uses` stands that says what the function `user` uses: its own, or that of the `impl` whose
-/// operation it is.
+/// What the effects of the function `user` are written on: itself, or the `impl` whose operation it is.
 export fn uses_of(program: &Program, user: DefId) -> NodeId {
     match program.defs[user].parent {
         .Impl(block) if operation_of(program, user) is Some(_) => program.defs.impls[block].node,

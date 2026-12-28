@@ -1,7 +1,7 @@
 //- package.hype
 name = "corpus.withs"
 //- src/main.hype
-// What a `with` answers for with no `uses`: what is made under it, by the function or by a closure of
+// What a `with` answers for with no effect declared: what is made under it, by the function or by a closure of
 // its.
 use files.{Disk, File, Fs, Has, Lock, Reads, over, run, run_mut, under}
 

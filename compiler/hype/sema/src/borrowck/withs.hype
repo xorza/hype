@@ -164,7 +164,7 @@ pub(parent) fn check_withs(
     found
 }
 
-/// Whether the body declares the effect: a function by its `uses`, a closure by that of its `fn`
+/// Whether the body declares the effect: a function by its own, a closure by that of its `fn`
 /// type.
 fn declares(borrowck: &Borrowck, effect_def: DefId) -> bool {
     let effects = &borrowck.of.program.types.effects[borrowck.of.body.signature.effects]

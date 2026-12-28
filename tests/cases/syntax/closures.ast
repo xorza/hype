@@ -43,7 +43,7 @@ File
           ty: FnType asyncness=Plain
             ret: Name R
       ret: Name R
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Clock
         UsedEffect form=Plain
@@ -52,7 +52,7 @@ File
       params:
         Param mutability=Shared name=f
           ty: FnType asyncness=Plain
-            uses:
+            effects:
               UsedEffect form=Dyn
                 effect: Name Out
               UsedEffect form=Dyn
@@ -61,7 +61,7 @@ File
           ty: Name i32
         Param mutability=Shared name=g
           ty: FnType asyncness=Plain
-            uses:
+            effects:
               UsedEffect form=Dyn
                 effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=pair
@@ -71,7 +71,7 @@ File
             base: Name Pair
             args:
               FnType asyncness=Plain
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Out
               Name i32
@@ -80,7 +80,7 @@ File
             base: Name Box
             args:
               FnType asyncness=Plain
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Out
                   UsedEffect form=Dyn
@@ -96,7 +96,7 @@ File
                   Unary op=Ref
                     operand: Name Request
                 ret: Name Response
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Net
         Param mutability=Shared name=f
@@ -116,7 +116,7 @@ File
         FieldDecl visibility=Private
           name: Name start
           ty: FnType asyncness=Plain
-            uses:
+            effects:
               UsedEffect form=Dyn
                 effect: Name Clock
               UsedEffect form=Dyn
@@ -124,7 +124,7 @@ File
         FieldDecl visibility=Private
           name: Name stop
           ty: FnType asyncness=Plain
-            uses:
+            effects:
               UsedEffect form=Dyn
                 effect: Field name=Out
                   base: Field name=io
@@ -140,7 +140,7 @@ File
             base: Name Box
             args:
               FnType asyncness=Plain
-                uses:
+                effects:
                   UsedEffect form=Dyn
                     effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f

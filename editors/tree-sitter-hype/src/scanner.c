@@ -1,11 +1,8 @@
 // The tokens the compiler tells apart by looking further than one token ahead.
 //
 // A line end closes a statement. The compiler's lexer emits one after a token that can end a
-// statement, unless the next line starts with `.`, `)`, `]`, `>` or `uses`. Here the parser says
+// statement, unless the next line starts with `.`, `)`, `]` or `>`. Here the parser says
 // whether a statement may end, which is the same question for a text the compiler accepts.
-//
-// A comma goes on the `uses` list of a function type only before `dyn`
-// (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
 //
 // A `<` after a name opens a list of types in a type, and in a value where a `>` closes one and no operand
 // follows (`TypeLists` of the compiler's parser).
@@ -22,7 +19,6 @@
 
 enum TokenType {
     NEWLINE,
-    EFFECT_COMMA,
     BLOCK_START,
     BLOCK_TEXT,
     BLOCK_LINE,
@@ -95,17 +91,6 @@ static bool skip_trivia(TSLexer *lexer) {
             lexer->advance(lexer, false);
         }
     }
-}
-
-// Takes the word here where it is `word`, and says whether it was.
-static bool scan_word(TSLexer *lexer, const char *word) {
-    for (; *word != '\0'; word += 1) {
-        if (lexer->lookahead != *word) {
-            return false;
-        }
-        lexer->advance(lexer, false);
-    }
-    return !is_word_part(lexer->lookahead);
 }
 
 static uint32_t count_indent(TSLexer *lexer) {
@@ -258,7 +243,7 @@ static bool continues_statement(TSLexer *lexer) {
         return false;
     }
     int32_t c = lexer->lookahead;
-    return c == '.' || c == ')' || c == ']' || c == '>' || scan_word(lexer, "uses");
+    return c == '.' || c == ')' || c == ']' || c == '>';
 }
 
 typedef enum {
@@ -328,7 +313,7 @@ static void skip_text(TSLexer *lexer) {
 static Kind scan_word_kind(Look *look) {
     static const char *const VALUES[] = {"true", "false"};
     static const char *const IN_LISTS[] = {
-        "mut", "dyn", "fn", "async", "extern", "unsafe", "uses", "static",
+        "mut", "dyn", "fn", "async", "extern", "unsafe", "static",
     };
     static const char *const OTHERS[] = {
         "await", "break", "catch", "comptime", "continue", "defer", "effect", "else",   "enum",
@@ -517,16 +502,6 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         bool opens = valid_symbols[TYPES_OPEN] && (!valid_symbols[LESS] || scan_types(lexer));
         lexer->result_symbol = opens ? TYPES_OPEN : LESS;
         return opens || valid_symbols[LESS];
-    }
-
-    if (valid_symbols[EFFECT_COMMA] && lexer->lookahead == ',') {
-        lexer->advance(lexer, false);
-        lexer->mark_end(lexer);
-        lexer->result_symbol = EFFECT_COMMA;
-        if (!skip_trivia(lexer)) {
-            return false;
-        }
-        return scan_word(lexer, "dyn");
     }
 
     return false;

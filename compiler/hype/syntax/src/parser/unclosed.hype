@@ -43,8 +43,8 @@ pub(parent) struct Unclosed {
 @derive(Copy)
 struct Brace {
     at: usize,
-    /// Where its line's text starts, or where its item does if it opens the item's body, which may
-    /// stand under a `uses` on a line of its own: a `}` first on its line stands there too.
+    /// Where its line's text starts, or where its item does if it opens the item's body, whose head may
+    /// be of many lines: a `}` first on its line stands there too.
     column: usize,
 }
 

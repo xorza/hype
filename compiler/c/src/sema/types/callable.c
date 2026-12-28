@@ -126,7 +126,7 @@ Type function_type(Checker *c, const Node *n) {
                     .waits = n->kind == N_FN_TYPE && tag_of(n, R_ASYNCNESS) == V_ASYNC,
                     .arity = node_count(params),
                     .result = child(n, R_RET) ? read_type(c, required(n, R_RET)) : unit_type()};
-    f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
+    f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_EFFECTS)));
     bool valid = f->result.kind != UNKNOWN;
     if (n->kind == N_EXTERN_FN_TYPE && f->result.kind != UNIT && f->result.kind != NEVER) {
         external_type(c, required(n, R_RET), f->result);

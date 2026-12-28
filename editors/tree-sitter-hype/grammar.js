@@ -87,7 +87,6 @@ const KEYWORDS = [
   "true",
   "unsafe",
   "use",
-  "uses",
   "while",
   "with",
 ];
@@ -159,13 +158,11 @@ function prefix(operand) {
 module.exports = grammar({
   name: "hype",
 
-  // `src/scanner.c`: the line end that closes a statement, and the comma that goes on the `uses`
-  // list of a function type, where the list around it has commas of its own. Then the tokens of
-  // a block, a text of several lines, and every other line end, as a block ends by how far in the line
+  // `src/scanner.c`: the line end that closes a statement. Then the tokens of a block, a
+  // text of several lines, and every other line end, as a block ends by how far in the line
   // stands that opens it. Then a `<` that opens a list of types, and one that is "less than".
   externals: ($) => [
     $._newline,
-    $._effect_comma,
     $._block_start,
     $._block_text,
     $._block_line,
@@ -245,7 +242,6 @@ module.exports = grammar({
         optional($._effects),
         $._params,
         optional(seq("->", field("ret", $._type), optional($._from))),
-        optional($._uses),
         optional(field("body", $.block)),
       ),
 
@@ -268,7 +264,6 @@ module.exports = grammar({
         optional($._effects),
         $._params,
         optional(seq("->", field("ret", $._type))),
-        optional($._uses),
       ),
 
     // Rules of their own, as `_above` is one.
@@ -373,24 +368,9 @@ module.exports = grammar({
 
     inner: ($) => prec(1, seq("inner", "(", field("param", $.name), ")")),
 
-    // `UsesOf.Function`: every comma goes on.
-    _uses: ($) =>
-      seq("uses", field("uses", $.used_effect), repeat(seq(",", field("uses", $.used_effect)))),
-
-    // `UsesOf.FnType`: a comma goes on before `dyn`. Right: an effect that is a
-    // function type with effects of its own takes the commas.
-    _type_uses: ($) =>
-      prec.right(
-        seq(
-          "uses",
-          field("uses", $.used_effect),
-          repeat(seq(alias($._effect_comma, ","), field("uses", $.used_effect))),
-        ),
-      ),
-
     // Above a block, which a type after `impl` may start with.
     _effects: ($) =>
-      prec(1, seq("{", beside(field("uses", $.used_effect)), optional(","), "}")),
+      prec(1, seq("{", beside(field("effects", $.used_effect)), optional(","), "}")),
 
     used_effect: ($) =>
       prec(1, seq(optional(field("form", "dyn")), field("effect", $._postfix))),
@@ -497,7 +477,6 @@ module.exports = grammar({
           seq(field("implemented", $._type), "for", field("ty", $._type)),
           field("ty", $._type),
         ),
-        optional($._uses),
         $._item_body,
       ),
 
@@ -891,7 +870,6 @@ module.exports = grammar({
         seq(
           $._fn_type_head,
           optional($._fn_type_result),
-          optional($._type_uses),
           optional($._marks),
         ),
       ),

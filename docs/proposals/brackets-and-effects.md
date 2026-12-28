@@ -58,9 +58,6 @@ let first = items[0]
 
 ### Effects
 
-- **The effects stand in braces after the name and its types, before the parameters**, and `uses` is no word of the language any more. In a `fn` type and an `impl` they stand in the same place, `fn{dyn Out}(i32)` and `impl{Fs} Log for FileLog`. So a call
-  repeats the signature in its order. Braces hold the effects in the signatures of [Flix](https://doc.flix.dev/effects-and-handlers.html), [Effekt](https://effekt-lang.org/tour/effects) and [Blood](https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md). Refused: `uses` kept in the signature, a second
-  form of one thing; a last argument, `read(room, with Net)`, which reads as a value; `read(room) with Net`, after which `.save(path)` reads as a call on `Net`; `read!Net(room)`, whose `!` is "not" everywhere else.
 - **A call of another package's function names each effect of it**, and one left out is an error that says which. What a call says already is not said twice: `Out.print(x)` names `Out`, and only an effect beside it is written, as in
   `Net.connect{Tasks}(heap, name, port)`. A method is no exception, so one that had no effect and gains it stops the build. By an earlier count that is 231 calls in the 318,000 lines of the library, the compiler and the examples, 54 of them with two effects or
   more; it passed over each call that names an effect, `Net.connect` too. Refused: a word at the import, `use std.net.{TcpStream uses Net}`, by which a method that gains `Net` is not told of; a mark that does not name the effect, as the `!` that ends a name in [Roc](https://roc-lang.org/docs/main/langref/functions/), by which a second
@@ -92,7 +89,6 @@ let first = items[0]
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes
 before all else that is proposed. The examples of every proposal are in the new form already.
 
-5. **Effects in braces in signatures, `fn` types and impls**, taken beside `uses`; then the rewrite, alone in its commit; then `uses` goes. The rule by which a comma goes on a `fn` type's effects goes with it.
 6. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
    Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,
    and one named and not used.

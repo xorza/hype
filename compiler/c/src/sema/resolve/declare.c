@@ -53,7 +53,7 @@ void function_bounds(Checker *c, Function *f) {
         read_bounds(c, f->generics, f->impl_count);
         f->invalid_signature = before != c->syntax->error_count;
     }
-    if (!operation(f) && !f->effects.items && child(n, R_USES)) {
+    if (!operation(f) && !f->effects.items && child(n, R_EFFECTS)) {
         const size_t before = c->syntax->error_count;
         read_effects(c, f);
         f->invalid_signature = f->invalid_signature || before != c->syntax->error_count;
@@ -185,7 +185,7 @@ static size_t declare(Checker *c, Function *f) {
     f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit_type();
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
-    f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_USES)));
+    f->params = NEW(c->arena, Binding, f->arity + node_count(child(n, R_EFFECTS)));
     for (size_t i = 0; i < f->arity; i++, params = params->next) {
         const Token *token = token_of(params, R_NAME);
         Binding *b = &f->params[i];

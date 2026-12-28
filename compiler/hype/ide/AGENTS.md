@@ -32,7 +32,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   `Point(x: mut y)`. The field is renamed where it is declared, or read by `p.x`.
 - **What is missing may be written**: the `use` of a name that nothing declares, one for each module that has it, and of a trait
   whose function is called, the arms that a `match` leaves out, the functions of an `impl`, the fields of a value, an effect in
-  `uses`, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.
+  a signature, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.
 - **An action is tried once it is picked**, as a new name is: the program is read again with it, and it is given where its error is gone
   from the file, whose bodies alone are checked, and nothing is wrong with what it writes. Others may come, as an error hides what is
   checked after it. It takes 90 ms at 70,000 lines. Refused: any new error of the item, by which the arms of a `match` could not be

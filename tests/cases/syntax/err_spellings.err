@@ -224,7 +224,7 @@ File
               ret: Paren
                 inner: FnType asyncness=Plain
                   ret: Name u8
-              uses:
+              effects:
                 UsedEffect form=Plain
                   effect: Name Fs
         Param mutability=Shared name=h

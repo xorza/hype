@@ -97,27 +97,6 @@ pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
     }
 }
 
-/// The effects of a function or of an `impl` on a line of their own.
-fn uses_line(f: &mut Formatter, used_effects: NodeList) {
-    if !used_effects.is_empty() && f.kind() == TokenKind.KwUses {
-        f.trailing()
-        let mark = f.layout.open(GroupKind.Whole)
-        f.layout.push(Op.Indent(2))
-        f.layout.push(Op.Hard(false))
-        uses_of(f, used_effects)
-        f.layout.push(Op.Dedent(2))
-        f.close(mark, None)
-    }
-}
-
-fn uses_and_body(f: &mut Formatter, used_effects: NodeList, body: Option<NodeId>) {
-    uses_line(f, used_effects)
-    if body is Some(body) {
-        f.space()
-        block(f, body, Place.Statement).drop()
-    }
-}
-
 /// An item. A statement that is none, which the checker refuses, is one here too.
 pub(parent) fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
@@ -145,7 +124,10 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             effects_and_params(f, used_effects, params, variadic is Some(_))
             returned(f, ret, from)
             f.close(mark, None)
-            uses_and_body(f, used_effects, body)
+            if body is Some(body) {
+                f.space()
+                block(f, body, Place.Statement).drop()
+            }
         },
         .Test(docs:, attributes:, when:, params:, ret:, used_effects:, body:, ..) => {
             write_docs(f, docs)
@@ -163,7 +145,8 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             }
             returned(f, ret, NO_NODES)
             f.close(mark, None)
-            uses_and_body(f, used_effects, Some(body))
+            f.space()
+            block(f, body, Place.Statement).drop()
         },
         .Struct(docs:, attributes:, when:, generics:, members:, ..) => {
             type_head(f, docs, attributes, when, TokenKind.KwStruct, generics)
@@ -199,7 +182,6 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
                     f.word(TokenKind.KwFor)
                 }
                 value(f, ty)
-                uses_line(f, used_effects)
                 item_body(f, items)
             },
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
@@ -354,7 +336,7 @@ fn effects_and_params(
     is_variadic: bool,
 ) {
     let is_empty = f.ast.list(params).is_empty() && !is_variadic
-    if is_empty && !used_effects.is_empty() && f.kind() == TokenKind.LBrace {
+    if is_empty && !used_effects.is_empty() {
         f.take(TokenKind.LBrace)
         comma_items(f, used_effects, Brackets.Tight, Items.Effect).drop()
         f.take_any()
@@ -430,7 +412,7 @@ pub(parent) fn borrowed_name(f: &mut Formatter, id: NodeId) {
 
 /// `{Fs, dyn Net}`, where there are any here.
 pub(parent) fn effects(f: &mut Formatter, used_effects: NodeList) {
-    if !used_effects.is_empty() && f.kind() == TokenKind.LBrace {
+    if !used_effects.is_empty() {
         comma_list(f, TokenKind.LBrace, used_effects, Brackets.Tight, Items.Effect).drop()
     }
 }
@@ -442,27 +424,6 @@ pub(parent) fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
         _ => { panic("a list of effects holds nothing else") },
     }
     None
-}
-
-/// `uses effects`, of one or more.
-pub(parent) fn uses_of(f: &mut Formatter, used_effects: NodeList) {
-    let used_effects = f.ast.list(used_effects)
-    let mark = f.open()
-    f.word(TokenKind.KwUses)
-    f.indent()
-    for nth in 0..used_effects.len() {
-        if nth > 0 {
-            f.comma()
-            f.line(true)
-        }
-        f.eat_word(TokenKind.KwDyn)
-        match f.node(used_effects[nth]) {
-            .UsedEffect(effect_path:, ..) => value(f, effect_path),
-            _ => { panic("a list of effects holds nothing else") },
-        }
-    }
-    f.dedent()
-    f.close(mark, None)
 }
 
 /// The fields of a struct or a variant in their braces.

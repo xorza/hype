@@ -327,7 +327,7 @@ static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
         more = child(shape, R_FROM);
     }
     if (!more) {
-        more = child(shape, R_USES);
+        more = child(shape, R_EFFECTS);
     }
     if (!more) {
         more = child(shape, R_MARKS);

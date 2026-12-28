@@ -1,8 +1,8 @@
 //- package.hype
 name = "corpus.err_wrong_uses"
 //- src/main.hype
-// A `uses` that names an effect twice, or in the form of another list, uses what it names. Of a call of
-// a function whose `uses` names what is no effect nothing is told, but for its arguments' own errors.
+// A list that names an effect twice, or in the form of another list, uses what it names. Of a call of
+// a function whose list names what is no effect nothing is told, but for its arguments' own errors.
 effect Net { fn go(self: &Self) }
 effect Out { fn put(self: &Self) }
 struct Quiet { }

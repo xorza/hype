@@ -8,7 +8,7 @@ use node.{
     Asyncness, BinaryOp, Capture, Mutability, NO_NODES, Node, NodeId, NodeList, RangeLimits,
     UnaryOp, Visibility,
 }
-use parser.{Body, Marks, Naming, Parser, Reads, UsesOf}
+use parser.{Body, Marks, Naming, Parser, Reads}
 use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE, SHIFT}
 use token.{TokenId, TokenKind}
 
@@ -1027,7 +1027,6 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     }
     let ret = fn_type_result(parser)
     let from = parser.from(ret)
-    let effects = parser.used_effects(effects, UsesOf.FnType)
     let marks = parser.marks()
     parser.finish(
         start,
@@ -1036,7 +1035,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
 }
 
 /// The result of a function type, where it states one. It is read from the prefix operators down, so
-/// a `+`, a `uses` or a `from` after it is the function type's own: one of a `dyn` or of another
+/// a `+` or a `from` after it is the function type's own: one of a `dyn` or of another
 /// function type stands in parentheses.
 fn fn_type_result(parser: &mut Parser) -> Option<NodeId> {
     if !parser.eat(TokenKind.Arrow) {

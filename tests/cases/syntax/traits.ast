@@ -176,7 +176,7 @@ File
     Impl safety=Safe
       implemented: Name Log
       ty: Name FileLog
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Fs
         UsedEffect form=Plain

@@ -98,7 +98,7 @@ static const char *unavailable(const Module *module, const Node *method) {
     if (child(method, R_GENERICS)) {
         return "` has parameters of its own";
     }
-    for (const Node *use = child(method, R_USES); use; use = use->next) {
+    for (const Node *use = child(method, R_EFFECTS); use; use = use->next) {
         // One that is no effect is told of where it is written.
         const Item *effect = path_item(module, required(use, R_EFFECT));
         if (tag_of(use, R_FORM) != V_DYN && effect && effect->node->kind == N_EFFECT) {

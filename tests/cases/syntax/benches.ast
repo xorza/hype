@@ -34,7 +34,7 @@ File
         args:
           Unit
           Name IoError
-      uses:
+      effects:
         UsedEffect form=Plain
           effect: Name Fs
       body: Block

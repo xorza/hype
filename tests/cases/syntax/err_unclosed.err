@@ -111,7 +111,7 @@ File
             Param mutability=Shared name=self
               ty: Unary op=Ref
                 operand: Name Self
-          uses:
+          effects:
             UsedEffect form=Plain
               effect: Name Out
           body: Block
