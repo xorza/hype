@@ -47,7 +47,7 @@ static uint64_t path_error(System *io, const char *path) {
         why = IO_IS_FOLDER;
     }
     if (why == IO_NOT_FOUND) {
-        char *parent = copy_text(&io->scratch, (Text){path, strlen(path)});
+        char *parent = copy_text(&io->scratch, (Text){.data = path, .length = strlen(path)});
         for (size_t i = strlen(parent); i > 1; i--) {
             if (parent[i - 1] != '/' && parent[i - 1] != '\\') {
                 continue;
@@ -87,10 +87,10 @@ void fill_number(System *io, Word dest, size_t size, uint64_t bits) {
     }
 }
 void fill_time(System *io, Word dest, UnixTime time) {
-    unsigned char bytes[16];
+    unsigned char bytes[16] = {0};
     write_bits(bytes, 8, (uint64_t)time.seconds);
     write_bits(bytes + 8, 8, time.ns);
-    fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+    fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 const char *posix_path(System *io, Word arg) {
     if (!arg.address) {
@@ -115,7 +115,7 @@ const char *real_path(System *io, const char *path) {
     const char *real = canonical(&io->scratch, path);
     if (!real) {
         path_error(io, path);
-    } else if (!utf8_valid((Text){real, strlen(real)})) {
+    } else if (!utf8_valid((Text){.data = real, .length = strlen(real)})) {
         fail_call(io, IO_INVALID);
     }
     return refused(io) ? NULL : real;
@@ -168,7 +168,7 @@ static FileSlot *opened(System *io, uint64_t file) {
     return refused(io) ? NULL : &io->files[slot];
 }
 uint64_t inspect_path(System *io, const char *path) {
-    HostInfo info;
+    HostInfo info = {0};
     if (!path_info(io, path, &info)) {
         return 0;
     }
@@ -177,7 +177,7 @@ uint64_t inspect_path(System *io, const char *path) {
         return 0;
     }
     slot->kind = SLOT_PATH;
-    slot->as.path = copy_text(&slot->data, (Text){path, strlen(path)});
+    slot->as.path = copy_text(&slot->data, (Text){.data = path, .length = strlen(path)});
     return descriptor(io, slot);
 }
 const char *inspected_path(System *io, uint64_t file) {
@@ -334,7 +334,7 @@ uint64_t read_file(System *io, const Word *args) {
         return fail_call(io, failure(errno));
     }
     if (count) {
-        fill_bytes(io, args[1], (Text){io->room, count});
+        fill_bytes(io, args[1], (Text){.data = io->room, .length = count});
     }
     return count;
 }
@@ -350,7 +350,7 @@ uint64_t write_bytes(System *io, const Word *args) {
         if (!check_bytes(io->storage, text, length)) {
             return 0;
         }
-        bytes = (Text){(const char *)text.bytes, length};
+        bytes = (Text){.data = (const char *)text.bytes, .length = length};
     }
     const HostFile stream = file == 1 || file == 2 ? host_stream((unsigned)file) : handle(io, file);
     if (refused(io)) {
@@ -393,7 +393,7 @@ static int status_of(const Checked *checked, Execution out) {
         return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;
     case PANICKED:
         if (out.message.length) {
-            append(diagnostics, (Text){out.message.data, out.message.length});
+            append(diagnostics, (Text){.data = out.message.data, .length = out.message.length});
             write_string(diagnostics, "\n");
         } else {
             trap_text(diagnostics, out.function, out.at->at, out.trap);

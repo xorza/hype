@@ -10,7 +10,7 @@ enum { STACK_SIZE = 1024 * 1024 * 1024 };
 bool flush(Buffer *told) {
     const size_t length = told->length;
     told->length = 0;
-    return host_write(host_stream(STANDARD_ERROR), (Text){told->data, length});
+    return host_write(host_stream(STANDARD_ERROR), (Text){.data = told->data, .length = length});
 }
 
 typedef struct {
@@ -22,7 +22,7 @@ typedef struct {
 static void apply(void *data) {
     Process *process = data;
     process->status = EXIT_FAILURE;
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         (void)fputs("error: out of memory\n", stderr);

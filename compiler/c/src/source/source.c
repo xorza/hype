@@ -3,7 +3,7 @@
 #include <string.h>
 
 void write_path(Buffer *out, const char *path) {
-    append_visible(out, (Text){path, strlen(path)}, NULL);
+    append_visible(out, (Text){.data = path, .length = strlen(path)}, NULL);
 }
 Source source_make(Arena *arena, const char *path, Text text) {
     assert(text.length <= UINT32_MAX);
@@ -13,7 +13,7 @@ Source source_make(Arena *arena, const char *path, Text text) {
             count++;
         }
     }
-    Source file = {path, text, NEW(arena, uint32_t, count), 1};
+    Source file = {.path = path, .text = text, .lines = NEW(arena, uint32_t, count), .count = 1};
     file.lines[0] = 0;
     for (size_t i = 0; i < text.length; i++) {
         if (text.data[i] == '\n') {
@@ -99,7 +99,7 @@ static void excerpt(const char *data, Span line, Span span, Buffer *out) {
                 first = at;
             }
             last = at + width;
-            append_visible(out, (Text){data + start, i - start}, TAB);
+            append_visible(out, (Text){.data = data + start, .length = i - start}, TAB);
         }
         at += width;
     }
@@ -126,8 +126,9 @@ void render(const Source *source, Span span, const char *label, Text message, Bu
         }
     }
     const char *const data = source->text.data;
-    Span line = {source->lines[lo],
-                 hi == source->count ? (uint32_t)source->text.length : source->lines[hi] - 1};
+    Span line = {.start = source->lines[lo],
+                 .end =
+                     hi == source->count ? (uint32_t)source->text.length : source->lines[hi] - 1};
     if (line.end > line.start && data[line.end - 1] == '\r') {
         --line.end;
     }

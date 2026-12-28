@@ -30,7 +30,7 @@ static void lose(Scan *scan) {
     }
     Cut *cut = cut_of(scan, top(scan));
     Lost *lost = NEW(scan->parser->s->arena, Lost, 1);
-    *lost = (Lost){at, cut->lost};
+    *lost = (Lost){.brace = at, .next = cut->lost};
     cut->lost = lost;
 }
 static void end_item(Scan *scan, const Token *end) {
@@ -52,7 +52,8 @@ static void start_item(Scan *scan, size_t column, const Token *docs_start) {
     while (scan->count && top(scan)->column >= column) {
         end_item(scan, docs_start ? docs_start : at);
     }
-    scan->items[scan->count++] = (Open){at, NULL, column, scan->depth, attributes};
+    scan->items[scan->count++] = (Open){
+        .start = at, .end = NULL, .column = column, .outer = scan->depth, .attributes = attributes};
 }
 static void close_brace(Scan *scan, size_t column) {
     size_t closed = scan->depth - 1;
@@ -134,7 +135,7 @@ void find_unclosed(Parser *p) {
                 indent = last->column;
                 last->end = NULL;
             }
-            scan.braces[scan.depth++] = (Brace){p->at, indent};
+            scan.braces[scan.depth++] = (Brace){.at = p->at, .column = indent};
         } else if (k == T_RC && scan.depth) {
             close_brace(&scan, first ? column : SIZE_MAX);
         }

@@ -19,20 +19,21 @@ static Word text_list(Storage *s, const char *first, char *const *strings, size_
     }
     size_t index = 0;
     if (first) {
-        put_word(list, give_bytes(s, (Text){first, strlen(first) + 1}, 1));
+        put_word(list, give_bytes(s, (Text){.data = first, .length = strlen(first) + 1}, 1));
         index++;
     }
     for (size_t i = 0; i < count; i++) {
         const char *str = strings[i];
-        put_word(cells_at(list, index++ * 8), give_bytes(s, (Text){str, strlen(str) + 1}, 1));
+        put_word(cells_at(list, index++ * 8),
+                 give_bytes(s, (Text){.data = str, .length = strlen(str) + 1}, 1));
     }
     put_number(cells_at(list, index * 8), 8, 0);
     return ptr;
 }
 static void unit(Buffer *out, uint32_t value) {
-    unsigned char bytes[2];
+    unsigned char bytes[2] = {0};
     write_bits(bytes, 2, value);
-    append(out, (Text){(const char *)bytes, 2});
+    append(out, (Text){.data = (const char *)bytes, .length = 2});
 }
 void append_wide(Buffer *out, const char *str) {
     const size_t length = strlen(str);
@@ -40,7 +41,7 @@ void append_wide(Buffer *out, const char *str) {
         const unsigned char ch = (unsigned char)str[i];
         const size_t size = ch < 128 ? 1U : ch < 224 ? 2U : ch < 240 ? 3U : 4U;
         // Keep a non-UTF-8 byte invalid when the target reads UTF-16.
-        if (size > length - i || !utf8_valid((Text){str + i, size})) {
+        if (size > length - i || !utf8_valid((Text){.data = str + i, .length = size})) {
             unit(out, 0xdc00U + ch);
             i++;
             continue;
@@ -64,7 +65,7 @@ static void command_arg(Buffer *line, const char *arg) {
             repeat(&quoted, '\\', slashes + 1);
         }
         slashes = *at == '\\' ? slashes + 1 : 0;
-        append(&quoted, (Text){at, 1});
+        append(&quoted, (Text){.data = at, .length = 1});
     }
     repeat(&quoted, '\\', slashes);
     repeat(&quoted, 0, 1);
@@ -95,7 +96,7 @@ void start_system(System *io, Cells state) {
         return;
     }
     if (io->program->target.os == OS_MACOS) {
-        io->mac_error = give_bytes(s, (Text){"\0\0\0", 4}, 4);
+        io->mac_error = give_bytes(s, (Text){.data = "\0\0\0", .length = 4}, 4);
     }
     size_t vars = 0;
     while (env[vars]) {

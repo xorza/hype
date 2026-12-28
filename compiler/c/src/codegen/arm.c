@@ -39,7 +39,7 @@ static void fix(Arm *a, ArmFix item) {
 bool arm_finish(const Arm *a) {
     Buffer *out = a->code;
     for (const ArmFix *f = a->fixes; f; f = f->next) {
-        const size_t to = (f->base ? *f->base : 0) + f->offset;
+        const size_t to = (f->base ? placed(*f->base) : 0) + f->offset;
         if (f->kind == ADDRESS_FIX) {
             size_t from = f->at;
             if (f->base == &a->data) {
@@ -89,7 +89,7 @@ static void service(Arm *a, size_t index) {
 static void panic_exit(Arm *a, Text line) {
     Buffer *out = a->code;
     immediate(a, 0, 2);
-    size_t *message = NEW(out->arena, size_t, 1);
+    size_t *message = unplaced(out->arena, 1);
     fix(a, (ArmFix){.base = message, .kind = ADDRESS_FIX, .reg = 1});
     const size_t length = out->length;
     inst(a, 0);
@@ -107,7 +107,7 @@ static void panic_exit(Arm *a, Text line) {
 static void require_equal(Arm *a, const char *message) {
     const size_t at = a->code->length;
     inst(a, 0);
-    panic_exit(a, (Text){message, strlen(message)});
+    panic_exit(a, (Text){.data = message, .length = strlen(message)});
     patch(a->code, at, 0x54000000U | ((a->code->length - at) << 3U), 4);
 }
 
@@ -126,7 +126,7 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
     a->message.length = 0;
     a->message.arena = out->arena;
     trap_text(&a->message, a->function, i->at, trap);
-    panic_exit(a, (Text){a->message.data, a->message.length});
+    panic_exit(a, (Text){.data = a->message.data, .length = a->message.length});
     patch(out, at, 0x54000000U | ((out->length - at) << 3U) | (condition ^ 1U), 4);
 }
 
@@ -565,7 +565,7 @@ static void emit(Arm *a, const Instruction *i) {
         if (external_function(i->at->value.callee)) {
             fix(a, (ArmFix){.kind = ADDRESS_FIX,
                             .base = &a->imports,
-                            .offset = a->external[i->at->value.callee->index] * 8});
+                            .offset = placed(a->external[i->at->value.callee->index]) * 8});
             inst(a, 0xf9400000);
         } else {
             fix(a, (ArmFix){.kind = ADDRESS_FIX, .base = &a->entries[i->at->value.callee->index]});
@@ -804,7 +804,7 @@ static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
             abort();
         }
         fix(a, (ArmFix){.base = &a->imports,
-                        .offset = a->external[f->index] * 8,
+                        .offset = placed(a->external[f->index]) * 8,
                         .kind = ADDRESS_FIX,
                         .reg = 16});
         if (f->node->kind == N_EXTERN_LET) {
@@ -971,7 +971,7 @@ static void startup(Arm *a, const Checked *checked) {
         immediate(a, 3, 0);
         immediate(a, 4, 0);
         inst(a, 0x910003e6);
-        size_t *main_at = NEW(a->code->arena, size_t, 1);
+        size_t *main_at = unplaced(a->code->arena, 1);
         fix(a, (ArmFix){.base = main_at, .kind = ADDRESS_FIX});
         fix(a, (ArmFix){.base = &a->imports, .kind = ADDRESS_FIX, .reg = 16});
         inst(a, 0xf9400210);
@@ -996,7 +996,7 @@ static void startup(Arm *a, const Checked *checked) {
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
     Buffer *image = a->code;
     assert(image->length % 4 == 0);
-    a->entries = NEW(image->arena, size_t, checked->count);
+    a->entries = unplaced(image->arena, checked->count);
     a->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
     if (a->os == OS_LINUX) {
         linux_start(a);
@@ -1014,8 +1014,8 @@ bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
             }
             continue;
         }
-        a->blocks = NEW(image->arena, size_t, f->mir->block_count);
-        CCall callback;
+        a->blocks = unplaced(image->arena, f->mir->block_count);
+        CCall callback = {0};
         if (c_function(f)) {
             callback = c_call(image->arena, arm_target(a), f, NULL, f->arity);
             a->callback = &callback;

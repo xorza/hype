@@ -82,7 +82,7 @@ void signature(Checked *checked, Function *f) {
     }
 }
 const char *module_path(Arena *arena, const Module *module) {
-    char *path = copy_text(arena, (Text){module->name, strlen(module->name)});
+    char *path = copy_text(arena, (Text){.data = module->name, .length = strlen(module->name)});
     for (char *s = path; *s; s++) {
         if (*s == '/') {
             *s = '.';

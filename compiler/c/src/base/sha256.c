@@ -16,7 +16,7 @@ static uint32_t rotate(uint32_t value, unsigned count) {
     return (value >> count) | (value << (32 - count));
 }
 static void process(uint32_t state[8], const unsigned char block[64]) {
-    uint32_t w[64];
+    uint32_t w[64] = {0};
     for (size_t i = 0; i < 16; i++) {
         const unsigned char *p = block + i * 4;
         w[i] = ((uint32_t)p[0] << 24U) | ((uint32_t)p[1] << 16U) | ((uint32_t)p[2] << 8U) | p[3];

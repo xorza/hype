@@ -162,7 +162,7 @@ static const BuildCondition *pair(Module *m, Form form, const BuildCondition *a,
     assert(b);
     return make(m, (BuildCondition){.form = form,
                                     .fact_count = fact_count(a) + fact_count(b),
-                                    .value.pair = {a, b}});
+                                    .value.pair = {.left = a, .right = b}});
 }
 const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCondition *right) {
     if (!left || !right) {
@@ -317,7 +317,7 @@ static const char *words(const Syntax *s, const Node *n) {
             repeat(&out, ' ', 1);
             blank = false;
         }
-        append(&out, (Text){source.data + start, end - start});
+        append(&out, (Text){.data = source.data + start, .length = end - start});
     }
     repeat(&out, 0, 1);
     return out.data;

@@ -29,19 +29,19 @@ static void only_operation(const Arm *a, size_t count) {
     code->length = end;
 }
 static void calculated(Arm *a, Tag op, const char *type) {
-    Tested t;
+    Tested t = {0};
     tested_operator(&t, CALCULATE, op, type);
     arm_calculate(a, &t.instruction);
     only_operation(a, op == V_NEG || op == V_NOT ? 1 : 2);
 }
 static void built_in(Arm *a, Builtin op, const char *type) {
-    Tested t;
+    Tested t = {0};
     tested_builtin(&t, op, type, type);
     arm_intrinsic(a, &t.instruction);
     only_operation(a, 1 + method_arity(op));
 }
 static void converted(Arm *a, Builtin op, const char *from, const char *to) {
-    Tested t;
+    Tested t = {0};
     tested_builtin(&t, op, from, to);
     arm_intrinsic(a, &t.instruction);
     only_operation(a, 1);

@@ -46,12 +46,13 @@ static Number number(Checker *c, const Node *n) {
         }
         const char *rest = digits.data + i;
         if (*rest == 'i' || *rest == 'u' || (*rest == 'f' && radix == 10)) {
-            suffix = primitive(copy_text(c->arena, (Text){rest, digits.length - i}));
+            suffix =
+                primitive(copy_text(c->arena, (Text){.data = rest, .length = digits.length - i}));
             digits.length = i - 1;
         }
         break;
     }
-    return (Number){suffix, digits, radix};
+    return (Number){.suffix = suffix, .digits = digits, .radix = radix};
 }
 static bool integer_bits(Number number_value, Sign sign, Type type, uint64_t *bits) {
     const uint64_t mask = mask_of(type);

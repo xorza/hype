@@ -182,7 +182,7 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     if (!known_for(c, owner, LI_INDEX, base->node)) {
         return make_expr(c, n, INDEX, unknown_type(), base);
     }
-    Function *decl = operator_decl(c, n, (Operator){LI_INDEX, "index"});
+    Function *decl = operator_decl(c, n, (Operator){.lang = LI_INDEX, .name = "index"});
     if (!decl) {
         // An open range only has a meaning once the index operation is known.
         if (index->kind != N_RANGE) {
@@ -224,7 +224,8 @@ Expr *mutable_index(Checker *c, Expr *call) {
     }
     assert(lent->kind == BORROW);
     Expr *base = lent->first;
-    Function *decl = operator_decl(c, call->node, (Operator){LI_INDEX_MUT, "index_mut"});
+    Function *decl =
+        operator_decl(c, call->node, (Operator){.lang = LI_INDEX_MUT, .name = "index_mut"});
     const OperandHint hint =
         awaits ? rhs_hint(c, LI_INDEX_MUT, base->type, index) : (OperandHint){0};
     const Type other =

@@ -170,7 +170,7 @@ void write_type_part(Buffer *out, Type type, TypePosition position) {
     // can belong to either function. Keep any reference outside the parentheses.
     if (type.kind == FUNCTION_TYPE &&
         (position == FUNCTION_RESULT || signature_of(type)->effects.passed)) {
-        append(out, (Text){name, prefix});
+        append(out, (Text){.data = name, .length = prefix});
         repeat(out, '(', 1);
         write_string(out, name + prefix);
         repeat(out, ')', 1);

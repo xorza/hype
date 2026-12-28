@@ -346,7 +346,7 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.kind = REFLECT_VARIANT;
             turn->value.part.variant = variant;
         }
-        return (Turns){turn, 1};
+        return (Turns){.first = turn, .count = 1};
     }
     const size_t count = list_count(list);
     Function *body = c->function->enclosing ? c->function->enclosing : c->function;
@@ -374,7 +374,7 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.part.variant = &record_of(list.owner)->variants[i];
         }
     }
-    return (Turns){first, count};
+    return (Turns){.first = first, .count = count};
 }
 Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     const Turn *outer = c->turn;
@@ -409,7 +409,7 @@ Expr *reflected_value(Checker *c, const Node *n) {
     case REFLECT_TEXT: {
         Expr *e =
             make_expr(c, n, LITERAL, reference_to(c->arena, SHARED_REF, primitive("Str")), NULL);
-        e->value.text = (Text){value.part.text, strlen(value.part.text)};
+        e->value.text = (Text){.data = value.part.text, .length = strlen(value.part.text)};
         return e;
     }
     case REFLECT_BOOL: {

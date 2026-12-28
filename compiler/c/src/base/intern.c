@@ -9,7 +9,7 @@ static void put(Interner *table, uint64_t hash, void *value) {
     while (table->slots[at].value) {
         at = (at + 1) & (table->capacity - 1);
     }
-    table->slots[at] = (Interned){hash, value};
+    table->slots[at] = (Interned){.hash = hash, .value = value};
 }
 
 void *interned(const Interner *table, uint64_t hash, HasKey has_key, const void *key) {

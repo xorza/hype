@@ -33,7 +33,7 @@ macro(given folder)
     file(WRITE "${scratch}/given.in" "")
     execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${folder}" RESULT_VARIABLE status
         INPUT_FILE "${scratch}/given.in"
-        OUTPUT_FILE "${scratch}/given.out" ERROR_FILE "${scratch}/given.err" TIMEOUT 30)
+        OUTPUT_FILE "${scratch}/given.out" ERROR_FILE "${scratch}/given.err" TIMEOUT "${limit}")
     read_bytes("${scratch}/given.out" out)
     read_bytes("${scratch}/given.err" err)
     if(NOT err_hex STREQUAL "")

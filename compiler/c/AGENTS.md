@@ -31,6 +31,12 @@ The shared suites compare `check --dump hir` and `check --dump mir` on both comp
   where the call is itself an argument of calls that hold many values. Compute the conditional, or the
   inner call, before the call. It also
   miscompiles bit-fields on both architectures: pack a word by arithmetic.
+- **A value is whole from where it is declared**, so a mistake gives the same wrong answer on every run and on every compiler, or none at all.
+  A local variable has an initializer; a pointer with no target is `NULL`; a struct is given its fields by name, as C sets the rest to zero, or is `{0}`.
+  What the arena gives is written by the next statement: one object by an assignment of all of it, an array by a loop or `memset`. Room for more than there is yet, with a count of what is, is written as the count grows, and is not read past it.
+  Two are exempt: the rows of the generated `width.inc`, and an `extern` declaration. Refused: an arena that clears all it gives, by which a forgotten field is a zero that no tool can tell from a meant one.
+- **Where zero is a value, what is absent is `SIZE_MAX`**, as the slot of a local, whose zero is the result, or a place in the image, and it is looked at before use.
+  `placed` in [`image.c`](src/codegen/image.c) does so for every address that is written into code, in every build, as a program with a wrong one builds and runs. Zero stays for what is never zero, as the slot of a binding.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
@@ -87,7 +93,7 @@ cmake --workflow tcc
 The workflow runs the [shared corpus](../../tests/AGENTS.md). A new feature takes a case for both compilers.
 
 - **TinyCC's build is the one that a machine judges before a push**, as this compiler is there to shorten the chain of trust, and TinyCC is the
-  link before it. CI judges Clang's `debug`, `asan` and `release` and runs clang-tidy, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
+  link before it. CI judges Clang's `debug`, `asan`, `msan` and `release` and runs clang-tidy, on every push. The user's choice. Refused: all of them on each machine, where the same cases ran five times, some 90 s
   [of the gate](../../docs/research/2026-12-28-gate.md). Cost: what only another compiler or clang-tidy finds is told after the push. For a change that may hang on it, run `cmake --workflow debug` and
   `run-clang-tidy -p ../../build/c/debug` first.
 
@@ -98,5 +104,13 @@ holds the bootstrap to the cases, to the programs it builds and to the compiler 
 takes a row there, its bytes by `llvm-mc -show-encoding` and not by what the compiler writes.
 
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks. CI also has that build compile the compiler in Hype, and holds what it writes to what
-TinyCC's and Clang's builds write. No lane checks for data races.
+TinyCC's and Clang's builds write.
+
+Run `cmake --workflow msan`, on Linux, for reads of memory that nothing wrote, by Clang's [MemorySanitizer](https://clang.llvm.org/docs/MemorySanitizer.html). CI does with that build what it does with `asan`'s.
+
+- **The arena tells both sanitizers what it gives and takes back**, as LLVM's [own does](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/Support/Allocator.h). Without it what a second object leaves unwritten reads as the first one's bytes, which were written. `arena_test` holds it to that.
+- **MemorySanitizer tells where a value is read and not where it was made.** Refused: `-fsanitize-memory-track-origins`, by which a check of the compiler in Hype takes 11.1 s of processor time and not 7.0. To look for one, add it by `CFLAGS` in a build folder of its own.
+- **`-Wconditional-uninitialized` is on beside the sanitizer**, as each finds what the other does not: the one a path that no case takes, the other a read through a pointer. Neither can tell a zero that is wrong.
+- **No lane checks for data races**, as the compiler works on one thread. ThreadSanitizer comes with the second one.
+
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.

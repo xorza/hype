@@ -22,7 +22,7 @@ const char *absolute_path(Arena *arena, const char *path) {
         repeat(&out, '/', path[1] == '/' && path[2] != '/' ? 2 : 1);
     } else {
         const char *cwd = canonical(arena, ".");
-        if (!cwd || !utf8_valid((Text){cwd, strlen(cwd)})) {
+        if (!cwd || !utf8_valid((Text){.data = cwd, .length = strlen(cwd)})) {
             return NULL;
         }
         write_string(&out, cwd);
@@ -35,7 +35,7 @@ const char *absolute_path(Arena *arena, const char *path) {
             if (out.data[out.length - 1] != '/') {
                 repeat(&out, '/', 1);
             }
-            append(&out, (Text){part, length});
+            append(&out, (Text){.data = part, .length = length});
         }
         part += length;
         if (*part) {
@@ -132,11 +132,11 @@ static HostInfo of_stat(const struct stat *info) {
                               : S_ISREG(info->st_mode) ? MODE_REGULAR
                                                        : MODE_OTHER,
                       .size = (uint64_t)info->st_size,
-                      .modified = {modified.tv_sec, (uint32_t)modified.tv_nsec}};
+                      .modified = {.seconds = modified.tv_sec, .ns = (uint32_t)modified.tv_nsec}};
 }
 bool host_info(Arena *arena, const char *path, HostInfo *info) {
     (void)arena;
-    struct stat details;
+    struct stat details = {0};
     if (stat(path, &details)) {
         return false;
     }
@@ -144,7 +144,7 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
     return true;
 }
 bool host_file_info(HostFile file, HostInfo *info) {
-    struct stat details;
+    struct stat details = {0};
     if (fstat((int)file.value, &details)) {
         return false;
     }
@@ -152,16 +152,16 @@ bool host_file_info(HostFile file, HostInfo *info) {
     return true;
 }
 uint64_t monotonic_ns(void) {
-    struct timespec t;
+    struct timespec t = {0};
     if (clock_gettime(CLOCK_MONOTONIC, &t)) {
         abort();
     }
     return (uint64_t)t.tv_sec * 1000000000U + (uint64_t)t.tv_nsec;
 }
 UnixTime wall_clock(void) {
-    struct timespec t;
+    struct timespec t = {0};
     if (clock_gettime(CLOCK_REALTIME, &t)) {
         abort();
     }
-    return (UnixTime){t.tv_sec, (uint32_t)t.tv_nsec};
+    return (UnixTime){.seconds = t.tv_sec, .ns = (uint32_t)t.tv_nsec};
 }

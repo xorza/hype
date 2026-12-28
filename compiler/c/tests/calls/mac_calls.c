@@ -7,7 +7,7 @@ static void mac_stat(System *io, HostInfo info, Word dest) {
     write_bits(bytes + 48, 8, (uint64_t)info.modified.seconds);
     write_bits(bytes + 56, 8, info.modified.ns);
     write_bits(bytes + 96, 8, info.size);
-    fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+    fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 static void next_entry(System *io, const Word *args) {
     Folder *folder = opened_folder(io, number(io, args[0]));
@@ -20,13 +20,13 @@ static void next_entry(System *io, const Word *args) {
         repeat(&out, 0, 21);
         write_string(&out, folder->entries.names[folder->next++].text);
         repeat(&out, 0, 1);
-        fill_bytes(io, args[1], (Text){out.data, out.length});
+        fill_bytes(io, args[1], (Text){.data = out.data, .length = out.length});
     }
     fill_number(io, args[2], 8, found);
 }
 static bool mac_i32(System *io, External call, Word *result) {
     const Word *a = call.args;
-    HostInfo info;
+    HostInfo info = {0};
     if (named(call, "clock_gettime", 2)) {
         if (number(io, a[0]) == 0) {
             fill_time(io, a[1], wall_clock());
@@ -82,7 +82,7 @@ bool mac_call(System *io, External call, Word *result) {
         const char *real = real_path(io, posix_path(io, a[0]));
         if (real) {
             const char *path = to_posix(&io->scratch, real);
-            fill_bytes(io, a[1], (Text){path, strlen(path) + 1});
+            fill_bytes(io, a[1], (Text){.data = path, .length = strlen(path) + 1});
             result->bits = 1;
         }
     } else {

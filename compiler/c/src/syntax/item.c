@@ -69,7 +69,7 @@ static Marks annotations(Parser *p, Node *doc) {
         }
         newlines(p);
     }
-    return (Marks){doc, attributes.head, when};
+    return (Marks){.docs = doc, .attributes = attributes.head, .when = when};
 }
 static Node *attributes_only(Parser *p) {
     const Marks m = annotations(p, NULL);
@@ -317,7 +317,11 @@ typedef struct {
     const Token *library;
 } Words;
 static Words words(Parser *p, Tag visible) {
-    Words w = {visible, V_PLAIN, V_SAFE, V_OWN, NULL};
+    Words w = {.visibility = visible,
+               .asyncness = V_PLAIN,
+               .safety = V_SAFE,
+               .linkage = V_OWN,
+               .library = NULL};
     if (!at_function(p)) {
         return w;
     }

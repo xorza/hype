@@ -41,7 +41,7 @@ static Text message(Syntax *s, const Node *attr) {
     size_t i = 0;
     while (i < text.length) {
         if (!white_space(scalar(text.data, &i))) {
-            return (Text){text.data, text.length};
+            return (Text){.data = text.data, .length = text.length};
         }
     }
     return (Text){0};
@@ -180,12 +180,12 @@ void note_use(Module *from, const Token *at, const Module *owner, const Token *n
         append(&text, spelling(owner->syntax, name));
         write_string(&text, "` is deprecated: ");
         append(&text, d->message);
-        warn(from, at->span, (Text){text.data, text.length});
+        warn(from, at->span, (Text){.data = text.data, .length = text.length});
     }
 }
 void warn_unimplemented(Module *m, const Node *call) {
     static const char text[] = "`not_implemented` is called: a run that comes here ends";
-    warn(m, span_of(call), (Text){text, sizeof(text) - 1});
+    warn(m, span_of(call), (Text){.data = text, .length = sizeof(text) - 1});
 }
 static void mark_reads(const Expr *expr) {
     if (expr->kind == BINDING && expr->value.binding->usage == UNREAD_NAME) {
@@ -222,7 +222,7 @@ void warn_unread_results(Checker *c) {
             const char *text =
                 combine(c->arena, "nothing reads the `Result` in `", b->name,
                         "`, so an error in it is lost: `_` in its place loses it on purpose");
-            warn(c->module, b->at->span, (Text){text, strlen(text)});
+            warn(c->module, b->at->span, (Text){.data = text, .length = strlen(text)});
         }
     }
 }
@@ -290,6 +290,6 @@ void warn_unread_imports(Module *m) {
     for (size_t i = 0; i < unread.count; ++i) {
         const Item *item = unread.items[i];
         const char *text = combine(s->arena, "nothing in this file reads `", item->name, "`");
-        warn(m, item->at->span, (Text){text, strlen(text)});
+        warn(m, item->at->span, (Text){.data = text, .length = strlen(text)});
     }
 }

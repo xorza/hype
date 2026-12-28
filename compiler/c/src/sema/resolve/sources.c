@@ -31,7 +31,8 @@ bool several_sources(Checker *c, const Function *f) {
         const Span span = f->node->kind == N_FN_TYPE ? span_of(param) : b->at->span;
         write_string(&message, copy_text(c->arena, span_text(c->syntax, span)));
         repeat(&message, '`', 1);
-        notes[count++] = (Note){&c->syntax->file, span, "one that it may borrow from"};
+        notes[count++] =
+            (Note){.file = &c->syntax->file, .span = span, .text = "one that it may borrow from"};
     }
     write_string(&message, ": `from` after its type says which");
     repeat(&message, 0, 1);

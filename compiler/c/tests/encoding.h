@@ -3,7 +3,8 @@
 
 // A test calls what encodes an instruction. `IS` compares what it wrote with bytes written down
 // from an assembler, and empties the buffer.
-#define IS(out, code) is((out), __FILE__, __LINE__, (Text){(code), sizeof(code) - 1})
+#define IS(out, code)                                                                              \
+    is((out), __FILE__, __LINE__, (Text){.data = (code), .length = sizeof(code) - 1})
 void is(Buffer *out, const char *file, int line, Text expected);
 
 // Slots of the function that is encoded for: one as far below the frame as the immediate of an

@@ -18,7 +18,7 @@ static void push(Arena *arena, Run *run, const Projection *field, Path *guard) {
         guard->flagged = true;
     }
     Step *step = NEW(arena, Step, 1);
-    *step = (Step){field, guard, run->last};
+    *step = (Step){.field = field, .guard = guard, .previous = run->last};
     run->last = step;
 }
 static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Operand place) {
@@ -124,7 +124,7 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
         Operand arg = {.type = type};
         Instruction end = {
             .kind = DESTROY, .args = &arg, .dest = i->dest, .field = step->field, .target = after};
-        Branch branch;
+        Branch branch = {0};
         if (step->guard) {
             BasicBlock *drop = additional(arena, extra);
             make_instruction(arena, drop, end);

@@ -55,7 +55,7 @@ static void collect_function_markers(Checked *checked, Holder holder) {
         }
         const Token *owner = token_of(f->node, R_NAME);
         const char *dot = strrchr(f->name, '.');
-        const Text block = {f->name, dot ? (size_t)(dot - f->name) + 1 : 0};
+        const Text block = {.data = f->name, .length = dot ? (size_t)(dot - f->name) + 1 : 0};
         for (const Marker *a = f->module->scope->markers; a; a = a->next) {
             if (a->owner != owner) {
                 continue;

@@ -16,47 +16,67 @@ typedef struct {
 } Plain;
 
 static const Plain plains[] = {
-    {"", ""},          {".", ""},        {"a/./b//c/", "a/b/c"}, {"a/../b", "b"},
-    {"a/..", ""},      {"../a", "../a"}, {"a/../../b", "../b"},  {"../../a/..", "../.."},
-    {"/a/../b", "/b"}, {"/a/..", "/"},   {"C:/a/../b", "C:/b"},
+    {.path = "", .plain = ""},
+    {.path = ".", .plain = ""},
+    {.path = "a/./b//c/", .plain = "a/b/c"},
+    {.path = "a/../b", .plain = "b"},
+    {.path = "a/..", .plain = ""},
+    {.path = "../a", .plain = "../a"},
+    {.path = "a/../../b", .plain = "../b"},
+    {.path = "../../a/..", .plain = "../.."},
+    {.path = "/a/../b", .plain = "/b"},
+    {.path = "/a/..", .plain = "/"},
+    {.path = "C:/a/../b", .plain = "C:/b"},
 };
 static const Joined joins[] = {
-    {"", "a", "a"},
-    {".", "a", "a"},
-    {"a", "", "a"},
-    {"a", ".", "a"},
-    {"a", "b", "a/b"},
-    {"a/", "b", "a/b"},
-    {"/", "a", "/a"},
-    {"", "/a", "/a"},
-    {"a/b", "c/d", "a/b/c/d"},
-    {"a", "..", "a/.."},
+    {.folder = "", .part = "a", .joined = "a"},
+    {.folder = ".", .part = "a", .joined = "a"},
+    {.folder = "a", .part = "", .joined = "a"},
+    {.folder = "a", .part = ".", .joined = "a"},
+    {.folder = "a", .part = "b", .joined = "a/b"},
+    {.folder = "a/", .part = "b", .joined = "a/b"},
+    {.folder = "/", .part = "a", .joined = "/a"},
+    {.folder = "", .part = "/a", .joined = "/a"},
+    {.folder = "a/b", .part = "c/d", .joined = "a/b/c/d"},
+    {.folder = "a", .part = "..", .joined = "a/.."},
 #ifdef _WIN32
-    {"a", "C:/b", "C:/b"},
-    {"a", "C:b", "C:b"},
-    {"a", "//s/h/b", "//s/h/b"},
-    {"C:", "a", "C:a"},
-    {"C:/", "a", "C:/a"},
-    {"C:/a", "/b", "C:/b"},
-    {"//s/h/a", "/b", "//s/h/b"},
-    {"//s/h", "a", "//s/h/a"},
-    {"a", "/b", "/b"},
+    {.folder = "a", .part = "C:/b", .joined = "C:/b"},
+    {.folder = "a", .part = "C:b", .joined = "C:b"},
+    {.folder = "a", .part = "//s/h/b", .joined = "//s/h/b"},
+    {.folder = "C:", .part = "a", .joined = "C:a"},
+    {.folder = "C:/", .part = "a", .joined = "C:/a"},
+    {.folder = "C:/a", .part = "/b", .joined = "C:/b"},
+    {.folder = "//s/h/a", .part = "/b", .joined = "//s/h/b"},
+    {.folder = "//s/h", .part = "a", .joined = "//s/h/a"},
+    {.folder = "a", .part = "/b", .joined = "/b"},
 #else
-    {"a", "C:/b", "a/C:/b"}, {"/a", "/b", "/b"},
+    {.folder = "a", .part = "C:/b", .joined = "a/C:/b"},
+    {.folder = "/a", .part = "/b", .joined = "/b"},
 #endif
 };
 static const Rooted roots[] = {
-    {"", {0, 0}},     {"a/b", {0, 0}},   {"/", {0, 1}},      {"/a", {0, 1}},
+    {.path = "", .root = {.volume = 0, .length = 0}},
+    {.path = "a/b", .root = {.volume = 0, .length = 0}},
+    {.path = "/", .root = {.volume = 0, .length = 1}},
+    {.path = "/a", .root = {.volume = 0, .length = 1}},
 #ifdef _WIN32
-    {"C:", {2, 2}},   {"C:/", {2, 3}},   {"C:a", {2, 2}},    {"c:/a", {2, 3}},    {"//s", {0, 1}},
-    {"//s/", {0, 1}}, {"//s/h", {5, 5}}, {"//s/h/", {5, 6}}, {"//s/h/a", {5, 6}},
+    {.path = "C:", .root = {.volume = 2, .length = 2}},
+    {.path = "C:/", .root = {.volume = 2, .length = 3}},
+    {.path = "C:a", .root = {.volume = 2, .length = 2}},
+    {.path = "c:/a", .root = {.volume = 2, .length = 3}},
+    {.path = "//s", .root = {.volume = 0, .length = 1}},
+    {.path = "//s/", .root = {.volume = 0, .length = 1}},
+    {.path = "//s/h", .root = {.volume = 5, .length = 5}},
+    {.path = "//s/h/", .root = {.volume = 5, .length = 6}},
+    {.path = "//s/h/a", .root = {.volume = 5, .length = 6}},
 #else
-    {"C:/", {0, 0}}, {"//s/h", {0, 1}},
+    {.path = "C:/", .root = {.volume = 0, .length = 0}},
+    {.path = "//s/h", .root = {.volume = 0, .length = 1}},
 #endif
 };
 
 int main(void) {
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return 2;

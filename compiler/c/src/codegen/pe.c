@@ -87,7 +87,7 @@ static WindowsImage imports(Emitter *e, const Link *link) {
         patch(image, entry, lookup + offset, 4);
         patch(image, entry + 12, image->length, 4);
         patch(image, entry + 16, slots + offset, 4);
-        append(image, (Text){api.libraries[i], strlen(api.libraries[i]) + 1});
+        append(image, (Text){.data = api.libraries[i], .length = strlen(api.libraries[i]) + 1});
         const size_t size = (next[i] + 1) * 8;
         next[i] = offset;
         offset += size;
@@ -102,13 +102,13 @@ static WindowsImage imports(Emitter *e, const Link *link) {
         patch(image, lookup + at, image->length, 8);
         patch(image, slots + at, image->length, 8);
         little(image, 0, 2);
-        append(image, (Text){api.names[i], strlen(api.names[i]) + 1});
+        append(image, (Text){.data = api.names[i], .length = strlen(api.names[i]) + 1});
     }
     directory(image, 1, table, descriptors);
     directory(image, 12, slots, width);
     for (const Function *f = checked->functions; f; f = f->next) {
         if (reachable[f->index] && external_function(f)) {
-            api.by_index[f->index] = addresses[api.by_index[f->index]];
+            api.by_index[f->index] = addresses[placed(api.by_index[f->index])];
         }
     }
     e->external = api.by_index;
@@ -169,7 +169,7 @@ static void window_resources(Buffer *image, size_t index) {
     little(image, image->length + 16, 4);
     little(image, sizeof manifest - 1, 4);
     repeat(image, 0, 8);
-    append(image, (Text){manifest, sizeof manifest - 1});
+    append(image, (Text){.data = manifest, .length = sizeof manifest - 1});
     directory(image, 2, start, image->length - start);
     section(image, index, ".rsrc", start, image->length, 0x40000040);
     align_page(image);
@@ -190,11 +190,11 @@ bool pe_executable(const Link *link, Buffer *image) {
     // x64 UNWIND_INFO lists prologue operations in reverse order. The entry reserves
     // 40 bytes, normal calls establish RBP, and the thread callback saves RSI and RDI.
     api.entry_info = image->length;
-    append(image, (Text){"\1\4\1\0\4\102\0\0", 8});
+    append(image, (Text){.data = "\1\4\1\0\4\102\0\0", .length = 8});
     api.frame_info = image->length;
-    append(image, (Text){"\1\4\2\5\4\3\1\120", 8});
+    append(image, (Text){.data = "\1\4\2\5\4\3\1\120", .length = 8});
     api.thread_info = image->length;
-    append(image, (Text){"\1\3\3\0\3\2\2\160\1\140\0\0", 12});
+    append(image, (Text){.data = "\1\3\3\0\3\2\2\160\1\140\0\0", .length = 12});
     api.frames = NEW(image->arena, WindowsFrame, checked->count + 1);
     const size_t data = emit_data(values, image, base);
     section(image, 1, ".rdata", read_only, image->length, 0x40000040);

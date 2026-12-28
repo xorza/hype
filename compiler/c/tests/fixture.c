@@ -18,13 +18,13 @@ static Text replaced(Arena *arena, Text text, const char *from, const char *to) 
             at++;
             continue;
         }
-        append(&out, (Text){text.data + start, at - start});
+        append(&out, (Text){.data = text.data + start, .length = at - start});
         write_string(&out, to);
         at += length;
         start = at;
     }
-    append(&out, (Text){text.data + start, text.length - start});
-    return (Text){out.data, out.length};
+    append(&out, (Text){.data = text.data + start, .length = text.length - start});
+    return (Text){.data = out.data, .length = out.length};
 }
 
 static bool materialized(Arena *arena, const char *path, Text text) {
@@ -53,7 +53,7 @@ static int write_case(Arena *arena, const char *source, const char *folder,
         return BROKEN;
     }
     GivenFile *files = NULL;
-    if (!split_files(arena, (Text){input.data, input.length}, &files)) {
+    if (!split_files(arena, (Text){.data = input.data, .length = input.length}, &files)) {
         return BROKEN;
     }
     for (const GivenFile *file = files; file; file = file->next) {
@@ -103,7 +103,8 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
         tell(path, error);
         return BROKEN;
     }
-    const Text said = replaced(arena, (Text){given.data, given.length}, repository, root_mark);
+    const Text said =
+        replaced(arena, (Text){.data = given.data, .length = given.length}, repository, root_mark);
     Buffer kept = {.arena = arena};
     for (size_t start = 0; start < said.length;) {
         size_t end = start;
@@ -111,7 +112,7 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
             end++;
         }
         end += end < said.length ? 1U : 0U;
-        const Text line = {said.data + start, end - start};
+        const Text line = {.data = said.data + start, .length = end - start};
         size_t at = place(line);
         const size_t row = digits(line, at);
         const size_t colon = at + row;
@@ -119,7 +120,7 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
             const size_t column = digits(line, colon + 1);
             const size_t rest = colon + 1 + column;
             if (column && rest < line.length && line.data[rest] == ':') {
-                append(&kept, (Text){line.data, at});
+                append(&kept, (Text){.data = line.data, .length = at});
                 write_string(&kept, "LL:COL");
                 at = rest;
             } else {
@@ -128,17 +129,17 @@ static int leave_out_places(Arena *arena, const char *path, const char *reposito
         } else {
             at = 0;
         }
-        append(&kept, (Text){line.data + at, line.length - at});
+        append(&kept, (Text){.data = line.data + at, .length = line.length - at});
         start = end;
     }
-    return materialized(arena, path, (Text){kept.data, kept.length}) ? 0 : BROKEN;
+    return materialized(arena, path, (Text){.data = kept.data, .length = kept.length}) ? 0 : BROKEN;
 }
 
 int main(int argc, char **argv) {
     if (argc != 3 && argc != 4) {
         return BROKEN;
     }
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return BROKEN;

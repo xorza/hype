@@ -16,6 +16,10 @@ typedef struct {
 typedef struct {
     size_t moved, libc_start, code_base;
 } LinuxStart;
+// A place in the image that nothing is written at yet. Zero is a place.
+#define UNPLACED SIZE_MAX
+size_t *unplaced(Arena *arena, size_t count);
+size_t placed(size_t at);
 const char *library_file(Target target, const char *library);
 void linked_entries(const Checked *checked, size_t *entries, const bool *reachable);
 static inline bool external_function(const Function *f) {

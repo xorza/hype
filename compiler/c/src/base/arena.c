@@ -1,8 +1,10 @@
 #include "arena.h"
 #include <stdint.h>
 #include <stdlib.h>
-#if ARENA_POISONED
+#if ARENA_ASAN
 #include <sanitizer/asan_interface.h>
+#elif ARENA_MSAN
+#include <sanitizer/msan_interface.h>
 #endif
 
 typedef union {
@@ -10,21 +12,26 @@ typedef union {
     uint64_t integer;
 } Unit;
 
-// A value is followed by a unit that is no one's where the sanitizer looks for reads and writes of
-// such: it sees a chunk as one value otherwise.
-enum { GUARD_UNITS = ARENA_POISONED };
+// A value is followed by a unit that is no one's where AddressSanitizer looks for reads and writes
+// of such: it sees a chunk as one value otherwise.
+enum { GUARD_UNITS = ARENA_ASAN };
 
 static void hide(const Unit *units, size_t count) {
-#if ARENA_POISONED
+#if ARENA_ASAN
     ASAN_POISON_MEMORY_REGION(units, count * sizeof(Unit));
+#elif ARENA_MSAN
+    __msan_poison(units, count * sizeof(Unit));
 #else
     (void)units;
     (void)count;
 #endif
 }
 static void show(const Unit *units, size_t bytes) {
-#if ARENA_POISONED
+#if ARENA_ASAN
     ASAN_UNPOISON_MEMORY_REGION(units, bytes);
+#elif ARENA_MSAN
+    // A unit that is taken again was written by who had it before.
+    __msan_allocated_memory(units, bytes);
 #else
     (void)units;
     (void)bytes;
@@ -66,7 +73,9 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
 }
 
 ArenaMark arena_mark(const Arena *arena) {
-    return (ArenaMark){arena->head, arena->head ? arena->head->remaining : 0, arena->kept};
+    return (ArenaMark){.head = arena->head,
+                       .remaining = arena->head ? arena->head->remaining : 0,
+                       .kept = arena->kept};
 }
 void arena_keep(Arena *arena) {
     ++arena->kept;

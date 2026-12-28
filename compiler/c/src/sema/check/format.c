@@ -276,7 +276,7 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
 }
 static Expr *text(Checker *c, const Node *n, Buffer decoded) {
     Expr *e = make_expr(c, n, LITERAL, reference_to(c->arena, SHARED_REF, primitive("Str")), NULL);
-    e->value.text = (Text){decoded.data, decoded.length};
+    e->value.text = (Text){.data = decoded.data, .length = decoded.length};
     return e;
 }
 

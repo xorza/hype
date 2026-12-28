@@ -30,7 +30,7 @@ size_t elf_section(ElfSections *sections, ElfSection section) {
 }
 size_t elf_name(Buffer *out, const char *name) {
     const size_t at = out->length;
-    append(out, (Text){name, strlen(name) + 1});
+    append(out, (Text){.data = name, .length = strlen(name) + 1});
     return at;
 }
 void elf_align(Buffer *out, size_t multiple) {
@@ -71,19 +71,49 @@ static void header(Buffer *image, const Elf *elf, Arch arch) {
     const Dynamic *d = &elf->dynamic;
     if (d->loader) {
         segment(image, i++,
-                (Segment){PT_PHDR, 4, HEADER, HEADER, PROGRAM * count, PROGRAM * count, 8});
+                (Segment){.type = PT_PHDR,
+                          .flags = 4,
+                          .start = HEADER,
+                          .address = HEADER,
+                          .length = PROGRAM * count,
+                          .memory = PROGRAM * count,
+                          .alignment = 8});
         segment(image, i++,
-                (Segment){PT_INTERP, 4, d->loader, d->loader, d->loader_size, d->loader_size, 1});
+                (Segment){.type = PT_INTERP,
+                          .flags = 4,
+                          .start = d->loader,
+                          .address = d->loader,
+                          .length = d->loader_size,
+                          .memory = d->loader_size,
+                          .alignment = 1});
     }
-    segment(image, i++, (Segment){PT_LOAD, 4, 0, 0, elf->headers, elf->headers, SEGMENT_ALIGN});
+    segment(image, i++,
+            (Segment){.type = PT_LOAD,
+                      .flags = 4,
+                      .start = 0,
+                      .address = 0,
+                      .length = elf->headers,
+                      .memory = elf->headers,
+                      .alignment = SEGMENT_ALIGN});
     if (d->loader) {
         const size_t start = ELF_TABLE_BASE + d->entries;
         const size_t memory = align_up(d->end, SEGMENT_ALIGN) - d->entries;
-        Segment mapped = {PT_LOAD,      6, d->entries, start, d->end - d->entries, memory,
-                          SEGMENT_ALIGN};
+        Segment mapped = {.type = PT_LOAD,
+                          .flags = 6,
+                          .start = d->entries,
+                          .address = start,
+                          .length = d->end - d->entries,
+                          .memory = memory,
+                          .alignment = SEGMENT_ALIGN};
         segment(image, i++, mapped);
         segment(image, i++,
-                (Segment){PT_DYNAMIC, 6, d->entries, start, d->entries_size, d->entries_size, 8});
+                (Segment){.type = PT_DYNAMIC,
+                          .flags = 6,
+                          .start = d->entries,
+                          .address = start,
+                          .length = d->entries_size,
+                          .memory = d->entries_size,
+                          .alignment = 8});
         mapped.type = PT_GNU_RELRO;
         mapped.flags = 4;
         mapped.alignment = 1;
@@ -91,14 +121,30 @@ static void header(Buffer *image, const Elf *elf, Arch arch) {
     }
     const size_t constants = elf->text - elf->data;
     segment(image, i++,
-            (Segment){PT_LOAD, 4, elf->data, elf->data_base + elf->data, constants, constants,
-                      SEGMENT_ALIGN});
+            (Segment){.type = PT_LOAD,
+                      .flags = 4,
+                      .start = elf->data,
+                      .address = elf->data_base + elf->data,
+                      .length = constants,
+                      .memory = constants,
+                      .alignment = SEGMENT_ALIGN});
     const size_t code = elf->end - elf->text;
-    segment(
-        image, i++,
-        (Segment){PT_LOAD, 5, elf->text, elf->code_base + elf->text, code, code, SEGMENT_ALIGN});
     segment(image, i++,
-            (Segment){PT_LOAD, 6, 0, elf->code_base + elf->state, 0, STATE_SIZE, SEGMENT_ALIGN});
+            (Segment){.type = PT_LOAD,
+                      .flags = 5,
+                      .start = elf->text,
+                      .address = elf->code_base + elf->text,
+                      .length = code,
+                      .memory = code,
+                      .alignment = SEGMENT_ALIGN});
+    segment(image, i++,
+            (Segment){.type = PT_LOAD,
+                      .flags = 6,
+                      .start = 0,
+                      .address = elf->code_base + elf->state,
+                      .length = 0,
+                      .memory = STATE_SIZE,
+                      .alignment = SEGMENT_ALIGN});
     segment(image, i++, (Segment){.type = PT_GNU_STACK, .flags = 6, .alignment = 16});
     assert(i == count);
 }
@@ -198,7 +244,7 @@ static bool write_code(Buffer *image, Elf *elf, const Link *link, LinuxStart sta
             for (const Function *f = checked->functions; f; f = f->next) {
                 if (reachable[f->index] && external_function(f)) {
                     api->by_index[f->index] =
-                        start.libc_start - start.code_base + api->by_index[f->index] * 8;
+                        start.libc_start - start.code_base + placed(api->by_index[f->index]) * 8;
                 }
             }
         }

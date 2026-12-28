@@ -72,7 +72,8 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
         if (found) {
             const Item *one = found->trait->item, *other = trait->item;
             Note *note = NEW(c->arena, Note, 1);
-            *note = (Note){&other->module->syntax->file, other->at->span, "another"};
+            *note = (Note){
+                .file = &other->module->syntax->file, .span = other->at->span, .text = "another"};
             diagnose(c->syntax,
                      (Problem){.span = at->span,
                                .text = combine(c->arena,
@@ -264,7 +265,9 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     repeat(&msg, 0, 1);
     Note *other = NEW(c->arena, Note, 1);
-    *other = (Note){&trait->module->syntax->file, trait->at->span, "the trait that gives another"};
+    *other = (Note){.file = &trait->module->syntax->file,
+                    .span = trait->at->span,
+                    .text = "the trait that gives another"};
     diagnose(c->syntax, (Problem){.span = at->span,
                                   .text = msg.data,
                                   .note_file = &own->module->syntax->file,

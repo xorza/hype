@@ -28,7 +28,7 @@ static DWORD WINAPI started(void *data) {
     return 0;
 }
 void host_on_stack(size_t size, Work work, void *data) {
-    Started own = {work, data};
+    Started own = {.work = work, .data = data};
     const HANDLE thread =
         CreateThread(NULL, size, started, &own, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (!thread) {
@@ -115,7 +115,7 @@ HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     }
     args[argc] = NULL;
     LocalFree(wide);
-    return (HostArguments){argc, args};
+    return (HostArguments){.count = argc, .values = args};
 }
 
 static void normalize(char *path) {
@@ -129,7 +129,7 @@ const char *host_path(Arena *arena, const char *path) {
     if (!strchr(path, '\\')) {
         return path;
     }
-    char *name = copy_text(arena, (Text){path, strlen(path)});
+    char *name = copy_text(arena, (Text){.data = path, .length = strlen(path)});
     normalize(name);
     return name;
 }
@@ -147,7 +147,7 @@ PathRoot path_root(const char *path) {
         const size_t share = path[server] ? strcspn(path + server + 1, "/") : 0;
         volume = server > 2 && share ? server + 1 + share : 0;
     }
-    return (PathRoot){volume, volume + (path[volume] == '/' ? 1U : 0U)};
+    return (PathRoot){.volume = volume, .length = volume + (path[volume] == '/' ? 1U : 0U)};
 }
 
 // A UNC volume replaces its two leading slashes with \\?\UNC\.
@@ -304,7 +304,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     if (!glob) {
         return false;
     }
-    WIN32_FIND_DATAW data;
+    WIN32_FIND_DATAW data = {0};
     HANDLE it = FindFirstFileW(glob, &data);
     if (it == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
@@ -363,7 +363,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (file == INVALID_HANDLE_VALUE) {
         return win_error(ERROR_FILE_EXISTS);
     }
-    bool finished = host_write((HostFile){(intptr_t)file}, bytes);
+    bool finished = host_write((HostFile){.value = (intptr_t)file}, bytes);
     int saved = errno;
     if (!CloseHandle(file) && finished) {
         finished = win_error(GetLastError());
@@ -382,7 +382,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
 }
 HostFile host_stream(unsigned file) {
     const DWORD streams[] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-    return (HostFile){(intptr_t)GetStdHandle(streams[file])};
+    return (HostFile){.value = (intptr_t)GetStdHandle(streams[file])};
 }
 enum { CONSOLE_BLOCK = 4096, WRITE_BLOCK = 1 << 30 };
 // A console takes bytes in a code page that may lack the characters, so it is given UTF-16.
@@ -396,7 +396,7 @@ static bool print(HANDLE console, Text bytes) {
              i++) {
             block--;
         }
-        wchar_t units[CONSOLE_BLOCK];
+        wchar_t units[CONSOLE_BLOCK] = {0};
         const int length =
             MultiByteToWideChar(CP_UTF8, 0, bytes.data + done, (int)block, units, CONSOLE_BLOCK);
         if (!length) {

@@ -137,7 +137,8 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
     inner.columns = NEW(a, Column, inner.width);
     for (size_t i = 0; i < count; ++i) {
         const Type *field = reference(*ty) ? element_of(*ty) : &members(ty, head->bits)[i].type;
-        inner.columns[i] = (Column){field, wild(first.pattern) ? NULL : &first.pattern->fields[i]};
+        inner.columns[i] = (Column){
+            .type = field, .pattern = wild(first.pattern) ? NULL : &first.pattern->fields[i]};
     }
     memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
     for (size_t i = 0; i < m.height; ++i) {
@@ -156,7 +157,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
                 cells[count + j] = row.cells[j + 1];
             }
         }
-        inner.rows[inner.height++] = (Row){row.source, cells};
+        inner.rows[inner.height++] = (Row){.source = row.source, .cells = cells};
     }
     Witness *parts = out ? NEW(a, Witness, inner.width) : NULL;
     ++q->depth;
@@ -418,7 +419,7 @@ static void check_cases(Checker *c, Expr *expr) {
                           .choices = arm->value.arm->choices[i],
                           .covered = q.covered,
                           .useful = answer == REACHED};
-            m.rows[m.height++] = (Row){row, cells};
+            m.rows[m.height++] = (Row){.source = row, .cells = cells};
             index++;
         }
         if (arm->value.arm->guard) {

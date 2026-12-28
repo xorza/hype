@@ -12,7 +12,7 @@ static void show(const char *title, Text code) {
     (void)fprintf(stderr, "\n");
 }
 void is(Buffer *out, const char *file, int line, Text expected) {
-    const Text got = {out->data, out->length};
+    const Text got = {.data = out->data, .length = out->length};
     out->length = 0;
     if (got.length == expected.length &&
         (!got.length || !memcmp(got.data, expected.data, got.length))) {
@@ -33,7 +33,7 @@ Type tested_numbers(Arena *arena) {
 }
 
 // Where a panic says it is.
-static const Token first = {.span = {0, 0}};
+static const Token first = {.span = {.start = 0, .end = 0}};
 static const Node place = {.first = &first};
 static void with_constants(Tested *t, const char *type) {
     for (size_t i = 0; i < sizeof t->args / sizeof *t->args; i++) {
@@ -132,14 +132,15 @@ const Checked *checked_with(Arena *arena, Function *runtime) {
 }
 
 int main(void) {
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return 2;
     }
     size_t offsets[] = {[NEAR] = FRAME_SIZE - 4095, [FAR] = FRAME_SIZE - 4096};
     Mir mir = {.offsets = offsets, .frame_size = FRAME_SIZE};
-    Syntax syntax = {.arena = &arena, .file = source_make(&arena, "main.hype", (Text){"", 0})};
+    Syntax syntax = {.arena = &arena,
+                     .file = source_make(&arena, "main.hype", (Text){.data = "", .length = 0})};
     Module module = {.syntax = &syntax, .name = "main"};
     Package package = {.manifest.name = "encoding"};
     const Function function = {.package = &package,

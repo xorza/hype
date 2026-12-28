@@ -75,7 +75,7 @@ static const char *string_value(Syntax *s, const Node *value) {
                     read.data[i] = '?';
                 }
             }
-            return copy_text(s->arena, (Text){read.data, read.length});
+            return copy_text(s->arena, (Text){.data = read.data, .length = read.length});
         }
     }
     wrong(s, value, "expected a string with no substitution");
@@ -206,7 +206,7 @@ const Entry *entry_find(const Entry *entries, const char *name) {
 }
 static Entry **push(Syntax *s, Entry **tail, const char *name, const Node *value) {
     Entry *entry = NEW(s->arena, Entry, 1);
-    *entry = (Entry){name, value, NULL};
+    *entry = (Entry){.name = name, .value = value, .next = NULL};
     *tail = entry;
     return &entry->next;
 }

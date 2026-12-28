@@ -139,7 +139,7 @@ Text text_value(const Mir *mir, const Stack *stack, const Operand *op) {
     if (!check_bytes(s, bytes, length)) {
         return (Text){0};
     }
-    return (Text){(const char *)bytes.bytes, length};
+    return (Text){.data = (const char *)bytes.bytes, .length = length};
 }
 void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *value) {
     const Layout layout = layout_of(value->type);

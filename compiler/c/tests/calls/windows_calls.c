@@ -141,7 +141,7 @@ static uint64_t attributes(HostInfo info) {
     return info.mode == MODE_DIRECTORY ? 0x10U : 0x80U;
 }
 static void file_information(System *io, uint64_t file, Word dest) {
-    HostInfo info;
+    HostInfo info = {0};
     if (!path_info(io, inspected_path(io, file), &info)) {
         return;
     }
@@ -150,14 +150,14 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 20, 8, windows_time(info.modified));
     write_bits(bytes + 32, 4, info.size >> 32U);
     write_bits(bytes + 36, 4, info.size);
-    fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+    fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 /* A `FILE_STANDARD_INFO`, of a file with one name that is not about to go, or a
  * `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
 static void asked_information(System *io, const Word *args) {
     const uint64_t what = number(io, args[1]), length = number(io, args[3]);
     const bool standard = what == 1 && length == 24;
-    HostInfo info;
+    HostInfo info = {0};
     if (!standard && (what != 9 || length != 8)) {
         fail_call(io, IO_UNKNOWN);
     }
@@ -173,7 +173,7 @@ static void asked_information(System *io, const Word *args) {
     write_bits(bytes + 8, 8, info.size);
     write_bits(bytes + 16, 4, 1);
     write_bits(bytes + 21, 1, info.mode == MODE_DIRECTORY);
-    fill_bytes(io, args[2], (Text){(const char *)bytes, sizeof(bytes)});
+    fill_bytes(io, args[2], (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 /* What `std` changes by an open file: `FILE_END_OF_FILE_INFO`, whose end is 0, and
  * `FILE_DISPOSITION_INFO_EX`. */
@@ -198,7 +198,7 @@ static void change_information(System *io, const Word *args) {
 }
 /* `FILE_TYPE_DISK`, or `FILE_TYPE_CHAR`: a stream is a device, whose read of nothing is its end. */
 static uint64_t file_type(System *io, uint64_t file) {
-    HostInfo info;
+    HostInfo info = {0};
     if (file <= 2) {
         return 2;
     }
@@ -215,11 +215,11 @@ static uint64_t give_path(System *io, const char *path, Word dest, Word length) 
     if (out.length / 2 > capacity) {
         return out.length / 2;
     }
-    fill_bytes(io, dest, (Text){out.data, out.length});
+    fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
     return out.length / 2 - 1;
 }
 static void find_data(System *io, const char *name, Word dest) {
-    if (!utf8_valid((Text){name, strlen(name)})) {
+    if (!utf8_valid((Text){.data = name, .length = strlen(name)})) {
         fail_call(io, IO_INVALID);
         return;
     }
@@ -227,7 +227,7 @@ static void find_data(System *io, const char *name, Word dest) {
     repeat(&out, 0, 44);
     append_wide(&out, name);
     repeat(&out, 0, 2);
-    fill_bytes(io, dest, (Text){out.data, out.length});
+    fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
 }
 static uint64_t find_first(System *io, const Word *args) {
     char *pattern = wide_path(io, args[0]);
@@ -304,7 +304,7 @@ bool windows_call(System *io, External call, Word *result) {
         (named(call, "GetCommandLineW", 0) || named(call, "GetEnvironmentStringsW", 0))) {
         const Buffer *bytes =
             named(call, "GetCommandLineW", 0) ? &io->command_line : &io->variables;
-        *result = give_bytes(io->storage, (Text){bytes->data, bytes->length}, 2);
+        *result = give_bytes(io->storage, (Text){.data = bytes->data, .length = bytes->length}, 2);
     } else if (call.function->result.kind == UNIT &&
                named(call, "GetSystemTimePreciseAsFileTime", 1)) {
         fill_number(io, a[0], 8, windows_time(wall_clock()));
@@ -330,7 +330,7 @@ bool windows_call(System *io, External call, Word *result) {
         } else if (named(call, "GetFileType", 1)) {
             result->bits = file_type(io, number(io, a[0]));
         } else if (named(call, "GetFileAttributesW", 1)) {
-            HostInfo info;
+            HostInfo info = {0};
             failure = UINT32_MAX;
             if (path_info(io, wide_path(io, a[0]), &info)) {
                 result->bits = attributes(info);

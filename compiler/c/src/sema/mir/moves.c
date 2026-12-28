@@ -165,7 +165,7 @@ static void write_place(Scan *scan, const Instruction *i) {
         const size_t count = p->end - p->index;
         states = NEW(flow->scratch, Holding, count);
         memset(states, 0, count * sizeof(Holding));
-        flow->drops[scan->block->id] = (Drop){p, states};
+        flow->drops[scan->block->id] = (Drop){.path = p, .states = states};
     }
     for (size_t j = p->index; j < p->end; j++) {
         Effect *state = effect(scan, flow->paths[j]);
@@ -230,13 +230,13 @@ static void enqueue(Work *work, Edge edge) {
 static void successors(Work *work, Edge edge) {
     const Instruction *end = edge.block->last;
     if (end->target) {
-        enqueue(work, (Edge){end->target, edge.moved});
+        enqueue(work, (Edge){.block = end->target, .moved = edge.moved});
     }
     if (other_target(end)) {
-        enqueue(work, (Edge){other_target(end), edge.moved});
+        enqueue(work, (Edge){.block = other_target(end), .moved = edge.moved});
     }
     for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-        enqueue(work, (Edge){arm->target, edge.moved});
+        enqueue(work, (Edge){.block = arm->target, .moved = edge.moved});
     }
 }
 // The two possible states of a path each reach a block at most once.
@@ -275,11 +275,11 @@ static void propagate(Scan *scan) {
             work.count = 0;
             work.stamp++;
             if (initial == state) {
-                enqueue(&work, (Edge){mir->blocks, NULL});
+                enqueue(&work, (Edge){.block = mir->blocks, .moved = NULL});
             }
             for (const Effect *s = effects; s; s = s->previous) {
                 if (s->final == state) {
-                    successors(&work, (Edge){s->block, s->moved});
+                    successors(&work, (Edge){.block = s->block, .moved = s->moved});
                 }
             }
             for (size_t j = 0; j < work.count; j++) {

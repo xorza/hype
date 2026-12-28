@@ -15,7 +15,7 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
         -Wall -Wextra -Wpedantic -Wshadow -Wundef -Wcast-qual -Wconversion
         -Wdouble-promotion -Wnull-dereference -Wimplicit-fallthrough -Wformat=2
         -Wstrict-prototypes -Wmissing-prototypes -Wwrite-strings -Wvla
-        $<$<C_COMPILER_ID:Clang,AppleClang>:-Wextra-semi>
+        "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wextra-semi;-Wconditional-uninitialized>"
         -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
         $<$<CONFIG:Debug>:-O2>
         $<$<CONFIG:Release>:-g>)
@@ -44,7 +44,7 @@ elseif(MSVC)
 endif()
 
 set(CACHE{HYPE_SANITIZER} TYPE STRING HELP "Runtime checks for a Clang build" VALUE none)
-set_property(CACHE HYPE_SANITIZER PROPERTY STRINGS none address)
+set_property(CACHE HYPE_SANITIZER PROPERTY STRINGS none address memory)
 if(NOT HYPE_SANITIZER STREQUAL "none")
     if(NOT CMAKE_C_COMPILER_ID MATCHES "^(Clang|AppleClang)$")
         message(FATAL_ERROR "Use a Clang preset for sanitizers")
@@ -52,10 +52,19 @@ if(NOT HYPE_SANITIZER STREQUAL "none")
     if(HYPE_SANITIZER STREQUAL "address")
         set(sanitize -fsanitize=address,undefined)
         target_compile_options(checks INTERFACE -fno-sanitize-recover=undefined)
+    elseif(HYPE_SANITIZER STREQUAL "memory")
+        if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            message(FATAL_ERROR "Use the msan preset on Linux")
+        endif()
+        set(sanitize -fsanitize=memory)
+        target_compile_options(checks INTERFACE -fPIE)
+        target_link_options(checks INTERFACE -pie)
     else()
         message(FATAL_ERROR "Unknown HYPE_SANITIZER '${HYPE_SANITIZER}'")
     endif()
     target_compile_options(checks INTERFACE ${sanitize} -fno-optimize-sibling-calls)
     target_link_options(checks INTERFACE ${sanitize})
 endif()
-target_compile_definitions(checks INTERFACE ARENA_POISONED=$<STREQUAL:${HYPE_SANITIZER},address>)
+target_compile_definitions(checks INTERFACE
+    ARENA_ASAN=$<STREQUAL:${HYPE_SANITIZER},address>
+    ARENA_MSAN=$<STREQUAL:${HYPE_SANITIZER},memory>)

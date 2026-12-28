@@ -322,7 +322,7 @@ static bool place_waits(Frames *frames, Placing *p, const Function *f) {
         Wait *w = &run->waits[i];
         const Instruction *call = w->block->last;
         frames->step->at = call->at->node;
-        Layout room, words;
+        Layout room = {0}, words = {0};
         if (!waited_for(frames, call, &room, &words)) {
             return false;
         }

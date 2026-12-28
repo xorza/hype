@@ -3,14 +3,14 @@
 #include <errno.h>
 
 InputError read_stream(FILE *file, Buffer *out) {
-    char block[8192];
+    char block[8192] = {0};
     out->length = 0;
     for (;;) {
         const size_t n = fread(block, 1, sizeof block, file);
         if (n > UINT32_MAX - out->length) {
             return INPUT_SIZE;
         }
-        append(out, (Text){block, n});
+        append(out, (Text){.data = block, .length = n});
         if (n < sizeof block) {
             return ferror(file) ? INPUT_IO : INPUT_OK;
         }
@@ -28,7 +28,7 @@ InputError read_text(const char *path, Buffer *out) {
         return INPUT_IO;
     }
     errno = saved;
-    if (result == INPUT_OK && !utf8_valid((Text){out->data, out->length})) {
+    if (result == INPUT_OK && !utf8_valid((Text){.data = out->data, .length = out->length})) {
         return INPUT_UTF8;
     }
     return result;

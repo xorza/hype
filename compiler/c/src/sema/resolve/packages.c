@@ -98,7 +98,7 @@ static void check_grants(Program *program) {
                     continue;
                 }
                 Taken *taken = NEW(arena, Taken, 1);
-                *taken = (Taken){list, p, program->taken};
+                *taken = (Taken){.rules = list, .package = p, .next = program->taken};
                 program->taken = taken;
                 if (!p->manifest.unsafe_code || entry_find(list->allowed, name)) {
                     continue;

@@ -72,68 +72,69 @@ typedef struct {
 
 #define BINARY(label)                                                                              \
     {                                                                                              \
-        {"Rhs"}, {                                                                                 \
-            {.name = "Output"}, {                                                                  \
-                label, OUTPUT, {                                                                   \
-                    {"self", SELF_FORM}, {                                                         \
-                        "rhs", FIRST                                                               \
-                    }                                                                              \
-                }                                                                                  \
-            }                                                                                      \
-        }                                                                                          \
+        .parameters = {"Rhs"}, .parts = {{.name = "Output"},                                       \
+                                         {.name = (label),                                         \
+                                          .result = OUTPUT,                                        \
+                                          .params = {{.name = "self", .type = SELF_FORM},          \
+                                                     {.name = "rhs", .type = FIRST}}}}             \
     }
-#define ASSIGNING(name)                                                                            \
+#define ASSIGNING(label)                                                                           \
     {                                                                                              \
-        {"Rhs"}, {                                                                                 \
-            {                                                                                      \
-                name, VOID_FORM, {                                                                 \
-                    {"self", SELF_MUT}, {                                                          \
-                        "rhs", FIRST                                                               \
-                    }                                                                              \
-                }                                                                                  \
-            }                                                                                      \
-        }                                                                                          \
+        .parameters = {"Rhs"}, .parts = {{.name = (label),                                         \
+                                          .result = VOID_FORM,                                     \
+                                          .params = {{.name = "self", .type = SELF_MUT},           \
+                                                     {.name = "rhs", .type = FIRST}}}}             \
     }
-#define COMPARISON(name, result)                                                                   \
+#define COMPARISON(label, ret)                                                                     \
     {                                                                                              \
-        name, result, {                                                                            \
-            {"self", SELF_REF}, {                                                                  \
-                "other", SELF_REF                                                                  \
-            }                                                                                      \
-        }                                                                                          \
+        .name = (label), .result = (ret),                                                          \
+        .params = {{.name = "self", .type = SELF_REF}, {.name = "other", .type = SELF_REF}}        \
     }
-#define FORMATTED(label, type)                                                                     \
+#define FORMATTED(label, form)                                                                     \
     {                                                                                              \
-        .name = (label), .params = {{"value", type}, {"width", SIZE_FORM}}                         \
+        .name = (label),                                                                           \
+        .params = {{.name = "value", .type = (form)}, {.name = "width", .type = SIZE_FORM}}        \
     }
-#define NUMBER(label, type)                                                                        \
+#define NUMBER(label, form)                                                                        \
     {                                                                                              \
-        .name = (label), .params = {{"value", type}, {"width", SIZE_FORM}, {"fill", FILL}}         \
+        .name = (label), .params = {{.name = "value", .type = (form)},                             \
+                                    {.name = "width", .type = SIZE_FORM},                          \
+                                    {.name = "fill", .type = FILL}}                                \
     }
 #define FUNCTION(ret, ...)                                                                         \
     {                                                                                              \
-        .parts = {{"", ret, {__VA_ARGS__}}}                                                        \
+        .parts = {{.name = "", .result = (ret), .params = {__VA_ARGS__}}}                          \
     }
 
 static const LangShape shapes[LI_COUNT] = {
-    [LI_OPTION] = {{"T"}, {{.name = "Some", .params = {{"", FIRST}}}, {.name = "None"}}},
-    [LI_RESULT] = {{"T", "E"},
-                   {{.name = "Ok", .params = {{"", FIRST}}},
-                    {.name = "Err", .params = {{"", SECOND}}}}},
-    [LI_SHARED] = {{"T"}, {{.name = "value", .result = FIRST}}},
-    [LI_DESTROY] = {.parts = {{"destroy", VOID_FORM, {{"self", SELF_MUT}}}}},
+    [LI_OPTION] = {.parameters = {"T"},
+                   .parts = {{.name = "Some", .params = {{.name = "", .type = FIRST}}},
+                             {.name = "None"}}},
+    [LI_RESULT] = {.parameters = {"T", "E"},
+                   .parts = {{.name = "Ok", .params = {{.name = "", .type = FIRST}}},
+                             {.name = "Err", .params = {{.name = "", .type = SECOND}}}}},
+    [LI_SHARED] = {.parameters = {"T"}, .parts = {{.name = "value", .result = FIRST}}},
+    [LI_DESTROY] = {.parts = {{.name = "destroy",
+                               .result = VOID_FORM,
+                               .params = {{.name = "self", .type = SELF_MUT}}}}},
     [LI_ADD] = BINARY("add"),
     [LI_SUB] = BINARY("sub"),
     [LI_MUL] = BINARY("mul"),
     [LI_DIV] = BINARY("div"),
     [LI_REM] = BINARY("rem"),
-    [LI_NEG] = {.parts = {{.name = "Output"}, {"neg", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_NEG] = {.parts = {{.name = "Output"},
+                          {.name = "neg",
+                           .result = OUTPUT,
+                           .params = {{.name = "self", .type = SELF_FORM}}}}},
     [LI_BIT_AND] = BINARY("bit_and"),
     [LI_BIT_OR] = BINARY("bit_or"),
     [LI_BIT_XOR] = BINARY("bit_xor"),
     [LI_SHL] = BINARY("shl"),
     [LI_SHR] = BINARY("shr"),
-    [LI_NOT] = {.parts = {{.name = "Output"}, {"not", OUTPUT, {{"self", SELF_FORM}}}}},
+    [LI_NOT] = {.parts = {{.name = "Output"},
+                          {.name = "not",
+                           .result = OUTPUT,
+                           .params = {{.name = "self", .type = SELF_FORM}}}}},
     [LI_BIT_AND_ASSIGN] = ASSIGNING("bit_and_assign"),
     [LI_BIT_OR_ASSIGN] = ASSIGNING("bit_or_assign"),
     [LI_BIT_XOR_ASSIGN] = ASSIGNING("bit_xor_assign"),
@@ -149,47 +150,79 @@ static const LangShape shapes[LI_COUNT] = {
                           COMPARISON("le", BOOL_FORM), COMPARISON("gt", BOOL_FORM),
                           COMPARISON("ge", BOOL_FORM)}},
     [LI_ORDERING] = {.parts = {{.name = "Less"}, {.name = "Equal"}, {.name = "Greater"}}},
-    [LI_INDEX] = {{"Idx"},
-                  {{.name = "Output"},
-                   {"index", OUTPUT_REF, {{"self", SELF_REF}, {"index", FIRST}}}}},
-    [LI_INDEX_MUT] = {{"Idx"}, {{"index_mut", OUTPUT_MUT, {{"self", SELF_MUT}, {"index", FIRST}}}}},
-    [LI_FROM] = {{"T"}, {{"from", SELF_FORM, {{"value", FIRST}}}}},
-    [LI_RANGE] = {{"T"}, {{.name = "start", .result = FIRST}, {.name = "end", .result = FIRST}}},
-    [LI_RANGE_INCLUSIVE] = {{"T"},
-                            {{.name = "start", .result = FIRST}, {.name = "end", .result = FIRST}}},
-    [LI_RANGE_FROM] = {{"T"}, {{.name = "start", .result = FIRST}}},
-    [LI_ITERATOR] = {.parts = {{.name = "Item"}, {"next", NEXT_ITEM, {{"self", SELF_MUT}}}}},
+    [LI_INDEX] = {.parameters = {"Idx"},
+                  .parts = {{.name = "Output"},
+                            {.name = "index",
+                             .result = OUTPUT_REF,
+                             .params = {{.name = "self", .type = SELF_REF},
+                                        {.name = "index", .type = FIRST}}}}},
+    [LI_INDEX_MUT] = {.parameters = {"Idx"},
+                      .parts = {{.name = "index_mut",
+                                 .result = OUTPUT_MUT,
+                                 .params = {{.name = "self", .type = SELF_MUT},
+                                            {.name = "index", .type = FIRST}}}}},
+    [LI_FROM] = {.parameters = {"T"},
+                 .parts = {{.name = "from",
+                            .result = SELF_FORM,
+                            .params = {{.name = "value", .type = FIRST}}}}},
+    [LI_RANGE] = {.parameters = {"T"},
+                  .parts = {{.name = "start", .result = FIRST}, {.name = "end", .result = FIRST}}},
+    [LI_RANGE_INCLUSIVE] = {.parameters = {"T"},
+                            .parts = {{.name = "start", .result = FIRST},
+                                      {.name = "end", .result = FIRST}}},
+    [LI_RANGE_FROM] = {.parameters = {"T"}, .parts = {{.name = "start", .result = FIRST}}},
+    [LI_ITERATOR] = {.parts = {{.name = "Item"},
+                               {.name = "next",
+                                .result = NEXT_ITEM,
+                                .params = {{.name = "self", .type = SELF_MUT}}}}},
     [LI_INTO_ITERATOR] = {.parts = {{.name = "IntoIter"},
-                                    {"into_iter", INTO_ITER, {{"self", SELF_FORM}}}}},
+                                    {.name = "into_iter",
+                                     .result = INTO_ITER,
+                                     .params = {{.name = "self", .type = SELF_FORM}}}}},
     [LI_ARCH] = {.parts = {{.name = "Aarch64"}, {.name = "X86_64"}}},
     [LI_OS] = {.parts = {{.name = "Linux"}, {.name = "Macos"}, {.name = "Windows"}}},
     [LI_HEAP] = {.parts = {{.name = "private", .result = VOID_FORM}}},
     [LI_RUNTIME_ALLOC] =
-        FUNCTION(ALLOCATION, {"state", STATE_PTR}, {"size", SIZE_FORM}, {"align", SIZE_FORM}),
-    [LI_RUNTIME_FREE] = FUNCTION(VOID_FORM, {"state", STATE_PTR}, {"pointer", BYTES_MUT},
-                                 {"size", SIZE_FORM}, {"align", SIZE_FORM}),
+        FUNCTION(ALLOCATION, {.name = "state", .type = STATE_PTR},
+                 {.name = "size", .type = SIZE_FORM}, {.name = "align", .type = SIZE_FORM}),
+    [LI_RUNTIME_FREE] = FUNCTION(
+        VOID_FORM, {.name = "state", .type = STATE_PTR}, {.name = "pointer", .type = BYTES_MUT},
+        {.name = "size", .type = SIZE_FORM}, {.name = "align", .type = SIZE_FORM}),
     [LI_RUNTIME_COPY] =
-        FUNCTION(VOID_FORM, {"from", BYTES_PTR}, {"to", BYTES_MUT}, {"size", SIZE_FORM}),
-    [LI_RUNTIME_PANIC] = FUNCTION(VOID_FORM, {"text", TEXT}),
-    [LI_RUNTIME_LOCK] = FUNCTION(VOID_FORM, {"word", WORD_MUT}),
-    [LI_RUNTIME_UNLOCK] = FUNCTION(VOID_FORM, {"word", WORD_MUT}),
-    [LI_RUNTIME_START_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
-    [LI_RUNTIME_THREAD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
-    [LI_RUNTIME_FAULT] = FUNCTION(VOID_FORM, {"info", BYTES_MUT}, {"context", BYTES_MUT}),
-    [LI_RUNTIME_CHILD] = FUNCTION(VOID_FORM, {"argument", BYTES_MUT}),
+        FUNCTION(VOID_FORM, {.name = "from", .type = BYTES_PTR}, {.name = "to", .type = BYTES_MUT},
+                 {.name = "size", .type = SIZE_FORM}),
+    [LI_RUNTIME_PANIC] = FUNCTION(VOID_FORM, {.name = "text", .type = TEXT}),
+    [LI_RUNTIME_LOCK] = FUNCTION(VOID_FORM, {.name = "word", .type = WORD_MUT}),
+    [LI_RUNTIME_UNLOCK] = FUNCTION(VOID_FORM, {.name = "word", .type = WORD_MUT}),
+    [LI_RUNTIME_START_THREAD] = FUNCTION(BOOL_FORM, {.name = "thread", .type = WORD_MUT},
+                                         {.name = "argument", .type = BYTES_MUT}),
+    [LI_RUNTIME_THREAD] = FUNCTION(VOID_FORM, {.name = "argument", .type = BYTES_MUT}),
+    [LI_RUNTIME_FAULT] = FUNCTION(VOID_FORM, {.name = "info", .type = BYTES_MUT},
+                                  {.name = "context", .type = BYTES_MUT}),
+    [LI_RUNTIME_CHILD] = FUNCTION(VOID_FORM, {.name = "argument", .type = BYTES_MUT}),
     [LI_RUNTIME_PANIC_LOCK] = {.parts = {{.name = "", .result = VOID_FORM}}},
     [LI_RUNTIME_START] = {.parts = {{.name = "", .result = VOID_FORM}}},
-    [LI_RUNTIME_RUN] = FUNCTION(VOID_FORM, {"job", JOB}),
+    [LI_RUNTIME_RUN] = FUNCTION(VOID_FORM, {.name = "job", .type = JOB}),
     [LI_RUNTIME_RANDOM] = {.parts = {{.name = "", .result = U64_FORM}}},
-    [LI_START_LINKED_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
-    [LI_WAIT_LINKED_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
-    [LI_START_THREAD] = FUNCTION(BOOL_FORM, {"thread", WORD_MUT}, {"argument", BYTES_MUT}),
-    [LI_WAIT_THREAD] = FUNCTION(VOID_FORM, {"thread", WORD_MUT}),
-    [LI_BOX] = {{"T", "A"},
-                {{.name = "pointer", .result = VALUE_PTR}, {.name = "alloc", .result = SECOND}}},
-    [LI_BOX_GET] = {{"T", "A"}, {{"", VALUE_REF, {{"of", BOX_REF}}}}},
-    [LI_BOX_GET_MUT] = {{"T", "A"}, {{"", VALUE_MUT, {{"of", BOX_MUT}}}}},
-    [LI_SHOW] = {.parts = {{"show", VOID_FORM, {{"self", SELF_REF}, {"out", WRITER_MUT}}}}},
+    [LI_START_LINKED_THREAD] = FUNCTION(BOOL_FORM, {.name = "thread", .type = WORD_MUT},
+                                        {.name = "argument", .type = BYTES_MUT}),
+    [LI_WAIT_LINKED_THREAD] = FUNCTION(VOID_FORM, {.name = "thread", .type = WORD_MUT}),
+    [LI_START_THREAD] = FUNCTION(BOOL_FORM, {.name = "thread", .type = WORD_MUT},
+                                 {.name = "argument", .type = BYTES_MUT}),
+    [LI_WAIT_THREAD] = FUNCTION(VOID_FORM, {.name = "thread", .type = WORD_MUT}),
+    [LI_BOX] = {.parameters = {"T", "A"},
+                .parts = {{.name = "pointer", .result = VALUE_PTR},
+                          {.name = "alloc", .result = SECOND}}},
+    [LI_BOX_GET] =
+        {.parameters = {"T", "A"},
+         .parts = {{.name = "", .result = VALUE_REF, .params = {{.name = "of", .type = BOX_REF}}}}},
+    [LI_BOX_GET_MUT] =
+        {.parameters = {"T", "A"},
+         .parts = {{.name = "", .result = VALUE_MUT, .params = {{.name = "of", .type = BOX_MUT}}}}},
+    [LI_SHOW] = {.parts = {{.name = "show",
+                            .result = VOID_FORM,
+                            .params = {{.name = "self", .type = SELF_REF},
+                                       {.name = "out", .type = WRITER_MUT}}}}},
     [LI_WRITER] = {.parts = {{.name = "sink", .result = SINK},
                              {.name = "is_inside", .result = BOOL_FORM}}},
     [LI_FMT] = {.parts = {{.name = "pieces", .result = PIECES}}},
@@ -202,34 +235,55 @@ static const LangShape shapes[LI_COUNT] = {
                             NUMBER("F32", F32_FORM),
                             NUMBER("F64", F64_FORM),
                             {.name = "Fixed",
-                             .params = {{"value", F64_FORM},
-                                        {"width", SIZE_FORM},
-                                        {"fill", FILL},
-                                        {"precision", SIZE_FORM}}},
+                             .params = {{.name = "value", .type = F64_FORM},
+                                        {.name = "width", .type = SIZE_FORM},
+                                        {.name = "fill", .type = FILL},
+                                        {.name = "precision", .type = SIZE_FORM}}},
                             FORMATTED("Bool", BOOL_FORM),
                             FORMATTED("Char", CHAR_FORM),
-                            {.name = "Value", .params = {{"value", SHOWN}}}}},
-    [LI_SHOW_PIECE] = FUNCTION(VOID_FORM, {"piece", PIECE_REF}, {"out", WRITER_MUT}),
-    [LI_PANIC_AT] = FUNCTION(NEVER_FORM, {"place", TEXT}, {"message", FORMAT}),
-    [LI_MAIN_FAILED] = FUNCTION(VOID_FORM, {"error", SHOWN}),
-    [LI_ASSERT_FAILED_AT] = FUNCTION(NEVER_FORM, {"place", TEXT}, {"comparison", TEXT},
-                                     {"left", SHOWN}, {"right", SHOWN}),
-    [LI_IS_TEST] = FUNCTION(BOOL_FORM, {"name", TEXT}),
+                            {.name = "Value", .params = {{.name = "value", .type = SHOWN}}}}},
+    [LI_SHOW_PIECE] = FUNCTION(VOID_FORM, {.name = "piece", .type = PIECE_REF},
+                               {.name = "out", .type = WRITER_MUT}),
+    [LI_PANIC_AT] =
+        FUNCTION(NEVER_FORM, {.name = "place", .type = TEXT}, {.name = "message", .type = FORMAT}),
+    [LI_MAIN_FAILED] = FUNCTION(VOID_FORM, {.name = "error", .type = SHOWN}),
+    [LI_ASSERT_FAILED_AT] =
+        FUNCTION(NEVER_FORM, {.name = "place", .type = TEXT}, {.name = "comparison", .type = TEXT},
+                 {.name = "left", .type = SHOWN}, {.name = "right", .type = SHOWN}),
+    [LI_IS_TEST] = FUNCTION(BOOL_FORM, {.name = "name", .type = TEXT}),
     [LI_NO_TEST] = {.parts = {{.name = "", .result = U8_FORM}}},
-    [LI_TEST_CASES] =
-        FUNCTION(CASES_FORM, {"heap", HEAP_FORM}, {"name", TEXT}, {"count", U32_FORM}),
-    [LI_NEXT_CASE] = FUNCTION(BOOL_FORM, {"cases", CASES_MUT}),
-    [LI_MADE_VALUE] = {{"T"},
-                       {{"", FIRST, {{"heap", HEAP_FORM}, {"name", TEXT}, {"cases", CASES_REF}}}}},
-    [LI_BENCH_OF] = FUNCTION(BENCH_FORM, {"heap", HEAP_FORM}),
-    [LI_PARSE] = {.parts = {{.name = "Error"}, {"parse", PARSED, {{"text", TEXT}}}}},
+    [LI_TEST_CASES] = FUNCTION(CASES_FORM, {.name = "heap", .type = HEAP_FORM},
+                               {.name = "name", .type = TEXT}, {.name = "count", .type = U32_FORM}),
+    [LI_NEXT_CASE] = FUNCTION(BOOL_FORM, {.name = "cases", .type = CASES_MUT}),
+    [LI_MADE_VALUE] = {.parameters = {"T"},
+                       .parts = {{.name = "",
+                                  .result = FIRST,
+                                  .params = {{.name = "heap", .type = HEAP_FORM},
+                                             {.name = "name", .type = TEXT},
+                                             {.name = "cases", .type = CASES_REF}}}}},
+    [LI_BENCH_OF] = FUNCTION(BENCH_FORM, {.name = "heap", .type = HEAP_FORM}),
+    [LI_PARSE] = {.parts = {{.name = "Error"},
+                            {.name = "parse",
+                             .result = PARSED,
+                             .params = {{.name = "text", .type = TEXT}}}}},
     [LI_PARSE_ERROR] = {.parts = {{.name = "Empty"},
-                                  {.name = "NotANumber", .params = {{"at", SIZE_FORM}}},
+                                  {.name = "NotANumber",
+                                   .params = {{.name = "at", .type = SIZE_FORM}}},
                                   {.name = "OutOfRange"}}},
-    [LI_PARSE_NUMBER] = {{"T"}, {{"", NUMBER_RESULT, {{"text", TEXT}}}}},
-    [LI_HASH] = {.parts = {{"hash", VOID_FORM, {{"self", SELF_REF}, {"into", HASHER_MUT}}}}},
-    [LI_HASH_NUMBER] = {{"T"}, {{"", VOID_FORM, {{"value", ARGUMENT_REF}, {"into", HASHER_MUT}}}}},
-    [LI_SIMD] = {{"T", "N"}, {{.name = "parts", .result = PARTS_FORM}}}};
+    [LI_PARSE_NUMBER] = {.parameters = {"T"},
+                         .parts = {{.name = "",
+                                    .result = NUMBER_RESULT,
+                                    .params = {{.name = "text", .type = TEXT}}}}},
+    [LI_HASH] = {.parts = {{.name = "hash",
+                            .result = VOID_FORM,
+                            .params = {{.name = "self", .type = SELF_REF},
+                                       {.name = "into", .type = HASHER_MUT}}}}},
+    [LI_HASH_NUMBER] = {.parameters = {"T"},
+                        .parts = {{.name = "",
+                                   .result = VOID_FORM,
+                                   .params = {{.name = "value", .type = ARGUMENT_REF},
+                                              {.name = "into", .type = HASHER_MUT}}}}},
+    [LI_SIMD] = {.parameters = {"T", "N"}, .parts = {{.name = "parts", .result = PARTS_FORM}}}};
 static size_t parts(const LangShape *shape) {
     size_t count = 0;
     while (count < sizeof(shape->parts) / sizeof(*shape->parts) && shape->parts[count].name) {
@@ -398,7 +452,7 @@ static void describe(Buffer *out, Lang which, const Item *item) {
         write_string(out, separator(i, count));
         if (kind == N_STRUCT) {
             write_string(out, "`");
-            write_slot(out, shape, (Slot){part->name, part->result});
+            write_slot(out, shape, (Slot){.name = part->name, .type = part->result});
             write_string(out, "`");
         } else if (part->result == FORM_NONE) {
             write_string(out, "the associated type `");

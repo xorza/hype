@@ -53,6 +53,14 @@
       "cacheVariables": { "HYPE_SANITIZER": "address" }
     },
     {
+      "name": "msan",
+      "displayName": "Clang with MemorySanitizer on Linux",
+      "inherits": "debug",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "HYPE_SANITIZER": "memory" },
+      "environment": { "MSAN_OPTIONS": "exitcode=99" }
+    },
+    {
       "name": "release-dev",
       "inherits": "debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_LINKER_TYPE": "LLD" }
@@ -69,6 +77,7 @@
     { "name": "gcc", "configurePreset": "gcc" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "asan", "configurePreset": "asan" },
+    { "name": "msan", "configurePreset": "msan" },
     { "name": "release-dev", "configurePreset": "release-dev", "configuration": "Release" },
     { "name": "release", "configurePreset": "release", "configuration": "Release" }
   ],
@@ -89,6 +98,7 @@
       "environment": { "MALLOC_PERTURB_": "165" }
     },
     { "name": "asan", "inherits": "base", "configurePreset": "asan" },
+    { "name": "msan", "inherits": "base", "configurePreset": "msan" },
     { "name": "release-dev", "inherits": "base", "configurePreset": "release-dev", "configuration": "Release" },
     { "name": "release", "inherits": "base", "configurePreset": "release", "configuration": "Release" }
   ],
@@ -131,6 +141,14 @@
         { "type": "configure", "name": "asan" },
         { "type": "build", "name": "asan" },
         { "type": "test", "name": "asan" }
+      ]
+    },
+    {
+      "name": "msan",
+      "steps": [
+        { "type": "configure", "name": "msan" },
+        { "type": "build", "name": "msan" },
+        { "type": "test", "name": "msan" }
       ]
     },
     {

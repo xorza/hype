@@ -241,7 +241,7 @@ static const char *one_line(Arena *arena, Text text) {
             }
         }
         // A zero byte would end the message, so it is by its number from here on.
-        append_visible(&out, (Text){text.data + first, last - first}, "\t");
+        append_visible(&out, (Text){.data = text.data + first, .length = last - first}, "\t");
         if (pos < text.length) {
             ++pos;
         }
@@ -286,11 +286,11 @@ static void failed(Checker *c, Execution result) {
         }
         break;
     case PANICKED:
-        problem.text =
-            combine(c->arena, name, "panicked: ",
-                    result.trap == FINISH_PANIC
-                        ? one_line(c->arena, (Text){result.message.data, result.message.length})
-                        : trap_message(result.trap));
+        problem.text = combine(c->arena, name, "panicked: ",
+                               result.trap == FINISH_PANIC
+                                   ? one_line(c->arena, (Text){.data = result.message.data,
+                                                               .length = result.message.length})
+                                   : trap_message(result.trap));
         problem.note = "panicked here";
         break;
     case OUT_OF_STEPS:
@@ -306,7 +306,7 @@ static void failed(Checker *c, Execution result) {
         problem.note = "called here";
         break;
     case INVALID_REFERENCE: {
-        const Text before = {name, strlen(name) - 1};
+        const Text before = {.data = name, .length = strlen(name) - 1};
         problem.text =
             combine(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
         problem.note = "here";
@@ -725,7 +725,8 @@ static Constant *local_value(Checker *c, const Node *n, const Token *id) {
                           ? strrchr(parent, '.')
                           : NULL;
     if (dot) {
-        const char *owner = copy_text(c->arena, (Text){parent, (size_t)(dot - parent)});
+        const char *owner =
+            copy_text(c->arena, (Text){.data = parent, .length = (size_t)(dot - parent)});
         name = combine(c->arena, owner, ".", name);
     }
     Constant *value = constant_definition(c, n, id, name);

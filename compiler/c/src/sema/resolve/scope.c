@@ -29,7 +29,7 @@ void check_unsafe(Module *module, Span at) {
 bool reserved_name(const char *name) {
     return primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
            implicit_type(name) != LI_NONE ||
-           implicit_variant((Text){name, strlen(name)}) != LI_NONE;
+           implicit_variant((Text){.data = name, .length = strlen(name)}) != LI_NONE;
 }
 bool check_name(Syntax *s, const Token *at, const char *name) {
     if (reserved_name(name)) {
@@ -104,7 +104,7 @@ static Module *module_at(Package *p, const char *name) {
 }
 static Text parent(const Module *m) {
     const char *slash = strrchr(m->name, '/');
-    return (Text){m->name, slash ? (size_t)(slash - m->name) : 0};
+    return (Text){.data = m->name, .length = slash ? (size_t)(slash - m->name) : 0};
 }
 static bool within(Text root, const char *name) {
     return !root.length || (!strncmp(root.data, name, root.length) &&
@@ -291,7 +291,7 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
     const char *slash = strchr(full, '/');
     const char *name = full;
     if (slash) {
-        const Text first = {full, (size_t)(slash - full)};
+        const Text first = {.data = full, .length = (size_t)(slash - full)};
         if (p != program->core && equals(first, "core")) {
             p = program->core;
             name = slash + 1;
@@ -310,7 +310,9 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
     if (!module) {
         const char *last = last_part(name);
         const char *parent =
-            last == name ? "" : copy_text(s->arena, (Text){name, (size_t)(last - name) - 1});
+            last == name
+                ? ""
+                : copy_text(s->arena, (Text){.data = name, .length = (size_t)(last - name) - 1});
         Module *owner = module_at(p, parent);
         if (owner) {
             target = item_of(m, owner, at);
@@ -337,7 +339,8 @@ static void imports(Program *program, Module *m) {
     Syntax *s = m->syntax;
     const char *last = last_part(m->name);
     if (last != m->name) {
-        const char *path = copy_text(s->arena, (Text){m->name, (size_t)(last - m->name) - 1});
+        const char *path =
+            copy_text(s->arena, (Text){.data = m->name, .length = (size_t)(last - m->name) - 1});
         Module *parent = module_at(m->scope->package, path);
         const Item *other = parent ? item_named(parent, last) : NULL;
         if (other && other->module == parent && other->node) {

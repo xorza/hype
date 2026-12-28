@@ -77,7 +77,7 @@ static void escaped(Buffer *out, uint32_t code, char quote) {
         break;
     default:
         if (hidden(code) || !cells(code)) {
-            char s[12];
+            char s[12] = {0};
             const int n = snprintf(s, sizeof s, "\\u{%x}", (unsigned)code);
             if (n < 0 || (size_t)n >= sizeof s) {
                 abort();

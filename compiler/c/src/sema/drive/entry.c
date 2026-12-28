@@ -86,6 +86,7 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at, 
     start->implementations = NEW(c->arena, Type, f->effects.count);
     bool whole = true;
     for (size_t i = 0; i < f->effects.count; ++i) {
+        start->implementations[i] = (Type){0};
         const UsedEffect *use = &f->effects.items[i];
         const char *name = use->trait->item->name;
         if (use->passing == TABLE_EFFECT) {
@@ -318,7 +319,7 @@ static Function *instance(Checked *checked, Function *entry, Generics g) {
 
 static Operand text_arg(Builder *b, const char *text, Type type) {
     Expr *literal = source(b, LITERAL, type);
-    literal->value.text = (Text){text, strlen(text)};
+    literal->value.text = (Text){.data = text, .length = strlen(text)};
     return operand(b, literal);
 }
 
@@ -344,7 +345,7 @@ static void branch(Builder *b, Operand arg, uint64_t value, BasicBlock *yes, Bas
 static Function *start_cases(Checked *checked, Function *entry, Function *once) {
     const Test *run = &entry->start->test;
     const char *name = combine(checked->program->arena, entry->name, ".cases", "");
-    Builder b;
+    Builder b = {0};
     Function *all = begin(&b, checked, entry, name, primitive("u8"));
     Function *make = checked->lang.items[LI_TEST_CASES]->value.function;
     Function *more = checked->lang.items[LI_NEXT_CASE]->value.function;
@@ -397,7 +398,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
         const Type type = param->type;
         args[j] = moved_storage(b, type);
         if (param->effect) {
-            if (cases.slot && same_type(type, cases.type)) {
+            if (cases.slot != SIZE_MAX && same_type(type, cases.type)) {
                 args[j] = cases;
             } else {
                 lend(b, storage(b, *element_of(type)), args[j]);
@@ -405,7 +406,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
         } else if (!is_lang(type, LI_HEAP)) {
             Function *make = NULL;
             Operand *given = NULL;
-            if (cases.slot) {
+            if (cases.slot != SIZE_MAX) {
                 Function *maker = lang->items[LI_MADE_VALUE]->value.function;
                 Generics types = fresh_arguments(b->arena, maker->generics);
                 types.args[0].type = type;
@@ -434,13 +435,13 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     Function *runtime = checked->lang.items[LI_RUNTIME_RUN]->value.function;
     const Type status_type = primitive("u8");
     const Type lent_status = reference_to(arena, MUT_REF, status_type);
-    Builder body;
+    Builder body = {0};
     Function *closure =
         begin(&body, checked, entry, combine(arena, entry->name, ".{start}", ""), unit_type());
     closure->enclosing = entry;
     closure->waits = true;
     closure->callable = *element_of(runtime->params[0].type);
-    const size_t count = cases->slot ? 2U : 1U;
+    const size_t count = cases->slot != SIZE_MAX ? 2U : 1U;
     Item *item = NEW(arena, Item, 1);
     Record *env = NEW(arena, Record, 1);
     *item = (Item){.name = closure->qualified,
@@ -455,7 +456,7 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
                     .count = count,
                     .state = COMPLETE};
     env->members[0] = (Member){.name = "status", .type = lent_status};
-    if (cases->slot) {
+    if (cases->slot != SIZE_MAX) {
         env->members[1] = (Member){.name = "test", .type = cases->type, .index = 1};
     }
     (void)layout_fields(env);
@@ -470,7 +471,7 @@ static Operand start_job(Builder *b, Function *entry, Operand *cases) {
 
     Operand *fields = NEW(arena, Operand, count);
     fields[0] = moved_storage(b, lent_status);
-    if (cases->slot) {
+    if (cases->slot != SIZE_MAX) {
         fields[1] = *cases;
         *cases = project(arena, captures, &env->members[1]);
         cases->moving = false;
@@ -534,9 +535,9 @@ static Function *start_entry(Checked *checked, Function *entry) {
         return NULL;
     }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
-    Builder b;
+    Builder b = {0};
     Function *start = begin(&b, checked, entry, name, primitive("u8"));
-    Operand cases = {0};
+    Operand cases = {.slot = SIZE_MAX};
     if (test) {
         const Text text = spelling(entry->module->syntax, token_of(entry->node, R_NAME));
         const char *module = module_path(arena, entry->module);
@@ -564,7 +565,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
     if (result || test || entry->waits) {
         finish_body(checked, start);
     }
-    return cases.slot ? start_cases(checked, entry, start) : start;
+    return cases.slot != SIZE_MAX ? start_cases(checked, entry, start) : start;
 }
 typedef struct {
     size_t first, count;
@@ -588,7 +589,7 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
     if (select->arity != 1 || missing->arity) {
         return;
     }
-    Builder b;
+    Builder b = {0};
     Function *start = begin(&b, checked, first, "tests.start", primitive("u8"));
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);

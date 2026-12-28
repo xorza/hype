@@ -136,12 +136,14 @@ jobs:
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: cmake --workflow msan
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
       # The last of them tells too of what it meets in all of the compiler.
       - name: one compiler by what TinyCC, Clang and the sanitizers make of the bootstrap
         if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: |
-          for preset in tcc release asan; do
+          for preset in tcc release asan msan; do
             ../../build/c/$preset/bootstrap-c build ../hype/driver --output "$RUNNER_TEMP/$preset/hype"
             cmp "$RUNNER_TEMP/tcc/hype" "$RUNNER_TEMP/$preset/hype"
           done

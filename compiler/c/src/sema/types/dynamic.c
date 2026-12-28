@@ -386,8 +386,8 @@ static VTable *table_for(Checked *checked, Type object, Type owner) {
                   .offset = offset,
                   .next = checked->tables,
                   .methods = (Function **)NEW(arena, Function *, count)};
+    memset((void *)t->methods, 0, count * sizeof(*t->methods));
     set_table_layout(checked, t);
-    t->methods[TABLE_DROP] = NULL;
     if (checked->drop_in_place) {
         Generics g = fresh_arguments(arena, checked->drop_in_place->generics);
         g.args[0].type = owner;

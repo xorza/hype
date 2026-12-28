@@ -28,7 +28,7 @@ static void facts(Syntax *s, Grammar grammar, Buffer *out) {
 static void tree(Syntax *s, Grammar grammar, Buffer *out) {
     Buffer text = {.arena = s->arena};
     describe(s, grammar, &text);
-    counted(out, (Text){text.data, text.length});
+    counted(out, (Text){.data = text.data, .length = text.length});
 }
 
 // The texts in the strings, but for those of a `panic`.
@@ -48,13 +48,13 @@ static void strings(Syntax *s, Grammar grammar, Buffer *out) {
         } else if (token->kind == T_STR_TEXT && !panic) {
             Buffer text = {.arena = s->arena};
             decode_piece(s, token, &text);
-            counted(&found, (Text){text.data, text.length});
+            counted(&found, (Text){.data = text.data, .length = text.length});
             ++count;
         }
     }
     decimal(out, count);
     write_string(out, "\n");
-    append(out, (Text){found.data, found.length});
+    append(out, (Text){.data = found.data, .length = found.length});
 }
 
 static int answer_all(Arena *arena, const Buffer *input, Answer answer) {
@@ -75,9 +75,10 @@ static int answer_all(Arena *arena, const Buffer *input, Answer answer) {
             return EXIT_FAILURE;
         }
         const ArenaMark mark = arena_mark(arena);
-        const char *name = copy_text(arena, (Text){path, (size_t)(end - path)});
-        Syntax s = {.arena = arena,
-                    .file = source_make(arena, name, (Text){input->data + at, length})};
+        const char *name = copy_text(arena, (Text){.data = path, .length = (size_t)(end - path)});
+        Syntax s = {
+            .arena = arena,
+            .file = source_make(arena, name, (Text){.data = input->data + at, .length = length})};
         Buffer out = {.arena = arena};
         answer(&s, *line == 'm' ? MANIFEST : MODULE, &out);
         if (fwrite(out.data, 1, out.length, stdout) != out.length) {
@@ -93,8 +94,10 @@ int main(int argc, char **argv) {
     static const struct {
         const char *name;
         Answer answer;
-    } answers[] = {{"facts", facts}, {"tree", tree}, {"strings", strings}};
-    jmp_buf exhausted;
+    } answers[] = {{.name = "facts", .answer = facts},
+                   {.name = "tree", .answer = tree},
+                   {.name = "strings", .answer = strings}};
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return EXIT_FAILURE;

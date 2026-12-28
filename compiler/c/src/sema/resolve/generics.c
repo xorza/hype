@@ -340,7 +340,12 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
     if (!too_large && !p->must_close && !c->checked->holdings_ready) {
         // A type can be an argument before the fields of what it holds have been read.
         ArgumentUse *use = NEW(c->arena, ArgumentUse, 1);
-        *use = (ArgumentUse){at, c->module, name, p, type, c->checked->arguments};
+        *use = (ArgumentUse){.at = at,
+                             .module = c->module,
+                             .name = name,
+                             .param = p,
+                             .type = type,
+                             .next = c->checked->arguments};
         c->checked->arguments = use;
         return true;
     }

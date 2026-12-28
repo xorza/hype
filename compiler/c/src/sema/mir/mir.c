@@ -30,7 +30,7 @@ Operand project(Arena *arena, Operand base, const Member *field) {
 }
 size_t add_local(Arena *arena, Mir *m, Type type, const char *name) {
     Local *l = NEW(arena, Local, 1);
-    *l = (Local){type, name, m->count++, NULL};
+    *l = (Local){.type = type, .name = name, .slot = m->count++, .next = NULL};
     if (m->last) {
         m->last->next = l;
     } else {
@@ -349,8 +349,8 @@ static void instruction(Buffer *out, const Instruction *i, const Dumped *dumped,
                      i->args[0].slot != SIZE_MAX && i->at->type.kind == MUT_REF ? "&mut " : "&");
         if (i->args[0].slot == SIZE_MAX) {
             const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-            show_constant(out, dumped, (DataSource){GLOBAL_BYTES, value}, i->data.constant,
-                          layout_of(i->args[0].type));
+            show_constant(out, dumped, (DataSource){.kind = GLOBAL_BYTES, .expr = value},
+                          i->data.constant, layout_of(i->args[0].type));
         } else {
             slot(out, i->args[0].slot, i->args[0].field);
         }

@@ -37,7 +37,8 @@ static bool pair(const Lexer *l, char a, char b) {
 static void error(const Lexer *l, SyntaxError kind, size_t start, size_t end) {
     // What is read again was told of the first time.
     if (l->syntax) {
-        diagnose(l->syntax, (Problem){.span = {(uint32_t)start, (uint32_t)end}, .error = kind});
+        diagnose(l->syntax, (Problem){.span = {.start = (uint32_t)start, .end = (uint32_t)end},
+                                      .error = kind});
     }
 }
 static void emit(Lexer *l, Kind kind, size_t start, size_t end) {
@@ -51,7 +52,7 @@ static void emit(Lexer *l, Kind kind, size_t start, size_t end) {
     l->page->tokens[at] =
         (Token){.kind = (uint8_t)kind,
                 .character = {(uint8_t)scalar, (uint8_t)(scalar >> 8U), (uint8_t)(scalar >> 16U)},
-                .span = {(uint32_t)start, (uint32_t)end}};
+                .span = {.start = (uint32_t)start, .end = (uint32_t)end}};
 }
 
 // The parser keeps pointers into one contiguous array. Only the tokens emitted
@@ -172,7 +173,7 @@ void decode_piece(Syntax *s, const Token *token, Buffer *out) {
         while (l.pos < l.text.length && current(&l) != '\\') {
             ++l.pos;
         }
-        append(out, (Text){l.text.data + start, l.pos - start});
+        append(out, (Text){.data = l.text.data + start, .length = l.pos - start});
         if (l.pos < l.text.length) {
             write_scalar(out, escape(&l));
         }
@@ -290,7 +291,7 @@ static Kind number(Lexer *l) {
     } else if (exponent != SIZE_MAX && (byte(l, exponent) == 'E' || byte(l, exponent + 1) == '+')) {
         error(l, ERR_EXPONENT_FORM, exponent, rest);
     } else if (rest != l->pos) {
-        const Text suffix = {l->text.data + rest, l->pos - rest};
+        const Text suffix = {.data = l->text.data + rest, .length = l->pos - rest};
         if (!alpha(byte(l, rest))) {
             error(l, ERR_INVALID_DIGIT, rest, rest + 1);
         } else if (byte(l, rest - 1) != '_') {
@@ -515,13 +516,14 @@ static Kind code(Lexer *l) {
         while (word(current(l))) {
             ++l->pos;
         }
-        return keyword((Text){l->text.data + start, l->pos - start});
+        return keyword((Text){.data = l->text.data + start, .length = l->pos - start});
     }
     if (current(l) == '\'') {
         return character(l);
     }
     size_t n = 0;
-    const Kind k = punctuation((Text){l->text.data + start, l->text.length - start}, &n);
+    const Kind k =
+        punctuation((Text){.data = l->text.data + start, .length = l->text.length - start}, &n);
     l->pos += n;
     if (k == T_INVALID) {
         while (l->pos < l->text.length && !word(current(l)) &&

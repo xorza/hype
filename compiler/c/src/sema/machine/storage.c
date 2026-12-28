@@ -54,13 +54,13 @@ const char *undefined_message(Undefined why) {
 }
 Cells new_cells(Arena *arena, size_t count) {
     unsigned char *data = arena_take(arena, count, 2);
-    return (Cells){data, data + count};
+    return (Cells){.bytes = data, .marks = data + count};
 }
 Cells cells_at(Cells cells, size_t offset) {
     if (!cells.bytes) {
         return cells;
     }
-    return (Cells){cells.bytes + offset, cells.marks + offset};
+    return (Cells){.bytes = cells.bytes + offset, .marks = cells.marks + offset};
 }
 void unset_cells(Storage *s, Cells dest, size_t width) {
     s->work += width;
@@ -120,14 +120,14 @@ Word get_word(Storage *s, Cells from) {
             return (Word){0};
         }
     }
-    return (Word){read_bits(from.bytes, 8), pointer_mark};
+    return (Word){.bits = read_bits(from.bytes, 8), .address = pointer_mark};
 }
 
 static uint32_t identity(Word at) {
     return (uint32_t)(at.bits >> 32U);
 }
 static Word beginning(const Allocation *block) {
-    return (Word){(uint64_t)block->id << 32U, true};
+    return (Word){.bits = (uint64_t)block->id << 32U, .address = true};
 }
 static Allocation *find_block(const Storage *s, Word at) {
     if (at.address) {
@@ -341,7 +341,7 @@ Text terminated_text(Storage *s, Word at, size_t unit) {
             if (s->fault) {
                 return (Text){0};
             }
-            return (Text){(const char *)cells.bytes + start, offset - start};
+            return (Text){.data = (const char *)cells.bytes + start, .length = offset - start};
         }
     }
     storage_error(s, PAST_END);
@@ -353,10 +353,13 @@ StoredBlock stored_block(Storage *s, Word at) {
         storage_error(s, EXPIRED);
         return (StoredBlock){0};
     }
-    return (StoredBlock){
-        cells_of(s, a),    a->layout,
-        (uint32_t)at.bits, a->kind == DATA_STORAGE ? a->slot : SIZE_MAX,
-        &a->saved,         a->kind == DATA_STORAGE ? a->source : (DataSource){.kind = HEAP_BYTES}};
+    return (StoredBlock){.cells = cells_of(s, a),
+                         .layout = a->layout,
+                         .offset = (uint32_t)at.bits,
+                         .data_start = a->kind == DATA_STORAGE ? a->slot : SIZE_MAX,
+                         .saved = &a->saved,
+                         .source = a->kind == DATA_STORAGE ? a->source
+                                                           : (DataSource){.kind = HEAP_BYTES}};
 }
 void copy_memory(Storage *s, Word from, Word to, size_t size) {
     if (size && from.address && to.address && identity(from) == identity(to) &&

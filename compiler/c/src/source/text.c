@@ -111,16 +111,16 @@ void write_scalar(Buffer *out, uint32_t code) {
         return;
     }
     const unsigned extra = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
-    char bytes[4];
+    char bytes[4] = {0};
     for (unsigned i = extra; i; i--) {
         bytes[i] = (char)(0x80U | (code & 63U));
         code >>= 6U;
     }
     bytes[0] = (char)((0xffU << (7 - extra)) | code);
-    append(out, (Text){bytes, extra + 1});
+    append(out, (Text){.data = bytes, .length = extra + 1});
 }
 void write_string(Buffer *out, const char *string) {
-    append(out, (Text){string, strlen(string)});
+    append(out, (Text){.data = string, .length = strlen(string)});
 }
 static int by_bytes(const void *left, const void *right) {
     const Buffer *a = left, *b = right;
@@ -131,7 +131,7 @@ static int by_bytes(const void *left, const void *right) {
 void append_sorted(Buffer *out, Buffer *texts, size_t count) {
     qsort(texts, count, sizeof *texts, by_bytes);
     for (size_t i = 0; i < count; ++i) {
-        append(out, (Text){texts[i].data, texts[i].length});
+        append(out, (Text){.data = texts[i].data, .length = texts[i].length});
     }
 }
 void repeat(Buffer *out, int byte, size_t count) {
@@ -140,13 +140,13 @@ void repeat(Buffer *out, int byte, size_t count) {
     }
 }
 void decimal(Buffer *out, size_t value) {
-    char digits[3 * sizeof(size_t)];
+    char digits[3 * sizeof(size_t)] = {0};
     size_t i = sizeof digits;
     do {
         digits[--i] = (char)('0' + value % 10);
         value /= 10;
     } while (value);
-    append(out, (Text){digits + i, sizeof digits - i});
+    append(out, (Text){.data = digits + i, .length = sizeof digits - i});
 }
 const char *numeral(Arena *arena, size_t value) {
     Buffer out = {.arena = arena};
@@ -166,7 +166,8 @@ void hex_code(Buffer *out, uint32_t code) {
 void append_visible(Buffer *out, Text text, const char *tab) {
     for (size_t pos = 0; pos < text.length;) {
         const size_t start = pos, size = 1U + trailing((unsigned char)text.data[pos]);
-        if (size > text.length - pos || !utf8_valid((Text){text.data + pos, size})) {
+        if (size > text.length - pos ||
+            !utf8_valid((Text){.data = text.data + pos, .length = size})) {
             write_scalar(out, 0xfffd);
             ++pos;
             continue;
@@ -179,7 +180,7 @@ void append_visible(Buffer *out, Text text, const char *tab) {
             hex_code(out, code);
             write_string(out, "}");
         } else {
-            append(out, (Text){text.data + start, pos - start});
+            append(out, (Text){.data = text.data + start, .length = pos - start});
         }
     }
 }
@@ -191,8 +192,8 @@ const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
     }
     const size_t size = first + second + last;
     Buffer joined = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};
-    append(&joined, (Text){a, first});
-    append(&joined, (Text){b, second});
-    append(&joined, (Text){c, last});
+    append(&joined, (Text){.data = a, .length = first});
+    append(&joined, (Text){.data = b, .length = second});
+    append(&joined, (Text){.data = c, .length = last});
     return joined.data;
 }

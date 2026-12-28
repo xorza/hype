@@ -37,7 +37,7 @@ static void pad(Buffer *out, size_t multiple) {
     repeat(out, 0, align_up(out->length, multiple) - out->length);
 }
 static void named(Buffer *out, const char *name) {
-    append(out, (Text){name, strlen(name) + 1});
+    append(out, (Text){.data = name, .length = strlen(name) + 1});
 }
 static void command(Header *h, uint32_t kind, size_t size) {
     little(&h->bytes, kind, 4);
@@ -47,7 +47,7 @@ static void command(Header *h, uint32_t kind, size_t size) {
 static void name16(Buffer *out, const char *name) {
     const size_t size = strlen(name);
     assert(size <= 16);
-    append(out, (Text){name, size});
+    append(out, (Text){.data = name, .length = size});
     repeat(out, 0, 16 - size);
 }
 static void segment(Header *header, const char *name, Range file, unsigned permissions,
@@ -101,19 +101,20 @@ static Header header_of(Arena *arena, Mach m) {
     little(h, 0x200085, 4);
     little(h, 0, 4);
     segment(&header, "__PAGEZERO", (Range){0}, 0, 0, 0);
-    segment(&header, "__TEXT", (Range){0, m.slots}, 5, 1, 0);
-    section(h, "__TEXT", "__text", (Range){m.text_start, m.text_end}, 2, 0x80000400);
+    segment(&header, "__TEXT", (Range){.start = 0, .end = m.slots}, 5, 1, 0);
+    section(h, "__TEXT", "__text", (Range){.start = m.text_start, .end = m.text_end}, 2,
+            0x80000400);
     const size_t data = m.slots + m.api.count * sizeof(uint64_t);
-    segment(&header, "__DATA_CONST", (Range){m.slots, m.state}, 3, data == m.data_end ? 1 : 2,
-            0x10);
-    section(h, "__DATA_CONST", "__got", (Range){m.slots, data}, 3, 6);
+    segment(&header, "__DATA_CONST", (Range){.start = m.slots, .end = m.state}, 3,
+            data == m.data_end ? 1 : 2, 0x10);
+    section(h, "__DATA_CONST", "__got", (Range){.start = m.slots, .end = data}, 3, 6);
     if (data < m.data_end) {
-        section(h, "__DATA_CONST", "__const", (Range){data, m.data_end}, 3, 0);
+        section(h, "__DATA_CONST", "__const", (Range){.start = data, .end = m.data_end}, 3, 0);
     }
-    segment(&header, "__DATA", (Range){m.state, m.linkedit}, 3, 1, 0);
-    section(h, "__DATA", "__data", (Range){m.state, m.state + STATE_SIZE}, 3, 0);
-    segment(&header, "__LINKEDIT", (Range){m.linkedit, m.signature.end}, 1, 0, 0);
-    linkedit(&header, 0x80000034, (Range){m.linkedit, m.symbols});
+    segment(&header, "__DATA", (Range){.start = m.state, .end = m.linkedit}, 3, 1, 0);
+    section(h, "__DATA", "__data", (Range){.start = m.state, .end = m.state + STATE_SIZE}, 3, 0);
+    segment(&header, "__LINKEDIT", (Range){.start = m.linkedit, .end = m.signature.end}, 1, 0, 0);
+    linkedit(&header, 0x80000034, (Range){.start = m.linkedit, .end = m.symbols});
     command(&header, 2, 24);
     little(h, m.symbols, 4);
     little(h, m.api.count, 4);
@@ -153,7 +154,7 @@ static void write_header(Buffer *out, Mach m) {
     const Header header = header_of(out->arena, m);
     assert(header.bytes.length <= m.text_start);
     memcpy(out->data, header.bytes.data, header.bytes.length);
-    unsigned char digest[HASH_SIZE];
+    unsigned char digest[HASH_SIZE] = {0};
     sha256((const unsigned char *)out->data, out->length, digest);
     digest[6] = (unsigned char)((digest[6] & 15U) | 0x40U);
     digest[8] = (unsigned char)((digest[8] & 63U) | 0x80U);
@@ -227,7 +228,7 @@ static void symbols(Buffer *out, Mach *m) {
         little(out, i, 4);
     }
     m->names.start = out->length;
-    append(out, (Text){names.data, names.length});
+    append(out, (Text){.data = names.data, .length = names.length});
     pad(out, 16);
     m->names.end = out->length;
 }
@@ -254,18 +255,18 @@ static void sign_image(Buffer *out, Mach m, size_t count) {
     big(out, 0, 4);
     big(out, count, 4);
     big(out, m.signature.start, 4);
-    append(out, (Text){"\40\2\0\14", 4});
+    append(out, (Text){.data = "\40\2\0\14", .length = 4});
     repeat(out, 0, 32);
     big(out, m.slots, 8);
     big(out, 1, 8);
-    append(out, (Text){identity, sizeof identity});
+    append(out, (Text){.data = identity, .length = sizeof identity});
     assert(out->length == m.signature.start + SIGNATURE_HEADER + DIRECTORY_SIZE + sizeof identity);
     for (size_t offset = 0; offset < m.signature.start; offset += HASH_PAGE) {
         const size_t left = m.signature.start - offset;
-        unsigned char hash[HASH_SIZE];
+        unsigned char hash[HASH_SIZE] = {0};
         sha256((const unsigned char *)out->data + offset, left > HASH_PAGE ? HASH_PAGE : left,
                hash);
-        append(out, (Text){(const char *)hash, sizeof hash});
+        append(out, (Text){.data = (const char *)hash, .length = sizeof hash});
     }
     assert(out->length == m.signature.end);
 }
@@ -323,7 +324,7 @@ bool macho_executable(const Link *link, Buffer *image) {
     }
     const size_t count = align_up(image->length, HASH_PAGE) / HASH_PAGE;
     const size_t size = SIGNATURE_HEADER + DIRECTORY_SIZE + sizeof identity + count * HASH_SIZE;
-    m.signature = (Range){image->length, image->length + size};
+    m.signature = (Range){.start = image->length, .end = image->length + size};
     write_header(image, m);
     sign_image(image, m, count);
     return true;

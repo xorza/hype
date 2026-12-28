@@ -11,38 +11,63 @@ typedef struct {
 } MarkerSpec;
 
 static const MarkerSpec specs[MARK_COUNT] = {
-    [MARK_DERIVE] = {"derive", false, "`@derive` stands on a struct or an enum"},
+    [MARK_DERIVE] = {.name = "derive",
+                     .bare = false,
+                     .place = "`@derive` stands on a struct or an enum"},
     [MARK_LANG] =
-        {"lang", false,
-         "`@lang` stands on an item of a module, and on an `impl` block of a built-in type"},
-    [MARK_LAYOUT] = {"layout", false,
-                     "`@layout(c)` stands on a struct: an enum's layout is the compiler's"},
-    [MARK_DEPRECATED] = {"deprecated", false,
-                         "`@deprecated` stands on what the package names: a function, a type, a "
-                         "trait, an effect, a `comptime` binding, a field or a variant"},
-    [MARK_CASES] = {"cases", false, "`@cases` stands on a test"},
-    [MARK_MUST_CLOSE] = {"must_close", true,
-                         "`@must_close` stands on a struct, an enum, a trait or a type parameter"},
-    [MARK_NON_EXHAUSTIVE] = {"non_exhaustive", true,
-                             "`@non_exhaustive` stands on an `export enum`, whose variants other "
-                             "packages match"},
-    [MARK_UNSIZED] = {"unsized", true,
-                      "`@unsized` stands on a trait, an associated type of one or a type "
-                      "parameter"},
-    [MARK_EXACT] = {"exact", true, "`@exact` stands on a type parameter of a struct or an enum"},
-    [MARK_INTRINSIC] = {"intrinsic", true,
-                        "`@intrinsic` stands on a function of a library that the compiler has the "
-                        "body of"},
-    [MARK_INLINE] = {"inline", true,
-                     "`@inline` hints how fast a function should be, and stands on one with a "
-                     "body"},
-    [MARK_COLD] = {"cold", true,
-                   "`@cold` hints how fast a function should be, and stands on one with a body"},
-    [MARK_DEFAULT] = {"default", true, "`@default` stands on the `impl` of an effect"},
-    [MARK_OWN] = {"", false,
-                  "no such marker stands here: a program's own is of a field, a variant, a type or "
+        {.name = "lang",
+         .bare = false,
+         .place =
+             "`@lang` stands on an item of a module, and on an `impl` block of a built-in type"},
+    [MARK_LAYOUT] = {.name = "layout",
+                     .bare = false,
+                     .place =
+                         "`@layout(c)` stands on a struct: an enum's layout is the compiler's"},
+    [MARK_DEPRECATED] =
+        {.name = "deprecated",
+         .bare = false,
+         .place = "`@deprecated` stands on what the package names: a function, a type, a "
+                  "trait, an effect, a `comptime` binding, a field or a variant"},
+    [MARK_CASES] = {.name = "cases", .bare = false, .place = "`@cases` stands on a test"},
+    [MARK_MUST_CLOSE] =
+        {.name = "must_close",
+         .bare = true,
+         .place = "`@must_close` stands on a struct, an enum, a trait or a type parameter"},
+    [MARK_NON_EXHAUSTIVE] =
+        {.name = "non_exhaustive",
+         .bare = true,
+         .place = "`@non_exhaustive` stands on an `export enum`, whose variants other "
+                  "packages match"},
+    [MARK_UNSIZED] = {.name = "unsized",
+                      .bare = true,
+                      .place = "`@unsized` stands on a trait, an associated type of one or a type "
+                               "parameter"},
+    [MARK_EXACT] = {.name = "exact",
+                    .bare = true,
+                    .place = "`@exact` stands on a type parameter of a struct or an enum"},
+    [MARK_INTRINSIC] =
+        {.name = "intrinsic",
+         .bare = true,
+         .place = "`@intrinsic` stands on a function of a library that the compiler has the "
+                  "body of"},
+    [MARK_INLINE] = {.name = "inline",
+                     .bare = true,
+                     .place =
+                         "`@inline` hints how fast a function should be, and stands on one with a "
+                         "body"},
+    [MARK_COLD] =
+        {.name = "cold",
+         .bare = true,
+         .place = "`@cold` hints how fast a function should be, and stands on one with a body"},
+    [MARK_DEFAULT] = {.name = "default",
+                      .bare = true,
+                      .place = "`@default` stands on the `impl` of an effect"},
+    [MARK_OWN] =
+        {.name = "",
+         .bare = false,
+         .place = "no such marker stands here: a program's own is of a field, a variant, a type or "
                   "a function"},
-    [MARK_UNKNOWN] = {"", false, ""},
+    [MARK_UNKNOWN] = {.name = "", .bare = false, .place = ""},
 };
 
 const Token *marker_name(const Node *attr) {

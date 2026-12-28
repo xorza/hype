@@ -265,7 +265,7 @@ void unpack(Builder *b, const Expr *stmt) {
     Subject s = {.value = subject(b, source), .source = source};
     if (b->block) {
         BasicBlock *body = fresh(b);
-        choose(b, stmt, (Subjects){&s, 1}, NULL, FINAL, NULL, body);
+        choose(b, stmt, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, body);
         place(b, body);
     }
 }
@@ -348,7 +348,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
     Name *names = NULL;
     allocate_names(b, &names, expr->value.arm->rows[0], 1);
     BasicBlock *fail = fresh(b), *body = fresh(b);
-    choose(b, expr, (Subjects){&s, 1}, names, FINAL, fail, body);
+    choose(b, expr, (Subjects){.items = &s, .count = 1}, names, FINAL, fail, body);
     place(b, fail);
     Cleanup *temps = b->cleanup;
     const Operand value = s.value;
@@ -356,7 +356,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
         const Expr *rest = rest_of(b->arena, expr);
         BasicBlock *after = fresh(b);
         if (rest) {
-            choose(b, rest, (Subjects){&s, 1}, NULL, FINAL, NULL, after);
+            choose(b, rest, (Subjects){.items = &s, .count = 1}, NULL, FINAL, NULL, after);
         } else {
             if (needs_drop(value.type)) {
                 destroy(b, value, must_close(value.type) ? expr : NULL);
@@ -436,7 +436,7 @@ void lower_match(Builder *b, const Expr *expr, size_t dest) {
         has_guard = has_guard || values->value.arm->guard;
         values = values->next;
     }
-    Subjects sources = {NEW(b->arena, Subject, count), count};
+    Subjects sources = {.items = NEW(b->arena, Subject, count), .count = count};
     const Expr *source = values;
     for (size_t i = 0; i < count; i++, source = source->next) {
         Subject *item = &sources.items[i];

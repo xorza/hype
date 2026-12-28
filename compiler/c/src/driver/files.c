@@ -21,11 +21,11 @@ bool split_files(Arena *arena, Text input, GivenFile **out) {
                 --end;
             }
             if (last) {
-                last->text = (Text){input.data + start, line - start};
+                last->text = (Text){.data = input.data + start, .length = line - start};
             }
             GivenFile *file = NEW(arena, GivenFile, 1);
-            *file = (GivenFile){
-                .path = copy_text(arena, (Text){input.data + line + length, end - line - length})};
+            *file = (GivenFile){.path = copy_text(arena, (Text){.data = input.data + line + length,
+                                                                .length = end - line - length})};
             if (!is_within(file->path)) {
                 return false;
             }
@@ -38,7 +38,7 @@ bool split_files(Arena *arena, Text input, GivenFile **out) {
         line = next;
     }
     if (last) {
-        last->text = (Text){input.data + start, input.length - start};
+        last->text = (Text){.data = input.data + start, .length = input.length - start};
     }
     return last != NULL;
 }

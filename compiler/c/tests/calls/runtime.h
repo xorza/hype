@@ -11,7 +11,12 @@ typedef struct {
 } UnixTime;
 
 typedef struct {
-    enum { MODE_DIRECTORY = 0040000, MODE_REGULAR = 0100000, MODE_OTHER = 0020000 } mode;
+    enum {
+        MODE_UNKNOWN,
+        MODE_OTHER = 0020000,
+        MODE_DIRECTORY = 0040000,
+        MODE_REGULAR = 0100000
+    } mode;
     uint64_t size;
     UnixTime modified;
 } HostInfo;

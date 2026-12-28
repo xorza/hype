@@ -51,7 +51,7 @@ void end_runtime(HostRuntime *runtime) {
 uint16_t uppercase_unit(const HostRuntime *runtime, uint16_t unit) {
     (void)runtime;
     const wchar_t input = (wchar_t)unit;
-    wchar_t output;
+    wchar_t output = input;
     return LCMapStringW(LOCALE_INVARIANT, LCMAP_UPPERCASE, &input, 1, &output, 1) == 1
                ? (uint16_t)output
                : unit;
@@ -82,7 +82,7 @@ bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
     if (handle == INVALID_HANDLE_VALUE) {
         return win_path_error(name, GetLastError());
     }
-    *out = (HostFile){(intptr_t)handle};
+    *out = (HostFile){.value = (intptr_t)handle};
     return true;
 }
 void host_close(HostFile file) {
@@ -112,8 +112,8 @@ bool host_remove(Arena *arena, const char *path) {
 }
 static UnixTime unix_time(FILETIME time) {
     const uint64_t ticks = ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime;
-    return (UnixTime){(int64_t)(ticks / 10000000U) - INT64_C(11644473600),
-                      (uint32_t)(ticks % 10000000U) * 100U};
+    return (UnixTime){.seconds = (int64_t)(ticks / 10000000U) - INT64_C(11644473600),
+                      .ns = (uint32_t)(ticks % 10000000U) * 100U};
 }
 bool host_file_info(HostFile file, HostInfo *info) {
     // The file system supplies no directory entry for a device or pipe.
@@ -122,7 +122,7 @@ bool host_file_info(HostFile file, HostInfo *info) {
         *info = (HostInfo){.mode = MODE_OTHER};
         return true;
     }
-    BY_HANDLE_FILE_INFORMATION data;
+    BY_HANDLE_FILE_INFORMATION data = {0};
     if (!GetFileInformationByHandle((HANDLE)file.value, &data)) {
         return win_error(GetLastError());
     }
@@ -143,13 +143,13 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
     if (handle == INVALID_HANDLE_VALUE) {
         return win_path_error(name, GetLastError());
     }
-    const HostFile file = {(intptr_t)handle};
+    const HostFile file = {.value = (intptr_t)handle};
     const bool ok = host_file_info(file, info);
     host_close(file);
     return ok;
 }
 uint64_t monotonic_ns(void) {
-    LARGE_INTEGER ticks, frequency;
+    LARGE_INTEGER ticks = {0}, frequency = {0};
     if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&ticks)) {
         abort();
     }
@@ -158,7 +158,7 @@ uint64_t monotonic_ns(void) {
     return count / hz * 1000000000U + (count % hz) * 1000000000U / hz;
 }
 UnixTime wall_clock(void) {
-    FILETIME now;
+    FILETIME now = {0};
     GetSystemTimeAsFileTime(&now);
     return unix_time(now);
 }

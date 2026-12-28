@@ -127,7 +127,7 @@ static void start_call(Run *r, const Instruction *call, const Wait *wait) {
     const Invocation *of = call->data.call;
     const bool closure = call->at->kind == CALL_FN;
     const Type ptr = r->frame.type;
-    Operand target;
+    Operand target = {.slot = SIZE_MAX};
     if (closure) {
         target = closure_room(r, call->args[0]);
     } else {
@@ -207,7 +207,7 @@ static void wait_for(Run *r, const RunFrame *run, size_t nth, const Instruction 
         return;
     }
     place(b, polling);
-    Operand frame;
+    Operand frame = {.slot = SIZE_MAX};
     if (call->at->kind == CALL_FN) {
         frame = room(r, r->frame, wait->words, r->frame.type);
     } else {

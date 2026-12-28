@@ -9,16 +9,20 @@ typedef struct {
     const char *name, *value, *help;
 } Named;
 static const Named options[] = {
-    [TARGET] = {"target", "arch-os",
-                "What the program is compiled for, as aarch64-linux, or aarch64-linux-musl where "
-                "the C library is musl: this machine where none is named"},
-    [DUMP] = {"dump", "dump", NULL},
-    [GIVEN] = {"stdin", NULL, NULL},
-    [OUTPUT] = {"output", "path",
-                "Where the executable is written: build/<target>/<name> in the package's folder, "
-                "or its workspace's, where none is named"},
-    [HELP] = {"help", NULL, "Print this text"},
-    [VERSION] = {"version", NULL, "Print the version"},
+    [TARGET] =
+        {.name = "target",
+         .value = "arch-os",
+         .help = "What the program is compiled for, as aarch64-linux, or aarch64-linux-musl where "
+                 "the C library is musl: this machine where none is named"},
+    [DUMP] = {.name = "dump", .value = "dump", .help = NULL},
+    [GIVEN] = {.name = "stdin", .value = NULL, .help = NULL},
+    [OUTPUT] =
+        {.name = "output",
+         .value = "path",
+         .help = "Where the executable is written: build/<target>/<name> in the package's folder, "
+                 "or its workspace's, where none is named"},
+    [HELP] = {.name = "help", .value = NULL, .help = "Print this text"},
+    [VERSION] = {.name = "version", .value = NULL, .help = "Print the version"},
 };
 
 typedef struct {
@@ -27,11 +31,13 @@ typedef struct {
 } CommandShape;
 
 static const CommandShape commands[] = {
-    [COMMAND_NONE] = {"", "The C compiler for Hype", {HELP, VERSION}},
-    [COMMAND_CHECK] = {"check", "Report every error in a package", {TARGET, DUMP, GIVEN, HELP}},
-    [COMMAND_BUILD] = {"build",
-                       "Compile a package's program to an executable",
-                       {TARGET, OUTPUT, HELP}},
+    [COMMAND_NONE] = {.name = "", .says = "The C compiler for Hype", .named = {HELP, VERSION}},
+    [COMMAND_CHECK] = {.name = "check",
+                       .says = "Report every error in a package",
+                       .named = {TARGET, DUMP, GIVEN, HELP}},
+    [COMMAND_BUILD] = {.name = "build",
+                       .says = "Compile a package's program to an executable",
+                       .named = {TARGET, OUTPUT, HELP}},
 };
 enum { COMMAND_COUNT = sizeof(commands) / sizeof(commands[0]) };
 
@@ -54,7 +60,7 @@ static void words(Buffer *out, const char *text, size_t column) {
             write_string(out, " ");
             ++at;
         }
-        append(out, (Text){text, n});
+        append(out, (Text){.data = text, .length = n});
         at += n;
         text += n;
         if (*text) {
@@ -181,7 +187,7 @@ static size_t edits(const char *a, const char *b) {
     if (m > NAME_LIMIT || n > NAME_LIMIT) {
         return EDIT_LIMIT + 1;
     }
-    size_t rows[3][NAME_LIMIT + 1];
+    size_t rows[3][NAME_LIMIT + 1] = {0};
     for (size_t j = 0; j <= n; ++j) {
         rows[0][j] = j;
     }
@@ -232,7 +238,7 @@ static bool choose(Line *line, const char *word) {
         }
     }
     if (first_error(line)) {
-        const char *known[COMMAND_COUNT];
+        const char *known[COMMAND_COUNT] = {0};
         size_t count = 0;
         for (size_t i = 1; i < COMMAND_COUNT; ++i) {
             known[count++] = commands[i].name;
@@ -253,7 +259,7 @@ static Option named(Line *line, const char *name) {
         }
     }
     if (first_error(line)) {
-        const char *known[OPTION_COUNT];
+        const char *known[OPTION_COUNT] = {0};
         size_t count = 0;
         for (const Option *p = parts; *p; ++p) {
             if (options[*p].help) {
@@ -340,14 +346,17 @@ static Option read_line(Line *line, int argc, char **argv) {
             if (first_error(line)) {
                 size_t end = 1;
                 (void)scalar(arg, &end);
-                unknown(line, copy_text(line->out->arena, (Text){arg + 1, end - 1}), "-", NULL, 0);
+                unknown(line,
+                        copy_text(line->out->arena, (Text){.data = arg + 1, .length = end - 1}),
+                        "-", NULL, 0);
             }
             continue;
         }
         const char *name = arg + 2;
         const char *equals_at = strchr(name, '=');
         if (equals_at) {
-            name = copy_text(line->out->arena, (Text){name, (size_t)(equals_at - name)});
+            name = copy_text(line->out->arena,
+                             (Text){.data = name, .length = (size_t)(equals_at - name)});
         }
         const Option option = named(line, name);
         if (!option) {
@@ -427,7 +436,7 @@ static void read_command(Command *command, Line *line) {
 CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) {
     Line line = {.out = out};
     for (int i = 1; i < argc; ++i) {
-        if (!utf8_valid((Text){argv[i], strlen(argv[i])})) {
+        if (!utf8_valid((Text){.data = argv[i], .length = strlen(argv[i])})) {
             write_string(out, "error: argument ");
             decimal(out, (size_t)i);
             write_string(out, " is not UTF-8\nfor more: bootstrap-c --help\n");

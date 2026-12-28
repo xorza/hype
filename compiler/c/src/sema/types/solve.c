@@ -121,8 +121,9 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
         const Type actual = args.args[i].type;
         if (!p->must_close && must_close(actual)) {
             return explain(arena, (Selection){.reason = CLOSE_ARGUMENT},
-                           (Note){&impl->module->syntax->file, span_of(impl->header.at),
-                                  "required by this impl"});
+                           (Note){.file = &impl->module->syntax->file,
+                                  .span = span_of(impl->header.at),
+                                  .text = "required by this impl"});
         }
     }
     bool provisional = false;
@@ -134,8 +135,9 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
             if (selected.kind == MISSING) {
                 if (impl->header.at) {
                     selected = explain(arena, selected,
-                                       (Note){&impl->module->syntax->file, span_of(impl->header.at),
-                                              "required by this impl"});
+                                       (Note){.file = &impl->module->syntax->file,
+                                              .span = span_of(impl->header.at),
+                                              .text = "required by this impl"});
                 }
                 return selected;
             }
@@ -229,15 +231,16 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
             Selection failed = held_type(arena, checked, which, held, depth);
             if (failed.kind == MISSING) {
                 if (field->capture && r->closure) {
-                    failed = explain(
-                        arena, failed,
-                        (Note){&r->closure->module->syntax->file, r->closure->node->first->span,
-                               combine(arena, "this closure captures `", field->name, "`")});
+                    failed = explain(arena, failed,
+                                     (Note){.file = &r->closure->module->syntax->file,
+                                            .span = r->closure->node->first->span,
+                                            .text = combine(arena, "this closure captures `",
+                                                            field->name, "`")});
                 } else if (field->declaration && r->item) {
                     failed = explain(arena, failed,
-                                     (Note){&r->item->module->syntax->file,
-                                            span_of(required(field->declaration, R_NAME)),
-                                            "held by this field"});
+                                     (Note){.file = &r->item->module->syntax->file,
+                                            .span = span_of(required(field->declaration, R_NAME)),
+                                            .text = "held by this field"});
                 }
                 return failed;
             }

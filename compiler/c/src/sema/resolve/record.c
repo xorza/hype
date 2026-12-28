@@ -624,7 +624,7 @@ Type declared_type(Checker *c, const Item *item) {
     const ErrorsElsewhere before = errors_elsewhere(c->checked);
     Record *outer = c->checked->reading;
     c->checked->reading = record;
-    Declaration first;
+    Declaration first = {0};
     start_declaration(&first, NULL, c, record);
     Declaration *top = &first;
     while (top) {

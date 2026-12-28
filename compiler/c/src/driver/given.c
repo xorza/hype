@@ -35,7 +35,7 @@ bool take_given(Program *program) {
     if (error != INPUT_OK) {
         return refused(program, input_reason(error));
     }
-    const Text text = {input.data ? input.data : "", input.length};
+    const Text text = {.data = input.data ? input.data : "", .length = input.length};
     if (!utf8_valid(text)) {
         return refused(program, input_reason(INPUT_UTF8));
     }
@@ -140,7 +140,8 @@ bool source_folder(const Program *program, const char *path, Directory *dir) {
         const char *name = below(file->path, in);
         if (name) {
             const size_t length = strcspn(name, "/");
-            directory_add(program->arena, dir, copy_text(program->arena, (Text){name, length}));
+            directory_add(program->arena, dir,
+                          copy_text(program->arena, (Text){.data = name, .length = length}));
         }
     }
     directory_sort(dir);

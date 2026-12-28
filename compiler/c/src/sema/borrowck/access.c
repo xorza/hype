@@ -76,7 +76,8 @@ static const char *extract(const Loans *loans, const Node *node) {
     }
     const Span span = span_of(node);
     const char *data = loans->syntax->file.text.data;
-    return copy_text(loans->arena, (Text){data + span.start, span.end - span.start});
+    return copy_text(loans->arena,
+                     (Text){.data = data + span.start, .length = span.end - span.start});
 }
 // What is lent as the source writes it, where that is one line: the place shown under the error
 // has the rest.

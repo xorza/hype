@@ -17,7 +17,7 @@ HostArguments host_arguments(Arena *arena, int argc, char **argv) {
             return (HostArguments){0};
         }
     }
-    return (HostArguments){argc, argv};
+    return (HostArguments){.count = argc, .values = argv};
 }
 typedef struct {
     Work work;
@@ -29,8 +29,8 @@ static void *started(void *data) {
     return NULL;
 }
 void host_on_stack(size_t size, Work work, void *data) {
-    Started own = {work, data};
-    pthread_attr_t asked;
+    Started own = {.work = work, .data = data};
+    pthread_attr_t asked = {0};
     pthread_t thread = {0};
     if (pthread_attr_init(&asked)) {
         work(data);
@@ -50,7 +50,7 @@ const char *host_path(Arena *arena, const char *path) {
     return path;
 }
 PathRoot path_root(const char *path) {
-    return (PathRoot){0, *path == '/' ? 1 : 0};
+    return (PathRoot){.volume = 0, .length = *path == '/' ? 1 : 0};
 }
 FILE *open_input(Arena *arena, const char *path) {
     (void)arena;
@@ -58,7 +58,7 @@ FILE *open_input(Arena *arena, const char *path) {
 }
 PathKind path_kind(Arena *arena, const char *path) {
     (void)arena;
-    struct stat info;
+    struct stat info = {0};
     if (stat(path, &info) == 0) {
         return S_ISDIR(info.st_mode)   ? PATH_DIRECTORY
                : S_ISREG(info.st_mode) ? PATH_FILE
@@ -71,7 +71,7 @@ const char *canonical(Arena *arena, const char *path) {
     if (!real) {
         return NULL;
     }
-    const char *copy = copy_text(arena, (Text){real, strlen(real)});
+    const char *copy = copy_text(arena, (Text){.data = real, .length = strlen(real)});
     free(real);
     return copy;
 }
@@ -90,7 +90,9 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
         if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) {
             continue;
         }
-        directory_add(arena, dir, copy_text(arena, (Text){entry->d_name, strlen(entry->d_name)}));
+        directory_add(
+            arena, dir,
+            copy_text(arena, (Text){.data = entry->d_name, .length = strlen(entry->d_name)}));
     }
     const int saved = errno;
     const int status = closedir(stream);
@@ -122,7 +124,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     if (fd < 0) {
         return false;
     }
-    const bool finished = host_write((HostFile){fd}, bytes);
+    const bool finished = host_write((HostFile){.value = fd}, bytes);
     int saved = errno;
     const int result = close(fd);
     if (finished) {
@@ -136,7 +138,7 @@ bool host_replace(Arena *arena, const char *path, Text bytes, FileMode mode) {
     return false;
 }
 HostFile host_stream(unsigned file) {
-    return (HostFile){(intptr_t)file};
+    return (HostFile){.value = (intptr_t)file};
 }
 bool host_write(HostFile file, Text bytes) {
     size_t done = 0;

@@ -31,7 +31,7 @@ static size_t search_order(Buffer *names, Target target, const Imports *api, siz
                 ++j;
             }
             if (j == folder_count) {
-                folders[folder_count++] = (Text){library, length};
+                folders[folder_count++] = (Text){.data = library, .length = length};
             }
         }
     }
@@ -86,7 +86,7 @@ Dynamic elf_tables(Buffer *image, Target target, const Imports *api, ElfSections
     d.runpath = search_order(&names, target, api, d.libraries);
     d.names = image->length;
     d.names_size = names.length;
-    append(image, (Text){names.data, names.length});
+    append(image, (Text){.data = names.data, .length = names.length});
     d.strings = elf_section(sections, (ElfSection){.name = ".dynstr",
                                                    .type = 3,
                                                    .flags = 2,

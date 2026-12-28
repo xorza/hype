@@ -90,7 +90,7 @@ static const char *const symbols[] = {
 };
 
 Text span_text(const Syntax *s, Span span) {
-    return (Text){s->file.text.data + span.start, span.end - span.start};
+    return (Text){.data = s->file.text.data + span.start, .length = span.end - span.start};
 }
 Text spelling(const Syntax *s, const Token *token) {
     return span_text(s, token->span);
@@ -378,7 +378,7 @@ void report(Syntax *s, Buffer *out) {
         if (repeated(s->problems, issue)) {
             continue;
         }
-        const Text text = {issue->text, strlen(issue->text)};
+        const Text text = {.data = issue->text, .length = strlen(issue->text)};
         if (issue->place == AT_FILE) {
             write_path(out, s->file.path);
             write_string(out, issue->warning ? ": warning: " : ": error: ");
@@ -388,16 +388,17 @@ void report(Syntax *s, Buffer *out) {
             render(&s->file, issue->span, issue->warning ? "warning" : "error", text, out);
         }
         if (issue->note) {
-            const Text note = {issue->note, strlen(issue->note)};
+            const Text note = {.data = issue->note, .length = strlen(issue->note)};
             render(issue->note_file, issue->note_span, "note", note, out);
         }
         for (size_t j = 0; j < issue->note_count; j++) {
             const Note next = issue->more_notes[j];
             if (next.file) {
-                render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
+                render(next.file, next.span, "note",
+                       (Text){.data = next.text, .length = strlen(next.text)}, out);
             } else {
                 write_string(out, "note: ");
-                append_visible(out, (Text){next.text, strlen(next.text)}, TAB);
+                append_visible(out, (Text){.data = next.text, .length = strlen(next.text)}, TAB);
                 repeat(out, '\n', 1);
             }
         }

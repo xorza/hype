@@ -13,13 +13,13 @@ static void without_loads(const Emitter *e, size_t count) {
     e->code->length -= loads;
 }
 static void calculated(Emitter *e, Tag op, const char *type) {
-    Tested t;
+    Tested t = {0};
     tested_operator(&t, INTRINSIC, op, type);
     calculate(e, &t.instruction);
     without_loads(e, op == V_NEG || op == V_NOT ? 1 : 2);
 }
 static void built_in(Emitter *e, Builtin op, const char *type) {
-    Tested t;
+    Tested t = {0};
     tested_builtin(&t, op, type, type);
     intrinsic(e, &t.instruction);
     // The other two of `mul_add` go from RAX to the registers of floats.
@@ -30,7 +30,7 @@ static void built_in(Emitter *e, Builtin op, const char *type) {
     }
 }
 static void converted(Emitter *e, Builtin op, const char *from, const char *to) {
-    Tested t;
+    Tested t = {0};
     tested_builtin(&t, op, from, to);
     convert(e, &t.instruction);
 }

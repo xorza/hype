@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BYTES(out, code) append((out), (Text){(code), sizeof(code) - 1})
+#define BYTES(out, code) append((out), (Text){.data = (code), .length = sizeof(code) - 1})
 
 static size_t displacement(Buffer *out) {
     const size_t at = out->length;
@@ -15,7 +15,7 @@ static void resolve(Buffer *out, size_t at, size_t to) {
 }
 static void relative(Emitter *e, const size_t *to) {
     Fixup *fix = NEW(e->code->arena, Fixup, 1);
-    *fix = (Fixup){displacement(e->code), to, e->fixups};
+    *fix = (Fixup){.at = displacement(e->code), .destination = to, .next = e->fixups};
     e->fixups = fix;
 }
 
@@ -66,7 +66,7 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     }
     e->message.length = 0;
     trap_text(&e->message, e->function, i->at, trap);
-    panic_exit(e, (Text){e->message.data, e->message.length});
+    panic_exit(e, (Text){.data = e->message.data, .length = e->message.length});
     resolve(out, skip, out->length);
 }
 
@@ -872,7 +872,8 @@ static void epilogue(Emitter *e) {
 }
 static void frame(Emitter *e, size_t start, size_t info) {
     WindowsImage *api = e->windows;
-    api->frames[api->frame_count++] = (WindowsFrame){start, e->code->length, info};
+    api->frames[api->frame_count++] =
+        (WindowsFrame){.start = start, .end = e->code->length, .info = info};
 }
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
@@ -1296,7 +1297,7 @@ static void move_data(Buffer *out) {
 static void require_equal(Emitter *e, const char *message) {
     BYTES(e->code, "\x0f\x84");
     const size_t ok = displacement(e->code);
-    panic_exit(e, (Text){message, strlen(message)});
+    panic_exit(e, (Text){.data = message, .length = strlen(message)});
     resolve(e->code, ok, e->code->length);
 }
 static void linux_entry(Emitter *e) {
@@ -1324,7 +1325,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     Buffer *image = e->code;
     const size_t start_code = image->length;
     e->message.arena = image->arena;
-    e->entries = NEW(image->arena, size_t, checked->count);
+    e->entries = unplaced(image->arena, checked->count);
     e->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
     if (e->windows) {
         BYTES(image, "\x48\x83\xec\x28");
@@ -1369,9 +1370,9 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         }
         e->function = f;
         e->entries[f->index] = image->length;
-        e->blocks = NEW(image->arena, size_t, f->mir->block_count);
+        e->blocks = unplaced(image->arena, f->mir->block_count);
         prologue(image);
-        CCall callback;
+        CCall callback = {0};
         e->callback = NULL;
         if (c_function(f)) {
             callback = c_call(image->arena, x86_target(e), f, NULL, f->arity);
@@ -1419,7 +1420,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     }
     patch_tables(image, e->values, e->data, e->entries);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
-        resolve(image, fix->at, *fix->destination);
+        resolve(image, fix->at, placed(*fix->destination));
     }
     return true;
 }

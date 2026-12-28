@@ -17,7 +17,7 @@ Text core_version(void) {
     const char *start = line + sizeof key - 1;
     const char *end = strchr(start, '"');
     assert(end);
-    return (Text){start, (size_t)(end - start)};
+    return (Text){.data = start, .length = (size_t)(end - start)};
 }
 
 static const char *shown(const char *path) {
@@ -57,12 +57,13 @@ static bool read_file(Program *program, const char *path, Syntax *s) {
     if (error != INPUT_OK) {
         return fail(program, path, input_reason(error));
     }
-    if (!utf8_valid((Text){path, strlen(path)})) {
+    if (!utf8_valid((Text){.data = path, .length = strlen(path)})) {
         return fail(program, path, "the name is not UTF-8");
     }
-    *s = (Syntax){.arena = program->arena,
-                  .file = source_make(program->arena, path,
-                                      (Text){input.data ? input.data : "", input.length})};
+    *s = (Syntax){
+        .arena = program->arena,
+        .file = source_make(program->arena, path,
+                            (Text){.data = input.data ? input.data : "", .length = input.length})};
     return true;
 }
 static void manifest_errors(Manifest *m, Buffer *out) {
@@ -97,7 +98,7 @@ static bool workspace_at(Program *program, const char *folder, const char *real,
 static bool workspace_of(Program *program, const char *folder, const char *real,
                          Workspace **workspace) {
     Arena *arena = program->arena;
-    char *above = copy_text(arena, (Text){real, strlen(real)});
+    char *above = copy_text(arena, (Text){.data = real, .length = strlen(real)});
     const size_t root = path_root(above).length;
     const char *base = folder;
     for (;;) {
@@ -295,7 +296,7 @@ static bool modules(Program *program, Package *package) {
             const char *name = dir.names[i].text;
             const char *path = join(arena, folder->path, name);
             const size_t length = strlen(name);
-            if (!utf8_valid((Text){name, length})) {
+            if (!utf8_valid((Text){.data = name, .length = length})) {
                 return fail(program, path, "the name is not UTF-8");
             }
             const PathKind kind = source_kind(program, path);
@@ -325,7 +326,7 @@ static bool modules(Program *program, Package *package) {
             if (!real_path_in(program, folder, name, path)) {
                 return false;
             }
-            const char *stem = copy_text(arena, (Text){name, length - 5});
+            const char *stem = copy_text(arena, (Text){.data = name, .length = length - 5});
             Syntax syntax = {0};
             if (!read_file(program, path, &syntax)) {
                 return false;
@@ -471,7 +472,10 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
     }
     append_package(program, p);
     OpenPackage *open = NEW(arena, OpenPackage, 1);
-    *open = (OpenPackage){p, p->manifest.dependencies, &p->imports, parent};
+    *open = (OpenPackage){.package = p,
+                          .dependency = p->manifest.dependencies,
+                          .tail = &p->imports,
+                          .parent = parent};
     return open;
 }
 
@@ -569,7 +573,7 @@ static bool load(Program *program, const char *folder) {
             to = next->package;
         }
         Import *import = NEW(arena, Import, 1);
-        *import = (Import){d, to, NULL};
+        *import = (Import){.dependency = d, .package = to, .next = NULL};
         *open->tail = import;
         open->tail = &import->next;
         open = next;
@@ -590,7 +594,8 @@ static void embed_core(Program *program) {
             p->manifest.syntax = syntax;
             read_manifest(&p->manifest, PACKAGE, NULL);
         } else {
-            const char *name = copy_text(arena, (Text){path + 4, strlen(path) - 9});
+            const char *name =
+                copy_text(arena, (Text){.data = path + 4, .length = strlen(path) - 9});
             tail = module_add(tail, syntax, name);
         }
     }
@@ -680,7 +685,7 @@ static void module_name(const Module *m) {
     }
     for (const char *name = m->name; *name;) {
         const size_t n = strcspn(name, "/");
-        const Text part = {name, n};
+        const Text part = {.data = name, .length = n};
         bool valid = n > 0 && keyword(part) == T_IDENT;
         for (size_t i = 0; i < n; i++) {
             const char c = name[i];

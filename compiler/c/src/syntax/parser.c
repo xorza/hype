@@ -92,7 +92,7 @@ bool enter_link(Parser *p) {
 }
 
 Span span_of(const Node *node) {
-    return (Span){node->first->span.start, node->last->span.end};
+    return (Span){.start = node->first->span.start, .end = node->last->span.end};
 }
 static const Field *lookup(const Node *node, Role role, FieldKind kind) {
     size_t i = 0;

@@ -80,7 +80,7 @@ static void equal_types_have_one_hash(Arena *arena) {
 }
 
 int main(void) {
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return EXIT_FAILURE;

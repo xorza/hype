@@ -21,8 +21,8 @@ static bool write_program(Checked *checked, const char *path) {
     if (!executable(checked, &image)) {
         return false;
     }
-    const WriteError error =
-        write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE);
+    const WriteError error = write_file(
+        program->arena, path, (Text){.data = image.data, .length = image.length}, EXECUTABLE_FILE);
     if (error.path) {
         write_path(&program->diagnostics, error.path);
         write_string(&program->diagnostics, ": error: ");
@@ -68,14 +68,16 @@ static bool check_sources(Program *program, const Request *requests, Dump form) 
     case DUMP_NONE:
         return true;
     }
-    return host_write(host_stream(STANDARD_OUTPUT), (Text){dump.data, dump.length});
+    return host_write(host_stream(STANDARD_OUTPUT),
+                      (Text){.data = dump.data, .length = dump.length});
 }
 static int compile(Arena *arena, HostArguments args) {
     Command command = {0};
     Buffer out = {.arena = arena};
     const CommandRead result = command_parse(args.count, args.values, &command, &out);
     if (result == PRINT_ANSWER) {
-        return host_write(host_stream(STANDARD_OUTPUT), (Text){out.data, out.length})
+        return host_write(host_stream(STANDARD_OUTPUT),
+                          (Text){.data = out.data, .length = out.length})
                    ? EXIT_SUCCESS
                    : EXIT_FAILURE;
     }

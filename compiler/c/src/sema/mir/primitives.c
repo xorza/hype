@@ -15,7 +15,7 @@ static Operand panic_place(Builder *b, const Expr *call, Type type) {
     Buffer text = {.arena = b->arena};
     write_location(&text, b->function, call);
     write_string(&text, ": panic: ");
-    return literal_text(b, call, type, (Text){text.data, text.length});
+    return literal_text(b, call, type, (Text){.data = text.data, .length = text.length});
 }
 static Operand lent_copy(Builder *b, const Expr *call, Expr *source, Operand side) {
     const size_t copy = local(b, side.type, NULL);
@@ -43,7 +43,8 @@ static Operand shown_side(Builder *b, const Expr *call, Expr *source, Operand si
     if (select_impl(b->checked->program->arena, &goal).kind == MISSING) {
         const char *name = combine(b->arena, "`", compared.name, "`, which has no `Show`");
         const Type str = reference_to(b->checked->program->arena, SHARED_REF, primitive("Str"));
-        side = lent_copy(b, call, source, literal_text(b, call, str, (Text){name, strlen(name)}));
+        side = lent_copy(b, call, source,
+                         literal_text(b, call, str, (Text){.data = name, .length = strlen(name)}));
     }
     const size_t slot = local(b, target, NULL);
     const Expr *at = new_expr(b->arena, call->node, ERASE, target, source);
@@ -107,7 +108,8 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
     const char *name = operators[op - V_EQ];
     Operand *args = NEW(b->arena, Operand, 4);
     args[0] = panic_place(b, call, fail->params[0].type);
-    args[1] = literal_text(b, call, fail->params[1].type, (Text){name, strlen(name)});
+    args[1] =
+        literal_text(b, call, fail->params[1].type, (Text){.data = name, .length = strlen(name)});
     args[2] = shown_side(b, call, left, sides[0], fail->params[2].type);
     args[3] = shown_side(b, call, right, sides[1], fail->params[3].type);
     const size_t result = local(b, fail->result, NULL);
@@ -154,7 +156,7 @@ static Operand core_files(Builder *b, const Expr *call) {
             source = module->syntax->file.text;
             module = module->next;
         }
-        const Text parts[2] = {{name, strlen(name)}, source};
+        const Text parts[2] = {{.data = name, .length = strlen(name)}, source};
         for (size_t k = 0; k < 2; k++) {
             Expr *part = new_expr(b->arena, call->node, LITERAL, text, NULL);
             part->value.text = parts[k];
@@ -179,7 +181,7 @@ static Operand core_files(Builder *b, const Expr *call) {
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
     const Intrinsic op = f->intrinsic;
-    Operand computed_value;
+    Operand computed_value = {.slot = SIZE_MAX};
     Instruction i = {.at = expr, .dest = dest, .args = args};
     switch (op) {
     case CORE_FILES:

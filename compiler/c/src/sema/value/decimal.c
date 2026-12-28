@@ -104,9 +104,9 @@ typedef struct {
     int least;
     uint64_t infinity;
 } Binary;
-static const Binary binary16 = {10, -24, UINT16_C(0x7c00)};
-static const Binary single = {23, -149, UINT32_C(0x7f800000)};
-static const Binary wide = {52, -1074, F64_INFINITY};
+static const Binary binary16 = {.fraction = 10, .least = -24, .infinity = UINT16_C(0x7c00)};
+static const Binary single = {.fraction = 23, .least = -149, .infinity = UINT32_C(0x7f800000)};
+static const Binary wide = {.fraction = 52, .least = -1074, .infinity = F64_INFINITY};
 static const Binary *format(unsigned width) {
     if (width == 16) {
         return &binary16;
@@ -151,7 +151,7 @@ FloatOverflow float_overflow(unsigned from, unsigned to) {
     const int bias = -dest->least - (int)dest->fraction + 1;
     const uint64_t next = encode(src, bias + 1 - (int)src->fraction, UINT64_C(1) << src->fraction);
     const uint64_t step = UINT64_C(1) << (src->fraction - dest->fraction - 1);
-    return (FloatOverflow){next - step, src->infinity};
+    return (FloatOverflow){.first = next - step, .infinity = src->infinity};
 }
 
 uint64_t narrow_half(uint64_t wide_bits) {
@@ -282,10 +282,10 @@ bool parse_float(unsigned width, Text digits, uint64_t *bits) {
 static void write_digits(Buffer *out, Text digits, int exponent) {
     const size_t magnitude = (size_t)(exponent < 0 ? -exponent : exponent);
     if (exponent < -5 || exponent >= 16) {
-        append(out, (Text){digits.data, 1});
+        append(out, (Text){.data = digits.data, .length = 1});
         if (digits.length > 1) {
             repeat(out, '.', 1);
-            append(out, (Text){digits.data + 1, digits.length - 1});
+            append(out, (Text){.data = digits.data + 1, .length = digits.length - 1});
         }
         write_string(out, exponent < 0 ? "e-" : "e");
         decimal(out, magnitude);
@@ -300,9 +300,9 @@ static void write_digits(Buffer *out, Text digits, int exponent) {
             repeat(out, '0', whole - digits.length);
             write_string(out, ".0");
         } else {
-            append(out, (Text){digits.data, whole});
+            append(out, (Text){.data = digits.data, .length = whole});
             repeat(out, '.', 1);
-            append(out, (Text){digits.data + whole, digits.length - whole});
+            append(out, (Text){.data = digits.data + whole, .length = digits.length - whole});
         }
     }
 }
@@ -359,7 +359,7 @@ void show_float(Buffer *out, unsigned width, uint64_t bits) {
         ++exponent;
     }
 
-    char digits[17];
+    char digits[17] = {0};
     for (size_t i = 0; i < sizeof digits; i++) {
         char digit = '0';
         while (compare(&value, &unit) >= 0) {
@@ -385,7 +385,7 @@ void show_float(Buffer *out, unsigned width, uint64_t bits) {
                     ++digits[i];
                 }
             }
-            write_digits(out, (Text){digits, i + 1}, exponent);
+            write_digits(out, (Text){.data = digits, .length = i + 1}, exponent);
             return;
         }
         scale(&value, 10, 0);

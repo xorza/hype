@@ -33,7 +33,7 @@ Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data) 
     if (count) {
         qsort(offsets, count, sizeof(size_t), by_offset);
     }
-    return (Offsets){offsets, count};
+    return (Offsets){.items = offsets, .count = count};
 }
 
 const Function *language_function(const Checked *checked, Lang item) {
@@ -69,6 +69,20 @@ static Lang runtime_item(Intrinsic op) {
         return LI_NONE;
     }
 }
+size_t *unplaced(Arena *arena, size_t count) {
+    size_t *places = NEW(arena, size_t, count);
+    for (size_t i = 0; i < count; ++i) {
+        places[i] = UNPLACED;
+    }
+    return places;
+}
+// In every build: an address made of a place that was never set is a wrong program that runs.
+size_t placed(size_t at) {
+    if (at == UNPLACED) {
+        abort();
+    }
+    return at;
+}
 const Function *runtime_function(const Checked *checked, Intrinsic op) {
     return language_function(checked, runtime_item(op));
 }
@@ -91,7 +105,7 @@ static void name_message(Program *p, const Function *of, const char *level, Text
 static void refuse(Program *p, const Function *of, const char *before, const char *name,
                    const char *after) {
     const char *text = combine(p->arena, before, name, after);
-    const Text message = {text, strlen(text)};
+    const Text message = {.data = text, .length = strlen(text)};
     name_message(p, of, "error", message);
 }
 static void quote(Buffer *out, const char *name) {
@@ -116,9 +130,9 @@ static void conflict(Program *p, const Function *f, const char *library, const F
     write_string(&msg,
                  same ? ", and Linux looks a name up in every library, so one would run for both"
                       : ", and musl loads one library of a file's name");
-    name_message(p, f, "error", (Text){msg.data, msg.length});
+    name_message(p, f, "error", (Text){.data = msg.data, .length = msg.length});
     const char *note = "the other is here";
-    name_message(p, other, "note", (Text){note, strlen(note)});
+    name_message(p, other, "note", (Text){.data = note, .length = strlen(note)});
 }
 static size_t library_index(Imports *imports, const char *library) {
     size_t i = 0;
@@ -156,7 +170,7 @@ static bool system_imports(const Checked *checked, const Reached *reached, Impor
     *api = (Imports){.names = (const char **)NEW(arena, const char *, count + n),
                      .libraries = (const char **)NEW(arena, const char *, 1 + n),
                      .library = NEW(arena, size_t, count + n),
-                     .by_index = NEW(arena, size_t, checked->count),
+                     .by_index = unplaced(arena, checked->count),
                      .count = count};
     const Function **origins = (const Function **)NEW(arena, const Function *, count + n);
     for (size_t i = 0; i < count; ++i) {

@@ -12,17 +12,18 @@ Path *inner_path(const Path *path, const Member *member) {
 }
 Found find_path(Path *local, const Projection *field) {
     if (!field) {
-        return (Found){local, true};
+        return (Found){.path = local, .exact = true};
     }
     Found parent = find_path(local, field->parent);
     if (field->kind != FIELD_PATH) {
-        return (Found){parent.path, false};
+        return (Found){.path = parent.path, .exact = false};
     }
     if (!parent.exact) {
         return parent;
     }
     Path *inner = inner_path(parent.path, field->member);
-    return inner ? (Found){inner, true} : (Found){parent.path, false};
+    return inner ? (Found){.path = inner, .exact = true}
+                 : (Found){.path = parent.path, .exact = false};
 }
 static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     if (!field) {

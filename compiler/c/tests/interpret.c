@@ -38,7 +38,7 @@ static int run(Arena *arena, HostArguments args) {
     if (packages_for(&program, folder, ONE_PROGRAM, &requests) &&
         prepare_entry(&checked, requests)) {
         // The program under test must see even arguments that are not UTF-8.
-        const HostArguments rest = {args.count - first, args.values + first};
+        const HostArguments rest = {.count = args.count - first, .values = args.values + first};
         status = run_program(&checked, rest);
     }
     return flush(&program.diagnostics) ? status : EXIT_FAILURE;

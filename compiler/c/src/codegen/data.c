@@ -187,7 +187,7 @@ void patch_tables(Buffer *image, const ImageData *data, size_t start, const size
         for (size_t k = first; k < table->count; k++) {
             const Function *f = table->methods[k];
             if (f && f->index < data->checked->count && data->reachable[f->index]) {
-                patch(image, base + k * 8, entries[f->index] + data->delta - base, 8);
+                patch(image, base + k * 8, placed(entries[f->index]) + data->delta - base, 8);
             }
         }
         for (size_t field = table->count * 8; field < p->layout.size; field += 8) {

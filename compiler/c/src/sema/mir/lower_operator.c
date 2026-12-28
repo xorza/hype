@@ -14,7 +14,7 @@ static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, O
     const Type result = call->data.call->callee->result;
     assert(result.kind == ENUM_TYPE);
     assert(record_of(result)->variant_count == 3);
-    BasicBlock *outcomes[3];
+    BasicBlock *outcomes[3] = {0};
     for (size_t i = 0; i < 3; ++i) {
         Expr *variant = new_expr(b->arena, call->at->node, VARIANT, result, NULL);
         variant->value.variant = &record_of(result)->variants[i];

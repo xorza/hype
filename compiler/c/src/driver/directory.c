@@ -16,7 +16,7 @@ const char *join(Arena *arena, const char *base, const char *part) {
     const size_t n = own.length ? above.volume : strlen(base);
     const bool bare = own.length || (base[0] != '/' && n == above.volume);
     const char *between = bare || base[n - 1] == '/' ? "" : "/";
-    return combine(arena, copy_text(arena, (Text){base, n}), between, part);
+    return combine(arena, copy_text(arena, (Text){.data = base, .length = n}), between, part);
 }
 
 char *plain_path(Arena *arena, const char *path) {
@@ -148,7 +148,7 @@ Text file_name(const char *path) {
     while (start > root && path[start - 1] != '/') {
         --start;
     }
-    const Text name = {path + start, end - start};
+    const Text name = {.data = path + start, .length = end - start};
     return equals(name, ".") || equals(name, "..") ? (Text){0} : name;
 }
 
@@ -172,7 +172,7 @@ static bool make_folders(Arena *arena, const char *folder) {
         return false;
     }
     const size_t length = strlen(folder);
-    char *path = copy_text(arena, (Text){folder, length});
+    char *path = copy_text(arena, (Text){.data = folder, .length = length});
     for (size_t i = path_root(path).length; i < length; ++i) {
         if (path[i] == '/' && i && path[i - 1] != '/') {
             path[i] = 0;
@@ -188,18 +188,19 @@ static bool make_folders(Arena *arena, const char *folder) {
 WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     const Text name = file_name(path);
     if (!name.length) {
-        return (WriteError){path, EINVAL};
+        return (WriteError){.path = path, .number = EINVAL};
     }
     const size_t end = name_end(path, path_root(path).length, (size_t)(name.data - path));
     if (end) {
-        const char *parent = copy_text(arena, (Text){path, end});
+        const char *parent = copy_text(arena, (Text){.data = path, .length = end});
         if (!make_folders(arena, parent)) {
-            return (WriteError){parent, errno};
+            return (WriteError){.path = parent, .number = errno};
         }
     }
     if (!host_replace(arena, path, bytes, mode)) {
         const int saved = errno;
-        return (WriteError){path, path_kind(arena, path) == PATH_DIRECTORY ? EEXIST : saved};
+        return (WriteError){.path = path,
+                            .number = path_kind(arena, path) == PATH_DIRECTORY ? EEXIST : saved};
     }
     return (WriteError){0};
 }

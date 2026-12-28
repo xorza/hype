@@ -13,14 +13,14 @@ static uint64_t linux_open(System *io, const char *path, uint64_t flags, uint64_
     return posix_open(io, path, flags, mode);
 }
 static void statx(System *io, const char *path, Word dest) {
-    HostInfo info;
+    HostInfo info = {0};
     if (path_info(io, path, &info)) {
         unsigned char bytes[256] = {0};
         write_bits(bytes + 28, 2, info.mode);
         write_bits(bytes + 40, 8, info.size);
         write_bits(bytes + 112, 8, (uint64_t)info.modified.seconds);
         write_bits(bytes + 120, 4, info.modified.ns);
-        fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+        fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
     }
 }
 static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length) {
@@ -53,7 +53,7 @@ static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length
     const char *out = to_posix(&io->scratch, real);
     const size_t size = strlen(out);
     const size_t bytes = size < length ? size : (size_t)length;
-    fill_bytes(io, dest, (Text){out, bytes});
+    fill_bytes(io, dest, (Text){.data = out, .length = bytes});
     return bytes;
 }
 static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
@@ -79,7 +79,7 @@ static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
         folder->next++;
     }
     if (out.length) {
-        fill_bytes(io, dest, (Text){out.data, out.length});
+        fill_bytes(io, dest, (Text){.data = out.data, .length = out.length});
     } else if (folder->next < folder->entries.count) {
         fail_call(io, IO_INVALID);
     }
@@ -90,7 +90,9 @@ static void linux_clock(System *io, uint64_t clock, Word dest) {
         fill_time(io, dest, wall_clock());
     } else if (clock == 1) {
         const uint64_t ns = elapsed_ns(io);
-        fill_time(io, dest, (UnixTime){(int64_t)(ns / 1000000000U), (uint32_t)(ns % 1000000000U)});
+        fill_time(
+            io, dest,
+            (UnixTime){.seconds = (int64_t)(ns / 1000000000U), .ns = (uint32_t)(ns % 1000000000U)});
     } else {
         fail_call(io, IO_INVALID);
     }

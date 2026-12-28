@@ -42,7 +42,7 @@ void stop_after_never(Builder *b) {
 }
 void cleanup(Builder *b, const Local *storage, const Expr *defer) {
     Cleanup *action = NEW(&b->scratch, Cleanup, 1);
-    *action = (Cleanup){storage, defer, b->cleanup};
+    *action = (Cleanup){.storage = storage, .deferred = defer, .outer = b->cleanup};
     b->cleanup = action;
 }
 size_t local(Builder *b, Type type, const char *name) {
@@ -485,7 +485,7 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
 }
 static void loop_body(Builder *b, const Expr *expr) {
     LoopTargets *outer = b->loop;
-    LoopTargets loop = {fresh(b), fresh(b), b->cleanup};
+    LoopTargets loop = {.head = fresh(b), .exit = fresh(b), .mark = b->cleanup};
     jump(b, loop.head);
     place(b, loop.head);
     const Expr *body = expr->first;
@@ -540,7 +540,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     const Projection *field = NULL;
-    Operand a;
+    Operand a = {.slot = SIZE_MAX};
     if (op >= V_ASSIGN) {
         const Operand target = operand(b, lhs);
         dest = target.slot;
@@ -568,7 +568,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 drop && (!source || source == assigned_binding(lhs) || behind_loan(b, rhs));
             const bool first = aside || !inert(rhs);
             const Operand old = {.slot = dest, .field = field, .type = lhs->type};
-            Operand value;
+            Operand value = {.slot = SIZE_MAX};
             if (first) {
                 value = aside ? in_temp(b, rhs) : operand_apart(b, rhs);
                 recheck(b, target, expr);
@@ -800,7 +800,7 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
 
 static void lower_builtin(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
-    Operand inputs[3];
+    Operand inputs[3] = {{.slot = SIZE_MAX}, {.slot = SIZE_MAX}, {.slot = SIZE_MAX}};
     Instruction op = {.kind = INTRINSIC, .at = expr, .dest = dest, .args = inputs};
     Evaluation plan = evaluation(arg);
     inputs[0] = capture(b, arg, &plan);

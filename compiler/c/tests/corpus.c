@@ -11,9 +11,10 @@ static int check(Arena *arena, const char *path, Grammar grammar, const char *ex
         return 1;
     }
     const char *base = strrchr(path, '/');
-    Syntax s = {.arena = arena,
-                .file = source_make(arena, base ? base + 1 : path,
-                                    (Text){input.data ? input.data : "", input.length})};
+    Syntax s = {
+        .arena = arena,
+        .file = source_make(arena, base ? base + 1 : path,
+                            (Text){.data = input.data ? input.data : "", .length = input.length})};
     Buffer out = {.arena = arena};
     describe(&s, grammar, &out);
     if (!expected) {
@@ -44,7 +45,7 @@ int main(int argc, char **argv) {
     if (argc < 3) {
         return 2;
     }
-    jmp_buf exhausted;
+    jmp_buf exhausted = {0};
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         return 1;

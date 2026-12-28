@@ -266,7 +266,7 @@ static bool external_call(const Externals *externals, const Stack *stack, const 
     if (f->intrinsic == SYSCALL) {
         result->syscall = args[0].bits;
     }
-    const External external = {f, args, count};
+    const External external = {.function = f, .args = args, .arity = count};
     if (!externals->answer(externals->context, external, &returned)) {
         return false;
     }
@@ -535,7 +535,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             return;
         }
         steps -= cost;
-        const Stack current = {s, frame};
+        const Stack current = {.storage = s, .frame = frame};
         const Stack *stack = &current;
         const Mir *mir = function->mir;
         Cells dest = {0};
@@ -683,11 +683,11 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         case ADDRESS:
             if (dest.bytes) {
                 const Operand *of = &i->args[0];
-                Word ptr;
+                Word ptr = {0};
                 if (of->slot == SIZE_MAX) {
                     const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
                     ptr = borrow_data(s, i->data.constant, layout_of(of->type),
-                                      (DataSource){GLOBAL_BYTES, value});
+                                      (DataSource){.kind = GLOBAL_BYTES, .expr = value});
                 } else {
                     ptr = address_of(stack, mir, of);
                 }
@@ -842,7 +842,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             Frame *caller = frame_at(machine, --depth);
             const Instruction *call = caller->call;
             if (call->dest != SIZE_MAX && result_layout.size) {
-                const Stack parent = {s, caller};
+                const Stack parent = {.storage = s, .frame = caller};
                 const Cells into = place_cells(&parent, caller->function->mir, call->dest,
                                                call->field, result_layout, MODIFY);
                 if (s->fault) {

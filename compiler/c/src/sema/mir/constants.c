@@ -106,7 +106,7 @@ static void store(Checked *checked, const Expr *e, size_t offset) {
     } else if (e->kind == BORROW || e->kind == UNSIZE) {
         const Expr *value = e->kind == UNSIZE ? e->first->first : e->first;
         const size_t target = promote(checked, value);
-        relocate(checked, offset, target, (DataSource){GLOBAL_BYTES, value},
+        relocate(checked, offset, target, (DataSource){.kind = GLOBAL_BYTES, .expr = value},
                  layout_of(value->type));
         if (e->kind == UNSIZE) {
             write_bits((unsigned char *)pool->data + offset + 8, 8, array_length(value->type));
@@ -126,7 +126,7 @@ static void store(Checked *checked, const Expr *e, size_t offset) {
         }
     } else if (reference(e->type)) {
         const Text text = e->value.text;
-        relocate(checked, offset, pool->length, (DataSource){TEXT_BYTES, e},
+        relocate(checked, offset, pool->length, (DataSource){.kind = TEXT_BYTES, .expr = e},
                  laid_out(text.length, 1));
         write_bits((unsigned char *)pool->data + offset + 8, 8, text.length);
         append(pool, text);
@@ -185,7 +185,11 @@ static bool is_number(Type type) {
 static void reach(Retention *keep, KeptBlock *block, size_t offset, Type element, size_t count) {
     if (count) {
         Reached *item = NEW(keep->storage->arena, Reached, 1);
-        *item = (Reached){block, element, offset, count, keep->open};
+        *item = (Reached){.block = block,
+                          .element = element,
+                          .offset = offset,
+                          .count = count,
+                          .next = keep->open};
         keep->open = item;
     }
 }
@@ -339,7 +343,7 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         b->start = align_up(pool->length, b->layout.alignment);
         repeat(pool, 0, b->start - pool->length);
         const size_t length = b->layout.size;
-        append(pool, (Text){(const char *)b->cells.bytes, length});
+        append(pool, (Text){.data = (const char *)b->cells.bytes, .length = length});
         b->layout.size = align_up(length, b->layout.alignment);
         repeat(pool, 0, b->layout.size - length);
     }
