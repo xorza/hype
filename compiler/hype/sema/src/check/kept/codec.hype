@@ -141,15 +141,16 @@ local struct BodyReader {
 
 /// What a body names and none did that was read before it, of which the program is to know more.
 local struct Met {
-    /// Functions, whose signature says whether the compiler supplies them.
-    local functions: Vec<DefId>,
+    /// Functions, whose signature says whether the compiler supplies them, and the variables of libraries, whose
+    /// signature is their type.
+    local signed: Vec<DefId>,
     /// The types of data, which are laid out.
     local types: Vec<TyId>,
 }
 
 impl Met {
     local fn new(heap: Heap) -> Met {
-        Met(functions: Vec.new(heap), types: Vec.new(heap))
+        Met(signed: Vec.new(heap), types: Vec.new(heap))
     }
 }
 
@@ -465,8 +466,8 @@ impl Kept for DefId {
             let package = PackageId.read(from)
             let first = from.program.sources.packages[package].declared.start()
             let def = DefId.new(first + from.number())
-            if from.program.defs[def].kind is .Fn | .ExternFn {
-                from.met.functions.push(def)
+            if from.program.defs[def].kind is .Fn | .ExternFn | .ExternLet {
+                from.met.signed.push(def)
             }
             def
         })

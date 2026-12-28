@@ -211,10 +211,10 @@ local fn take_body(program: &mut Program, def: DefId) -> bool {
         None => Vec.new(heap),
     }
     program.bodies.taken.insert(package, kept.move()).drop()
-    met.functions.push(def)
-    for function in &met.functions {
-        let module = program.defs[*function].module
-        let _ = signature(&mut Resolver.new(program, module), *function)
+    met.signed.push(def)
+    for signed in &met.signed {
+        let module = program.defs[*signed].module
+        let _ = signature(&mut Resolver.new(program, module), *signed)
     }
     for ty in &met.types {
         fill(program, *ty, &NO_BOUNDS)
@@ -330,10 +330,14 @@ fn four_packages(
     mut program = Program.new(heap, target)
     let root = add_package(
         &mut program,
-        "Package(name: \"test.program\", allow_effects: (One: [\"test.lib\"], Two: [\"test.lib\"]))",
+        "Package(name: \"test.program\", dependencies: (lib: Path(\"lib\")), allow_unsafe: [\"test.lib\"], allow_effects: (One: [\"test.lib\"], Two: [\"test.lib\"]))",
         Role.Built,
     )
-    let near = add_package(&mut program, "Package(name: \"test.lib\")", Role.Dependency)
+    let near = add_package(
+        &mut program,
+        "Package(name: \"test.lib\", has_unsafe: true)",
+        Role.Dependency,
+    )
     let name_of = program.symbols.intern("lib")
     program.add_dependency(root, name_of, near)
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
@@ -521,4 +525,36 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             panic("${text}\n---\n${expected}")
         }
     }
+}
+
+test "what a body from another program names has its signature" fn(heap: Heap) {
+    let lib = "
+        unsafe extern \"libfoo.so\" let level: i32
+        unsafe extern \"libfoo.so\" fn raise(by: i32) -> i32
+        fn asked() -> i32 { 1 }
+        fn unnamed() -> i32 { 2 }
+        export fn reached() -> i32 { asked() + unsafe { level + raise(1) } }
+    "
+    let main = "use lib.lib.reached\nfn main() { reached().drop() }"
+    (program: mut before, ..) = four_packages(heap, main, lib, false)
+    leave_bodies(&mut before)
+    check(&mut before)
+    if !before.is_sound() {
+        panic("${rendered(&before)}")
+    }
+    (mut program:, lib: let near) = four_packages(heap, main, lib, false)
+    for proof in proofs(&before) {
+        if proof.package == near {
+            prove(&mut program, proof.move())
+        }
+    }
+    check(&mut program)
+    mut known = String.new(heap)
+    for index in program.sources.packages[near].declared {
+        let def = DefId.new(index)
+        if program.defs.signatures[def] is .Done(Ok(_)) {
+            known.append("${program.name(def)} ")
+        }
+    }
+    assert(known.as_str() == "level raise asked reached ")
 }
