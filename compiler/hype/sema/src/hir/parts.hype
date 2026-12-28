@@ -1,0 +1,129 @@
+//! The expressions that an expression holds.
+
+use collections.id.items_of
+use collections.list_pool.IdList
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use hir.{Expr, ExprId, Hir}
+
+/// How often a part is evaluated as what holds it is.
+@derive(Copy, Eq)
+pub enum Turn {
+    Once,
+    /// Not at all, or more than once, or later.
+    Maybe,
+}
+
+/// An expression that another holds, and when it runs as that one does.
+@derive(Copy)
+pub struct Part { pub part: ExprId, pub turn: Turn }
+
+/// Pushes the parts of an expression, in the order they are evaluated.
+pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
+    match hir.tables.exprs[expr] {
+        .Literal(_) |
+        .Binding(_) |
+        .Function(_) |
+        .Global(_) |
+        .Constant(..) |
+        .Break |
+        .Continue |
+        .Error => { },
+        .Let(value:, ..) |
+        .Own(value) |
+        .Field(base: value, ..) |
+        .Len(value) |
+        .Unsize(value) |
+        .Unmark(value) |
+        .Implementation(value) |
+        .Pointer(value) |
+        .Unary(operand: value, ..) |
+        .Convert(value:, ..) |
+        .Is(scrutinee: value, ..) |
+        .Ref(place: value, ..) |
+        .Deref(value) |
+        .Move(value) |
+        .Drop(value) => push(out, value, Turn.Once),
+        .Call(args:, ..) => push_all(hir, out, args, Turn.Once),
+        .CallFn(callee:, args:) => {
+            push(out, callee, Turn.Once)
+            push_all(hir, out, args, Turn.Once)
+        },
+        .Struct(inits) | .Variant(inits:, ..) => {
+            for init in items_of(hir.tables.inits.as_slice(), inits) {
+                push(out, init.value, Turn.Once)
+            }
+        },
+        .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
+        .Index(base:, index:) => {
+            push(out, base, Turn.Once)
+            push(out, index, Turn.Once)
+        },
+        .Slice(base:, start:, end:, ..) => {
+            push(out, base, Turn.Once)
+            for one in &[start, end] {
+                if *one is Some(one) {
+                    push(out, one, Turn.Once)
+                }
+            }
+        },
+        .MulAdd(floats) => for float in &floats {
+            push(out, *float, Turn.Once)
+        },
+        .Binary(lhs:, rhs:, ..) => {
+            push(out, lhs, Turn.Once)
+            push(out, rhs, Turn.Once)
+        },
+        .Logic(lhs:, rhs:, ..) => {
+            push(out, lhs, Turn.Once)
+            push(out, rhs, Turn.Maybe)
+        },
+        .Assign(place:, value:, ..) => {
+            push(out, place, Turn.Once)
+            push(out, value, Turn.Once)
+        },
+        .Block(stmts:, tail:) => {
+            push_all(hir, out, stmts, Turn.Once)
+            if tail is Some(tail) {
+                push(out, tail, Turn.Once)
+            }
+        },
+        .If(cond:, then:, otherwise:) => {
+            push(out, cond, Turn.Once)
+            push(out, then, Turn.Maybe)
+            if otherwise is Some(otherwise) {
+                push(out, otherwise, Turn.Maybe)
+            }
+        },
+        .Chosen(branches:, ..) => push_all(hir, out, branches, Turn.Maybe),
+        // The condition runs before each turn.
+        .While(cond:, body:) => {
+            push(out, cond, Turn.Maybe)
+            push(out, body, Turn.Maybe)
+        },
+        .Loop(body) => push(out, body, Turn.Maybe),
+        .Match(scrutinees:, arms:) => {
+            push_all(hir, out, scrutinees, Turn.Once)
+            for arm in items_of(hir.tables.arms.as_slice(), arms) {
+                if arm.guard is Some(guard) {
+                    push(out, guard, Turn.Maybe)
+                }
+                push(out, arm.value, Turn.Maybe)
+            }
+        },
+        // It runs as its block ends.
+        .Defer(value) => push(out, value, Turn.Maybe),
+        .Return(value) => if value is Some(value) { push(out, value, Turn.Once) },
+    }
+}
+
+fn push(out: &mut Vec[Part], part: ExprId, turn: Turn) {
+    out.push(Part(part:, turn:))
+}
+
+fn push_all(hir: &Hir, out: &mut Vec[Part], parts: IdList[Expr], turn: Turn) {
+    for part in hir.tables.lists.get(parts) {
+        push(out, *part, turn)
+    }
+}
