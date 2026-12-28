@@ -130,7 +130,8 @@ struct ArrayType {
     const Parameter *parameter;
 };
 
-// The record a type names, whose fields may not be known: `record_of` finds them.
+// The record a type names, whose fields may not be known: `record_of` finds them. A tuple's are,
+// and what only reads those lays nothing out: what an argument of a type is may have no end.
 static inline const Record *record_if_any(Type type) {
     switch (type.kind) {
     case STRUCT_TYPE:

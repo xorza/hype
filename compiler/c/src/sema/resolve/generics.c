@@ -640,8 +640,8 @@ static bool gives_parameter(Type type) {
         return depends_on_arguments(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (gives_parameter(record_of(type)->members[i].type)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (gives_parameter(named_record(type)->members[i].type)) {
                 return true;
             }
         }

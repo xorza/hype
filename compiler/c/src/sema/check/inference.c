@@ -194,8 +194,8 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
         return contains(f->result, needle, depth + 1, headers);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            if (contains(record_of(type)->members[i].type, needle, depth + 1, headers)) {
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            if (contains(named_record(type)->members[i].type, needle, depth + 1, headers)) {
                 return true;
             }
         }
@@ -246,8 +246,8 @@ bool holds_error(Type type, size_t depth) {
         return holds_error(f->result, depth + 1);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            if (holds_error(record_of(type)->members[i].type, depth + 1)) {
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            if (holds_error(named_record(type)->members[i].type, depth + 1)) {
                 return true;
             }
         }
@@ -352,11 +352,11 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
                                           signature_of(resolve_type(mode.arena, b))));
     }
     if (a.kind == TUPLE_TYPE) {
-        if (record_of(a)->count != record_of(b)->count) {
+        if (named_record(a)->count != named_record(b)->count) {
             return false;
         }
-        for (size_t i = 0; i < record_of(a)->count; i++) {
-            const Member *x = &record_of(a)->members[i], *y = &record_of(b)->members[i];
+        for (size_t i = 0; i < named_record(a)->count; i++) {
+            const Member *x = &named_record(a)->members[i], *y = &named_record(b)->members[i];
             if (strcmp(x->name, y->name) != 0 || !unify(x->type, y->type, depth + 1, mode)) {
                 return false;
             }
@@ -509,8 +509,8 @@ static bool mentions(Type type, const Parameter *p) {
         return mentions(f->result, p);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (mentions(record_of(type)->members[i].type, p)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (mentions(named_record(type)->members[i].type, p)) {
                 return true;
             }
         }
@@ -916,8 +916,8 @@ static void abandon(Type type, size_t depth) {
         }
         abandon(f->result, depth + 1);
     } else if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            abandon(record_of(type)->members[i].type, depth + 1);
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            abandon(named_record(type)->members[i].type, depth + 1);
         }
     } else {
         const Generics g = variable_arguments(type);
@@ -1035,8 +1035,8 @@ static bool holds_closure(Type type, bool within) {
         return holds_closure(f->result, true);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (holds_closure(record_of(type)->members[i].type, within)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (holds_closure(named_record(type)->members[i].type, within)) {
                 return true;
             }
         }

@@ -151,8 +151,8 @@ static Tag exposure_of_type(Type type, Tag outer) {
         }
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            outer = exposure_of_type(record_of(type)->members[i].type, outer);
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            outer = exposure_of_type(named_record(type)->members[i].type, outer);
         }
     } else if (record_if_any(type) && named_record(type)->item) {
         return exposure_of_args(named_record(type)->generics,

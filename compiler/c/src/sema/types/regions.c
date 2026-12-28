@@ -30,8 +30,8 @@ size_t region_count(Type type) {
     if (type.kind == FUNCTION_TYPE) {
         count += 1 + signature_of(type)->given_count;
     } else if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            count += region_count(record_of(type)->members[i].type);
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            count += region_count(named_record(type)->members[i].type);
         }
     } else if (record_if_any(type) || type.kind == DYN_TYPE) {
         count += type.kind == DYN_TYPE || own_region(type) ? 1U : 0U;
@@ -48,8 +48,8 @@ bool in_doubt(Type type) {
         type = *element_of(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (in_doubt(record_of(type)->members[i].type)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (in_doubt(named_record(type)->members[i].type)) {
                 return true;
             }
         }
@@ -74,8 +74,8 @@ bool surely_refers(Type type) {
         type = *element_of(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (surely_refers(record_of(type)->members[i].type)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (surely_refers(named_record(type)->members[i].type)) {
                 return true;
             }
         }
@@ -118,11 +118,11 @@ SourceRegion declared_region(Type pattern, Type type, size_t position) {
         return (SourceRegion){0};
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count && i < record_of(pattern)->count; i++) {
-            const Type item = record_of(type)->members[i].type;
+        for (size_t i = 0; i < named_record(type)->count && i < named_record(pattern)->count; i++) {
+            const Type item = named_record(type)->members[i].type;
             const size_t count = region_count(item);
             if (position < count) {
-                return declared_region(record_of(pattern)->members[i].type, item, position);
+                return declared_region(named_record(pattern)->members[i].type, item, position);
             }
             position -= count;
         }
@@ -342,8 +342,8 @@ static void info_at(Type type, size_t first, size_t position, RegionInfo *info) 
         return;
     }
     if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        for (size_t j = 0; j < record_of(type)->count; ++j) {
-            const Type item = record_of(type)->members[j].type;
+        for (size_t j = 0; j < named_record(type)->count; ++j) {
+            const Type item = named_record(type)->members[j].type;
             const size_t end = first + region_count(item);
             if (position < end) {
                 info_at(item, first, position, info);

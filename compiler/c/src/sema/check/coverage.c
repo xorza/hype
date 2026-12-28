@@ -79,7 +79,7 @@ static size_t field_total(const Type *type, Head head) {
         return record_of(*type)->variants[head.bits].count;
     }
     if (type->kind == TUPLE_TYPE || type->kind == STRUCT_TYPE) {
-        return record_of(*type)->count;
+        return named_record(*type)->count;
     }
     return reference(*type) ? 1 : 0;
 }

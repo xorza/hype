@@ -53,8 +53,8 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
             added += held_parameters(owner, args.args[j].type, path);
         }
     } else if (type.kind == TUPLE_TYPE) {
-        for (size_t j = 0; j < record_of(type)->count; ++j) {
-            added += held_parameters(owner, record_of(type)->members[j].type, path);
+        for (size_t j = 0; j < named_record(type)->count; ++j) {
+            added += held_parameters(owner, named_record(type)->members[j].type, path);
         }
     } else if (record_if_any(type)) {
         const Generics args = named_record(type)->generics;

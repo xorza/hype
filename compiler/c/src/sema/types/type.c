@@ -128,8 +128,8 @@ bool copyable(Type type) {
         return record_copy(type);
     }
     if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(type)->count; ++i) {
-            if (!copyable(record_of(type)->members[i].type)) {
+        for (size_t i = 0; i < named_record(type)->count; ++i) {
+            if (!copyable(named_record(type)->members[i].type)) {
                 return false;
             }
         }
@@ -248,11 +248,11 @@ bool same_type(Type a, Type b) {
         if (record_if_any(a) == record_if_any(b)) {
             return true;
         }
-        if (record_of(a)->count != record_of(b)->count) {
+        if (named_record(a)->count != named_record(b)->count) {
             return false;
         }
-        for (size_t i = 0; i < record_of(a)->count; i++) {
-            const Member *x = &record_of(a)->members[i], *y = &record_of(b)->members[i];
+        for (size_t i = 0; i < named_record(a)->count; i++) {
+            const Member *x = &named_record(a)->members[i], *y = &named_record(b)->members[i];
             if (strcmp(x->name, y->name) != 0 || !same_type(x->type, y->type)) {
                 return false;
             }
@@ -300,8 +300,8 @@ uint64_t type_hash(Type type) {
     case ENUM_TYPE:
         return pointer_hash(hash, record_if_any(type));
     case TUPLE_TYPE:
-        for (size_t i = 0; i < record_of(type)->count; i++) {
-            const Member *const member = &record_of(type)->members[i];
+        for (size_t i = 0; i < named_record(type)->count; i++) {
+            const Member *const member = &named_record(type)->members[i];
             hash = hashed(hashed(hash, name_hash(member->name)), type_hash(member->type));
         }
         return hash;

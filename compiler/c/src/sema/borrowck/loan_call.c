@@ -24,8 +24,8 @@ static ParamUse holding(Type type, const Parameter *p) {
     } else if (type.kind == FUNCTION_TYPE) {
         held = holding(signature_of(type)->result, p);
     } else if (type.kind == TUPLE_TYPE || is_closure(type)) {
-        for (size_t i = 0; i < record_of(type)->count && held != HANDED; ++i) {
-            held = strongest(held, holding(record_of(type)->members[i].type, p));
+        for (size_t i = 0; i < named_record(type)->count && held != HANDED; ++i) {
+            held = strongest(held, holding(named_record(type)->members[i].type, p));
         }
     } else if (record_if_any(type) || type.kind == DYN_TYPE) {
         const Generics args =

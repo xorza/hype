@@ -157,7 +157,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         return name.data;
     }
     if (type.kind == TUPLE_TYPE) {
-        const Record *tuple = record_of(type);
+        const Record *tuple = named_record(type);
         Member *fields = NEW(arena, Member, tuple->count);
         for (size_t i = 0; i < tuple->count; ++i) {
             fields[i] = tuple->members[i];
@@ -269,8 +269,8 @@ static void infer_type(Generics g, Type pattern, Type actual) {
         return;
     }
     if (pattern.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < record_of(pattern)->count; i++) {
-            const Member *field = &record_of(pattern)->members[i];
+        for (size_t i = 0; i < named_record(pattern)->count; i++) {
+            const Member *field = &named_record(pattern)->members[i];
             const Member *other = member_of(actual, field->name);
             if (other) {
                 infer_type(g, field->type, other->type);
@@ -360,10 +360,10 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         return reference_to(arena, pattern.kind, item);
     }
     if (pattern.kind == TUPLE_TYPE) {
-        const size_t count = record_of(pattern)->count;
+        const size_t count = named_record(pattern)->count;
         Member *fields = NEW(arena, Member, count);
         for (size_t i = 0; i < count; i++) {
-            fields[i] = record_of(pattern)->members[i];
+            fields[i] = named_record(pattern)->members[i];
             fields[i].type = substitute(arena, g, fields[i].type);
             if (fields[i].type.kind == UNKNOWN) {
                 return unknown_type();

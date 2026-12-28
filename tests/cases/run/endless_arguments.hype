@@ -1,0 +1,17 @@
+//- package.hype
+name = "corpus.endless_arguments"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "{repo}/library/std"))
+//- src/main.hype
+// An argument that no value holds may lead to types without an end: nothing asks what they hold.
+use core.mem.size_of
+use std.out.Out
+
+struct Outer[T] { inner: Inner[(a: T, b: T)] }
+struct Inner[T, U = (outer: Outer[T])] { it: u8 }
+
+fn main()
+        uses Out {
+    let outer = Outer[u8](inner: Inner(it: 7))
+    Out.print("${outer.inner.it} of ${size_of[Outer[u8]]()}")
+}
