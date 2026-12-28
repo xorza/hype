@@ -1,8 +1,11 @@
 //! The bodies that a program leaves to the ones after it, and takes from those before it in place of a check.
 
 use check.closure.declare_closure
-use check.kept.codec.{BodyReader, BodyWriter, Kept}
+use check.kept.codec.{BodyReader, BodyWriter, Kept, Met}
 use core.alloc.Heap
+use core.cmp.Ord
+use core.iter.Iterator
+use core.map.Map
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
@@ -15,21 +18,24 @@ use program.Program
 use program.body_state.BodyState
 use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind}
-use program.instance.Instance
-use program.kept_bodies.{BodyRows, KeptBodies}
+use program.instance.{Instance, InstanceId, specialized}
+use program.kept_bodies.{BodyRows, KeptBodies, Placed}
+use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
+use program.names.instance_path
 use program.package.{PackageId, Role}
 use program.package_proof.{leave_bodies, proofs, prove}
 use program.signature.Signature
 use program.tests.{add_package, rendered}
 use program.trait_ref.BoundsOf
-use program.ty.TyId
+use program.ty.{Arg, ClosureTy, DynTy, TyId}
 use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.signatures.signature
 use source.source_file.file_of
 use syntax.node.NodeId
 use target.platform.Target
+use types.subst.fill
 use value.symbol.Symbol
 
 /// Says that the check of `def`, with `closures` in it, asked for the number of a type.
@@ -44,15 +50,61 @@ pub(parent) fn note_asked(program: &mut Program, def: DefId, closures: &[DefId])
     }
 }
 
+/// Which package has the body of `def` among its own: that of its definition, or of an instance of a function that reflects
+/// the one that depends on all others that the instance names, as a proof of it is of the same files of these. `None` where
+/// there is none.
+fn home_of(program: &Program, def: DefId) -> Option[PackageId] {
+    if program.is_declared(def) {
+        return Some(program.package_of(def))
+    }
+    let instance = specialized(program, def)?
+    mut named = Vec.from(program.heap, [program.package_of(instance.def)])
+    for arg in &program.types.args[instance.args] {
+        packages_of(program, *arg, |package| named.push(package))
+    }
+    let sources = &program.sources
+    mut home = named[0]
+    for package in &named {
+        if *package != home && sources.depends_on(program.heap, *package, home) {
+            home = *package
+        }
+    }
+    let knows_all = named
+        .iter()
+        .all(|package| *package == home || sources.depends_on(program.heap, home, *package))
+    knows_all.then(|| home)
+}
+
+/// Runs `then` with the package of each definition that `arg` names.
+fn packages_of(program: &Program, arg: Arg, then: &mut fn(PackageId)) {
+    let ty = match arg {
+        .Ty(ty) => ty,
+        .Value(_) => return,
+    }
+    match program.types[ty] {
+        .Adt(def:, ..) | .Closure(ClosureTy(def:, ..)) | .Dyn(DynTy(def:, ..)) => {
+            then(program.package_of(def))
+        },
+        _ => { },
+    }
+    program.types
+        .any_part(ty, |part| {
+            packages_of(program, part, then)
+            false
+        })
+        .drop()
+}
+
 /// Leaves the body of the function `def`, which is right, with `closures` in it, where the program leaves those of its
 /// package. One that has what no other program knows stays out, and is checked by each.
 pub(parent) fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
-    let package = program.package_of(def)
-    let is_left = program.bodies.left is Some(_) &&
-        program.is_declared(def) &&
-        !program.sources.packages[package].is_built() &&
-        program.sources.core != Some(package)
-    if !is_left {
+    if program.bodies.left is None {
+        return
+    }
+    let package = home_of(program, def) else return
+    if program.sources.packages[package].is_built() ||
+            program.sources.core == Some(package) ||
+            program.proven.contains(&package) {
         return
     }
     let heap = program.heap
@@ -61,28 +113,34 @@ pub(parent) fn leave_body(program: &mut Program, def: DefId, closures: &[DefId])
         left.insert(package, BodyRows.new(heap)).drop()
     }
     let rows = left.get_mut(&package) else { panic("it was put there") }
-    if body_bytes(program, rows, def, closures) is Some(bytes) {
-        let place = def.index() - program.sources.packages[package].declared.start()
+    let declared = program.sources.packages[package].declared
+    let instance = specialized(program, def)
+    let place = if instance is None {
+        def.index() - declared.start()
+    } else {
+        rows.instance_place(declared.len())
+    }
+    if body_bytes(program, rows, place, instance, def, closures) is Some(bytes) {
         rows.push_body(place, bytes.as_slice())
     }
     program.bodies.left = Some(left.move())
 }
 
-/// The body of the function `def` and those of `closures` in it, or `None` where they have what no other program knows.
+/// The body of the function `def` and those of `closures` in it, after the instance that it is of where it is one's, or `None`
+/// where they have what no other program knows.
 fn body_bytes(
     program: &Program,
     rows: &mut BodyRows,
+    place: usize,
+    instance: Option[Instance],
     def: DefId,
     closures: &[DefId],
 ) -> Option[Vec[u8]] {
-    mut to = BodyWriter(
-        program:,
-        of: rows,
-        def:,
-        closures:,
-        bytes: Vec.new(program.heap),
-        is_shared: true,
-    )
+    let bytes = Vec.new(program.heap)
+    mut to = BodyWriter(program:, of: rows, place:, closures:, bytes: bytes.move(), is_shared: true)
+    if instance is Some(instance) {
+        instance.write(&mut to)
+    }
     to.number(closures.len())
     for closure in closures {
         let Def(name:, node:, ..) = program.defs[*closure]
@@ -106,41 +164,71 @@ fn body_of(program: &Program, def: DefId) -> &Mir {
     if program.instances.generic(def) is Some(mir) {
         return mir
     }
-    let instance = program.instances.find(&Instance(def:, args: NO_ARGS))
-    let made = program.instances.made_of(instance else { panic("it is named as it is kept") })
+    let made = program.instances.made_of(instance_of(program, def))
     &(made else { panic("a body that is right is kept") }).mir
+}
+
+/// The instance that a function with no parameters is, or a closure with none.
+fn instance_of(program: &Program, def: DefId) -> InstanceId {
+    if program.defs.specialized.get(&def) is Some(instance) {
+        return *instance
+    }
+    let instance = program.instances.find(&Instance(def:, args: NO_ARGS))
+    instance else { panic("it is named as it is kept") }
 }
 
 /// Takes the body of the function `def` from those that a program before this one left. Gives whether it is there.
 pub(parent) fn take_body(program: &mut Program, def: DefId) -> bool {
-    let package = program.package_of(def)
-    if program.bodies.taken.get(&package) is None || !program.is_declared(def) {
+    if program.bodies.taken.is_empty() {
         return false
     }
+    let package = home_of(program, def) else { return false }
     let heap = program.heap
-    let kept = program.bodies.taken.get_mut(&package) else { panic("it is there") }
+    let kept = program.bodies.taken.get_mut(&package) else { return false }
     // What reads a body asks for no other.
     mut kept = replace(kept, KeptBodies.none(heap))
     if !kept.is_in_order {
-        if !is_in_order(program, &mut kept, def) {
+        if !is_in_order(program, &mut kept) {
             program.bodies.taken.remove(&package).drop()
             return false
         }
         kept.is_in_order = true
     }
-    let place = def.index() - program.sources.packages[package].declared.start()
-    let start = kept.body(place) else {
-        program.bodies.taken.insert(package, kept.move()).drop()
-        return false
+    mut met = Met.new(heap)
+    let declared = program.sources.packages[package].declared
+    let body = match specialized(program, def) {
+        Some(instance) => {
+            if kept.instances is None {
+                kept.instances = Some(instances_of(program, &mut kept, declared.len(), &mut met))
+            }
+            match &kept.instances {
+                Some(instances) => instances.get(&instance).map(|body| *body),
+                None => None,
+            }
+        },
+        None => kept.body(def.index() - declared.start()),
     }
-    let ReadBodies(bodies:, functions:) = read_bodies(program, &mut kept, def, start)
+    let bodies = match body {
+        Some(body) => read_bodies(program, &mut kept, def, body, &mut met),
+        None => Vec.new(heap),
+    }
     program.bodies.taken.insert(package, kept.move()).drop()
-    // What each states says whether the compiler supplies it.
-    for function in &functions {
+    met.functions.push(def)
+    for function in &met.functions {
         let module = program.defs[*function].module
         let _ = signature(&mut Resolver.new(program, module), *function)
     }
-    let env = program.env_of(BoundsOf.Def(def), program.defs.bounds[def])
+    for ty in &met.types {
+        fill(program, *ty, &NO_BOUNDS)
+    }
+    if bodies.is_empty() {
+        return false
+    }
+    let declared = match specialized(program, def) {
+        Some(instance) => instance.def,
+        None => def,
+    }
+    let env = program.env_of(BoundsOf.Def(declared), program.defs.bounds[declared])
     let is_generic = !program.defs.generics[def].is_empty()
     for (def:, mut mir:) in bodies.move() {
         mir.env = env
@@ -149,7 +237,8 @@ pub(parent) fn take_body(program: &mut Program, def: DefId) -> bool {
             program.instances.keep_generic(heap, def, &mir)
         } else {
             let signature = program.signature(def)
-            let instance = program.instances.name(Instance(def:, args: NO_ARGS))
+            let instance = program.defs.specialized.get(&def).map(|instance| *instance)
+            let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
             program.instances.keep(heap, instance, &mir, signature)
         }
         program.defs.bodies[def] = Lazy.Done(Ok(BodyState.Kept))
@@ -157,18 +246,34 @@ pub(parent) fn take_body(program: &mut Program, def: DefId) -> bool {
     true
 }
 
-/// A function's body after those of the closures in it, and the functions that they name.
-struct ReadBodies { bodies: Vec[(def: DefId, mir: Mir)], functions: Vec[DefId] }
+/// The instances whose bodies `kept` has, past those of the `declared_count` definitions of its package. `met` gets
+/// what they name.
+fn instances_of(
+    program: &mut Program,
+    kept: &mut KeptBodies,
+    declared_count: usize,
+    met: &mut Met,
+) -> Map[Instance, Placed] {
+    mut instances = Map.new(program.heap)
+    for body in &kept.bodies_from(program.heap, declared_count) {
+        mut from = BodyReader.new(program, kept, met, *body)
+        let instance = Instance.read(&mut from)
+        instances.insert(instance, Placed(place: body.place, start: from.at)).drop()
+    }
+    instances
+}
 
-/// Reads the body of `def` that starts at `start`, and declares the closures in it.
+/// Reads `body`, of the function `def`, after the bodies of the closures in it, which are declared. `met` gets what
+/// they name.
 fn read_bodies(
     program: &mut Program,
     kept: &mut KeptBodies,
     def: DefId,
-    start: usize,
-) -> ReadBodies {
+    body: Placed,
+    met: &mut Met,
+) -> Vec[(def: DefId, mir: Mir)] {
     let heap = program.heap
-    mut from = BodyReader.new(program, kept, def, start)
+    mut from = BodyReader.new(program, kept, met, body)
     for _ in 0..from.number() {
         let name = Symbol.read(&mut from)
         let node = NodeId.read(&mut from)
@@ -193,18 +298,18 @@ fn read_bodies(
         bodies.push((def: closure, mir: Mir.read(&mut from)))
     }
     bodies.push((def:, mir: Mir.read(&mut from)))
-    mut BodyReader(functions:, ..) = from.move()
-    functions.push(def)
-    ReadBodies(bodies: bodies.move(), functions: functions.move())
+    bodies
 }
 
 /// Whether the packages that `kept` names are declared in the order here that they were in where it was written. What
 /// a function is passed for its effects stands in the order of these, as other lists do. Of two that do not
-/// depend on each other either may be the first. Asked as the body of `def` is taken.
-fn is_in_order(program: &mut Program, kept: &mut KeptBodies, def: DefId) -> bool {
+/// depend on each other either may be the first.
+fn is_in_order(program: &mut Program, kept: &mut KeptBodies) -> bool {
     mut next = 0_usize
+    mut met = Met.new(program.heap)
     for row in &kept.packages(program.heap) {
-        let package = BodyReader.new(program, kept, def, 0).package(*row)
+        let nowhere = Placed(place: 0, start: 0)
+        let package = BodyReader.new(program, kept, &mut met, nowhere).package(*row)
         let first = program.sources.packages[package].declared.start()
         if first < next {
             return false
@@ -236,8 +341,16 @@ fn four_packages(
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)).drop()
     program.add_module(near, &["lib"], file_of(heap, "lib/src/lib.hype", lib)).drop()
     let far = [
-        (name: "one", text: "export effect One { export fn one(self: &Self) -> i64 }"),
-        (name: "two", text: "export effect Two { export fn two(self: &Self) -> i64 }"),
+        (
+            name: "one",
+            text:
+                "export effect One { export fn one(self: &Self) -> i64 }\nexport fn is_choice[T]() -> bool { T.is_enum }",
+        ),
+        (
+            name: "two",
+            text:
+                "export effect Two { export fn two(self: &Self) -> i64 }\nexport enum Coin { Head, Tail }",
+        ),
     ]
     for nth in 0_usize..2 {
         let (name:, text:) = far[if is_turned { 1 - nth } else { nth }]
@@ -266,10 +379,30 @@ fn names_of(program: &Program, package: PackageId, are_left: bool) -> String {
     names
 }
 
+/// The instances of functions that reflect whose bodies `program` has of `package` from another.
+@when(test)
+fn instances_left(program: &Program, package: PackageId) -> String {
+    let kept = program.bodies.taken.get(&package) else { panic("it is taken") }
+    let instances = match &kept.instances {
+        Some(instances) => instances,
+        None => panic("one was asked for"),
+    }
+    mut names: Vec[String] = Vec.new(program.heap)
+    for (key: instance, ..) in instances {
+        names.push(String.from(program.heap, "${instance_path(program, *instance)}"))
+    }
+    names.as_mut_slice().sort_by(|a, b| a.as_str().cmp(b.as_str()))
+    mut all = String.new(program.heap)
+    for name in &names {
+        all.append("${name} ")
+    }
+    all
+}
+
 test "a body that another program checked is as one that is checked" fn(heap: Heap) {
     let lib = "
-        use one.one.One
-        use two.two.Two
+        use one.one.{One, is_choice}
+        use two.two.{Coin, Two}
         trait Named { type Tag\n fn name(self: &Self) -> &Str\n fn tag(self: &Self) -> Self.Tag }
         struct Pair[T] { a: T, b: T }
         enum Shape { Dot, Line(length: f32), Box(pair: Pair[u8]) }
@@ -322,6 +455,16 @@ test "a body that another program checked is as one that is checked" fn(heap: He
         fn runs_numbered() -> u64 { comptime SAME: bool = numbered() == NUMBERED\n if SAME { 1 } else { 2 } }
         fn names_numbered() -> bool { NUMBERED == 0 }
         fn reflects[T]() -> bool { T.is_number }
+        fn field_count[T](x: &T) -> i64 {
+            mut count = 0_i64
+            mut more = |n: i64| { count += n }
+            comptime for f in T.fields { more(if reflects[f.type]() { 1 } else { 2 }) }
+            count
+        }
+        fn all_kinds() -> bool { is_choice[Shape]() || is_choice[Coin]() || reflects[Coin]() }
+        fn uses_one[T]() -> i64 uses One { if T.is_enum { 0 } else { One.one() } }
+        export fn counts_one() -> i64 uses One { uses_one[u8]() }
+        export fn counted() -> i64 { if all_kinds() { field_count(&WIDE) } else { field_count(&(a: 1_u8, b: 'x')) } }
         export fn reached() -> i64 { if reflects[u8]() { closures(2) } else { generic(&1_u8, 3) } }
     "
     let main = "use lib.lib.reached\nfn main() { reached().drop() }"
@@ -346,10 +489,17 @@ test "a body that another program checked is as one that is checked" fn(heap: He
         // What is passed for two effects goes by which is declared first.
         assert((program.bodies.taken.get(&near) is Some(_)) == !*is_turned)
         if !*is_turned {
-            // What another program numbers in another way is checked by each, and what each instance is by itself.
+            // What another program numbers in another way is checked by each, and one that reflects has no body but of an
+            // instance.
             assert(
                 names_of(&program, near, false).as_str() ==
-                    "name tag id_of runs_numbered names_numbered reflects ",
+                    "name tag id_of runs_numbered names_numbered reflects field_count uses_one ",
+            )
+            // `is_choice[Coin]` is of two packages that know nothing of each other, `id_of` asks for a number, and `uses_one` uses
+            // an effect of another package.
+            assert(
+                instances_left(&program, near).as_str() ==
+                    "test.lib/lib.field_count[(a: u8, b: char)] test.lib/lib.field_count[test.lib/lib.Pair[i64]] test.lib/lib.reflects[char] test.lib/lib.reflects[i64] test.lib/lib.reflects[test.two/two.Coin] test.lib/lib.reflects[u8] test.one/one.is_choice[test.lib/lib.Shape] ",
             )
             for index in program.sources.packages[near].declared {
                 let def = DefId.new(index)

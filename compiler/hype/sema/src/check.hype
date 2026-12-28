@@ -273,6 +273,7 @@ impl Checker {
         // names, which fails, fails it too.
         let error_count = self.names.program.told.errors().len()
         let asked = self.names.program.type_ids.asked()
+        let use_count = self.names.program.told.effect_use_count
         let checked = if kind == DefKind.Comptime {
             constant_body(self, def)
         } else {
@@ -288,10 +289,14 @@ impl Checker {
         for closure in &closures {
             self.names.program.defs.bodies[*closure] = Lazy.Done(body)
         }
-        if self.names.program.type_ids.asked() != asked {
-            note_asked(self.names.program, def, closures.as_slice())
-        } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) {
-            leave_body(self.names.program, def, closures.as_slice())
+        let program = &mut *self.names.program
+        // The proof of a package has the effects that its functions use, and one that has the body of an instance may be of
+        // another package than its function.
+        let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count
+        if program.type_ids.asked() != asked {
+            note_asked(program, def, closures.as_slice())
+        } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) && has_uses_told {
+            leave_body(program, def, closures.as_slice())
         }
     }
 

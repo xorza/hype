@@ -29,6 +29,8 @@ pub struct Told {
     pub ring_steps: Vec[RingStep],
     /// Where each package first uses an effect of another, in the order of the files.
     pub effect_uses: Map[EffectUse, Location],
+    /// How often one of these was met.
+    pub effect_use_count: usize,
     /// The text of each body checked, where the check is asked for them.
     pub hir_dump: Option[Vec[String]],
 }
@@ -43,6 +45,7 @@ impl Told {
             unmet_chains: Vec.new(heap),
             ring_steps: Vec.new(heap),
             effect_uses: Map.new(heap),
+            effect_use_count: 0,
             hir_dump: None,
         )
     }

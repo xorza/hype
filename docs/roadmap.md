@@ -9,8 +9,6 @@ this file when it lands.
 The bugs of the [log](ISSUES.md) come before all of this list, and a new one before the next item is begun. Then comes what makes the compiler quicker, and its programs, as all later work is built and tested with it: the time of an edit, a build and a test is what the work waits for. Then comes what breaks the programs and manifests there are, so that as few as may be are written anew. The order is the user's choice.
 Refused: what breaks first, by which each of those steps is built at today's pace. Cost: their code is written in today's syntax and rewritten with the rest.
 
-1. **[The compiler in Hype keeps the checked form of a package](proposals/checked-packages.md)**, a third of a build after an edit, and then the code of its functions. Every body of every dependency stays checked once, reached or not. Refused: the bodies of a dependency checked only as they are reached, by which an error in a function that no program calls yet
-   is [found by the first that does](https://ziggit.dev/t/lazy-compilation-causing-no-compile-errors-within-unused-functions-is-a-headache/11821).
 2. **[A rotation is one instruction](proposals/rotations.md)**, small.
 4. **[Types in `< >`, effects at the call, and `local`](proposals/brackets-and-effects.md)**, with `drop` as a [keyword](proposals/special-cases.md) beside them.
 5. **[Manifests as `.hon`](proposals/hon.md)**.
@@ -31,3 +29,6 @@ Refused: what breaks first, by which each of those steps is built at today's pac
 
 - **Which values that need each other are told is not held the same in both compilers where several circles share a wrong type.** 4 of 60,000 random programs made of such circles still differ, each refused by both, with a circle that is there. What a computation reaches through a type that
   another found wrong is not known any more, so a full answer needs a graph of what every value and type asked for, kept by both compilers through every check, for programs that nobody writes.
+- **The code of a dependency's functions is made in each build, and not kept as its bodies are.** The rule by which one function goes into another looks at the whole program: held to a package it makes programs [up to 64% larger](research/2026-12-26-compiler-cache.md#what-the-code-of-dependencies-would-save). To keep the rule, an entry has what each function calls before
+  anything goes into it, and code is taken only where every such choice is the same as in the build that left it. That needs a written form of all there is after the `Mir`, the form, the machine code and what a debugger reads, and one thing left out gives a wrong program and no error. It would save 0.05 to 0.3 s of a build that takes 0.15 to 0.5, and little for an
+  edit of the compiler itself. Taken up again where a program's build after an edit waits for code by seconds. The tests that an edit does not reach are found by the same keys, and so wait with it.

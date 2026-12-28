@@ -5,6 +5,7 @@
 use collections.id.{Id, Run}
 use collections.slices.Slices
 use collections.table.Table
+use core.alloc.Heap
 use core.convert.From
 use core.marker.Copy
 use core.mem.replace
@@ -20,7 +21,7 @@ use program.closures.ClosureEffect
 use program.comptime_value.{Comptime, ComptimeValue, Constant, GlobalId, GlobalLink, LinkTarget}
 use program.def.DefId
 use program.instance.Instance
-use program.kept_bodies.{BodyRows, FoundRow, KeptBodies, Named}
+use program.kept_bodies.{BodyRows, FoundRow, KeptBodies, Named, Placed}
 use program.lazy.Lazy
 use program.package.PackageId
 use program.result_source.ResultSource
@@ -84,7 +85,8 @@ fn read_one[T: Kept](from: &mut BodyReader) -> T {
 pub(parent) struct BodyWriter {
     pub(parent) program: &Program,
     pub(parent) of: &mut BodyRows,
-    pub(parent) def: DefId,
+    /// Which body it is, by its place.
+    pub(parent) place: usize,
     /// The closures of the body.
     pub(parent) closures: &[DefId],
     pub(parent) bytes: Vec[u8],
@@ -129,23 +131,38 @@ impl BodyWriter {
 pub(parent) struct BodyReader {
     pub(parent) program: &mut Program,
     pub(parent) of: &mut KeptBodies,
-    pub(parent) def: DefId,
+    /// Which body it is, by its place.
+    pub(parent) place: usize,
     /// Where the next is read.
     pub(parent) at: usize,
     pub(parent) closures: Vec[DefId],
-    /// The functions that it names and no body did that was read before it.
+    pub(parent) met: &mut Met,
+}
+
+/// What a body names and none did that was read before it, of which the program is to know more.
+pub(parent) struct Met {
+    /// Functions, whose signature says whether the compiler supplies them.
     pub(parent) functions: Vec[DefId],
+    /// The types of data, which are laid out.
+    pub(parent) types: Vec[TyId],
+}
+
+impl Met {
+    pub(parent) fn new(heap: Heap) -> Met {
+        Met(functions: Vec.new(heap), types: Vec.new(heap))
+    }
 }
 
 impl BodyReader {
     pub(parent) fn new(
         program: &mut Program,
         of: &mut KeptBodies,
-        def: DefId,
-        at: usize,
-    ) -> BodyReader from (program, of) {
+        met: &mut Met,
+        body: Placed,
+    ) -> BodyReader from (program, of, met) {
         let heap = program.heap
-        BodyReader(program:, of:, def:, at:, closures: Vec.new(heap), functions: Vec.new(heap))
+        let Placed(place:, start: at) = body
+        BodyReader(program:, of:, place:, at:, closures: Vec.new(heap), met:)
     }
 
     pub(parent) fn number(self: &mut Self) -> usize {
@@ -422,8 +439,7 @@ impl Kept for DefId {
         to.row(Named.Def(id), |to, program| {
             if to.closures.position(&id) is Some(nth) {
                 to.number(0)
-                let def = to.def
-                def.write(to)
+                to.number(to.place)
                 to.number(nth)
                 return
             }
@@ -442,7 +458,7 @@ impl Kept for DefId {
         from.row(|from| {
             if from.number() == 0 {
                 // No other body names a closure of one.
-                assert(DefId.read(from) == from.def)
+                assert(from.number() == from.place)
                 let nth = from.number()
                 return from.closures[nth]
             }
@@ -450,7 +466,7 @@ impl Kept for DefId {
             let first = from.program.sources.packages[package].declared.start()
             let def = DefId.new(first + from.number())
             if from.program.defs[def].kind is .Fn | .ExternFn {
-                from.functions.push(def)
+                from.met.functions.push(def)
             }
             def
         })
@@ -629,6 +645,7 @@ impl Kept for GlobalId {
         from.row(|from| {
             let def: Option[DefId] = Option.read(from)
             let ty = TyId.read(from)
+            from.met.types.push(ty)
             let len = from.number()
             let bytes = Vec.from_slice(from.program.heap, &from.of.bytes[from.at..from.at + len])
             from.at += len

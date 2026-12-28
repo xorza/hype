@@ -1,6 +1,6 @@
 # What a compiler keeps between runs
 
-2026-12-26. For what [the driver](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps, and the [proposal on checked packages](../proposals/checked-packages.md).
+2026-12-26. For what [the driver](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps.
 
 ## Where a build's time goes
 
@@ -67,12 +67,20 @@ On the same processor, 2026-12-28, medians of four builds, every dependency foun
 | ms | the compiler | `server` | `echo` |
 |---|---|---|---|
 | Bodies checked again | 2,680 | 706 | 185 |
-| Bodies taken | 1,895 | 487 | 151 |
+| Bodies taken | 1,885 | 481 | 151 |
+| Those of functions that reflect too | 1,646 | 465 | 151 |
 | Nothing kept yet, bodies not left | 3,810 | | |
-| Nothing kept yet, bodies left | 3,740 | 1,080 | 500 |
+| Nothing kept yet, bodies left | 3,780 | 1,080 | 500 |
 
-- **What was checked again before**, as the time of each body: 1,333 ms of the compiler's, of which 311 are instances of functions that reflect, 325 and 35 of `server`'s, 64 and 4 of `echo`'s. The instances are checked still.
-- **The entries of the three have 20 MB**, the largest 5.6, `std` 1.7. Their hash was the largest new cost of the first thread, 6% of the compiler's; one thread for each package took 50 ms off it.
+- **What was checked again before**, as the time of each body: 1,333 ms of the compiler's, of which 311 are instances of functions that reflect, 325 and 35 of `server`'s, 64 and 4 of `echo`'s.
+- **The entries of the three have 24 MB**, the largest 5.6, `std` 1.7. Their hash was the largest new cost of the first thread, 6% of the compiler's; one thread for each package took 50 ms off it.
+
+### What the code of dependencies would save
+
+Not built. What is left of a build after its check is the first form, the optimizing and the machine code of each function, with the table above some 650 ms of the compiler's 1,646, 200 of `server`'s 465 and 50 of `echo`'s 151, on 16 threads.
+
+- **Whose code it is**, by the bytes of each function, where one belongs to the last package that it names: of `server` 98% is of dependencies. Of the compiler 83% is, but an edit of `sema`, where most fall, leaves 18% that does not depend on what was edited.
+- **A function that is called once goes into its caller whatever its size, which only a whole program knows.** A compiler that does so only for what the program itself brings, so that the code of a dependency is one for all, makes the compiler 53% larger, 15.9 MB for 10.4, `server` 64, `echo` 28 and `tour` 12, and the compiler that it builds takes 2 to 5% longer.
 
 ## The order of the checks
 

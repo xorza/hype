@@ -5,6 +5,7 @@ use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.panic.{assert, panic}
+use core.vec.Vec
 use manifest.workspace.Workspace
 use program.module.{Module, ModuleId}
 use program.package.{Package, PackageId, PathId}
@@ -77,6 +78,27 @@ impl Sources {
     }
 
     /// The first package that declares `name`, where one does.
+    /// Whether `package` depends on `other`, which is another, by itself or by what it depends on.
+    pub fn depends_on(self: &Self, heap: Heap, package: PackageId, other: PackageId) -> bool {
+        if self.core == Some(other) {
+            return true
+        }
+        mut met = Vec.from(heap, [package])
+        mut next = 0_usize
+        while next < met.len() {
+            for (value: to, ..) in &self.packages[met[next]].dependencies {
+                if *to == other {
+                    return true
+                }
+                if met.as_slice().position(to) is None {
+                    met.push(*to)
+                }
+            }
+            next += 1
+        }
+        false
+    }
+
     pub fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
         for id in self.packages.ids() {
             if self.packages[id].manifest() is Ok(manifest) &&

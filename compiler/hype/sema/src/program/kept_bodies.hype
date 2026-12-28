@@ -5,6 +5,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.convert.From
 use core.hash.Hash
+use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -12,7 +13,7 @@ use core.set.Set
 use core.vec.Vec
 use program.comptime_value.GlobalId
 use program.def.DefId
-use program.instance.InstanceId
+use program.instance.{Instance, InstanceId}
 use program.package.PackageId
 use program.result_source.ResultSource
 use program.ty.{ArgsId, ItemsId, PositionsId, TupleId, TyId, TysId}
@@ -54,6 +55,8 @@ pub struct KeptBodies {
     known: Vec[u32],
     /// Whether the packages it names were found to be in the same order here.
     pub is_in_order: bool,
+    /// Where the body of each instance is, once the first is asked for.
+    pub instances: Option[Map[Instance, Placed]],
 }
 
 impl KeptBodies {
@@ -74,6 +77,7 @@ impl KeptBodies {
                 body_count: counts[1],
                 known: Vec.filled(heap, counts[2], 0_u32),
                 is_in_order: false,
+                instances: None,
             ),
         )
     }
@@ -87,6 +91,7 @@ impl KeptBodies {
             body_count: 0,
             known: known.move(),
             is_in_order: false,
+            instances: None,
         )
     }
 
@@ -99,21 +104,36 @@ impl KeptBodies {
         rows
     }
 
-    /// Where the body of the definition at `place` starts, where there is one.
-    pub fn body(self: &Self, place: usize) -> Option[usize] {
-        let bytes = self.bytes.as_slice()
-        let list = COUNTS + self.package_count
+    /// The body at `place`, where there is one.
+    pub fn body(self: &Self, place: usize) -> Option[Placed] {
+        let nth = self.first_from(place)
+        if nth == self.body_count {
+            return None
+        }
+        let found = self.nth(nth)
+        (found.place == place).then(|| found)
+    }
+
+    /// The bodies at `place` and past it.
+    pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Vec[Placed] {
+        (self.first_from(place)..self.body_count).map(|nth| self.nth(nth)).collect(heap)
+    }
+
+    /// How many bodies are before `place`.
+    fn first_from(self: &Self, place: usize) -> usize {
         mut first = 0_usize
         mut end = self.body_count
         while first < end {
             let middle = first + (end - first) / 2
-            let found = word(bytes, list + 2 * middle)
-            if found == place {
-                return Some(word(bytes, list + 2 * middle + 1))
-            }
-            if found < place { first = middle + 1 } else { end = middle }
+            if self.nth(middle).place < place { first = middle + 1 } else { end = middle }
         }
-        None
+        first
+    }
+
+    fn nth(self: &Self, nth: usize) -> Placed {
+        let at = COUNTS + self.package_count + 2 * nth
+        let bytes = self.bytes.as_slice()
+        Placed(place: word(bytes, at), start: word(bytes, at + 1))
     }
 
     /// Where the row at `nth` starts.
@@ -177,11 +197,13 @@ pub struct BodyRows {
     of_named: Map[Named, usize],
     /// The rows with something that no other program knows.
     own: Set[usize],
+    instance_count: usize,
 }
 
-/// A body: the place of its definition among those of the package, and where it starts.
-@derive(Copy)
-struct Placed { place: usize, start: usize }
+/// A body and where it starts. Its place is that of its definition among those that the package declares, or for an instance the
+/// next one past them.
+@derive(Copy, Eq)
+pub struct Placed { pub place: usize, pub start: usize }
 
 /// A row that is written, and whether another program knows all that is in it.
 @derive(Copy, Eq)
@@ -196,7 +218,14 @@ impl BodyRows {
             row_bytes: Vec.new(heap),
             of_named: Map.new(heap),
             own: Set.new(heap),
+            instance_count: 0,
         )
+    }
+
+    /// The place of the next instance, in a package that declares `declared_count` definitions.
+    pub fn instance_place(self: &mut Self, declared_count: usize) -> usize {
+        self.instance_count += 1
+        declared_count + self.instance_count - 1
     }
 
     pub fn push_body(self: &mut Self, place: usize, bytes: &[u8]) {
@@ -273,8 +302,15 @@ test "a body and a row are found by where they start" fn(heap: Heap) {
     assert(bytes.len() == head + 4 + 3)
     let kept = KeptBodies.new(heap, bytes.move()) else { panic("it is not empty") }
     assert(kept.packages(heap).as_slice() == &[1, 0])
-    assert(kept.body(2) == Some(head + 3))
-    assert(kept.body(300) == Some(head))
+    let (second_body:, first_body:) = (
+        second_body: Placed(place: 2, start: head + 3),
+        first_body: Placed(place: 300, start: head),
+    )
+    assert(kept.body(2) == Some(second_body))
+    assert(kept.body(300) == Some(first_body))
+    assert(kept.bodies_from(heap, 2).as_slice() == &[second_body, first_body])
+    assert(kept.bodies_from(heap, 3).as_slice() == &[first_body])
+    assert(kept.bodies_from(heap, 301).is_empty())
     for place in &[0_usize, 3, 299, 301] {
         assert(kept.body(*place) is None)
     }
