@@ -14,8 +14,10 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord, max, min}
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.{assert, panic}
 use core.vec.Vec
 use frame.Frame
+use ir.dominators.Dominators
 use ir.function.{Block, BlockId, ENTRY, End, Function}
 use ir.inst.{Class, ValueId}
 use ir.name.Name
@@ -55,6 +57,7 @@ pub struct Locator {
     pub named: Vec<NamedSpan>,
 
     preds: Preds,
+    dominators: Dominators,
     by_scope: Groups<Id<Variable>>,
     marks: Groups<MarkAt>,
     /// The parts of the variables that are told of apart, those of each variable in a row.
@@ -172,6 +175,7 @@ impl Locator {
             spans: Vec.new(heap),
             named: Vec.new(heap),
             preds: Preds.new(heap),
+            dominators: Dominators.new(heap),
             by_scope: Groups.new(heap),
             marks: Groups.new(heap),
             cells: Vec.new(heap),
@@ -209,6 +213,8 @@ impl Locator {
             return
         }
         self.preds.find(function)
+        let is_ordered = self.dominators.find(function)
+        assert(is_ordered)
         self.marks.fill(function.variables.len(), MarkAt(block: ENTRY, mark: 0), |give| {
             for block in function.blocks.ids() {
                 for mark in function.blocks[block].marks {
@@ -290,6 +296,7 @@ impl Locator {
         self.arrivals.clear()
         self.at_start.refill(count, None)
         self.at_end.refill(count, None)
+        mut last = (variable: Id.new(function.variables.len()), block: 0_usize)
         for cell in 0..self.cells.len() {
             let Cell(variable: id, has_marks:, ..) = self.cells[cell]
             let variable = function.variables[id]
@@ -303,24 +310,32 @@ impl Locator {
             }
             let marks = self.marks.of(id.index())
             mut from = marks[0].block.index()
-            mut to = max(marks[marks.len() - 1].block.index(), last_block(known, id))
+            // The cells of a variable follow one another.
+            if last.variable != id {
+                last = (variable: id, block: last_block(known, id))
+            }
+            mut to = max(marks[marks.len() - 1].block.index(), last.block)
             if is_home {
                 from = 0
                 to = count - 1
             }
             // Nothing is known of it before its one block.
             mut here = State.Gone
-            self.find_ends(function, cell)
-            if is_home || from < to {
-                self.spread(function, cell, from, to, if is_home { State.Home } else { State.Gone })
-            }
-            for block in from..to + 1 {
-                let state = self.at_start[block] else State.Gone
-                if state != here {
-                    self.arrivals.push(Arrival(block: BlockId.new(block), cell:, state:))
+            let only = self.find_ends(function, cell)
+            if !is_home && only is Some(only) {
+                here = self.arrive_below(cell, only, to)
+            } else {
+                if is_home || from < to {
+                    self.spread(function, cell, from, to, if is_home { State.Home } else { State.Gone })
                 }
-                here = self.at_end[block] else state
-                self.at_start[block] = None
+                for block in from..to + 1 {
+                    let state = self.at_start[block] else State.Gone
+                    if state != here {
+                        self.arrivals.push(Arrival(block: BlockId.new(block), cell:, state:))
+                    }
+                    here = self.at_end[block] else state
+                    self.at_start[block] = None
+                }
             }
             if here != State.Gone && to + 1 < count {
                 self.arrivals.push(Arrival(block: BlockId.new(to + 1), cell:, state: State.Gone))
@@ -338,18 +353,41 @@ impl Locator {
         })
     }
 
-    /// Finds what a cell is at the end of each block that has marks of its bytes.
-    fn find_ends(self: &mut Self, function: &Function, cell: usize) {
+    /// Finds what a cell is at the end of each block that has marks of its bytes, and gives that block where there is only one.
+    fn find_ends(self: &mut Self, function: &Function, cell: usize) -> Option<BlockId> {
         let Cell(variable:, bytes:, ..) = self.cells[cell]
         let marks = self.marks.of(variable.index())
+        mut first: Option<BlockId> = None
+        mut is_only = true
         for nth in 0..marks.len() {
             let MarkAt(block:, mark:) = marks[nth]
             if self.cell_of[mark] == Some(cell) {
                 self.at_end[block.index()] = Some(state_of(function, mark))
             } else if function.marks[mark].bytes.common(bytes) is Some(_) {
                 self.at_end[block.index()] = Some(State.Gone)
+            } else {
+                continue
+            }
+            is_only = is_only && (first is None || first == Some(block))
+            first = Some(block)
+        }
+        if is_only { first } else { None }
+    }
+
+    /// Finds where up to the block `to` a cell is something else than before, of which only what ends `only` tells: it is that where every
+    /// way goes through the block, and nothing elsewhere. Gives what it is last.
+    fn arrive_below(self: &mut Self, cell: usize, only: BlockId, to: usize) -> State {
+        let known = self.at_end[only.index()] else { panic("a mark in it tells of the cell") }
+        mut here = known
+        for block in only.index() + 1..to + 1 {
+            let block = BlockId.new(block)
+            let state = if self.dominators.is_dominated(block, only) { known } else { State.Gone }
+            if state != here {
+                self.arrivals.push(Arrival(block:, cell:, state:))
+                here = state
             }
         }
+        here
     }
 
     /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those

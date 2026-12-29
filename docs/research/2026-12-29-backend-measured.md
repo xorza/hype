@@ -32,3 +32,16 @@ the copy is written as its values.
 - loads that waited for a store before them (`ld_blocks.store_forward`): 165 M to 154 M, by all four changes; most have another cause
 - code of `tests/kernels`: 45,280 to 42,544 bytes on x86-64 with the list growth above, 39,744 to 36,544 on aarch64
 - the ten loops of `tests/kernels`: none moved by more than their noise
+
+## A build
+
+A build of the compiler's driver by all performance cores, from an empty cache, on the same x86-64 laptop: the least of four.
+
+| change | instructions | cycles |
+| --- | --- | --- |
+| locals made where they go | 92.78 G | 50.0 G |
+| where a variable is, by dominators | 89.72 G | 49.0 G |
+
+Of a variable all of whose marks are in one block, which are nine in ten of the blocks gone through, what it is elsewhere follows from the tree of
+dominators. The step before went through each block and those that lead to it, twice where there is a loop. It took what comes from outside of a scope for
+unknown, so some 12,500 blocks of the compiler more have a variable now, and none has one less.

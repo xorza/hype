@@ -13,7 +13,7 @@ use syntax.node.NodeId
 /// [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf),
 /// whose order of the blocks a function's own is: each after one that leads to it, so after the one
 /// that dominates it.
-pub struct Dominators {
+export struct Dominators {
     /// The nearest one of each block, by its index, but of the first, whose own is itself.
     above: Vec<BlockId>,
     /// The same as far as `find` knows it: what it learns of a block that it was at already changes the
@@ -34,7 +34,7 @@ pub struct Dominators {
 }
 
 impl Dominators {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         Dominators(
             above: Vec.new(heap),
             found: Vec.new(heap),
@@ -48,7 +48,7 @@ impl Dominators {
 
     /// Finds those of a function's blocks: whether each block is after one that leads to it, as
     /// the order needs.
-    pub fn find(self: &mut Self, function: &Function) -> bool {
+    export fn find(self: &mut Self, function: &Function) -> bool {
         let count = function.blocks.len()
         self.above.refill(count, ENTRY)
         self.found.refill(count, None)
@@ -118,7 +118,7 @@ impl Dominators {
     }
 
     /// Whether every way to `block` goes through `by`, which may be the block itself.
-    pub fn is_dominated(self: &Self, block: BlockId, by: BlockId) -> bool {
+    export fn is_dominated(self: &Self, block: BlockId, by: BlockId) -> bool {
         let first = self.places[by.index()]
         let place = self.places[block.index()]
         first <= place && place < first + self.counts[by.index()]
