@@ -5,7 +5,7 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
-use value.{f32_of, half, int}
+use value.{f32_of, float_of, half, int}
 use value.nan.one_nan
 use value.panic_kind.PanicKind
 
@@ -52,11 +52,7 @@ impl UnOp {
         }
         // An `f64` holds every other exactly, and has more than twice the bits, so what is rounded
         // there and then here is the exact result rounded once.
-        let x = match ty {
-            .F16 => half.number(operand),
-            .F32 => f64.from(f32_of(operand)),
-            .F64 => f64_of(operand),
-        }
+        let x = float_of(ty, operand)
         let number = match self {
             .Sqrt => x.sqrt(),
             .Floor => x.floor(),

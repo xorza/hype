@@ -203,6 +203,13 @@ static size_t find_lent(Held *held, const Mir *mir) {
     return count;
 }
 
+static uint64_t *zeros(Arena *arena, size_t count) {
+    const size_t words = (count + WIDTH - 1) / WIDTH;
+    uint64_t *bits = NEW(arena, uint64_t, words);
+    memset(bits, 0, words * sizeof(uint64_t));
+    return bits;
+}
+
 static void crossing(Arena *scratch, Held *held, const RunFrame *run, const Flow *flows,
                      size_t first, uint64_t *lent, size_t nth) {
     const BasicBlock *block = run->waits[nth].block;
@@ -228,6 +235,11 @@ static void crossing(Arena *scratch, Held *held, const RunFrame *run, const Flow
             HeldLocal *p = NEW(scratch, HeldLocal, 1);
             *p = (HeldLocal){.slot = first + n - 1, .next = held->at[nth]};
             held->at[nth] = p;
+            uint64_t **waits = &held->waits_of[p->slot];
+            if (!*waits) {
+                *waits = zeros(scratch, run->wait_count);
+            }
+            (*waits)[nth / WIDTH] |= bit(nth);
             keep &= ~bit(n - 1);
         }
     }
@@ -246,9 +258,7 @@ static void conflicts(Arena *scratch, const Mir *mir, Held *held, const Flow *fl
             }
             uint64_t **row = &held->together[i->dest];
             if (!*row && (held->lent[i->dest] || mir->layouts[i->dest].size > SAVED_BYTES_MAX)) {
-                const size_t words = (mir->count + WIDTH - 1) / WIDTH;
-                *row = NEW(scratch, uint64_t, words);
-                memset(*row, 0, words * sizeof(uint64_t));
+                *row = zeros(scratch, mir->count);
             }
             if (*row) {
                 (*row)[first / WIDTH] |= before | now;
@@ -261,9 +271,11 @@ Held held_over_waits(Arena *scratch, const Function *f) {
     const Mir *mir = f->mir;
     const RunFrame *run = mir->run;
     Held held = {.at = (HeldLocal **)NEW(scratch, HeldLocal *, run->wait_count),
+                 .waits_of = (uint64_t **)NEW(scratch, uint64_t *, mir->count),
                  .lent = NEW(scratch, Lending, mir->count),
                  .together = (uint64_t **)NEW(scratch, uint64_t *, mir->count)};
     memset((void *)held.at, 0, run->wait_count * sizeof(*held.at));
+    memset((void *)held.waits_of, 0, mir->count * sizeof(*held.waits_of));
     memset(held.lent, 0, mir->count * sizeof(*held.lent));
     memset((void *)held.together, 0, mir->count * sizeof(*held.together));
     if (!run->wait_count) {
@@ -301,13 +313,6 @@ Held held_over_waits(Arena *scratch, const Function *f) {
     return held;
 }
 
-static bool contains(const HeldLocal *item, size_t slot) {
-    while (item && item->slot < slot) {
-        item = item->next;
-    }
-    return item && item->slot == slot;
-}
-
 bool held_together(const Held *held, const RunFrame *run, size_t a, size_t b) {
     if (stays(run, a) && stays(run, b)) {
         const uint64_t *left = held->together[a];
@@ -316,15 +321,18 @@ bool held_together(const Held *held, const RunFrame *run, size_t a, size_t b) {
             return true;
         }
     }
-    for (size_t i = 0; i < run->wait_count; ++i) {
-        if (contains(held->at[i], a) && contains(held->at[i], b)) {
+    const uint64_t *of_a = held->waits_of[a];
+    const uint64_t *of_b = held->waits_of[b];
+    for (size_t i = 0; of_a && of_b && i < (run->wait_count + WIDTH - 1) / WIDTH; ++i) {
+        if (of_a[i] & of_b[i]) {
             return true;
         }
     }
     return false;
 }
 bool held_during(const Held *held, const RunFrame *run, size_t slot, size_t wait) {
-    if (contains(held->at[wait], slot)) {
+    const uint64_t *waits = held->waits_of[slot];
+    if (waits && (waits[wait / WIDTH] & bit(wait))) {
         return true;
     }
     if (!stays(run, slot)) {

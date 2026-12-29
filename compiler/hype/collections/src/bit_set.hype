@@ -58,6 +58,12 @@ impl<T> BitSet<T> {
         is_changed
     }
 
+    /// Whether a row is in both.
+    export fn intersects(self: &Self, other: &Self) -> bool {
+        assert(self.row_count == other.row_count)
+        (0..self.words.len()).any(|nth| self.words[nth] & other.words[nth] != 0)
+    }
+
     /// The rows in the set, in the table's order.
     export fn iter(self: &Self) -> Members<T> {
         self.iter_in(Run.new(0, self.row_count))
@@ -136,11 +142,19 @@ test "a set holds what was put in it" fn(heap: Heap) {
     assert(other.contains(Id.new(5)))
     assert(other.contains(Id.new(129)))
     assert(!other.union(&set))
+    assert(other.intersects(&set))
     other.set(&set)
     assert(!other.contains(Id.new(5)))
     assert(other.contains(Id.new(129)))
     other.clear()
     assert(other.iter().next() is None)
+    assert(!other.intersects(&set))
+    // In the words of what the set has, and none of them.
+    other.insert(Id.new(1))
+    other.insert(Id.new(128))
+    assert(!other.intersects(&set))
+    other.insert(Id.new(129))
+    assert(other.intersects(&set))
 }
 
 test "the rows of a part" fn(heap: Heap) {

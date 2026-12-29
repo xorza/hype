@@ -8,10 +8,11 @@ use core.cmp.{Ord, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.set.Set
 use core.vec.Vec
 use drive.check
 use drive.frame_errors.FrameErrors
-use drive.placing.{Placing, Room, RoomOf, Taken}
+use drive.placing.{Placing, Room, RoomOf, TakenBy}
 use drive.reach.{ReachedOf, reached_of}
 use machine.tests.Checked
 use mir.{BlockId, Local, LocalId, Mir}
@@ -21,7 +22,7 @@ use program.def.DefId
 use program.error.instance_error.RingStep
 use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
-use program.layouts.{Filled, Lies, NO_BOUNDS, Slot}
+use program.layouts.{Filled, Lies, NO_BOUNDS}
 use program.package.{PackageId, Role}
 use program.progress.Part
 use program.reported.Reported
@@ -122,6 +123,20 @@ struct Going { instance: InstanceId, node: NodeId }
 /// A call that waits, of a body whose frame is being laid out.
 @derive(Copy)
 struct Awaited { of: WaitOf, params: TysId, args: usize, node: NodeId }
+
+/// The locals of a frame that are kept, and how.
+struct KeptLocals {
+    /// Of those that the caller gives no place.
+    rooms: Vec<Room>,
+    /// By the local's index: of the parameters, until the rest are placed.
+    spots: Vec<Option<Spot>>,
+    /// Those that are there for the whole run, and are not saved at each wait.
+    stays: BitSet<Local>,
+    has_room: BitSet<Local>,
+}
+
+/// The waits of a frame, by offsets from their own starts.
+struct WaitRooms { rooms: Vec<Room>, waits: Vec<Wait>, saved: Vec<LocalId>, lent: Vec<LentCopy> }
 
 /// That something has no layout, as an error says.
 @derive(Copy)
@@ -236,7 +251,9 @@ impl Framer {
         let lies = lay_out(self.program, ty, fields)
         let (lies:, settled:) = match lies {
             .TooLarge => {
-                let run = self.run_in(ty) else { panic("only a run in it makes it larger") }
+                let run = self.run_in(ty, &mut Set.new(self.program.heap)) else {
+                    panic("only a run in it makes it larger")
+                }
                 let at = self.program.def_location(run)
                 self.errors.add_too_large(at)
                 let was = self.program.layouts.get(ty)
@@ -259,11 +276,14 @@ impl Framer {
         }
     }
 
-    /// The first `async` closure that a value of `ty` holds.
-    fn run_in(self: &Self, ty: TyId) -> Option<DefId> {
+    /// The first `async` closure that a value of `ty` holds, but in what was `seen`, where there is none.
+    fn run_in(self: &Self, ty: TyId, seen: &mut Set<TyId>) -> Option<DefId> {
+        if !seen.insert(ty) {
+            return None
+        }
         match self.program.types[ty] {
             .Closure(ClosureTy(def:, ..)) if self.program.is_async(def) => return Some(def),
-            .ArrayTy(elem:, ..) => return self.run_in(elem),
+            .ArrayTy(elem:, ..) => return self.run_in(elem, seen),
             _ => { },
         }
         let fields = match self.program.layouts.get(ty) {
@@ -271,7 +291,7 @@ impl Framer {
             _ => return None,
         }
         for nth in fields {
-            if self.run_in(self.program.layouts.field_ty(nth)) is Some(def) {
+            if self.run_in(self.program.layouts.field_ty(nth), seen) is Some(def) {
                 return Some(def)
             }
         }
@@ -320,123 +340,18 @@ impl Framer {
             self.settle_params(each.params)?
         }
         let held = Held.find(self.program, self.body(instance))
-
-        // The locals that have rooms, and those of them that stay there.
-        let local_count = self.body(instance).locals.len()
-        mut rooms: Vec<Room> = Vec.new(heap)
-        mut locals: Vec<Option<Spot>> = Vec.filled(heap, local_count, None)
-        mut stays: BitSet<Local> = BitSet.new(heap, local_count)
-        mut has_room: BitSet<Local> = BitSet.new(heap, local_count)
-        for nth in 0..awaited.len() {
-            self.goes_on_at(awaited[nth].node)
-            for local in 0..local_count {
-                let local = LocalId.new(local)
-                if has_room.contains(local) || !held.waits[nth].locals.contains(local) {
-                    continue
-                }
-                let params = &self.program.types.lists[signature.params]
-                if 0 < local.index() && local.index() <= params.len() {
-                    let param = params[local.index() - 1]
-                    let is_by_address = is_lent(self.program, param)
-                    if is_by_address || known_layout(self.program, param).size > 0 {
-                        // One that is lent stays where it is, and its address where it was given.
-                        let is_home = !is_by_address && held.lent.contains(local)
-                        has_room.insert(local)
-                        if is_home || is_by_address {
-                            stays.insert(local)
-                        }
-                        let offset = param_offset(self.program, params, local.index() - 1)
-                        locals[local.index()] = Some(Spot(offset:, is_home:))
-                        continue
-                    }
-                    // Where an implementation of no bytes is, is the same in every turn.
-                    if !held.lent.contains(local) {
-                        continue
-                    }
-                }
-                let layout = self.layout_of(self.body(instance).locals[local].ty)?
-                if layout.size == 0 {
-                    continue
-                }
-                has_room.insert(local)
-                if held.lent.contains(local) || layout.size > SAVED_MAX {
-                    stays.insert(local)
-                }
-                rooms.push(Room(layout:, of: RoomOf.Local(local)))
-            }
-        }
-
-        // The room of each wait, by offsets from its own start until it is placed.
-        mut waits: Vec<Wait> = Vec.new(heap)
-        mut saved: Vec<LocalId> = Vec.new(heap)
-        mut lent: Vec<LentCopy> = Vec.new(heap)
-        for nth in 0..awaited.len() {
-            let each = awaited[nth]
-            self.goes_on_at(each.node)
-            let callee = match each.of {
-                .Function(callee) => self.frame(callee)?,
-                .Dyn(ty:, slot:) => match self.part {
-                    .Built => self.largest(ty, slot)?,
-                    .Dependency(_) => EMPTY,
-                },
-                .Fn | .Turn => EMPTY,
-            }
-            let words = match each.of {
-                .Function(..) | .Turn => EMPTY,
-                .Dyn(..) => POINTER,
-                .Fn => Layout(size: 2 * POINTER.size, align: POINTER.align),
-            }
-            (layout: mut room, offset: let words) = callee.extend(words) else {
-                fail self.too_large()
-            }
-            let lent_start = lent.len()
-            for arg in 0..each.args {
-                let params = &self.program.types.lists[each.params]
-                if arg >= params.len() || !is_lent(self.program, params[arg]) {
-                    continue
-                }
-                let ty = params[arg]
-                if self.leaves_a_local(instance, held.waits[nth].block, arg) {
-                    continue
-                }
-                let layout = self.layout_of(ty)?
-                let (layout: larger, offset:) = room.extend(layout) else { fail self.too_large() }
-                room = larger
-                lent.push(LentCopy(arg:, offset:))
-            }
-            let saved_start = saved.len()
-            for local in 0..local_count {
-                let local = LocalId.new(local)
-                if held.waits[nth].locals.contains(local) &&
-                        has_room.contains(local) &&
-                        !stays.contains(local) {
-                    saved.push(local)
-                }
-            }
-            waits.push(
-                Wait(
-                    block: held.waits[nth].block,
-                    callee: 0,
-                    words:,
-                    saved: Run.new(saved_start, saved.len()),
-                    lent: Run.new(lent_start, lent.len()),
-                ),
-            )
-            if room.size > 0 {
-                rooms.push(Room(layout: room, of: RoomOf.Wait(nth)))
-            }
+        let kept = self.kept_locals(instance, &awaited, &held)?
+        let around = self.wait_rooms(instance, &awaited, &held, &kept)?
+        KeptLocals(mut rooms:, spots: mut locals, let stays:, ..) = kept.move()
+        WaitRooms(rooms: let of_waits, mut waits:, let saved:, mut lent:) = around.move()
+        for room in &of_waits {
+            rooms.push(*room)
         }
 
         mut (layout: whole, ..) = STATE.extend(result) else { fail self.too_large() }
         let apart = held.together(self.program, self.body(instance), &stays)
-        mut placing = Placing(
-            held: &held,
-            apart: &apart,
-            stays: &stays,
-            result: Slot(offset: result_offset(self.program, signature.ret), ty: signature.ret),
-            result_size: result.size,
-            taken: Vec.new(heap),
-        )
+        mut placing = Placing.new(heap, &held, &apart, &stays)
+        placing.give(TakenBy.Given, result_offset(self.program, signature.ret), result.size)
         let params = &self.program.types.lists[signature.params]
         mut given_whole = STATE
         for param in params {
@@ -450,9 +365,7 @@ impl Framer {
             let local = Mir.param(nth)
             if locals[local.index()] is Some(spot) {
                 let size = given(self.program, params[nth]).size
-                placing.taken.push(
-                    Taken(of: RoomOf.Local(local), start: spot.offset, end: spot.offset + size),
-                )
+                placing.give(TakenBy.Room(RoomOf.Local(local)), spot.offset, size)
             }
         }
         // The largest first: a small one fits beside it more often than the other way.
@@ -481,6 +394,144 @@ impl Framer {
             Frame(
                 layout:,
                 locals: locals.move(),
+                waits: waits.move(),
+                saved: saved.move(),
+                lent: lent.move(),
+            ),
+        )
+    }
+
+    /// The locals that something holds at a wait, each of which has a type with bytes.
+    fn kept_locals(
+        self: &mut Self,
+        instance: InstanceId,
+        awaited: &Vec<Awaited>,
+        held: &Held,
+    ) -> Result<KeptLocals, NoRoom> {
+        let heap = self.program.heap
+        let signature = self.program.instance_signature(instance)
+        let local_count = self.body(instance).locals.len()
+        mut rooms: Vec<Room> = Vec.new(heap)
+        mut spots: Vec<Option<Spot>> = Vec.filled(heap, local_count, None)
+        mut stays: BitSet<Local> = BitSet.new(heap, local_count)
+        mut has_room: BitSet<Local> = BitSet.new(heap, local_count)
+        for nth in 0..awaited.len() {
+            self.goes_on_at(awaited[nth].node)
+            for local in &held.waits[nth].locals {
+                if has_room.contains(local) {
+                    continue
+                }
+                let params = &self.program.types.lists[signature.params]
+                if 0 < local.index() && local.index() <= params.len() {
+                    let param = params[local.index() - 1]
+                    let is_by_address = is_lent(self.program, param)
+                    if is_by_address || known_layout(self.program, param).size > 0 {
+                        // One that is lent stays where it is, and its address where it was given.
+                        let is_home = !is_by_address && held.lent.contains(local)
+                        has_room.insert(local)
+                        if is_home || is_by_address {
+                            stays.insert(local)
+                        }
+                        let offset = param_offset(self.program, params, local.index() - 1)
+                        spots[local.index()] = Some(Spot(offset:, is_home:))
+                        continue
+                    }
+                    // Where an implementation of no bytes is, is the same in every turn.
+                    if !held.lent.contains(local) {
+                        continue
+                    }
+                }
+                let layout = self.layout_of(self.body(instance).locals[local].ty)?
+                if layout.size == 0 {
+                    continue
+                }
+                has_room.insert(local)
+                if held.lent.contains(local) || layout.size > SAVED_MAX {
+                    stays.insert(local)
+                }
+                rooms.push(Room(layout:, of: RoomOf.Local(local)))
+            }
+        }
+        Ok(
+            KeptLocals(
+                rooms: rooms.move(),
+                spots: spots.move(),
+                stays: stays.move(),
+                has_room: has_room.move(),
+            ),
+        )
+    }
+
+    /// What each wait asks of the frame, and which of the locals that are `kept` it saves.
+    fn wait_rooms(
+        self: &mut Self,
+        instance: InstanceId,
+        awaited: &Vec<Awaited>,
+        held: &Held,
+        kept: &KeptLocals,
+    ) -> Result<WaitRooms, NoRoom> {
+        let heap = self.program.heap
+        mut rooms: Vec<Room> = Vec.new(heap)
+        mut waits: Vec<Wait> = Vec.new(heap)
+        mut saved: Vec<LocalId> = Vec.new(heap)
+        mut lent: Vec<LentCopy> = Vec.new(heap)
+        for nth in 0..awaited.len() {
+            let each = awaited[nth]
+            let block = held.waits[nth].block
+            self.goes_on_at(each.node)
+            let callee = match each.of {
+                .Function(callee) => self.frame(callee)?,
+                .Dyn(ty:, slot:) => match self.part {
+                    .Built => self.largest(ty, slot)?,
+                    .Dependency(_) => EMPTY,
+                },
+                .Fn | .Turn => EMPTY,
+            }
+            let words = match each.of {
+                .Function(..) | .Turn => EMPTY,
+                .Dyn(..) => POINTER,
+                .Fn => Layout(size: 2 * POINTER.size, align: POINTER.align),
+            }
+            (layout: mut room, offset: let words) = callee.extend(words) else {
+                fail self.too_large()
+            }
+            let lent_start = lent.len()
+            for arg in 0..each.args {
+                let params = &self.program.types.lists[each.params]
+                if arg >= params.len() || !is_lent(self.program, params[arg]) {
+                    continue
+                }
+                let ty = params[arg]
+                if self.leaves_a_local(instance, block, arg) {
+                    continue
+                }
+                let layout = self.layout_of(ty)?
+                let (layout: larger, offset:) = room.extend(layout) else { fail self.too_large() }
+                room = larger
+                lent.push(LentCopy(arg:, offset:))
+            }
+            let saved_start = saved.len()
+            for local in &held.waits[nth].locals {
+                if kept.has_room.contains(local) && !kept.stays.contains(local) {
+                    saved.push(local)
+                }
+            }
+            waits.push(
+                Wait(
+                    block:,
+                    callee: 0,
+                    words:,
+                    saved: Run.new(saved_start, saved.len()),
+                    lent: Run.new(lent_start, lent.len()),
+                ),
+            )
+            if room.size > 0 {
+                rooms.push(Room(layout: room, of: RoomOf.Wait(nth)))
+            }
+        }
+        Ok(
+            WaitRooms(
+                rooms: rooms.move(),
                 waits: waits.move(),
                 saved: saved.move(),
                 lent: lent.move(),

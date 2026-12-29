@@ -13,7 +13,6 @@ use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
-use core.float.f64_of
 use core.hash.Hash
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
@@ -31,7 +30,7 @@ use program.missing.MissingArms
 use program.package.PackageId
 use program.ty.{TyId, TyKind}
 use syntax.number_type.{FloatType, IntType}
-use value.{ValueId, half, int}
+use value.{ValueId, float_of, int}
 use value.int.Number
 
 use value
@@ -916,10 +915,5 @@ impl Check {
 
 /// The bits of a float, `-0.0`'s as `0.0`'s: the two are one where values are compared.
 fn canonical(ty: FloatType, bits: u64) -> u64 {
-    let is_zero = match ty {
-        .F16 => half.number(bits) == 0.0,
-        .F32 => value.f32_of(bits) == 0.0,
-        .F64 => f64_of(bits) == 0.0,
-    }
-    if is_zero { 0 } else { bits }
+    if float_of(ty, bits) == 0.0 { 0 } else { bits }
 }

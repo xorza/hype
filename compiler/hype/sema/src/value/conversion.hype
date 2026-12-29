@@ -1,12 +1,12 @@
 use core.cmp.Eq
-use core.float.{f32_bits, f64_bits, f64_of}
+use core.float.{f32_bits, f64_bits}
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit
-use value.{f32_of, half, int}
+use value.{float_of, half, int}
 use value.int.Number
 use value.nan.one_nan
 use value.panic_kind.PanicKind
@@ -110,22 +110,12 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> 
             int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }
         },
         .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
-        .Float(from), .Int(to) => float_to_int(float_value(from, bits), to),
+        .Float(from), .Int(to) => float_to_int(float_of(from, bits), to),
         .Float(from), .Float(to) => if from == to {
             Ok(bits)
         } else {
-            float_to_float(float_value(from, bits), to)
+            float_to_float(float_of(from, bits), to)
         },
-    }
-}
-
-/// The float of the type `from` whose bits are `bits`, as an `f64`, which holds every
-/// other exactly.
-fn float_value(from: FloatType, bits: u64) -> f64 {
-    match from {
-        .F16 => half.number(bits),
-        .F32 => f64.from(f32_of(bits)),
-        .F64 => f64_of(bits),
     }
 }
 

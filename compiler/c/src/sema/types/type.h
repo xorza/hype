@@ -312,7 +312,7 @@ struct Record {
     size_t captured_types;
     struct RunFrame *run;
     size_t run_offset;
-    bool settled;
+    bool settled, has_no_run;
     Record *next_settled;
     const char *name;
     Generics generics;

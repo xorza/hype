@@ -9,7 +9,7 @@ use machine.kept.{Returned, Unkept, kept_result}
 use machine.memory.Memory
 use machine.pointer.{Pointer, product}
 use machine.stack.Full
-use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
+use mir.{BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
 use program.comptime_value.LinkTarget
@@ -127,6 +127,15 @@ impl From<Undefined> for Stop {
     fn from(what: Undefined) -> Self {
         Stop.Undefined(what)
     }
+}
+
+/// Where a run goes after the end of a block.
+@derive(Copy)
+enum Next {
+    Block(target: BlockId),
+    /// The innermost frame is another one now.
+    Frame,
+    Ended(outcome: Outcome),
 }
 
 /// How a position and a length are held.
@@ -258,171 +267,173 @@ impl Machine {
                         return Some(Outcome.Panicked(kind:, at:))
                     },
                     Err(.Undefined(what)) => {
-                        let at = node_at(program, frame, mir.nodes[nth])
-                        return Some(Outcome.Undefined(what:, at:))
+                        return Some(undefined(program, frame, mir.nodes[nth], what))
                     },
                 }
             }
             if !self.take_step() {
                 return Some(Outcome.OutOfFuel)
             }
-            match block.terminator {
-                // A drop left ends a value that runs nothing: one that runs a destructor is
-                // written out as its calls.
-                .Goto(target) | .Drop(next: target, ..) => { block_id = target },
-                .Switch(value:, cases:, otherwise:) => {
-                    let value = match self.scalar(body, value) {
-                        Ok((bits:, ..)) => bits,
-                        Err(what) => return undefined(program, frame, block, what),
-                    }
-                    let case = mir.cases[cases].iter().find(|case| case.value == value)
-                    block_id = match case {
-                        Some(case) => case.target,
-                        None => otherwise,
-                    }
-                },
-                .Assert(cond:, kind:, next:) => {
-                    match self.scalar(body, cond) {
-                        Ok((bits: 1, ..)) => block_id = next,
-                        Ok((bits:, ..)) => {
-                            assert(bits == 0)
-                            let at = match kind {
-                                // The library's `panic` and what compares two values are where
-                                // the program calls them.
-                                .Message => {
-                                    let caller = self.panics()
-                                    let mir = program.mir(caller.instance)
-                                    let def = instance(program, caller.instance).def
-                                    program.location(def, mir.blocks[caller.block].node)
-                                },
-                                _ => node_at(program, frame, block.node),
-                            }
-                            return Some(Outcome.Panicked(kind:, at:))
-                        },
-                        Err(what) => return undefined(program, frame, block, what),
-                    }
-                },
-                .Call(callee:, args:, dest:, next:) => {
-                    let args = &mir.operands[args]
-                    let (callee:, through:) = match callee {
-                        .Instance(callee) => (callee:, through: false),
-                        .Virtual(slot:, ..) => {
-                            match self.table_of(body, args[0]) {
-                                Ok(table) => (
-                                    callee: program.tables.slots(table)[slot],
-                                    through: true,
-                                ),
-                                Err(what) => return undefined(program, frame, block, what),
-                            }
-                        },
-                        // Nothing the compiler computes holds an address of a function.
-                        .Pointer(..) => return undefined(
-                            program,
-                            frame,
-                            block,
-                            Undefined.NoPointer,
-                        ),
-                        .Item(..) | .Fn(..) => {
-                            panic("a call of a body that runs is of its instance")
-                        },
-                    }
-                    self.go_on(block_id)
-                    if program.intrinsic_of(callee) is Some(intrinsic) {
-                        match intrinsic {
-                            .Syscall | .Clone | .CloneChild => {
-                                match self.check_words(body, args) {
-                                    Err(what) => { return undefined(program, frame, block, what) },
-                                    _ => { },
-                                }
-                                return Some(Outcome.Extern(ExternCall.Syscall))
-                            },
-                            _ => { },
-                        }
-                        if intrinsic == Intrinsic.PanicText {
-                            match self.write_panic(body, args[0]) {
-                                Err(what) => { return undefined(program, frame, block, what) },
-                                _ => { },
-                            }
-                            block_id = next
-                            continue
-                        }
-                        match self.memory_call(body, intrinsic, args, dest) {
-                            Err(what) => { return undefined(program, frame, block, what) },
-                            _ => { },
-                        }
-                        block_id = next
-                        continue
-                    }
-                    if program.is_extern(callee) {
-                        match self.check_words(body, args) {
-                            Err(what) => { return undefined(program, frame, block, what) },
-                            _ => { },
-                        }
-                        let callee = instance(program, callee).def
-                        return Some(Outcome.Extern(ExternCall.Function(callee)))
-                    }
-                    if self.enter(callee) is Err(_) {
-                        return Some(Outcome.TooDeep(node_at(program, frame, block.node)))
-                    }
-                    let called = self.frames.last() else { unreachable() }
-                    let called = Body(mir: program.mir(callee), locals: called.locals)
-                    for nth in 0..args.len() {
-                        let arg = args[nth]
-                        let param = Mir.param(nth)
-                        let to = self.memory.start(called.slot(param))
-                        let ty = called.mir.locals[param].ty
-                        // A closure a `fn` owns is given where it is, and its function takes
-                        // it by value.
-                        let stored = if through &&
-                                nth == 0 &&
-                                !(program.types[ty] is .Ref(..) | .Ptr(..)) {
-                            self.given_where(body, arg, to, ty)
-                        } else {
-                            self.store(body, arg, to, ty)
-                        }
-                        match stored {
-                            Err(what) => { return undefined(program, frame, block, what) },
-                            _ => { },
-                        }
-                    }
-                    return None
-                },
-                .Return => {
-                    self.frames.pop().drop()
-                    let result = self.memory.start(body.slot(RESULT))
-                    let caller = self.frames.last() else {
-                        // Its locals stay, for its result to be read.
-                        self.result = Some(result)
-                        return Some(Outcome.Returned)
-                    }
-                    let caller_mir = program.mir(caller.instance)
-                    let call = &caller_mir.blocks[caller.block]
-                    let (dest:, next:) = match call.terminator {
-                        .Call(dest:, next:, ..) => (dest:, next:),
-                        _ => { panic("a caller waits at a call") },
-                    }
-                    // The result goes to its place as the caller has it when the call ends.
-                    let waiting = Body(mir: caller_mir, locals: caller.locals)
-                    let copied = match self.place(waiting, dest) {
-                        Ok(to) => self.memory.copy(result, to.at, Machine.size(program, to.ty)),
-                        Err(reported) => Err(reported),
-                    }
-                    self.memory.leave(body.locals)
-                    match copied {
-                        Err(what) => {
-                            let at = program.location(
-                                instance(program, caller.instance).def,
-                                call.node,
-                            )
-                            return Some(Outcome.Undefined(what:, at:))
-                        },
-                        _ => { },
-                    }
-                    self.go_on(next)
-                    return None
-                },
+            match self.finish(frame, body, block_id) {
+                Ok(.Block(target)) => { block_id = target },
+                Ok(.Frame) => return None,
+                Ok(.Ended(outcome)) => return Some(outcome),
+                Err(what) => return Some(undefined(program, frame, block.node, what)),
             }
         }
+    }
+
+    /// Runs the end of the block `id` of the innermost frame, whose body is `body`.
+    fn finish(self: &mut Self, frame: Frame, body: Body, id: BlockId) -> Result<Next, Undefined> {
+        let program = self.program
+        let mir = body.mir
+        let block = &mir.blocks[id]
+        match block.terminator {
+            // A drop left ends a value that runs nothing: one that runs a destructor is
+            // written out as its calls.
+            .Goto(target) | .Drop(next: target, ..) => Ok(Next.Block(target)),
+            .Switch(value:, cases:, otherwise:) => {
+                let (bits: value, ..) = self.scalar(body, value)?
+                let case = mir.cases[cases].iter().find(|case| case.value == value)
+                Ok(
+                    Next.Block(match case {
+                        Some(case) => case.target,
+                        None => otherwise,
+                    }),
+                )
+            },
+            .Assert(cond:, kind:, next:) => {
+                let (bits:, ..) = self.scalar(body, cond)?
+                if bits == 1 {
+                    return Ok(Next.Block(next))
+                }
+                assert(bits == 0)
+                let at = match kind {
+                    // The library's `panic` and what compares two values are where
+                    // the program calls them.
+                    .Message => {
+                        let caller = self.panics()
+                        node_at(
+                            program,
+                            caller,
+                            program.mir(caller.instance).blocks[caller.block].node,
+                        )
+                    },
+                    _ => node_at(program, frame, block.node),
+                }
+                Ok(Next.Ended(Outcome.Panicked(kind:, at:)))
+            },
+            .Call(callee:, args:, dest:, next:) => {
+                let args = &mir.operands[args]
+                let (callee:, through:) = match callee {
+                    .Instance(callee) => (callee:, through: false),
+                    .Virtual(slot:, ..) => {
+                        let table = self.table_of(body, args[0])?
+                        (callee: program.tables.slots(table)[slot], through: true)
+                    },
+                    // Nothing the compiler computes holds an address of a function.
+                    .Pointer(..) => fail Undefined.NoPointer,
+                    .Item(..) | .Fn(..) => {
+                        panic("a call of a body that runs is of its instance")
+                    },
+                }
+                self.go_on(id)
+                if program.intrinsic_of(callee) is Some(intrinsic) {
+                    return Ok(match self.call_intrinsic(body, intrinsic, args, dest)? {
+                        Some(call) => Next.Ended(Outcome.Extern(call)),
+                        None => Next.Block(next),
+                    })
+                }
+                if program.is_extern(callee) {
+                    self.check_words(body, args)?
+                    let callee = instance(program, callee).def
+                    return Ok(Next.Ended(Outcome.Extern(ExternCall.Function(callee))))
+                }
+                if self.enter(callee) is Err(_) {
+                    let at = node_at(program, frame, block.node)
+                    return Ok(Next.Ended(Outcome.TooDeep(at)))
+                }
+                self.give_args(body, callee, args, through)?
+                Ok(Next.Frame)
+            },
+            .Return => Ok(self.give_back(body)),
+        }
+    }
+
+    /// Runs an intrinsic of a body, or gives the call of one that the system answers.
+    fn call_intrinsic(
+        self: &mut Self,
+        body: Body,
+        intrinsic: Intrinsic,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result<Option<ExternCall>, Undefined> {
+        match intrinsic {
+            .Syscall | .Clone | .CloneChild => {
+                self.check_words(body, args)?
+                return Ok(Some(ExternCall.Syscall))
+            },
+            .PanicText => self.write_panic(body, args[0])?,
+            _ => self.memory_call(body, intrinsic, args, dest)?,
+        }
+        Ok(None)
+    }
+
+    /// Writes the arguments of a call to the parameters of `callee`, whose frame is now the innermost. `through` says
+    /// that a table names it.
+    fn give_args(
+        self: &mut Self,
+        body: Body,
+        callee: InstanceId,
+        args: &[Operand],
+        through: bool,
+    ) -> Result<(), Undefined> {
+        let program = self.program
+        let called = self.frames.last() else { unreachable() }
+        let called = Body(mir: program.mir(callee), locals: called.locals)
+        for nth in 0..args.len() {
+            let param = Mir.param(nth)
+            let to = self.memory.start(called.slot(param))
+            let ty = called.mir.locals[param].ty
+            // A closure a `fn` owns is given where it is, and its function takes
+            // it by value.
+            if through && nth == 0 && !(program.types[ty] is .Ref(..) | .Ptr(..)) {
+                self.given_where(body, args[nth], to, ty)?
+            } else {
+                self.store(body, args[nth], to, ty)?
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends the innermost frame, whose body is `body`, and gives its result to the caller.
+    fn give_back(self: &mut Self, body: Body) -> Next {
+        let program = self.program
+        self.frames.pop().drop()
+        let result = self.memory.start(body.slot(RESULT))
+        let caller = *(self.frames.last() else {
+            // Its locals stay, for its result to be read.
+            self.result = Some(result)
+            return Next.Ended(Outcome.Returned)
+        })
+        let caller_mir = program.mir(caller.instance)
+        let call = &caller_mir.blocks[caller.block]
+        let (dest:, next:) = match call.terminator {
+            .Call(dest:, next:, ..) => (dest:, next:),
+            _ => { panic("a caller waits at a call") },
+        }
+        // The result goes to its place as the caller has it when the call ends.
+        let waiting = Body(mir: caller_mir, locals: caller.locals)
+        let copied = match self.place(waiting, dest) {
+            Ok(to) => self.memory.copy(result, to.at, Machine.size(program, to.ty)),
+            Err(what) => Err(what),
+        }
+        self.memory.leave(body.locals)
+        if copied is Err(what) {
+            return Next.Ended(undefined(program, caller, call.node, what))
+        }
+        self.go_on(next)
+        Next.Frame
     }
 
     /// The bytes of a value of a type that a checked body holds.
@@ -1038,7 +1049,7 @@ fn node_at(program: &Program, frame: Frame, node: NodeId) -> Location {
     program.node_location(program.def_file(instance(program, frame.instance).def), node)
 }
 
-/// The end of a run whose frame did what is undefined at the end of `block`.
-fn undefined(program: &Program, frame: Frame, block: &Block, what: Undefined) -> Option<Outcome> {
-    Some(Outcome.Undefined(what:, at: node_at(program, frame, block.node)))
+/// The end of a run whose frame did what is undefined at `node`.
+fn undefined(program: &Program, frame: Frame, node: NodeId, what: Undefined) -> Outcome {
+    Outcome.Undefined(what:, at: node_at(program, frame, node))
 }

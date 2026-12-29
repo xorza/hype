@@ -10,6 +10,8 @@ struct HeldLocal {
 typedef enum { NOT_LENT, LENT_AT_WAIT, ADDRESS_TAKEN } Lending;
 typedef struct {
     HeldLocal **at;
+    // Of each local that is held at a wait, a bit for each wait.
+    uint64_t **waits_of;
     Lending *lent;
     uint64_t **together;
 } Held;

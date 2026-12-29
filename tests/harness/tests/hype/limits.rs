@@ -260,31 +260,61 @@ fn many_errors_on_one_line_are_told_by_what_prints_of_it() {
     assert_eq!(run.stderr.matches(told).count(), count - 34);
 }
 
-/// The move behind a use is looked for by the blocks that lead to each: where every block was asked for each, the 200 uses
-/// past the 2,000 tests of this body took 16 seconds, and they take a twentieth of one. Only Linux is asked, whose shell bounds the time.
+/// A long body is checked in a twentieth of a second to a sixth, where a search that goes over all of it for each part took
+/// longer than anyone waits. Only Linux is asked, whose shell bounds the time.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn a_move_far_from_its_uses_is_found_by_the_ways_there() {
+fn the_check_of_a_long_body_takes_no_time_by_its_square() {
     if !HOST.ends_with("-linux") {
         return;
     }
-    let text = format!(
+    // The move behind a use is looked for by the blocks that lead to each: where every block was asked for each, it took
+    // 16 seconds.
+    let moved = format!(
         "use core.alloc.Heap\nuse core.string.String\n\nfn take(of: String) {{ }}\n\nfn f(heap: Heap, is_more: bool) {{\n    \
          let of = String.new(heap)\n    mut count = 0_usize\n    take(of.move())\n{}{}}}\n\nfn main() {{ }}\n",
         "    if is_more { count += 1 }\n".repeat(2000),
         "    count += of.len()\n".repeat(200),
     );
-    let program = Program::new("self/long", "moved_far", &text);
-    for compiler in Compiler::BOTH {
-        let mut command = Command::new("sh");
-        command
-            .args(["-c", "ulimit -c 0 && ulimit -t 5 && exec \"$@\"", "sh"])
-            .arg(compiler.path())
-            .args(["check", "."]);
-        let run = ended(&mut command, &program.folder());
-        assert_eq!(run.end, End::Status(1), "{}", run.stderr);
-        let told = "`of` was moved, and holds no value here";
-        assert_eq!(run.stderr.matches(told).count(), 1, "{}", run.stderr);
+    // Each local is held at the waits after it, and its room is found in one pass over those that have one: from the first
+    // again after each that is taken, it took 7 seconds, and over a minute in the bootstrap.
+    let mut held =
+        String::from("async fn given(n: u64) -> u64 { n }\n\nasync fn long() -> u64 {\n");
+    for nth in 0..2000 {
+        writeln!(held, "    let n{nth} = given({nth}).await()").unwrap();
+    }
+    held.push_str("    mut sum = 0_u64\n");
+    for nth in 0..2000 {
+        writeln!(held, "    sum += n{nth}").unwrap();
+    }
+    held.push_str(
+        "    sum\n}\n\nfn hold(job: &mut async fn()) { }\n\n\
+         fn main() { hold(async || { long().await().drop() }) }\n",
+    );
+    for (name, text, told) in [
+        (
+            "moved_far",
+            &moved,
+            Some("`of` was moved, and holds no value here"),
+        ),
+        ("held_long", &held, None),
+    ] {
+        let program = Program::new("self/long", name, text);
+        for compiler in Compiler::BOTH {
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", "ulimit -c 0 && ulimit -t 5 && exec \"$@\"", "sh"])
+                .arg(compiler.path())
+                .args(["check", "."]);
+            let run = ended(&mut command, &program.folder());
+            match told {
+                Some(told) => {
+                    assert_eq!(run.end, End::Status(1), "{}", run.stderr);
+                    assert_eq!(run.stderr.matches(told).count(), 1, "{}", run.stderr);
+                }
+                None => assert_eq!(run, printed("")),
+            }
+        }
     }
 }
 

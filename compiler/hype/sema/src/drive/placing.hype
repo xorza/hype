@@ -1,13 +1,15 @@
 //! Where each room of a frame lies in it.
 
 use collections.bit_set.BitSet
+use collections.id.Id
+use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
 use core.vec.Vec
 use mir.{Local, LocalId, RESULT}
-use mir.held.Held
-use program.layouts.Slot
+use mir.held.{Held, HeldAt}
 use types.frame.STATE
 use value.layout.{Layout, rounded_up}
 
@@ -18,60 +20,79 @@ local struct Room { local layout: Layout, local of: RoomOf }
 @derive(Copy, Eq)
 local enum RoomOf { Local(local: LocalId), Wait(nth: usize) }
 
-/// The bytes of a frame that are given to a room.
+/// The bytes of a frame that are given away.
 @derive(Copy)
-local struct Taken { local of: RoomOf, local start: u64, local end: u64 }
+struct Taken { of: TakenBy, start: u64, end: u64 }
+
+@derive(Copy)
+local enum TakenBy {
+    Room(of: RoomOf),
+    /// The result, which is copied from its local to where the caller reads it.
+    Given,
+}
 
 /// The rooms of one frame, as they are placed.
 local struct Placing {
-    local held: &Held,
-    local apart: &Vec<BitSet<Local>>,
+    held: &Held,
+    apart: &Vec<BitSet<Local>>,
     /// The locals that stay in their rooms.
-    local stays: &BitSet<Local>,
-    local result: Slot,
-    local result_size: u64,
-    local taken: Vec<Taken>,
+    stays: &BitSet<Local>,
+    /// The waits that each local is held at, by its index.
+    waits_of: Vec<BitSet<HeldAt>>,
+    /// In the order of their starts, so one pass places a room.
+    taken: Vec<Taken>,
 }
 
 impl Placing {
+    local fn new(
+        heap: Heap,
+        held: &Held,
+        apart: &Vec<BitSet<Local>>,
+        stays: &BitSet<Local>,
+    ) -> Placing from (held, apart, stays) {
+        let wait_count = held.waits.len()
+        mut waits_of = (0..apart.len()).map(|_| BitSet.new(heap, wait_count)).collect(heap)
+        for nth in 0..wait_count {
+            for local in &held.waits[nth].locals {
+                waits_of[local.index()].insert(Id.new(nth))
+            }
+        }
+        Placing(held:, apart:, stays:, waits_of: waits_of.move(), taken: Vec.new(heap))
+    }
+
     /// Gives a room the first bytes that none it is apart from has, or `None` past the most there are.
     local fn place(self: &mut Self, room: Room) -> Option<u64> {
         let Layout(size:, align:) = room.layout
+        assert(size > 0)
         mut start = rounded_up(STATE.size, align)?
-        // Each round goes past one that is taken.
-        loop {
-            let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
-            let next = self.taken_at(room.of, start, start + size) else { break }
-            start = rounded_up(next, align)?
+        for taken in &self.taken {
+            if taken.start >= start + size {
+                break
+            }
+            if start < taken.end && self.are_apart(room.of, taken.of) {
+                start = rounded_up(taken.end, align)?
+            }
         }
-        self.taken.push(Taken(of: room.of, start:, end: start + size))
+        let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
+        self.give(TakenBy.Room(room.of), start, size)
         Some(start)
     }
 
-    /// The end of one that lies on the bytes from `start` to `end`, and is apart from `of`.
-    fn taken_at(self: &Self, of: RoomOf, start: u64, end: u64) -> Option<u64> {
-        // The result is copied from where it was made.
-        if of == RoomOf.Local(RESULT) {
-            let result_end = self.result.offset + self.result_size
-            if self.result.offset < end && start < result_end {
-                return Some(result_end)
-            }
-        }
-        for taken in &self.taken {
-            if taken.start < end && start < taken.end && self.are_apart(of, taken.of) {
-                return Some(taken.end)
-            }
-        }
-        None
+    /// Gives the bytes from `start` on away, as those are that the caller has a place for.
+    local fn give(self: &mut Self, of: TakenBy, start: u64, size: u64) {
+        let at = self.taken.as_slice().count_before(|taken| taken.start <= start)
+        self.taken.insert(at, Taken(of:, start:, end: start + size))
     }
 
-    fn are_apart(self: &Self, a: RoomOf, b: RoomOf) -> bool {
-        match a, b {
+    fn are_apart(self: &Self, room: RoomOf, taken: TakenBy) -> bool {
+        let other = match taken {
+            .Room(of) => of,
+            .Given => return room == RoomOf.Local(RESULT),
+        }
+        match room, other {
             .Local(a), .Local(b) => {
                 self.apart[a.index()].contains(b) ||
-                    self.held.waits
-                        .iter()
-                        .any(|wait| wait.locals.contains(a) && wait.locals.contains(b))
+                    self.waits_of[a.index()].intersects(&self.waits_of[b.index()])
             },
             .Local(local), .Wait(nth) => self.is_at(local, nth),
             .Wait(nth), .Local(local) => self.is_at(local, nth),

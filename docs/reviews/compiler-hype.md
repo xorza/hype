@@ -1729,16 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 37. Frames, and the steps of a run
-
-Files: `sema/drive/{frame,placing}.hype`, `machine.hype`, `value.hype`. Needs batches 4 and 36. **C** for the time of a frame.
-
-- [ ] **A frame is laid out in cubic time** (run: 500 locals over a wait 0.15 s, 1,000 take 0.98, 2,000 take 7.42; C 10 s at 500 and over 60 at 1,000). `Placing.taken` sorted by `start`, one pass a room, and a set of waits for each local. **C** as well.
-- [ ] A closure in a type that is too large may be looked for without end (read, `drive/frame.hype:271`): a `Set<TyId>` of what was seen.
-- [ ] `KeptLocals` and `WaitRooms` for 178 lines of `laid_out`.
-- [ ] `Next`, `finish`, `call_function`, `call_intrinsic` and `give_back` for ten ways to say how a run ends. `float_of` for four copies.
-- [ ] Tests: 2,000 locals within the limits of `limits.rs`; the nested struct before an `async` closure in `build/frames_too_large.hype`.
-
 ## Batch 38. Runs of a test
 
 Files: `testing/{test_process,test_run,bench_run,failed_case,case_search,bench_report}.hype`, `driver/{protocol_test,update_run}.hype`.
@@ -1780,6 +1770,8 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 27**: `Walk.step` takes the body and gives the effect alone, as the elaborator writes to the body while it goes, and the walk itself says where it is (`at`, `state`, `before`); no `Seen`. `EntryStates.visit` is `enter`, with no closure. The search for the move behind an error is `MoveSearch`, in a file of its own. `pass` of `EntryStates.run` stays, as what a body does to the rows is what its two users differ in.
 - **31, `size_max`**: it counts no rows of calls, as these go to the module's symbols, which it leaves out.
 - **33, `Frames`**: `are_of_one` stays open, as a flag that nothing else goes with, and `settle` has `is_settled` beside it, as a type that needs work is settled after that work.
+- **Batch 37**: `give_back` gives the end of a run for a result that has no place, by `undefined`, as that is the caller's and not of the block that ran. The arguments of a call are written by `give_args`. The result is one of what is `taken` from the start, so `Placing` has no field for it. A record of the bootstrap that has no run in it says so (`has_no_run`). The nested struct is in `check/err_async_large.hype`, which is where the message is told.
+
 
 ## Decisions
 

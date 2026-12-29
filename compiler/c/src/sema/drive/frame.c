@@ -90,20 +90,25 @@ static bool too_large(const Frames *frames, Function *f) {
     return false;
 }
 
+// A record without one says so, as many types may hold it.
 static Function *run_in(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *element_of(type);
     }
-    const Record *r = record_if_any(type);
-    if (r && r->closure && r->closure->waits) {
+    Record *r = record_if_any(type) ? type.data.record : NULL;
+    if (!r || r->has_no_run) {
+        return NULL;
+    }
+    if (r->closure && r->closure->waits) {
         return r->closure;
     }
-    for (size_t i = 0; r && i < r->count; ++i) {
+    for (size_t i = 0; i < r->count; ++i) {
         Function *found = run_in(r->members[i].type);
         if (found) {
             return found;
         }
     }
+    r->has_no_run = true;
     return NULL;
 }
 
@@ -196,17 +201,18 @@ static bool waited_for(Frames *frames, const Instruction *i, Layout *callee, Lay
 }
 
 typedef struct {
-    enum { ROOM_LOCAL, ROOM_WAIT } kind;
+    // The result is what the caller reads, where it is copied from its local.
+    enum { ROOM_LOCAL, ROOM_WAIT, ROOM_RESULT } kind;
     size_t index, order;
     Layout layout;
     size_t start, end;
 } Room;
 
 typedef struct {
+    // `taken` is in the order of the starts, so one pass places a room.
     Room *rooms, *taken;
     size_t count, placed;
-    Layout whole, result;
-    size_t result_start;
+    Layout whole;
     RunFrame *run;
     const Held *held;
 } Placing;
@@ -220,6 +226,9 @@ static int largest_first(const void *left, const void *right) {
 }
 
 static bool apart(const Placing *p, const Room *a, const Room *b) {
+    if (b->kind == ROOM_RESULT) {
+        return a->kind == ROOM_LOCAL && !a->index;
+    }
     if (a->kind == ROOM_LOCAL && b->kind == ROOM_LOCAL) {
         return held_together(p->held, p->run, a->index, b->index);
     }
@@ -230,34 +239,35 @@ static bool apart(const Placing *p, const Room *a, const Room *b) {
                                  : held_during(p->held, p->run, b->index, a->index);
 }
 
+static void take(Placing *p, Room room) {
+    size_t at = p->placed++;
+    while (at > 0 && p->taken[at - 1].start > room.start) {
+        p->taken[at] = p->taken[at - 1];
+        --at;
+    }
+    p->taken[at] = room;
+}
+
+static bool set_start(Room *room, size_t start) {
+    room->start = align_up(start, room->layout.alignment);
+    if (room->start > INT64_MAX || room->layout.size > INT64_MAX - room->start) {
+        return false;
+    }
+    room->end = room->start + room->layout.size;
+    return true;
+}
+
 static bool place_room(Placing *p, Room room) {
-    size_t start = ASYNC_STATE_BYTES;
-    // Each conflict moves the start past a room that has been placed.
-    for (;;) {
-        room.start = align_up(start, room.layout.alignment);
-        if (room.start > INT64_MAX || room.layout.size > INT64_MAX - room.start) {
+    if (!set_start(&room, ASYNC_STATE_BYTES)) {
+        return false;
+    }
+    for (size_t i = 0; i < p->placed && p->taken[i].start < room.end; ++i) {
+        const Room *taken = &p->taken[i];
+        if (room.start < taken->end && apart(p, &room, taken) && !set_start(&room, taken->end)) {
             return false;
         }
-        room.end = room.start + room.layout.size;
-        if (room.kind == ROOM_LOCAL && !room.index && p->result_start < room.end &&
-            room.start < p->result_start + p->result.size) {
-            start = p->result_start + p->result.size;
-            continue;
-        }
-        size_t j = 0;
-        while (j < p->placed) {
-            const Room *taken = &p->taken[j];
-            if (taken->start < room.end && room.start < taken->end && apart(p, &room, taken)) {
-                start = taken->end;
-                break;
-            }
-            ++j;
-        }
-        if (j == p->placed) {
-            break;
-        }
     }
-    p->taken[p->placed++] = room;
+    take(p, room);
     if (room.end > p->whole.size) {
         p->whole.size = room.end;
     }
@@ -313,10 +323,10 @@ static bool place_locals(Frames *frames, Placing *p, Function *f) {
             }
             spot->storage = p->held->lent[slot] || layout.size > SAVED_BYTES_MAX ? IN_FRAME : SAVED;
             if (slot && slot <= f->arity) {
-                p->taken[p->placed++] = (Room){.kind = ROOM_LOCAL,
-                                               .index = slot,
-                                               .start = spot->offset,
-                                               .end = spot->offset + layout.size};
+                take(p, (Room){.kind = ROOM_LOCAL,
+                               .index = slot,
+                               .start = spot->offset,
+                               .end = spot->offset + layout.size});
             } else {
                 add_room(p, (Room){.kind = ROOM_LOCAL, .index = slot, .layout = layout});
             }
@@ -329,10 +339,10 @@ static bool place_locals(Frames *frames, Placing *p, Function *f) {
         }
         for (size_t i = 0; i < run->wait_count; ++i) {
             if (held_during(p->held, run, slot, i)) {
-                p->taken[p->placed++] = (Room){.kind = ROOM_LOCAL,
-                                               .index = slot,
-                                               .start = spot.offset,
-                                               .end = spot.offset + 8};
+                take(p, (Room){.kind = ROOM_LOCAL,
+                               .index = slot,
+                               .start = spot.offset,
+                               .end = spot.offset + 8});
                 break;
             }
         }
@@ -434,13 +444,15 @@ static bool make_frame(Frames *frames, Function *f) {
     const size_t count = mir->count + run->wait_count;
     Placing p = {.run = run,
                  .held = &held,
-                 .result = layout_of(f->result),
                  .whole = laid_out(ASYNC_STATE_BYTES, ASYNC_STATE_BYTES),
                  .rooms = NEW(&frames->scratch, Room, count),
-                 .taken = NEW(&frames->scratch, Room, count)};
-    if (!extend_frame(&p.whole, p.result, &p.result_start)) {
+                 .taken = NEW(&frames->scratch, Room, count + 1)};
+    Room result = {.kind = ROOM_RESULT, .layout = layout_of(f->result)};
+    if (!extend_frame(&p.whole, result.layout, &result.start)) {
         return too_large(frames, f);
     }
+    result.end = result.start + result.layout.size;
+    take(&p, result);
     if (given.size > p.whole.size) {
         p.whole.size = given.size;
     }

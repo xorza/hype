@@ -73,6 +73,15 @@ pub fn f32_of(bits: u64) -> f32 {
     float.f32_of(u32.from(bits))
 }
 
+/// The float of the type `ty` whose bits are `bits`, as an `f64`, which holds every other exactly.
+pub fn float_of(ty: FloatType, bits: u64) -> f64 {
+    match ty {
+        .F16 => half.number(bits),
+        .F32 => f64.from(f32_of(bits)),
+        .F64 => f64_of(bits),
+    }
+}
+
 /// The integer `magnitude`, below zero where `is_negative`, or `None` where `ty` does not
 /// hold it. Zero is not negative for a type with a sign alone: `-0_u8` is zero.
 pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option<Value> {
