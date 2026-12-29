@@ -109,3 +109,8 @@ fn items<T>(it: &mut dyn Over<&T>) -> bool {
     a is Some(_) && b is Some(_)
 }
 fn main() { }
+
+fn run(f: fn()) { f() }
+
+// The closure is held to no bound again: the one at fault is told of once.
+fn inside<I: Iterator<Item = &i32>>(it: &mut I) { run(|| it.next().drop()) }

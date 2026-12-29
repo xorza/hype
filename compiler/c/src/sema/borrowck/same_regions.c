@@ -584,9 +584,11 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
     record(plan, &c, env, i);
 }
 
+// A closure has the parameters of the function it is written in, which are held to their bounds
+// there.
 static bool made_record(const Instruction *i) {
     const Type type = i->at->type;
-    return type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE;
+    return (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) && !is_closure(type);
 }
 
 // Impl selection interns types in the program arena. Finish it before the
