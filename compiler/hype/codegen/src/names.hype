@@ -11,7 +11,7 @@ use core.vec.Vec
 use ir.name.Name
 use sema.program.Program
 use sema.program.instance.InstanceId
-use sema.program.names.panic_line
+use sema.program.run_place.panic_line
 use sema.value.panic_kind.PanicKind
 use source.location.Location
 use source.source_file.FileId

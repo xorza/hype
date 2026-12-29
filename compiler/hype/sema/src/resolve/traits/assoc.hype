@@ -20,9 +20,8 @@ use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
 use resolve.{Behind, Resolver, Wanted}
 use resolve.scope.{Scope, TooEarly}
-use resolve.traits.bounds.{asked, bounds}
 use resolve.type_names.{circle, end_reading, start_reading}
-use resolve.types.{self_ty, ty, ty_behind}
+use resolve.types.ty_behind
 use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId

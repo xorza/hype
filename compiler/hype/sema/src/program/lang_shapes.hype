@@ -6,11 +6,9 @@ use collections.table.Table
 use collections.variant_index.VariantIndex
 use core.alloc.Heap
 use core.cmp.Eq
-use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
-use core.string.String
 use core.vec.Vec
 use program.def.DefKind
 use program.fn_shape.{FnKind, FnShape, FnText, IntrinsicPlace, IntrinsicShape, SAFE}
@@ -18,7 +16,6 @@ use program.impl_block.Owner
 use program.intrinsic.Intrinsic
 use program.intrinsic_shapes.declare_intrinsics
 use program.lang.LangItem
-use program.lang_operator.LangOperator
 use syntax.node.Mutability
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64, U8}
 use value.symbol.Symbol
@@ -277,13 +274,6 @@ impl LangShapes {
 
     pub fn ty(self: &Self, ty: Id<LangTy>) -> LangTy {
         self.tys[ty]
-    }
-
-    /// The shape of an item, as an error tells it: `` `Option<T>` has the variants `Some`, with one
-    /// field of type `T`, and `None`, with none ``, or `` `Add<Rhs>` is a trait with the associated
-    /// type `Output` and the function `add` ``.
-    local fn shape(self: &Self, item: LangItem) -> LangShape {
-        LangShape(shapes: self, item:)
     }
 
     fn spec(self: &Self, item: LangItem) -> &LangSpec {
@@ -867,174 +857,11 @@ impl LangShapes {
         let fields = [self.field("parts", parts)]
         self.structure(LangItem.Simd, "simd", "Simd", &["T", "N"], &fields)
     }
-
-    /// Writes a type as what has the parameters `names` declares it.
-    local fn write_ty(self: &Self, ty: Id<LangTy>, names: &[Symbol], out: &mut Writer) {
-        match self.tys[ty] {
-            .SelfTy => out.put("Self"),
-            .Param(nth) => out.put(&self.names[names[nth]]),
-            .Assoc(name) => out.write("Self.${self.names[name]}"),
-            .Ref(mutability:, pointee:) => {
-                out.put(match mutability {
-                    .Shared => "&",
-                    .Mutable => "&mut ",
-                })
-                self.write_ty(pointee, names, out)
-            },
-            .OptionTy(value) => {
-                out.put("Option<")
-                self.write_ty(value, names, out)
-                out.put(">")
-            },
-            .ResultTy(value:, error:) => {
-                out.put("Result<")
-                self.write_ty(value, names, out)
-                out.put(", ")
-                self.write_ty(error, names, out)
-                out.put(">")
-            },
-            .Item(item) => out.put(self.name(item)),
-            .Of(item) => {
-                out.put(self.name(item))
-                for nth in 0..names.len() {
-                    out.write("${if nth == 0 { "<" } else { ", " }}${&self.names[names[nth]]}")
-                }
-                out.put(">")
-            },
-            .Named(name) | .Any(name) => out.put(&self.names[name]),
-            .Pointer(mutability:, pointee:) => {
-                out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
-                self.write_ty(pointee, names, out)
-            },
-            .Alike(pointee) => {
-                out.put("*")
-                self.write_ty(pointee, names, out)
-            },
-            .Slice(elem) => {
-                out.put("[")
-                self.write_ty(elem, names, out)
-                out.put("]")
-            },
-            .ArrayOf(elem:, len:) => {
-                out.put("Array<")
-                self.write_ty(elem, names, out)
-                match len {
-                    .Param(nth) => out.write(", ${&self.names[names[nth]]}>"),
-                    .Count(count) => out.write(", ${count}>"),
-                }
-            },
-            .Dyn(of) => out.write("dyn ${self.name(of)}"),
-            .Fn(param) => {
-                out.put("fn(")
-                self.write_ty(param, names, out)
-                out.put(")")
-            },
-            .AsyncFn => out.put("async fn()"),
-            .Int(ty) => out.write("${ty}"),
-            .Float(ty) => out.write("${ty}"),
-            .Char => out.put("char"),
-            .StrTy => out.put("Str"),
-            .NeverTy => out.put("Never"),
-            .Bool => out.put("bool"),
-            .Unit => out.put("()"),
-        }
-    }
-
-    /// Writes `fields`, of `item`, as `` `start: T` and `end: T` ``.
-    fn write_fields(self: &Self, fields: &[LangField], item: LangItem, out: &mut Writer) {
-        for nth in 0..fields.len() {
-            let field = fields[nth]
-            out.put(separator(nth, fields.len(), " and "))
-            out.write("`${self.names[field.name]}: ")
-            self.write_ty(field.ty, self.params(item), out)
-            out.put("`")
-        }
-    }
-
-    fn write_trait(self: &Self, item: LangItem, out: &mut Writer) {
-        let items = self.items(item)
-        if items.is_empty() {
-            return out.put("no item")
-        }
-        for nth in 0..items.len() {
-            let declared = items[nth]
-            out.put(separator(nth, items.len(), " and "))
-            let shape = declared.function else {
-                out.write("the associated type `${self.names[declared.name]}`")
-                continue
-            }
-            out.put("the function `")
-            shape.write_head(self, out)
-            out.put("`")
-        }
-        // A number has the trait with no impl, which would state them.
-        if LangOperator.is_trait(item) {
-            out.put(", and any other item is a function with a default")
-        }
-    }
-
-    fn write_enum(self: &Self, item: LangItem, out: &mut Writer) {
-        let variants = self.variants(item)
-        for nth in 0..variants.len() {
-            let variant = variants[nth]
-            out.put(separator(nth, variants.len(), ", and "))
-            out.write("`${self.names[variant.name]}`, with ")
-            let fields = self.fields_at(variant.fields)
-            if fields.is_empty() {
-                out.put("none")
-            } else if fields.len() == 1 && self.names[fields[0].name].is_empty() {
-                out.put("one field of type `")
-                self.write_ty(fields[0].ty, self.params(item), out)
-                out.put("`")
-            } else {
-                self.write_fields(fields, item, out)
-            }
-        }
-    }
 }
 
 fn bits_64(signedness: Signedness) -> LangTy {
     let width = BitWidth.new(64) else { panic("a type of 64 bits") }
     LangTy.Int(IntType.Bits(signedness:, width:))
-}
-
-/// What stands before the item at `nth` of `count` that are told one after another.
-fn separator(nth: usize, count: usize, last: &Str) -> &Str {
-    if nth == 0 { "" } else if nth + 1 == count { last } else { ", " }
-}
-
-/// A lang item's shape, as an error tells it.
-@derive(Copy)
-local struct LangShape { shapes: &LangShapes, item: LangItem }
-
-impl Show for LangShape {
-    fn show(self: &Self, out: &mut Writer) {
-        let LangShape(shapes:, item:) = *self
-        out.write("`${shapes.name(item)}")
-        if shapes.kind(item) == DefKind.Fn {
-            return out.write("` is the function `${FnText.new(shapes, shapes.function(item))}`")
-        }
-        let params = shapes.params(item)
-        for nth in 0..params.len() {
-            out.put(if nth == 0 { "<" } else { ", " })
-            out.put(shapes.text(params[nth]))
-        }
-        out.put(if params.is_empty() { "`" } else { ">`" })
-        match shapes.kind(item) {
-            .Trait => {
-                out.put(" is a trait with ")
-                shapes.write_trait(item, out)
-            },
-            .Struct => {
-                out.put(" is a struct with the fields ")
-                shapes.write_fields(shapes.fields(item), item, out)
-            },
-            _ => {
-                out.put(" has the variants ")
-                shapes.write_enum(item, out)
-            },
-        }
-    }
 }
 
 impl LangTraitItem {
@@ -1060,88 +887,4 @@ test "each lang item is named by its marker" fn(heap: Heap) {
     }
     assert(shapes.variant_position(LangItem.ResultTy, "Ok") == 0)
     assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)
-}
-
-test "a shape is told from its parts" fn(heap: Heap) {
-    let shapes = LangShapes.new(heap)
-    let cases = [
-        (
-            item: LangItem.OptionTy,
-            shape:
-                "`Option<T>` has the variants `Some`, with one field of type `T`, and `None`, with none",
-        ),
-        (
-            item: LangItem.ResultTy,
-            shape:
-                "`Result<T, E>` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`",
-        ),
-        (item: LangItem.Copy, shape: "`Copy` is a trait with no item"),
-        (
-            item: LangItem.Destroy,
-            shape: "`Destroy` is a trait with the function `destroy(self: &mut Self)`",
-        ),
-        (
-            item: LangItem.Add,
-            shape:
-                "`Add<Rhs>` is a trait with the associated type `Output` and the function `add(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default",
-        ),
-        (
-            item: LangItem.Range,
-            shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`",
-        ),
-        (
-            item: LangItem.Simd,
-            shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`",
-        ),
-        (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
-        (
-            item: LangItem.RuntimeFree,
-            shape:
-                "`runtime_free` is the function `fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)`",
-        ),
-        (
-            item: LangItem.Os,
-            shape:
-                "`Os` has the variants `Linux`, with none, `Macos`, with none, and `Windows`, with none",
-        ),
-        (
-            item: LangItem.Box,
-            shape: "`Box<T, A>` is a struct with the fields `pointer: *mut T` and `alloc: A`",
-        ),
-        (item: LangItem.Shared, shape: "`Shared<T>` is a struct with the fields `value: T`"),
-        (
-            item: LangItem.Writer,
-            shape:
-                "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
-        ),
-        (
-            item: LangItem.Hash,
-            shape:
-                "`Hash` is a trait with the function `hash(self: &Self, into: &mut Hasher)`, and any other item is a function with a default",
-        ),
-        (item: LangItem.FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
-        (
-            item: LangItem.Piece,
-            shape:
-                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64`, `width: usize` and `fill: Fill`, `Unsigned`, with `value: u64`, `width: usize` and `fill: Fill`, `Hex`, with `value: u64`, `width: usize` and `fill: Fill`, `F16`, with `value: f32`, `width: usize` and `fill: Fill`, `F32`, with `value: f32`, `width: usize` and `fill: Fill`, `F64`, with `value: f64`, `width: usize` and `fill: Fill`, `Fixed`, with `value: f64`, `width: usize`, `fill: Fill` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
-        ),
-        (
-            item: LangItem.Iterator,
-            shape:
-                "`Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option<Self.Item>`",
-        ),
-        (
-            item: LangItem.Ord,
-            shape:
-                "`Ord` is a trait with the function `cmp(self: &Self, other: &Self) -> Ordering`, the function `lt(self: &Self, other: &Self) -> bool`, the function `le(self: &Self, other: &Self) -> bool`, the function `gt(self: &Self, other: &Self) -> bool` and the function `ge(self: &Self, other: &Self) -> bool`, and any other item is a function with a default",
-        ),
-        (
-            item: LangItem.IndexMut,
-            shape:
-                "`IndexMut<Idx>` is a trait with the function `index_mut(self: &mut Self, index: Idx) -> &mut Self.Output`",
-        ),
-    ]
-    for (item:, shape:) in &cases {
-        assert(String.from(heap, shapes.shape(*item)).as_str() == *shape)
-    }
 }

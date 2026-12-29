@@ -1,9 +1,11 @@
 use check.{Checker, impl_constant}
 use check.branches.Branches
+use check.definition.end_body
 use check.expect.Expect
 use check.generic_args.forget_args
 use check.impl_constant.constant_ty
 use check.literal.{Marks, constant, settle}
+use check.lowering.{keep_lowered, lower_body}
 use check.marker.marker_value
 use check.pending.settle_body
 use check.statement.{ArmValues, match_}
@@ -33,11 +35,11 @@ use program.lang.LangItem
 use program.lazy.Lazy
 use program.limits.COMPTIME_CALLS_MAX
 use program.local.Local
-use program.names.run_place
 use program.options.SetOption
 use program.progress.Read
 use program.reflected.Reflected
 use program.reported.Reported
+use program.run_place.run_place
 use program.signature.{Signature, signature_of_constant}
 use program.ty.{ArgsId, TyId, TyKind}
 use program.types.NO_ARGS
@@ -100,7 +102,7 @@ pub fn evaluate(
     let (mir:, signature:) = {
         mut checker = Checker.new(program, module)
         let lowered = comptime_body(&mut checker, def, scope)
-        let closures = checker.end_body().closure_defs.move()
+        let closures = end_body(&mut checker).closure_defs.move()
         let done = match &lowered {
             Ok(_) => Ok(BodyState.Kept),
             Err(reported) => Err(*reported),
@@ -311,7 +313,7 @@ fn comptime_body(
     if !program.defs.generics[def].is_empty() && ty != checker.error {
         program.defs.signatures[def] = Lazy.Done(Ok(signature))
     }
-    let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
+    let mir = lower_body(checker, def, root, signature, params.len(), error_count, dyn_count) else {
         fail checker.names.assert_reported()
     }
     Ok((mir: mir.move(), signature:))
@@ -324,7 +326,7 @@ local fn constant_body(checker: &mut Checker, def: DefId) -> Result<BodyState, R
     let done = if !reflects(checker.names.program, def) {
         match comptime_body(checker, def, &[]) {
             Ok((mir:, signature:)) => {
-                checker.keep_mir(def, mir.move(), signature)
+                keep_lowered(checker, def, mir.move(), signature)
                 Ok(BodyState.Kept)
             },
             Err(reported) => Err(reported),

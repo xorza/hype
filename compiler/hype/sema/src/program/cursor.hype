@@ -16,11 +16,11 @@ use value.symbol.Symbol
 export struct Cursor {
     pub name: Symbol,
     /// Found as the name is met, the first time.
-    export slot: Option<Slot>,
+    export slot: Option<CursorSlot>,
 }
 
 /// What a name stands in.
-export enum Slot {
+export enum CursorSlot {
     /// After the dot of a value or a type. `variants_of` is the enum, where it is one.
     Member(
         fields: Vec<OfferedField>,

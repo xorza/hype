@@ -1,4 +1,4 @@
-use collections.id.{Run, items_of}
+use collections.id.items_of
 use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
@@ -13,38 +13,32 @@ use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
 use program.condition.{ConditionId, condition_of}
-use program.cursor.{OfferedLocal, Sense, Slot}
+use program.cursor.{CursorSlot, OfferedLocal, Sense}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
 use program.error.SemaError
 use program.error.effect_error.{EffectBlockWhy, EffectError}
-use program.error.lang_error.{LangError, LangUse}
+use program.error.lang_error.LangUse
 use program.error.pattern_error.PatternError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
-use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin, param_arg}
 use program.goal.Bounds
-use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
-use program.lazy.Lazy
-use program.member_key.{MemberKey, NodeKey, OwnedName}
+use program.impl_block.ImplId
+use program.member_key.{MemberKey, NodeKey}
 use program.module.{Entity, ModuleId}
 use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
 use program.trait_ref.StatedBound
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, TupleField, TyId, TyKind}
-use program.types.NO_ARGS
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.borrowed_from.FnTypeWritten
-use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
 use resolve.scope.{Kept, Scope, SelfOf, TooEarly}
-use resolve.traits.assoc.names_each_param
-use resolve.traits.{conformance, trait_header}
-use resolve.types.ty_behind
+use resolve.traits.conformance
 use source.location.Location
 use source.span.Span
 use syntax.function.{Function, function}
@@ -149,18 +143,6 @@ impl From<Entity> for Named {
     }
 }
 
-/// What a list of generic parameters is of.
-@derive(Copy, Eq)
-pub enum ParamsOf {
-    /// A struct or an enum: its last type parameters may have a default, and each may be `@exact`.
-    Adt,
-    /// A function: a value parameter of it may be a text.
-    Fn,
-    /// A trait or an `impl` block. None of these and none of a function's has a default, as an argument
-    /// left out of an expression is inferred, and none is `@exact`, as each has no fields.
-    Other,
-}
-
 /// What a name written stands for: the kind a place takes.
 @derive(Copy, Eq)
 pub enum Wanted {
@@ -182,15 +164,6 @@ pub enum Behind {
     /// The parameter it is an argument of, or the block it is the type of, whose mark says
     /// what it may be.
     Mark,
-}
-
-/// Where the walk over the structs and enums is with one of them.
-@derive(Copy, Eq)
-pub enum Visit {
-    Unseen,
-    /// On the path from the struct the walk started at.
-    Open,
-    Done,
 }
 
 impl Resolver {
@@ -537,7 +510,7 @@ impl Resolver {
     }
 
     /// Whether what is written at `node` names a struct or an enum of `module` itself, and no name for one.
-    fn is_adt_of(self: &mut Self, node: NodeId, module: ModuleId) -> bool {
+    pub fn is_adt_of(self: &mut Self, node: NodeId, module: ModuleId) -> bool {
         let def = self.item_before_args(node) else { return false }
         let Def(kind:, module: declared, ..) = self.program.defs[def]
         kind is .Struct | .Enum && declared == module
@@ -615,7 +588,7 @@ impl Resolver {
             }
         }
         // It may be asked again, as a name of an item is looked up as any other then.
-        if self.program.offer(Slot.Name(locals: locals.move(), sense:)) {
+        if self.program.offer(CursorSlot.Name(locals: locals.move(), sense:)) {
             self.has_offered = true
         }
     }
@@ -899,7 +872,7 @@ impl Resolver {
         let at = self.at_token(token)
         let def = self.program.sources.modules[module].items.get(&name) else {
             if self.is_cursor(token) {
-                self.program.offer(Slot.Module(module)).drop()
+                self.program.offer(CursorSlot.Module(module)).drop()
             }
             fail self.error(SemaError.Resolve(ResolveError.Unresolved(at)))
         }
@@ -944,206 +917,5 @@ impl Resolver {
         let module = self.program.defs[owner].module
         let member = audience(self.program, module, visibility)
         both(self.program, member, audience_of(self.program, owner))
-    }
-
-    /// Reads the type of every `impl` block, and the header of every impl of a trait with
-    /// what it gives the trait's associated types; finds each block's functions a place under
-    /// their type, where a second function of one name is reported.
-    pub fn impls(self: &mut Self) {
-        for block in self.program.defs.impls.ids() {
-            let ImplBlock(module:, node:, of:) = self.program.defs.impls[block]
-            let mark = match of {
-                .Ty(mark:, ..) => mark,
-                _ => {
-                    trait_header(self, block)
-                    continue
-                },
-            }
-            let scope = self.program.defs.impl_generics[block]
-            self.scope = Scope.of_impl(self.program, block)
-            let written = match self.node(node) {
-                .Impl(ty: written, ..) => written,
-                _ => { panic("a block's node is its `impl`") },
-            }
-            if self.is_effect_named(written) {
-                let target = self.gathering(
-                    block,
-                    self.scope.known,
-                    |resolver| resolver.effect_target(written, mark, &scope, module),
-                )
-                self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
-                continue
-            }
-            // One that is for no type of the module is refused, whatever values it names.
-            self.scope.in_header = self.is_adt_of(written, module)
-            let ty = self.gathering(
-                block,
-                self.scope.known,
-                |resolver| ty_behind(resolver, written, Audience.Module, Behind.Mark),
-            )
-            let at = self.at(written)
-            let target = match mark, self.program.types[ty] {
-                _, .Error => Err(self.assert_reported()),
-                .Own, _ => self.own_target(ty, &scope, module, written),
-                _, _ if self.program.types.facts(ty).holds_error => Err(self.assert_reported()),
-                .Lang, .Adt(..) => {
-                    Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
-                },
-                .Lang, .Tuple(..) => {
-                    Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
-                },
-                _, _ if self.program.sources.core !=
-                        Some(self.program.sources.modules[module].package) => {
-                    Err(self.error(SemaError.Lang(LangError.LangImplElsewhere(at))))
-                },
-                .Integer, .Param(..) => self.whole_target(Owner.Integer, &[Arg.Ty(ty)], at),
-                // A block's parameters would be the type's, and these have none.
-                .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
-                } else {
-                    Ok(OwnerRef(owner: Owner.Builtin(ty), args: NO_ARGS))
-                },
-                .Lang, .StrTy => if scope.is_empty() {
-                    Ok(OwnerRef(owner: Owner.StrTy, args: NO_ARGS))
-                } else {
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
-                },
-                .Lang, .Slice(elem) => self.whole_target(Owner.Slice, &[Arg.Ty(elem)], at),
-                .Lang, .ArrayTy(elem:, len:) => {
-                    self.whole_target(Owner.ArrayTy, &[Arg.Ty(elem), Arg.Value(len)], at)
-                },
-                .Lang, .Ptr(mutability:, pointee:) => {
-                    self.whole_target(Owner.Ptr(mutability), &[Arg.Ty(pointee)], at)
-                },
-                .Integer, _ => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
-                .Lang,
-                .Int(..) |
-                .Unit |
-                .NeverTy |
-                .Ref(..) |
-                .Dyn(..) |
-                .Fn(..) |
-                .ExternFn(..) |
-                .Param(..) |
-                .Assoc(..) => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
-                .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
-                .Lang, .Infer(..) => { panic("a type written is stated") },
-            }
-            self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
-        }
-        for def in self.program.defs.ids() {
-            let Def(name:, parent:, ..) = self.program.defs[def]
-            let block = parent.block() else { continue }
-            let owner = match self.program.defs.impls[block].of {
-                .Ty(target: .Done(Ok(target)), ..) => target.owner,
-                _ => { continue },
-            }
-            let operation = match owner {
-                .Effect(def) => self.program.members.item(def, name),
-                _ => None,
-            }
-            let first = match operation {
-                Some(_) => operation,
-                None => self.program.members.declare(OwnedName(owner:, name:), def),
-            }
-            if first is Some(first) {
-                let at = self.program.def_location(def)
-                let first = self.program.def_location(first)
-                self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
-            }
-        }
-    }
-
-    /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
-    /// `module`: one of its own module.
-    fn effect_target(
-        self: &mut Self,
-        node: NodeId,
-        mark: ImplMark,
-        scope: &Run,
-        module: ModuleId,
-    ) -> Result<OwnerRef, Reported> {
-        let effect_def = effect_named(self, node, Audience.Module)?
-        let at = self.at(node)
-        if self.program.defs[effect_def].module != module {
-            let declared = self.program.def_location(effect_def)
-            fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
-        }
-        if mark != ImplMark.Own {
-            fail self.error(SemaError.Lang(LangError.LangImplOfType(at)))
-        }
-        if !scope.is_empty() {
-            fail self.error(
-                SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.Generic, at:)),
-            )
-        }
-        Ok(OwnerRef(owner: Owner.Effect(effect_def), args: NO_ARGS))
-    }
-
-    /// The type of the language's own `owner` that a block of its functions, written at `at`, is for,
-    /// with the arguments `args`: each a parameter of the block, in their order, which has no other.
-    fn whole_target(
-        self: &mut Self,
-        owner: Owner,
-        args: &[Arg],
-        at: Location,
-    ) -> Result<OwnerRef, Reported> {
-        let is_whole = args.len() == self.scope.generic_scope.len()
-        let args = self.program.types.args.intern(args)
-        if is_whole && self.program.types.are_params(args) {
-            return Ok(OwnerRef(owner:, args:))
-        }
-        fail self.error(SemaError.Lang(LangError.LangImplForm(at)))
-    }
-
-    /// The struct or enum a block with no marker is for, `ty`, written at `node` in `module`
-    /// with the block's parameters `scope`: one of its own module, whose arguments name each of
-    /// them.
-    fn own_target(
-        self: &mut Self,
-        ty: TyId,
-        scope: &Run,
-        module: ModuleId,
-        node: NodeId,
-    ) -> Result<OwnerRef, Reported> {
-        let at = self.at(node)
-        if self.program.types.facts(ty).holds_error {
-            fail self.assert_reported()
-        }
-        match self.program.types[ty] {
-            .Adt(def:, args:) => {
-                if self.program.defs[def].module != module {
-                    let declared = self.program.def_location(def)
-                    fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
-                }
-                if names_value(self.program, ty) {
-                    fail self.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
-                }
-                if !names_each_param(self, args, *scope) {
-                    fail self.assert_reported()
-                }
-                Ok(OwnerRef(owner: Owner.Adt(def), args:))
-            },
-            .Bool |
-            .Char |
-            .Int(..) |
-            .Float(..) |
-            .Unit |
-            .NeverTy |
-            .Ref(..) |
-            .Ptr(..) |
-            .ArrayTy(..) |
-            .StrTy |
-            .Slice(..) |
-            .Param(..) |
-            .Assoc(..) |
-            .Fn(..) |
-            .ExternFn(..) |
-            .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
-            .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
-            .Error => panic("one that is wrong holds an error"),
-            .Infer(..) => panic("a type written is stated"),
-            .Closure(..) => panic("a closure's type is written nowhere"),
-        }
     }
 }

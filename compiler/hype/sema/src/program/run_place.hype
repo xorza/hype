@@ -1,0 +1,87 @@
+//! How a line of a run names a file and a place of the program.
+
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use manifest.source_folder.{EXTENSION, FOLDER}
+use program.Program
+use program.module.ModuleId
+use program.names.PathKind
+use source.location.Location
+use source.source_file.{FileId, LineCol}
+use value.panic_kind.PanicKind
+
+/// The file of a function that ran, by its module's path under its package's name, with
+/// `/` on every system, and never the name it was read under: an executable holds nothing
+/// of the machine that built it, as Go's `-trimpath` records a file by its module
+/// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
+export fn run_file(program: &Program, file: FileId) -> RunFile {
+    RunFile(program:, module: program.sources.module_of(file) else {
+        panic("what runs is in a module's file")
+    })
+}
+
+/// A place in a function that ran, as all that is said of a run names it:
+/// `path:line:col`.
+pub fn run_place(program: &Program, at: Location) -> RunPlace {
+    RunPlace(
+        file: run_file(program, at.file),
+        at: program.sources.files()[at.file].line_col(at.span.start()),
+    )
+}
+
+/// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
+/// what failed. The interpreter's and a backend's are this one.
+export fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine {
+    PanicLine(place: run_place(program, at), kind:)
+}
+
+/// The line a panic prints.
+@derive(Copy)
+export struct PanicLine { local place: RunPlace, local kind: PanicKind }
+
+impl Show for PanicLine {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            // The library wrote it.
+            PanicLine(kind: .Message, ..) => { },
+            PanicLine(place:, kind:) => out.write("${place}: panic: ${kind}"),
+        }
+    }
+}
+
+impl RunPlace {
+    /// What a line of a panic here starts with, `path:line:col: panic: `.
+    pub fn panicked(self: &Self, heap: Heap) -> String {
+        String.from(heap, "${self}: panic: ")
+    }
+}
+
+/// The file of a function that ran, shown as `hype.std/src/vec.hype`.
+@derive(Copy)
+export struct RunFile { local program: &Program, local module: ModuleId }
+
+/// A place in a function that ran, shown as `path:line:col`.
+@derive(Copy)
+pub struct RunPlace { local file: RunFile, local at: LineCol }
+
+impl Show for RunFile {
+    fn show(self: &Self, out: &mut Writer) {
+        let RunFile(program:, module:) = *self
+        program.package_prefix(program.sources.modules[module].package, PathKind.File, out)
+        out.put(FOLDER)
+        for part in &program.paths[program.sources.modules[module].path] {
+            out.write("/${program.symbols[*part]}")
+        }
+        out.write(".${EXTENSION}")
+    }
+}
+
+impl Show for RunPlace {
+    fn show(self: &Self, out: &mut Writer) {
+        let LineCol(line:, col:, ..) = self.at
+        out.write("${self.file}:${line + 1}:${col + 1}")
+    }
+}

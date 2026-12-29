@@ -33,7 +33,7 @@ pub struct Checking {
     /// How many definitions are declared.
     pub end: usize,
     pub part: Part,
-    pub step: Step,
+    pub step: CheckStep,
     /// How many errors were told before `part`.
     pub error_count: usize,
     /// The dependencies to be checked after `part`, the last of them first.
@@ -51,7 +51,7 @@ impl Checking {
         Checking(
             end:,
             part: Part.Built,
-            step: Step.Bodies(0),
+            step: CheckStep.Bodies(0),
             error_count: 0,
             left: left.move(),
             import_checked: BitSet.new(program.heap, program.sources.modules.len()),
@@ -66,7 +66,7 @@ impl Checking {
         self.part = Part.Dependency(next)
         self.error_count = program.told.errors().len()
         program.instances.count_anew()
-        self.step = Step.Bodies(0)
+        self.step = CheckStep.Bodies(0)
         true
     }
 }
@@ -99,7 +99,7 @@ impl Part {
 
 /// How far the check of a [`Part`] is, each step after those before it.
 @derive(Copy)
-pub enum Step {
+pub enum CheckStep {
     /// The bodies of the definitions, those before `next`.
     Bodies(next: usize),
     /// The defaults that reflect, for the impls that take them, those before `next`.

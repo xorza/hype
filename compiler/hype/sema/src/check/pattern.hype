@@ -11,6 +11,7 @@ use check.expect.{Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenAr
 use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
 use check.generic_args.{forget_args, forget_ty, item_args}
 use check.literal.{character, constant, literal, string}
+use check.name.{module_before_dot, named_before_dot}
 use check.offered.among_fields
 use check.overload.lang_method
 use check.place.{changeable_through, reach, taken_in_guard}
@@ -27,7 +28,7 @@ use core.path.name
 use core.vec.Vec
 use hir.{BindingId, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants, variants_of}
-use program.cursor.Slot
+use program.cursor.CursorSlot
 use program.def
 use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
@@ -43,7 +44,7 @@ use program.member_key.MemberKey
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
-use resolve.adts.{enum_variants, variant}
+use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
 use resolve.type_names.{member_with_args, name_with_args}
@@ -450,7 +451,7 @@ local fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
         .VariantName(..) => true,
         .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
         .Call(callee:, ..) => names_variant(checker, callee),
-        .Field(base:, ..) => checker.module_before_dot(base) is None,
+        .Field(base:, ..) => module_before_dot(checker, base) is None,
         .Binary(op: .BitOr, lhs:, ..) => names_variant(checker, lhs),
         _ => false,
     }
@@ -459,7 +460,7 @@ local fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
 /// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
 fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option<DefId> {
     let symbol = checker.names.symbol(name)
-    if checker.module_before_dot(base) is Some(module) {
+    if module_before_dot(checker, base) is Some(module) {
         let def = *checker.names.program.sources.modules[module].items.get(&symbol)?
         return if checker.names.program.defs[def].kind == DefKind.Comptime {
             Some(def)
@@ -467,7 +468,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
             None
         }
     }
-    let (named:, ..) = checker.named_before_dot(base)?
+    let (named:, ..) = named_before_dot(checker, base)?
     let named = named catch _ { return None }
     let owner = owner_named(checker, named)?
     checker.names.program.members.constant(&checker.names.program.defs, owner, symbol)
@@ -493,10 +494,10 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
             name_with_args(&mut checker.names, token, callee)?
         },
         .Field(base:, name:) => {
-            if checker.module_before_dot(base) is Some(module) {
+            if module_before_dot(checker, base) is Some(module) {
                 member_with_args(&mut checker.names, module, name, callee)?
             } else {
-                let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
+                let (named: owner, stated: owner_written) = named_before_dot(checker, base) else {
                     fail checker.names.expected(Expected.Ty, base)
                 }
                 let def = match owner? {
@@ -554,7 +555,7 @@ local fn variant_named(
         return variant
     }
     if checker.names.is_cursor(name) {
-        checker.names.program.offer(Slot.Variant(def)).drop()
+        checker.names.program.offer(CursorSlot.Variant(def)).drop()
     }
     fail checker.names.error(SemaError.Pattern(PatternError.NoVariant(def:, at:)))
 }

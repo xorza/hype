@@ -5,6 +5,7 @@ use check.before_dot.{may_call, type_before_dot}
 use check.construct.fields_len
 use check.expect.{Expect, FieldsOf, StatedArgs}
 use check.generic_args.{declared, forget_args, item_args}
+use check.name.module_before_dot
 use check.place.{box_get, place}
 use check.resolved.resolved
 use check.traits.{Sought, is_in_scope, traits_of}
@@ -17,7 +18,7 @@ use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}
 use program.audience.sees
-use program.cursor.{OfferedField, OfferedFunction, Slot}
+use program.cursor.{CursorSlot, OfferedField, OfferedFunction}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
@@ -43,8 +44,8 @@ enum On {
 local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.error(SemaError.Resolve(ResolveError.Unresolved(at))).drop()
-    if checker.module_before_dot(base) is Some(module) {
-        checker.names.program.offer(Slot.Module(module)).drop()
+    if module_before_dot(checker, base) is Some(module) {
+        checker.names.program.offer(CursorSlot.Module(module)).drop()
         return checker.error_expr(node)
     }
     mut fields = Vec.new(checker.heap)
@@ -116,7 +117,7 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
             }
         },
     }
-    let slot = Slot.Member(
+    let slot = CursorSlot.Member(
         fields: fields.move(),
         constants: constants.move(),
         functions: functions.move(),
@@ -254,7 +255,7 @@ local fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
             left.push(*field)
         }
     }
-    checker.names.program.offer(Slot.Field(left.move())).drop()
+    checker.names.program.offer(CursorSlot.Field(left.move())).drop()
 }
 
 /// The fields that this module may name.

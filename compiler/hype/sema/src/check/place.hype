@@ -7,6 +7,7 @@ use check.captures.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.expect.{Change, Expect, FieldName, FieldsOf, Reach}
 use check.fit.{held_to, known, known_for}
+use check.name.{module_before_dot, named_before_dot, named_value}
 use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
@@ -450,9 +451,9 @@ local fn field(
         Some(Err(_)) => return checker.error_expr(node),
         None => { },
     }
-    if checker.module_before_dot(base) is Some(module) {
+    if module_before_dot(checker, base) is Some(module) {
         return match checker.names.member(module, name) {
-            Ok(def) => checker.named_value(Named.Def(def), node, expect),
+            Ok(def) => named_value(checker, Named.Def(def), node, expect),
             Err(_) => checker.error_expr(node),
         }
     }
@@ -463,7 +464,7 @@ local fn field(
         return checker.error_expr(node)
     }
     // `Shape.Empty`, a variant with no fields.
-    if checker.named_before_dot(base) is Some((named:, stated: written)) {
+    if named_before_dot(checker, base) is Some((named:, stated: written)) {
         if named is Ok(named) &&
                 constant_of(checker, named, written, base, name, node) is Some(constant) {
             return constant
@@ -484,13 +485,13 @@ local fn field(
                 },
                 // A function's name is a closure, which has no fields.
                 _ => {
-                    let base = checker.named_value(Named.Def(def), base, Expect.Anything)
+                    let base = named_value(checker, Named.Def(def), base, Expect.Anything)
                     let name = checker.field_name(name)
                     field_of(checker, base, name, node)
                 },
             },
             Ok(named) => {
-                checker.named_value(named, base, Expect.Anything).drop()
+                named_value(checker, named, base, Expect.Anything).drop()
                 checker.error_expr(node)
             },
             Err(_) => checker.error_expr(node),
@@ -541,7 +542,7 @@ local fn field_of(
 /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
 /// its `Index` gives.
 local fn index(checker: &mut Checker, base: NodeId, arg: NodeId, node: NodeId) -> ExprId {
-    if checker.named_before_dot(base) is Some((named:, ..)) {
+    if named_before_dot(checker, base) is Some((named:, ..)) {
         match named {
             Ok(_) => {
                 let at = checker.names.at(node)

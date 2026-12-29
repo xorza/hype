@@ -9,7 +9,7 @@ use program.builtin.Builtin
 use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
-use program.fn_shape.{FnKind, FnShape, Within}
+use program.fn_shape.{FnKind, FnShape, Within, is_shape}
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.lang_operator.LangOperator
@@ -59,7 +59,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     }
     for nth in 0..fields.len() {
         if &program.symbols[fields[nth].name] != shapes.text(stated[nth].name) ||
-                !program.is_lang_ty(Within.Item, fields[nth].ty, shapes.ty(stated[nth].ty)) {
+                !is_shape(program, Within.Item, fields[nth].ty, shapes.ty(stated[nth].ty)) {
             return false
         }
     }
@@ -178,9 +178,9 @@ local fn is_declared(
         signature.has_receiver == has_receiver &&
         params.len() == stated.len() &&
         (0..params.len()).all(|nth| {
-            program.is_lang_ty(within, params[nth], shapes.ty(stated[nth].ty))
+            is_shape(program, within, params[nth], shapes.ty(stated[nth].ty))
         }) &&
-        program.is_lang_ty(within, signature.ret, shapes.ty(shape.ret))
+        is_shape(program, within, signature.ret, shapes.ty(shape.ret))
 }
 
 /// Whether the function `item`, declared as its shape says, is what no shape states: of a type of the
@@ -280,7 +280,7 @@ fn hashed_into(resolver: &mut Resolver) -> Option<TyId> {
     let program = &*resolver.program
     let shapes = &program.lang_shapes
     let into = shapes.fields_at(shapes.function(LangItem.HashNumber).params)[1]
-    program.is_lang_ty(Within.Item, params[1], shapes.ty(into.ty)).then(|| params[1])
+    is_shape(program, Within.Item, params[1], shapes.ty(into.ty)).then(|| params[1])
 }
 
 /// Whether the enum `def`, whose variants are read, has the shape of the lang item
@@ -303,7 +303,7 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
         for at in 0..fields.len() {
             let name = shapes.text(shape[at].name)
             if !name.is_empty() && &program.symbols[fields[at].name] != name ||
-                    !program.is_lang_ty(Within.Item, fields[at].ty, shapes.ty(shape[at].ty)) {
+                    !is_shape(program, Within.Item, fields[at].ty, shapes.ty(shape[at].ty)) {
                 return false
             }
         }

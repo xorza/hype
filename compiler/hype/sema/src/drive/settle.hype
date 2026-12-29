@@ -6,7 +6,7 @@ use core.vec.Vec
 use program.Program
 use program.comptime_value.Comptime
 use program.comptimes.Circular
-use program.condition.{Absent, Stated}
+use program.condition.{Absent, StatedCondition}
 use program.def.Parent
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
@@ -103,7 +103,7 @@ pub fn compute_conditions(program: &mut Program) {
     let name = program.symbols.intern("when")
     let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
     for each in &stated {
-        let Stated(module:, node:, known:, of:) = *each
+        let StatedCondition(module:, node:, known:, of:) = *each
         let def = program.push_computed(module, Parent.Module, name, node, None)
         program.conditions.set_def(def, known)
         let at = program.node_location(program.sources.modules[module].file, node)

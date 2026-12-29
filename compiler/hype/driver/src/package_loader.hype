@@ -17,6 +17,7 @@ use packages.package_graph.PackageGraph
 use packages.package_texts.{ModuleText, PackageText, PackageTexts}
 use packages.reader.Reader
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.package.{PackageId, PackagePlace, Role}
 use source.page.Page
 use source.source_file.FileId
@@ -323,7 +324,7 @@ test "a program is the same whichever thread parses each file" fn{
             assert(roots.len() == 1)
         }
         mut told = String.new(heap)
-        for diagnostic in program.diagnostics() {
+        for diagnostic in diagnostics(&program) {
             diagnostic.render(program.sources.files(), Page(), &mut told)
         }
         told

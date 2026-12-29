@@ -6,6 +6,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.DefId
+use program.diagnostics.note_callers
 use program.entry.Entry
 use program.error.{text_at, told}
 use program.instance.{Caller, InstanceId}
@@ -144,7 +145,7 @@ impl InstanceError {
                 location: at,
             ),
             .InstanceTooDeep(instance) => {
-                program.note_callers(instance, &mut notes)
+                note_callers(program, instance, &mut notes)
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, program.instances[instance].def)}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
@@ -152,7 +153,7 @@ impl InstanceError {
                 (message: message.move(), location: call_of(program, instance))
             },
             .InstanceTooLarge(def:, caller:, at:) => {
-                program.note_callers(caller, &mut notes)
+                note_callers(program, caller, &mut notes)
                 let message = String.from(
                     program.heap,
                     "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
@@ -161,7 +162,7 @@ impl InstanceError {
             },
             .InstanceHoldsTooLarge(instance) => {
                 if program.instances.caller(instance) is Some(Caller(instance: Some(caller), ..)) {
-                    program.note_callers(caller, &mut notes)
+                    note_callers(program, caller, &mut notes)
                 }
                 let message = String.from(
                     program.heap,

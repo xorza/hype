@@ -1,6 +1,8 @@
 //! The generic parameters a definition declares, and their marks.
 
 use collections.id.Run
+use core.cmp.Eq
+use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use program.builtin.Builtin
@@ -14,7 +16,7 @@ use program.marker.{Marked, MarkerKind, check_markers}
 use program.reported.Reported
 use program.trait_ref.{BoundsOf, UnreadBound}
 use program.ty.{Closing, Marks, NO_MARKS, Sizing, TyKind}
-use resolve.{ParamsOf, Resolver}
+use resolve.Resolver
 use resolve.scope.Scope
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use value.ValueTy
@@ -319,4 +321,16 @@ fn value_param_ty(
         _ => { },
     }
     fail resolver.error(SemaError.Resolve(ResolveError.ValueParamType(at)))
+}
+
+/// What a list of generic parameters is of.
+@derive(Copy, Eq)
+enum ParamsOf {
+    /// A struct or an enum: its last type parameters may have a default, and each may be `@exact`.
+    Adt,
+    /// A function: a value parameter of it may be a text.
+    Fn,
+    /// A trait or an `impl` block. None of these and none of a function's has a default, as an argument
+    /// left out of an expression is inferred, and none is `@exact`, as each has no fields.
+    Other,
 }

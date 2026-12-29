@@ -279,7 +279,7 @@ fn bounds_of(
 }
 
 /// What the bound at `node`, which `of` states of the type `ty`, asks of it.
-local fn asked(
+fn asked(
     resolver: &mut Resolver,
     node: NodeId,
     ty: TyId,

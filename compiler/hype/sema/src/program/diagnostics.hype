@@ -1,0 +1,134 @@
+//! Every error and every warning of a program, as a reader sees them.
+
+use core.iter.Iterator
+use core.set.Set
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.instance.{Instance, InstanceId}
+use program.names.{args_text, item_name}
+use program.warning.warning_diagnostics
+use source.diagnostic.{Diagnostic, Note, Place}
+
+/// Every error and every warning of the program as a reader sees it, in the one order they
+/// print in: file by file as the files were added, in a file by place, and at one place the
+/// syntax's before the rest and the warnings last.
+export fn diagnostics(program: &Program) -> Vec<Diagnostic> {
+    mut diagnostics = Vec.new(program.heap)
+    for file in program.sources.files().ids() {
+        for error in program.sources.ast(file).errors() {
+            let item = error.diagnostic(program.heap, file)
+            diagnostics.push(item.move())
+        }
+    }
+    let declared = broken_names(program)
+    for (at: nth, item: error) in program.told.errors().iter().enumerate() {
+        if error.missing_name(program) is Some(name) && declared.contains(&name) {
+            continue
+        }
+        let item = {
+            mut diagnostic = error.diagnostic(program)
+            for of in program.told.of_instances() {
+                if of.errors.contains(nth) {
+                    note_instance(program, of.instance, &mut diagnostic.notes)
+                }
+            }
+            diagnostic.move()
+        }
+        if !is_broken(program, item.place) {
+            diagnostics.push(item.move())
+        }
+    }
+    for warning in warning_diagnostics(program) {
+        if !is_broken(program, warning.place) {
+            diagnostics.push(warning.move())
+        }
+    }
+    diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
+    // One body checked for several instances, or a loop's for several turns, is wrong in the
+    // same way in each: it is told once.
+    mut shown: Vec<Diagnostic> = Vec.new(program.heap)
+    for diagnostic in diagnostics.move() {
+        if !is_told(shown.as_slice(), &diagnostic) {
+            shown.push(diagnostic.move())
+        }
+    }
+    shown
+}
+
+/// The names in items with a syntax error, which may declare what is found nowhere else.
+pub fn broken_names(program: &Program) -> Set<&Str> {
+    mut names = Set.new(program.heap)
+    for file in program.sources.files().ids() {
+        for name in program.sources
+            .ast(file)
+            .broken_names(program.heap, program.sources.files()[file].text()) {
+            names.insert(name).drop()
+        }
+    }
+    names
+}
+
+/// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
+fn is_broken(program: &Program, place: Place) -> bool {
+    match place {
+        .Nowhere | .File(_) => false,
+        .Span(at) => program.sources.ast(at.file).is_broken(at.span),
+    }
+}
+
+/// Says that what is wrong is so in `instance` alone, and how the program comes to it.
+fn note_instance(program: &Program, instance: InstanceId, notes: &mut Vec<Note>) {
+    let Instance(def:, args:) = program.instances[instance]
+    let name = item_name(program, def)
+    let args = args_text(program, args)
+    let caller = program.instances.caller(instance)
+    notes.push(
+        Note(
+            message: String.from(program.heap, "found in the instance `${name}${args}`"),
+            location: caller.map(|caller| caller.at),
+        ),
+    )
+    let caller = caller else { return }
+    if caller.instance is Some(inside) {
+        note_callers(program, inside, notes)
+    }
+}
+
+/// Adds the calls on the way to an instance, from the one that makes the first instance,
+/// each place once: a function that makes a new instance of itself calls from one place.
+pub fn note_callers(program: &Program, instance: InstanceId, notes: &mut Vec<Note>) {
+    mut chain = Vec.new(program.heap)
+    mut at = instance
+    loop {
+        let caller = program.instances.caller(at) else { break }
+        chain.push((call: caller.at, made: at))
+        let caller = caller.instance else { break }
+        at = caller
+    }
+    chain.as_mut_slice().reverse()
+    for nth in 0..chain.len() {
+        let (call:, made:) = chain[nth]
+        if chain[..nth].iter().all(|before| before.call != call) {
+            let name = item_name(program, program.instances[made].def)
+            notes.push(
+                Note(
+                    message: String.from(program.heap, "an instance of `${name}` is made here"),
+                    location: Some(call),
+                ),
+            )
+        }
+    }
+}
+
+/// Whether the last of `shown` that are at the place of `diagnostic` say what it says.
+fn is_told(shown: &[Diagnostic], diagnostic: &Diagnostic) -> bool {
+    mut nth = shown.len()
+    while nth > 0 && shown[nth - 1].place == diagnostic.place {
+        nth -= 1
+        if shown[nth].message == diagnostic.message {
+            return true
+        }
+    }
+    false
+}

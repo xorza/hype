@@ -1,103 +1,52 @@
-use borrowck.Borrowck
-use borrowck.checked_body.Body
-use borrowck.closure_facts.ClosureFacts
-use borrowck.same_regions.{Same, SameRegions}
+use borrowck.same_regions.SameRegions
 use check.body_tables.BodyTables
 use check.call.call
-use check.captures.capture
 use check.closure.closure
-use check.comptime_value.{
-    built_word, comptime_if, comptime_match, comptime_of, comptime_value, constant_body,
-}
-use check.construct.{array_value, tuple_value, unit_variant}
-use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
-use check.expect.{Expect, FieldName, Names, StatedArgs, WrittenArgs}
+use check.comptime_value.{comptime_if, comptime_match}
+use check.construct.{array_value, tuple_value}
+use check.effects.with_
+use check.expect.{Expect, FieldName, Names}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
 use check.fit.given_to
 use check.flow.Flow
-use check.function_value.function_value
-use check.generic_args.forget_ty
-use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
-use check.kept.{leave_body, note_asked, take_body}
 use check.literal.{character, constant, literal, string}
-use check.marker.markers
+use check.name.{generic_value, name}
 use check.operator.{binary, unary}
-use check.pending.{settle_body, settled}
-use check.place.{field, index, library_variable, place}
-use check.reflection.{comptime_for, holds_items, reflected_value}
+use check.pending.settled
+use check.place.{field, index}
+use check.reflection.{comptime_for, holds_items}
 use check.resolved.resolved
 use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
     unsafe_block,
 }
-use check.unread.warn_unread_results
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use collections.id.Run
 use collections.list_pool.IdList
 use core.alloc.Heap
-use core.map.Map
-use core.mem.replace
 use core.panic.{assert, panic}
-use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.check
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Init, Role}
-use hir.dump.dump
-use mir.{Mir, keep_mir}
-use mir.dataflow.{CheckedMoves, Dataflow, MovedUse, Unclosed}
-use mir.elaborate.Elaborator
-use mir.lower.{Branches, Lowerer}
-use mir.lowered.Root
-use mir.move_paths.MovePaths
-use mir.prepare.prepare
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Init, Role}
 use program.Program
-use program.body_state.BodyState
-use program.def.{Def, DefId, DefKind}
-use program.effect_packages.note_effect_use
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
-use program.error.lang_error.LangError
 use program.error.pattern_error.PatternError
-use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
-use program.instance.Instance
-use program.lazy.Lazy
 use program.local.Local
-use program.marker.MarkerKind
-use program.member_key.TraitItem
 use program.module.ModuleId
-use program.progress.Part
-use program.record.{CheckedBody, Meaning}
-use program.reported.Reported
-use program.signature.Signature
 use program.tests.empty_program
-use program.traits.is_bound_unread
-use program.ty.{ArgsId, InferVar, TyId, TyKind, VarKind}
-use program.types.NO_ARGS
-use program.used_effect.{Passing, effects_of_impl, written_count}
-use resolve.{Named, Resolver}
-use resolve.dyn_types.refuse_dyns
-use resolve.imports.imported_module
-use resolve.lang.is_lang_variant
-use resolve.scope.Scope
-use resolve.signatures.signature
+use program.ty.{InferVar, TyId, TyKind, VarKind}
+use resolve.Resolver
 use resolve.stated_types.stated_elsewhere
-use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.source_file.file_of
-use syntax.function.Function
-use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
+use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
-use syntax.token.{TokenId, TokenKind}
-use types.bounds.own_assoc_bounds
-use types.fill.fill
-use types.layouts.{is_passed_to_c, is_returned_by_c}
-use types.ownership.is_copy
-use types.reflects.reflects
-use types.stated.{asked_of, stated_other}
+use syntax.token.TokenId
 use value.Value
 use value.symbol.Symbol
 
@@ -117,7 +66,7 @@ pub struct Checker {
     /// What a literal holds as it is read: a float's digits, or a string's text.
     pub text: String,
     /// What the calls of the bodies checked so far go by.
-    same: SameRegions,
+    pub same: SameRegions,
     pub unit: TyId,
     pub bool_ty: TyId,
     pub never: TyId,
@@ -151,508 +100,6 @@ impl Checker {
             text_ref:,
             error:,
         )
-    }
-
-    /// Checks the definitions of `part` from the one at `next` to the one before `end`, and gives the one it
-    /// stopped before, as `pause` said, asked before each.
-    pub fn run(
-        mut self: Self,
-        part: Part,
-        next: usize,
-        end: usize,
-        pause: &mut fn() -> bool,
-    ) -> Option<usize> {
-        for index in next..end {
-            let def = DefId.new(index)
-            let program = &*self.names.program
-            if !part.has(program, program.package_of(def)) {
-                continue
-            }
-            if pause() {
-                return Some(index)
-            }
-            self.definition(def)
-        }
-        markers(&mut self, part)
-        None
-    }
-
-    /// Checks a function that is not checked yet, or computes a `comptime` binding of a module, named or
-    /// not.
-    pub fn definition(self: &mut Self, def: DefId) {
-        match self.names.program.defs[def].kind {
-            .Fn | .ExternFn => self.function(def),
-            .ExternLet => signature(&mut self.names, def).drop(),
-            .Comptime if !self.names.program.defs.generics[def].is_empty() => {
-                let at = self.names.program.def_location(def)
-                // What is wrong with it is reported.
-                let _ = constant_ty(self.names.program, def, at)
-                self.function(def)
-            },
-            .Comptime => {
-                let at = self.names.program.def_location(def)
-                // What is wrong with it is reported.
-                let _ = comptime_of(self.names.program, def, at, &[])
-            },
-            .AssocType => self.assoc_type(def),
-            .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
-        }
-    }
-
-    /// Holds an associated type, `def`, to its bounds where it is not held to them yet.
-    fn assoc_type(self: &mut Self, def: DefId) {
-        if self.names.program.defs.bodies[def] != Lazy.Pending {
-            return
-        }
-        let error_count = self.names.program.told.errors().len()
-        self.assoc_bounds(def)
-        let body = if self.names.program.told.errors().len() == error_count {
-            Ok(BodyState.Absent)
-        } else {
-            Err(self.names.assert_reported())
-        }
-        self.names.program.defs.bodies[def] = Lazy.Done(body)
-    }
-
-    /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
-    /// a reference for any.
-    fn assoc_bounds(self: &mut Self, def: DefId) {
-        let program = &mut *self.names.program
-        let Def(name:, parent:, ..) = program.defs[def]
-        let block = match parent {
-            .Impl(block) => block,
-            _ => return,
-        }
-        let header = program.defs.impls[block].header() else { return }
-        let ty = match program.traits.assoc_values.get(&def) {
-            Some(.Done(Ok(ty))) => *ty,
-            _ => return,
-        }
-        let env = program.defs.impl_bounds[block]
-        for nth in 0..program.traits.bounded_assocs.len() {
-            let TraitItem(trait_def:, item:) = program.traits.bounded_assocs[nth]
-            if trait_def != header.def || program.defs[item].name != name {
-                continue
-            }
-            for bound in own_assoc_bounds(program, item) {
-                let bound = program.defs.predicates[bound]
-                let asked = asked_of(program, bound, header.args, ty)
-                // What is no such type is reported.
-                if stated_other(program, asked, &env) is Some(_) {
-                    continue
-                }
-                let same = Same.of_assoc(program, header, ty, bound)
-                let bound_at = program.location(trait_def, bound.node)
-                if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
-                    program.report(error).drop()
-                }
-            }
-        }
-    }
-
-    /// Checks the body of the function `def` with a checker of its own, where a comptime
-    /// value that runs it asks for it before the check of every body reaches it.
-    pub fn check_body(program: &mut Program, def: DefId) {
-        if take_body(program, def) {
-            return
-        }
-        let module = program.defs[def].module
-        Checker.new(program, module).function(def)
-    }
-
-    /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
-    /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
-    pub fn function(self: &mut Self, def: DefId) {
-        if self.names.program.defs.bodies[def] != Lazy.Pending {
-            return
-        }
-        self.names.program.defs.bodies[def] = Lazy.Running
-        self.body.function = Some(def)
-        let dyn_count = self.names.program.traits.dyns_written.len()
-        let Def(kind:, node:, ..) = self.names.program.defs[def]
-        self.names.scope = Scope.of_def(self.names.program, def)
-        // What is reported from here on is wrong with this function: a comptime value it
-        // names, which fails, fails it too.
-        let error_count = self.names.program.told.errors().len()
-        let asked = self.names.program.type_ids.asked()
-        let use_count = self.names.program.told.effect_use_count
-        let checked = if kind == DefKind.Comptime {
-            constant_body(self, def)
-        } else {
-            self.body(def, kind, node, error_count, dyn_count)
-        }
-        let closures = self.end_body().closure_defs.move()
-        let body = if self.names.program.told.errors().len() == error_count {
-            checked
-        } else {
-            Err(self.names.assert_reported())
-        }
-        self.names.program.defs.bodies[def] = Lazy.Done(body)
-        for closure in &closures {
-            self.names.program.defs.bodies[*closure] = Lazy.Done(body)
-        }
-        let program = &mut *self.names.program
-        // The proof of a package has the effects that its functions use, and one that has the body of an instance may be of
-        // another package than its function.
-        let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count
-        if program.type_ids.asked() != asked {
-            note_asked(program, def, closures.as_slice())
-        } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) && has_uses_told {
-            leave_body(program, def, closures.as_slice())
-        }
-    }
-
-    /// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
-    /// `dyn` written that are not asked for their trait yet.
-    fn body(
-        self: &mut Self,
-        def: DefId,
-        kind: DefKind,
-        node: NodeId,
-        error_count: usize,
-        dyn_count: usize,
-    ) -> Result<BodyState, Reported> {
-        let written = self.names.function(node)
-        let signature = self.body_head(def, kind, &written, dyn_count)?
-        self.flow.ret = Some(signature.ret)
-        self.body_params(&written, signature)
-        // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
-        // package without one, so the answer does not hang on who calls it.
-        if reflects(self.names.program, def) {
-            let at = self.names.at_token(written.name)
-            for nth in 0..self.names.program.types.effects[signature.effects].len() {
-                let used = self.names.program.types.effects[signature.effects][nth]
-                note_effect_use(self.names.program, def, used.def, at)
-            }
-            return Ok(BodyState.OfEachInstance)
-        }
-        match kind, written.body {
-            .Fn, Some(body) => {
-                let root = self.body_block(def, node, body, signature)
-                let param_count = self.names.program.types.lists[signature.params].len()
-                let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
-                let mir = mir.move() else { fail self.names.assert_reported() }
-                self.keep_mir(def, mir.move(), signature)
-                Ok(BodyState.Kept)
-            },
-            _, _ => Ok(BodyState.Absent),
-        }
-    }
-
-    /// Whether the function `def` is marked `@intrinsic`. One that the compiler has nothing for is told of.
-    fn is_marked_intrinsic(self: &Self, def: DefId) -> bool {
-        let attributes = self.names.function(self.names.program.defs[def].node).attributes
-        for nth in 0..attributes.len() {
-            let marker = self.names.nth(attributes, nth)
-            if MarkerKind.of(self.names.program, self.names.scope.file, marker) ==
-                    MarkerKind.Intrinsic {
-                return true
-            }
-        }
-        false
-    }
-
-    /// What `def` is declared as, `written`, held to what one of its `kind` may be, and its signature.
-    fn body_head(
-        self: &mut Self,
-        def: DefId,
-        kind: DefKind,
-        written: &Function,
-        dyn_count: usize,
-    ) -> Result<Signature, Reported> {
-        let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
-        if kind == DefKind.ExternFn && safety == Safety.Safe {
-            let node = self.names.program.defs[def].node
-            let word = self.names.token_of(node, TokenKind.KwExtern)
-            let at = self.names.at_token(word)
-            self.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
-        }
-        match kind, variadic {
-            .Fn, Some(variadic) => {
-                let at = self.names.at_token(variadic)
-                self.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
-            },
-            _, _ => { },
-        }
-        let generics = self.names.program.defs.generics[def]
-        if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
-            let param = self.names.program.defs.generic_params[generics.start()].node
-            let at = self.names.at(param)
-            self.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
-        }
-        let is_required = self.names.program.defs[def].parent is .Trait(..)
-        // Read first: it finds whether the compiler supplies the function.
-        let signature = signature(&mut self.names, def)
-        refuse_dyns(&mut self.names, dyn_count)
-        if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
-                self.names.program.is_unsafe_refused(self.names.scope.module) {
-            let at = self.names.at_token(name)
-            self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
-        }
-        let is_intrinsic = self.names.program.intrinsics.get(def) is Some(_)
-        match kind, body {
-            // A trait's function with no body is one each impl writes, and the compiler
-            // supplies an intrinsic's.
-            .Fn, None => if is_required || is_intrinsic || self.is_marked_intrinsic(def) { } else {
-                let at = self.names.at_token(name)
-                self.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
-            },
-            .Fn, Some(body) => if is_intrinsic {
-                let at = self.names.at(body)
-                self.names.error(SemaError.Lang(LangError.IntrinsicBody(at))).drop()
-            } else { },
-            .ExternFn, Some(body) => {
-                let at = self.names.at(body)
-                self.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
-            },
-            _, _ => { },
-        }
-        signature catch _ { fail self.names.assert_reported() }
-    }
-
-    /// Declares the parameters of a function, `written`, and holds each type of one that C calls to what
-    /// passes to it.
-    fn body_params(self: &mut Self, written: &Function, signature: Signature) {
-        let Function(linkage:, params:, ret:, ..) = *written
-        for nth in 0..params.len() {
-            let (mutability:, name:, written:) = match self.names.node(
-                self.names.nth(params, nth),
-            ) {
-                .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
-                _ => { panic("a tree with no error holds whole parameters") },
-            }
-            let ty = self.names.program.types.lists[signature.params][nth]
-            self.declare(name, ty, mutability).drop()
-            if linkage == Linkage.Extern && !is_passed_to_c(self.names.program, ty) {
-                let at = self.names.at(written)
-                self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
-            }
-        }
-        match linkage, ret {
-            .Extern, Some(written) => {
-                if !is_returned_by_c(self.names.program, signature.ret) {
-                    let at = self.names.at(written)
-                    self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
-                }
-            },
-            _, _ => { },
-        }
-    }
-
-    /// Checks the block of `def`, `body`, with the effects of its signature in force, and settles what it put
-    /// off. `node` is the function.
-    fn body_block(
-        self: &mut Self,
-        def: DefId,
-        node: NodeId,
-        body: NodeId,
-        signature: Signature,
-    ) -> ExprId {
-        let expect = if signature.ret == self.unit {
-            Expect.Discard
-        } else {
-            Expect.Returned(signature.ret)
-        }
-        let token = self.names.first_token(node)
-        let first = written_count(self.names.program, signature)
-        let passed = Vec.from_slice(self.heap, &self.names.program.types.effects[signature.effects])
-        mut nth_next = first
-        for used in &passed {
-            if used.passing == Passing.Nothing {
-                self.walk.in_force.push(InForce(effect_def: used.def, source: InForceBy.Nothing))
-                continue
-            }
-            let nth = nth_next
-            nth_next += 1
-            let ty = self.names.program.types.lists[signature.params][nth]
-            enter_effect(self, used.def, ty, token).drop()
-        }
-        let kept = Vec.from_slice(self.heap, effects_of_impl(self.names.program, def))
-        for used in &kept {
-            let source = InForceBy.Kept(BindingId.new(0))
-            self.walk.in_force.push(InForce(effect_def: used.def, source:))
-        }
-        let root = self.expr(body, expect)
-        self.walk.in_force.clear()
-        settle_body(self)
-        root
-    }
-
-    /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
-    /// it has no generic parameters, or of the instance whose body it is.
-    pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir, signature: Signature) {
-        let program = &mut *self.names.program
-        if program.defs.generics[def].is_empty() {
-            let instance = program.defs.specialized.get(&def).map(|found| *found)
-            let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
-            keep_mir(program, instance, mir.move(), signature)
-        } else {
-            program.instances.keep_generic(program.heap, def, &mir)
-        }
-    }
-
-    /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
-    /// its borrows: `root` is its value, of the type `signature` returns. The `Mir` of each
-    /// closure in it is kept likewise.
-    pub fn lower_body(
-        self: &mut Self,
-        def: DefId,
-        root: ExprId,
-        signature: Signature,
-        param_count: usize,
-        error_count: usize,
-        dyn_count: usize,
-    ) -> Option<Mir> {
-        refuse_dyns(&mut self.names, dyn_count)
-        let tables = replace(&mut self.body.hir, HirTables.new(self.heap))
-        let hir = Hir(tables: tables.move(), param_count:, root:)
-        // Only a body with nothing wrong goes on: one with an error says less than was
-        // written.
-        let env = self.names.scope.env
-        let program = &mut *self.names.program
-        fill(program, signature.ret, &env)
-        for binding in &hir.tables.bindings {
-            fill(program, binding.ty, &env)
-        }
-        let is_bound_unread = is_bound_unread(program, def)
-        let program = &*self.names.program
-        if program.told.errors().len() != error_count ||
-                is_bound_unread ||
-                !hir.is_whole(program, signature.ret, &env) {
-            program.assert_reported().drop()
-            return None
-        }
-        let program = &mut *self.names.program
-        if program.told.hir_dump is Some(_) && !program.is_brought(def) {
-            mut text = String.new(self.heap)
-            dump(&hir, program, def, signature.ret, &mut text)
-            if &mut program.told.hir_dump is Some(bodies) {
-                bodies.push(text.move())
-            }
-        }
-        // What an instance alone has may be a `Result` by its arguments.
-        if !reflects(program, def) {
-            warn_unread_results(self, &hir)
-        }
-        // A closure before the body it is written in, which answers for it.
-        mut closures: Map<DefId, ClosureFacts> = Map.new(self.heap)
-        for nth in 0..hir.tables.closures.len() {
-            let closure = &hir.tables.closures[nth]
-            let signature = self.names.program.signature(closure.def)
-            let root = Root.Closure(nth)
-            if self.lower_checked(def, &hir, root, signature, &mut closures) is Some(mir) {
-                self.keep_mir(closure.def, mir.move(), signature)
-            }
-        }
-        let root = Root.Function(signature.ret)
-        let mir = self.lower_checked(def, &hir, root, signature, &mut closures)
-        if mir is Some(_) && self.names.program.editor is Some(_) && !self.names.is_in_instance() {
-            mut copied: Set<TyId> = Set.new(self.heap)
-            mut seen: Set<TyId> = Set.new(self.heap)
-            let env = self.names.scope.env
-            for ty in &hir.tables.tys {
-                if seen.insert(*ty) && is_copy(self.names.program, *ty, env) {
-                    copied.insert(*ty).drop()
-                }
-            }
-            if &mut self.names.program.editor is Some(editor) {
-                editor.record.bodies
-                    .insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))
-                    .drop()
-            }
-        }
-        mir
-    }
-
-    /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
-    /// moves and its borrows: `root` says which, of `signature`.
-    fn lower_checked(
-        self: &mut Self,
-        def: DefId,
-        hir: &Hir,
-        root: Root,
-        signature: Signature,
-        closures: &mut Map<DefId, ClosureFacts>,
-    ) -> Option<Mir> {
-        mut lowered_mir = None
-        // Where the body moves a part out of a value with a destructor, and its type.
-        mut destroyed_moves: Vec<(node: NodeId, ty: TyId)> = Vec.new(self.heap)
-        mut borrow_errors: Vec<SemaError> = Vec.new(self.heap)
-        let env = self.names.scope.env
-        let program = &mut *self.names.program
-        let file = program.def_file(def)
-        let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
-        if prepare(program, &lowered.mir, def) is Err(_) {
-            return None
-        }
-        // A body that neither moves nor ends a value has nothing to hold it to.
-        let flow = MovePaths.has_ends(program.heap, &lowered.mir)
-            .then(|| Dataflow.run(program.heap, &lowered.mir))
-        mut moves = CheckedMoves.new(self.heap, lowered.mir.blocks.len())
-        if &flow is Some(flow) {
-            flow.check(program, &lowered, &mut moves)
-            lowered.moves_out_of_destroyed(program, &mut destroyed_moves)
-        }
-        let CheckedMoves(moved_uses:, unclosed:, destroying:) = moves.move()
-        // Borrows are checked on the body as lowered, as rustc checks them before it
-        // elaborates drops: a drop that may run a destructor reads what it ends, which
-        // elaboration leaves as it is.
-        let errors = &mut borrow_errors
-        let body = Body(def:, root:, signature:)
-        Borrowck.run(program, &mut self.same, body, &lowered, &destroying, closures, errors)
-        // A body with something wrong is not run.
-        if moved_uses.is_empty() &&
-                unclosed.is_empty() &&
-                destroyed_moves.is_empty() &&
-                borrow_errors.is_empty() {
-            let (mir:, flow:) = if lowered.has_unchosen {
-                // What no `comptime` chooses has nothing wrong with it, and is left out.
-                let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
-                let flow = MovePaths.has_ends(program.heap, &chosen.mir)
-                    .then(|| Dataflow.run(program.heap, &chosen.mir))
-                (mir: chosen.mir.move(), flow: flow.move())
-            } else {
-                (mir: lowered.mir.move(), flow: flow.move())
-            }
-            lowered_mir = Some(match &flow {
-                Some(flow) => Elaborator.run(program, mir.move(), flow),
-                None => mir.move(),
-            })
-        }
-        for (node:, ty:) in destroyed_moves.move() {
-            let at = self.names.at(node)
-            self.names.error(SemaError.Place(PlaceError.MoveOutOfDestroyed(ty:, at:))).drop()
-        }
-        for MovedUse(used:, moved:, is_of_earlier_turn:) in moved_uses.move() {
-            let at = self.names.at(used)
-            let moved = self.names.at(moved)
-            self.names
-                .error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:, is_of_earlier_turn:)))
-                .drop()
-        }
-        for Unclosed(name:, ended:) in unclosed.move() {
-            // A scope ends at its last token, `}`.
-            let at = match self.names.node(ended) {
-                .Block(..) => {
-                    let file = self.names.program.def_file(def)
-                    self.names.at_token(self.names.program.sources.ast(file).last_token(ended))
-                },
-                _ => self.names.at(ended),
-            }
-            self.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
-        }
-        for error in borrow_errors.move() {
-            self.names.error(error).drop()
-        }
-        lowered_mir
-    }
-
-    /// Ends the body checked, and gives what was known of it.
-    pub fn end_body(self: &mut Self) -> BodyTables {
-        self.names.scope.leave(0)
-        assert(self.walk.is_empty())
-        assert(self.flow.loops.is_empty())
-        replace(&mut self.body, BodyTables.new(self.heap))
     }
 
     /// The type `ty` of what is written at `node`: one that is [too large](TyFacts.is_too_large) is reported, and is the
@@ -805,7 +252,7 @@ impl Checker {
             .Char => character(self, node),
             .Unit => constant(self, Value.Unit, self.unit, node),
             .StrLiteral(pieces) => string(self, pieces, node, expect),
-            .Name => self.name(node, expect),
+            .Name => name(self, node, expect),
             .Closure(asyncness:, capture:, params:, body:) => closure(
                 self,
                 node,
@@ -892,7 +339,7 @@ impl Checker {
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Index(base:, index: at) => index(self, base, at, node),
-            .Generic(base:, args:) => self.generic_value(base, args, node, expect),
+            .Generic(base:, args:) => generic_value(self, base, args, node, expect),
             .Match(scrutinees:, arms:) => {
                 match_(self, scrutinees, arms, ArmValues.Written, node, expect)
             },
@@ -916,113 +363,6 @@ impl Checker {
         }
     }
 
-    fn name(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
-        if built_word(self, node) is Some(kind) {
-            let value = Value.Bool(self.names.program.builds == Some(kind))
-            return constant(self, value, self.bool_ty, node)
-        }
-        let token = self.names.first_token(node)
-        let name = self.names.symbol(token)
-        match self.names.scope.local(name) {
-            Some(.Binding(binding)) => {
-                capture(self, binding, node)
-                return self.push(Expr.Binding(binding), self.body.hir.bindings[binding].ty, node)
-            },
-            Some(.Payload(..)) => {
-                let at = self.names.at(node)
-                self.names.error(SemaError.Comptime(ComptimeError.PayloadAlone(at))).drop()
-                return self.error_expr(node)
-            },
-            Some(.Comptime(def)) => {
-                self.names.note_def(token, def)
-                return comptime_value(self, def, node)
-            },
-            Some(.Outer) => {
-                let at = self.names.at(node)
-                self.names.error(SemaError.Comptime(ComptimeError.NotComptime(at))).drop()
-                return self.error_expr(node)
-            },
-            Some(.Reflected(reflected)) => return reflected_value(self, reflected, node),
-            None => { },
-        }
-        if self.names.generic_named(name) is Some((nth:, param:)) {
-            self.names.note_node(token, param.node)
-            return match param.kind {
-                .Value(Ok(ty)) => {
-                    let value = self.names.param_value(nth)
-                    let ty = self.names.program.types.ty_of_value(ty)
-                    self.push(Expr.Literal(value), ty, node)
-                },
-                .Value(Err(_)) => self.error_expr(node),
-                .Ty(..) => {
-                    self.expected(Expected.Value, node)
-                    self.error_expr(node)
-                },
-            }
-        }
-        match self.names.name(token) {
-            Ok(named) => self.named_value(named, node, expect),
-            Err(_) => self.error_expr(node),
-        }
-    }
-
-    /// A name that is no binding, written at `node` where a value is, which `expect` takes.
-    pub fn named_value(self: &mut Self, named: Named, node: NodeId, expect: Expect) -> ExprId {
-        match named {
-            .Def(def) => match self.names.program.defs[def].kind {
-                .Fn | .ExternFn => {
-                    return function_value(self, def, StatedArgs.Unstated, node, expect)
-                },
-                .TypeName => {
-                    if is_wrong_type_name(&mut self.names, def) {
-                        return self.error_expr(node)
-                    }
-                },
-                .Effect => return reference_to_effect(self, def, node),
-                .Struct | .Enum | .Trait => { },
-                .Comptime => return comptime_value(self, def, node),
-                .ExternLet => return library_variable(self, def, node),
-                .AssocType => panic("an associated type is named after its type"),
-                .Closure => panic("a closure has no name a program writes"),
-            },
-            .Variant(def:, variant:) => {
-                return unit_variant(self, def, StatedArgs.Unstated, variant, node)
-            },
-            .Module(..) | .Builtin(..) => { },
-        }
-        self.expected(Expected.Value, node)
-        self.error_expr(node)
-    }
-
-    /// `base<args>` at `node` where a value is: a function with the arguments it is generic over.
-    fn generic_value(
-        self: &mut Self,
-        base: NodeId,
-        args: NodeList,
-        node: NodeId,
-        expect: Expect,
-    ) -> ExprId {
-        match self.named_before_dot(base) {
-            Some((named: Ok(.Def(def)), ..)) if self.names.program.defs[def].kind is
-                    .Fn | .ExternFn => {
-                let stated = StatedArgs.First(WrittenArgs(args:, node:))
-                return function_value(self, def, stated, node, expect)
-            },
-            Some((named: Ok(_), ..)) => self.expected(Expected.Value, node),
-            Some((named: Err(_), ..)) => { },
-            None => {
-                let value = place(self, base, Expect.Anything)
-                let ty = self.body.hir.tys[value]
-                if ty != self.error {
-                    forget_ty(self, ty)
-                    let at = self.names.at(node)
-                    self.names.error(SemaError.Resolve(ResolveError.TypesOfValue(at))).drop()
-                }
-            },
-        }
-        self.error_expr(node)
-    }
-
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
         self.names.expected(what, node).drop()
     }
@@ -1034,77 +374,6 @@ impl Checker {
             at: self.names.at_token(token),
             is_written: true,
         )
-    }
-
-    /// The module a name before a dot stands for, where no binding has the name.
-    pub fn module_before_dot(self: &mut Self, base: NodeId) -> Option<ModuleId> {
-        match self.names.node(base) {
-            .Name => { },
-            _ => { return None },
-        }
-        let token = self.names.first_token(base)
-        let name = self.names.symbol(token)
-        if self.names.scope.local(name) is Some(_) {
-            return None
-        }
-        let module = imported_module(&self.names, name)?
-        self.names.note(token, Meaning.Module(module))
-        Some(module)
-    }
-
-    /// What a name before a dot or a callee stands for, where no value is: an item that is
-    /// no binding, by its name or as a member of a module, with the generic arguments
-    /// written after it. `None` where it is something else.
-    pub fn named_before_dot(
-        self: &mut Self,
-        node: NodeId,
-    ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
-        match self.names.node(node) {
-            .Name => {
-                let token = self.names.first_token(node)
-                let name = self.names.symbol(token)
-                // `None` is a value, and `Some` a variant called.
-                if self.names.scope.local(name) is Some(_) ||
-                        self.names.param_named(name) is Some(_) ||
-                        is_lang_variant(&self.names, token) {
-                    return None
-                }
-                let named = name_with_args(&mut self.names, token, node)
-                self.with_own(named)
-            },
-            .Field(base:, name:) => {
-                let module = self.module_before_dot(base)?
-                let named = member_with_args(&mut self.names, module, name, node)
-                self.with_own(named)
-            },
-            .Generic(base:, args:) => {
-                let (named:, stated: written) = self.named_before_dot(base)?
-                let named = match written {
-                    .Unstated => named,
-                    .First(..) => panic("one list follows a name"),
-                    .Own(..) => {
-                        let at = self.names.at(node)
-                        Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
-                    },
-                }
-                Some((named:, stated: StatedArgs.First(WrittenArgs(args:, node:))))
-            },
-            _ => None,
-        }
-    }
-
-    /// What a name stands for and the arguments it has by itself, but where it is a `comptime`
-    /// binding or a variable of a library, which is a value.
-    fn with_own(
-        self: &Self,
-        named: Result<(named: Named, own: Option<ArgsId>), Reported>,
-    ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
-        match named {
-            Ok((named: .Def(def), ..)) if self.names.program.defs[def].kind is
-                    .Comptime | .ExternLet => { None },
-            Ok((named:, own:)) => Some((named: Ok(named), stated: StatedArgs.own(own))),
-            Err(reported) => Some((named: Err(reported), stated: StatedArgs.Unstated)),
-        }
     }
 }
 

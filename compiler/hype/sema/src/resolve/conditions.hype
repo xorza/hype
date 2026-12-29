@@ -6,7 +6,8 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use program.condition.{
-    ALWAYS, ConditionId, Fact, Followed, Stated, Told, Under, condition_of, condition_of_impl,
+    ALWAYS, ConditionId, ConditionSplit, Fact, Followed, StatedCondition, Under, condition_of,
+    condition_of_impl,
 }
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
@@ -131,7 +132,7 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     }
     let module = resolver.scope.module
     let known = resolver.scope.known
-    resolver.program.conditions.stated.push(Stated(module:, node:, known:, of:))
+    resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))
     implied(resolver, condition, true, TestIs.Word, 0)
 }
 
@@ -203,7 +204,7 @@ fn implied(
 }
 
 /// What the binding that `node` names tells, where it names one and that is not too long.
-fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Told> {
+fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<ConditionSplit> {
     let (def:, value:) = binding_at(resolver, node)?
     let followed = Followed(def:, depth:)
     if resolver.program.conditions.followed.get(&followed) is Some(told) {
@@ -219,7 +220,7 @@ fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<
     )
     let conditions = &mut resolver.program.conditions
     let fact_count = max(conditions.fact_count(holds), conditions.fact_count(fails))
-    let told = (fact_count <= FACT_COUNT_MAX).then(|| Told(holds:, fails:))
+    let told = (fact_count <= FACT_COUNT_MAX).then(|| ConditionSplit(holds:, fails:))
     conditions.followed.insert(followed, told).drop()
     told
 }

@@ -33,7 +33,7 @@ use value.bin_op.BinOp
 
 /// How a `for` loop goes through the value it is given.
 @derive(Copy)
-enum Through {
+enum LoopOver {
     /// A range of integers of the type: by counting.
     Range(ty: IntType, limits: RangeLimits),
     /// A reference to an array or a slice of `elem`, of the mutability `borrow` lends each
@@ -187,23 +187,23 @@ local fn for_(
 
 /// How a `for` loop goes through a value of `ty`, written at `iterable`: an error where it
 /// goes through none.
-fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<Through, Reported> {
+fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver, Reported> {
     match checker.kind(ty) {
         .Error => fail checker.names.assert_reported(),
-        .NeverTy => return Through.Unmade,
+        .NeverTy => return LoopOver.Unmade,
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
                     range_bound(checker, args) is Some(bound) {
                 let bound = known_or_assoc(checker, bound, iterable)
                 match checker.kind(bound) {
-                    .Int(int) => return Through.Range(ty: int, limits:),
+                    .Int(int) => return LoopOver.Range(ty: int, limits:),
                     .Error => fail checker.names.assert_reported(),
                     // A number, whose type is asked for here, whatever states it after this.
                     .Infer(..) => {
                         not_known(checker, bound, iterable).drop()
                         fail checker.names.assert_reported()
                     },
-                    .NeverTy => return Through.Unmade,
+                    .NeverTy => return LoopOver.Unmade,
                     _ => { },
                 }
             }
@@ -211,7 +211,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<Through,
         .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
                 .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    return Through.Items(elem:, borrow: Borrow.of(mutability))
+                    return LoopOver.Items(elem:, borrow: Borrow.of(mutability))
                 },
                 _ => { },
             }
@@ -219,10 +219,10 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<Through,
         _ => { },
     }
     if implements(checker, ty, LangItem.Iterator) {
-        return Through.Iterator
+        return LoopOver.Iterator
     }
     if implements(checker, ty, LangItem.IntoIterator) {
-        return Through.IntoIterator
+        return LoopOver.IntoIterator
     }
     if is_open_assoc(checker, ty) {
         not_known(checker, ty, iterable).drop()

@@ -2,11 +2,16 @@
 
 use collections.variant_index.VariantIndex
 use core.panic.{panic, unreachable}
+use core.string.String
+use core.vec.Vec
 use hir.ExprId
+use manifest.package.MANIFEST_FILE
+use manifest.source_folder.{EXTENSION, FOLDER}
 use mir.{Measure, Operand, Place, Projection, Rvalue, Step}
 use mir.lower.Lowerer
 use mir.lower.operands.data_place
 use mir.lower.scopes.temp
+use program.Program
 use program.intrinsic.Intrinsic
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use syntax.node.NodeId
@@ -62,7 +67,7 @@ local fn lower_intrinsic(
         return target_of(lowerer, intrinsic, lowerer.ty(call))
     }
     if intrinsic == Intrinsic.CoreFiles {
-        let files = lowerer.program.core_files()
+        let files = core_files(lowerer.program)
         let ty = lowerer.ty(call)
         let program = &mut *lowerer.program
         let files = program.data.push_texts(
@@ -167,4 +172,29 @@ local fn ty_arg(arg: Arg) -> TyId {
         .Ty(ty) => ty,
         _ => panic("what is measured is a type, and a `Box` is of two"),
     }
+}
+
+/// The files of `core`, each one's path in the package before its text, the manifest first.
+fn core_files(program: &Program) -> Vec<String> {
+    let heap = program.heap
+    mut files = Vec.new(heap)
+    let core = program.sources.core else { return files }
+    let core = &program.sources.packages[core]
+    files.push(String.from(heap, MANIFEST_FILE))
+    files.push(String.from(heap, program.sources.files()[core.manifest_file].text()))
+    for (key: path, value: module) in &core.modules {
+        mut shown = String.from(heap, FOLDER)
+        for name in &program.paths[*path] {
+            shown.append("/${program.symbols[*name]}")
+        }
+        shown.append(".${EXTENSION}")
+        files.push(shown.move())
+        files.push(
+            String.from(
+                heap,
+                program.sources.files()[program.sources.modules[*module].file].text(),
+            ),
+        )
+    }
+    files
 }

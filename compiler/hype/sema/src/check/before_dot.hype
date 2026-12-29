@@ -5,6 +5,7 @@ use check.call.{method_named, type_named}
 use check.comptime_value.named_constant
 use check.expect.{BeforeDot, MethodName, StatedArgs}
 use check.generic_args.{forget_args, item_args, method_args}
+use check.name.named_before_dot
 use check.pending.Inferred
 use check.traits.{no_method, trait_candidates, trait_method_of_type}
 use core.panic.panic
@@ -36,7 +37,7 @@ local fn type_before_dot(
     if param_before_dot(&mut checker.names, base) is Some(ty) {
         return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
     }
-    let (named:, stated: written) = checker.named_before_dot(base)?
+    let (named:, stated: written) = named_before_dot(checker, base)?
     Some(match named {
         Ok(named) => type_named(checker, named, written, base),
         Err(reported) => Err(reported),

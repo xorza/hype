@@ -12,7 +12,8 @@ use mir.lower.operands.{lower_operand, operand_in_temp, push_operands}
 use mir.lower.scopes.{exit_to, temp}
 use program.def.DefId
 use program.lang.LangItem
-use program.names.{run_place, ty_phrase}
+use program.names.ty_phrase
+use program.run_place.run_place
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use program.types.{NO_ARGS, NO_ITEMS}
 use syntax.node.NodeId

@@ -18,7 +18,8 @@ use sema.program.Program
 use sema.program.comptime_value.GlobalId
 use sema.program.instance.InstanceId
 use sema.program.intrinsic.START_WORDS
-use sema.program.names.{instance_path, run_file}
+use sema.program.names.instance_path
+use sema.program.run_place.run_file
 use sema.program.vtable.VTableId
 use sema.types.layouts.{layout, room_offset}
 use sema.types.vtable.vtable_upcasts

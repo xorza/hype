@@ -1,6 +1,7 @@
 //! The check of a program, at once or in steps, each short enough for an editor to wait for.
 
 use check.Checker
+use check.definition.{check_definitions, definition}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -17,6 +18,7 @@ use drive.read.{in_order, read_program}
 use mir.dump.append_bodies
 use program.Program
 use program.def.DefId
+use program.diagnostics.diagnostics
 use program.effect_packages.hold_to_effect_lists
 use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
@@ -24,7 +26,7 @@ use program.module.ModuleId
 use program.names.instance_path
 use program.package.{BodiesKnown, PackageId}
 use program.package_proof.{PackageProof, prove}
-use program.progress.{Checking, Progress, Step}
+use program.progress.{CheckStep, Checking, Progress}
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
@@ -32,7 +34,7 @@ use resolve.unread_imports.warn_unread_imports
 use source.source_file.{FileId, file_of}
 
 /// Checks every module added, once: what is wrong is in
-/// [`diagnostics`](Program.diagnostics) after it, and a function with nothing wrong has its
+/// [`diagnostics`](program.diagnostics.diagnostics) after it, and a function with nothing wrong has its
 /// body ready to run.
 /// A program with a syntax error is not checked: a tree with a part missing is not what
 /// was written, and an error found in it could be an error of the tree alone. As Go's
@@ -81,7 +83,7 @@ export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bo
             if pause() {
                 return false
             }
-            checker.definition(def)
+            definition(&mut checker, def)
         }
     }
     if &mut program.progress is .Checking(checking) && !checking.import_checked.contains(module) {
@@ -105,7 +107,7 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
         if def.module == module {
             let at = checker.names.program.node_location(file, def.node).span
             if at.start() <= offset && offset < at.end() {
-                checker.definition(DefId.new(index))
+                definition(&mut checker, DefId.new(index))
             }
         }
     }
@@ -179,21 +181,22 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
     let first = program.sources.modules.ids().next() else { unreachable() }
     let part = checking.part
     if checking.step is .Bodies(next) {
-        if Checker.new(program, first).run(part, next, checking.end, pause) is Some(next) {
-            checking.step = Step.Bodies(next)
+        if check_definitions(Checker.new(program, first), part, next, checking.end, pause) is
+                Some(next) {
+            checking.step = CheckStep.Bodies(next)
             return false
         }
-        checking.step = Step.Defaults(0)
+        checking.step = CheckStep.Defaults(0)
     }
     if checking.step is .Defaults(next) {
         if check_defaults(program, part, next, pause) is Some(next) {
-            checking.step = Step.Defaults(next)
+            checking.step = CheckStep.Defaults(next)
             return false
         }
         entries(program, part)
         refuse_dyns(&mut Resolver.new(program, first), 0)
         checking.reach.begin(program, part)
-        checking.step = Step.Imports(0)
+        checking.step = CheckStep.Imports(0)
     }
     if checking.step is .Imports(next) {
         for index in next..program.sources.modules.len() {
@@ -205,13 +208,13 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
                 continue
             }
             if pause() {
-                checking.step = Step.Imports(index)
+                checking.step = CheckStep.Imports(index)
                 return false
             }
             checking.import_checked.insert(module)
             warn_unread_imports(program, module)
         }
-        checking.step = Step.Instances
+        checking.step = CheckStep.Instances
     }
     let reached = checking.reach.run(program, pause) else { return false }
     // One with an error is reported, so what is not reached is not asked for.
@@ -267,7 +270,7 @@ test "a program with no module has nothing to check" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)
     read_program(&mut program, RUN)
     assert(check_more(&mut program, || panic("nothing is checked")))
-    assert(program.diagnostics().is_empty())
+    assert(diagnostics(&program).is_empty())
 }
 
 test "a program with a syntax error is checked no further" fn(heap: Heap) {

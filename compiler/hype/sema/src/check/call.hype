@@ -14,6 +14,7 @@ use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
 use check.generic_args.{declared, forget_args, item_args}
 use check.marker.marker_read
+use check.name.{module_before_dot, named_before_dot}
 use check.named_effects.hold_to_named
 use check.number.{conversion, value_call, value_function}
 use check.offered.after_dot
@@ -136,7 +137,7 @@ fn call_of(
             if written is None && reflected_len(checker, base, name, args, node) is Some(len) {
                 return len
             }
-            if checker.module_before_dot(base) is Some(module) {
+            if module_before_dot(checker, base) is Some(module) {
                 match member_with_args(&mut checker.names, module, name, callee) {
                     Ok((named:, own:)) => Ok((named:, stated: StatedArgs.own(own))),
                     Err(reported) => Err(reported),
@@ -160,7 +161,7 @@ fn call_of(
                 }
             }
         },
-        .Name | .Generic(..) => match checker.named_before_dot(callee) {
+        .Name | .Generic(..) => match named_before_dot(checker, callee) {
             Some((named:, stated: written)) => match named {
                 Ok(named) => Ok((named:, stated: written)),
                 Err(reported) => Err(reported),
@@ -232,7 +233,7 @@ fn method_named_at(
     match checker.names.node(callee) {
         .Generic(base: dotted, args:) => {
             if checker.names.node(dotted) is .Field(base:, ..) &&
-                    checker.module_before_dot(base) is None {
+                    module_before_dot(checker, base) is None {
                 return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
             }
         },

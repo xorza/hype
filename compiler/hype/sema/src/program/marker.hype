@@ -84,7 +84,7 @@ fn is_own(ast: &Ast, text: &Str, path: NodeId) -> bool {
 
 /// What holds a function or a binding that a marker is written on.
 @derive(Copy, Eq)
-pub enum Within {
+pub enum MarkedPlace {
     Module,
     /// A trait, an effect or a type, whose blocks declare it.
     Own,
@@ -97,13 +97,13 @@ pub enum Within {
 pub enum Marked {
     Struct,
     Enum(visibility: Visibility),
-    Fn(has_body: bool, of: Within),
+    Fn(has_body: bool, of: MarkedPlace),
     /// A function of a library, with no body here.
     ExternFn,
     Trait,
     Effect,
     /// A `comptime` binding, or a variable of a library.
-    Binding(of: Within),
+    Binding(of: MarkedPlace),
     /// A field or a variant.
     Member,
     /// A type parameter of a struct or an enum.

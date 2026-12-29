@@ -9,6 +9,7 @@ use renamed.Rename
 use sema.drive.{check, check_file}
 use sema.drive.read.read_program
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.limits.RUN
 use standing.Standing
 
@@ -77,8 +78,7 @@ impl Trial {
 }
 
 fn told_count(program: &Program, file: &Str, message: &Str) -> usize {
-    program
-        .diagnostics()
+    diagnostics(program)
         .iter()
         .filter(|of| of.message.as_str() == message && match of.place {
             .Nowhere | .File(_) => false,

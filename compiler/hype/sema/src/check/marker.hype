@@ -32,7 +32,7 @@ use value.symbol.Symbol
 
 /// What a body asks of a marker.
 @derive(Copy, Eq)
-enum Read {
+enum MarkerRead {
     /// `f.has<Range>()`.
     Whether,
     /// `f.attr<Range>()`.
@@ -101,8 +101,8 @@ local fn marker_read(
 ) -> Option<ExprId> {
     let MethodName(at: name, written:) = method
     let read = match checker.names.token_text(name) {
-        "has" => Read.Whether,
-        "attr" => Read.Value,
+        "has" => MarkerRead.Whether,
+        "attr" => MarkerRead.Value,
         _ => return None,
     }
     let asked = Asked.of(&checker.names, written, args)?

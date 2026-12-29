@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
-use program.{Params, Program, adt}
+use program.{Program, adt}
 use program.adt.{adt_fields, captures}
 use program.def.DefId
 use program.destroys.Destroys
@@ -334,4 +334,16 @@ local enum CopyRule {
     Parts(value: Vec<TyId>),
     /// Copied where an impl of the library's `Copy`, or a bound, says.
     Impl,
+}
+
+/// What a type parameter is taken as, where whether a type is must-close, or may run a
+/// destructor, is asked.
+@derive(Copy, Eq)
+enum Params {
+    /// As what its argument may be: a value of a marked one may be must-close, and of any
+    /// one may run a destructor.
+    AsMarked,
+    /// As one that drops: what a type holds through a parameter is its argument's, which
+    /// the type with its arguments is asked.
+    Dropped,
 }

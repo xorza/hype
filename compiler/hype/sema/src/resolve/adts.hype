@@ -1,7 +1,9 @@
 //! The fields and the variants of every struct and enum.
 
 use collections.id.Run
+use core.cmp.Eq
 use core.iter.Iterator
+use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
@@ -23,7 +25,7 @@ use program.member_key.MemberKey
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use program.variant.Variant
-use resolve.{Declarations, MarkedArg, Resolver, Visit}
+use resolve.{Declarations, MarkedArg, Resolver}
 use resolve.borrowed_from.hold_fn_types
 use resolve.derived.declared_members
 use resolve.markers.own_marker
@@ -284,7 +286,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
 
 /// Reads one variant of an enum that `audience` sees, its fields the next of
 /// `self.fields`.
-pub fn variant(
+fn variant(
     resolver: &mut Resolver,
     owner: DefId,
     node: NodeId,
@@ -620,4 +622,13 @@ local fn held(
         .ArrayTy(elem:, ..) => held(resolver, field, elem, edges),
         _ => { },
     }
+}
+
+/// Where the walk over the structs and enums is with one of them.
+@derive(Copy, Eq)
+enum Visit {
+    Unseen,
+    /// On the path from the struct the walk started at.
+    Open,
+    Done,
 }

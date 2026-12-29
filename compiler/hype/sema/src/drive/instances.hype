@@ -1,6 +1,6 @@
 //! Every function a program runs, each with the arguments it runs with.
 
-use check.Checker
+use check.definition.check_body
 use check.impl_constant.put_constants
 use collections.id.Id
 use core.alloc.Heap
@@ -257,7 +257,7 @@ impl Reach {
             let def = program.lang.get(*item) else { continue }
             // What is wrong with it is reported.
             if program.defs.bodies[def] == Lazy.Pending {
-                Checker.check_body(program, def)
+                check_body(program, def)
             }
         }
         self.take_made(program)
@@ -670,7 +670,7 @@ fn is_supplied(program: &Program, called: Instance) -> bool {
 /// instance.
 fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Reported> {
     let start = program.told.errors().len()
-    Checker.check_body(program, own)
+    check_body(program, own)
     program.told.in_instance(instance, start)
     match program.defs.bodies[own] {
         .Done(Ok(_)) => Ok(()),
@@ -769,7 +769,7 @@ local fn check_defaults(
         }
         // One of what the compiler brings is not checked yet.
         if program.defs.bodies[item] == Lazy.Pending {
-            Checker.check_body(program, item)
+            check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
         if program.defs.generics[item].len() != program.types.args[args].len() ||
@@ -827,7 +827,7 @@ fn check_called(
     if program.defs.bodies[def] == Lazy.Pending {
         let height = program.def_height(def)
         program.comptimes.enter_body(height)
-        Checker.check_body(program, def)
+        check_body(program, def)
         program.comptimes.leave_body(height)
     }
     match program.defs.bodies[def] {

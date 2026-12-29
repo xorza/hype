@@ -3,7 +3,7 @@
 use core.panic.panic
 use core.vec.Vec
 use manifest.dependency.CORE
-use program.cursor.Slot
+use program.cursor.CursorSlot
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.error.resolve_error.ResolveError
@@ -140,7 +140,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
     }
     if resolver.is_cursor(last) {
         let path = resolver.program.paths.intern(&path[start..path.len() - 1])
-        resolver.program.offer(Slot.Used(package:, path:)).drop()
+        resolver.program.offer(CursorSlot.Used(package:, path:)).drop()
     }
     let modules = &resolver.program.sources.packages[package].modules
     let whole = resolver.program.paths.intern(&path[start..])

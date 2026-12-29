@@ -26,6 +26,7 @@ use packages.reader.Reader
 use packages.whole_file
 use sema.drive
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.instance.InstanceId
 use sema.program.package.PackageId
 use sema.program.package_proof.{PackageProof, leave_bodies, proofs, prove}
@@ -346,7 +347,7 @@ test "an executable is the same whether its dependencies are checked with it, pr
         drive.check(&mut program)
         if !program.is_sound() {
             mut told = String.new(heap)
-            for diagnostic in &program.diagnostics() {
+            for diagnostic in &diagnostics(&program) {
                 diagnostic.render(program.sources.files(), Page(), &mut told)
             }
             panic("${told}")

@@ -1,0 +1,378 @@
+//! The check of each definition: what a function is declared as, its parameters and its block.
+
+use borrowck.same_regions.Same
+use check.Checker
+use check.body_tables.BodyTables
+use check.comptime_value.{comptime_of, constant_body}
+use check.effects.{InForce, InForceBy, enter_effect}
+use check.expect.Expect
+use check.impl_constant.constant_ty
+use check.kept.{leave_body, note_asked, take_body}
+use check.lowering.{keep_lowered, lower_body}
+use check.marker.markers
+use check.pending.settle_body
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
+use hir.{BindingId, ExprId}
+use program.Program
+use program.body_state.BodyState
+use program.def.{Def, DefId, DefKind}
+use program.effect_packages.note_effect_use
+use program.error.SemaError
+use program.error.lang_error.LangError
+use program.error.resolve_error.ResolveError
+use program.lazy.Lazy
+use program.marker.MarkerKind
+use program.member_key.TraitItem
+use program.progress.Part
+use program.reported.Reported
+use program.signature.Signature
+use program.used_effect.{Passing, effects_of_impl, written_count}
+use resolve.dyn_types.refuse_dyns
+use resolve.scope.Scope
+use resolve.signatures.signature
+use syntax.function.Function
+use syntax.node.{Linkage, NodeId, Safety}
+use syntax.token.TokenKind
+use types.bounds.own_assoc_bounds
+use types.layouts.{is_passed_to_c, is_returned_by_c}
+use types.reflects.reflects
+use types.stated.{asked_of, stated_other}
+
+/// Checks the definitions of `part` from the one at `next` to the one before `end`, and gives the one it
+/// stopped before, as `pause` said, asked before each.
+pub fn check_definitions(
+    mut checker: Checker,
+    part: Part,
+    next: usize,
+    end: usize,
+    pause: &mut fn() -> bool,
+) -> Option<usize> {
+    for index in next..end {
+        let def = DefId.new(index)
+        let program = &*checker.names.program
+        if !part.has(program, program.package_of(def)) {
+            continue
+        }
+        if pause() {
+            return Some(index)
+        }
+        definition(&mut checker, def)
+    }
+    markers(&mut checker, part)
+    None
+}
+
+/// Checks a function that is not checked yet, or computes a `comptime` binding of a module, named or
+/// not.
+pub fn definition(checker: &mut Checker, def: DefId) {
+    match checker.names.program.defs[def].kind {
+        .Fn | .ExternFn => function(checker, def),
+        .ExternLet => signature(&mut checker.names, def).drop(),
+        .Comptime if !checker.names.program.defs.generics[def].is_empty() => {
+            let at = checker.names.program.def_location(def)
+            // What is wrong with it is reported.
+            let _ = constant_ty(checker.names.program, def, at)
+            function(checker, def)
+        },
+        .Comptime => {
+            let at = checker.names.program.def_location(def)
+            // What is wrong with it is reported.
+            let _ = comptime_of(checker.names.program, def, at, &[])
+        },
+        .AssocType => assoc_type(checker, def),
+        .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
+    }
+}
+
+/// Holds an associated type, `def`, to its bounds where it is not held to them yet.
+fn assoc_type(checker: &mut Checker, def: DefId) {
+    if checker.names.program.defs.bodies[def] != Lazy.Pending {
+        return
+    }
+    let error_count = checker.names.program.told.errors().len()
+    assoc_bounds(checker, def)
+    let body = if checker.names.program.told.errors().len() == error_count {
+        Ok(BodyState.Absent)
+    } else {
+        Err(checker.names.assert_reported())
+    }
+    checker.names.program.defs.bodies[def] = Lazy.Done(body)
+}
+
+/// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
+/// a reference for any.
+fn assoc_bounds(checker: &mut Checker, def: DefId) {
+    let program = &mut *checker.names.program
+    let Def(name:, parent:, ..) = program.defs[def]
+    let block = match parent {
+        .Impl(block) => block,
+        _ => return,
+    }
+    let header = program.defs.impls[block].header() else { return }
+    let ty = match program.traits.assoc_values.get(&def) {
+        Some(.Done(Ok(ty))) => *ty,
+        _ => return,
+    }
+    let env = program.defs.impl_bounds[block]
+    for nth in 0..program.traits.bounded_assocs.len() {
+        let TraitItem(trait_def:, item:) = program.traits.bounded_assocs[nth]
+        if trait_def != header.def || program.defs[item].name != name {
+            continue
+        }
+        for bound in own_assoc_bounds(program, item) {
+            let bound = program.defs.predicates[bound]
+            let asked = asked_of(program, bound, header.args, ty)
+            // What is no such type is reported.
+            if stated_other(program, asked, &env) is Some(_) {
+                continue
+            }
+            let same = Same.of_assoc(program, header, ty, bound)
+            let bound_at = program.location(trait_def, bound.node)
+            if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
+                program.report(error).drop()
+            }
+        }
+    }
+}
+
+/// Checks the body of the function `def` with a checker of its own, where a comptime
+/// value that runs it asks for it before the check of every body reaches it.
+pub fn check_body(program: &mut Program, def: DefId) {
+    if take_body(program, def) {
+        return
+    }
+    let module = program.defs[def].module
+    mut checker = Checker.new(program, module)
+    function(&mut checker, def)
+}
+
+/// Checks `def`, a function or a constant of a block with parameters, where it is not checked
+/// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
+fn function(checker: &mut Checker, def: DefId) {
+    if checker.names.program.defs.bodies[def] != Lazy.Pending {
+        return
+    }
+    checker.names.program.defs.bodies[def] = Lazy.Running
+    checker.body.function = Some(def)
+    let dyn_count = checker.names.program.traits.dyns_written.len()
+    let Def(kind:, node:, ..) = checker.names.program.defs[def]
+    checker.names.scope = Scope.of_def(checker.names.program, def)
+    // What is reported from here on is wrong with this function: a comptime value it
+    // names, which fails, fails it too.
+    let error_count = checker.names.program.told.errors().len()
+    let asked = checker.names.program.type_ids.asked()
+    let use_count = checker.names.program.told.effect_use_count
+    let checked = if kind == DefKind.Comptime {
+        constant_body(checker, def)
+    } else {
+        body(checker, def, kind, node, error_count, dyn_count)
+    }
+    let closures = end_body(checker).closure_defs.move()
+    let body = if checker.names.program.told.errors().len() == error_count {
+        checked
+    } else {
+        Err(checker.names.assert_reported())
+    }
+    checker.names.program.defs.bodies[def] = Lazy.Done(body)
+    for closure in &closures {
+        checker.names.program.defs.bodies[*closure] = Lazy.Done(body)
+    }
+    let program = &mut *checker.names.program
+    // The proof of a package has the effects that its functions use, and one that has the body of an instance may be of
+    // another package than its function.
+    let has_uses_told = program.is_declared(def) || program.told.effect_use_count == use_count
+    if program.type_ids.asked() != asked {
+        note_asked(program, def, closures.as_slice())
+    } else if kind == DefKind.Fn && body == Ok(BodyState.Kept) && has_uses_told {
+        leave_body(program, def, closures.as_slice())
+    }
+}
+
+/// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
+/// `dyn` written that are not asked for their trait yet.
+pub fn body(
+    checker: &mut Checker,
+    def: DefId,
+    kind: DefKind,
+    node: NodeId,
+    error_count: usize,
+    dyn_count: usize,
+) -> Result<BodyState, Reported> {
+    let written = checker.names.function(node)
+    let signature = body_head(checker, def, kind, &written, dyn_count)?
+    checker.flow.ret = Some(signature.ret)
+    body_params(checker, &written, signature)
+    // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
+    // package without one, so the answer does not hang on who calls it.
+    if reflects(checker.names.program, def) {
+        let at = checker.names.at_token(written.name)
+        for nth in 0..checker.names.program.types.effects[signature.effects].len() {
+            let used = checker.names.program.types.effects[signature.effects][nth]
+            note_effect_use(checker.names.program, def, used.def, at)
+        }
+        return Ok(BodyState.OfEachInstance)
+    }
+    match kind, written.body {
+        .Fn, Some(body) => {
+            let root = body_block(checker, def, node, body, signature)
+            let param_count = checker.names.program.types.lists[signature.params].len()
+            let mir = lower_body(checker, def, root, signature, param_count, error_count, dyn_count)
+            let mir = mir.move() else { fail checker.names.assert_reported() }
+            keep_lowered(checker, def, mir.move(), signature)
+            Ok(BodyState.Kept)
+        },
+        _, _ => Ok(BodyState.Absent),
+    }
+}
+
+/// Whether the function `def` is marked `@intrinsic`. One that the compiler has nothing for is told of.
+fn is_marked_intrinsic(checker: &Checker, def: DefId) -> bool {
+    let attributes = checker.names.function(checker.names.program.defs[def].node).attributes
+    for nth in 0..attributes.len() {
+        let marker = checker.names.nth(attributes, nth)
+        if MarkerKind.of(checker.names.program, checker.names.scope.file, marker) ==
+                MarkerKind.Intrinsic {
+            return true
+        }
+    }
+    false
+}
+
+/// What `def` is declared as, `written`, held to what one of its `kind` may be, and its signature.
+fn body_head(
+    checker: &mut Checker,
+    def: DefId,
+    kind: DefKind,
+    written: &Function,
+    dyn_count: usize,
+) -> Result<Signature, Reported> {
+    let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
+    if kind == DefKind.ExternFn && safety == Safety.Safe {
+        let node = checker.names.program.defs[def].node
+        let word = checker.names.token_of(node, TokenKind.KwExtern)
+        let at = checker.names.at_token(word)
+        checker.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
+    }
+    match kind, variadic {
+        .Fn, Some(variadic) => {
+            let at = checker.names.at_token(variadic)
+            checker.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
+        },
+        _, _ => { },
+    }
+    let generics = checker.names.program.defs.generics[def]
+    if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
+        let param = checker.names.program.defs.generic_params[generics.start()].node
+        let at = checker.names.at(param)
+        checker.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
+    }
+    let is_required = checker.names.program.defs[def].parent is .Trait(..)
+    // Read first: it finds whether the compiler supplies the function.
+    let signature = signature(&mut checker.names, def)
+    refuse_dyns(&mut checker.names, dyn_count)
+    if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
+            checker.names.program.is_unsafe_refused(checker.names.scope.module) {
+        let at = checker.names.at_token(name)
+        checker.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+    }
+    let is_intrinsic = checker.names.program.intrinsics.get(def) is Some(_)
+    match kind, body {
+        // A trait's function with no body is one each impl writes, and the compiler
+        // supplies an intrinsic's.
+        .Fn, None => if is_required || is_intrinsic || is_marked_intrinsic(checker, def) { } else {
+            let at = checker.names.at_token(name)
+            checker.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
+        },
+        .Fn, Some(body) => if is_intrinsic {
+            let at = checker.names.at(body)
+            checker.names.error(SemaError.Lang(LangError.IntrinsicBody(at))).drop()
+        } else { },
+        .ExternFn, Some(body) => {
+            let at = checker.names.at(body)
+            checker.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
+        },
+        _, _ => { },
+    }
+    signature catch _ { fail checker.names.assert_reported() }
+}
+
+/// Declares the parameters of a function, `written`, and holds each type of one that C calls to what
+/// passes to it.
+fn body_params(checker: &mut Checker, written: &Function, signature: Signature) {
+    let Function(linkage:, params:, ret:, ..) = *written
+    for nth in 0..params.len() {
+        let (mutability:, name:, written:) = match checker.names.node(
+            checker.names.nth(params, nth),
+        ) {
+            .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
+            _ => { panic("a tree with no error holds whole parameters") },
+        }
+        let ty = checker.names.program.types.lists[signature.params][nth]
+        checker.declare(name, ty, mutability).drop()
+        if linkage == Linkage.Extern && !is_passed_to_c(checker.names.program, ty) {
+            let at = checker.names.at(written)
+            checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
+        }
+    }
+    match linkage, ret {
+        .Extern, Some(written) => {
+            if !is_returned_by_c(checker.names.program, signature.ret) {
+                let at = checker.names.at(written)
+                checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
+            }
+        },
+        _, _ => { },
+    }
+}
+
+/// Checks the block of `def`, `body`, with the effects of its signature in force, and settles what it put
+/// off. `node` is the function.
+fn body_block(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+    body: NodeId,
+    signature: Signature,
+) -> ExprId {
+    let expect = if signature.ret == checker.unit {
+        Expect.Discard
+    } else {
+        Expect.Returned(signature.ret)
+    }
+    let token = checker.names.first_token(node)
+    let first = written_count(checker.names.program, signature)
+    let passed = Vec.from_slice(
+        checker.heap,
+        &checker.names.program.types.effects[signature.effects],
+    )
+    mut nth_next = first
+    for used in &passed {
+        if used.passing == Passing.Nothing {
+            checker.walk.in_force.push(InForce(effect_def: used.def, source: InForceBy.Nothing))
+            continue
+        }
+        let nth = nth_next
+        nth_next += 1
+        let ty = checker.names.program.types.lists[signature.params][nth]
+        enter_effect(checker, used.def, ty, token).drop()
+    }
+    let kept = Vec.from_slice(checker.heap, effects_of_impl(checker.names.program, def))
+    for used in &kept {
+        let source = InForceBy.Kept(BindingId.new(0))
+        checker.walk.in_force.push(InForce(effect_def: used.def, source:))
+    }
+    let root = checker.expr(body, expect)
+    checker.walk.in_force.clear()
+    settle_body(checker)
+    root
+}
+
+/// Ends the body checked, and gives what was known of it.
+pub fn end_body(checker: &mut Checker) -> BodyTables {
+    checker.names.scope.leave(0)
+    assert(checker.walk.is_empty())
+    assert(checker.flow.loops.is_empty())
+    replace(&mut checker.body, BodyTables.new(checker.heap))
+}

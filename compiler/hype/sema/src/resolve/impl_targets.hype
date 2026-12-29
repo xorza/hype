@@ -1,0 +1,232 @@
+//! What each `impl` block is for, and the place of its functions under that.
+
+use collections.id.Run
+use core.panic.panic
+use program.audience.Audience
+use program.def.Def
+use program.error.SemaError
+use program.error.effect_error.{EffectBlockWhy, EffectError}
+use program.error.lang_error.LangError
+use program.error.resolve_error.ResolveError
+use program.error.trait_error.TraitError
+use program.impl_block.{ImplBlock, ImplMark, ImplOf, Owner, OwnerRef}
+use program.lazy.Lazy
+use program.member_key.OwnedName
+use program.module.ModuleId
+use program.reported.Reported
+use program.ty.{Arg, TyId}
+use program.types.NO_ARGS
+use resolve.{Behind, Resolver}
+use resolve.effect_uses.effect_named
+use resolve.scope.Scope
+use resolve.traits.assoc.names_each_param
+use resolve.traits.trait_header
+use resolve.types.ty_behind
+use source.location.Location
+use syntax.node.NodeId
+use types.named_values.names_value
+
+/// Reads the type of every `impl` block, and the header of every impl of a trait with
+/// what it gives the trait's associated types, and [finds](place_items) their functions a place.
+pub fn impl_targets(resolver: &mut Resolver) {
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
+        let mark = match of {
+            .Ty(mark:, ..) => mark,
+            _ => {
+                trait_header(resolver, block)
+                continue
+            },
+        }
+        let scope = resolver.program.defs.impl_generics[block]
+        resolver.scope = Scope.of_impl(resolver.program, block)
+        let written = match resolver.node(node) {
+            .Impl(ty: written, ..) => written,
+            _ => { panic("a block's node is its `impl`") },
+        }
+        if resolver.is_effect_named(written) {
+            let target = resolver.gathering(
+                block,
+                resolver.scope.known,
+                |resolver| effect_target(resolver, written, mark, &scope, module),
+            )
+            resolver.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+            continue
+        }
+        // One that is for no type of the module is refused, whatever values it names.
+        resolver.scope.in_header = resolver.is_adt_of(written, module)
+        let ty = resolver.gathering(
+            block,
+            resolver.scope.known,
+            |resolver| ty_behind(resolver, written, Audience.Module, Behind.Mark),
+        )
+        let at = resolver.at(written)
+        let target = match mark, resolver.program.types[ty] {
+            _, .Error => Err(resolver.assert_reported()),
+            .Own, _ => own_target(resolver, ty, &scope, module, written),
+            _, _ if resolver.program.types.facts(ty).holds_error => Err(resolver.assert_reported()),
+            .Lang, .Adt(..) => {
+                Err(resolver.error(SemaError.Lang(LangError.LangImplOfType(at))))
+            },
+            .Lang, .Tuple(..) => {
+                Err(resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
+            },
+            _, _ if resolver.program.sources.core !=
+                    Some(resolver.program.sources.modules[module].package) => {
+                Err(resolver.error(SemaError.Lang(LangError.LangImplElsewhere(at))))
+            },
+            .Integer, .Param(..) => whole_target(resolver, Owner.Integer, &[Arg.Ty(ty)], at),
+            // A block's parameters would be the type's, and these have none.
+            .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
+                Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at))))
+            } else {
+                Ok(OwnerRef(owner: Owner.Builtin(ty), args: NO_ARGS))
+            },
+            .Lang, .StrTy => if scope.is_empty() {
+                Ok(OwnerRef(owner: Owner.StrTy, args: NO_ARGS))
+            } else {
+                Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at))))
+            },
+            .Lang, .Slice(elem) => whole_target(resolver, Owner.Slice, &[Arg.Ty(elem)], at),
+            .Lang, .ArrayTy(elem:, len:) => {
+                whole_target(resolver, Owner.ArrayTy, &[Arg.Ty(elem), Arg.Value(len)], at)
+            },
+            .Lang, .Ptr(mutability:, pointee:) => {
+                whole_target(resolver, Owner.Ptr(mutability), &[Arg.Ty(pointee)], at)
+            },
+            .Integer, _ => Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at)))),
+            .Lang,
+            .Int(..) |
+            .Unit |
+            .NeverTy |
+            .Ref(..) |
+            .Dyn(..) |
+            .Fn(..) |
+            .ExternFn(..) |
+            .Param(..) |
+            .Assoc(..) => Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at)))),
+            .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
+            .Lang, .Infer(..) => { panic("a type written is stated") },
+        }
+        resolver.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+    }
+    place_items(resolver)
+}
+
+/// Finds the functions of each block a place under their type, where a second one of a name is reported.
+fn place_items(resolver: &mut Resolver) {
+    for def in resolver.program.defs.ids() {
+        let Def(name:, parent:, ..) = resolver.program.defs[def]
+        let block = parent.block() else { continue }
+        let owner = match resolver.program.defs.impls[block].of {
+            .Ty(target: .Done(Ok(target)), ..) => target.owner,
+            _ => { continue },
+        }
+        let operation = match owner {
+            .Effect(def) => resolver.program.members.item(def, name),
+            _ => None,
+        }
+        let first = match operation {
+            Some(_) => operation,
+            None => resolver.program.members.declare(OwnedName(owner:, name:), def),
+        }
+        if first is Some(first) {
+            let at = resolver.program.def_location(def)
+            let first = resolver.program.def_location(first)
+            resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
+        }
+    }
+}
+
+/// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
+/// `module`: one of its own module.
+fn effect_target(
+    resolver: &mut Resolver,
+    node: NodeId,
+    mark: ImplMark,
+    scope: &Run,
+    module: ModuleId,
+) -> Result<OwnerRef, Reported> {
+    let effect_def = effect_named(resolver, node, Audience.Module)?
+    let at = resolver.at(node)
+    if resolver.program.defs[effect_def].module != module {
+        let declared = resolver.program.def_location(effect_def)
+        fail resolver.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
+    }
+    if mark != ImplMark.Own {
+        fail resolver.error(SemaError.Lang(LangError.LangImplOfType(at)))
+    }
+    if !scope.is_empty() {
+        fail resolver.error(
+            SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.Generic, at:)),
+        )
+    }
+    Ok(OwnerRef(owner: Owner.Effect(effect_def), args: NO_ARGS))
+}
+
+/// The type of the language's own `owner` that a block of its functions, written at `at`, is for,
+/// with the arguments `args`: each a parameter of the block, in their order, which has no other.
+fn whole_target(
+    resolver: &mut Resolver,
+    owner: Owner,
+    args: &[Arg],
+    at: Location,
+) -> Result<OwnerRef, Reported> {
+    let is_whole = args.len() == resolver.scope.generic_scope.len()
+    let args = resolver.program.types.args.intern(args)
+    if is_whole && resolver.program.types.are_params(args) {
+        return Ok(OwnerRef(owner:, args:))
+    }
+    fail resolver.error(SemaError.Lang(LangError.LangImplForm(at)))
+}
+
+/// The struct or enum a block with no marker is for, `ty`, written at `node` in `module`
+/// with the block's parameters `scope`: one of its own module, whose arguments name each of
+/// them.
+fn own_target(
+    resolver: &mut Resolver,
+    ty: TyId,
+    scope: &Run,
+    module: ModuleId,
+    node: NodeId,
+) -> Result<OwnerRef, Reported> {
+    let at = resolver.at(node)
+    if resolver.program.types.facts(ty).holds_error {
+        fail resolver.assert_reported()
+    }
+    match resolver.program.types[ty] {
+        .Adt(def:, args:) => {
+            if resolver.program.defs[def].module != module {
+                let declared = resolver.program.def_location(def)
+                fail resolver.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
+            }
+            if names_value(resolver.program, ty) {
+                fail resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
+            }
+            if !names_each_param(resolver, args, *scope) {
+                fail resolver.assert_reported()
+            }
+            Ok(OwnerRef(owner: Owner.Adt(def), args:))
+        },
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .Ref(..) |
+        .Ptr(..) |
+        .ArrayTy(..) |
+        .StrTy |
+        .Slice(..) |
+        .Param(..) |
+        .Assoc(..) |
+        .Fn(..) |
+        .ExternFn(..) |
+        .Dyn(..) => fail resolver.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
+        .Tuple(..) => fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
+        .Error => panic("one that is wrong holds an error"),
+        .Infer(..) => panic("a type written is stated"),
+        .Closure(..) => panic("a closure's type is written nowhere"),
+    }
+}

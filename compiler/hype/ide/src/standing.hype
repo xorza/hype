@@ -10,6 +10,7 @@ use core.vec.Vec
 use edit.{Edit, NewName}
 use names.{FileNames, declared_at}
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.record.NameUse
 use source.diagnostic.Severity
 use source.source_file.FileId
@@ -166,7 +167,7 @@ impl Standing {
         if starts.len() != self.names.len() {
             return None
         }
-        for one in after.diagnostics() {
+        for one in diagnostics(after) {
             let at = match one.place {
                 .Span(at) if at.file == file && one.severity == Severity.Error => at.span,
                 _ => continue,

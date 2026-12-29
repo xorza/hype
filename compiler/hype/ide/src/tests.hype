@@ -12,6 +12,7 @@ use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
 use program_of_tests.{MAIN, SHAPES, TestProgram}
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use source.location.Location
 use source.page.Page
 use source.span.Span
@@ -107,7 +108,7 @@ test "each name is declared at one place" fn(heap: Heap) {
     "
     let program = TestProgram(main:, shapes:).checked(heap)
     mut errors = String.new(heap)
-    for diagnostic in &program.diagnostics() {
+    for diagnostic in &diagnostics(&program) {
         diagnostic.render(program.sources.files(), Page(), &mut errors)
     }
     let missing = "/w/src/main.hype:25:22: error: `missing` is not declared"

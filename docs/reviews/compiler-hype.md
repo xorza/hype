@@ -1729,12 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 34. Moves: `program.hype`, `check.hype`, `resolve.hype`, `lang_shapes.hype`
-
-- [ ] The files of [1.5](#15-module-layout) from these four, and `program/run_place.hype`. `is_shape` goes to `program/fn_shape.hype`, `core_files`, `trait_safety` and `Params` to their one user, `ParamsOf` and `Visit` to theirs.
-- [ ] The five imports that only name bindings go (`resolve/traits/assoc.hype:22`, `check/pattern.hype:44`), and `asked` and `variant` become private.
-- [ ] Of two types of one name in `program/`, the narrower is renamed: `ConditionSplit`, `MarkedPlace`, `CursorSlot`, `StatedCondition`, `CheckStep`. In `check/`, `LoopOver` and `MarkerRead` for a `Through` and a `Read`.
-
 ## Batch 35. Small types of the checker
 
 Files: `sema/check/{definition,lowering,format,literal,reflection,statement,iteration,place,number,fallible}.hype`, `program/lang_shapes/`, `program/intrinsic_shapes.hype`. Needs batch 34. **C** for the message of `.2x`.

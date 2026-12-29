@@ -3,8 +3,8 @@
 //! what it calls an
 //! [unevaluated constant](https://rustc-dev-guide.rust-lang.org/constants.html).
 
-use check.Checker
 use check.comptime_value.compute
+use check.definition.check_body
 use core.panic.panic
 use drive.instances.instantiate
 use mir.{Mir, Rvalue, Statement}
@@ -49,7 +49,7 @@ fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result<(),
     let waited = Waited(of: ComptimeOf.Def(def), def:, at:)
     match program.defs.bodies[def] {
         .Pending => program.nested(waited, |program| {
-            Checker.check_body(program, def)
+            check_body(program, def)
             Ok(())
         }),
         .Running => fail program.value_cycle(waited),

@@ -5,6 +5,7 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use source.diagnostic.Severity
 use source.source_file.FileId
 use syntax.scan.is_word
@@ -67,8 +68,7 @@ pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
 
 /// The errors of a program and no warning: a call that is the last of what a `use` names may go.
 pub fn errors_of(program: &Program) -> Vec<String> {
-    let errors = program
-        .diagnostics()
+    let errors = diagnostics(program)
         .iter()
         .filter(|diagnostic| diagnostic.severity == Severity.Error)
         .map(|diagnostic| String.from(program.heap, diagnostic.message.as_str()))

@@ -8,6 +8,7 @@ use program.entry.Entry
 use program.error.{note, text_at, told}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
+use program.lang_shapes.text.LangShape
 use source.diagnostic.Diagnostic
 use source.location.Location
 
@@ -93,7 +94,7 @@ impl LangError {
             .LangShape(item:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`@lang(${program.lang_shapes.marker(item)})` marks an item of another shape: ${program.lang_shapes.shape(item)}",
+                    "`@lang(${program.lang_shapes.marker(item)})` marks an item of another shape: ${LangShape.new(&program.lang_shapes, item)}",
                 ),
                 location: at,
             ),

@@ -32,7 +32,7 @@ use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.traits.assoc.{assoc_impl, assoc_types, dropped_assoc, has_unread_bound}
 use source.location.Location
-use syntax.node.NodeId
+use syntax.node.{NodeId, Safety}
 use types.impls.header_of
 use types.named_values.is_unsure
 use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
@@ -534,7 +534,7 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
     }
     let at = resolver.program.header_location(block)
     let ty = self_arg(resolver.program, header)
-    let error = match resolver.program.trait_safety(header.def), safety {
+    let error = match trait_safety(resolver.program, header.def), safety {
         .Safe, .Safe => return,
         .Safe, .Unsafe => SemaError.Trait(TraitError.ImplUnsafe(at)),
         .Unsafe, .Safe => SemaError.Trait(TraitError.ImplSafe(trait_def: header.def, at:)),
@@ -621,5 +621,15 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
                 .error(SemaError.Trait(TraitError.CopyField(ty: field_ty, at:, field_at:)))
                 .drop()
         }
+    }
+}
+
+/// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect
+/// is none.
+fn trait_safety(program: &Program, def: DefId) -> Safety {
+    let Def(module:, node:, ..) = program.defs[def]
+    match program.sources.ast(program.sources.modules[module].file).node(node) {
+        .Trait(safety:, ..) => safety,
+        _ => Safety.Safe,
     }
 }

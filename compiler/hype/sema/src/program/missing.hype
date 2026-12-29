@@ -7,6 +7,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
+use program.diagnostics.broken_names
 use program.used_effect.operation_of
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
@@ -69,7 +70,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
     mut missing: Vec<Missing> = Vec.new(program.heap)
     let editor = program.editor.as_ref() else { return missing }
     let record = &editor.record
-    let broken = program.broken_names()
+    let broken = broken_names(program)
     for nth in 0..program.told.errors().len() {
         let error = &program.told.errors()[nth]
         let (at:, what:) = match *error {

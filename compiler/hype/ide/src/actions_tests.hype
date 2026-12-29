@@ -13,6 +13,7 @@ use program_of_tests.{MAIN, SHAPES, TestProgram}
 use sema.drive.check_file
 use sema.drive.read.read_program
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.limits.RUN
 use source.diagnostic.Severity
 use source.span.Span
@@ -69,7 +70,7 @@ impl Asked {
     /// What is wrong with the text, a line each.
     pub fn errors(self: &Self, heap: Heap) -> String {
         mut errors = String.new(heap)
-        for one in self.program.diagnostics() {
+        for one in diagnostics(&self.program) {
             if one.severity == Severity.Error {
                 errors.append(one.message.as_str())
                 errors.append("\n")

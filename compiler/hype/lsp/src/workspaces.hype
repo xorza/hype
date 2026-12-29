@@ -17,6 +17,7 @@ use ide.references.unseen
 use sema.drive.{check_file, check_more, check_proven}
 use sema.drive.read.read_program
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.limits.RUN
 use source.report.Report
 use source.source_file.FileId
@@ -364,7 +365,7 @@ enum Extent { File(file: FileId), Open, All }
 fn tell(heap: Heap, folder: &Str, program: &Program, extent: Extent, listener: &mut Listener) {
     let documents = listener.documents
     let files = program.sources.files()
-    let diagnostics = program.diagnostics()
+    let diagnostics = diagnostics(program)
     mut still: Set<String> = Set.new(heap)
     // They are in the order of the files.
     mut next = 0_usize

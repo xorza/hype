@@ -1,7 +1,7 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
-use check.Checker
+use check.definition.check_body
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
@@ -202,7 +202,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
 fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Started> {
     // One of a package that is known to be right is not checked yet.
     if program.defs.bodies[def] == Lazy.Pending {
-        Checker.check_body(program, def)
+        check_body(program, def)
     }
     let at = program.def_location(def)
     // One that could not be read, or has a type that could not, is reported as that.

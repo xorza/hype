@@ -1,19 +1,15 @@
-use collections.id.{Id, Run}
+use collections.id.Run
 use collections.interner.{SliceInterner, StrInterner}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, max}
+use core.cmp.{Ord, max}
 use core.fmt.Writer
 use core.iter.Iterator
 use core.map.Map
-use core.marker.Copy
 use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
 use core.vec.Vec
 use manifest.dependency.CORE
 use manifest.error.ManifestError
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
-use manifest.source_folder.{EXTENSION, FOLDER}
+use manifest.package.{CORE_PACKAGE, Manifest, UnsafeCode}
 use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.Mir
@@ -23,7 +19,7 @@ use program.closures.Closures
 use program.comptime_value.{Comptime, ComptimeOf}
 use program.comptimes.{Circular, Comptimes, Waited}
 use program.condition.{ConditionId, Conditions}
-use program.cursor.{Cursor, Slot}
+use program.cursor.{Cursor, CursorSlot}
 use program.data.Data
 use program.def.{Def, DefId, DefKind, Parent}
 use program.defs.{Defs, Made}
@@ -33,7 +29,6 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.package_error.PackageError
 use program.field.Field
-use program.fn_shape.Within
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
@@ -42,7 +37,7 @@ use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
 use program.kept_bodies.BodyStore
 use program.lang.{LangItem, LangItems}
-use program.lang_shapes.{LangShapes, LangTy}
+use program.lang_shapes.LangShapes
 use program.layouts.Layouts
 use program.lazy.Lazy
 use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
@@ -51,7 +46,7 @@ use program.member_key.NodeKey
 use program.members.Members
 use program.module.{Module, ModuleId}
 use program.named_values.NamedValues
-use program.names.{PathKind, args_text, args_ty, item_name}
+use program.names.{PathKind, args_ty}
 use program.options.{OPTIONS, Options, Shared}
 use program.package.{BodiesKnown, Package, PackageId, PackagePlace}
 use program.program_size.ProgramSize
@@ -65,17 +60,15 @@ use program.told.Told
 use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
 use program.trees.{KnownFile, Trees}
-use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TupleField, TyId, TyKind}
+use program.ty.{ArgsId, TupleField, TyId, TyKind}
 use program.type_ids.TypeIds
 use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
-use program.warning.warning_diagnostics
-use source.diagnostic.{Diagnostic, Note, Place}
 use source.location.Location
 use source.source_file.{FileId, SourceFile}
 use syntax.ast.{Ast, Unreadable}
 use syntax.name.is_name
-use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}
+use syntax.node.{Asyncness, Linkage, NodeId, TestKind, Visibility}
 use syntax.token.TokenId
 use target.platform.Target
 use value.{Value, ValueId}
@@ -384,28 +377,6 @@ impl Program {
         is_of_core && !self.sources.packages[core].is_built()
     }
 
-    /// The files of `core`, each one's path in the package before its text, the manifest first.
-    pub fn core_files(self: &Self) -> Vec<String> {
-        let heap = self.heap
-        mut files = Vec.new(heap)
-        let core = self.sources.core else { return files }
-        let core = &self.sources.packages[core]
-        files.push(String.from(heap, MANIFEST_FILE))
-        files.push(String.from(heap, self.sources.files()[core.manifest_file].text()))
-        for (key: path, value: module) in &core.modules {
-            mut shown = String.from(heap, FOLDER)
-            for name in &self.paths[*path] {
-                shown.append("/${self.symbols[*name]}")
-            }
-            shown.append(".${EXTENSION}")
-            files.push(shown.move())
-            files.push(
-                String.from(heap, self.sources.files()[self.sources.modules[*module].file].text()),
-            )
-        }
-        files
-    }
-
     /// Whether `read` of the declarations is, and what comes before it.
     pub fn has_read(self: &Self, read: Read) -> bool {
         match &self.progress {
@@ -625,7 +596,7 @@ impl Program {
     }
 
     /// Keeps what may stand at the cursor, the first time, and gives whether it is that.
-    pub fn offer(self: &mut Self, slot: Slot) -> bool {
+    pub fn offer(self: &mut Self, slot: CursorSlot) -> bool {
         if &mut self.editor is Some(Editor(cursor: Some(cursor), ..)) {
             if cursor.slot is None {
                 cursor.slot = Some(slot.move())
@@ -749,117 +720,6 @@ impl Program {
             // Such a program does not run: an error alone names what is in it.
             Err(_) => "{error}",
         })
-    }
-
-    /// Every error and every warning of the program as a reader sees it, in the one order they
-    /// print in: file by file as the files were added, in a file by place, and at one place the
-    /// syntax's before the rest and the warnings last.
-    export fn diagnostics(self: &Self) -> Vec<Diagnostic> {
-        mut diagnostics = Vec.new(self.heap)
-        for file in self.sources.files().ids() {
-            for error in self.sources.ast(file).errors() {
-                let item = error.diagnostic(self.heap, file)
-                diagnostics.push(item.move())
-            }
-        }
-        let declared = self.broken_names()
-        for (at: nth, item: error) in self.told.errors().iter().enumerate() {
-            if error.missing_name(self) is Some(name) && declared.contains(&name) {
-                continue
-            }
-            let item = {
-                mut diagnostic = error.diagnostic(self)
-                for of in self.told.of_instances() {
-                    if of.errors.contains(nth) {
-                        self.note_instance(of.instance, &mut diagnostic.notes)
-                    }
-                }
-                diagnostic.move()
-            }
-            if !self.is_broken(item.place) {
-                diagnostics.push(item.move())
-            }
-        }
-        for warning in warning_diagnostics(self) {
-            if !self.is_broken(warning.place) {
-                diagnostics.push(warning.move())
-            }
-        }
-        diagnostics.as_mut_slice().sort_by(|a, b| a.order(b))
-        // One body checked for several instances, or a loop's for several turns, is wrong in the
-        // same way in each: it is told once.
-        mut shown: Vec<Diagnostic> = Vec.new(self.heap)
-        for diagnostic in diagnostics.move() {
-            if !is_told(shown.as_slice(), &diagnostic) {
-                shown.push(diagnostic.move())
-            }
-        }
-        shown
-    }
-
-    /// The names in items with a syntax error, which may declare what is found nowhere else.
-    pub fn broken_names(self: &Self) -> Set<&Str> {
-        mut names = Set.new(self.heap)
-        for file in self.sources.files().ids() {
-            for name in self.sources
-                .ast(file)
-                .broken_names(self.heap, self.sources.files()[file].text()) {
-                names.insert(name).drop()
-            }
-        }
-        names
-    }
-
-    /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
-    fn is_broken(self: &Self, place: Place) -> bool {
-        match place {
-            .Nowhere | .File(_) => false,
-            .Span(at) => self.sources.ast(at.file).is_broken(at.span),
-        }
-    }
-
-    /// Says that what is wrong is so in `instance` alone, and how the program comes to it.
-    fn note_instance(self: &Self, instance: InstanceId, notes: &mut Vec<Note>) {
-        let Instance(def:, args:) = self.instances[instance]
-        let name = item_name(self, def)
-        let args = args_text(self, args)
-        let caller = self.instances.caller(instance)
-        notes.push(
-            Note(
-                message: String.from(self.heap, "found in the instance `${name}${args}`"),
-                location: caller.map(|caller| caller.at),
-            ),
-        )
-        let caller = caller else { return }
-        if caller.instance is Some(inside) {
-            self.note_callers(inside, notes)
-        }
-    }
-
-    /// Adds the calls on the way to an instance, from the one that makes the first instance,
-    /// each place once: a function that makes a new instance of itself calls from one place.
-    pub fn note_callers(self: &Self, instance: InstanceId, notes: &mut Vec<Note>) {
-        mut chain = Vec.new(self.heap)
-        mut at = instance
-        loop {
-            let caller = self.instances.caller(at) else { break }
-            chain.push((call: caller.at, made: at))
-            let caller = caller.instance else { break }
-            at = caller
-        }
-        chain.as_mut_slice().reverse()
-        for nth in 0..chain.len() {
-            let (call:, made:) = chain[nth]
-            if chain[..nth].iter().all(|before| before.call != call) {
-                let name = item_name(self, self.instances[made].def)
-                notes.push(
-                    Note(
-                        message: String.from(self.heap, "an instance of `${name}` is made here"),
-                        location: Some(call),
-                    ),
-                )
-            }
-        }
     }
 
     /// The body of an instance of a program with nothing wrong, which runs.
@@ -1095,113 +955,6 @@ impl Program {
         self.sources.modules[self.defs[def].module].file
     }
 
-    /// Whether `ty`, of a signature or a field within what declares it, is the one `shape` states.
-    pub fn is_lang_ty(self: &Self, within: Within, ty: TyId, shape: LangTy) -> bool {
-        match shape, self.types[ty] {
-            .SelfTy, found => match within {
-                .Item => false,
-                .Trait => found is .Param(ParamTy(index: 0, ..)),
-                .Block(self_ty) => ty == self_ty,
-            },
-            .Param(nth), .Param(param) => {
-                param.index == (if within is .Trait { nth + 1 } else { nth })
-            },
-            .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
-                &self.symbols[self.defs[item].name] == self.lang_shapes.text(name) &&
-                    (match self.types.args[args][0] {
-                        .Ty(of) => self.is_lang_ty(Within.Trait, of, LangTy.SelfTy),
-                        .Value(..) => false,
-                    })
-            },
-            .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
-                shared &&
-                self.is_lang_id(within, pointee, inner),
-            .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) => {
-                mutability == stated && self.is_lang_id(within, pointee, inner)
-            },
-            .Alike(inner), .Ptr(mutability:, pointee:) => {
-                within is .Block(self_ty) &&
-                    self.types[self_ty] is .Ptr(mutability: of_self, ..) &&
-                    mutability == of_self &&
-                    self.is_lang_id(within, pointee, inner)
-            },
-            .Slice(inner), .Slice(elem) => self.is_lang_id(within, elem, inner),
-            .ArrayOf(elem: inner, len: stated), .ArrayTy(elem:, len:) => {
-                self.is_lang_id(within, elem, inner) && match stated, self.types.values[len] {
-                    .Param(nth), .Param(index:, ..) => index == nth,
-                    .Count(count), .Int(bits:, ..) => bits == count,
-                    _, _ => false,
-                }
-            },
-            .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
-                let params = &self.types.lists[params]
-                self.types[ret] == TyKind.Unit &&
-                    params.len() == 1 &&
-                    self.is_lang_id(within, params[0], inner)
-            },
-            .AsyncFn, .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
-                self.types.lists[params].is_empty() && self.types[ret] == TyKind.Unit
-            },
-            .OptionTy(inner), .Adt(def:, args:) => {
-                self.lang.get(LangItem.OptionTy) == Some(def) &&
-                    self.is_lang_arg(within, args, 0, inner)
-            },
-            .ResultTy(value:, error:), .Adt(def:, args:) => {
-                self.lang.get(LangItem.ResultTy) == Some(def) &&
-                    self.is_lang_arg(within, args, 0, value) &&
-                    self.is_lang_arg(within, args, 1, error)
-            },
-            .Item(named), .Adt(def:, args:) => {
-                self.lang.get(named) == Some(def) && args == NO_ARGS
-            },
-            .Of(named), .Adt(def:, args:) => {
-                let args = &self.types.args[args]
-                self.lang.get(named) == Some(def) &&
-                    (0..args.len()).all(|nth| match args[nth] {
-                        .Ty(ty) => self.types[ty] is .Param(ParamTy(index:, ..)) && index == nth,
-                        .Value(..) => false,
-                    })
-            },
-            .Any(_), .Adt(def:, args:) => {
-                self.defs[def].kind == DefKind.Struct && args == NO_ARGS
-            },
-            .Named(name), .Adt(def:, args:) => {
-                self.defs[def].kind == DefKind.Struct &&
-                    args == NO_ARGS &&
-                    &self.symbols[self.defs[def].name] == self.lang_shapes.text(name)
-            },
-            .Dyn(named), .Dyn(DynTy(def:, args:, ..)) => {
-                self.lang.get(named) == Some(def) && args == NO_ARGS
-            },
-            .Int(stated), .Int(ty) => stated == ty,
-            .Float(stated), .Float(ty) => stated == ty,
-            .Bool, .Bool => true,
-            .Char, .Char => true,
-            .StrTy, .StrTy => true,
-            .NeverTy, .NeverTy => true,
-            .Unit, .Unit => true,
-            _, _ => false,
-        }
-    }
-
-    fn is_lang_id(self: &Self, within: Within, ty: TyId, shape: Id<LangTy>) -> bool {
-        self.is_lang_ty(within, ty, self.lang_shapes.ty(shape))
-    }
-
-    /// Whether the argument at `nth` is the type `shape` states.
-    fn is_lang_arg(
-        self: &Self,
-        within: Within,
-        args: ArgsId,
-        nth: usize,
-        shape: Id<LangTy>,
-    ) -> bool {
-        match self.types.args[args][nth] {
-            .Ty(ty) => self.is_lang_id(within, ty, shape),
-            .Value(..) => false,
-        }
-    }
-
     pub fn node_location(self: &Self, file: FileId, node: NodeId) -> Location {
         let span = self.sources.ast(file).span(self.sources.files()[file].text(), node)
         Location(file:, span:)
@@ -1231,16 +984,6 @@ impl Program {
             _ => node,
         }
         self.node_location(file, shown)
-    }
-
-    /// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect
-    /// is none.
-    pub fn trait_safety(self: &Self, def: DefId) -> Safety {
-        let Def(module:, node:, ..) = self.defs[def]
-        match self.sources.ast(self.sources.modules[module].file).node(node) {
-            .Trait(safety:, ..) => safety,
-            _ => Safety.Safe,
-        }
     }
 
     /// Whether a package of it opens windows.
@@ -1282,28 +1025,4 @@ impl Program {
         }
         self.node_location(file, name)
     }
-}
-
-/// What a type parameter is taken as, where whether a type is must-close, or may run a
-/// destructor, is asked.
-@derive(Copy, Eq)
-pub enum Params {
-    /// As what its argument may be: a value of a marked one may be must-close, and of any
-    /// one may run a destructor.
-    AsMarked,
-    /// As one that drops: what a type holds through a parameter is its argument's, which
-    /// the type with its arguments is asked.
-    Dropped,
-}
-
-/// Whether the last of `shown` that are at the place of `diagnostic` say what it says.
-fn is_told(shown: &[Diagnostic], diagnostic: &Diagnostic) -> bool {
-    mut nth = shown.len()
-    while nth > 0 && shown[nth - 1].place == diagnostic.place {
-        nth -= 1
-        if shown[nth].message == diagnostic.message {
-            return true
-        }
-    }
-    false
 }

@@ -3,11 +3,17 @@
 use collections.id.{Id, Run}
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
+use core.iter.Iterator
 use core.marker.Copy
+use program.Program
+use program.def.DefKind
 use program.impl_block.Owner
 use program.intrinsic.Intrinsic
+use program.lang.LangItem
 use program.lang_shapes.{LangShapes, LangTy}
-use program.ty.TyId
+use program.lang_shapes.text.write_ty
+use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.types.NO_ARGS
 use syntax.node.{Asyncness, Safety}
 use value.symbol.Symbol
 
@@ -39,12 +45,12 @@ impl FnShape {
         out.put("(")
         for nth in 0..params.len() {
             out.write("${if nth == 0 { "" } else { ", " }}${shapes.text(params[nth].name)}: ")
-            shapes.write_ty(params[nth].ty, names, out)
+            write_ty(shapes, params[nth].ty, names, out)
         }
         out.put(")")
         if shapes.ty(self.ret) != LangTy.Unit {
             out.put(" -> ")
-            shapes.write_ty(self.ret, names, out)
+            write_ty(shapes, self.ret, names, out)
         }
     }
 }
@@ -142,5 +148,112 @@ impl Show for FnText {
         }
         out.put("fn ")
         shape.write_head(shapes, out)
+    }
+}
+
+/// Whether `ty`, of a signature or a field within what declares it, is the one `shape` states.
+pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> bool {
+    match shape, program.types[ty] {
+        .SelfTy, found => match within {
+            .Item => false,
+            .Trait => found is .Param(ParamTy(index: 0, ..)),
+            .Block(self_ty) => ty == self_ty,
+        },
+        .Param(nth), .Param(param) => {
+            param.index == (if within is .Trait { nth + 1 } else { nth })
+        },
+        .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
+            &program.symbols[program.defs[item].name] == program.lang_shapes.text(name) &&
+                (match program.types.args[args][0] {
+                    .Ty(of) => is_shape(program, Within.Trait, of, LangTy.SelfTy),
+                    .Value(..) => false,
+                })
+        },
+        .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
+            shared &&
+            is_shape_at(program, within, pointee, inner),
+        .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) => {
+            mutability == stated && is_shape_at(program, within, pointee, inner)
+        },
+        .Alike(inner), .Ptr(mutability:, pointee:) => {
+            within is .Block(self_ty) &&
+                program.types[self_ty] is .Ptr(mutability: of_self, ..) &&
+                mutability == of_self &&
+                is_shape_at(program, within, pointee, inner)
+        },
+        .Slice(inner), .Slice(elem) => is_shape_at(program, within, elem, inner),
+        .ArrayOf(elem: inner, len: stated), .ArrayTy(elem:, len:) => {
+            is_shape_at(program, within, elem, inner) && match stated, program.types.values[len] {
+                .Param(nth), .Param(index:, ..) => index == nth,
+                .Count(count), .Int(bits:, ..) => bits == count,
+                _, _ => false,
+            }
+        },
+        .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
+            let params = &program.types.lists[params]
+            program.types[ret] == TyKind.Unit &&
+                params.len() == 1 &&
+                is_shape_at(program, within, params[0], inner)
+        },
+        .AsyncFn, .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
+            program.types.lists[params].is_empty() && program.types[ret] == TyKind.Unit
+        },
+        .OptionTy(inner), .Adt(def:, args:) => {
+            program.lang.get(LangItem.OptionTy) == Some(def) &&
+                is_arg_shape(program, within, args, 0, inner)
+        },
+        .ResultTy(value:, error:), .Adt(def:, args:) => {
+            program.lang.get(LangItem.ResultTy) == Some(def) &&
+                is_arg_shape(program, within, args, 0, value) &&
+                is_arg_shape(program, within, args, 1, error)
+        },
+        .Item(named), .Adt(def:, args:) => {
+            program.lang.get(named) == Some(def) && args == NO_ARGS
+        },
+        .Of(named), .Adt(def:, args:) => {
+            let args = &program.types.args[args]
+            program.lang.get(named) == Some(def) &&
+                (0..args.len()).all(|nth| match args[nth] {
+                    .Ty(ty) => program.types[ty] is .Param(ParamTy(index:, ..)) && index == nth,
+                    .Value(..) => false,
+                })
+        },
+        .Any(_), .Adt(def:, args:) => {
+            program.defs[def].kind == DefKind.Struct && args == NO_ARGS
+        },
+        .Named(name), .Adt(def:, args:) => {
+            program.defs[def].kind == DefKind.Struct &&
+                args == NO_ARGS &&
+                &program.symbols[program.defs[def].name] == program.lang_shapes.text(name)
+        },
+        .Dyn(named), .Dyn(DynTy(def:, args:, ..)) => {
+            program.lang.get(named) == Some(def) && args == NO_ARGS
+        },
+        .Int(stated), .Int(ty) => stated == ty,
+        .Float(stated), .Float(ty) => stated == ty,
+        .Bool, .Bool => true,
+        .Char, .Char => true,
+        .StrTy, .StrTy => true,
+        .NeverTy, .NeverTy => true,
+        .Unit, .Unit => true,
+        _, _ => false,
+    }
+}
+
+fn is_shape_at(program: &Program, within: Within, ty: TyId, shape: Id<LangTy>) -> bool {
+    is_shape(program, within, ty, program.lang_shapes.ty(shape))
+}
+
+/// Whether the argument at `nth` is the type `shape` states.
+fn is_arg_shape(
+    program: &Program,
+    within: Within,
+    args: ArgsId,
+    nth: usize,
+    shape: Id<LangTy>,
+) -> bool {
+    match program.types.args[args][nth] {
+        .Ty(ty) => is_shape_at(program, within, ty, shape),
+        .Value(..) => false,
     }
 }

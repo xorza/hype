@@ -8,6 +8,7 @@ use core.string.String
 use drive.{check, check_into}
 use manifest.choice.Chooser
 use program.Program
+use program.diagnostics.diagnostics
 use program.limits.{Limits, RUN}
 use program.package.{PackageId, PackagePlace, Role}
 use source.page.Page
@@ -49,7 +50,7 @@ pub fn add_package(program: &mut Program, manifest: &Str, role: Role) -> Package
 /// Every error of a program, as a reader sees them.
 pub fn rendered(program: &Program) -> String {
     mut errors = String.new(program.heap)
-    for diagnostic in &program.diagnostics() {
+    for diagnostic in &diagnostics(program) {
         diagnostic.render(program.sources.files(), Page(), &mut errors)
     }
     errors

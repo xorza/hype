@@ -8,6 +8,7 @@ use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
 use packages.package_texts.PackageTexts
 use sema.program.Program
+use sema.program.diagnostics.diagnostics
 use sema.program.package.PackageId
 use source.diagnostic.Severity
 use source.page.Page
@@ -61,7 +62,7 @@ impl Session {
     /// counts the errors.
     pub fn report(self: &Self, page: Page, out: &mut String) -> usize {
         mut error_count = 0_usize
-        for diagnostic in self.program.diagnostics() {
+        for diagnostic in diagnostics(&self.program) {
             diagnostic.render(self.program.sources.files(), page, out)
             if diagnostic.severity == Severity.Error {
                 error_count += 1

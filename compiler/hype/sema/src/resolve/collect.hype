@@ -16,7 +16,7 @@ use program.error.trait_error.TraitError
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
-use program.marker.{Marked, MarkerKind, Within, check_markers, is_name}
+use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers, is_name}
 use program.member_key.MemberKey
 use program.module.ModuleId
 use program.package.PackageId
@@ -381,10 +381,10 @@ impl Collector {
             // A function of a trait's impl has the name the trait gives it, and is deprecated there.
             let of = match parent {
                 .Impl(block) if self.program.defs.impls[block].of is .Trait(..) => {
-                    Within.TraitImpl
+                    MarkedPlace.TraitImpl
                 },
-                .Module => Within.Module,
-                _ => Within.Own,
+                .Module => MarkedPlace.Module,
+                _ => MarkedPlace.Own,
             }
             let marked = match self.program.sources.ast(file).node(item) {
                 .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
@@ -397,10 +397,10 @@ impl Collector {
                 _ => Marked.Binding(of),
             }
             // What an impl states an associated type to be takes none, which is told where it is read.
-            if !(of == Within.TraitImpl && marked == Marked.AssocType) {
+            if !(of == MarkedPlace.TraitImpl && marked == Marked.AssocType) {
                 check_markers(self.program, file, attributes, marked)
             }
-            if of != Within.TraitImpl {
+            if of != MarkedPlace.TraitImpl {
                 read_deprecated(self.program, file, item, attributes)
             }
         }
