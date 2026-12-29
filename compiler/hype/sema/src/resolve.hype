@@ -31,7 +31,7 @@ use program.module.{Entity, ModuleId}
 use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
-use program.trait_ref.Asked
+use program.trait_ref.StatedBound
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, TupleField, TyId, TyKind}
 use program.types.NO_ARGS
 use program.used_effect.is_effect
@@ -309,7 +309,7 @@ impl Resolver {
 
     /// That `goal`, asked at `at` by the bound at `bound_at`, holds in the scope: what is unmet is
     /// told, but where a bound that could not be read may be why.
-    pub fn hold(self: &mut Self, asked: Asked, at: Location, bound_at: Location) {
+    pub fn hold(self: &mut Self, asked: StatedBound, at: Location, bound_at: Location) {
         if solve_asked(self.program, asked, self.scope.env) is Err(unmet) {
             conformance.unmet(self, unmet.move(), at, Some(bound_at)).drop()
         }

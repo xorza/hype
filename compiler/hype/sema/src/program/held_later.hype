@@ -1,7 +1,7 @@
 //! What the declarations leave to be held once all of them are read.
 
 use core.vec.Vec
-use program.trait_ref.{Asked, BoundsOf}
+use program.trait_ref.{BoundsOf, StatedBound}
 use program.ty.DynTy
 use source.location.Location
 
@@ -19,7 +19,7 @@ pub struct DynWritten {
 /// A bound that states associated types, told of what is wrong with them once every declaration is read.
 pub struct StatedWritten {
     pub of: BoundsOf,
-    pub asked: Asked,
+    pub asked: StatedBound,
     /// Where each is stated.
     pub at: Vec<Location>,
 }

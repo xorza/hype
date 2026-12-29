@@ -2,7 +2,7 @@
 //! values and fields read by them.
 
 use check.Checker
-use check.closure.capture
+use check.captures.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, field_visible_ty, struct_fields}
 use check.expect.{Expect, FieldName, FieldsOf, MethodName, WrittenArgs}

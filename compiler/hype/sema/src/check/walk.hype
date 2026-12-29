@@ -1,6 +1,6 @@
-use check.closure.ClosureFrame
+use check.captures.ClosureFrame
 use check.effects.InForce
-use check.named_effects.Asked
+use check.named_effects.AskedEffect
 use check.pattern.{OrFrame, OrName, PatName}
 use collections.id.Run
 use core.alloc.Heap
@@ -52,7 +52,7 @@ pub struct Walk {
     /// The effects that may be used at the place being checked, the innermost last.
     pub in_force: Vec<InForce>,
     /// The effects that the calls being checked use, the innermost call's last.
-    pub asked: Vec<Asked>,
+    pub asked: Vec<AskedEffect>,
     /// The closure whose body is being checked.
     pub closure_frames: Vec<ClosureFrame>,
     /// The condition of a `comptime if` or an `@when` that is being computed.

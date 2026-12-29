@@ -1,10 +1,11 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
 use check.Checker
-use check.call.{forget_args, forget_ty}
-use check.closure.{closure_as, closure_given, is_fn_taken, out_of_capture}
+use check.captures.out_of_capture
+use check.closure.{closure_as, closure_given, is_fn_taken}
 use check.expect.{Change, Expect, Reach, Use}
 use check.fallible.{is_err_returned, operand_hint, wrapped}
+use check.generic_args.{forget_args, forget_ty}
 use check.infer.InferTable
 use check.pattern.not_bound
 use check.pending.{Hiding, Pending, PutOff, Question, ask, crosses, discarded}

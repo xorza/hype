@@ -1,0 +1,312 @@
+//! The generic arguments of what a body names: as written, opened where none are, and forgotten.
+
+use check.Checker
+use check.expect.{Inference, StatedArgs, WrittenArgs}
+use check.fit.is_same
+use check.literal.marks
+use check.pending.Inferred
+use check.resolved.resolved
+use collections.id.Run
+use core.cmp.min
+use core.panic.{assert, panic}
+use program.audience.Audience
+use program.def.{DefId, DefKind}
+use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.resolve_error.{ArgOf, ResolveError}
+use program.impl_block.{Owner, OwnerRef}
+use program.names.owner_ref
+use program.reported.Reported
+use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, VarKind}
+use program.types.NO_ARGS
+use program.used_effect.{outer_generic_count, written_generic_count}
+use resolve.{MarkedArg, types}
+use source.location.Location
+use syntax.node.NodeId
+use types.subst.{subst, subst_args}
+use value.ValueId
+
+/// A type as a definition declares it, `ty`, for the arguments `args` of its generic
+/// parameters.
+local fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
+    if checker.names.program.types.args[args].is_empty() {
+        return ty
+    }
+    subst(checker.names.program, ty, args)
+}
+
+/// The generic arguments of `def` where it is named at `node`, with the arguments
+/// `written`: each after them is inferred by the end of the body, as an expression
+/// takes no default.
+local fn item_args(
+    checker: &mut Checker,
+    def: DefId,
+    written: StatedArgs,
+    node: NodeId,
+) -> Result<ArgsId, Reported> {
+    let params = checker.names.program.defs.generics[def]
+    match written {
+        .Unstated => if params.is_empty() { return NO_ARGS } else { },
+        .Own(args) => return args,
+        .First(..) => { },
+    }
+    let mark = checker.walk.arg_stack.len()
+    let pushed = push_args(checker, def, params, written.first(), node)
+    Ok(take_args(checker, def, mark, pushed?, node))
+}
+
+/// The generic arguments of a method, `def`, of the type `owner` with its arguments
+/// `owner_args`, as the value it is called on or the type before the dot has them: the
+/// method's own are those `written`, then inferred, and those of a block that writes other arguments
+/// than the type's parameters are what makes them `owner_args`. An argument of the type's parameter
+/// marked `@must_close` is held to the `impl` block's, which may not be. `at` is the method's name.
+local fn method_args(
+    checker: &mut Checker,
+    def: DefId,
+    owner: Owner,
+    owner_args: ArgsId,
+    written: Option<WrittenArgs>,
+    at: Location,
+    node: NodeId,
+) -> Result<ArgsId, Reported> {
+    let target = owner_ref(checker.names.program, def) else {
+        panic("a method is declared by a block of functions")
+    }
+    if !checker.names.program.types.are_params(target.args) {
+        return args_of_header(checker, def, target, owner_args, written, at, node)
+    }
+    let params = checker.names.program.defs.generics[def]
+    let owned = checker.names.program.types.args[owner_args].len()
+    assert(owned <= params.end() - params.start())
+    for nth in 0..owned {
+        let type_marks = match owner {
+            .Adt(owner) => {
+                let slot = checker.names.program.defs.generics[owner].start() + nth
+                match checker.names.program.defs.generic_params[slot].kind {
+                    .Ty(marks:, ..) => marks,
+                    .Value(..) => continue,
+                }
+            },
+            // A pointer points to a value of any type.
+            .Ptr(..) => Marks(closing: Closing.MustClose, sizing: Sizing.Unsized),
+            // The values of an array and a slice are of a type with neither mark.
+            .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
+        }
+        let of_impl = checker.names.program.defs.generic_params[params.start() + nth]
+        match of_impl.kind, checker.names.program.types.args[owner_args][nth] {
+            .Ty(marks:, ..), .Ty(ty) => {
+                if marks != type_marks {
+                    let at = checker.names.at(node)
+                    checker.body.pending.held.push(
+                        MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
+                    )
+                }
+            },
+            _, _ => { },
+        }
+    }
+    if owned == params.end() - params.start() && written is None {
+        return owner_args
+    }
+    let mark = checker.walk.arg_stack.len()
+    for nth in 0..owned {
+        let arg = checker.names.program.types.args[owner_args][nth]
+        checker.walk.arg_stack.push(arg)
+    }
+    let own = Run.new(params.start() + owned, params.end())
+    let inference = push_args(checker, def, own, written, node) catch reported {
+        checker.walk.arg_stack.truncate(mark)
+        fail reported
+    }
+    Ok(take_args(checker, def, mark, inference, node))
+}
+
+/// The generic arguments of `def`, a function of a block for `target`, for which the block's
+/// header is the type with the arguments `owner_args`: an error at `at` where none make it so.
+fn args_of_header(
+    checker: &mut Checker,
+    def: DefId,
+    target: OwnerRef,
+    owner_args: ArgsId,
+    written: Option<WrittenArgs>,
+    at: Location,
+    node: NodeId,
+) -> Result<ArgsId, Reported> {
+    let mark = checker.walk.arg_stack.len()
+    let params = checker.names.program.defs.generics[def]
+    let own = params.start() + outer_generic_count(checker.names.program, def)
+    let of_block = push_args(checker, def, Run.new(params.start(), own), None, node)?
+    let inference = push_args(
+        checker,
+        def,
+        Run.new(own, params.end()),
+        written,
+        node,
+    ) catch reported {
+        checker.walk.arg_stack.truncate(mark)
+        fail reported
+    }
+    let inference = of_block.or(inference)
+    let args = take_args(checker, def, mark, inference, node)
+    let header = subst_args(checker.names.program, target.args, args)
+    let types = &mut checker.names.program.types
+    let found = OwnerRef(owner: target.owner, args: owner_args).ty(types)
+    let expected = OwnerRef(owner: target.owner, args: header).ty(types)
+    if is_same(checker, found, expected, at) {
+        return Ok(args)
+    }
+    forget_args(checker, args)
+    let error = CheckError.MethodOfOther(
+        header: target.ty(&mut checker.names.program.types),
+        ty: resolved(checker, found),
+        at:,
+        declared: checker.names.program.def_location(def),
+    )
+    fail checker.names.error(SemaError.Check(error))
+}
+
+/// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
+/// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
+/// a variable; on an error, `arg_stack` is as it was.
+local fn push_args(
+    checker: &mut Checker,
+    def: DefId,
+    params: Run,
+    written: Option<WrittenArgs>,
+    node: NodeId,
+) -> Result<Inference, Reported> {
+    let mark = checker.walk.arg_stack.len()
+    let count = params.end() - params.start()
+    let found = match written {
+        Some(written) => written.args.len(),
+        None => 0,
+    }
+    // What stands for an effect's implementation is no argument written.
+    let first = checker.names.program.defs.generics[def].start()
+    let end = first + written_generic_count(checker.names.program, def)
+    if written is Some(written) && params.start() + found > min(end, params.end()) {
+        let at = checker.names.at(written.node)
+        fail checker.names.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
+    }
+    mut result = Ok(if found < count { Inference.SomeLeft } else { Inference.NothingLeft })
+    for nth in 0..count {
+        let param = checker.names.program.defs.generic_params[params.start() + nth]
+        // A trait's `Self` is a type of no size too, a `dyn` of the trait.
+        let is_trait_self = params.start() + nth == first &&
+            checker.names.program.defs[def].kind == DefKind.Trait
+        let stated = match written {
+            Some(written) => (nth < found).then(|| checker.names.nth(written.args, nth)),
+            None => None,
+        }
+        let arg: Result<Arg, Reported> = match stated, param.kind {
+            Some(arg), _ => { types.arg(&mut checker.names, def, param, arg, Audience.Module) },
+            None, .Ty(marks: stated, ..) => {
+                mut marks = stated
+                if is_trait_self {
+                    marks.sizing = Sizing.Unsized
+                }
+                let types = &mut checker.names.program.types
+                let ty = checker.body.infer.fresh(VarKind.Any, types)
+                let at = checker.names.at(node)
+                checker.body.pending.held.push(
+                    MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
+                )
+                Ok(Arg.Ty(ty))
+            },
+            None, .Value(ty) => match ty {
+                Ok(ty) => Ok({
+                    let values = &mut checker.names.program.types.values
+                    Arg.Value(checker.body.infer.fresh_value(ty, values))
+                }),
+                Err(reported) => Err(reported),
+            },
+        }
+        match arg {
+            Ok(arg) => checker.walk.arg_stack.push(arg),
+            Err(reported) => result = Err(reported),
+        }
+    }
+    if result is Err(_) {
+        checker.walk.arg_stack.truncate(mark)
+    }
+    result
+}
+
+/// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
+/// `node`: where any is a variable, it is to be known by the end of the body.
+local fn take_args(
+    checker: &mut Checker,
+    def: DefId,
+    mark: usize,
+    inference: Inference,
+    node: NodeId,
+) -> ArgsId {
+    let args = checker.names.program.types.args.intern(&checker.walk.arg_stack[mark..])
+    checker.walk.arg_stack.truncate(mark)
+    if inference == Inference.SomeLeft {
+        checker.body.pending.inferred.push(Inferred(def:, args:, node:))
+    }
+    args
+}
+
+/// Binds each variable of `args` that is free to the error: what is reported says why
+/// nothing states it.
+local fn forget_args(checker: &mut Checker, args: ArgsId) {
+    for nth in 0..checker.names.program.types.args[args].len() {
+        match checker.names.program.types.args[args][nth] {
+            .Ty(ty) => forget_ty(checker, ty),
+            .Value(value) => forget_value(checker, value),
+        }
+    }
+}
+
+/// As [`forget_args`](forget_args), of each variable in `ty`, but for those of an associated type: what is
+/// wrong states no argument of one.
+local fn forget_ty(checker: &mut Checker, ty: TyId) {
+    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
+    match checker.kind(ty) {
+        .Infer(var) => checker.body.infer.bind(var, checker.error),
+        .Ref(pointee: inner, ..) | .Ptr(pointee: inner, ..) | .Slice(inner) => {
+            forget_ty(checker, inner)
+        },
+        .ArrayTy(elem:, len:) => {
+            forget_ty(checker, elem)
+            forget_value(checker, len)
+        },
+        .Tuple(fields) => for nth in 0..checker.names.program.types.tuples[fields].len() {
+            forget_ty(checker, checker.names.program.types.tuples[fields][nth].ty)
+        },
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => forget_args(checker, args),
+        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
+            for nth in 0..checker.names.program.types.lists[params].len() {
+                forget_ty(checker, checker.names.program.types.lists[params][nth])
+            }
+            forget_ty(checker, ret)
+        },
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Closure(..) |
+        .Param(..) |
+        .Assoc(..) |
+        .Error => { },
+    }
+}
+
+fn forget_value(checker: &mut Checker, value: ValueId) {
+    let values = &checker.names.program.types.values
+    match match checker.body.infer.resolve_value(values, value) {
+        Ok(value) => Ok(values[value]),
+        Err(reported) => Err(reported),
+    } {
+        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(
+            index,
+            Err(checker.names.assert_reported()),
+        ),
+        _ => { },
+    }
+}

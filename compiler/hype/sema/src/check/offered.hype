@@ -1,9 +1,10 @@
 //! What a name after a dot, or among the fields of a value, may be, as an editor's cursor asks it.
 
 use check.Checker
-use check.call.{declared, forget_args, item_args, may_call, type_before_dot}
+use check.before_dot.{may_call, type_before_dot}
 use check.construct.fields_len
 use check.expect.{Expect, FieldsOf, StatedArgs}
+use check.generic_args.{declared, forget_args, item_args}
 use check.place.{box_get, place}
 use check.resolved.resolved
 use check.traits.{Sought, is_in_scope, traits_of}

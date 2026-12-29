@@ -1,9 +1,9 @@
 //! Expressions that name a place, and what is done with one: read, lent, changed.
 
-use check.{Checker, call}
+use check.{Checker, call, generic_args}
+use check.before_dot.constant_of
 use check.body_tables.Lending
-use check.call.constant_of
-use check.closure.{capture_changed, captured_reach}
+use check.captures.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.expect.{Change, Expect, FieldName, FieldsOf, Reach}
 use check.fit.{held_to, known, known_for}
@@ -295,7 +295,7 @@ local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<
     let field = *checker.names.program.adts.field_indices.get(&MemberKey(def:, name: name.symbol))?
     let fields = adt_fields(checker.names.program, def)?
     let declared = adt.fields(checker.names.program, fields)[field].ty
-    mut ty = call.declared(checker, declared, args)
+    mut ty = generic_args.declared(checker, declared, args)
     ty = resolved(checker, ty)
     loop {
         ty = match checker.kind(ty) {

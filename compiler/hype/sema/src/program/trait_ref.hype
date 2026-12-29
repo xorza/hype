@@ -31,7 +31,7 @@ pub comptime NO_STATED: Stated = Stated(items: NO_ITEMS, tys: NO_TYS)
 
 /// What a bound asks once arguments are put in: a trait, and what it states of its associated types.
 @derive(Copy, Eq)
-pub struct Asked { pub trait_ref: TraitRef, pub stated: Stated }
+pub struct StatedBound { pub trait_ref: TraitRef, pub stated: Stated }
 
 /// An associated type that its trait, `trait_def`, bounds.
 @derive(Copy, Eq)

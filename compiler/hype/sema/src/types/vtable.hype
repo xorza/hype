@@ -9,7 +9,7 @@ use program.error.trait_error.{DynWhy, NoDyn}
 use program.goal.self_arg
 use program.names.def_path
 use program.signature.Signature
-use program.trait_ref.{Asked, Bound, NO_STATED, TraitRef}
+use program.trait_ref.{Bound, NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, written_generic_count}
 use program.vtable.{VTable, VTableId}
@@ -50,7 +50,7 @@ pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Opt
     }
     let ty = program.types.intern(TyKind.Dyn(dyn_ty))
     let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
-    let held = Vec.from(program.heap, [Asked(trait_ref:, stated: NO_STATED)])
+    let held = Vec.from(program.heap, [StatedBound(trait_ref:, stated: NO_STATED)])
     stated_of(program, held.move(), assoc)
 }
 

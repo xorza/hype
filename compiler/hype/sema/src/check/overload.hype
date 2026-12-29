@@ -3,9 +3,9 @@
 
 use check.Checker
 use check.body_tables.Lending
-use check.call.{declared, forget_ty}
 use check.expect.{Change, Expect}
 use check.fit.{could_be, given, held_to, is_same}
+use check.generic_args.{declared, forget_ty}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.resolved.resolved

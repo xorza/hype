@@ -21,7 +21,7 @@ use types.impls.match_impl
 
 /// An effect that a call being checked uses.
 @derive(Copy)
-pub struct Asked {
+pub struct AskedEffect {
     pub effect_def: DefId,
     pub callee: EffectCallee,
     /// Whether the code may use it. What is reported of one that it may not is all that is said.
@@ -55,7 +55,7 @@ local fn ask(
         .Function(def) | .Given(by: def, ..) | .Operation(def) => Some(def),
     }
     if checker.names.node(node) is .Call(..) {
-        checker.walk.asked.push(Asked(effect_def:, callee:, is_allowed:))
+        checker.walk.asked.push(AskedEffect(effect_def:, callee:, is_allowed:))
     } else if def is Some(def) && is_allowed && !is_of_package(checker, def) {
         let at = checker.names.at(node)
         checker.names
@@ -86,7 +86,7 @@ local fn hold_to_named(
         Audience.Module,
     ) catch _ { return }
     mut unnamed: Vec<UsedEffect> = Vec.new(checker.heap)
-    for Asked(effect_def: def, callee:, is_allowed:) in &asked {
+    for AskedEffect(effect_def: def, callee:, is_allowed:) in &asked {
         let is_named = named.iter().any(|read| read.used.def == *def)
         if !is_named && *is_allowed && said_by(checker, *def, *callee) is .Call {
             unnamed.push(UsedEffect(def: *def, passing: Passing.Nothing))

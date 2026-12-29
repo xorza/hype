@@ -1,11 +1,12 @@
 //! Effects in a body: what each call of a function that uses one is passed for it, calls of an
 //! effect's operations, and `with`.
 
-use check.{Checker, call}
-use check.call.{arguments_alone, call_function, declared, forget_ty, push_args}
-use check.closure.capture
+use check.{Checker, generic_args}
+use check.call.{arguments_alone, call_function}
+use check.captures.capture
 use check.expect.{Expect, MethodName, WrittenArgs}
 use check.fit.{is_same, known_or_assoc}
+use check.generic_args.{declared, forget_ty, push_args}
 use check.named_effects.{ask, function_called}
 use check.pattern.push_pat
 use check.pending.Obligation
@@ -279,7 +280,7 @@ local fn pass_effects(
             .Direct => {
                 let signature = checker.names.program.signature(def)
                 let declared = checker.names.program.types.lists[signature.params][param]
-                let declared = call.declared(checker, declared, instance)
+                let declared = generic_args.declared(checker, declared, instance)
                 match effect_value(checker, used.def, callee, node) {
                     Ok(passed) => Ok({
                         let found = checker.ty(passed)

@@ -1,0 +1,246 @@
+//! What stands before a `.` where a function or a value of a type is named.
+
+use check.Checker
+use check.call.{method_named, type_named}
+use check.comptime_value.named_constant
+use check.expect.{BeforeDot, MethodName, StatedArgs}
+use check.generic_args.{forget_args, item_args, method_args}
+use check.pending.Inferred
+use check.traits.{no_method, trait_candidates, trait_method_of_type}
+use core.panic.panic
+use hir.ExprId
+use program.audience.{Audience, sees}
+use program.def.DefId
+use program.error.{FieldsOwner, SemaError}
+use program.error.resolve_error.{ArgOf, ResolveError}
+use program.impl_block.{Owner, OwnerRef}
+use program.reported.Reported
+use program.ty.{Arg, ArgsId, NO_MARKS, TyId, TyKind, VarKind}
+use program.types.NO_ARGS
+use resolve.{MarkedArg, Named, types}
+use resolve.types.{array_ty, param_before_dot}
+use syntax.node.NodeId
+use syntax.number_type.IntType
+use syntax.token.TokenId
+use value.ValueTy
+use value.symbol.Symbol
+
+/// The struct or enum that stands at `base`, before the dot of a callee, where a type
+/// does and no value, with the generic arguments written after it: a name that is no
+/// binding, or a member of a module. Anything else such a name stands for has no
+/// function to call, and is reported.
+local fn type_before_dot(
+    checker: &mut Checker,
+    base: NodeId,
+) -> Option<Result<(before: BeforeDot, stated: StatedArgs), Reported>> {
+    if param_before_dot(&mut checker.names, base) is Some(ty) {
+        return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
+    }
+    let (named:, stated: written) = checker.named_before_dot(base)?
+    Some(match named {
+        Ok(named) => type_named(checker, named, written, base),
+        Err(reported) => Err(reported),
+    })
+}
+
+/// The function `method` of the type `owner`, whose arguments are `written`, with its generic
+/// arguments: the type's own first, then a trait's.
+local fn function_of_type(
+    checker: &mut Checker,
+    owner: Owner,
+    written: StatedArgs,
+    base: NodeId,
+    method: MethodName,
+    node: NodeId,
+) -> Result<(def: DefId, args: ArgsId), Reported> {
+    let name = method.at
+    let owner_args = args_before_dot(checker, owner, written, name, base)?
+    let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)
+    let of = FieldsOwner.of_ty(checker.names.program, ty)
+    let symbol = checker.names.symbol(name)
+    let found = if has_own_method(checker, owner, ty, symbol) {
+        own_method(checker, owner, of, owner_args, method, node)
+    } else {
+        trait_method_of_type(checker, ty, base, method, node) else Err(
+            no_method(checker, ty, of, name),
+        )
+    }
+    if found is Err(_) {
+        forget_args(checker, owner_args)
+    }
+    found
+}
+
+/// The arguments of the type `owner`, named at `base` with those `written`, before `name`.
+fn args_before_dot(
+    checker: &mut Checker,
+    owner: Owner,
+    written: StatedArgs,
+    name: TokenId,
+    base: NodeId,
+) -> Result<ArgsId, Reported> {
+    match owner {
+        .Adt(def) => item_args(checker, def, written, base),
+        .Builtin(..) | .StrTy => Ok(NO_ARGS),
+        .ArrayTy => array_args(checker, written, name, base),
+        .Integer => match written {
+            .Own(args) => Ok(args),
+            .Unstated | .First(..) => panic("an integer's type is its own argument"),
+        },
+        .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
+        .Effect(..) => if written.first() is Some(_) {
+            let at = checker.names.at(base)
+            fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
+        } else {
+            Ok(NO_ARGS)
+        },
+    }
+}
+
+/// The constant `name` of the type or the effect `named`, written at `base` with the arguments
+/// `written`: `None` where its blocks have none.
+local fn constant_of(
+    checker: &mut Checker,
+    named: Named,
+    written: StatedArgs,
+    base: NodeId,
+    name: TokenId,
+    node: NodeId,
+) -> Option<ExprId> {
+    let owner = owner_named(checker, named)?
+    let symbol = checker.names.symbol(name)
+    let def = checker.names.program.members.constant(owner, symbol)?
+    let at = checker.names.at_token(name)
+    if !may_call(checker, def) {
+        checker.names.unseen(def, at).drop()
+        return Some(checker.error_expr(node))
+    }
+    checker.names.used(def, at)
+    let written = match named {
+        .Builtin(.Number(.Int(ty))) => integer_args(checker, ty),
+        _ => written,
+    }
+    let args = args_before_dot(checker, owner, written, name, base) catch _ {
+        return Some(checker.error_expr(node))
+    }
+    let generics = method_args(checker, def, owner, args, None, at, node) catch _ {
+        forget_args(checker, args)
+        return Some(checker.error_expr(node))
+    }
+    Some(named_constant(checker, def, generics, node))
+}
+
+/// The argument that the type `ty` is to the block of every integer.
+local fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
+    let ty = checker.names.intern(TyKind.Int(ty))
+    StatedArgs.Own(checker.names.program.types.args.intern(&[Arg.Ty(ty)]))
+}
+
+/// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
+local fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
+    let kind = match named {
+        .Def(def) => {
+            return match checker.names.program.defs[def].kind {
+                .Struct | .Enum => Some(Owner.Adt(def)),
+                .Effect => Some(Owner.Effect(def)),
+                _ => None,
+            }
+        },
+        .Builtin(.ArrayTy) => return Some(Owner.ArrayTy),
+        .Builtin(.StrTy) => return Some(Owner.StrTy),
+        .Builtin(.Number(.Int(_))) => return Some(Owner.Integer),
+        .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
+        .Builtin(.Bool) => TyKind.Bool,
+        .Builtin(.Char) => TyKind.Char,
+        .Builtin(_) | .Module(..) | .Variant(..) => return None,
+    }
+    Some(Owner.Builtin(checker.names.intern(kind)))
+}
+
+/// The type of the values and their number of the `Array` at `base`, before the function `name`:
+/// those `written`, or, before a function of its own blocks, ones the end of the body states.
+fn array_args(
+    checker: &mut Checker,
+    written: StatedArgs,
+    name: TokenId,
+    base: NodeId,
+) -> Result<ArgsId, Reported> {
+    let symbol = checker.names.symbol(name)
+    let program = &*checker.names.program
+    let own = program.members.of_type(Owner.ArrayTy, symbol)
+    let ty = match written, own {
+        .Own(args), _ => return Ok(args),
+        .Unstated, Some(def) => {
+            let types = &mut checker.names.program.types
+            let elem = checker.body.infer.fresh(VarKind.Any, types)
+            let len = checker.body.infer.fresh_value(ValueTy.Int(IntType.Usize), &mut types.values)
+            let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
+            checker.body.pending.inferred.push(Inferred(def:, args:, node: base))
+            let at = checker.names.at(base)
+            checker.body.pending.held.push(
+                MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:),
+            )
+            return Ok(args)
+        },
+        _, _ => {
+            let written = written.first().map(|written| written.args)
+            array_ty(&mut checker.names, written, Audience.Module, base)
+        },
+    }
+    let ty = checker.names.in_instance(ty)
+    match checker.kind(ty) {
+        .ArrayTy(elem:, len:) => {
+            Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
+        },
+        _ => fail checker.names.assert_reported(),
+    }
+}
+
+/// The function `method` that the blocks of `effect_def`, with the arguments `written`, hold, with its
+/// generic arguments. `None` where none has the name.
+local fn function_of_effect(
+    checker: &mut Checker,
+    effect_def: DefId,
+    written: StatedArgs,
+    method: MethodName,
+    node: NodeId,
+) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
+    let owner = Owner.Effect(effect_def)
+    let symbol = checker.names.symbol(method.at)
+    if checker.names.program.members.method(owner, symbol) is None {
+        return None
+    }
+    if written.first() is Some(_) {
+        let at = checker.names.at(node)
+        return Some(Err(checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))))
+    }
+    Some(own_method(checker, owner, FieldsOwner.Def(effect_def), NO_ARGS, method, node))
+}
+
+/// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
+/// one private to another module stands behind a trait's.
+local fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
+    let own = checker.names.program.members.method(owner, symbol) else { return false }
+    may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
+}
+
+/// Whether the module being checked may name the function `def`.
+local fn may_call(checker: &Checker, def: DefId) -> bool {
+    let named = checker.names.program.defs[def]
+    sees(checker.names.program, checker.names.scope.module, named.module, named.visibility)
+}
+
+/// The function `method` that the blocks of the type `owner` hold, with its generic arguments.
+local fn own_method(
+    checker: &mut Checker,
+    owner: Owner,
+    of: FieldsOwner,
+    owner_args: ArgsId,
+    method: MethodName,
+    node: NodeId,
+) -> Result<(def: DefId, args: ArgsId), Reported> {
+    let MethodName(at: name, written:) = method
+    let def = method_named(checker, owner, of, name)?
+    let at = checker.names.at_token(name)
+    Ok((def:, args: method_args(checker, def, owner, owner_args, written, at, node)?))
+}

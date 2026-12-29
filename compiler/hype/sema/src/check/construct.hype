@@ -1,10 +1,11 @@
 //! Values built from their parts: arrays, tuples, structs and variants.
 
-use check.{Checker, call}
-use check.call.{arguments_alone, declared, forget_args, forget_ty, item_args}
+use check.{Checker, generic_args}
+use check.call.arguments_alone
 use check.comptime_value.named_constant
 use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
 use check.fit.{could_be, is_same, never_where_unstated}
+use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.place.place
@@ -297,7 +298,7 @@ local fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
     }
     let field = items[0]
     let declared = field.ty
-    Some(call.declared(checker, declared, args))
+    Some(generic_args.declared(checker, declared, args))
 }
 
 /// Whether `args`, written at `node` for a variant of one field, are one. Reports what is not.
@@ -428,7 +429,7 @@ local fn field_visible_ty(
                 _ => { panic("a variant is an enum's") },
             }
             let declared = variant_fields(checker.names.program, ty, variant)[field].ty
-            Ok(call.declared(checker, declared, args))
+            Ok(generic_args.declared(checker, declared, args))
         },
         .Tuple(ty) => Ok(adt.field_ty(checker.names.program, ty, field)),
     }

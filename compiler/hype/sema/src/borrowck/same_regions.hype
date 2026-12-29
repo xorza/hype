@@ -24,7 +24,7 @@ use program.generic_param.own_args
 use program.goal.{UnmetWhy, self_arg}
 use program.instance.Instance
 use program.shape.OfRegion
-use program.trait_ref.{Asked, Bound, BoundedAssoc, NO_STATED, TraitRef}
+use program.trait_ref.{Bound, BoundedAssoc, NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.used_effect.operation_of
 use source.location.Location
@@ -444,7 +444,7 @@ impl Classes {
             return
         }
         let heap = program.heap
-        let Asked(trait_ref:, stated:) = asked_by(program, bound, args, None)
+        let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, None)
         mut regions = Vec.new(heap)
         for nth in 0..program.types.lists[stated.tys].len() {
             let declared = program.types.lists[bound.stated.tys][nth]

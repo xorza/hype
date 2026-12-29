@@ -2,9 +2,9 @@
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
 use check.Checker
-use check.call.{forget_args, push_args, take_args}
 use check.expect.{Inference, MethodName, WrittenArgs}
 use check.fit.{Unify, could_be, is_same, unify}
+use check.generic_args.{forget_args, push_args, take_args}
 use check.pending.Obligation
 use check.resolved.{resolved, resolved_args}
 use collections.id.Run
@@ -23,7 +23,7 @@ use program.impl_block.ImplId
 use program.lang.LangItem
 use program.module.ModuleId
 use program.reported.Reported
-use program.trait_ref.{Asked, NO_STATED, TraitRef}
+use program.trait_ref.{NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, VarKind}
 use program.types.NO_ITEMS
 use program.used_effect.{is_effect, written_generic_count}
@@ -565,7 +565,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option<Unmet> 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
 /// where one is an error, which is reported, but for one [that a bound states](args_beside_stated),
 /// and where it asks for an effect, which what is in force for it implements, as its `with` is held to.
-local fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Asked> {
+local fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<StatedBound> {
     let args = match resolved_args(checker, obligation.args) {
         Ok(args) => args,
         Err(_) => args_beside_stated(checker, obligation)?,
@@ -698,12 +698,12 @@ local fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option<S
     let program = &mut *checker.names.program
     let stated = stated_by_dyn(program, dyn_ty)
     let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
-    differs(checker, Asked(trait_ref:, stated:))
+    differs(checker, StatedBound(trait_ref:, stated:))
 }
 
 /// The first type that `asked` states as another than it is. What is not known yet of either becomes what
 /// the other says, and what that leaves open is held to it at the body's end.
-fn differs(checker: &mut Checker, asked: Asked) -> Option<StatedPair> {
+fn differs(checker: &mut Checker, asked: StatedBound) -> Option<StatedPair> {
     let env = checker.names.scope.env
     for StatedPair(item:, found:, stated:) in stated_pairs(checker.names.program, asked, &env) {
         mut is_open = false

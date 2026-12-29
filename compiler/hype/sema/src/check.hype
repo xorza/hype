@@ -3,8 +3,9 @@ use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables
-use check.call.{call, forget_ty}
-use check.closure.{capture, closure, function_value}
+use check.call.call
+use check.captures.capture
+use check.closure.closure
 use check.comptime_value.{
     built_word, comptime_if, comptime_match, comptime_of, comptime_value, constant_body,
 }
@@ -14,6 +15,8 @@ use check.expect.{Expect, FieldName, Names, StatedArgs, WrittenArgs}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
 use check.fit.given_to
 use check.flow.Flow
+use check.function_value.function_value
+use check.generic_args.forget_ty
 use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
 use check.kept.{leave_body, note_asked, take_body}

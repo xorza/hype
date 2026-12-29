@@ -5,7 +5,7 @@ use program.def.Parent
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.held_later.DynWritten
-use program.trait_ref.{Asked, NO_STATED}
+use program.trait_ref.{NO_STATED, StatedBound}
 use program.ty.{AssocTy, DynTy, TyKind}
 use resolve.Resolver
 use resolve.scope.Scope
@@ -53,7 +53,10 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
             let item = resolver.program.types.items[dyn_ty.stated][nth]
             if resolver.program.defs[item].parent == Parent.Trait(held.def) &&
                     stated_ty(resolver.program, dyn_ty, item) is Some(ty) {
-                let of = Vec.from(resolver.program.heap, [Asked(trait_ref:, stated: NO_STATED)])
+                let of = Vec.from(
+                    resolver.program.heap,
+                    [StatedBound(trait_ref:, stated: NO_STATED)],
+                )
                 let assoc = AssocTy(item:, args: held.args)
                 if stated_of(resolver.program, of.move(), assoc) is Some(_) {
                     let error = TraitError.StatedByTrait(

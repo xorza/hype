@@ -20,7 +20,7 @@ use program.layouts.NO_BOUNDS
 use program.progress.Read
 use program.reported.Reported
 use program.tests.empty_program
-use program.trait_ref.{Asked, TraitRef}
+use program.trait_ref.{StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
 use source.source_file.file_of
@@ -132,7 +132,7 @@ fn holds(
 /// trait's associated types.
 fn holds_asked(
     program: &mut Program,
-    asked: Asked,
+    asked: StatedBound,
     depth: usize,
     search: &mut Search,
 ) -> Result<(), Unmet> {
@@ -144,7 +144,7 @@ fn holds_asked(
 }
 
 /// [`solve`], with what `asked` states of the trait's associated types held as well.
-pub fn solve_asked(program: &mut Program, asked: Asked, env: Run) -> Result<Source, Unmet> {
+pub fn solve_asked(program: &mut Program, asked: StatedBound, env: Run) -> Result<Source, Unmet> {
     let source = solve(program, asked.trait_ref, env)?
     match stated_other(program, asked, &env) {
         Some(other) => fail Unmet(

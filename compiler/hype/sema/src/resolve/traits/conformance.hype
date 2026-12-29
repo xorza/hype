@@ -21,7 +21,7 @@ use program.member_key.ImplItemKey
 use program.named_values.UnsureFn
 use program.reported.Reported
 use program.signature.FnTypes
-use program.trait_ref.{Asked, Bound, BoundsOf, TraitRef}
+use program.trait_ref.{Bound, BoundsOf, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait}
 use program.types.NO_EFFECTS
 use program.used_effect.{is_effect, is_shared_effect}
@@ -435,7 +435,7 @@ fn is_fn_of_trait(
             let expected = expected_bounds[nth]
             let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
             let expected = asked_by(resolver.program, expected, args, Some(&env))
-            if is_known && Asked(trait_ref:, stated:) != expected {
+            if is_known && StatedBound(trait_ref:, stated:) != expected {
                 is_same = false
             }
         }

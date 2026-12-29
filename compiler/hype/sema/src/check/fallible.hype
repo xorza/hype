@@ -5,11 +5,11 @@
 //! so no later stage knows them.
 
 use check.{Checker, pattern}
-use check.call.forget_ty
-use check.closure.is_in_own_closure
+use check.captures.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.expect.{Expect, FieldsOf, Use}
 use check.fit.{Unify, adapted, allowed, coerced, could_be, given, is_open_assoc, known, unify}
+use check.generic_args.forget_ty
 use check.overload.{lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
 use check.pending.{Question, ask}

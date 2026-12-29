@@ -16,7 +16,7 @@ use program.impl_block.{ImplBlock, ImplId}
 use program.lang.LangItem
 use program.progress.{Progress, Read}
 use program.reported.Reported
-use program.trait_ref.{Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, UnreadBound}
+use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, StatedBound, UnreadBound}
 use program.ty.{Arg, AssocTy, TyId, TyKind}
 use program.types.NO_ITEMS
 use program.used_effect.outer_generic_count
@@ -269,7 +269,7 @@ fn bounds_of(
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
         match asked(resolver, written, ty, audience, of) {
-            Ok(Asked(trait_ref:, stated:)) => {
+            Ok(StatedBound(trait_ref:, stated:)) => {
                 bounds.push(Bound(trait_ref:, stated:, node: written))
             },
             Err(_) => resolver.program.traits.unread_bounds.push(UnreadBound(of:, ty:)),
@@ -284,7 +284,7 @@ local fn asked(
     ty: TyId,
     audience: Audience,
     of: BoundsOf,
-) -> Result<Asked, Reported> {
+) -> Result<StatedBound, Reported> {
     resolver.in_header(|resolver| asked_in_bound(resolver, node, ty, audience, of))
 }
 
@@ -294,14 +294,14 @@ fn asked_in_bound(
     ty: TyId,
     audience: Audience,
     of: BoundsOf,
-) -> Result<Asked, Reported> {
+) -> Result<StatedBound, Reported> {
     let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
-        return Asked(trait_ref:, stated: NO_STATED)
+        return StatedBound(trait_ref:, stated: NO_STATED)
     }
     let tys = resolver.program.types.lists.intern(tys.as_slice())
-    let asked = Asked(trait_ref:, stated: Stated(items:, tys:))
+    let asked = StatedBound(trait_ref:, stated: Stated(items:, tys:))
     resolver.program.traits.has_stated = true
     resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
     asked

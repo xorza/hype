@@ -1729,11 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 8. Moves: `closure.hype`, `call.hype`
-
-- [ ] `check/captures.hype`, `function_value.hype`, `call_fn.hype`, `generic_args.hype` and `before_dot.hype` as in [1.5](#15-module-layout).
-- [ ] The four types called `Asked` get names of their own: `PutOffQuestion` in `check/pending.hype`, `AskedEffect` in `check/named_effects.hype`, `StatedBound` in `program/trait_ref.hype`. That of `check/reflection.hype` stays.
-
 ## Batch 9. What a closure does itself
 
 Files: `sema/check/{captures,closure,call,fit,pattern,pending,unread}.hype`, `hir.hype`, `check.hype`, `check/effects.hype`, `code/called.hype`, `mir/lower/bindings.hype`. Needs batch 8.

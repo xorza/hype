@@ -1,7 +1,7 @@
 use check.{Checker, impl_constant}
 use check.branches.Branches
-use check.call.forget_args
 use check.expect.Expect
+use check.generic_args.forget_args
 use check.impl_constant.constant_ty
 use check.literal.{Marks, constant, settle}
 use check.marker.marker_value

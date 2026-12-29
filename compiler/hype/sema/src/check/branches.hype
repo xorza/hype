@@ -1,8 +1,8 @@
 //! What the branches of an `if`, the arms of a `match` and those a `comptime` picks from give.
 
 use check.Checker
-use check.call.forget_ty
 use check.expect.Expect
+use check.generic_args.forget_ty
 use check.resolved.resolved
 use hir.ExprId
 use program.ty.TyId

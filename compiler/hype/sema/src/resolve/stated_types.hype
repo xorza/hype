@@ -18,7 +18,7 @@ use program.held_later.StatedWritten
 use program.member_key.TraitItem
 use program.progress.Read
 use program.reported.Reported
-use program.trait_ref.{Asked, Stated, TraitRef}
+use program.trait_ref.{Stated, StatedBound, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId, TyKind}
 use resolve.{Behind, Resolver}
 use resolve.scope.Scope
@@ -68,7 +68,12 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
             if !is_self(program, self_arg(program, bound.trait_ref)) {
                 continue
             }
-            let Asked(stated: Stated(items:, tys:), ..) = asked_by(program, bound, held.args, None)
+            let StatedBound(stated: Stated(items:, tys:), ..) = asked_by(
+                program,
+                bound,
+                held.args,
+                None,
+            )
             for at in 0..program.types.items[items].len() {
                 let key = TraitItem(trait_def:, item: program.types.items[items][at])
                 let ty = program.types.lists[tys][at]
@@ -82,8 +87,8 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
     }
 }
 
-fn hold_stated(resolver: &mut Resolver, asked: Asked, places: &[Location]) {
-    let Asked(trait_ref:, stated: Stated(items:, tys:)) = asked
+fn hold_stated(resolver: &mut Resolver, asked: StatedBound, places: &[Location]) {
+    let StatedBound(trait_ref:, stated: Stated(items:, tys:)) = asked
     for nth in 0..places.len() {
         let ty = resolver.program.types.lists[tys][nth]
         if region_count(resolver.program, ty) > 0 {

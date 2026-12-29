@@ -15,7 +15,7 @@ use program.impl_block.{ImplOf, OwnerRef}
 use program.impl_index.ImplIndex
 use program.lazy.Lazy
 use program.result_source.{ResultOf, ResultSource, is_by_rule, sources_meant}
-use program.trait_ref.{Asked, Stated, TraitRef}
+use program.trait_ref.{Stated, StatedBound, TraitRef}
 use program.ty.{ArgsId, FnHead, FnSources, FnTy, OpenFn, TyId, TysId}
 use program.types.{NO_ARGS, NO_POSITIONS}
 use program.used_effect.fn_written_count
@@ -233,8 +233,8 @@ fn settle_traits(program: &mut Program) {
         program.traits.unread_bounds[nth].ty = ty
     }
     for nth in 0..program.traits.stated_written.len() {
-        let Asked(trait_ref:, stated:) = program.traits.stated_written[nth].asked
-        program.traits.stated_written[nth].asked = Asked(
+        let StatedBound(trait_ref:, stated:) = program.traits.stated_written[nth].asked
+        program.traits.stated_written[nth].asked = StatedBound(
             trait_ref: settled_trait(program, trait_ref),
             stated: settled_stated(program, stated),
         )
