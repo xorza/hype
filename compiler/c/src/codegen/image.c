@@ -296,6 +296,8 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
             for (const Instruction *op = b->first; op; op = op->next) {
                 const VTable *table = op->kind == ERASE_TYPE ? op->data.table : NULL;
+                // `specialize` makes it for each body that is reached.
+                assert(table || op->kind != ERASE_TYPE);
                 if (!table && op->kind != FUNCTION_REF &&
                     (op->kind != INVOKE || indirect_call(op))) {
                     continue;

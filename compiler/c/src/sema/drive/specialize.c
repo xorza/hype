@@ -388,6 +388,11 @@ static void reach_body(Work *work, Function *caller, Arena *storage) {
     }
     for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
         for (Instruction *i = b->first; i; i = i->next) {
+            if (i->kind == FUNCTION_REF) {
+                // What is given it calls it, as the system does a callback.
+                request(work, caller, i->at->value.callee, i);
+                continue;
+            }
             if (i->kind != ERASE_TYPE) {
                 continue;
             }

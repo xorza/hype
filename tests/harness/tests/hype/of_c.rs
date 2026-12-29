@@ -10,7 +10,7 @@ use harness::{repository, side_by_side};
 use crate::SCRATCH;
 use crate::asked::Compiler;
 use crate::bootstrap::UNDER_TEST;
-use crate::host::TARGETS;
+use crate::host::{HOST, TARGETS, executable_name};
 use crate::run::{End, ended, gave, printed};
 
 /// Each looks at what no command line reaches.
@@ -117,6 +117,60 @@ fn a_proven_dependency_is_checked_as_it_is_reached() {
     let main = "use lib.a\nfn main() { a.wrong() }";
     fs::write(above.join("app/src/main.hype"), main).unwrap();
     assert_eq!(check("app", "mona.lib"), told(&[wrong]));
+}
+
+/// A function that a proven dependency only gives by its name, as the system is given a callback, where what names it
+/// is a method that is found as an instance is made. All that it calls and makes is generated with it.
+#[test]
+fn a_callback_of_a_proven_dependency_is_generated() {
+    let std = repository().join("library/std");
+    let manifest = format!(
+        "Package(name: \"mona.app\", allow_unsafe: [\"hype.std\", \"mona.lib\"], dependencies: (std: Path({:?}), lib: \
+         Path(\"../lib\")))",
+        std.to_str().unwrap().replace('\\', "/")
+    );
+    let lib = b"use core.panic.assert
+
+export trait Starts { fn start(self: &Self) }
+
+export struct System { }
+
+impl Starts for System {
+    fn start(self: &Self) {
+        let callback: extern fn(i32) -> i32 = called
+        assert(unsafe { callback(3) } == 7)
+    }
+}
+
+extern fn called(x: i32) -> i32 { applied(&|y: i32| y * 2 + x - 2) }
+
+fn applied(f: &fn(i32) -> i32) -> i32 { f(3) }
+
+export fn starts<T: Starts>(it: &T) { it.start() }
+";
+    let files: [(&str, &[u8]); 4] = [
+        ("app/package.hon", manifest.as_bytes()),
+        (
+            "app/src/main.hype",
+            b"use lib.a\nuse lib.a.System\nfn main() { a.starts(&System()) }",
+        ),
+        (
+            "lib/package.hon",
+            b"Package(name: \"mona.lib\", has_unsafe: true)",
+        ),
+        ("lib/src/a.hype", lib),
+    ];
+    let above = SCRATCH.folder("callback", &files);
+    for (target, _) in TARGETS {
+        let args = ["build", "app", "--proven", "mona.lib", "--target", target];
+        assert_eq!(Compiler::InC.run(&above, &args), printed(""), "{target}");
+    }
+    let built = above.join("app/build").join(*HOST);
+    let run = ended(
+        &mut Command::new(built.join(executable_name("app", *HOST))),
+        &above,
+    );
+    assert_eq!(run, printed(""));
 }
 
 /// Ninja is told which headers a file takes, by TinyCC too, or a change of one builds nothing.
