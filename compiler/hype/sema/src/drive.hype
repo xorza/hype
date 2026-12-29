@@ -22,7 +22,8 @@ use program.instances.MadeInstance
 use program.limits.{Limits, RUN}
 use program.module.ModuleId
 use program.names.instance_path
-use program.package.PackageId
+use program.package.{BodiesKnown, PackageId}
+use program.package_proof.{PackageProof, prove}
 use program.progress.{Checking, Progress, Step}
 use program.tests.{dependent_program, empty_program, rendered}
 use resolve.Resolver
@@ -142,14 +143,15 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     true
 }
 
-/// Has those of `packages` that are [proven](Program.proven) checked as the others are, by [`check_more`]: an editor may ask
+/// Has those of `packages` that are [proven](program.package.BodiesKnown) checked as the others are, by [`check_more`]: an editor may ask
 /// for each place that names a thing, and some may be in a body that nothing reaches.
 export fn check_proven(program: &mut Program, packages: &[PackageId]) {
     mut added: Set<PackageId> = Set.new(program.heap)
     for package in packages {
-        if program.is_taken(*package) {
+        if &mut program.sources.packages[*package].bodies is .Proven(proven) &&
+                !proven.is_checked_too {
+            proven.is_checked_too = true
             added.insert(*package).drop()
-            program.checked_too.insert(*package).drop()
         }
     }
     if added.is_empty() {
@@ -225,8 +227,11 @@ fn check_part(program: &mut Program, checking: &mut Checking, pause: &mut fn() -
     match part {
         .Built => program.layouts.end_program(),
         .Dependency(package) => {
-            if is_laid && program.told.errors().len() == checking.error_count {
-                program.passed.insert(package).drop()
+            let bodies = &mut program.sources.packages[package].bodies
+            if is_laid &&
+                    program.told.errors().len() == checking.error_count &&
+                    *bodies == BodiesKnown.Unknown {
+                *bodies = BodiesKnown.Passed
             }
         },
     }
@@ -373,7 +378,8 @@ test "a dependency is checked after what the program reaches, unless it is prove
     for (is_proven:, asked:, error:, made:) in &cases {
         (mut program:, let package:) = dependent_program(heap, main, lib)
         if *is_proven {
-            program.proven.insert(package).drop()
+            let proof = PackageProof(package:, effects: Vec.new(heap), bodies: Vec.new(heap))
+            prove(&mut program, proof.move())
         }
         if *asked == Asked.Before {
             check_proven(&mut program, &[package])

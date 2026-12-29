@@ -13,7 +13,7 @@ use check.reflection.{holds_items, seeing_module}
 use check.resolved.resolved
 use check.traits.{infer_stated, oblige}
 use check.unrolled_list.{ListWork, UnrolledList}
-use collections.id.{NO_RUN, Run}
+use collections.id.{NO_RUN, Run, items_of}
 use collections.list_pool.IdList
 use core.iter.Iterator
 use core.mem.replace
@@ -535,7 +535,7 @@ local fn struct_value(
 /// states a generic argument.
 fn has_wrong_field(program: &Program, def: DefId) -> bool {
     let fields = adt_fields(program, def) else { return true }
-    program.adts.fields[fields.start()..fields.end()]
+    items_of(program.adts.fields.as_slice(), fields)
         .iter()
         .any(|field| program.types.facts(field.ty).holds_error)
 }

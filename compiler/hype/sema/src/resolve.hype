@@ -1032,7 +1032,7 @@ impl Resolver {
             self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
         }
         for def in self.program.defs.ids() {
-            let Def(kind:, name:, parent:, ..) = self.program.defs[def]
+            let Def(name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
             let owner = match self.program.defs.impls[block].of {
                 .Ty(target: .Done(Ok(target)), ..) => target.owner,
@@ -1044,16 +1044,12 @@ impl Resolver {
             }
             let first = match operation {
                 Some(_) => operation,
-                None => self.program.members.of_type(owner, name),
+                None => self.program.members.declare(OwnedName(owner:, name:), def),
             }
             if first is Some(first) {
                 let at = self.program.def_location(def)
                 let first = self.program.def_location(first)
                 self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
-            } else if kind == DefKind.Fn {
-                self.program.members.methods.insert(OwnedName(owner:, name:), def).drop()
-            } else {
-                self.program.members.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
     }

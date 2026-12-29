@@ -1,6 +1,6 @@
 //! The tables that a `dyn` or a `fn` is called through.
 
-use collections.id.{Id, Run}
+use collections.id.{Id, Run, items_of}
 use collections.interner.Interner
 use collections.table.SideTable
 use core.alloc.Heap
@@ -142,8 +142,7 @@ impl Tables {
 
     /// The instances a table calls, in the order of its slots.
     export fn slots(self: &Self, table: VTableId) -> &[InstanceId] {
-        let run = self.runs[table]
-        &self.slots[run.start()..run.end()]
+        items_of(self.slots.as_slice(), self.runs[table])
     }
 }
 

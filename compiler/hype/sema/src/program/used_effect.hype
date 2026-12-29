@@ -1,6 +1,6 @@
 //! The effects a function uses, and how a type of a call says that a parameter of it is for one.
 
-use collections.id.Id
+use collections.id.{Id, items_of}
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
@@ -168,8 +168,7 @@ pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
 /// How many generic parameters of a definition a program writes arguments for: those that
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
-    let run = program.defs.generics[def]
-    let params = &program.defs.generic_params[run.start()..run.end()]
+    let params = items_of(program.defs.generic_params.as_slice(), program.defs.generics[def])
     mut count = params.len()
     while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
         count -= 1

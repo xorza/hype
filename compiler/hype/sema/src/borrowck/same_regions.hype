@@ -23,8 +23,9 @@ use program.error.trait_error.TraitError
 use program.generic_param.own_args
 use program.goal.{Bounds, UnmetWhy, self_arg}
 use program.instance.Instance
+use program.member_key.TraitItem
 use program.shape.OfRegion
-use program.trait_ref.{Bound, BoundedAssoc, NO_STATED, StatedBound, TraitRef}
+use program.trait_ref.{Bound, NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.used_effect.operation_of
 use source.location.Location
@@ -709,7 +710,7 @@ impl Classes {
             let bounds = program.defs.bounds[trait_ref.def]
             self.goals(program, bounds, told, trait_ref.args, args.as_slice(), goals)
             for nth in 0..program.traits.bounded_assocs.len() {
-                let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
+                let TraitItem(trait_def:, item:) = program.traits.bounded_assocs[nth]
                 if trait_def == trait_ref.def {
                     let bounds = own_assoc_bounds(program, item)
                     let env = args.as_slice()

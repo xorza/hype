@@ -109,7 +109,7 @@ local fn constant_of(
 ) -> Option<ExprId> {
     let owner = owner_named(checker, named)?
     let symbol = checker.names.symbol(name)
-    let def = checker.names.program.members.constant(owner, symbol)?
+    let def = checker.names.program.members.constant(&checker.names.program.defs, owner, symbol)?
     let at = checker.names.at_token(name)
     if !may_call(checker, def) {
         checker.names.unseen(def, at).drop()
@@ -207,7 +207,7 @@ local fn function_of_effect(
 ) -> Option<Result<(def: DefId, args: ArgsId), Reported>> {
     let owner = Owner.Effect(effect_def)
     let symbol = checker.names.symbol(method.at)
-    if checker.names.program.members.method(owner, symbol) is None {
+    if checker.names.program.members.method(&checker.names.program.defs, owner, symbol) is None {
         return None
     }
     if written.first() is Some(_) {
@@ -220,7 +220,8 @@ local fn function_of_effect(
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
 /// one private to another module stands behind a trait's.
 local fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
-    let own = checker.names.program.members.method(owner, symbol) else { return false }
+    let own = checker.names.program.members.method(&checker.names.program.defs, owner, symbol) else
+        { return false }
     may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
 }
 

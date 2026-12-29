@@ -11,8 +11,8 @@ use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse
 use program.kept_bodies.KeptBodies
-use program.package.{PackageId, Role}
-use program.tests.{add_package, dependent_program, rendered}
+use program.package.{BodiesKnown, PackageId, Proven, Role}
+use program.tests.{add_package, dependent_program, empty_program, rendered}
 use source.location.Location
 use source.source_file.{FileId, file_of}
 use target.platform.Target
@@ -36,7 +36,8 @@ export struct ProvenEffect { export name: String, export at: Location }
 /// each expression of a body is.
 export fn prove(program: &mut Program, proof: PackageProof) {
     let PackageProof(package:, effects:, bodies:) = proof.move()
-    program.proven.insert(package).drop()
+    let proven = Proven(is_started: false, is_checked_too: false)
+    program.sources.packages[package].bodies = BodiesKnown.Proven(proven)
     if program.editor is None && KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
         program.bodies.taken.insert(package, bodies.move()).drop()
     }
@@ -47,9 +48,12 @@ export fn prove(program: &mut Program, proof: PackageProof) {
 }
 
 /// Has the check of `program`, which is not begun, make what an executable of `package` starts at, though the package is
-/// known to be right.
+/// [proven](prove).
 export fn start_proven(program: &mut Program, package: PackageId) {
-    program.started.insert(package).drop()
+    match &mut program.sources.packages[package].bodies {
+        .Proven(proven) => proven.is_started = true,
+        _ => panic("what is not proven is started as it is checked"),
+    }
 }
 
 /// Has the check of `program`, which is not begun, keep the bodies of the dependencies that it checks for programs after
@@ -91,11 +95,11 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         }
     }
     mut right: Set<PackageId> = Set.new(program.heap)
-    for package in &program.passed {
-        if !program.proven.contains(package) &&
-                !wrong.contains(package) &&
-                !program.frames.left_out.contains(package) {
-            right.insert(*package).drop()
+    for package in program.sources.packages.ids() {
+        if program.sources.packages[package].bodies == BodiesKnown.Passed &&
+                !wrong.contains(&package) &&
+                !program.frames.is_left_out(package) {
+            right.insert(package).drop()
         }
     }
     // One that depends on another that is not right goes too, until none does.
@@ -104,7 +108,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
             program.sources.packages[**package].dependencies.iter().any(|entry| {
                 let needed = *entry.value
                 !right.contains(&needed) &&
-                    !program.proven.contains(&needed) &&
+                    !program.sources.packages[needed].is_proven() &&
                     program.sources.core != Some(needed)
             })
         })
@@ -135,7 +139,7 @@ export fn asked_proofs(program: &Program) -> Vec<PackageProof> {
     })
     for package in program.sources.packages.ids() {
         if program.sources.packages[package].is_built() &&
-                !program.proven.contains(&package) &&
+                !program.sources.packages[package].is_proven() &&
                 !has_warning(package) {
             let effects = effects_of(program, package)
             let bodies = Vec.new(program.heap)
@@ -314,7 +318,7 @@ test "a package that is taken for right uses the effects that it was found to" f
     for proof in found.move() {
         prove(&mut again, proof.move())
     }
-    assert(again.proven.contains(&near_id))
+    assert(again.sources.packages[near_id].is_proven())
     check(&mut again)
     // The program does not list it for one, and is told so at the same place.
     assert(rendered(&again).as_str().contains("lib/src/lib.hype:3:"))
@@ -334,6 +338,40 @@ test "a package that is taken for right uses the effects that it was found to" f
     assert(rendered(&again) == rendered(&program))
     assert(used(&again) == first)
     assert(proofs(&again).is_empty())
+}
+
+test "a package known to be right has what it starts at made where an executable of it is asked for" fn(
+    heap: Heap,
+) {
+    // Whether it is started before it is asked to be checked too, or after.
+    for (starts:, checks:, starts_after:) in &[
+        (starts: false, checks: false, starts_after: false),
+        (starts: true, checks: false, starts_after: false),
+        (starts: false, checks: true, starts_after: false),
+        (starts: true, checks: true, starts_after: false),
+        (starts: false, checks: true, starts_after: true),
+    ] {
+        (mut program:, let package:) = empty_program(heap)
+        let main = file_of(heap, "src/main.hype", "fn main() { }")
+        program.add_module(package, &["main"], main.move()).drop()
+        let proof = PackageProof(package:, effects: Vec.new(heap), bodies: Vec.new(heap))
+        prove(&mut program, proof.move())
+        if *starts {
+            start_proven(&mut program, package)
+        }
+        if *checks {
+            check_proven(&mut program, &[package])
+        }
+        if *starts_after {
+            start_proven(&mut program, package)
+        }
+        let is_started = *starts || *starts_after
+        let proven = Proven(is_started:, is_checked_too: *checks)
+        assert(program.sources.packages[package].bodies == BodiesKnown.Proven(proven))
+        check(&mut program)
+        assert(program.is_sound())
+        assert((program.entry(package) is Some(_)) == (is_started || *checks))
+    }
 }
 
 test "a dependency with a syntax error is not found right, though an editor has the rest of it checked" fn(

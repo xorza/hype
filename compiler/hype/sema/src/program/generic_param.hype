@@ -65,7 +65,7 @@ impl GenericKind {
 @derive(Copy, Eq)
 pub struct TyDefault { pub node: NodeId, pub ty: Lazy<TyId> }
 
-/// A parameter of a struct or an enum marked `@exact`, by its place in `Program.generic_params`.
+/// A parameter of a struct or an enum marked `@exact`, by its place in `Defs.generic_params`.
 @derive(Copy, Eq)
 pub struct ExactParam { pub param: usize, pub at: Location }
 

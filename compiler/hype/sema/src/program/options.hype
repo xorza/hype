@@ -121,12 +121,6 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
 }
 
 fn option_def(program: &Program, package: PackageId, name: Symbol) -> Option<DefId> {
-    let package = &program.sources.packages[package]
-    for (value: module, ..) in &package.modules {
-        let module = &program.sources.modules[*module]
-        if module.file == package.manifest_file {
-            return Some(*module.items.get(&name)?)
-        }
-    }
-    None
+    let options = program.sources.packages[package].options?
+    program.sources.modules[options].items.get(&name).map(|def| *def)
 }

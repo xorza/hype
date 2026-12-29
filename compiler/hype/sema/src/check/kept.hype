@@ -102,7 +102,7 @@ local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
     let package = home_of(program, def) else return
     if program.sources.packages[package].is_built() ||
             program.sources.core == Some(package) ||
-            program.proven.contains(&package) {
+            program.sources.packages[package].is_proven() {
         return
     }
     let heap = program.heap

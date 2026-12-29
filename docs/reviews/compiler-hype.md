@@ -1729,16 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 33. The tables of the program
-
-Files: `sema/program/{package,frames,members,options,package_proof,progress}.hype`, `program.hype`, `drive.hype`, `drive/frame.hype`, `check/{offered,kept}.hype`.
-
-- [ ] `BodiesKnown` for four sets. `start_proven` panics for a package that is not proven, as `driver/made.hype:210` gives the proofs first.
-- [ ] `Frames` with private fields and one line that says why the made ones stay counted. `Members.own` for two maps.
-- [ ] `BoundedAssoc` is `TraitItem`. `Package.options: Option<ModuleId>`, set where the module is made, for a search through all of a package's. `items_of` at four sites (`adt.hype:199`, `vtable.hype:145`, `used_effect.hype:172`, `check/construct.hype:533`). `Program.target()` goes. Four comments are of something else (`program.hype:721`, `defs.hype:57`, `generic_param.hype:68`,
-  `traits.hype:44`).
-- [ ] Tests: a proven package that is started, by both orders of `check_proven` and `start_proven`.
-
 ## Batch 34. Moves: `program.hype`, `check.hype`, `resolve.hype`, `lang_shapes.hype`
 
 - [ ] The files of [1.5](#15-module-layout) from these four, and `program/run_place.hype`. `is_shape` goes to `program/fn_shape.hype`, `core_files`, `trait_safety` and `Params` to their one user, `ParamsOf` and `Visit` to theirs.
@@ -1809,6 +1799,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 24, `TyPair`:** it holds a note in place of the enum `Apart`, which says in which part two types differ where both leave it out, as "`u16` stands where `u8` is asked for". An enum had one reader, which made this text of it.
 - **Batch 27**: `Walk.step` takes the body and gives the effect alone, as the elaborator writes to the body while it goes, and the walk itself says where it is (`at`, `state`, `before`); no `Seen`. `EntryStates.visit` is `enter`, with no closure. The search for the move behind an error is `MoveSearch`, in a file of its own. `pass` of `EntryStates.run` stays, as what a body does to the rows is what its two users differ in.
 - **31, `size_max`**: it counts no rows of calls, as these go to the module's symbols, which it leaves out.
+- **33, `Frames`**: `are_of_one` stays open, as a flag that nothing else goes with, and `settle` has `is_settled` beside it, as a type that needs work is settled after that work.
 
 ## Decisions
 

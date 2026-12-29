@@ -74,7 +74,7 @@ pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
 }
 
 /// The packages whose bodies may name what is named at `offset` and are not checked, as they are
-/// [proven](Program.proven): each that declares it or depends on one that does.
+/// [known to be right](Program.is_taken): each that declares it or depends on one that does.
 export fn unseen(program: &Program, file: FileId, offset: usize) -> Vec<PackageId> {
     mut unseen: Vec<PackageId> = Vec.new(program.heap)
     let named = named(program, file, offset) else { return unseen }

@@ -14,9 +14,10 @@ use program.goal.{SUPERTRAITS_MAX, self_arg}
 use program.held_later.StatedWritten
 use program.impl_block.{ImplBlock, ImplId}
 use program.lang.LangItem
+use program.member_key.TraitItem
 use program.progress.{Progress, Read}
 use program.reported.Reported
-use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, StatedBound, UnreadBound}
+use program.trait_ref.{Bound, BoundsOf, NO_STATED, Stated, StatedBound, UnreadBound}
 use program.ty.{Arg, AssocTy, TyId, TyKind}
 use program.types.NO_ITEMS
 use program.used_effect.outer_generic_count
@@ -58,7 +59,7 @@ pub fn bounds(resolver: &mut Resolver) {
                 resolver.program,
                 def,
             ).is_empty() => {
-                resolver.program.traits.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
+                resolver.program.traits.bounded_assocs.push(TraitItem(trait_def:, item: def))
             },
             _ => { },
         }

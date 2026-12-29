@@ -34,6 +34,28 @@ export struct Package {
     pub tests: Option<Tests>,
     /// The definitions that its files declare, one after another.
     pub declared: Run,
+    /// The module of its options, where its manifest declares any.
+    pub options: Option<ModuleId>,
+    pub bodies: BodiesKnown,
+}
+
+/// What is known of the bodies of a package.
+@derive(Copy, Eq)
+pub enum BodiesKnown {
+    /// Nothing yet: they are to be checked, or something in them is wrong.
+    Unknown,
+    /// This check found nothing wrong.
+    Passed,
+    /// An earlier check of the same files found nothing wrong: they are checked as they are reached.
+    Proven(proven: Proven),
+}
+
+@derive(Copy, Eq)
+pub struct Proven {
+    /// An executable is asked of it, so what it starts at is made.
+    pub is_started: bool,
+    /// An editor asks for its bodies, so they are [checked all the same](drive.check_proven).
+    pub is_checked_too: bool,
 }
 
 /// What lists a package, and why it is in the program: what its files do not say.
@@ -69,6 +91,10 @@ impl Package {
     /// Whether it is what is asked for, and not there for another alone.
     export fn is_built(self: &Self) -> bool {
         self.place.role == Role.Built
+    }
+
+    pub fn is_proven(self: &Self) -> bool {
+        self.bodies is .Proven(_)
     }
 
     /// The file of the workspace that lists it, where one does.

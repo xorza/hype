@@ -181,5 +181,6 @@ fn has_own_function(checker: &Checker, ty: TyId, name: Symbol) -> bool {
         .Adt(def:, ..) => def,
         _ => { return false },
     }
-    checker.names.program.members.method(Owner.Adt(def), name) is Some(_)
+    checker.names.program.members.method(&checker.names.program.defs, Owner.Adt(def), name) is
+        Some(_)
 }

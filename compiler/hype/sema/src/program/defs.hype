@@ -55,7 +55,7 @@ export struct Defs {
     pub impl_generics: SideTable<ImplBlock, Run>,
     /// Each `impl` block's run of `predicates`.
     pub impl_bounds: SideTable<ImplBlock, Run>,
-    /// The instance each of those definitions, and each comptime value in one, is of.
+    /// The instance that each [copy](Made.Copy) and each [shape](Made.Shape) is of, and what is made in one.
     pub specialized: Map<DefId, InstanceId>,
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.

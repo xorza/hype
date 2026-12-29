@@ -21,14 +21,14 @@ pub enum Progress {
     Checking(checking: Checking),
     /// A part of them is being checked, by what holds how far the check is.
     Working,
-    /// Everything is checked but what is [proven](Program.proven), which an editor may have
+    /// Everything is checked but what is [proven](program.package.BodiesKnown), which an editor may have
     /// [checked too](drive.check_proven).
     Done(checking: Checking),
 }
 
 /// How far the check of the bodies is. What the program reaches comes first, and then what is left of each
 /// dependency, so what is made of the order, as the number of a type, is the same whichever of them are
-/// [proven](Program.proven) already.
+/// [proven](program.package.BodiesKnown) already.
 pub struct Checking {
     /// How many definitions are declared.
     pub end: usize,
@@ -90,7 +90,10 @@ impl Part {
 
     /// Whether what `package` starts at is made with it.
     pub fn starts(self: Self, program: &Program, package: PackageId) -> bool {
-        self.has(program, package) || self is .Built && program.started.contains(&package)
+        self.has(program, package) ||
+            self is .Built &&
+                program.sources.packages[package].bodies is .Proven(proven) &&
+                proven.is_started
     }
 }
 

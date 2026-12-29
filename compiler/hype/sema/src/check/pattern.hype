@@ -470,7 +470,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
     let (named:, ..) = checker.named_before_dot(base)?
     let named = named catch _ { return None }
     let owner = owner_named(checker, named)?
-    checker.names.program.members.constant(owner, symbol)
+    checker.names.program.members.constant(&checker.names.program.defs, owner, symbol)
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,

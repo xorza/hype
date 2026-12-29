@@ -196,7 +196,7 @@ pub fn option_inner(program: &Program, ty: TyId) -> Option<TyId> {
 
 /// The fields of a struct whose fields are read.
 pub fn fields(program: &Program, fields: Run) -> &[Field] {
-    &program.adts.fields[fields.start()..fields.end()]
+    items_of(program.adts.fields.as_slice(), fields)
 }
 
 /// The field at a position in a struct, `ty`, whose fields are read.

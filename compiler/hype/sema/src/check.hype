@@ -67,13 +67,13 @@ use program.instance.Instance
 use program.lazy.Lazy
 use program.local.Local
 use program.marker.MarkerKind
+use program.member_key.TraitItem
 use program.module.ModuleId
 use program.progress.Part
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
 use program.tests.empty_program
-use program.trait_ref.BoundedAssoc
 use program.traits.is_bound_unread
 use program.ty.{ArgsId, InferVar, TyId, TyKind, VarKind}
 use program.types.NO_ARGS
@@ -230,7 +230,7 @@ impl Checker {
         }
         let env = program.defs.impl_bounds[block]
         for nth in 0..program.traits.bounded_assocs.len() {
-            let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
+            let TraitItem(trait_def:, item:) = program.traits.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
                 continue
             }

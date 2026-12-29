@@ -15,7 +15,7 @@ use program.instance.{Instance, specialized}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, TraitItem}
 use program.reported.Reported
-use program.trait_ref.{BoundedAssoc, BoundsOf, UnreadBound}
+use program.trait_ref.{BoundsOf, UnreadBound}
 use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.EffectsId
 
@@ -33,7 +33,7 @@ pub struct Traits {
     /// The bounds that name no trait, which are reported.
     pub unread_bounds: Vec<UnreadBound>,
     /// Each associated type with a bound of its own.
-    pub bounded_assocs: Vec<BoundedAssoc>,
+    pub bounded_assocs: Vec<TraitItem>,
     /// The type each associated type of an impl of a trait is, read with the impl's header.
     pub assoc_values: Map<DefId, Lazy<TyId>>,
     /// The associated types that an impl lacks, by name, which is reported.
@@ -41,7 +41,7 @@ pub struct Traits {
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
     pub unsized_assocs: Set<DefId>,
-    /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
+    /// Those of `Members.impl_items` that are reported as none of their trait's, so no call runs one.
     pub misfits: Set<DefId>,
     /// The functions of an impl whose trait's, with the impl's arguments put in, hold an error: what
     /// their results may refer to is not known.

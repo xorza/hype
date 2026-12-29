@@ -53,7 +53,7 @@ use program.module.{Module, ModuleId}
 use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, item_name}
 use program.options.{OPTIONS, Options, Shared}
-use program.package.{Package, PackageId, PackagePlace}
+use program.package.{BodiesKnown, Package, PackageId, PackagePlace}
 use program.program_size.ProgramSize
 use program.progress.{Progress, Read}
 use program.record.Meaning
@@ -121,14 +121,6 @@ export struct Program {
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
     export builds: Option<TestKind>,
     pub progress: Progress,
-    /// The packages whose bodies are known to have nothing wrong: they are checked as they are reached.
-    pub proven: Set<PackageId>,
-    /// Those of them that an executable is asked of.
-    pub started: Set<PackageId>,
-    /// Those of them that are [checked too](drive.check_proven).
-    pub checked_too: Set<PackageId>,
-    /// Those among the rest whose own check found nothing wrong in what it did.
-    pub passed: Set<PackageId>,
     pub bodies: BodyStore,
     /// What an editor asks, where the program is one's.
     export editor: Option<Editor>,
@@ -168,10 +160,6 @@ impl Program {
             conditions: Conditions.new(heap),
             builds: None,
             progress: Progress.Unread,
-            proven: Set.new(heap),
-            started: Set.new(heap),
-            checked_too: Set.new(heap),
-            passed: Set.new(heap),
             bodies: BodyStore.new(heap),
             editor: None,
         )
@@ -188,11 +176,6 @@ impl Program {
         }
         program.editor = Some(Editor.new(heap))
         program
-    }
-
-    /// What the program is compiled for.
-    pub fn target(self: &Self) -> Target {
-        self.target
     }
 
     /// Adds a workspace by its file, which is parsed and read here.
@@ -258,6 +241,8 @@ impl Program {
                 entry: None,
                 tests: None,
                 declared: Run.new(0, 0),
+                options: None,
+                bodies: BodiesKnown.Unknown,
             ),
         )
         if first is Some(first) {
@@ -271,6 +256,7 @@ impl Program {
             let options = Module.new(self.heap, package, path, parent, file)
             let module = self.sources.modules.push(options.move())
             self.sources.packages[package].modules.insert(path, module).drop()
+            self.sources.packages[package].options = Some(module)
         }
         package
     }
@@ -355,9 +341,7 @@ impl Program {
         }
         if self.sources.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
-            assert(
-                self.sources.modules[*first].file == self.sources.packages[package].manifest_file,
-            )
+            assert(self.sources.packages[package].options == Some(*first))
             self.report(SemaError.Package(PackageError.OptionsModule(module))).drop()
         } else {
             self.sources.packages[package].modules.insert(path, module).drop()
@@ -377,7 +361,7 @@ impl Program {
     }
 
     /// Whether `def` is of a `core` that is not what is built, as the compiler brings it, or of a package that is
-    /// [proven](Program.proven): its bodies are checked as they are reached, since an error in one would be of the
+    /// [proven](BodiesKnown.Proven): its bodies are checked as they are reached, since an error in one would be of the
     /// compiler and not of the program, and no dump has them.
     pub fn is_brought(self: &Self, def: DefId) -> bool {
         let package = self.package_of(def)
@@ -385,9 +369,9 @@ impl Program {
             self.is_taken(package)
     }
 
-    /// Whether `package` is [proven](Program.proven), and its check is left at that.
+    /// Whether `package` is [proven](BodiesKnown.Proven), and its check is left at that.
     export fn is_taken(self: &Self, package: PackageId) -> bool {
-        self.proven.contains(&package) && !self.checked_too.contains(&package)
+        self.sources.packages[package].bodies is .Proven(proven) && !proven.is_checked_too
     }
 
     /// Whether a file is of a `core` that the compiler [brings](Program.is_brought).
@@ -686,9 +670,13 @@ impl Program {
         for file in self.sources.files() {
             lines += file.line_count()
         }
+        mut proven = 0_usize
+        for package in &self.sources.packages {
+            proven += if package.is_proven() { 1 } else { 0 }
+        }
         ProgramSize(
             packages: self.sources.packages.len(),
-            proven: self.proven.len(),
+            proven:,
             files: self.sources.files().len(),
             lines:,
             instances: self.instances.made().len(),
@@ -727,7 +715,6 @@ impl Program {
         &self.symbols[self.defs[def].name]
     }
 
-    /// Every file added, manifests among them, in the order they were.
     /// What a workspace's file states, by the file.
     export fn workspace(self: &Self, file: FileId) -> Result<&Workspace, Reported> {
         match self.sources.workspaces.get(&file) {

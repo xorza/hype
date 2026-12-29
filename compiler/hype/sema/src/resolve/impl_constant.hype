@@ -124,7 +124,7 @@ fn constant_after(
         (of:, target:)
     }
     let symbol = resolver.symbol(name)
-    let def = resolver.program.members.constant(target.owner, symbol) else {
+    let def = resolver.program.members.constant(&resolver.program.defs, target.owner, symbol) else {
         fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
     }
     let Def(module:, visibility:, ..) = resolver.program.defs[def]

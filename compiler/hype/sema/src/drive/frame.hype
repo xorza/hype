@@ -48,10 +48,10 @@ comptime SAVED_MAX: u64 = 64
 local fn lay_out_frames(program: &mut Program, part: Part) -> Result<(), Reported> {
     let heap = program.heap
     let made = program.instances.made()
-    let waiting = (program.frames.made_count..made.len())
-        .map(|nth| made[Id.new(nth)].instance)
-        .collect(heap)
-    program.frames.made_count = made.len()
+    mut waiting: Vec<InstanceId> = Vec.new(heap)
+    for nth in program.frames.take_made(made.len()) {
+        waiting.push(made[Id.new(nth)].instance)
+    }
     mut errors = FrameErrors.new(heap)
     if Framer.new(program, part, None, &mut errors).lay_out(waiting.as_slice()) is Ok(_) {
         return Ok(())
@@ -95,14 +95,13 @@ fn lay_out_again(program: &mut Program, package: PackageId, errors: &mut FrameEr
 /// these are of are not known to be right.
 local fn leave_out_frames(program: &mut Program) {
     let made = program.instances.made()
-    for nth in program.frames.made_count..made.len() {
+    for nth in program.frames.take_made(made.len()) {
         let def = program.instances[made[Id.new(nth)].instance].def
         if program.is_async(def) {
-            program.frames.left_out.insert(program.package_of(def)).drop()
+            program.frames.leave_out(program.package_of(def))
         }
     }
-    program.frames.made_count = made.len()
-    program.frames.laid_count = program.layouts.laid_count()
+    program.frames.skip_laid(program.layouts.laid_count())
 }
 
 /// The frames being laid out, each after those it holds.
@@ -156,9 +155,8 @@ impl Framer {
             }
         }
         // A closure is made where no run of one is. One that is laid out anew comes after those there are.
-        while self.program.frames.laid_count < self.program.layouts.laid_count() {
-            let ty = self.program.layouts.laid_ty(self.program.frames.laid_count)
-            self.program.frames.laid_count += 1
+        while self.program.frames.next_laid(self.program.layouts.laid_count()) is Some(next) {
+            let ty = self.program.layouts.laid_ty(next)
             if self.settle(ty) is Err(error) {
                 laid = Err(error)
             }
@@ -171,7 +169,7 @@ impl Framer {
         if self.program.frames.get(instance) is Some(frame) {
             return Ok(frame.layout)
         }
-        if self.program.frames.failed.contains(&instance) {
+        if self.program.frames.has_failed(instance) {
             fail NoRoom()
         }
         let start = self.going.iter().position(|going| going.instance == instance)
@@ -189,7 +187,7 @@ impl Framer {
                 Ok(layout)
             },
             Err(error) => {
-                self.program.frames.failed.insert(instance).drop()
+                self.program.frames.fail_of(instance)
                 fail error
             },
         }
@@ -207,7 +205,7 @@ impl Framer {
 
     /// Finds the layout of a type whose own has the room of a run in it.
     fn settle(self: &mut Self, ty: TyId) -> Result<(), NoRoom> {
-        if self.program.frames.settled.contains(&ty) {
+        if self.program.frames.is_settled(ty) {
             return Ok(())
         }
         if names_room(self.program, ty) {
@@ -217,7 +215,7 @@ impl Framer {
                 _ => { },
             }
         }
-        self.program.frames.settled.insert(ty).drop()
+        self.program.frames.settle(ty)
         Ok(())
     }
 
@@ -249,7 +247,7 @@ impl Framer {
                 self.errors.add_too_large(at)
                 let was = self.program.layouts.get(ty)
                 if was is .Held(lies: .At(_), ..) {
-                    self.program.frames.too_large.push((ty:, was:))
+                    self.program.frames.note_too_large(ty, was)
                 }
                 (lies: Lies.Nowhere, settled: Err(NoRoom()))
             },

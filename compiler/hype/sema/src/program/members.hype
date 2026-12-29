@@ -16,10 +16,8 @@ use program.member_key.{ImplItemKey, MemberKey, OwnedName}
 use value.symbol.Symbol
 
 pub struct Members {
-    /// The function of each name that a type's `impl` blocks declare.
-    pub methods: Map<OwnedName, DefId>,
-    /// The constant of each name that they declare: a `comptime` binding, named after the type.
-    pub constants: Map<OwnedName, DefId>,
+    /// The function or the constant, a `comptime` binding, of each name that a type's `impl` blocks declare.
+    own: Map<OwnedName, DefId>,
     /// The default of each field that has one, by its struct and its name.
     pub field_defaults: Map<MemberKey, DefId>,
     /// The items of the traits, the effects and the impls of traits, those of one together, in the order
@@ -46,8 +44,7 @@ struct TraitFunction { name: Symbol, of: DefId }
 impl Members {
     pub fn new(heap: Heap) -> Members {
         Members(
-            methods: Map.new(heap),
-            constants: Map.new(heap),
+            own: Map.new(heap),
             field_defaults: Map.new(heap),
             items: Vec.new(heap),
             trait_items: Map.new(heap),
@@ -73,22 +70,35 @@ impl Members {
         self.impl_runs.insert(block, run).drop()
     }
 
+    /// Adds what a type's block declares. Gives the one of the same name that is there, which stays.
+    pub fn declare(self: &mut Self, name: OwnedName, def: DefId) -> Option<DefId> {
+        if self.own.get(&name) is Some(first) {
+            return Some(*first)
+        }
+        self.own.insert(name, def).drop()
+        None
+    }
+
     /// The function that a type's `impl` blocks declare under a name.
-    pub fn method(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
-        self.methods.get(&OwnedName(owner:, name:)).map(|method| *method)
+    pub fn method(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
+        let own = self.of_type(owner, name)?
+        (defs[own].kind == DefKind.Fn).then(|| own)
     }
 
     /// The constant that they declare under a name.
-    pub fn constant(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
-        self.constants.get(&OwnedName(owner:, name:)).map(|constant| *constant)
+    pub fn constant(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
+        let own = self.of_type(owner, name)?
+        (defs[own].kind != DefKind.Fn).then(|| own)
     }
 
-    /// What they declare under a name: of one name there is a function or a constant.
+    /// What they declare under a name.
     pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
-        match self.method(owner, name) {
-            Some(method) => Some(method),
-            None => self.constant(owner, name),
-        }
+        self.own.get(&OwnedName(owner:, name:)).map(|own| *own)
+    }
+
+    /// What they declare, of all types.
+    pub fn own(self: &Self) -> &Map<OwnedName, DefId> {
+        &self.own
     }
 
     /// The item of the trait or the effect `of` with a name.
