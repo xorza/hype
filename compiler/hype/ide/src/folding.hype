@@ -61,7 +61,7 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec<Fold> {
 
 /// The last line of the `use` whose first token is the one at `nth`: its own where its braces are not closed.
 fn end_of_use(file: &SourceFile, tokens: &Tokens, nth: usize) -> usize {
-    let line_of = |nth: usize| file.line_col(tokens.get(TokenId.new(nth)).start).line
+    let line_of = |nth: usize| file.line_of(tokens.get(TokenId.new(nth)).start)
     mut at = nth + 1
     mut is_open = false
     loop {
@@ -98,7 +98,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<
         let token = tokens.get(id)
         let opening = match token.kind {
             .LParen | .LBrace | .LBracket => {
-                let line = file.line_col(token.start).line
+                let line = file.line_of(token.start)
                 open.push(Open(kind: token.kind, line:, inner: None))
                 continue
             },
@@ -120,7 +120,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<
             if one.kind != opening {
                 continue
             }
-            let last = file.line_col(token.start).line
+            let last = file.line_of(token.start)
             if last <= one.line + 1 {
                 break
             }

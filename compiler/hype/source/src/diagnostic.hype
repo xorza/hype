@@ -4,9 +4,9 @@ use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering, max, min}
 use core.fmt.{Show, Writer}
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
@@ -194,7 +194,7 @@ fn render_place(
     out.append("${file.position(span.start())}: ${label.on(page)}: ")
     push_line(message, out)
 
-    let line_span = file.line_span(file.line_col(span.start()).line)
+    let line_span = file.line_span(file.line_of(span.start()))
     let line = file.slice(line_span)
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
@@ -206,62 +206,57 @@ fn render_place(
     push_marked(line, Span.new(start, end), label.style, page, out)
 }
 
-/// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them.
+/// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them. What it
+/// reads of the line is no more than prints.
 fn push_marked(line: &Str, marked: Span, style: Style, page: Page, out: &mut String) {
+    let columns = max(page.columns, COLUMNS_MIN)
+    let start = Groups.start_of(line, marked.start())
     mut before = 0_usize
+    mut groups = Groups(line:, at: start)
+    while before <= columns && groups.next_back() is Some(group) {
+        before += group.cells
+    }
     mut marked_cells = 0_usize
-    mut total = 0_usize
-    mut groups = Groups(line:, at: 0)
-    while groups.next() is Some(group) {
-        // A group the span starts inside is marked whole.
-        if group.end <= marked.start() {
-            before += group.cells
-        } else if group.start < marked.end() {
+    mut after = 0_usize
+    mut groups = Groups(line:, at: start)
+    while after <= columns && groups.next() is Some(group) {
+        if group.start < marked.end() {
             marked_cells += group.cells
         }
-        total += group.cells
+        after += group.cells
     }
-    mut part_start = 0_usize
-    mut part_end = total
-    let columns = max(page.columns, COLUMNS_MIN)
-    if total > columns {
+    let is_cut = before + after > columns
+    // How many cells print on each side of the mark's start.
+    let (left:, right:) = if is_cut {
         let part_cells = columns - 2 * CUT.len()
         let shown = max(min(marked_cells, part_cells), 1)
-        let room = (part_cells - shown) / 2
-        part_start = min(before - min(before, room), total - part_cells)
-        part_end = part_start + part_cells
+        let left = max(min(before, (part_cells - shown) / 2), part_cells - min(after, part_cells))
+        (left:, right: part_cells - left)
+    } else {
+        (left: before, right: after)
     }
 
     // A character that the part cuts in two is left out.
-    mut at = 0_usize
-    mut shown: Option<Span> = None
-    mut shown_start = 0_usize
-    mut shown_end = 0_usize
-    mut groups = Groups(line:, at: 0)
-    while groups.next() is Some(group) {
-        let end = at + group.cells
-        if at >= part_start && end <= part_end {
-            let start = match shown {
-                Some(shown) => shown.start(),
-                None => {
-                    shown_start = at
-                    group.start
-                },
-            }
-            shown = Some(Span.new(start, group.end))
-            shown_end = end
-        }
-        at = end
+    mut shown_start = start
+    mut lead = 0_usize
+    mut groups = Groups(line:, at: start)
+    while groups.next_back() is Some(group) && lead + group.cells <= left {
+        lead += group.cells
+        shown_start = group.start
     }
-    mut lead = before - shown_start
-    if part_start > 0 {
+    mut shown_end = start
+    mut shown_after = 0_usize
+    mut groups = Groups(line:, at: start)
+    while groups.next() is Some(group) && shown_after + group.cells <= right {
+        shown_after += group.cells
+        shown_end = group.end
+    }
+    if before > left {
         out.append(CUT)
         lead += CUT.len()
     }
-    if shown is Some(shown) {
-        push_text(&line[shown.start()..shown.end()], out)
-    }
-    if part_end < total {
+    push_text(&line[shown_start..shown_end], out)
+    if after > right {
         out.append(CUT)
     }
     out.append("\n")
@@ -270,7 +265,7 @@ fn push_marked(line: &Str, marked: Span, style: Style, page: Page, out: &mut Str
     }
     // One for an empty span, one at the line's end, and one of characters with no cell before the line's
     // first that has any.
-    let carets = Carets(count: max(min(marked_cells, shown_end - before), 1))
+    let carets = Carets(count: max(min(marked_cells, shown_after), 1))
     out.append("${page.paint.of(&carets, style)}\n")
 }
 
@@ -287,10 +282,21 @@ impl Show for Carets {
 /// What is drawn in one place: a character and those after it that have no cell.
 struct Group { start: usize, end: usize, cells: usize }
 
-/// The groups of `line` from the byte `at` on.
+/// The groups of `line` on each side of the byte `at`, between two of them.
 struct Groups { line: &Str, at: usize }
 
 impl Groups {
+    /// Where the group that holds the byte `at` starts, and the end of `line` where none does.
+    fn start_of(line: &Str, at: usize) -> usize {
+        mut chars = line[at..].chars()
+        if chars.next() is None {
+            return at
+        }
+        mut groups = Groups(line:, at: line.len() - chars.as_str().len())
+        let group = groups.next_back() else panic("a character is in a group")
+        group.start
+    }
+
     fn next(self: &mut Self) -> Option<Group> {
         let start = self.at
         mut chars = self.line[start..].chars()
@@ -303,6 +309,17 @@ impl Groups {
             }
         }
         Some(Group(start:, end: self.at, cells: cells(first)))
+    }
+
+    fn next_back(self: &mut Self) -> Option<Group> {
+        let end = self.at
+        mut chars = self.line[..end].chars()
+        mut first = chars.next_back()?
+        while cells(first) == 0 && chars.next_back() is Some(c) {
+            first = c
+        }
+        self.at = chars.as_str().len()
+        Some(Group(start: self.at, end:, cells: cells(first)))
     }
 }
 
@@ -482,6 +499,49 @@ test "a long line is cut around the marked part" fn(heap: Heap) {
             "a.hype:1:${col}: error: the number has no digit\n${line}\n${spaces}${carets}\n",
         )
         renders(heap, text.as_str(), *start, *end, expected.as_str())
+    }
+}
+
+test "what a narrow page cuts in two is left out" fn(heap: Heap) {
+    // Of 20 cells, 14 are of the line where it is cut on both sides.
+    let page = Page(columns: 20)
+    let cases = [
+        // The mark is `x`, with 6 cells before it: three characters of two.
+        (
+            text: "名名名名名名x名名名名名名",
+            at: 18_usize,
+            line: "...名名名x名名名...",
+            spaces: 9_usize,
+            carets: 1_usize,
+        ),
+        // One cell more before it, so the 6 cut one in two.
+        (
+            text: "名名名名名axbbbbbbbbbbbb",
+            at: 16,
+            line: "...名名axbbbbbbb...",
+            spaces: 8,
+            carets: 1,
+        ),
+        // The escape of a character that nobody sees is 8 cells, of which 6 do not hold it.
+        (text: "aaaaaaa\x1bxbbbbbbbbbbbb", at: 8, line: "...xbbbbbbb...", spaces: 3, carets: 1),
+        (text: "aaaaaaaaaaaaax\x1bbbbbbbb", at: 13, line: "...aaaaaax...", spaces: 9, carets: 1),
+        // One that combines goes with what it is drawn over, also where the part starts and ends.
+        (
+            text: "aae\u{301}aaaaaxbbbbbbe\u{301}bbbbbbb",
+            at: 10,
+            line: "...e\u{301}aaaaaxbbbbbbe\u{301}...",
+            spaces: 9,
+            carets: 1,
+        ),
+    ]
+    for (text:, at:, line:, spaces:, carets:) in &cases {
+        mut out = String.new(heap)
+        push_marked(*text, Span.new(*at, *at + 1), NOTE, page, &mut out)
+        let expected = String.from(
+            heap,
+            "${*line}\n${times(heap, " ", *spaces)}${times(heap, "^", *carets)}\n",
+        )
+        assert(out.as_str() == expected.as_str())
     }
 }
 

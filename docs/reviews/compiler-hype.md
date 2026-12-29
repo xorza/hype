@@ -1729,14 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 20. Errors on one line
-
-Files: `source/{diagnostic,source_file}.hype`, `syntax/syntax_errors.hype`, `driver/session.hype`, `lsp/{position,drawn}.hype`.
-
-- [ ] **Many errors on one line take the square of its length** (run: 50 KB take 12.2 s, 100 KB 52.8; C 4.5 and 49). `push_marked` walks from the mark until it has the page's width each way, and `LineCols` counts on from the last error.
-- [ ] The colors of a long line are quadratic too (read, `lsp/drawn.hype:77, 117`): `PlaceWalk`, and `export fn line_of(self: &Self, offset: usize) -> usize` of `SourceFile`.
-- [ ] Tests, before the change: a narrow page whose cut falls inside a wide character, inside the escape of a hidden one, and before a mark that combines.
-
 ## Batch 21. The server's files
 
 Files: `lsp/{document,documents,server,workspaces,error_list,abilities,document_answers}.hype`, `ide/{file_kind,outline}.hype`, `source/uri.hype`, `fmt/use_run.hype`, `driver/lsp_run.hype`.
@@ -1937,6 +1929,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **A program that was built (batch 15).** `BuiltProgram` is a path and `BuiltFiles`, which is what a record has: the path of the debug file is from the executable's folder on, so the record holds from any folder. The release of a package goes into its own key and not into that of the root alone (`put_releases`), as the bodies that are kept of it hold the text of its asserts, with the release in it: a build after the fix of the plan alone still named the old one. The race of two builds at one rename has no test, as `Fs` is implemented by `std` alone; the order in `whole_file.put` holds it.
 - **Batch 17**: the three actions ask `Code.is_whole()` of the whole body and no `unread_name`, as that alone says whether every name is known. `Form` asks nothing of `comptime`: `guards_alike` and `tested` refuse a test that was not checked, which is that of each `if` the compiler picks from. `Slot` has `Bound`, `Callee` (a field is called in parentheses) and `Prefixed(op)` for `Negated`, which the parser tells apart. `Motion.is_steady` stands beside `is_free`, as a value that is moved may still go to one place that runs once.
 - **Batch 19**: `Listed` holds the first item that was written too, as `parenthesized` judges that one whether it can be read or not: `((§))` has needless parentheses in both settings. The two settings are held to the same errors by an `assert` of `hype syntax`, which every case of `syntax` goes through, and not by a list of texts. The server takes its errors from `told` of `syntax_errors.hype`, which `render_errors` prints. The grammar of the editors still gives the marks to the `dyn`: its parser is made by the tree-sitter CLI, which is not installed here, so that is in `docs/ISSUES.md`.
+- **Batch 20**: neither `LineCols` nor `PlaceWalk`: they count on from the place before, which a note between two errors is not, so such a line stayed square. `SourceFile` counts its characters by blocks of 1 KB once a place is far into a line, and `line_col`, `line_of` and `utf16_col` of any place then read 1 KB at most. The bootstrap stays as it is: it tells errors to the people who work on it alone.
 
 ## Found
 

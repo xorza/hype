@@ -40,8 +40,8 @@ fn declared(program: &Program) -> String {
             continue
         }
         let at = tokens.span(source.text(), token)
-        if source.line_col(at.start()).line + 1 != line {
-            line = source.line_col(at.start()).line + 1
+        if source.line_of(at.start()) + 1 != line {
+            line = source.line_of(at.start()) + 1
             if !out.is_empty() {
                 out.append("\n")
             }
@@ -519,7 +519,7 @@ fn hinted(program: &Program, within: Span) -> String {
     let source = &program.sources.files()[MAIN]
     mut lines = String.new(program.heap)
     for hint in &hints(program, MAIN, within) {
-        let line = source.line_col(hint.at).line
+        let line = source.line_of(hint.at)
         let before = source.line_span(line).start()
         lines.append("${line + 1} ${&source.text()[before..hint.at]}${hint.text}")
         if &hint.ty is Some(ty) {

@@ -89,7 +89,7 @@ test "the best names of a workspace come first" fn(heap: Heap) {
     let programs = [&program]
     let found = found(heap, &programs, "spot")
     for one in &found {
-        let line = one.source.line_col(one.name_at.start()).line
+        let line = one.source.line_of(one.name_at.start())
         lines.append("${one.name} ${one.module}:${line} ${one.fit}\n")
     }
     assert(

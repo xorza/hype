@@ -239,6 +239,27 @@ fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
     }
 }
 
+/// An error is told by what prints of its line, however long that is: by the whole of it, the 33,000 of this one take a
+/// minute, and they take a third of a second. Only Linux is asked, whose shell bounds the time.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn many_errors_on_one_line_are_told_by_what_prints_of_it() {
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    let count = 33_000;
+    let program = Program::new("self/long", "line_of_errors", &"§ ".repeat(count));
+    let mut command = Command::new("sh");
+    command
+        .args(["-c", "ulimit -c 0 && ulimit -t 10 && exec \"$@\"", "sh"])
+        .arg(&*COMPILER)
+        .args(["check", "."]);
+    let run = ended(&mut command, &program.folder());
+    assert_eq!(run.end, End::Status(1), "{}", run.stderr.len());
+    let told = "error: no token starts with this character\n...";
+    assert_eq!(run.stderr.matches(told).count(), count - 34);
+}
+
 /// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
 /// in 133 MB, of which the library takes 103 and 13 are left for it to grow, and 4,000 more take 38 more. Only Linux holds a process to such a limit.
 #[test]

@@ -23,20 +23,12 @@ pub struct Range { pub start: Position, pub end: Position }
 
 /// The place of an offset, that of its character's start where it is inside one.
 pub fn position(file: &SourceFile, offset: usize, encoding: Encoding) -> Position {
-    let line = file.line_col(offset).line
-    let at = file.line_span(line)
-    mut units = 0_usize
-    mut start = at.start()
-    // What ends the line counts too.
-    for c in file.text()[at.start()..].chars() {
-        let end = start + bytes_of(c)
-        if end > offset {
-            break
-        }
-        units += units_of(c, encoding)
-        start = end
+    let line = file.line_of(offset)
+    let character = match encoding {
+        .Utf8 => file.char_start(offset) - file.line_span(line).start(),
+        .Utf16 => file.utf16_col(offset),
     }
-    Position(line:, character: units)
+    Position(line:, character:)
 }
 
 /// The offset of a place. One after a line's end is that end, as the
