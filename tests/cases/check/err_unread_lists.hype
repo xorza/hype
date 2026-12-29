@@ -1,0 +1,44 @@
+//- package.hon
+Package(name: "corpus.err_unread_lists")
+//- src/main.hype
+// What picks a side, or what a loop goes through, is wrong, and is told of alone: not what a list
+// would lack without it, nor what the arms of another `match` cover.
+struct Sides { a: i32, b: Missing }
+enum Held { One(a: i32) }
+struct Two<T> { a: T }
+enum Lone { Only(n: i32) }
+struct Pair { a: i32, b: i32 }
+
+impl Sides {
+    fn picked() {
+        comptime for f in Self.fields {
+            Held.One(comptime if f.type.is_number { a: 1 } else { a: 2 }).drop()
+            Two(comptime if f.type.is_number { a: 1_i32 }).drop()
+        }
+    }
+    fn unread(n: i32) -> i32 {
+        Held.One(comptime for f in Missing.fields { f.name: 1 }).drop()
+        match n { 1 => { }, 1 => { }, _ => { } }
+        match n {
+            1 => 1,
+            comptime for f in Missing.fields { 2 => 2 }
+        }
+    }
+}
+
+// A pattern that does not match what it is of, behind a reference as well.
+fn of_a_loop<E>(n: i32) {
+    match n { comptime for v in E.variants { v(_) => { } } }
+}
+fn behind(held: &&mut Pair) {
+    let Pair(a:, c:) = *held
+    *a = 1
+}
+// What a parameter of a wrong type is, is not known.
+fn values<comptime N: usizes>() {
+    N.foo()
+    let first = N[1]
+    let held: i32 = N
+}
+
+fn main() { of_a_loop<Lone>(1) }

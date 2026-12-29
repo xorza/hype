@@ -217,7 +217,7 @@ bool stands_for_value(const Checker *c, const Node *n);
 Expr *index_expr(Checker *c, const Node *n, Type want);
 bool builtin_operand(Type type);
 void wrong_operand(Checker *c, const Node *n, Type type);
-void text_equality(Checker *c, const Node *n);
+bool text_equality(Checker *c, const Node *n);
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index);
 Expr *mutable_index(Checker *c, Expr *call);
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg);

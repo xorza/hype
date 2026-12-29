@@ -1,6 +1,5 @@
 #include "condition.h"
 #include "path.h"
-#include "sema/check/reflection.h"
 #include <assert.h>
 #include <string.h>
 

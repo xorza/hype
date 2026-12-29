@@ -1,7 +1,6 @@
 #include "comptime.h"
 #include "effects.h"
 #include "inference.h"
-#include "sema/resolve/condition.h"
 #include "sema/resolve/marker_kind.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"

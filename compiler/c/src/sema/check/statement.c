@@ -2,10 +2,8 @@
 #include "inference.h"
 #include "names.h"
 #include "sema/check/reflection.h"
-#include "sema/resolve/condition.h"
 #include "sema/resolve/stated_types.h"
 #include <assert.h>
-#include <stdlib.h>
 #include <string.h>
 
 Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
@@ -85,7 +83,6 @@ static bool unpack(Checker *c, const Node *pat) {
 }
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type) {
     if (unpack(c, pat)) {
-        const size_t before = c->syntax->error_count;
         if (destructures(c, pat)) {
             value = pattern_subject(c, value);
         }
@@ -95,9 +92,7 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         Expr *shape = check_pattern(c, pat, type, c->bindings);
         shape->next = value;
         Expr *stmt = make_expr(c, n, UNPACK, type, shape);
-        if (shape->type.kind != UNKNOWN && before == c->syntax->error_count) {
-            record_match(c, stmt);
-        }
+        record_match(c, stmt);
         check_parts(c, shape, &stated);
         (void)lends_part(c, shape, value);
         return stmt;
@@ -193,7 +188,7 @@ bool in_deferred(const Checker *c) {
     while (frame && frame->kind != DEFERRED) {
         frame = frame->outer;
     }
-    return frame;
+    return frame != NULL;
 }
 Expr *leave_loop(Checker *c, const Node *n) {
     LoopFrame *frame = c->frame;

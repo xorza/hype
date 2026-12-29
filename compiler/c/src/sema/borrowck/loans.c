@@ -236,10 +236,10 @@ static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegio
     }
     return dest(loans, i, given + nth);
 }
-static const ClosureFacts NO_FACTS = {0};
+static const ClosureFacts no_facts = {0};
 const ClosureFacts *closure_facts(const Function *closure) {
     if (closure->invalid) {
-        return &NO_FACTS;
+        return &no_facts;
     }
     assert(closure->facts);
     return closure->facts;
@@ -397,7 +397,7 @@ void check_loans(const Flow *paths) {
         return;
     }
     if (!uses_references(f->mir)) {
-        f->facts = &NO_FACTS;
+        f->facts = &no_facts;
         return;
     }
     Loans loans = {

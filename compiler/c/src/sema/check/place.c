@@ -39,11 +39,11 @@ const Binding *base_binding(const Expr *place) {
     }
     return place->kind == BINDING ? place->value.binding : NULL;
 }
-static const char *const OUT_OF_ARRAY =
+static const char *const out_of_array =
     "this is a value of an array, and what is not copyable is not moved out of one";
-static const char *const OUT_OF_POINTER =
+static const char *const out_of_pointer =
     "this is behind a pointer, and what is not copyable is not moved out of one";
-static const char *const OUT_OF_REFERENCE =
+static const char *const out_of_reference =
     "this is behind a reference, and what is not copyable is not moved out of one";
 static void taken_in_guard(Checker *c, Span at, const Binding *b) {
     diagnose(c->syntax,
@@ -76,9 +76,9 @@ void refuse_bound(Checker *c, Span at, Type type, PlaceReach reach) {
     }
     diagnose(c->syntax,
              (Problem){.span = at,
-                       .text = reach.kind == INDEXED            ? OUT_OF_ARRAY
-                               : reach.kind == BEHIND_POINTER   ? OUT_OF_POINTER
-                               : reach.kind == BEHIND_REFERENCE ? OUT_OF_REFERENCE
+                       .text = reach.kind == INDEXED            ? out_of_array
+                               : reach.kind == BEHIND_POINTER   ? out_of_pointer
+                               : reach.kind == BEHIND_REFERENCE ? out_of_reference
                                                                 : combine(c->arena, "`", type.name,
                                                                           "` is not copyable, and "
                                                                           "is taken out only of a "
@@ -325,13 +325,13 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (type.kind == SLICE_TYPE || type.kind == STR_TYPE) {
         lent_alone(c, value->node, type);
     } else if (reach.kind == INDEXED) {
-        check_error(c, value->node, OUT_OF_ARRAY);
+        check_error(c, value->node, out_of_array);
     } else if (type.kind == DYN_TYPE) {
         dyn_value(c, value->node, type);
     } else if (reach.kind == BEHIND_POINTER) {
-        check_error(c, value->node, OUT_OF_POINTER);
+        check_error(c, value->node, out_of_pointer);
     } else if (reach.kind == BEHIND_REFERENCE) {
-        check_error(c, value->node, OUT_OF_REFERENCE);
+        check_error(c, value->node, out_of_reference);
     } else if (cannot_take(c, value, reach)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;

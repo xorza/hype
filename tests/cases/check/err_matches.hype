@@ -43,7 +43,12 @@ fn guarded(a: Sign, n: i32) {
     match a { _ if n > 0 => { }, _ if n < 0 => { } }
     match a { .Below => { }, .Below if n > 0 => { }, _ => { } }
     match a { .Below if n > 0 => { }, .Below => { }, _ => { } }
+}
+
+// Beside what is wrong, what is not covered is not told of.
+fn beside_what_is_wrong(a: Sign, n: i32) {
     match a { .Below if n => { }, _ => { } }
+    match a { .Below => { } }
 }
 
 // Another package covers what an enum may gain.

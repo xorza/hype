@@ -494,25 +494,41 @@ void record_match(Checker *c, Expr *expr) {
     f->matched = entry;
 }
 
-static void check_matches(Checker *c, Function *f) {
-    // A body with an unread pattern cannot say which values a match missed.
-    if (!f->invalid) {
-        for (const Matched *entry = f->matched; entry; entry = entry->next) {
-            check_cases(c, entry->expr);
+static bool holds_unknown(const Expr *e) {
+    for (; e; e = e->next) {
+        if (e->type.kind == UNKNOWN || holds_unknown(e->first)) {
+            return true;
         }
+    }
+    return false;
+}
+
+// What is reported states nothing of what is missing, and a closure is of the body it is written
+// in.
+static bool is_reported(const Function *root) {
+    if (holds_unknown(root->body)) {
+        return true;
+    }
+    for (const Function *f = root->first_closure; f; f = f->next_closure) {
+        if (holds_unknown(f->body)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void check_matches(Checker *c, Function *f, bool reported) {
+    for (const Matched *entry = reported ? NULL : f->matched; entry; entry = entry->next) {
+        check_cases(c, entry->expr);
     }
     f->matched = NULL;
 }
 
 void check_coverage(Checker *c) {
     Function *root = c->function;
-    // What a closure is given and gives is known with the body it is written in.
-    const bool valid = !root->invalid;
-    check_matches(c, root);
+    const bool reported = is_reported(root);
+    check_matches(c, root, reported);
     for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
-        if (valid) {
-            check_matches(c, inner);
-        }
-        inner->matched = NULL;
+        check_matches(c, inner, reported);
     }
 }

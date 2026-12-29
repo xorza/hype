@@ -65,13 +65,13 @@ static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, T
     const size_t before = c->syntax->error_count;
     size_t of_types = 0;
     bool marked = false;
-    const Expansion all = expand_list(c, child(of, R_MEMBERS), R_MEMBERS);
+    const UnrolledList all = expand_list(c, child(of, R_MEMBERS), R_MEMBERS);
     size_t count = 0;
-    for (Expansion it = all; it.node; advance(&it)) {
+    for (Expansion it = all.first; it.node; advance(&it)) {
         ++count;
     }
     fields->members = NEW(c->arena, Member, count);
-    for (Expansion it = all; it.node; advance(&it)) {
+    for (Expansion it = all.first; it.node; advance(&it)) {
         const Node *d = it.node;
         assert(d->kind == N_FIELD_DECL);
         c->turn = it.turn;
@@ -108,7 +108,7 @@ static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, T
         fields->members[i] =
             (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
     }
-    return !marked && c->syntax->error_count - before == of_types;
+    return !marked && all.is_whole && c->syntax->error_count - before == of_types;
 }
 typedef struct {
     Record *record;
@@ -134,8 +134,11 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
     Record *record = declaration->record;
     const Type type = declaration->type;
     const Tag visibility = declaration->visibility;
-    Expansion expansion = variant ? (Expansion){.node = members, .selected = true, .original = true}
-                                  : expand_list(c, members, R_MEMBERS);
+    const UnrolledList list =
+        variant ? (UnrolledList){.first = {.node = members, .selected = true, .original = true},
+                                 .is_whole = true}
+                : expand_list(c, members, R_MEMBERS);
+    Expansion expansion = list.first;
     size_t fields = 0;
     for (Expansion it = expansion; it.node; advance(&it)) {
         fields += it.selected;
@@ -233,7 +236,7 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
     if (record->derived && record->holds_ref) {
         derived_regions(c->arena, type, record, first);
     }
-    if (record->count != expected) {
+    if (record->count != expected || !list.is_whole) {
         record->invalid_fields = true;
     }
 }

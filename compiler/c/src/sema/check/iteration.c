@@ -181,12 +181,8 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     next->value.callee = method;
     const Type item = record_of(option)->members[0].type;
     const Node *pattern = required(n, R_PATTERN);
-    const size_t before = c->syntax->error_count;
     Expr *pat = check_pattern(c, pattern, item, c->bindings);
-    if (c->syntax->error_count == before && item.kind != UNKNOWN) {
-        Expr *unpack = make_expr(c, n, UNPACK, item, pat);
-        record_match(c, unpack);
-    }
+    record_match(c, make_expr(c, n, UNPACK, item, pat));
     Expr *some = make_variant(c, n, option, 0, pat);
     Expr *block = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
     Expr *arm = match_arm(c, n, some, block);

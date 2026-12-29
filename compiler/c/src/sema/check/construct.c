@@ -249,8 +249,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     ctor.type = type;
     const size_t length = variant ? variant->count : record->count;
     const Turn *saved = c->turn;
-    const size_t before_fields = c->syntax->error_count;
-    const Expansion fields = expand_list(c, written, R_FIELDS);
+    const UnrolledList fields = expand_list(c, written, R_FIELDS);
     if (!c->function || c->invalid_hint) {
         infer(g, type, want);
     }
@@ -269,9 +268,9 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     Expr **tail = &value->first;
     bool unmet = false;
-    bool named = before_fields == c->syntax->error_count;
+    bool named = fields.is_whole;
     LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
-    for (Expansion it = fields; it.node; advance(&it)) {
+    for (Expansion it = fields.first; it.node; advance(&it)) {
         c->turn = it.turn;
         c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *arg = it.node;

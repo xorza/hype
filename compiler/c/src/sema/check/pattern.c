@@ -456,7 +456,9 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         if (p.via != SHARED_REF) {
             p.via = type.kind;
         }
-        return make_expr(c, n, DEREF, type, read_pattern(p, n, *element_of(type)));
+        Expr *of = read_pattern(p, n, *element_of(type));
+        // What is wrong inside is so of the whole.
+        return make_expr(c, n, DEREF, of->type.kind == UNKNOWN ? unknown_type() : type, of);
     }
     if (turn) {
         ++c->variant_patterns;
@@ -481,11 +483,9 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         // No value of `Never` is made, so its parts are of `Never` too.
         const bool never = type.kind == NEVER;
-        if (!never) {
-            (void)require_type(c, n, type, turn->value.owner);
-        }
         const Type owner = turn->value.owner;
-        Expr *e = make_expr(c, n, VARIANT, owner, NULL);
+        const bool fits = never || require_type(c, n, type, owner);
+        Expr *e = make_expr(c, n, VARIANT, fits ? owner : unknown_type(), NULL);
         e->value.variant = v;
         Expr **tail = &e->first;
         if (!v->count && pat->kind != N_WILDCARD) {
@@ -585,11 +585,13 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         return make_expr(c, n, WILD, type, NULL);
     }
     if (n->kind == N_STR && type.kind == STR_TYPE) {
-        text_equality(c, n);
+        const bool equal = text_equality(c, n);
         Expr *text = check_string(c, n, type);
         if (text->type.kind != SHARED_REF) {
             require_type(c, n, type, text->type);
-            return make_expr(c, n, WILD, type, NULL);
+        }
+        if (!equal || text->type.kind != SHARED_REF) {
+            return make_expr(c, n, WILD, unknown_type(), NULL);
         }
         text->type = type;
         return text;
@@ -667,7 +669,7 @@ bool lends_part(Checker *c, const Expr *pattern, Expr *value) {
     if (lent) {
         lent_through(c, value, lent->node);
     }
-    return lent;
+    return lent != NULL;
 }
 enum { ALTERNATIVES_MAX = 1024 };
 static size_t combinations(const Expr *p) {

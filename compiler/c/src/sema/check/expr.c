@@ -263,7 +263,9 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
     const Parameter *param = parameter_named(c->generics, name);
     if (!b && param && param->node->kind == N_VALUE_PARAM) {
         Argument arg = c->generics.args[param->index];
-        Expr *value = make_expr(c, n, PARAM_VALUE, param->value_type, NULL);
+        // Of one whose type is wrong, which is told of, nothing is known.
+        const Type type = param->invalid_bound ? unknown_type() : param->value_type;
+        Expr *value = make_expr(c, n, PARAM_VALUE, type, NULL);
         if (arg.symbol) {
             value->value.parameter = arg.symbol;
         } else {

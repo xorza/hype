@@ -56,7 +56,7 @@ static Function *operator_method(Checker *c, const Node *n, Function *f, Type se
     return call;
 }
 
-void text_equality(Checker *c, const Node *n) {
+bool text_equality(Checker *c, const Node *n) {
     if (!c->checked->text_eq) {
         const Item *item =
             require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
@@ -65,9 +65,7 @@ void text_equality(Checker *c, const Node *n) {
             c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown_type());
         }
     }
-    if (!c->checked->text_eq) {
-        c->function->invalid = true;
-    }
+    return c->checked->text_eq != NULL;
 }
 
 static Expr *call_expr(Checker *c, const Node *n, Function *method, Expr *values) {

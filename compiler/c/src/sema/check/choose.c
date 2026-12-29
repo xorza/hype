@@ -133,7 +133,7 @@ Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect) {
 typedef struct {
     Role role;
     size_t count;
-    bool after_loop;
+    bool after_loop, is_whole;
     Expansion **tail;
 } ListBuilder;
 static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool selected) {
@@ -155,6 +155,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
         const Node *inner = required(n, R_INNER);
         if (inner->kind == N_IF) {
             const Branches cases = branches(c, n, inner);
+            list->is_whole = list->is_whole && (cases.count || !selected);
             const size_t before = list->count;
             size_t after = before;
             for (size_t i = 0; i < cases.count; ++i) {
@@ -172,6 +173,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
         } else if (inner->kind == N_FOR) {
             const Turn *outer = c->turn;
             const Turns loop = turns(c, inner);
+            list->is_whole = list->is_whole && (loop.is_known || !selected);
             for (size_t i = 0; i < loop.count; ++i) {
                 c->turn = &loop.first[i];
                 expand(c, list, child(required(inner, R_BODY), list->role), selected);
@@ -181,19 +183,22 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
         }
     }
 }
-Expansion expand_list(Checker *c, const Node *list, Role role) {
+UnrolledList expand_list(Checker *c, const Node *list, Role role) {
     for (const Node *n = list; n; n = n->next) {
         if (n->kind == N_COMPTIME) {
             Expansion *head = NULL;
-            ListBuilder b = {.role = role, .tail = &head};
+            ListBuilder b = {.role = role, .is_whole = true, .tail = &head};
             expand(c, &b, list, true);
-            if (!head) {
-                return (Expansion){0};
+            if (!b.is_whole && c->function) {
+                // What is wrong may be told of elsewhere, and what holds the list lacks a part.
+                c->function->invalid = true;
             }
-            return *head;
+            return (UnrolledList){.first = head ? *head : (Expansion){0}, .is_whole = b.is_whole};
         }
     }
-    return (Expansion){.node = list, .turn = c->turn, .selected = true, .original = true};
+    return (UnrolledList){
+        .first = {.node = list, .turn = c->turn, .selected = true, .original = true},
+        .is_whole = true};
 }
 void advance(Expansion *item) {
     if (item->original) {

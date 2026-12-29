@@ -35,6 +35,8 @@ struct Turn {
 typedef struct {
     Turn *first;
     size_t count;
+    // Whether what the loop goes over is known: what is wrong with it is told.
+    bool is_known;
 } Turns;
 typedef struct Expansion Expansion;
 struct Expansion {
@@ -45,6 +47,11 @@ struct Expansion {
     size_t prefix;
     Expansion *next;
 };
+typedef struct {
+    Expansion first;
+    // Whether what picks each branch and what each loop goes over is known.
+    bool is_whole;
+} UnrolledList;
 bool type_property(Text name);
 bool reflects(Checker *c, const Node *node);
 Reflected read_reflected(Checker *c, const Node *n);
@@ -66,4 +73,4 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value);
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee);
 const char *reflected_name(Checker *c, const Node *n);
 void advance(Expansion *item);
-Expansion expand_list(Checker *c, const Node *list, Role role);
+UnrolledList expand_list(Checker *c, const Node *list, Role role);

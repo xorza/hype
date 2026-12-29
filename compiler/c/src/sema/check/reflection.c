@@ -126,7 +126,7 @@ bool in_turn(const Checker *c) {
     while (turn && !turn->loop) {
         turn = turn->outer;
     }
-    return turn;
+    return turn != NULL;
 }
 const Turn *turn_named(const Checker *c, const Node *n) {
     for (const Turn *turn = c->turn; turn; turn = turn->outer) {
@@ -363,7 +363,7 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.kind = REFLECT_VARIANT;
             turn->value.part.variant = variant;
         }
-        return (Turns){.first = turn, .count = 1};
+        return (Turns){.first = turn, .count = 1, .is_known = true};
     }
     const size_t count = list_count(list);
     Function *body = c->function->enclosing ? c->function->enclosing : c->function;
@@ -391,14 +391,15 @@ Turns turns(Checker *c, const Node *loop) {
             turn->value.part.variant = &record_of(list.owner)->variants[i];
         }
     }
-    return (Turns){.first = first, .count = count};
+    return (Turns){.first = first, .count = count, .is_known = true};
 }
 Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     const Turn *outer = c->turn;
     LoopFrame frame = {.kind = UNROLLED, .outer = c->frame};
     c->frame = &frame;
     const Turns list = turns(c, loop);
-    Expr *block = statements(c, n, NULL);
+    Expr *block =
+        list.is_known ? statements(c, n, NULL) : make_expr(c, n, LITERAL, unknown_type(), NULL);
     Expr **tail = &block->first;
     for (size_t i = 0; i < list.count; ++i) {
         c->turn = &list.first[i];
