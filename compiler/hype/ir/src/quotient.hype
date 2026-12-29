@@ -1,0 +1,136 @@
+//! What a division by a known number is with no division: a product with what is near a power of two over that number, of which the high
+//! bits are the quotient, by [Granlund and Montgomery](https://gmplib.org/~tege/divcnst-pldi94.pdf).
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.panic.assert
+use run.random.Random
+
+/// How a number is divided by a known one.
+@derive(Copy, Eq)
+pub enum Quotient {
+    /// The low 64 bits of its product, which hold all of it, shifted to the right.
+    Low(by: u64, shift: u64),
+    /// The high 64 bits, shifted to the right.
+    High(by: u64, shift: u64),
+    /// By a number of 65 bits, whose highest is a one and is left out: the high 64 bits, and half of what the divided number is more than
+    /// those, shifted to the right.
+    HighAndHalf(by: u64, shift: u64),
+}
+
+comptime MOST: u64 = 0xffff_ffff_ffff_ffff
+
+/// That of the numbers up to `most` by `divisor`, which is no power of two.
+///
+/// Of `by = (2^n + rest) / divisor`, where `rest` is the least that leaves none, the product with `x` is `x * 2^n / divisor` and `x * rest / divisor`
+/// more. That is less than what the next number has more, so the quotient is right, where `x * rest < 2^n`.
+pub fn quotient(most: u64, divisor: u64) -> Quotient {
+    assert(divisor.count_ones() > 1)
+    for shift in 1_u64..64 {
+        let whole = 1_u64 << shift
+        let rest = divisor - whole % divisor
+        let by = (whole - 1) / divisor + 1
+        if most <= (whole - 1) / rest && most <= MOST / by {
+            return Quotient.Low(by:, shift:)
+        }
+    }
+    // The number of bits above the highest of the divisor's own is that of a quotient with 64.
+    let shift_max = 63 - u64.from(divisor.leading_zeros())
+    mut power = Power(over: 0, left: 1)
+    for bits in 1..65 + shift_max {
+        power.double(divisor)
+        if bits >= 64 {
+            let shift = bits - 64
+            if most.mul_wide(divisor - power.left).high < 1 << shift {
+                return Quotient.High(by: power.over + 1, shift:)
+            }
+        }
+    }
+    power.double(divisor)
+    Quotient.HighAndHalf(by: power.over.wrapping_add(1), shift: shift_max)
+}
+
+/// The low 64 bits of a power of two over a number, and what is left of it.
+struct Power { over: u64, left: u64 }
+
+impl Power {
+    /// Goes on to the next power.
+    fn double(self: &mut Self, divisor: u64) {
+        let need = divisor - self.left
+        let is_over = self.left >= need
+        self.over = self.over << 1 | if is_over { 1 } else { 0 }
+        self.left = if is_over { self.left - need } else { 2 * self.left }
+    }
+}
+
+impl Quotient {
+    @when(test)
+    fn of(self: Self, value: u64) -> u64 {
+        match self {
+            .Low(by:, shift:) => value * by >> shift,
+            .High(by:, shift:) => value.mul_wide(by).high >> shift,
+            .HighAndHalf(by:, shift:) => {
+                let high = value.mul_wide(by).high
+                (value - high >> 1) + high >> shift
+            },
+        }
+    }
+}
+
+@when(test)
+fn word(random: &mut Random) -> u64 {
+    mut word = 0_u64
+    for _ in 0_u32..3 {
+        word = word << 24 ^ u64.from(random.below(1 << 30))
+    }
+    word
+}
+
+test "a quotient by a product is that of a division" fn(heap: Heap) {
+    mut random = Random.new(7)
+    mut kinds = [0_usize, 0, 0]
+    for bits in 1_u64..65 {
+        let most = MOST >> 64 - bits
+        for nth in 0_u64..300 {
+            // Each up to 129 but the powers of two, those beside such a power, and any.
+            let divisor = if nth < 130 {
+                nth
+            } else if nth < 194 {
+                (1_u64 << nth - 130) - 1
+            } else if nth < 258 {
+                (1_u64 << nth - 194) + 1
+            } else {
+                word(&mut random) >> nth % 64
+            }
+            if divisor.count_ones() < 2 || divisor > most {
+                continue
+            }
+            let quotient = quotient(most, divisor)
+            kinds[match quotient {
+                .Low(..) => 0,
+                .High(..) => 1,
+                .HighAndHalf(..) => 2,
+            }] += 1
+            let last = most / divisor * divisor
+            let values = [
+                0,
+                1,
+                divisor - 1,
+                divisor,
+                min(divisor, most - 1) + 1,
+                last - 1,
+                last,
+                most,
+                word(&mut random) & most,
+                word(&mut random) & most,
+            ]
+            for value in &values {
+                assert(quotient.of(*value) == *value / divisor)
+            }
+        }
+    }
+    for count in &kinds {
+        assert(*count > 100)
+    }
+}

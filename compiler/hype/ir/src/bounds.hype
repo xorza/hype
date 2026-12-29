@@ -59,7 +59,8 @@ impl KnownBounds {
         Bounds(least: known.least, most: min(known.most, bound(function, value)))
     }
 
-    fn narrow(self: &mut Self, function: &Function, value: ValueId, to: Bounds) {
+    /// Learns that a value is in these bounds.
+    pub fn narrow(self: &mut Self, function: &Function, value: ValueId, to: Bounds) {
         let now = self.of(function, value)
         let least = max(now.least, to.least)
         let most = min(now.most, to.most)

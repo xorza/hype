@@ -36,7 +36,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   form have one result each. Refused: a run of results for each instruction, an index more to every use.
 - **The product of two words in 128 bits is one instruction on x86-64, `MulWide`, whose halves are `Given` too, and two on aarch64**, as
   [Go](https://github.com/golang/go/blob/master/src/cmd/compile/internal/ssa/_gen/ARM64.rules) has it, since `mul` gives both and `umulh` one. Refused: `MulHigh`
-  on both, a second product on x86-64, which has one unit for them.
+  and a product for the two on both, a second product on x86-64, which has one unit for them. Where the upper half alone is read, it is `MulHigh` on both.
 - **No branch and no address is made of `wrapping_` arithmetic, `& | ^`, a shift by a constant, `mul_wide`, an operation of `Simd` that is an instruction or a comparison kept as
   a value**, a promise to code that keeps a secret, held by `a_secret_is_branched_by_nowhere`, which reads the machine code of a choice, a comparison, a sum
   and a swap on both processors. `+`, `-`, `*`, `from` and a shift by an unknown count end in a jump to a panic, and `if`, `&&`, `||`, `==` of slices, an index
@@ -163,6 +163,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. They go through every operator, and take away a conversion that changes nothing too: the compiler is [0.8% smaller](../../../docs/research/2026-12-29-backend-measured.md#what-is-known-of-numbers) by a product, a quotient and
   a shift. Of numbers without a sign alone. Refused, as each [made nothing faster](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) and the compiler's code less than 1% smaller: how two numbers are related, but for `a >= b` before `a - b`, which Go's
   [`prove`](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/prove.go) follows. Numbers with a sign: both differences of `fib` unchecked made it 2% faster.
+- **A number without a sign is divided by a known one by a product**, as [Granlund and Montgomery](https://gmplib.org/~tege/divcnst-pldi94.pdf) have it and LLVM, GCC and Go do: a loop of such divisions takes [a quarter of the time](../../../docs/research/2026-12-29-backend-measured.md#what-is-known-of-numbers). What is
+  known of the number gives the shortest product that is right for it. Refused, until a program needs it: the same of numbers with a sign.
 - **Two shifts that turn a number are a rotation**, `x << 5 | x >> 27` of a `u32`, joined by `|`, `^` or `+`, as [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/generic.rules) has it: the hash of `tests/kernels` is 23% faster by it, and SHA-256, SHA-512, SHA-3 and
   ChaCha20 [25 to 30%](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Of 32 and 64 bits without a sign, which both processors rotate in a register. Refused: a function of `core` for it, as no code of the repository rotates by a count that is known only as the program runs, and it would be a second way to write what
   the compiler sees.

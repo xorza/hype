@@ -270,6 +270,12 @@ impl Machine for X64Assembler {
                 needs.lost.add(AnyReg.general(RAX))
                 needs.lost.add(AnyReg.general(RDX))
             },
+            .MulHigh(..) => {
+                needs.operands[0] = Need.In(AnyReg.general(RAX))
+                needs.result = Some(AnyReg.general(RDX))
+                needs.lost.add(AnyReg.general(RAX))
+                needs.lost.add(AnyReg.general(RDX))
+            },
             // The instruction compares with `rax` and gives what was there in it.
             .AtomicCompareSwap(..) => {
                 needs.operands[1] = Need.In(AnyReg.general(RAX))
@@ -527,10 +533,9 @@ impl Machine for X64Assembler {
             .LaneBits(..) => vector.write(self, step),
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size),
             .Hidden(..) => self.mov(given(result), word(places[0])),
-            .MulWide(..) => self.push(
+            .MulWide(..) | .MulHigh(..) => self.push(
                 Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(places[1])),
             ),
-            .MulHigh(..) => panic("one instruction gives both halves"),
             .EvenTiming(..) => panic("no processor of the kind has it"),
             // A plain load: the store is the one that waits, as compilers
             // [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).

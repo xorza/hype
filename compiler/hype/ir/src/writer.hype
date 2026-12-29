@@ -11,6 +11,7 @@ use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use known.KnownValues
 use memory.{Memory, Part, Written}
+use quotient.quotient
 use run.{Ended, trace}
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
@@ -291,6 +292,12 @@ impl Writer {
                     return self.push(Op.Int(op: BinOp.MulWrapping, ty:, lhs:, rhs:), class)
                 }
             },
+            .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => {
+                // By a power of two it is a shift or a mask by now, and by zero it is not reached.
+                if simplify.constant(&self.out, rhs) is Some(by) && by.count_ones() > 1 {
+                    return self.divided(lhs, by, op)
+                }
+            },
             .Const(..) |
             .Undefined |
             .Name(..) |
@@ -376,6 +383,44 @@ impl Writer {
         self.known.add(op, class, value)
         self.bounds.learn_int(&self.out, value)
         value
+    }
+
+    /// What is left of a number with no sign by a known one that is no power of two where `op` is `Rem`, else the quotient.
+    fn divided(self: &mut Self, value: ValueId, by: u64, op: Op) -> ValueId {
+        let Bounds(least:, most:) = self.bounds.of(&self.out, value)
+        let (first:, shift:) = match quotient(most, by) {
+            .Low(by:, shift:) => {
+                let by = self.constant(by, Class.Word)
+                (first: self.int(BinOp.MulWrapping, value, by), shift:)
+            },
+            .High(by:, shift:) => {
+                let by = self.constant(by, Class.Word)
+                (first: self.push(Op.MulHigh(lhs: value, rhs: by), Class.Word), shift:)
+            },
+            .HighAndHalf(by:, shift:) => {
+                let by = self.constant(by, Class.Word)
+                let high = self.push(Op.MulHigh(lhs: value, rhs: by), Class.Word)
+                let one = self.constant(1, Class.Word)
+                let more = self.int(BinOp.SubWrapping, value, high)
+                let half = self.int(BinOp.Shr, more, one)
+                (first: self.int(BinOp.AddWrapping, half, high), shift:)
+            },
+        }
+        let shift = self.constant(shift, Class.Word)
+        let quotient = self.int(BinOp.Shr, first, shift)
+        self.bounds.narrow(&self.out, quotient, Bounds(least: least / by, most: most / by))
+        if op is .Int(op: .Div, ..) {
+            return quotient
+        }
+        let by_value = self.constant(by, Class.Word)
+        let product = self.int(BinOp.MulWrapping, quotient, by_value)
+        let left = self.int(BinOp.SubWrapping, value, product)
+        self.bounds.narrow(&self.out, left, Bounds(least: 0, most: by - 1))
+        left
+    }
+
+    fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+        self.push(Op.Int(op:, ty: IntType.Usize, lhs:, rhs:), Class.Word)
     }
 
     /// Writes a copy as the values that are known to be in the bytes at `from`, where they are few. What is
