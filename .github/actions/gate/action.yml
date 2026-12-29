@@ -5,14 +5,15 @@ description: >
 runs:
   using: composite
   steps:
-    # What loads a library runs by musl's loader too, and the debuggers read the C library's debug information.
+    # What loads a library runs by musl's loader too, and the debuggers read the C library's debug information. TinyCC builds
+    # the bootstrap that the harness tests on x86-64.
     - name: what Linux lacks
       if: runner.os == 'Linux'
       shell: bash
       run: |
         echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
         sudo apt-get update
-        sudo apt-get install --yes --no-install-recommends musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
+        sudo apt-get install --yes --no-install-recommends tcc musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
     # Each step runs past an earlier failure, so one run reports every lane. `--locked` goes before the alias, as an
     # alias's own arguments end with clippy's.
     - shell: bash
@@ -26,7 +27,7 @@ runs:
       shell: bash
       working-directory: tests/harness
       run: cargo --locked gate-doc
-    # On Linux the harness tests TinyCC's build unless one is named, which the job `bootstrap-c` has it do.
+    # On Linux the harness tests TinyCC's build unless one is named, which on Arm the job `bootstrap-c` has it do.
     - name: Build the C bootstrap
       if: ${{ !cancelled() }}
       shell: bash
@@ -36,9 +37,10 @@ runs:
       # What is written is a path of the runner's own.
       run: | # zizmor: ignore[github-env]
         cmake --workflow native
-        if [ "$RUNNER_OS" = Linux ]; then
-          echo "HYPE_BOOTSTRAP=$GITHUB_WORKSPACE/build/c/native/bootstrap-c" >> "$GITHUB_ENV"
-        fi
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+        Linux-X64) cmake --workflow tcc ;;
+        Linux-*) echo "HYPE_BOOTSTRAP=$GITHUB_WORKSPACE/build/c/native/bootstrap-c" >> "$GITHUB_ENV" ;;
+        esac
     # The build apart from the run, so the log shows the time of each.
     - if: ${{ !cancelled() }}
       shell: bash

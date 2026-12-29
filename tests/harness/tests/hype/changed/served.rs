@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use harness::{Mutator, Suite, side_by_side};
 
+use crate::changed::{at_least, is_tested};
 use crate::compared::cases;
 use crate::lsp::{Server, actions, asked, changed, opened, real, uri, written};
 
@@ -43,6 +44,8 @@ fn no_text_of_a_file_ends_the_server() {
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
         .into_iter()
         .flat_map(|suite| cases("lsp", &suite.corpus()))
+        // Whole, as the second copy is a change to what the first left in the server.
+        .filter(|case| is_tested(&case.name()))
         .map(|case| real(&case.folder))
         .filter(|folder| folder.join("src/main.hype").exists())
         .filter(|folder| !UNREAD.iter().any(|case| folder.ends_with(case)))
@@ -104,5 +107,5 @@ fn no_text_of_a_file_ends_the_server() {
         }
     });
     // Some of the texts lack something.
-    assert!(picked_count.into_inner() >= 10);
+    assert!(picked_count.into_inner() >= at_least(10));
 }

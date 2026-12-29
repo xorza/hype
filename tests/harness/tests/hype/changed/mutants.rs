@@ -6,8 +6,8 @@ use std::path::Path;
 
 use harness::{Fixture, Mutator, Suite, side_by_side};
 
-use crate::asked::Compiler;
-use crate::asked::NOWHERE;
+use crate::asked::{Compiler, NOWHERE};
+use crate::changed::{at_least, is_tested};
 use crate::compared::{Batch, Check, Expects, Files, Given, hold};
 use crate::host::TARGETS;
 use crate::program::Program;
@@ -23,6 +23,11 @@ struct Mutant<'t> {
     text: String,
     /// Whether every file parses.
     parses: bool,
+}
+
+/// What a copy is told by, among those of all suites.
+fn mutant_name(case: &str, nth: usize) -> String {
+    format!("{case}_{nth}")
 }
 
 /// Changed copies of every case.
@@ -43,7 +48,10 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
                 // Most of these parse, and few are right.
                 _ => mutator.replace_word(&mut text),
             }
-            written.push((case, nth, file, text));
+            // Each is drawn, so one is the same whichever are tested.
+            if is_tested(&mutant_name(case.case(), nth)) {
+                written.push((case, nth, file, text));
+            }
         }
     }
     let files = cases.iter().flat_map(Fixture::files);
@@ -94,7 +102,7 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
     // Of those that do not parse, and of those that do.
     let mut counts = [0; 2];
     for mutant in mutants {
-        let mutant_name = format!("{}_{}", mutant.case.case(), mutant.nth);
+        let mutant_name = mutant_name(mutant.case.case(), mutant.nth);
         let is_new = names.insert(mutant_name.clone());
         assert!(is_new, "two changed copies are {mutant_name}");
         let case = mutant.case.with_text(mutant.file, &mutant.text);
@@ -174,7 +182,7 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
         checks.extend(alone);
         batches.extend(together);
     }
-    assert!(batches.len() > 40, "{}", batches.len());
+    assert!(batches.len() > at_least(40), "{}", batches.len());
     let wrong = side_by_side(&batches, |_, batch| batch.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
     hold(&checks);

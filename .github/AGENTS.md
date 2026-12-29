@@ -4,8 +4,8 @@ What CI runs is in `workflows/`, and what it runs by is decided here.
 
 - **CI uses no action but GitHub's own and those of `.github/actions/`.** What it needs is particular, as the compilers of every system in one artifact, or Mesa and GameInput on Windows. [Odin](https://github.com/odin-lang/Odin/blob/master/.github/workflows/ci.yml) and [Crystal](https://github.com/crystal-lang/crystal/blob/master/.github/workflows/linux.yml) do so too.
   - Cost: what several need, as a new version of Mesa, is changed in each.
-- **`actionlint` and `zizmor` are fetched at a version and held to a hash.**
-  - Cost: a new version is taken by hand, as Dependabot reads neither.
+- **`actionlint`, `zizmor` and the CLI of tree-sitter are fetched at a version and held to a hash.**
+  - Cost: a new version is taken by hand, as Dependabot reads none of them.
 - **The repository's settings take no action but GitHub's own, and each by a full hash**, so GitHub refuses what the rule above does.
 - **One job builds the compiler for every system, and each job that needs it takes it**, by `.github/actions/compiler`, as the first one, which is not optimized, is most of what a build costs. The harness of each machine [holds it](../tests/harness/AGENTS.md) to what its own bootstrap leads to. The job `bootstrap-c` takes none, and so judges the bootstrap where that compiler does not build.
   - Cost: the jobs after it then say nothing.

@@ -2,6 +2,7 @@
 
 use harness::{Fixture, Mutator, side_by_side};
 
+use crate::changed::{at_least, is_tested};
 use crate::formatter::{every_file, formatted, sources_of};
 
 #[test]
@@ -14,14 +15,16 @@ fn a_changed_file_that_parses_keeps_what_it_says() {
         let sources = sources_of(path, text);
         for nth in Fixture::parse(path, text).changeable() {
             // Each from the file itself, as a second change rarely leaves a text that parses.
-            for _ in 0..CHANGES {
+            for change in 0..CHANGES {
                 let mut source = sources[nth].clone();
                 mutator.mutate(&mut source.text);
-                changed.push(source);
+                if is_tested(&format!("{path}/{nth}/{change}")) {
+                    changed.push(source);
+                }
             }
         }
         changed
     });
     let count = formatted(changed.concat()).len();
-    assert!(count > 300, "{count}");
+    assert!(count > at_least(300), "{count}");
 }

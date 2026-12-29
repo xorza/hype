@@ -12,7 +12,7 @@ use harness::side_by_side;
 use crate::SCRATCH;
 use crate::beside::repository_beside;
 use crate::bootstrap::PEER;
-use crate::host::{HOST, TARGETS, executable_name};
+use crate::host::{HOST, TARGETS, debug_file, executable_name};
 use crate::run::{Run, WELL, ended, ended_first, printed, transcript, write_program};
 
 type Digest = [u8; sha256::DIGEST_LEN];
@@ -27,29 +27,51 @@ static GIVEN: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     Some(folder.canonicalize().unwrap())
 });
 
-/// The compiler in Hype: the one of [`GIVEN`], the one that an earlier run kept, where that is of the same sources, or built once a
+/// Whether this run tests all that there is, as CI does, and not the part of it that a machine does.
+pub(crate) fn is_whole_run() -> bool {
+    GIVEN.is_some()
+}
+
+/// The compiler in Hype.
+pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| STARTED.path.clone());
+
+/// The compiler that the tests run, and what it started at.
+struct Started {
+    path: PathBuf,
+    at: Start,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Given,
+    Kept,
+    Bootstrap,
+}
+
+/// The one of [`GIVEN`], the one that an earlier run kept, where that is of the same sources, or built once a
 /// process: by itself, as the one a user runs is, so what these tests run is optimized. A kept one of other sources starts it where it
 /// can, as what the bootstrap builds is not optimized and takes five times as long to build the next.
-pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
+static STARTED: LazyLock<Started> = LazyLock::new(|| {
     let sources = &*SOURCES;
     let folder = sources.root.join("build").join(*HOST);
     fs::create_dir_all(&folder).unwrap();
     let name = executable_name("hype", *HOST);
     let path = folder.join(&name);
     let kept = Kept::of_host();
-    let ready = if let Some(given) = &*GIVEN {
-        given.join(*HOST).join(name)
+    let (ready, at) = if let Some(given) = &*GIVEN {
+        (given.join(*HOST).join(name), Start::Given)
     } else if kept.is_of(&sources.files) {
-        kept.compiler
+        (kept.compiler, Start::Kept)
     } else if kept.compiler.exists()
         && let Ok(path) = built_twice(&kept.compiler, &folder)
     {
-        return path;
+        let at = Start::Kept;
+        return Started { path, at };
     } else {
-        BY_BOOTSTRAP.clone().unwrap()
+        (BY_BOOTSTRAP.clone().unwrap(), Start::Bootstrap)
     };
     write_program(|| fs::copy(ready, &path).map(drop));
-    path
+    Started { path, at }
 });
 
 /// The same compiler, started by the bootstrap.
@@ -57,6 +79,9 @@ static BY_BOOTSTRAP: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
     let folder = SCRATCH.folder("self/by_bootstrap", &[]);
     built_twice(PEER.compiler(), &folder)
 });
+
+/// What the first compiler of the chain is asked to build where it does not build the next one: a program of many forms.
+const PROOF: &str = "examples/tour";
 
 /// The copy of the repository's workspace that this process builds its compilers from.
 struct Sources {
@@ -144,17 +169,19 @@ pub(crate) fn built_for(target: &str) -> &'static Path {
 fn built_twice(compiler: &Path, folder: &Path) -> Result<PathBuf, String> {
     let first = folder.join(executable_name("first", *HOST));
     let second = folder.join(executable_name("hype", *HOST));
-    for (compiler, output) in [(compiler, &first), (&first, &second)] {
-        let args = ["build", "--output", output.to_str().unwrap(), PACKAGE];
-        let built = transcript(ended_first(
-            Command::new(compiler).args(args),
-            &SOURCES.root,
-        ));
-        if built != WELL {
-            return Err(built);
-        }
-    }
+    build_first(compiler, PACKAGE, &first)?;
+    build_first(&first, PACKAGE, &second)?;
     Ok(second)
+}
+
+/// Has `compiler` write the program of a package of [`SOURCES`] to `output`, with no wait for a slot, or gives what it said.
+fn build_first(compiler: &Path, package: &str, output: &Path) -> Result<(), String> {
+    let args = ["build", "--output", output.to_str().unwrap(), package];
+    let built = transcript(ended_first(
+        Command::new(compiler).args(args),
+        &SOURCES.root,
+    ));
+    if built == WELL { Ok(()) } else { Err(built) }
 }
 
 /// The files of any target that two folders of compilers do not have alike, by their paths.
@@ -235,28 +262,47 @@ pub(crate) fn hype(folder: &Path, args: &[&str]) -> Run {
     ended(Command::new(&*COMPILER).args(args), folder)
 }
 
-/// What the tests run is what the bootstrap leads to, whichever built it.
+/// What the tests run is what the bootstrap leads to, whichever built it. Where the kept one did, the first compiler of the
+/// bootstrap builds a small program alone, as to build the next compiler takes it longer than all other tests take.
 pub(crate) fn hold_to_the_bootstrap() {
-    let by_bootstrap = fs::read(BY_BOOTSTRAP.as_ref().unwrap()).unwrap();
-    let is_same = fs::read(&*COMPILER).unwrap() == by_bootstrap;
-    if GIVEN.is_some() {
-        assert!(
-            is_same,
-            "the bootstrap of this machine leads to another compiler than the one of `HYPE_COMPILERS`"
-        );
-        return;
-    }
+    let is_same = match STARTED.at {
+        Start::Given => {
+            let by_bootstrap = fs::read(BY_BOOTSTRAP.as_ref().unwrap()).unwrap();
+            assert!(
+                fs::read(&*COMPILER).unwrap() == by_bootstrap,
+                "the bootstrap of this machine leads to another compiler than the one of `HYPE_COMPILERS`"
+            );
+            return;
+        }
+        Start::Kept => is_proven_by_the_first(),
+        Start::Bootstrap => true,
+    };
     let kept = Kept::of_host();
     if !is_same {
         fs::remove_file(kept.compiler).unwrap();
         panic!(
-            "the compiler that the last run kept is or builds another one than the bootstrap does. It is \
-             removed, so the next run starts at the bootstrap"
+            "the compiler that the last run kept is or builds one that writes `{PROOF}` otherwise than what \
+             the bootstrap builds. It is removed, so the next run starts at the bootstrap"
         );
     }
     if !kept.is_of(&SOURCES.files) {
         kept.keep(&SOURCES.files, &COMPILER);
     }
+}
+
+/// Whether what the bootstrap builds writes the program of [`PROOF`] and its debug file as [`COMPILER`] does.
+fn is_proven_by_the_first() -> bool {
+    let folder = SCRATCH.folder("self/proof", &[]);
+    let first = folder.join(executable_name("first", *HOST));
+    build_first(PEER.compiler(), PACKAGE, &first).unwrap();
+    let [by_first, by_kept] = [("first", &first), ("kept", &*COMPILER)].map(|(name, compiler)| {
+        let folder = folder.join(format!("by_{name}"));
+        fs::create_dir(&folder).unwrap();
+        let output = folder.join(executable_name("tour", *HOST));
+        build_first(compiler, PROOF, &output).unwrap();
+        (fs::read(&output).unwrap(), debug_file(&output, *HOST))
+    });
+    by_first == by_kept
 }
 
 /// So the one that runs here, built by itself or kept, builds itself again, and they are the same.

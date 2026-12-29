@@ -1,4 +1,4 @@
-"""The grammars against the compiler, run by hand after a change to either.
+"""The grammars against the compiler, run by CI, and by hand after a change to either.
 
 - The generated parser is what `tree-sitter generate` writes from `grammar.js` today, as Zed
   compiles the committed one.
@@ -247,7 +247,7 @@ def check_field_map(grammar: Path) -> int:
 
 
 # The CLI the committed parser is from: another writes other C from the same grammar. A new one is
-# taken by generating the parser anew with it.
+# taken by generating the parser anew with it, and in `ci.yml`, which fetches it.
 CLI_VERSION = "0.27.3"
 
 

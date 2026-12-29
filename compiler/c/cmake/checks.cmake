@@ -65,6 +65,11 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
         endif()
     endif()
 elseif(MSVC)
+    # As `-O2` above: by CMake's own flags, `/Od` and `/RTC1`, the tests take twice as long as on TinyCC's build. The compiler
+    # refuses the checks of the second beside `/O2`.
+    set(CMAKE_MSVC_RUNTIME_CHECKS "")
+    string(REGEX REPLACE "/O[^ ]*" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+    target_compile_options(checks INTERFACE $<$<CONFIG:Debug>:/O2>)
     # What `/W4` leaves off, by https://learn.microsoft.com/en-us/cpp/preprocessor/compiler-warnings-that-are-off-by-default:
     # an enumerator that a `switch` lacks, conversions, comparisons, format strings, an expression of no effect and a
     # `case` that falls through.

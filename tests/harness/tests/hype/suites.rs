@@ -326,17 +326,15 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
         .enumerate()
         .map(|(nth, text)| (format!("made_{nth}"), text))
         .collect();
-    for suite in [Suite::Interpret, Suite::Run] {
-        for path in suite.corpus().cases() {
-            let text = fs::read_to_string(&path).unwrap();
-            let is_several = text.matches("package.hon\n").count() > 1;
-            if suite == Suite::Interpret || is_several {
-                let name = path.file_stem().unwrap().to_str().unwrap();
-                cases.push((String::from(name), text));
-            }
+    let made_count = cases.len();
+    for path in Suite::Run.corpus().cases() {
+        let text = fs::read_to_string(&path).unwrap();
+        if text.matches("package.hon\n").count() > 1 {
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            cases.push((String::from(name), text));
         }
     }
-    assert!(cases.len() > 35, "{}", cases.len());
+    assert!(cases.len() > made_count);
     let group = asked.place("given");
     let ends = side_by_side(&cases, |_, (name, text)| {
         let case = Fixture::parse(name, text);
@@ -360,7 +358,7 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
     });
     let is_right = ends.iter().map(|end| *end == End::Status(0));
     assert_eq!(
-        is_right.take(11).collect::<Vec<_>>(),
+        is_right.take(made_count).collect::<Vec<_>>(),
         [
             true, true, false, false, false, false, true, false, false, true, false
         ]

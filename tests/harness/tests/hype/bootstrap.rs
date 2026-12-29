@@ -80,8 +80,8 @@ impl Bootstrap {
     }
 }
 
-/// It starts among the first, as libtest takes tests by their names and so by their modules, and it ends the last of all: most of
-/// what a compiler that is not optimized does to build another one is one thread's.
+/// It starts among the first, as libtest takes tests by their names and so by their modules: most of what a compiler that is
+/// not optimized does to build another one is one thread's, by which the whole chain ends the last of all.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn it_leads_to_the_compiler_that_the_tests_run() {

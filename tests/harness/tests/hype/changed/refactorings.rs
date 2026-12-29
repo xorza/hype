@@ -9,8 +9,9 @@ use std::sync::Mutex;
 
 use harness::{Mutator, Suite, remove_folder, side_by_side};
 
+use crate::changed::{at_least, is_tested};
 use crate::compared::cases;
-use crate::compiler::hype;
+use crate::compiler::{hype, is_whole_run};
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Position, Server, actions, after, changed, edited, opened, real, unquoted, uri};
 use crate::run::{End, ended, transcript};
@@ -102,6 +103,7 @@ fn a_program_in_another_form_does_what_it_did() {
         !name.starts_with("panic_assert")
             && name != "field_order"
             && Mutator::seed_of(&name).is_multiple_of(STEP)
+            && is_tested(&name)
     });
     // How often each was made, and refused once it was picked.
     let counts: Mutex<BTreeMap<String, [usize; 2]>> = Mutex::default();
@@ -195,11 +197,13 @@ fn a_program_in_another_form_does_what_it_did() {
     assert!(wrong.is_empty(), "{wrong}");
     let counts = counts.into_inner().unwrap();
     eprintln!("{counts:?}");
-    assert_eq!(counts.len(), REFACTORINGS);
+    if is_whole_run() {
+        assert_eq!(counts.len(), REFACTORINGS);
+    }
     let [made, refused] = counts
         .into_values()
         .fold([0, 0], |sum, one| [sum[0] + one[0], sum[1] + one[1]]);
     // One is offered where it may be made, but for what the whole check alone tells.
-    assert!(made >= 400);
+    assert!(made >= at_least(400), "{made}");
     assert!(refused * 10 <= made);
 }

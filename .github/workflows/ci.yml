@@ -70,7 +70,7 @@ jobs:
       - uses: ./.github/actions/compiler
       - uses: ./.github/actions/gate
 
-  # Each build of the compiler in C, tested by itself.
+  # Each build of the compiler in C that `gate` does not test, by itself.
   bootstrap-c:
     name: bootstrap-c (${{ matrix.os }}, ${{ matrix.preset }})
     runs-on: ${{ matrix.os }}
@@ -86,9 +86,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04]
-        preset: [tcc, debug, asan, msan, release]
         include:
+          - { os: ubuntu-26.04, preset: asan }
+          - { os: ubuntu-26.04, preset: msan }
           - { os: ubuntu-26.04-arm, preset: tcc }
           - { os: windows-2025, preset: tcc }
     steps:
@@ -324,11 +324,34 @@ jobs:
       - if: ${{ !cancelled() }}
         run: .github/macos_test.py
 
+  # The grammars of the editors, held to the compiler's cases and to its lists of words.
+  grammars:
+    name: grammars
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      # The version that `check_grammars.py` names.
+      TREE_SITTER: https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.3/tree-sitter-linux-x64.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commit that Zed's extension pins, and which branches have it.
+          fetch-depth: 0
+      - run: |
+          mkdir "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/bin"
+          curl --fail --silent --show-error --location --retry 5 --output tree-sitter.gz "$TREE_SITTER"
+          echo "7e2749220beb2aa6cfdde777b71539bd6dfbbcaf6ad5ecf5c2fe19eeeabb2c6e *tree-sitter.gz" | sha256sum --check
+          gunzip tree-sitter.gz
+          chmod +x tree-sitter
+          PATH="$PWD:$PATH" python3 "$GITHUB_WORKSPACE/editors/check_grammars.py"
+
   # The one check that a pull request waits for, so a job may be renamed. Where no Mac came, `macos` has passed, with a
   # warning. A new job joins `needs`.
   result:
     name: result
-    needs: [compiler, gate, bootstrap-c, checks-c, changed, sanitizers, library, macos, workflows]
+    needs: [compiler, gate, bootstrap-c, checks-c, changed, sanitizers, library, macos, workflows, grammars]
     if: always() # GitHub takes a check that was skipped as passed.
     runs-on: ubuntu-26.04
     timeout-minutes: 5

@@ -57,20 +57,8 @@ An item leaves this file when it lands. A missing number is of one that was refu
    - **`insert` of `Map` and `OrderedMap` gives nothing, and `replace` the old value**, as 237 of 382 calls drop it. `Set.insert` goes on to say whether the value is new, which 71 of 121 calls read.
    - **The call that ends a digest or an encoder is `finish`**, the most bytes that a call takes are `bytes_max`, limits are given by value, and a wait that is stopped or late is the one `WaitError`.
 
-## Tests, CI and documents
+## Documents and decisions
 
-The gate takes 212 s and 2,900 s of processor time. Items 27 to 29 should bring it to some 135 s, which is computed and not measured.
-
-27. **A machine tests a quarter of the changed copies, and CI all of them.** They are 37% of the processor time of the gate. The quarter is fixed by the hash of a copy's name, so two runs say the same. `HYPE_COMPILERS`, as in CI, takes all.
-   - Refused: a run by night of copies that nobody tried, which may be red with no change.
-   - Cost: a difference may be told by CI alone.
-28. **A small proof of the chain from the bootstrap here, the whole one in CI.** The whole one ends 186 s in, so nothing else makes the gate shorter. On a machine the first compiler is built, in 8.6 s, and builds `examples/tour`, in 3.7 s, whose bytes and debug file have to be the kept compiler's. Where no compiler is kept, or `HYPE_COMPILERS` is set, the whole chain runs.
-   - Cost: a mistake of the bootstrap that only the whole compiler shows is told by CI.
-29. **`--stdin` is held to the disk by the cases made for it**: the eleven packages that are made and the four cases of several packages, without the 24 of `interpret/`, which differ in what they do as they run. That is 95 s of processor time.
-31. **CI.**
-   - `/O2` in place of `/RTC1` for MSVC's `Debug`, as GCC and Clang have `-O2` there. Its tests take 217 s, against 102 s of TinyCC's on the same system.
-   - `editors/check_grammars.py`, with the tree-sitter CLI fetched at a version and held to a hash as `actionlint` is. It takes 8 s and is green.
-   - Four jobs of `bootstrap-c` for seven: without `debug`, which `asan` contains, `release`, whose output `checks-c` compares, and TinyCC on x86-64 Linux, which `gate` then tests as a machine does.
 32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: `NtOpenFile` for a name in an open folder, the option that the entry itself calls Rust's and Go's; `RtlGetLastNtStatus` for why a file is refused; the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold. The first two come with batch 7 of the library's review, which rewrites the same functions.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
 
@@ -79,15 +67,14 @@ The gate takes 212 s and 2,900 s of processor time. Items 27 to 29 should bring 
 This is the one order of three documents. C4 is batch 4 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
 ```
-1 gate ─> 2 what is wrong: C1 ─┬─> C2 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
-                               └─> L1 … L12 ─┘                       └─> 9b the insides of the C compiler: C9 … C17
+2 what is wrong: C1 ─┬─> C2 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+                     └─> L1 … L12 ─┘                       └─> 9b the insides of the C compiler: C9 … C17
 ```
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-1. **The gate**: 27, 28, 29, 31. All that follows runs it, and the grammars are checked by CI before they change. Measured before and after.
 2. **What is wrong today**: C1 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
    - C1 is first, as its rule may refuse code of `library/` and of the compiler, and what is written after it is held to it.
    - Then the two reviews share no source file, only the harness and the cases, so they may go side by side.
@@ -105,7 +92,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Wrong today, whatever is decided
 
-- `tests/harness/AGENTS.md` says that CI runs the same lanes, and on Linux it tests another build of the bootstrap. By item 31 that is so on Arm alone, which the sentence then says.
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.
 
 ## Looked at, and to stay

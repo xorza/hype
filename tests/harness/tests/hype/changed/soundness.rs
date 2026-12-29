@@ -7,6 +7,7 @@ use std::time::Duration;
 use harness::{Fixture, Mutator, Suite, is_hon_path, side_by_side};
 
 use crate::asked::{Compiler, NOWHERE};
+use crate::changed::{at_least, is_tested};
 use crate::compared::Given;
 use crate::host::HOST;
 use crate::program::Program;
@@ -130,12 +131,14 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
             for text in texts {
                 let name = format!("{}_{nth}", case.case());
                 nth += 1;
-                changed.push(Changed {
-                    case,
-                    name,
-                    file,
-                    text,
-                });
+                if is_tested(&name) {
+                    changed.push(Changed {
+                        case,
+                        name,
+                        file,
+                        text,
+                    });
+                }
             }
         }
     }
@@ -184,8 +187,8 @@ fn no_accepted_program_does_what_is_undefined() {
         }
     }
     println!("{run_count} programs were checked, and {ended_count} ran to an end");
-    assert!(run_count > 1000, "{run_count}");
-    assert!(ended_count > 50, "{ended_count}");
+    assert!(run_count > at_least(1000), "{run_count}");
+    assert!(ended_count > at_least(50), "{ended_count}");
     assert!(
         wrong.is_empty(),
         "accepted, and does what is undefined:\n{wrong}"

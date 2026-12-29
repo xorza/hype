@@ -9,6 +9,7 @@ use harness::{Mutator, hype_files, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
+use crate::changed::is_tested;
 use crate::compared::first_difference;
 use crate::compiler::COMPILER;
 use crate::run::{ended, printed};
@@ -35,9 +36,11 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
             let mut text = fs::read_to_string(root.join(path)).unwrap();
             let (_, extension) = path.rsplit_once('.').unwrap();
             let mut mutator = Mutator::of(path);
-            for _ in 0..MUTANTS_PER_CASE {
+            for nth in 0..MUTANTS_PER_CASE {
                 mutator.mutate(&mut text);
-                mutants.push((format!("{}.{extension}", mutants.len()), text.clone()));
+                if is_tested(&format!("{path}/{nth}")) {
+                    mutants.push((format!("{}.{extension}", mutants.len()), text.clone()));
+                }
             }
         }
         let written: Vec<(&str, &[u8])> = mutants
