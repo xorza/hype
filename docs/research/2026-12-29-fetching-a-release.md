@@ -1,6 +1,6 @@
 # What a fetch of a release takes, by what is left out
 
-`git` 2.98 over `https` from a common host, each into a new bare repository, `--depth=1 --no-tags`, two runs each. The first repository is
+`git` 2.98 over `https` from a common host, each into a new bare repository, `--depth=1 --no-tags`, two runs of the first two rows and one of the others. The first repository is
 source alone, 49 files that are read. The second is a game with 350 MB of models, pictures and sounds, of which 19 small files are read.
 
 | What is asked for | Source alone | With 350 MB |
