@@ -8,11 +8,11 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use hir.{Expr, ExprId, PatId}
+use hir.{ExprId, PatId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.pattern_error.PatternError
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use resolve.Resolver
 use source.location.Location
 use value.symbol.Symbol
