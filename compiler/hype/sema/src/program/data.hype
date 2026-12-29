@@ -26,7 +26,7 @@ export struct Data {
 }
 
 impl Data {
-    pub fn new(heap: Heap) -> Data {
+    export fn new(heap: Heap) -> Data {
         Data(
             globals: Table.new(heap),
             bytes: Vec.new(heap),

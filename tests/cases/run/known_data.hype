@@ -1,0 +1,94 @@
+//- package.hon
+Package(
+    name: "corpus.known_data",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+// What a program reads of its own data at a place that is known is known too: each width, with its sign
+// or without, what a reference in it refers to, and that at an index which only the run gives.
+use core.marker.Copy
+use std.out.Out
+
+@derive(Copy)
+struct Inner { name: &Str, low: i8, many: &[u16] }
+
+@derive(Copy)
+enum Shape { Dot, Round(radius: u32), Wide(by: f32) }
+
+@derive(Copy)
+struct Whole {
+    a: u8,
+    b: i8,
+    c: u16,
+    d: i16,
+    e: u32,
+    f: i32,
+    g: u64,
+    h: i64,
+    x: f32,
+    y: f64,
+    is_set: bool,
+    letter: char,
+    none: Option<u32>,
+    some: Option<i16>,
+    dot: Shape,
+    round: Shape,
+    wide: Shape,
+    inner: Inner,
+    outer: &Inner,
+    list: Array<i32, 4>,
+}
+
+comptime OUTER = Inner(name: "outer", low: -7, many: &[500, 600, 65535])
+
+comptime WHOLE = Whole(
+    a: 200,
+    b: -100,
+    c: 60000,
+    d: -30000,
+    e: 4_000_000_000,
+    f: -2_000_000_000,
+    g: 0xfedc_ba98_7654_3210,
+    h: -9_000_000_000_000_000_000,
+    x: -1.5,
+    y: 0.1,
+    is_set: true,
+    letter: 'ж',
+    none: None,
+    some: Some(-2),
+    dot: Shape.Dot,
+    round: Shape.Round(77),
+    wide: Shape.Wide(2.25),
+    inner: Inner(name: "inner", low: -128, many: &[7]),
+    outer: &OUTER,
+    list: [-1, 2, -3, 4],
+)
+
+fn area(shape: Shape) -> f32 {
+    match shape {
+        .Dot => 0.0,
+        .Round(radius) => f32.from(radius) * 2.0,
+        .Wide(by) => by,
+    }
+}
+
+/// Is no constant, as nothing goes into another function that is cold.
+@cold
+fn one() -> usize {
+    1
+}
+
+fn main{Out}() {
+    let whole = &WHOLE
+    Out.print("${whole.a} ${whole.b} ${whole.c} ${whole.d} ${whole.e} ${whole.f}")
+    Out.print("${whole.g} ${whole.h} ${whole.x} ${whole.y} ${whole.is_set} ${whole.letter}")
+    Out.print("${whole.none is None} ${whole.some else 5}")
+    Out.print("${area(whole.dot)} ${area(whole.round)} ${area(whole.wide)}")
+    Out.print(
+        "${whole.inner.name} ${whole.inner.low} ${whole.inner.many.len()} ${whole.inner.many[0]}",
+    )
+    Out.print("${whole.outer.name} ${whole.outer.low} ${whole.outer.many[2]} ${whole.list[2]}")
+    let at = one()
+    Out.print("${whole.outer.many[at]} ${whole.list[at + 1]} ${whole.list[at - 1]}")
+}

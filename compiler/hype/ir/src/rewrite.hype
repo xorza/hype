@@ -17,6 +17,7 @@ use memory.{Cells, NOTHING}
 use order.Order
 use pieces.{Piece, Pieces}
 use preds.Preds
+use sema.program.data.Data
 use tracker.Tracker
 use writer.{Mark, Writer}
 
@@ -94,10 +95,10 @@ struct Way {
 struct Open { to: BlockId, args: Run, way: usize, origin: Id<Origin> }
 
 impl Rewriter {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap, data: &Data) -> Self {
         Rewriter(
             heap:,
-            writer: Writer.new(heap),
+            writer: Writer.new(heap, data),
             preds: Preds.new(heap),
             live: Live.new(heap),
             dominators: Dominators.new(heap),
@@ -766,7 +767,8 @@ impl Rewriter {
 test "a loop with two entries that nothing leads to is left out" fn(heap: Heap) {
     // The test of the first block always holds, so only 1 is led to: 3 and 4 lead to each other.
     mut function = graph(heap, &[&[1, 2], &[], &[3, 4], &[4], &[3]])
-    Rewriter.new(heap).rewrite(&mut function).drop()
+    let data = Data.new(heap)
+    Rewriter.new(heap, &data).rewrite(&mut function).drop()
     assert(function.blocks.len() == 1)
     assert(function.blocks[ENTRY].end is .Stop)
 }

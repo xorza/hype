@@ -42,6 +42,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - the id of a build by XXH64, and the checksum of its debug file on all threads: 3.4% less processor time of a build
 - room for the object's lists asked for once: 50 ms less wall time of a build
 - pages of the heap from chunks of 4 MiB, on Linux: 7% less wall time of a build, 0.8 s less of the kernel's, 24% more memory at its peak
+- a load of the program's own data at a known place is what is there: 2% less code, 4% fewer misses of both first caches
 
 ## Refused
 

@@ -150,6 +150,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   bytes are all known is written as the values in them, 8 at the most. An enum that was made to be moved is then made where it goes, and no wide load
   waits for the narrow stores before it: the compiler's code is [2.3% smaller and as much faster](../../../docs/research/2026-12-29-backend-measured.md#copies-of-what-was-just-made). Refused: the bytes a variant leaves out taken for
   known without it, as what was there before may be read by who has their address.
+- **A load of the program's data at a known place is what is there**, a number or the address that a reference holds, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Analysis/ConstantFolding.cpp) has it. So what a `comptime` struct or `Option` says
+  takes away the branch that asks it, which makes the compiler [2% smaller](../../../docs/research/2026-12-29-backend-measured.md#what-the-programs-data-holds). Refused: a vector of it, which would be loaded all the same.
 - **A load of the first bytes of a vector that is known to be there takes them from its register**, as of `a.to_array()[0]`. Refused, until a program needs it: any other part.
 - **A loop that counts up to a number and does nothing else is left out**, where nothing reads how far it came: it has an end and no panic. It is what is left of one that ends each value of a list whose values need nothing done. Refused: an
   intrinsic by which `core` asks whether a type needs it, a third thing for each compiler to know.

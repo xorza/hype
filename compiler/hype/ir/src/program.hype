@@ -120,7 +120,7 @@ impl Functions {
             workers.push(
                 Worker(
                     builder: Builder.new(heap),
-                    rewriter: Rewriter.new(heap),
+                    rewriter: Rewriter.new(heap, &program.data),
                     threader: Threader.new(heap),
                     searcher: Searcher.new(heap),
                     hoister: Hoister.new(heap),

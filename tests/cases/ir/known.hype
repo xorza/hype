@@ -181,6 +181,16 @@ fn is_same(a: &Kind, b: &Kind) -> bool {
 // No `u8` is as large, so nothing that is learned there holds.
 @cold fn never(a: u8) -> u8 { if u64.from(a) > 300 { a + 1 } else { a } }
 
+struct Named { row: Row, name: &[u16] }
+
+comptime ROW = Named(row: Row(a: 3, b: -4, c: 5, d: 6), name: &[7, 8])
+
+// The numbers of the program's data, and what a reference in it leads to.
+@cold fn of_data() -> i64 { ROW.row.b ^ i64.from(ROW.name[1]) }
+
+// Only the run tells which of them.
+@cold fn of_data_at(at: usize) -> u16 { ROW.name[at] }
+
 fn main() {
     mut row = Row(a: 1, b: 2, c: 3, d: 4)
     mut number = 1_i64
@@ -206,4 +216,6 @@ fn main() {
     shifted(9, 1).drop()
     undone(3, 4).drop()
     never(3).drop()
+    of_data().drop()
+    of_data_at(1).drop()
 }

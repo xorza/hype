@@ -18,6 +18,7 @@ use run.{Called, Ended, Trace, trace}
 use run.random.Random
 use search.Searcher
 use sema.program.Program
+use sema.program.data.Data
 use sema.program.instance.InstanceId
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
@@ -427,7 +428,8 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
     let target = Target.from_name("x86_64-linux") else { panic("it is a target") }
     let program = Program.new(heap, target)
     let caller = caller(heap)
-    mut rewriter = Rewriter.new(heap)
+    let data = Data.new(heap)
+    mut rewriter = Rewriter.new(heap, &data)
     mut threader = Threader.new(heap)
     mut searcher = Searcher.new(heap)
     mut hoister = Hoister.new(heap)
@@ -585,7 +587,8 @@ fn random_writes(
 }
 
 test "what a function reads of its memory is what it wrote there" fn(heap: Heap) {
-    mut rewriter = Rewriter.new(heap)
+    let data = Data.new(heap)
+    mut rewriter = Rewriter.new(heap, &data)
     for seed in 0..600_u64 {
         mut function = random_memory(heap, seed)
         let held = Held.of(heap, seed, &function)
@@ -624,7 +627,8 @@ test "a copy back over what it came from is not taken apart" fn(heap: Heap) {
     let last = builder.load(third)
     builder.call(4, &[first, last]).drop()
     builder.give(first)
-    mut rewriter = Rewriter.new(heap)
+    let data = Data.new(heap)
+    mut rewriter = Rewriter.new(heap, &data)
     for _ in 0..2_usize {
         rewriter.rewrite(&mut builder.function).drop()
         let trace = trace(heap, &builder.function, &[])
@@ -655,7 +659,8 @@ test "what is made to be copied is made where it is copied to" fn(heap: Heap) {
         // The address of the copy is lent, so it stays in memory.
         let given = builder.call(2, &[to])
         builder.give(given)
-        mut rewriter = Rewriter.new(heap)
+        let data = Data.new(heap)
+        mut rewriter = Rewriter.new(heap, &data)
         for _ in 0..2_usize {
             rewriter.rewrite(&mut builder.function).drop()
         }
@@ -769,6 +774,7 @@ test "a loop that is entered in two places is changed as another" fn(heap: Heap)
     builder.start(0).drop()
     builder.give(second)
     let held = Held.of(heap, 0, &builder.function)
-    Rewriter.new(heap).rewrite(&mut builder.function).drop()
+    let data = Data.new(heap)
+    Rewriter.new(heap, &data).rewrite(&mut builder.function).drop()
     held.hold(heap, &builder.function, Stage.Finished, "`rewrite`")
 }

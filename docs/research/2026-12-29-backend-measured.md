@@ -91,6 +91,20 @@ once a pool asked for 2 MiB. Without large pages is with `PR_SET_THP_DISABLE`, a
 A check of the same package has 6,700 page faults and not 135,100. Four sizes for each power of two take no less memory on an Apple laptop, whose pages are of 16 KiB, and 5% more of the system's time, the mean of eight.
 A limit of 64 MiB for each pool in place of 4, with chunks, moves nothing.
 
+## What the program's data holds
+
+A load of a `comptime` value that is no plain number, as a field of a struct or the tag of an `Option`, read memory as the program ran, and both ways of a branch on it were kept. A check of the driver by the compiler that folds them, on the x86-64 laptop:
+
+| | before | after |
+| --- | --- | --- |
+| the executable | 9,177,752 bytes | 8,992,968 bytes |
+| instructions | 29.12 G | 28.97 G |
+| cycles | 13.54 G | 13.42 G |
+| misses of the first data cache | 69.0 M | 65.8 M |
+| misses of the first instruction cache | 438 M | 422 M |
+
+`examples/tour` goes from 31,824 to 30,944 bytes on x86-64. A build takes as long as before.
+
 ## What is known of numbers
 
 The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to

@@ -8,12 +8,14 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
-use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use joined_load.JoinedLoad
 use known.KnownValues
 use memory.{Memory, Part, Written}
+use name.Name
 use quotient.quotient
 use run.{Ended, trace}
+use sema.program.data.Data
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
 use sema.value.panic_kind.PanicKind
@@ -28,6 +30,8 @@ use variable.{Bytes, Shown, Variable}
 /// Writes a function an instruction at a time, each as simple as it is known to be, and none whose
 /// value is known already.
 pub struct Writer {
+    /// What the program's data holds, which nothing writes.
+    data: &Data,
     /// The function, but its blocks, which are here until the last is written.
     pub out: Function,
     /// What each leads to is as `finish` is told.
@@ -75,8 +79,9 @@ pub enum Taken {
 comptime STEPS_MAX: u32 = 16
 
 impl Writer {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap, data: &Data) -> Self {
         Writer(
+            data:,
             out: Function.new(heap),
             blocks: Vec.new(heap),
             is_open: false,
@@ -370,6 +375,9 @@ impl Writer {
                     },
                     .At(from) => from,
                 }
+                if self.known_load(access, from, class) is Some(value) {
+                    return value
+                }
                 let value = self.append(Op.Load(access:, from:), class)
                 self.memory.learn(access, from, value)
                 return value
@@ -395,6 +403,45 @@ impl Writer {
         self.known.add(op, class, value)
         self.bounds.learn_int(&self.out, value)
         value
+    }
+
+    /// What a load gives that reads the program's data at a known place: the number there, or the address.
+    fn known_load(self: &mut Self, access: Access, from: Address, class: Class) -> Option<ValueId> {
+        if class.is_vector() || from.index is Some(_) {
+            return None
+        }
+        let global = match self.out.insts[from.base].op {
+            .Name(.Global(global)) => global,
+            _ => return None,
+        }
+        let start = u64.checked_from(from.offset)?
+        let end = start + access.bytes()
+        let (bytes:, links:, ..) = self.data.get(global)
+        // What reads past it is not reached.
+        if end > u64.from(bytes.len()) {
+            return None
+        }
+        for link in links {
+            if link.at + Access.Word.bytes() <= start || link.at >= end {
+                continue
+            }
+            if link.at != start || access != Access.Word {
+                return None
+            }
+            let name = match link.target {
+                .Text(text) => Name.Text(text),
+                .Global(global) => Name.Global(global),
+            }
+            let to = self.push(Op.Name(name), Class.Word)
+            let offset = self.constant(link.offset, Class.Word)
+            return Some(self.int(BinOp.AddWrapping, to, offset))
+        }
+        mut bits = 0_u64
+        for nth in start..end {
+            bits |= u64.from(bytes[usize.from(nth)]) << 8 * (nth - start)
+        }
+        let bits = if access.int() is Some(ty) { int.extend(ty, bits) } else { bits }
+        Some(self.constant(bits, class))
     }
 
     /// What is left of a number with no sign by a known one that is no power of two where `op` is `Rem`, else the quotient.
@@ -721,7 +768,8 @@ test "an operator gives what the interpreter says" fn(heap: Heap) {
         BinOp.SubWrapping,
         BinOp.MulWrapping,
     ]
-    mut writer = Writer.new(heap)
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
     for name in &TYPES {
         let ty = int.named(*name)
         for op in &ops {
@@ -769,7 +817,8 @@ test "two shifts of a number are a rotation where each of its bits is in one of 
         (left: 5, right: 27, join: BinOp.BitOr, name: "u64", is_turn: false),
         (left: 5, right: 2, join: BinOp.BitOr, name: "u7", is_turn: false),
     ]
-    mut writer = Writer.new(heap)
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
     for (left: by, right: rest, join:, name:, is_turn:) in &cases {
         let ty = int.named(*name)
         for is_left_first in &[true, false] {
@@ -819,7 +868,8 @@ test "two shifts of a number are a rotation where each of its bits is in one of 
 }
 
 test "a test holds where it did" fn(heap: Heap) {
-    mut writer = Writer.new(heap)
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
     for name in &TYPES {
         let ty = int.named(*name)
         for cond in &CONDS {
@@ -852,7 +902,8 @@ test "a test holds where it did" fn(heap: Heap) {
 }
 
 test "a float is computed where no machine gives another" fn(heap: Heap) {
-    mut writer = Writer.new(heap)
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
     started(&mut writer).drop()
     let half = writer.constant(f64_bits(2.5), Class.F64)
     let zero = writer.constant(f64_bits(0.0), Class.F64)
@@ -889,7 +940,8 @@ test "a float is computed where no machine gives another" fn(heap: Heap) {
 }
 
 test "a branch on a test of floats that does not hold is turned" fn(heap: Heap) {
-    mut writer = Writer.new(heap)
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
     let word = started(&mut writer)
     let float = writer.push(Op.Bits(word), Class.F64)
     let one = writer.constant(f64_bits(1.0), Class.F64)
