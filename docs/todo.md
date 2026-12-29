@@ -53,3 +53,4 @@ deref?
 linter or build dryrun - authoritative
 benches
 rc arc
+ single-threaded check
