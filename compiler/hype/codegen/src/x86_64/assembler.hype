@@ -13,6 +13,7 @@ use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
+use high_bits.HighBits
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
 use ir.simplify.constant
@@ -289,7 +290,7 @@ impl Machine for X64Assembler {
     fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
         mut needs = Needs.any()
         if kind_of(function.insts[test.rhs].class) == RegKind.General {
-            if held(function, test.rhs) is Some(_) {
+            if held(function, test.rhs) is Some(_) || HighBits.of(function, test) is Some(_) {
                 needs.operands[1] = Need.Inside
             }
         }
@@ -1163,7 +1164,17 @@ impl X64Assembler {
             match places[1] {
                 .Const(0) if is_masked && test.cond is .Eq | .Ne => { },
                 .Const(0) => self.push(Inst.Test(rd: lhs, rn: lhs)),
-                .Const(bits) => { self.arith_imm(BinaryOp.Cmp, lhs, i64.wrapping_from(bits)) },
+                .Const(bits) => {
+                    if held(function, test.rhs) is None {
+                        let HighBits(from:, is_none:) = HighBits.of(function, test) else {
+                            panic("no other number is left to the instruction")
+                        }
+                        self.mov(TEMP, lhs)
+                        self.push(Inst.ShiftImm(op: ShiftOp.Shr, rd: TEMP, by: from))
+                        return Holds.When(if is_none { Cond.E } else { Cond.Ne })
+                    }
+                    self.arith_imm(BinaryOp.Cmp, lhs, i64.wrapping_from(bits))
+                },
                 rhs => self.arith(BinaryOp.Cmp, lhs, word(rhs)),
             }
             return Holds.When(Cond.of(test.cond))

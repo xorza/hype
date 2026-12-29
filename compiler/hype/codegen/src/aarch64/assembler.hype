@@ -2,7 +2,7 @@
 
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END,
-    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, extend, mov, reaches, sign_of,
+    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, ZR}
 use aarch64.runtime.{Runtime, linux}
@@ -20,6 +20,7 @@ use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
+use high_bits.HighBits
 use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
@@ -237,7 +238,7 @@ impl Machine for A64Assembler {
         mut needs = Needs.any()
         if kind_of(function.insts[test.rhs].class) == RegKind.General {
             if constant(function, test.rhs) is Some(rhs) {
-                if is_imm_either(rhs) {
+                if is_imm_either(rhs) || HighBits.of(function, test) is Some(_) {
                     needs.operands[1] = Need.Inside
                 }
             }
@@ -1174,6 +1175,10 @@ impl A64Assembler {
     fn flags(self: &mut Self, function: &Function, test: Test, places: Places) -> Cond {
         let class = function.insts[test.lhs].class
         if kind_of(class) == RegKind.General {
+            if self.high_bits(function, test, places) is Some(is_none) {
+                self.push(cmp_imm(TEMP, 0))
+                return if is_none { Cond.Eq } else { Cond.Ne }
+            }
             self.sum(ImmOp.Subs, ZR, word(places[0]), places[1])
             return Cond.of(test.cond)
         }
@@ -1190,11 +1195,28 @@ impl A64Assembler {
         }
     }
 
+    /// Takes the bits that a test asks for to a register, where that is all it asks and no instruction holds its number, and says whether
+    /// the test holds where there is none.
+    fn high_bits(self: &mut Self, function: &Function, test: Test, places: Places) -> Option<bool> {
+        if places[1] is .Const(number) && !is_imm_either(number) {
+            let HighBits(from:, is_none:) = HighBits.of(function, test) else {
+                panic("no other number is left to the instruction")
+            }
+            let by = Place.Const(from)
+            self.shift(BinOp.Shr, IntType.Usize, TEMP, word(places[0]), by)
+            return Some(is_none)
+        }
+        None
+    }
+
     /// When a branch by a test is taken: by the flags, or by the register itself where it is compared
     /// with zero.
     fn when(self: &mut Self, function: &Function, test: Test, places: Places) -> When {
         if places[1] == Place.Const(0) && test.cond is .Eq | .Ne {
             return When.Zero(is_zero: test.cond is .Eq, reg: word(places[0]))
+        }
+        if self.high_bits(function, test, places) is Some(is_none) {
+            return When.Zero(is_zero: is_none, reg: TEMP)
         }
         When.If(self.flags(function, test, places))
     }

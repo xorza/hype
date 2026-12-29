@@ -17,6 +17,7 @@ by 0.3% in cycles and 0.1% in instructions. The size is that of the compiler's o
 | locals made where they go | 29.13 G | 13.78 G | 136.1 M | 74.8 M | 9,250,624 |
 | what is known of numbers goes through every operator | 29.11 G | 13.77 G | 134.9 M | 74.8 M | 9,180,520 |
 | a division by a known number is a product | 29.11 G | 13.80 G | 135.6 M | 74.8 M | 9,183,400 |
+| a comparison with a run of ones is a shift | 29.13 G | 13.78 G | 134.8 M | 74.8 M | 9,162,752 |
 
 Loads that missed the last cache went from 2.6 M to 3.3 M as bytes were copied by vectors, while the cycles went down. Why is not
 known: wide loads may ask for memory before the processor has fetched it ahead.
@@ -53,5 +54,6 @@ unknown, so some 12,500 blocks of the compiler more have a variable now, and non
 The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to
 the left, `|` and `^` too, and the check of a shift, a quotient and a product by a known number is an instruction of its own, which they take away.
 
+- code of `tests/kernels` with the shifted comparison: 39,728 to 39,040 bytes on x86-64, 35,568 to 35,024 on aarch64
 - the ten loops of `tests/kernels`: no more than where a function lies moves them. `fib`, whose instructions are the same, takes 15% less time 32 bytes further on
 - 6,000,000 numbers of 64 bits taken apart into decimal digits, with three divisions of a `u32` by 60 and 7 for each: 2.995 G to 0.733 G cycles on the x86-64 laptop, 1.06 G to 0.61 G on the Apple one

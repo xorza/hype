@@ -1,0 +1,110 @@
+use collections.id.Id
+use core.alloc.Heap
+use core.panic.assert
+use ir.function.Function
+use ir.inst.{Class, Cond, Inst, Op, Test, ValueId}
+use ir.simplify.constant
+
+/// A test of a word with a number that only asks whether the word has a bit from one on: what is left of it by a
+/// shift says so, and the number takes no register where no instruction holds it.
+pub struct HighBits {
+    /// The lowest of the bits.
+    pub from: u64,
+    /// Whether the test holds where there is none.
+    pub is_none: bool,
+}
+
+impl HighBits {
+    pub fn of(function: &Function, test: Test) -> Option<Self> {
+        let number = constant(function, test.rhs)?
+        // The first number that has such a bit.
+        let end = match test.cond {
+            .Below | .AboveEq => number,
+            .BelowEq | .Above => number.wrapping_add(1),
+            _ => return None,
+        }
+        if end.count_ones() != 1 {
+            return None
+        }
+        let from = u64.from(end.trailing_zeros())
+        Some(HighBits(from:, is_none: test.cond is .Below | .BelowEq))
+    }
+}
+
+test "what is left by a shift says what a comparison with the number does" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut push = |op: Op| function.insts.push(Inst(op:, class: Class.Word, origin: Id.new(0)))
+    let lhs = push(Op.Param)
+    let most = 0xffff_ffff_ffff_ffff_u64
+    let numbers = [
+        0_u64,
+        1,
+        2,
+        3,
+        4,
+        6,
+        0xffff_ffff,
+        1 << 32,
+        (1 << 61) - 1,
+        1 << 61,
+        (1 << 61) + 1,
+        1 << 63,
+        most,
+    ]
+    let first = push(Op.Const(numbers[0]))
+    for number in &numbers[1..] {
+        push(Op.Const(*number)).drop()
+    }
+    // Those that a power of two follows, and those that are one.
+    let within = [
+        true,
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+    ]
+    let below = [
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+    ]
+    for nth in 0..numbers.len() {
+        let rhs = ValueId.new(first.index() + nth)
+        for (cond:, is_known:) in &[
+            (cond: Cond.BelowEq, is_known: within[nth]),
+            (cond: Cond.Above, is_known: within[nth]),
+            (cond: Cond.Below, is_known: below[nth]),
+            (cond: Cond.AboveEq, is_known: below[nth]),
+            (cond: Cond.Eq, is_known: false),
+            (cond: Cond.Lt, is_known: false),
+        ] {
+            let found = HighBits.of(&function, Test(cond: *cond, lhs:, rhs:))
+            assert((found is Some(_)) == *is_known)
+            let HighBits(from:, is_none:) = found.move() else { continue }
+            for word in &numbers {
+                let is_past = *word > numbers[nth] ||
+                    *cond is .Below | .AboveEq && *word == numbers[nth]
+                assert((*word >> from != 0) == is_past)
+                assert(is_none == (*cond is .Below | .BelowEq))
+            }
+        }
+    }
+}
