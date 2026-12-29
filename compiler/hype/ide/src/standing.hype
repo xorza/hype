@@ -1,14 +1,14 @@
 //! That what is written in another form names the same things.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName}
-use names.{declared_at, names_of}
+use names.{FileNames, declared_at}
 use sema.program.Program
 use sema.program.record.NameUse
 use source.diagnostic.Severity
@@ -195,34 +195,24 @@ impl Standing {
 }
 
 /// The names that a program tells the meaning of, each file's in the order of their places, once one is asked for.
-struct Known { program: &Program, sorted: Vec<(file: FileId, names: Vec<NameUse>)> }
+struct Known { program: &Program, sorted: Vec<(file: FileId, names: FileNames)> }
 
 impl Known {
     /// Where what the name at `start` stands for is declared.
     fn declared(self: &mut Self, file: FileId, start: usize) -> Vec<Place> {
         let program = self.program
         if self.sorted.iter().all(|one| one.file != file) {
-            mut sorted: Vec<NameUse> = Vec.new(program.heap)
-            if names_of(program, file) is Some(names) {
-                for one in names {
-                    sorted.push(*one)
-                }
-            }
-            sorted.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
-            self.sorted.push((file:, names: sorted.move()))
+            self.sorted.push((file:, names: FileNames.new(program, file)))
         }
         mut declared: Vec<Place> = Vec.new(program.heap)
         for one in &self.sorted {
             if one.file != file {
                 continue
             }
-            let names = one.names.as_slice()
-            mut nth = names.count_before(|one| one.start < start)
-            while nth < names.len() && names[nth].start == start {
-                if declared_at(program, names[nth].meaning) is Some(at) {
+            for NameUse(meaning:, ..) in one.names.at(start) {
+                if declared_at(program, *meaning) is Some(at) {
                     declared.push(Place(file: at.file, start: at.span.start()))
                 }
-                nth += 1
             }
         }
         declared

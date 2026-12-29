@@ -24,6 +24,7 @@ use sema.program.package.{PackageId, PathId}
 use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
+use syntax.scan.is_word
 use syntax.token.TokenKind
 use text_edit.TextEdit
 use used_lines.{UsedLines, packages_named, path_before}
@@ -56,26 +57,17 @@ impl AskedText {
 pub fn word_at(text: &Str, cursor: usize) -> Option<Span> {
     let bytes = text.as_bytes()
     mut start = cursor
-    while start > 0 && is_of_word(bytes[start - 1]) {
+    while start > 0 && is_word(char.from(bytes[start - 1])) {
         start -= 1
     }
     mut end = cursor
-    while end < bytes.len() && is_of_word(bytes[end]) {
+    while end < bytes.len() && is_word(char.from(bytes[end])) {
         end += 1
     }
-    if start < end && is_digit(bytes[start]) {
+    if start < end && char.from(bytes[start]).is_ascii_digit() {
         return None
     }
     Some(Span.new(start, end))
-}
-
-/// A name is letters, digits and `_`, all of them ASCII.
-fn is_of_word(byte: u8) -> bool {
-    is_digit(byte) || byte == 0x5f || char.from(byte).is_ascii_letter()
-}
-
-fn is_digit(byte: u8) -> bool {
-    byte >= 0x30 && byte <= 0x39
 }
 
 export struct Completion {

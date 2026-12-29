@@ -1,5 +1,6 @@
 //! What has one name over a whole program.
 
+use core.set.Set
 use core.vec.Vec
 use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
@@ -14,8 +15,9 @@ use syntax.token.TokenId
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.
-pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec<Meaning> {
-    mut kin: Vec<Meaning> = Vec.from(program.heap, [meaning])
+pub fn with_its_kin(program: &Program, meaning: Meaning) -> Set<Meaning> {
+    mut kin: Set<Meaning> = Set.new(program.heap)
+    kin.insert(meaning).drop()
     let node = match meaning {
         .Declared(node) => node,
         _ => return kin,
@@ -33,11 +35,9 @@ pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec<Meaning> {
 }
 
 /// Instances of one function are of one node.
-fn push_node(program: &Program, def: DefId, kin: &mut Vec<Meaning>) {
+fn push_node(program: &Program, def: DefId, kin: &mut Set<Meaning>) {
     let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
-    if !kin.contains(&Meaning.Declared(node)) {
-        kin.push(Meaning.Declared(node))
-    }
+    kin.insert(Meaning.Declared(node)).drop()
 }
 
 /// The item of a trait that a node declares, there or in an impl.
@@ -104,10 +104,10 @@ export fn references(
 ) -> Vec<Location> {
     mut places: Vec<Location> = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
-    mut meant: Vec<Meaning> = Vec.new(program.heap)
+    mut meant: Set<Meaning> = Set.new(program.heap)
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning) {
-            meant.push(*one)
+            meant.insert(*one).drop()
         }
     }
     mut declared: Vec<Location> = Vec.new(program.heap)
@@ -118,7 +118,7 @@ export fn references(
     }
     mut tokens: Vec<TokenId> = Vec.new(program.heap)
     for in_file in program.sources.files().ids() {
-        places_of(program, in_file, meant.as_slice(), &mut tokens)
+        places_of(program, in_file, &meant, &mut tokens)
         for token in &tokens {
             let place = program.token_location(in_file, *token)
             if has_declaration || !declared.contains(&place) {

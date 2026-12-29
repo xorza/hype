@@ -7,15 +7,55 @@ use core.vec.Vec
 use sema.program.Program
 use source.diagnostic.Severity
 use source.source_file.FileId
+use syntax.scan.is_word
 
-/// What is wrong with a program that had `errors`, where it has more.
-pub fn new_error(errors: &[String], after: &Program) -> Option<String> {
+/// The name `old`, which a program has as `new` once it is changed.
+pub struct Renaming { pub old: String, pub new: String }
+
+impl Renaming {
+    /// `text` with each word `old` as `new`.
+    fn of(self: &Self, heap: Heap, text: &Str) -> String {
+        let old = self.old.as_str()
+        let bytes = text.as_bytes()
+        mut changed = String.new(heap)
+        mut done = 0_usize
+        mut start = 0_usize
+        while text[start..].find(old) is Some(found) {
+            let at = start + found
+            let end = at + old.len()
+            let is_whole = (at == 0 || !is_word(char.from(bytes[at - 1]))) &&
+                (end == bytes.len() || !is_word(char.from(bytes[end])))
+            if is_whole {
+                changed.append(&text[done..at])
+                changed.append(self.new.as_str())
+                done = end
+            }
+            start = end
+        }
+        changed.append(&text[done..])
+        changed
+    }
+}
+
+/// What is wrong with a program that had `errors`, where it has more. A message is the same one where it differs by what
+/// `renaming` names alone.
+pub fn new_error(
+    errors: &[String],
+    after: &Program,
+    renaming: Option<&Renaming>,
+) -> Option<String> {
+    let is_one = |a: &String, b: &String| a == b || match renaming {
+        Some(renaming) => {
+            renaming.of(after.heap, a.as_str()) == renaming.of(after.heap, b.as_str())
+        },
+        None => false,
+    }
     let found = errors_of(after)
     if found.len() <= errors.len() {
         return None
     }
     mut nth = 0_usize
-    while nth < errors.len() && errors[nth] == found[nth] {
+    while nth < errors.len() && is_one(&errors[nth], &found[nth]) {
         nth += 1
     }
     Some(would_be_wrong(after.heap, found[nth].as_str()))

@@ -95,16 +95,28 @@ export fn gives_away(code: &Code, node: NodeId) -> Option<bool> {
     Some(hir.tables.exprs[arm.value] is .Move(_))
 }
 
-/// Whether what the condition at `node` guards runs as it did where it guards that by another form: it binds nothing where
-/// `may_bind` is false, and nothing it tests acts as it ends.
-export fn guards_alike(code: &Code, node: NodeId, may_bind: bool) -> bool {
+/// What becomes of the names that a condition binds where that is written in another form.
+@derive(Copy, Eq)
+export enum Binding { Kept, Lost }
+
+/// Whether what the condition at `node` guards runs as it did where it guards that by another form: it binds nothing that is
+/// lost, and nothing it tests acts as it ends. Of one that was not checked nothing is known.
+export fn guards_alike(code: &Code, node: NodeId, bound: Binding) -> bool {
     let hir = &code.body.hir
-    hir.tables.exprs.ids().all(|expr| match hir.tables.exprs[expr] {
-        .Is(scrutinee:, pat:, ..) if code.is_in(hir.tables.nodes[expr], node) => {
-            !ends_there(code, scrutinee) && (may_bind || !test(code, pat).binds)
-        },
-        _ => true,
-    })
+    mut is_checked = false
+    for expr in hir.tables.exprs.ids() {
+        if !code.is_in(hir.tables.nodes[expr], node) {
+            continue
+        }
+        is_checked = true
+        if hir.tables.exprs[expr] is .Is(scrutinee:, pat:, ..) {
+            let is_lost = bound == Binding.Lost && test(code, pat).binds
+            if ends_there(code, scrutinee) || is_lost {
+                return false
+            }
+        }
+    }
+    is_checked
 }
 
 /// The one expression that is made of what is written at `node`, and of no part of it.

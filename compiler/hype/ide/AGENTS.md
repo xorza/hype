@@ -19,7 +19,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
   active one by its name.
 - **An item of a trait and that of each impl of it are one name**, for references and for renaming.
-- **`may_be_unseen` says whether a name may stand in a body that is not checked**, so whoever asks for all its places has the check go on first.
+- **`references.unseen` gives the packages in whose bodies a name may stand unchecked**, so whoever asks for all its places has the check go on first.
 - **A new name is tried**: the program is read again with it, and the rename is refused unless it has as many errors as before
   and every name stands for what it did. So a name that is hidden, taken, or has a meaning to the compiler is found by the
   rules of the language. gopls
@@ -54,7 +54,8 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **Code in another form does the same things, as often and in the same order**, the ends of values included. The `Hir` says so before
   it is offered, as no count of errors would show it. Where it cannot tell, nothing is offered.
 - **It is tried as a new name is**: it is given where the whole program has no error more and each name in it stands for what it
-  did. None is offered in a body that reflects, or in a program with a syntax error.
+  did. None is offered in a body that reflects, or in a program with a syntax error. Nor is one in a body with a part that was not
+  checked, as a branch that no turn of a `comptime for` takes, since another target may take it and what it names is not known.
 - **A value is taken out into a `let` before its statement** where nothing before it there has an effect or may panic, it runs once, and
   it has no destructor. What is selected, less the spaces at its ends, is that value. It is named `value`, with a number where
   that is taken, as the protocol has no way to ask for a name. A person renames it. Its type is written where a number in it has none.

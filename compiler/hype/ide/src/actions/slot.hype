@@ -1,9 +1,11 @@
 //! Whether what is written in the place of a value is read as one.
 
 use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
 use core.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.{BinaryOp, Node, NodeId, UnaryOp}
 use syntax.power.Power
 
 /// What each node of a tree is a part of.
@@ -43,57 +45,118 @@ impl Parents {
     }
 }
 
-/// Whether `value` takes parentheses where `place` stands, a node of `ast`.
-pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool {
-    // A postfix holds all of these.
-    if value is
-            .Name |
-                .Int |
-                .Float |
-                .Char |
-                .True |
-                .False |
-                .StrLiteral(_) |
-                .Unit |
-                .Paren(_) |
-                .Tuple(_) |
-                .ArrayLiteral(_) |
-                .Call(..) |
-                .Index(..) |
-                .Generic(..) |
-                .Field(..) |
-                .Try(_) |
-                .Await(_) {
-        return false
-    }
-    let above = parents.of(place) else { return false }
-    match ast.node(above) {
-        .Block(_) |
-        .Paren(_) |
-        .Let(..) |
-        .Labeled(..) |
-        .StatedType(..) |
-        .Tuple(_) |
-        .ArrayLiteral(_) |
-        .Subst(..) |
-        .Return(_) => false,
-        .Call(callee: base, ..) | .Index(base:, ..) => base == place,
-        .Arm(value: of, ..) if of == place => false,
-        // It is what comes after an `else`.
-        .If(otherwise: Some(of), ..) if of == place => !(value is .If(..) | .Block(_)),
-        // The block or the `=>` after it would be read as a part of the others.
-        .If(..) | .While(..) | .Match(..) | .For(..) | .Arm(..) | .With(..) => {
-            !(value is .Binary(..) | .Unary(..) | .Is(..) | .Range(..))
-        },
-        .Binary(op:, lhs:, ..) => match value {
-            .Unary(op: .Not, ..) => op.is_comparison(),
-            .Unary(..) => false,
-            .Binary(op: inner, ..) => {
-                let (inner:, outer:) = (inner: Power.of(inner), outer: Power.of(op))
-                inner < outer || inner == outer && (lhs != place || op.is_comparison())
+/// Where a value is written, as far as that says which take parentheses.
+@derive(Copy, Eq)
+pub enum Slot {
+    /// A statement, an argument, a part of a list, or after an `=`.
+    Free,
+    /// After the `=` of a `let` by a pattern, whose `else` would be taken for that of what does not match.
+    TakenApart,
+    /// Before the `{` of an `if`, a `match` or a loop, or the `=>` of an arm.
+    Head,
+    /// After an `else`.
+    Fallback,
+    /// Before an `else` or a `catch`.
+    Tried,
+    /// On a side of a `..`.
+    Bound,
+    Operand(op: BinaryOp, is_left: bool),
+    /// Before an `is`.
+    Tested,
+    Prefixed(op: UnaryOp),
+    /// Before the parentheses of a call, where a field in none is a method.
+    Callee,
+    /// Before a `.`, a `[` or a `?`.
+    Postfix,
+}
+
+/// A side of an `&&`, which gives the same however several of them are grouped.
+pub comptime JOINED: Slot = Slot.Operand(op: BinaryOp.And, is_left: true)
+
+impl Slot {
+    /// Where `place`, a node of `ast`, stands.
+    pub fn of(ast: &Ast, parents: &Parents, place: NodeId) -> Slot {
+        let above = parents.of(place) else { return Slot.Free }
+        match ast.node(above) {
+            .Let(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(_) {
+                Slot.Free
+            } else {
+                Slot.TakenApart
             },
-            _ => true,
-        },
-        _ => true,
+            .Match(..) => Slot.Head,
+            .If(condition: of, ..) |
+            .While(condition: of, ..) |
+            .For(iterable: of, ..) |
+            .With(value: of, ..) |
+            .Arm(guard: Some(of), ..) if of == place => Slot.Head,
+            .Else(otherwise: of, ..) if of == place => Slot.Fallback,
+            .Else(..) => Slot.Tried,
+            .Catch(value: of, ..) if of == place => Slot.Tried,
+            .Range(..) => Slot.Bound,
+            .Binary(op:, lhs:, ..) => if lhs != place && Power.of(op) == Power.of(BinaryOp.Assign) {
+                Slot.Free
+            } else {
+                Slot.Operand(op:, is_left: lhs == place)
+            },
+            .Is(value: of, ..) if of == place => Slot.Tested,
+            .Unary(op:, ..) => Slot.Prefixed(op),
+            .Call(callee: of, ..) if of == place => Slot.Callee,
+            .Index(base: of, ..) if of == place => Slot.Postfix,
+            .Field(..) | .Try(_) | .Await(_) => Slot.Postfix,
+            _ => Slot.Free,
+        }
     }
+
+    /// Whether `value` takes parentheses there.
+    pub fn is_apart(self: Self, value: Node) -> bool {
+        // Nothing may go on after its `}`.
+        let is_block = value is
+            .If(..) |
+                .Match(..) |
+                .For(..) |
+                .While(..) |
+                .Loop(_) |
+                .With(..) |
+                .Block(_) |
+                .Comptime(_)
+        let is_fallback = value is .Else(..) | .Catch(..)
+        // One that ends with an expression takes what follows for a part of that.
+        let is_open = is_block || is_fallback || value is .Closure(..) | .Return(Some(_)) | .Fail(_)
+        match self {
+            .Free => false,
+            .TakenApart => value is .Else(..),
+            .Head => is_block || is_fallback,
+            .Fallback => value is .Binary(..) | .Range(..) | .Is(..),
+            .Tried => is_open,
+            .Bound => is_open || value is .Range(..),
+            .Operand(op:, is_left:) => is_open || match value {
+                .Range(..) => true,
+                .Is(..) => is_looser(BinaryOp.Eq, op, is_left),
+                .Binary(op: inner, ..) => is_looser(inner, op, is_left),
+                .Unary(op: .Not, ..) => is_left && op.is_comparison(),
+                _ => false,
+            },
+            .Tested => Slot.Operand(op: BinaryOp.Eq, is_left: true).is_apart(value),
+            .Prefixed(op) => is_open || match value {
+                .Binary(..) | .Range(..) | .Is(..) => true,
+                .Unary(op: inner, ..) => op == inner && op is .Neg | .Not,
+                _ => false,
+            },
+            .Callee => value is .Field(..) || Slot.Postfix.is_apart(value),
+            .Postfix => {
+                is_open || value is .Binary(..) | .Range(..) | .Is(..) | .Unary(..) | .Dyn(..)
+            },
+        }
+    }
+}
+
+/// Whether what `inner` makes would be read as another thing on a side of `op`.
+fn is_looser(inner: BinaryOp, op: BinaryOp, is_left: bool) -> bool {
+    let (inner:, outer:) = (inner: Power.of(inner), outer: Power.of(op))
+    inner < outer || inner == outer && (!is_left || op.is_comparison())
+}
+
+/// Whether what stands in a block may stand alone for it, as a value.
+pub fn is_value(node: Node) -> bool {
+    !(node is .Let(..) | .Defer(_) | .ComptimeLet(..))
 }

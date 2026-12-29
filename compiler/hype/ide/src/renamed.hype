@@ -7,7 +7,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use errors.{new_error, place_text}
+use errors.{Renaming, new_error, place_text}
 use names.{declared_at, is_field, names_of}
 use sema.program.Program
 use sema.program.package_proof.package_of_file
@@ -23,6 +23,7 @@ export struct Rename {
     pub expected: Vec<Link>,
     /// What is wrong with the program now.
     pub errors: Vec<String>,
+    pub renaming: Renaming,
     pub entry_count: usize,
 }
 
@@ -160,7 +161,7 @@ impl Rename {
     /// end.
     pub fn refusal(self: &Self, after: &Program) -> Option<String> {
         let heap = after.heap
-        let wrong = new_error(self.errors.as_slice(), after)
+        let wrong = new_error(self.errors.as_slice(), after, Some(&self.renaming))
         if wrong is Some(_) {
             return wrong.move()
         }

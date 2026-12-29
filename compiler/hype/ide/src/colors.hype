@@ -2,12 +2,11 @@
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
-use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
-use names.{declared_at, names_of}
+use names.{declared_at, def_of, names_of}
 use sema.program.Program
 use sema.program.member_key.NodeKey
 use source.location.Location
@@ -55,7 +54,6 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
     let tokens = program.sources.ast(file).tokens()
     let source = &program.sources.files()[file]
     let params = params_of(program, file)
-    let told = told_by_defs(program)
     for name in names {
         let token = tokens.at(name.start)
         let at = tokens.span(source.text(), token)
@@ -68,10 +66,7 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
             .Undeclared => NameKind.Field,
             .Binding(binding) if params.contains(&binding.token) => NameKind.Parameter,
             .Binding(_) => NameKind.Variable,
-            .Declared(node) => match told.get(&node) {
-                Some(kind) => *kind,
-                None => kind_of(program.sources.ast(node.file).node(node.node)),
-            },
+            .Declared(node) => declared_kind(program, node),
         }
         let is_deprecated = name.meaning is .Declared(node) &&
             program.markers.deprecated.contains(&node)
@@ -97,6 +92,18 @@ export fn colors(program: &Program, file: FileId) -> Vec<NameColor> {
         }
     }
     kept
+}
+
+fn declared_kind(program: &Program, node: NodeKey) -> NameKind {
+    // A function inside another item, and a `comptime` binding that names a type, are told by no node of their own.
+    if def_of(program, node) is Some(def) {
+        match program.defs[def].kind, program.defs[def].parent {
+            .Fn, .Impl(..) | .Trait(..) => return NameKind.Method,
+            .TypeName, _ => return NameKind.TypeName,
+            _, _ => { },
+        }
+    }
+    kind_of(program.sources.ast(node.file).node(node.node))
 }
 
 fn kind_of(node: Node) -> NameKind {
@@ -129,20 +136,4 @@ fn params_of(program: &Program, file: FileId) -> Set<TokenId> {
         }
     }
     params
-}
-
-/// The kinds that a node of its own does not tell: a function inside another item, and a `comptime` binding that
-/// names a type.
-fn told_by_defs(program: &Program) -> Map<NodeKey, NameKind> {
-    mut told: Map<NodeKey, NameKind> = Map.new(program.heap)
-    for def in program.defs.ids() {
-        let of = &program.defs[def]
-        let kind = match of.kind, of.parent {
-            .Fn, .Impl(..) | .Trait(..) => NameKind.Method,
-            .TypeName, _ => NameKind.TypeName,
-            _, _ => continue,
-        }
-        told.insert(NodeKey(file: program.def_file(def), node: of.node), kind).drop()
-    }
-    told
 }

@@ -6,7 +6,7 @@ use core.iter.Iterator
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use names.{def_of, names_of}
+use names.{FileNames, def_of, names_of}
 use sema.program.Program
 use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
@@ -152,7 +152,10 @@ pub fn write_effect(
         (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() "))
     } else {
         let before = match ast.list(generics).last() {
-            Some(last) => next(ast, ast.last_token(*last), TokenKind.Gt),
+            Some(last) => {
+                // Its last token may be the `>` of its own bound.
+                next(ast, TokenId.new(ast.last_token(*last).index() + 1), TokenKind.Gt)
+            },
             None => match ast.node(node) {
                 .Test(..) => next(ast, start, TokenKind.KwFn),
                 _ => start,
@@ -356,6 +359,7 @@ pub fn write_functions(
         program:,
         named: Vec.new(heap),
         params:,
+        names: FileNames.new(program, program.def_file(of)),
         args: Vec.new(heap),
         text: String.new(heap),
     )
@@ -386,6 +390,8 @@ struct Signature {
     named: Vec<DefId>,
     /// The parameters of the trait, in its file.
     params: &[NodeId],
+    /// Those of its file.
+    names: FileNames,
     /// What the header writes for them.
     args: Vec<&Str>,
     text: String,
@@ -420,10 +426,14 @@ impl Signature {
             let at = tokens.span(text, token)
             let is_member = nth > first.index() && tokens.kind_at(nth - 1) == TokenKind.Dot
             let is_name = tokens.kind_at(nth) == TokenKind.Ident && !is_member
-            let meaning = if is_name { meaning_at(program, file, at.start()) } else { None }
+            let meaning = if is_name {
+                self.names.at(at.start()).first().map(|one| one.meaning)
+            } else {
+                None
+            }
             if meaning is Some(.Module(_)) {
                 // What stands after the dots is named alone.
-                nth = past_modules(program, file, nth)
+                nth = past_modules(ast, &self.names, nth)
                 continue
             }
             self.name(file, token, meaning)?
@@ -469,26 +479,17 @@ impl Signature {
 }
 
 /// The token past the modules that the path at `nth` starts with, one or more.
-pub fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
-    let ast = program.sources.ast(file)
+pub fn past_modules(ast: &Ast, names: &FileNames, nth: usize) -> usize {
     mut nth = nth
     // Each is two tokens on.
     loop {
         let start = ast.tokens().get(TokenId.new(nth)).start
-        if !(meaning_at(program, file, start) is Some(.Module(_))) {
+        let is_module = names.at(start).first() is Some(one) && one.meaning is .Module(_)
+        if !is_module {
             return nth
         }
         nth += 2
     }
-}
-
-fn meaning_at(program: &Program, file: FileId, start: usize) -> Option<Meaning> {
-    for name in names_of(program, file)? {
-        if name.start == start {
-            return Some(name.meaning)
-        }
-    }
-    None
 }
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.

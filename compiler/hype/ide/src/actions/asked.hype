@@ -1,0 +1,38 @@
+//! What a refactoring is asked of.
+
+use actions.slot.Parents
+use sema.code.Code
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+
+/// A selection in a file, and what is known of what is around it, for each refactoring that may be offered there.
+pub struct Asked {
+    pub program: &Program,
+    pub file: FileId,
+    pub selection: Span,
+    /// The body that holds it, where nothing is wrong with that.
+    pub code: Option<Code>,
+    pub parents: Parents,
+}
+
+impl Asked {
+    pub fn new(program: &Program, file: FileId, selection: Span) -> Asked {
+        Asked(
+            program:,
+            file:,
+            selection:,
+            code: Code.around(program, file, selection),
+            parents: Parents.new(program.heap, program.sources.ast(file)),
+        )
+    }
+
+    pub fn ast(self: &Self) -> &Ast from inner(self) {
+        self.program.sources.ast(self.file)
+    }
+
+    pub fn text(self: &Self) -> &Str from inner(self) {
+        self.program.sources.files()[self.file].text()
+    }
+}

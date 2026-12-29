@@ -1,22 +1,15 @@
 //! A `match` of an `Option` as an `else`, and of a `Result` as a `catch`.
 
-use actions.form.{Form, Side, Written}
+use actions.asked.Asked
+use actions.form.{Form, Written}
 use actions.rewrite.Rewrite
+use actions.slot.Slot
 use sema.code.tested.{Fallible, Matched, two_arms}
-use sema.program.Program
-use source.source_file.FileId
-use source.span.Span
 use syntax.node.{Node, NodeId}
 
-pub fn write_fallback(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    of: Fallible,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
-    let form = Form.new(program, file, selection, |node| node is .Match(..))?
-    let arms = two_arms(&form.code, form.node)?
+pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Option<()> {
+    let form = Form.new(asked, |node| node is .Match(..))?
+    let arms = two_arms(form.code, form.node)?
     if arms.fallible != Some(of) {
         return None
     }
@@ -48,10 +41,10 @@ pub fn write_fallback(
         _ => return None,
     }
     mut written = Written.new(&form)
-    written.value(value, Side.Taken)
+    written.value(value, Slot.Tried)
     if of == Fallible.OptionTy {
         written.text(" else ")
-        written.value(last, Side.Fallback)
+        written.value(last, Slot.Fallback)
         written.put(Node.Else(value:, otherwise: last), rewrite)
         return Some(())
     }

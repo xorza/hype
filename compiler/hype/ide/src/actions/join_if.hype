@@ -1,20 +1,14 @@
 //! An `if` that is all another holds, as one with it.
 
-use actions.form.{Form, Side, Written}
+use actions.asked.Asked
+use actions.form.{Form, Written}
 use actions.rewrite.Rewrite
-use sema.code.tested.guards_alike
-use sema.program.Program
-use source.source_file.FileId
-use source.span.Span
+use actions.slot.JOINED
+use sema.code.tested.{Binding, guards_alike}
 use syntax.node.NodeId
 
-pub fn join_if(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
-    let form = Form.new(program, file, selection, |node| node is .If(otherwise: None, ..))?
+pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let form = Form.new(asked, |node| node is .If(otherwise: None, ..))?
     let (condition: first, then: block) = alone(&form, form.node)?
     let ast = form.ast()
     let inner = match ast.node(block) {
@@ -22,14 +16,15 @@ pub fn join_if(
         _ => return None,
     }
     let (condition: second, then:) = alone(&form, inner)?
-    if !guards_alike(&form.code, first, true) || !guards_alike(&form.code, second, true) {
+    if !guards_alike(form.code, first, Binding.Kept) ||
+            !guards_alike(form.code, second, Binding.Kept) {
         return None
     }
     mut written = Written.new(&form)
     written.text("if ")
-    written.value(first, Side.Joined)
+    written.value(first, JOINED)
     written.text(" && ")
-    written.value(second, Side.Joined)
+    written.value(second, JOINED)
     written.text(" ")
     written.kept(then)
     written.put(ast.node(form.node), rewrite)

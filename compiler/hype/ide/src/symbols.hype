@@ -7,10 +7,10 @@ use core.string.String
 use core.vec.Vec
 use fit.{Fit, fit}
 use outline.{SymbolKind, outline}
+use program_of_tests.TestProgram
 use sema.program.Program
 use source.source_file.SourceFile
 use source.span.Span
-use tests.unchecked
 use used_lines.path_of
 
 /// How many are given at most.
@@ -84,7 +84,7 @@ test "the best names of a workspace come first" fn(heap: Heap) {
         test \"a spot\" { }
         fn s_p_o_t( { }
     "
-    let program = unchecked(heap, main, "trait Spot { }")
+    let program = TestProgram(main:, shapes: "trait Spot { }").read(heap)
     mut lines = String.new(heap)
     let programs = [&program]
     let found = found(heap, &programs, "spot")
@@ -104,7 +104,7 @@ test "no more names are given than are asked for" fn(heap: Heap) {
         text.append("fn a${nth}() { }\n")
     }
     text.append("fn b() { }\n")
-    let program = unchecked(heap, text.as_str(), "")
+    let program = TestProgram(main: text.as_str()).read(heap)
     let programs = [&program, &program]
     let all = found(heap, &programs[..1], "")
     assert(all.len() == FOUND_COUNT_MAX)

@@ -1,16 +1,15 @@
 //! A part of a body that is written before it, by a name.
 
+use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.selected.Selected
 use actions.type_text.type_text
 use core.string.String
 use core.vec.Vec
 use edit.Piece
-use sema.code.{Code, Named}
+use sema.code.Named
 use sema.code.open_numbers.open_numbers
-use sema.program.Program
 use source.location.Location
-use source.source_file.FileId
 use source.span.Span
 use syntax.node.NodeId
 
@@ -24,13 +23,12 @@ struct Value {
 }
 
 /// The selected value as a `let`, where it may be one.
-fn value(program: &Program, file: FileId, selection: Span) -> Option<Value> {
-    let selected = Selected.new(program, file, selection)?
-    let ast = program.sources.ast(file)
-    let text = program.sources.files()[file].text()
+fn value(asked: &Asked) -> Option<Value> {
+    let selected = Selected.new(asked.program, asked.file, asked.selection)?
+    let ast = asked.ast()
     let around = selected.statement()?
     let statement = around.nodes(ast)[0]
-    let code = Code.around(program, file, ast.span(text, statement))?
+    let code = asked.code.as_ref()?
     for node in &selected.nodes() {
         // It has a name, would be alone where it was, or is written as no value of its own.
         let is_apart = match ast.node(statement) {
@@ -41,23 +39,18 @@ fn value(program: &Program, file: FileId, selection: Span) -> Option<Value> {
             return None
         }
         if code.read_named(*node, statement, around.block) is Some(named) {
-            let is_open = !open_numbers(&code, *node).is_empty()
+            let is_open = !open_numbers(code, *node).is_empty()
             return Some(Value(node: *node, statement:, named:, is_open:))
         }
     }
     None
 }
 
-pub fn take_out_value(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
+pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let (program:, file:) = (program: asked.program, file: asked.file)
     let heap = program.heap
-    let Value(node:, statement:, named:, is_open:) = value(program, file, selection)?
-    let ast = program.sources.ast(file)
-    let text = program.sources.files()[file].text()
+    let Value(node:, statement:, named:, is_open:) = value(asked)?
+    let (ast:, text:) = (ast: asked.ast(), text: asked.text())
     let at = ast.span(text, node)
     let statement = ast.span(text, statement)
     let around = Location(file:, span: rewrite.item_around(statement))

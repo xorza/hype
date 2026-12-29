@@ -1,23 +1,17 @@
 //! An `if` by an `is`, an `else` or a `catch` as a `match`.
 
-use actions.form.{Form, Side, Written}
+use actions.asked.Asked
+use actions.form.{Form, Written}
 use actions.rewrite.Rewrite
+use actions.slot.Slot
 use edit.Piece
 use sema.code.tested.{Tested, gives_away, tested}
-use sema.program.Program
 use source.location.Location
-use source.source_file.FileId
-use source.span.Span
 use syntax.node.{NO_NODES, Node, NodeId}
 use syntax.token.TokenId
 
-pub fn write_match(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
-    let form = Form.new(program, file, selection, |node| node is .If(..) | .Else(..) | .Catch(..))?
+pub fn write_match(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let form = Form.new(asked, |node| node is .If(..) | .Else(..) | .Catch(..))?
     // It takes several lines.
     if form.parents.is_in_text(form.ast(), form.node) {
         return None
@@ -45,13 +39,13 @@ fn of_if(
         .Is(value:, pattern:) => (value:, pattern:),
         _ => return None,
     }
-    let tested = tested(&form.code, test)?
+    let tested = tested(form.code, test)?
     if form.is_chained() {
         return None
     }
     mut written = Written.new(form)
     written.text("match ")
-    written.value(value, Side.Head)
+    written.value(value, Slot.Head)
     written.text(" {\n")
     written.kept(pattern)
     written.text(" => ")
@@ -102,12 +96,12 @@ fn of_fallible(
     rewrite: &mut Rewrite,
 ) -> Option<()> {
     let program = form.program
-    let is_given = gives_away(&form.code, form.node)?
+    let is_given = gives_away(form.code, form.node)?
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))
     let name = rewrite.new_name("value", &[Location(file: form.file, span: around)])
     mut written = Written.new(form)
     written.text("match ")
-    written.value(value, Side.Head)
+    written.value(value, Slot.Head)
     written.text(" {\n")
     let present = if error is Some(_) { "Ok" } else { "Some" }
     let end = if is_given { ".move()" } else { "" }

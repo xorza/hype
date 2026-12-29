@@ -10,7 +10,8 @@ use core.string.String
 use core_of_tests.add_core
 use manifest.choice.Chooser
 use parameters.parameters
-use sema.drive.{check, check_cursor}
+use program_of_tests.{MAIN, TestProgram}
+use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
@@ -18,7 +19,6 @@ use sema.program.module.ModuleId
 use sema.program.package.{PackagePlace, Role}
 use source.source_file.file_of
 use source.span.Span
-use tests.{MAIN, unchecked}
 
 comptime SHAPES: &Str = "
     /// A place.
@@ -91,7 +91,7 @@ fn completed(heap: Heap, marked: &Str) -> Option<Completion> {
 fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option<Completion> {
     let (text:, cursor:) = unmarked(heap, marked)
     let asked = AskedText.new(heap, text.as_str(), cursor)?
-    mut program = unchecked(heap, asked.text.as_str(), shapes)
+    mut program = TestProgram(main: asked.text.as_str(), shapes:).read(heap)
     if marked.contains("lib") {
         add_lib(heap, &mut program)
     }
@@ -334,39 +334,46 @@ test "an item tells what it is" fn(heap: Heap) {
 
 test "a call tells what it takes" fn(heap: Heap) {
     let cases = [
-        (text: "free(|)", head: "free([a: u8])"),
+        (text: "free(‸)", head: "free([a: u8])"),
         // `self` is before the dot, or written.
-        (text: "p.go(|)", head: "go(self: &mut Self, [by: u8], to: u8)"),
-        (text: "p.go(1, (1, 2)|)", head: "go(self: &mut Self, by: u8, [to: u8])"),
-        (text: "p.go(1, free(2), |", head: "go(self: &mut Self, by: u8, to: u8)"),
-        (text: "p.go(1, free(2|))", head: "free([a: u8])"),
-        (text: "p.go([1, 2, |])", head: "go(self: &mut Self, [by: u8], to: u8)"),
-        (text: "Point.go(p, |)", head: "go(self: &mut Self, [by: u8], to: u8)"),
-        (text: "p.sum(|)", head: "sum(self: &Self) -> u8"),
+        (text: "p.go(‸)", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.go(1, (1, 2)‸)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "p.go(1, free(2), ‸", head: "go(self: &mut Self, by: u8, to: u8)"),
+        (text: "p.go(1, free(2‸))", head: "free([a: u8])"),
+        (text: "p.go([1, 2, ‸])", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "Point.go(p, ‸)", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.sum(‸)", head: "sum(self: &Self) -> u8"),
         // Fields go by their names.
-        (text: "Shape.Line(|)", head: "Line(from: u8, to: u8)"),
-        (text: "Shape.Line(to: |)", head: "Line(from: u8, [to: u8])"),
-        (text: "Shape.Line(to: 1, from: |)", head: "Line([from: u8], to: u8)"),
+        (text: "Shape.Line(‸)", head: "Line(from: u8, to: u8)"),
+        (text: "Shape.Line(to: ‸)", head: "Line(from: u8, [to: u8])"),
+        (text: "Shape.Line(to: 1, from: ‸)", head: "Line([from: u8], to: u8)"),
         // One with a default may be left out.
-        (text: "Size(|)", head: "Size(w: u8, h: u8 = 1 + 2)"),
-        (text: "Size(h: |)", head: "Size(w: u8, [h: u8 = 1 + 2])"),
-        (text: "g<u8>(|)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
+        (text: "Size(‸)", head: "Size(w: u8, h: u8 = 1 + 2)"),
+        (text: "Size(h: ‸)", head: "Size(w: u8, [h: u8 = 1 + 2])"),
+        (text: "g<u8>(‸)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
         // The types of a call in it hold commas of their own.
-        (text: "p.go(pair<u8, u8>(2), |)", head: "go(self: &mut Self, by: u8, [to: u8])"),
-        (text: "h(|)", head: "h{Out, Fs}([a: u8])"),
-        (text: "(1, |)", head: ""),
-        (text: "free({ | })", head: ""),
-        (text: "p.go(1, 2)|", head: ""),
-        (text: "missing(|)", head: ""),
+        (text: "p.go(pair<u8, u8>(2), ‸)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "h(‸)", head: "h{Out, Fs}([a: u8])"),
+        // The parameters of a closure hold some too, and a `|` between two values is none of theirs.
+        (text: "p.go(|a, b| a, ‸)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "p.go(|a, b: u8| ‸)", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.go(|a, (b, c), ‸", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.go(move |a, b| a | b, ‸)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "p.go(1 | 2, ‸)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "both(‸)", head: "both([a: &u8], b: &u8) -> &u8 from (a, b)"),
+        (text: "(1, ‸)", head: ""),
+        (text: "free({ ‸ })", head: ""),
+        (text: "p.go(1, 2)‸", head: ""),
+        (text: "missing(‸)", head: ""),
     ]
     for case in &cases {
         let marked = String.from(
             heap,
-            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g<T>(a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h{Out, Fs}(a: u8) { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g<T>(a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h{Out, Fs}(a: u8) { }\nfn both(a: &u8, b: &u8) -> &u8 from (a, b) { a }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
         )
-        let (text:, cursor:) = unmarked(heap, marked.as_str())
-        mut program = unchecked(heap, text.as_str(), SHAPES)
-        check(&mut program)
+        let (before:, after:) = marked.as_str().split_once("‸") else { panic("a cursor") }
+        let (text:, cursor:) = (text: String.from(heap, "${before}${after}"), cursor: before.len())
+        let program = TestProgram(main: text.as_str(), shapes: SHAPES).checked(heap)
         mut said = String.new(heap)
         if parameters(&program, MAIN, cursor) is Some(parameters) {
             for nth in 0..parameters.all.len() {
@@ -390,8 +397,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     }
     // The text ends at the parenthesis.
     let text = "fn f(a: u8) { f("
-    mut program = unchecked(heap, text, SHAPES)
-    check(&mut program)
+    let program = TestProgram(main: text, shapes: SHAPES).checked(heap)
     let parameters = parameters(&program, MAIN, text.len()) else { panic("a call") }
     assert(parameters.head.as_str() == "f(a: u8)")
 }

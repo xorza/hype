@@ -1,0 +1,74 @@
+//! The program that a test asks of, as an editor has it.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.panic.panic
+use manifest.choice.Chooser
+use sema.drive.check
+use sema.program.Program
+use sema.program.package.{PackagePlace, Role}
+use source.source_file.{FileId, file_of}
+use target.platform.Target
+
+/// A package in `/w` of the modules `main` and `shapes`.
+pub struct TestProgram {
+    pub manifest: &Str = "Package(name: \"a.b\")",
+    pub main: &Str,
+    pub shapes: &Str = "",
+    /// Whether it depends on a package in `/other`.
+    pub has_other: bool = false,
+}
+
+pub comptime MANIFEST: FileId = FileId.new(0)
+pub comptime MAIN: FileId = FileId.new(1)
+pub comptime SHAPES: FileId = FileId.new(2)
+
+impl TestProgram {
+    /// Of which nothing is checked.
+    pub fn read(self: &Self, heap: Heap) -> Program {
+        let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+        mut program = Program.for_editor(heap, target, None)
+        let place = PackagePlace(
+            workspace: None,
+            role: Role.Built,
+            chooser: Chooser.Root,
+            release: None,
+        )
+        let package = program.add_package(file_of(heap, "/w/package.hon", self.manifest), place)
+        for (name:, path:, text:) in &[
+            (name: "main", path: "/w/src/main.hype", text: self.main),
+            (name: "shapes", path: "/w/src/shapes.hype", text: self.shapes),
+        ] {
+            program.add_module(package, &[*name], file_of(heap, *path, *text)).drop()
+        }
+        if self.has_other {
+            let place = PackagePlace(
+                workspace: None,
+                role: Role.Dependency,
+                chooser: Chooser.Root,
+                release: None,
+            )
+            let other = program.add_package(file_of(heap, "/other/package.hon", OTHER), place)
+            program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", FAR)).drop()
+            let name = program.symbols.intern("other")
+            program.add_dependency(package, name, other)
+        }
+        program
+    }
+
+    pub fn checked(self: &Self, heap: Heap) -> Program {
+        mut program = self.read(heap)
+        check(&mut program)
+        program
+    }
+}
+
+comptime OTHER: &Str = "Package(name: \"a.other\", options: (deep: 1_u8))"
+
+comptime FAR: &Str = "
+    export fn far(near: u8) { }
+    @non_exhaustive
+    export enum Wide { A, B(n: bool) }
+    export struct Pair { export a: bool, export b: bool }
+"

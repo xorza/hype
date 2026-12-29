@@ -73,12 +73,22 @@ enum Weight {
 }
 
 @derive(Copy)
-pub struct Motion { weight: Weight, reads_changing: bool }
+pub struct Motion {
+    weight: Weight,
+    reads_changing: bool,
+    /// Whether it gives something away, which is there once.
+    is_once: bool,
+}
 
 impl Motion {
+    /// Whether it is the same wherever it is evaluated.
+    pub fn is_steady(self: &Self) -> bool {
+        self.weight == Weight.Quiet && !self.reads_changing
+    }
+
     /// Whether it is the same wherever it is evaluated, and however often.
     pub fn is_free(self: &Self) -> bool {
-        self.weight == Weight.Quiet && !self.reads_changing
+        self.is_steady() && !self.is_once
     }
 }
 
@@ -144,6 +154,46 @@ impl Code {
 
     pub fn ast(self: &Self) -> &Ast from inner(self) {
         self.program.sources.ast(self.file)
+    }
+
+    /// Whether all that is written in the body was checked, so that what it names is known. In a `comptime for` the branches
+    /// that no turn takes are not, which another target may, and nor is the body of one with no turn.
+    export fn is_whole(self: &Self) -> bool {
+        let ast = self.ast()
+        let own = self.program.defs[self.def].node
+        ast.ids().all(|node| match ast.node(node) {
+            .Comptime(inner) if self.is_in(node, own) => self.is_picked(inner),
+            _ => true,
+        })
+    }
+
+    /// Whether each part that a `comptime` picks from at `node` was checked.
+    fn is_picked(self: &Self, node: NodeId) -> bool {
+        let ast = self.ast()
+        match ast.node(node) {
+            .If(then:, otherwise:, ..) => self.is_checked(then) && match otherwise {
+                Some(otherwise) => if ast.node(otherwise) is .If(..) {
+                    self.is_picked(otherwise)
+                } else {
+                    self.is_checked(otherwise)
+                },
+                None => true,
+            },
+            .For(body:, ..) => self.is_checked(body),
+            .Match(arms:, ..) => ast.list(arms).iter().all(|arm| match ast.node(*arm) {
+                .Arm(value:, ..) => self.is_checked(value),
+                _ => true,
+            }),
+            _ => true,
+        }
+    }
+
+    /// Whether an expression is made of what is written at `node`, or nothing is named there.
+    fn is_checked(self: &Self, node: NodeId) -> bool {
+        let ast = self.ast()
+        mut tokens = ast.first_token(node).index()..ast.last_token(node).index() + 1
+        let is_named = tokens.any(|nth| ast.tokens().kind_at(nth) == TokenKind.Ident)
+        !is_named || self.body.hir.tables.nodes.iter().any(|one| self.is_in(*one, node))
     }
 
     /// What the value written at `node` is as a `let` before `statement`, one of the statements of `block`.
@@ -298,7 +348,37 @@ impl Code {
 
     /// What matters of an expression that is evaluated sooner or later than it was.
     pub fn motion(self: &Self, expr: ExprId) -> Motion {
-        Motion(weight: self.weight(expr), reads_changing: self.reads_changing(expr))
+        Motion(
+            weight: self.weight(expr),
+            reads_changing: self.reads_changing(expr),
+            is_once: self.gives_away(expr),
+        )
+    }
+
+    fn gives_away(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        if hir.tables.exprs[expr] is .Move(_) {
+            return true
+        }
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        parts.iter().any(|one| self.gives_away(one.part))
+    }
+
+    /// Whether `expr` is evaluated each time the body runs, or not at all, and never twice.
+    pub fn runs_once(self: &Self, expr: ExprId) -> bool {
+        let hir = &self.body.hir
+        mut parts = Vec.new(self.program.heap)
+        mut child = expr
+        while self.parents[child] is Some(parent) {
+            parts.clear()
+            parts_of(hir, parent, &mut parts)
+            if parts.iter().any(|one| one.part == child && one.turn != Turn.Once) {
+                return false
+            }
+            child = parent
+        }
+        child == hir.root
     }
 
     /// Whether it makes no difference which of the two is evaluated first.

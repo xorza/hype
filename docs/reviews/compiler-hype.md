@@ -1729,31 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 17. What an editor rewrites
-
-Files: `ide/actions/{rewrite,put_value,take_function,put_body,fixes,slot,form}.hype`, `ide/{change,names,parameters,used_lines,errors,actions}.hype`, `sema/code.hype`, `sema/code/`, `sema/program/record.hype`.
-
-- [ ] **The server ends as an action is picked** (run: `ide/change.hype:16`, where a `use` stands behind the item). `Finished`, sorted once.
-- [ ] **A refactoring leaves a name that nothing declares** (run: "Put the value where it is read" beside a branch that is not chosen). `put_value`, `take_function` and `put_body` ask `unread_name` and `Code.is_whole` before they are offered.
-- [ ] An effect is written into a generic bound (read, `actions/fixes.hype:154`): start after the parameter's last token.
-- [ ] The active parameter is lost in a closure (read, `parameters.hype:168`): `|…|` is a bracket. `from a, b` is shown for `from (a, b)` (`:126`): show it as it is written.
-- [ ] `let .Only(n) = match …` gets no parentheses (read, `actions/slot.hype:73`): `Slot`, in place of `Side` and `is_open`.
-- [ ] The `else if` of a `comptime if` is offered the forms of a running one (read, `actions/form.hype:98`): walk up through the chain. `guards_alike` gives `false` where it finds no expression, and takes `enum Binding { Kept, Lost }`.
-- [ ] A refused rename may name an old error (read, `errors.hype:17`): compare the messages with the new name put for the old.
-- [ ] A value that is moved counts as one that may be evaluated again (read, `sema/code.hype:79`): `Motion.is_once`.
-- [ ] Open: a package that a manifest names twice may give `one.two.module` (`used_lines.hype:125`; is it refused as the graph is read?), which the first name in order settles. A function taken out of a generic one is refused where `I.Item` alone names the parameter (`take_function.hype:401`): `is_said` asks for the name with no `.` behind it.
-- [ ] `Record.defs`, `FileNames` and `Asked`: `def_of` goes through some 15,000 definitions for each name, `rename` asks it for each file and each of what is meant, and ten actions each look for the body at the cursor. `with_its_kin` gives a `Set<Meaning>`.
-- [ ] `is_value(node: Node) -> bool` in `slot.hype` for the two lists of what is none. `scan.is_word` is exported and used by `completion.hype:73`. `Refactoring.variants` takes the place of the list `REFACTORINGS`. `AGENTS.md:22` names `references.unseen`.
-- [ ] Tests: one `TestProgram` in `program_of_tests.hype` for three copies, each input above, and the parentheses against the parser.
-
-```
-pub struct TestProgram { pub manifest: &Str = NAMED, pub main: &Str, pub shapes: &Str = "", pub has_other: bool = false }
-impl TestProgram {
-    pub fn read(self: &Self, heap: Heap) -> Program
-    pub fn checked(self: &Self, heap: Heap) -> Program
-}
-```
-
 ## Batch 18. Moves: `ide`
 
 - [ ] `ide/declared_text.hype`, and the four files of `actions/fixes.hype`. `past_modules` goes to `names.hype`.
@@ -1978,6 +1953,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 13, a build that uses all its memory**: a block of a chain may still hold a `Holds`, as `Searcher.is_inside` asks `is_silent`: what goes with such a block is lost and is not made up. The rule for joined blocks is `may_be_joined`, which `is_empty`, `is_short` and `loaded` ask. How often a build joins a case with a `Holds` was not counted, as the rule is right in any case. The functions that the tests make at random have marks at random places.
 - **Batch 14, building the form**: `SwapBytes` and the width of `RotateLeft` had become types since, so `is_stated` asks the operators, the count of a turn, `Concat.by` and `Scaled.by`. The lists of `Within` are two fields of `Member`, `before` and `last`, and no tables beside it; `begins_alone` walks one too. `loads_library` is one call of `any` over `calls_library`, at its one site. The operands of every variant are held by a table in which a new one is missed, counted by `T.variants` in the test, so `Op` derives nothing for it.
 - **A program that was built (batch 15).** `BuiltProgram` is a path and `BuiltFiles`, which is what a record has: the path of the debug file is from the executable's folder on, so the record holds from any folder. The release of a package goes into its own key and not into that of the root alone (`put_releases`), as the bodies that are kept of it hold the text of its asserts, with the release in it: a build after the fix of the plan alone still named the old one. The race of two builds at one rename has no test, as `Fs` is implemented by `std` alone; the order in `whole_file.put` holds it.
+- **Batch 17**: the three actions ask `Code.is_whole()` of the whole body and no `unread_name`, as that alone says whether every name is known. `Form` asks nothing of `comptime`: `guards_alike` and `tested` refuse a test that was not checked, which is that of each `if` the compiler picks from. `Slot` has `Bound`, `Callee` (a field is called in parentheses) and `Prefixed(op)` for `Negated`, which the parser tells apart. `Motion.is_steady` stands beside `is_free`, as a value that is moved may still go to one place that runs once.
 
 ## Found
 

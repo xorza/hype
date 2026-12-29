@@ -64,7 +64,7 @@ impl Trial {
             },
             .Refactored(standing:, errors:) => {
                 check(after)
-                let wrong = new_error(errors.as_slice(), after)
+                let wrong = new_error(errors.as_slice(), after, None)
                 if wrong is Some(_) {
                     return wrong.move()
                 }

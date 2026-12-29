@@ -1,5 +1,6 @@
 //! What the names of a checked file stand for, and where that is declared.
 
+use core.cmp.Ord
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
@@ -44,6 +45,34 @@ pub fn named_whole(program: &Program, file: FileId, selection: Span) -> Option<N
 
 pub fn names_of(program: &Program, file: FileId) -> Option<&Set<NameUse>> {
     program.editor.as_ref()?.record.names_of(file)
+}
+
+/// The names of a file in the order of their places.
+pub struct FileNames { names: Vec<NameUse> }
+
+impl FileNames {
+    pub fn new(program: &Program, file: FileId) -> FileNames {
+        mut names: Vec<NameUse> = Vec.new(program.heap)
+        if names_of(program, file) is Some(met) {
+            for one in met {
+                names.push(*one)
+            }
+        }
+        names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+        FileNames(names: names.move())
+    }
+
+    /// The name that starts at `start`: two where it is short for two.
+    pub fn at(self: &Self, start: usize) -> &[NameUse] {
+        self.within(Span.new(start, start + 1))
+    }
+
+    pub fn within(self: &Self, span: Span) -> &[NameUse] {
+        let names = self.names.as_slice()
+        let first = names.count_before(|one| one.start < span.start())
+        let end = names.count_before(|one| one.start < span.end())
+        &names[first..end]
+    }
 }
 
 /// The name that ends at `offset` is meant where none starts there.
@@ -121,12 +150,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option<TyId> {
 
 /// The item that a node declares, or the first of its instances.
 pub fn def_of(program: &Program, node: NodeKey) -> Option<DefId> {
-    for def in program.defs.ids() {
-        if program.defs[def].node == node.node && program.def_file(def) == node.file {
-            return Some(def)
-        }
-    }
-    None
+    program.editor.as_ref()?.record.def_of(node)
 }
 
 pub fn is_field(program: &Program, meaning: Meaning) -> bool {
@@ -158,7 +182,11 @@ export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec<Sp
     mut places: Vec<Span> = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
     mut tokens: Vec<TokenId> = Vec.new(program.heap)
-    places_of(program, file, named.meanings.as_slice(), &mut tokens)
+    mut meant: Set<Meaning> = Set.new(program.heap)
+    for meaning in &named.meanings {
+        meant.insert(*meaning).drop()
+    }
+    places_of(program, file, &meant, &mut tokens)
     for token in &tokens {
         places.push(program.token_location(file, *token).span)
     }
@@ -166,7 +194,7 @@ export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec<Sp
 }
 
 /// Has `places` be the names of a file that stand for one of `meant`, in the order they are in.
-pub fn places_of(program: &Program, file: FileId, meant: &[Meaning], places: &mut Vec<TokenId>) {
+pub fn places_of(program: &Program, file: FileId, meant: &Set<Meaning>, places: &mut Vec<TokenId>) {
     places.clear()
     let names = names_of(program, file) else { return }
     let tokens = program.sources.ast(file).tokens()

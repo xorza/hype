@@ -1,4 +1,5 @@
 use core.alloc.Heap
+use core.panic.assert
 use core.string.String
 use source.source_file.FileId
 use source.span.Span
@@ -12,6 +13,7 @@ export fn changed(heap: Heap, changes: &[Change], file: FileId, text: &Str) -> O
     mut done = 0_usize
     for change in changes {
         if change.file == file {
+            assert(done <= change.at.start())
             mut out = changed.move() else String.new(heap)
             out.append(&text[done..change.at.start()])
             out.append(change.text.as_str())

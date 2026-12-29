@@ -9,7 +9,7 @@ use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
-use rename_tests.{MAIN, NAMED, SHAPES, unchecked}
+use program_of_tests.{MAIN, SHAPES, TestProgram}
 use sema.drive.check_file
 use sema.drive.read.read_program
 use sema.program.Program
@@ -37,7 +37,7 @@ fn selected(heap: Heap, marked: &Str) -> (text: String, at: Span) {
 }
 
 fn unread(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    mut program = unchecked(heap, NAMED, main, shapes)
+    mut program = TestProgram(main:, shapes:, has_other: true).read(heap)
     add_core(&mut program)
     program
 }
@@ -285,6 +285,20 @@ test "what else is missing is written" fn(heap: Heap) {
             title: "Write the functions that are left out",
             written:
                 "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &mut Self, n: u8) {\n        not_implemented()\n    }\n}\n",
+        ),
+        // The `use` lines stand after what is written.
+        (
+            text: "fn f(x: bool) -> Dot { Dot‹(name: Name(a: true)) }\nuse shapes.{Dot, Name}\n",
+            title: "Write the fields that are left out",
+            written:
+                "fn f(x: bool) -> Dot {\n    Dot(name: Name(a: true), x: not_implemented())\n}\nuse core.panic.not_implemented\nuse shapes.{Dot, Name}\n",
+        ),
+        // The list of a parameter's bound ends as that of the parameters does.
+        (
+            text: "use shapes.{Out, put}\ntrait Fold<T> { }\nfn g<T: Fold<u8>>() { ‹put(1) }\n",
+            title: "Add `Out` to the effects of `g`",
+            written:
+                "use shapes.{Out, put}\ntrait Fold<T> { }\nfn g<T: Fold<u8>>{Out}() {\n    put(1)\n}\n",
         ),
         // A field is given what has its name and its type.
         (

@@ -1,18 +1,17 @@
 //! What the changes of a form share: where one is asked for, and how its parts are written again.
 
+use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
-use actions.slot.{Parents, is_open}
+use actions.slot.{Parents, Slot, is_value}
 use core.string.String
 use core.vec.Vec
 use edit.Piece
 use sema.code.Code
 use sema.program.Program
 use source.source_file.FileId
-use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{BinaryOp, Node, NodeId}
-use syntax.power.Power
+use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
 
 /// An `if`, a `match`, an `else` or a `catch` that is to have another form.
@@ -20,67 +19,17 @@ pub struct Form {
     pub program: &Program,
     pub file: FileId,
     pub node: NodeId,
-    pub code: Code,
-    pub parents: Parents,
-}
-
-/// Where a value is written.
-pub enum Side {
-    /// Before an `is`.
-    Tested,
-    /// After a `!`.
-    Negated,
-    /// On a side of `&&`.
-    Joined,
-    /// Before an `else` or a `catch`.
-    Taken,
-    /// After an `else`.
-    Fallback,
-    /// In the head of an `if` or a `match`.
-    Head,
-}
-
-impl Side {
-    /// Whether `value` takes parentheses there.
-    pub fn is_apart(self: &Self, value: Node) -> bool {
-        // What is above it may not go on after its `}`.
-        let is_block = value is
-            .If(..) |
-                .Match(..) |
-                .For(..) |
-                .While(..) |
-                .Loop(_) |
-                .With(..) |
-                .Block(_) |
-                .Comptime(_)
-        let is_loose = value is .Else(..) | .Catch(..) | .Closure(..)
-        match self {
-            .Head => is_block || value is .Else(..) | .Catch(..),
-            .Fallback => value is .Binary(..) | .Range(..) | .Is(..),
-            .Taken => is_block || is_loose,
-            .Tested => is_block ||
-                is_loose ||
-                value is .Range(..) | .Is(..) | .Unary(op: .Not, ..) ||
-                value is .Binary(op:, ..) && Power.of(op) <= Power.of(BinaryOp.Eq),
-            .Negated => is_block || is_loose || value is .Range(..) | .Is(..) | .Binary(..),
-            .Joined => is_block ||
-                is_loose ||
-                value is .Range(..) ||
-                value is .Binary(op:, ..) && Power.of(op) < Power.of(BinaryOp.And),
-        }
-    }
+    pub code: &Code,
+    pub parents: &Parents,
 }
 
 impl Form {
-    /// The one whose keyword is selected, or that is selected whole. `is_one` says which nodes are.
-    pub fn new(
-        program: &Program,
-        file: FileId,
-        selection: Span,
-        is_one: &fn(Node) -> bool,
-    ) -> Option<Form> from program {
-        let ast = program.sources.ast(file)
-        let text = program.sources.files()[file].text()
+    /// The one whose keyword is selected, or that is selected whole. `is_one` says which nodes are. It may be one that the
+    /// compiler picks a branch of, whose test the check knows nothing of.
+    pub fn new(asked: &Asked, is_one: &fn(Node) -> bool) -> Option<Form> from asked {
+        let Asked(program:, file:, selection:, parents:, ..) = asked
+        let (program:, file:, selection:) = (program: *program, file: *file, selection: *selection)
+        let (ast:, text:) = (ast: asked.ast(), text: asked.text())
         for node in ast.ids() {
             if !is_one(ast.node(node)) {
                 continue
@@ -94,15 +43,7 @@ impl Form {
             let at = ast.tokens().span(text, keyword)
             if at.start() <= selection.start() && selection.end() <= at.end() ||
                     ast.span(text, node) == selection {
-                let parents = Parents.new(program.heap, ast)
-                // Another branch may be compiled for another system.
-                if parents.of(node) is Some(above) && ast.node(above) is .Comptime(_) {
-                    return None
-                }
-                let code = Code.around(program, file, at)?
-                return Some(
-                    Form(program:, file:, node:, code: code.move(), parents: parents.move()),
-                )
+                return Some(Form(program:, file:, node:, code: asked.code.as_ref()?, parents:))
             }
         }
         None
@@ -134,11 +75,10 @@ impl Form {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
             _ => return None,
         }
-        let is_value = !(ast.node(one) is .Let(..) | .Defer(_) | .ComptimeLet(..))
         let text = self.text()
         let is_commented = has_comment(ast, text, ast.first_token(block), ast.first_token(one)) ||
             has_comment(ast, text, ast.last_token(one), ast.last_token(block))
-        (is_value && !is_commented).then(|| one)
+        (is_value(ast.node(one)) && !is_commented).then(|| one)
     }
 }
 
@@ -171,10 +111,10 @@ impl Written {
         self.pieces.push(Piece.Kept(file: form.file, at:))
     }
 
-    /// The value at `node`, in parentheses where it takes them at `side`.
-    pub fn value(self: &mut Self, node: NodeId, side: Side) {
+    /// The value at `node`, in parentheses where it takes them in `slot`.
+    pub fn value(self: &mut Self, node: NodeId, slot: Slot) {
         let node = self.form.ast().unwrapped(node)
-        let is_apart = side.is_apart(self.form.ast().node(node))
+        let is_apart = slot.is_apart(self.form.ast().node(node))
         if is_apart {
             self.text("(")
         }
@@ -199,7 +139,7 @@ impl Written {
     pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) {
         Written(let form:, mut pieces:) = self.move()
         let ast = form.ast()
-        if is_open(ast, &form.parents, form.node, now) {
+        if Slot.of(ast, form.parents, form.node).is_apart(now) {
             let heap = form.program.heap
             pieces.insert(0, Piece.Text(String.from(heap, "(")))
             pieces.push(Piece.Text(String.from(heap, ")")))

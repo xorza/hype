@@ -1,15 +1,18 @@
 //! The line that brings in a name of another module.
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree
 use fmt.use_run.UseRun
 use hover.docs_of
+use program_of_tests.TestProgram
 use sema.program.Program
 use sema.program.module.ModuleId
 use sema.program.package.PackageId
+use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
@@ -122,15 +125,10 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
     let to = program.sources.modules[module].package
     mut path = String.new(program.heap)
     if own != to {
-        for (name:, package:) in &packages_named(program, own) {
-            if *package == to {
-                path.append(*name)
-                path.append(".")
-            }
-        }
-        if path.is_empty() {
-            return None
-        }
+        // A manifest may name one package twice.
+        let packages = packages_named(program, own)
+        path.append(packages.iter().find(|one| one.package == to)?.name)
+        path.append(".")
     }
     path.append(path_of(program, module).as_str())
     path.append(".")
@@ -191,4 +189,18 @@ test "a name is brought in where it stands" fn(heap: Heap) {
     let text = "use a\nuse c.D\n"
     assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 13) is None)
     assert(UsedLines.new(heap, "a", &Ast.parse(heap, text), text, 14) is Some(_))
+}
+
+test "a package that is named twice is written by its first name" fn(heap: Heap) {
+    mut program = TestProgram(main: "", has_other: true).read(heap)
+    let module = |file: usize| {
+        program.sources.module_of(FileId.new(file)) else panic("it is a module")
+    }
+    let (main:, far:) = (main: module(1), far: module(4))
+    let of = |module: ModuleId| program.sources.modules[module].package
+    let (own:, other:) = (own: of(main), other: of(far))
+    let name = program.symbols.intern("again")
+    program.add_dependency(own, name, other)
+    let path = path_before(&program, main, far) else { panic("it depends on it") }
+    assert(path.as_str() == "other.far.")
 }

@@ -12,7 +12,7 @@ use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NO_NODES
 use syntax.token.{TokenId, TokenKind}
-use syntax.tokens.token_text
+use syntax.tokens.{Tokens, token_text}
 
 /// The head of a function, a struct or a variant, as `sum(a: u8, b: u8) -> u8`.
 export struct Parameters {
@@ -123,11 +123,12 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option<P
         head.append(" -> ")
         in_one_line(source.slice(of.span(of_text, ret)), &mut head)
     }
-    mut before = " from "
-    for name in of.list(from) {
-        head.append(before)
-        in_one_line(source.slice(of.span(of_text, *name)), &mut head)
-        before = ", "
+    if of.list(from).last() is Some(last) {
+        let start = of.span(of_text, of.list(from)[0]).start()
+        let is_one = of.list(from).len() == 1
+        head.append(if is_one { " from " } else { " from (" })
+        in_one_line(source.slice(Span.new(start, of.span(of_text, *last).end())), &mut head)
+        head.append(if is_one { "" } else { ")" })
     }
     let docs = docs_text(program, node.file, docs_of(of.node(node.node)))
     Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))
@@ -149,6 +150,13 @@ fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
             .RParen | .RBracket | .RBrace | .SubstClose => depth += 1,
             .LParen | .LBracket | .LBrace | .SubstOpen if depth > 0 => depth -= 1,
             .Gt if types_before(ast, at) is Some(start) => at = start,
+            .Pipe if depth == 0 => if opens_closure(tokens, at) {
+                // Of the parameters of a closure.
+                comma_count = 0
+                part = at
+            } else if closure_before(tokens, at) is Some(start) {
+                at = start
+            },
             // Of the list, not of the call around it.
             .LBracket => {
                 comma_count = 0
@@ -171,6 +179,28 @@ fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
                 }
                 comma_count += 1
             },
+            _ => { },
+        }
+    }
+    None
+}
+
+/// Whether the `|` at `at` starts the parameters of a closure, and stands after no value.
+fn opens_closure(tokens: &Tokens, at: usize) -> bool {
+    at == 0 || !tokens.kind_at(at - 1).ends_statement()
+}
+
+/// The `|` before the parameters of a closure that the one at `at` ends, if it does.
+fn closure_before(tokens: &Tokens, at: usize) -> Option<usize> {
+    mut depth = 0_usize
+    mut before = at
+    while before > 0 {
+        before -= 1
+        match tokens.kind_at(before) {
+            .RParen | .RBracket | .Gt => { depth += 1 },
+            .LParen | .LBracket | .Lt if depth > 0 => { depth -= 1 },
+            .LParen | .LBracket | .LBrace | .RBrace => return None,
+            .Pipe if depth == 0 => return opens_closure(tokens, before).then(|| before),
             _ => { },
         }
     }

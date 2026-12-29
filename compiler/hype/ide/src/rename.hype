@@ -5,17 +5,21 @@
 //! reflection, changes with them.
 
 use change.Change
+use core.iter.Iterator
 use core.panic.panic
 use core.path.is_inside
+use core.set.Set
 use core.string.String
 use core.vec.Vec
-use errors.{errors_of, place_text}
-use names.{colon_of_short, declared_at, def_of, is_field, named, names_of, places_of}
+use errors.{Renaming, errors_of, place_text}
+use names.{FileNames, colon_of_short, declared_at, def_of, is_field, named, places_of}
 use references.with_its_kin
 use renamed.{Moves, Rename, entry_count, links, whole_files}
 use sema.program.Program
 use sema.program.member_key.NodeKey
-use sema.program.record.Meaning
+use sema.program.package.PackageId
+use sema.program.record.{Meaning, TokenKey}
+use source.location.Location
 use source.source_file.FileId
 use source.span.Span
 use syntax.name.is_name
@@ -90,10 +94,11 @@ export fn rename(
     let old = of.name.as_str()
     mut changes: Vec<Change> = Vec.new(heap)
     mut places: Vec<TokenId> = Vec.new(heap)
+    let reach = Reach.new(program, &meant)
     for in_file in program.sources.files().ids() {
         let source = &program.sources.files()[in_file]
         let tokens = program.sources.ast(in_file).tokens()
-        places_of(program, in_file, meant.as_slice(), &mut places)
+        places_of(program, in_file, &meant, &mut places)
         for token in &places {
             let token = *token
             let at = tokens.span(source.text(), token)
@@ -126,7 +131,7 @@ export fn rename(
             }
             changes.push(change.move())
         }
-        if reach_in(program, meant.as_slice(), in_file) is Some(reach) {
+        if reach.in_file(program, in_file) is Some(reach) {
             if unread_name(program, in_file, reach, old) is Some(start) {
                 let at = place_text(program, in_file, start)
                 fail String.from(heap, "it is not known what `${old}` stands for at ${at}")
@@ -141,6 +146,7 @@ export fn rename(
         files: files.move(),
         expected: expected.move(),
         errors: errors.move(),
+        renaming: Renaming(old: String.from(heap, old), new: String.from(heap, name)),
         entry_count: entry_count(program),
     )
     Ok(Tried(changes: changes.move(), trial: Trial.Rename(rename.move())))
@@ -160,36 +166,51 @@ pub fn names_known(program: &Program) -> Result<(), String> {
     Ok(())
 }
 
-/// The part of a file in which a name may stand for one of `meant`. `None` where none may.
-fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option<Span> {
-    let text = program.sources.files()[file].text()
-    let package = program.sources.modules[program.sources.module_of(file)?].package
-    for one in meant {
-        let node = match *one {
-            // Of a body, or of what is before one.
-            .Binding(token) => {
-                if token.file == file {
-                    let at = program.token_location(file, token.token).span
+/// Where a name may stand for one of what is renamed.
+enum Reach {
+    /// In the item of a file that binds it.
+    Item(at: Location),
+    /// In the file that declares one that is private, and in each package that knows one of the owners of another.
+    Files(private: Set<FileId>, owners: Set<PackageId>),
+}
+
+impl Reach {
+    fn new(program: &Program, meant: &Set<Meaning>) -> Reach {
+        mut private: Set<FileId> = Set.new(program.heap)
+        mut owners: Set<PackageId> = Set.new(program.heap)
+        for one in meant {
+            match *one {
+                // Of a body, or of what is before one.
+                .Binding(TokenKey(file:, token:, ..)) => {
+                    let at = program.token_location(file, token).span
                     let ast = program.sources.ast(file)
+                    let text = program.sources.files()[file].text()
                     let item = ast.item_at(text, at) else panic("a binding is in an item")
-                    return Some(ast.span(text, item))
-                }
-                continue
+                    return Reach.Item(Location(file:, span: ast.span(text, item)))
+                },
+                .Declared(node) => if is_private(program, node) {
+                    private.insert(node.file).drop()
+                } else if program.sources.module_of(node.file) is Some(module) {
+                    owners.insert(program.sources.modules[module].package).drop()
+                },
+                .Module(_) | .Undeclared => { },
+            }
+        }
+        Reach.Files(private: private.move(), owners: owners.move())
+    }
+
+    /// The part of a file that it is in. `None` of one that it is not in.
+    fn in_file(self: &Self, program: &Program, file: FileId) -> Option<Span> {
+        match self {
+            .Item(at) => (at.file == file).then(|| at.span),
+            .Files(private:, owners:) => {
+                let package = program.sources.modules[program.sources.module_of(file)?].package
+                let is_in = private.contains(&file) ||
+                    owners.iter().any(|owner| program.sources.knows(program.heap, package, *owner))
+                is_in.then(|| Span.new(0, program.sources.files()[file].text().len()))
             },
-            .Declared(node) => node,
-            .Module(_) | .Undeclared => continue,
-        }
-        let is_reached = if is_private(program, node) {
-            node.file == file
-        } else {
-            program.sources.module_of(node.file) is Some(owner) &&
-                program.sources.knows(program.heap, package, program.sources.modules[owner].package)
-        }
-        if is_reached {
-            return Some(Span.new(0, text.len()))
         }
     }
-    None
 }
 
 /// Whether only its module names it. What is inside an item that others name is named with it.
@@ -211,32 +232,21 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
     if !text.contains(name) {
         return None
     }
-    mut known: Vec<usize> = Vec.new(program.heap)
-    if names_of(program, file) is Some(names) {
-        for one in names {
-            known.push(one.start)
-        }
-    }
-    known.as_mut_slice().sort()
+    let known = FileNames.new(program, file)
     let tokens = program.sources.ast(file).tokens()
     mut before = TokenKind.Newline
-    mut next = 0_usize
     for token in tokens.ids() {
         let Token(kind:, start:, ..) = tokens.get(token)
-        while next < known.len() && known[next] < start {
-            next += 1
-        }
         if start < reach.start() || start >= reach.end() {
             continue
         }
-        let is_known = next < known.len() && known[next] == start
         // The language's word for a marker, and the name of a package.
         let is_apart = before is .At | .KwUse
         before = kind
         if kind == TokenKind.Ident &&
-                !is_known &&
                 !is_apart &&
-                token_text(tokens, text, token) == name {
+                token_text(tokens, text, token) == name &&
+                known.at(start).is_empty() {
             return Some(start)
         }
     }

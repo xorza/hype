@@ -92,6 +92,9 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
         _ => return None,
     }
     let of = Code.of(program, def)?
+    if !of.is_whole() {
+        return None
+    }
     mut ends = Vec.new(program.heap)
     push_ends(&of, of.body.hir.root, &mut ends)
     if leaves(&of) ||
@@ -166,7 +169,8 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     let is_free = !is_taken_for_another &&
         !read_at.exprs.iter().any(|one| is_other(*one)) &&
         param.mutability == Mutability.Shared &&
-        moved.is_free() &&
+        moved.is_steady() &&
+        (moved.is_free() || read_at.exprs.iter().all(|one| of.runs_once(*one))) &&
         (read_at.exprs.is_empty() || read_at.may_be(moved))
     // What a `let` refers to is there after it.
     if !is_free && code.refers_to_made(given) {

@@ -1,0 +1,192 @@
+//! That a value takes parentheses where the parser would read another thing without them, and nowhere else.
+
+@when(test) module
+
+use actions.slot.{Parents, Slot}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+use syntax.tokens.token_text
+
+/// What the value that is read again has to be told apart from.
+comptime HOLE: &Str = "hole"
+
+/// Each place that a value may be written at.
+comptime PLACES: Array<&Str, 45> = [
+    "hole",
+    "f(hole)",
+    "f(x: hole)",
+    "[hole]",
+    "(x: hole, y: z)",
+    "(hole)",
+    "a[hole]",
+    "let x = hole",
+    "mut x = hole",
+    "let .Only(x) = hole",
+    "x = hole",
+    "x += hole",
+    "return hole",
+    "defer hole",
+    "|x| hole",
+    "match x { y => hole }",
+    "if hole { }",
+    "while hole { }",
+    "for x in hole { }",
+    "match hole { }",
+    "match x { y if hole => z }",
+    "with A = hole { }",
+    "x else hole",
+    "hole else x",
+    "hole catch _ { }",
+    "hole..x",
+    "x..hole",
+    "hole + x",
+    "x + hole",
+    "hole * x",
+    "x - hole",
+    "hole << x",
+    "hole & x",
+    "x | hole",
+    "hole == x",
+    "x < hole",
+    "hole && x",
+    "x || hole",
+    "hole is .A",
+    "!hole",
+    "-hole",
+    "&hole",
+    "*hole",
+    "hole.x",
+    "hole[x]",
+]
+
+/// A value of each kind.
+comptime VALUES: Array<&Str, 41> = [
+    "a",
+    "1",
+    "'c'",
+    "false",
+    "\"a\"",
+    "()",
+    "(a: b, c: d)",
+    "[a, b]",
+    "a.b",
+    "a(b)",
+    "a[b]",
+    "a?",
+    "a().await()",
+    "-a",
+    "!a",
+    "&a",
+    "&mut a",
+    "*a",
+    "a * b",
+    "a + b",
+    "a >> b",
+    "a & b",
+    "a ^ b",
+    "a | b",
+    "a == b",
+    "a > b",
+    "a is .B",
+    "a && b",
+    "a || b",
+    "a..b",
+    "a else b",
+    "a catch c { b }",
+    "|a| b",
+    "return a",
+    "if a { b } else { c }",
+    "match a { b => c }",
+    "for a in b { }",
+    "while a { }",
+    "loop { }",
+    "{ a }",
+    "with A = b { c }",
+]
+
+/// The body of a function that has `value` at a place.
+fn body_of(heap: Heap, place: &Str, value: &Str) -> (ast: Ast, text: String) {
+    let (before:, after:) = place.split_once(HOLE) else { panic("a place has a hole") }
+    let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")
+    (ast: Ast.parse(heap, text.as_str()), text: text.move())
+}
+
+/// The one statement of such a body.
+fn statement(ast: &Ast) -> Node {
+    let body = match ast.node(ast.items()[0]) {
+        .Fn(body: Some(body), ..) => body,
+        _ => panic("it is a function"),
+    }
+    match ast.node(body) {
+        .Block(statements) => ast.node(ast.list(statements)[0]),
+        _ => panic("a body is a block"),
+    }
+}
+
+/// Appends the kinds of the nodes of `node`, what is in parentheses as what it is.
+fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) {
+    if ast.node(node) is .Paren(inner) {
+        return append_kinds(heap, ast, inner, out)
+    }
+    out.append(ast.node(node).name())
+    out.append("(")
+    mut parts = Vec.new(heap)
+    ast.children(node, &mut parts)
+    for part in &parts {
+        append_kinds(heap, ast, *part, out)
+    }
+    out.append(")")
+}
+
+test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {
+    mut wrong = String.new(heap)
+    for place in &PLACES {
+        let (ast:, text:) = body_of(heap, *place, HOLE)
+        assert(ast.errors().is_empty())
+        let parents = Parents.new(heap, &ast)
+        let hole = ast.ids().find(|node| {
+            ast.node(*node) == Node.Name &&
+                token_text(ast.tokens(), text.as_str(), ast.first_token(*node)) == HOLE
+        }) else { panic("it is there") }
+        let slot = Slot.of(&ast, &parents, hole)
+        for value in &VALUES {
+            let apart = String.from(heap, "(${*value})")
+            mut meant = String.new(heap)
+            let (ast: whole, ..) = body_of(heap, *place, apart.as_str())
+            append_kinds(heap, &whole, whole.root(), &mut meant)
+            let (ast: bare, ..) = body_of(heap, *place, *value)
+            mut kinds = String.new(heap)
+            append_kinds(heap, &bare, bare.root(), &mut kinds)
+            let is_alike = bare.errors().is_empty() && kinds == meant
+            let (ast: alone, ..) = body_of(heap, HOLE, *value)
+            let node = statement(&alone)
+            let is_apart = slot.is_apart(node)
+            // A block, and what ends with a whole expression, is easier to read in them, or has something after it further out.
+            let is_kept = node is
+                .If(..) |
+                    .Match(..) |
+                    .For(..) |
+                    .While(..) |
+                    .Loop(_) |
+                    .With(..) |
+                    .Block(_) |
+                    .Closure(..) |
+                    .Return(_) ||
+                slot is .TakenApart | .Callee
+            let is_right = if is_apart {
+                whole.errors().is_empty() && (is_kept || !is_alike)
+            } else {
+                is_alike
+            }
+            if !is_right {
+                wrong.append("${*value} in ${*place}\n")
+            }
+        }
+    }
+    assert(wrong.as_str() == "")
+}

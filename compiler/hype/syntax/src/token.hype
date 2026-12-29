@@ -315,7 +315,7 @@ impl TokenKind {
 
     /// Whether a line end after this token closes the statement: a name, a literal, a closing
     /// bracket, `?`, or a keyword that is a whole statement. A `>` may be one, and the parser reads on after an operator.
-    pub fn ends_statement(self: Self) -> bool {
+    export fn ends_statement(self: Self) -> bool {
         self is
             .Ident |
                 .Underscore |

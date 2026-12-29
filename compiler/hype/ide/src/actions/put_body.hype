@@ -1,9 +1,10 @@
 //! A call that becomes the body of its function.
 
+use actions.asked.Asked
 use actions.fixes.past_modules
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
-use actions.slot.{Parents, is_open}
+use actions.slot.{Parents, Slot, is_value}
 use actions.stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use actions.type_text.type_text
 use core.cmp.Ord
@@ -11,9 +12,8 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece, splice}
-use names.{Named, binding_word, def_of, named_whole, names_of}
+use names.{FileNames, Named, binding_word, def_of, named_whole}
 use references.trait_of
-use sema.code.Code
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program
 use sema.program.audience.sees
@@ -33,7 +33,7 @@ struct PutBody {
     program: &Program,
     file: FileId,
     call: NodeId,
-    parents: Parents,
+    parents: &Parents,
     called: Called,
     of: FileId,
     body: NodeId,
@@ -45,20 +45,18 @@ struct PutBody {
 }
 
 /// Puts the body of a function where the call is whose function's name is selected.
-pub fn put_body(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
+pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let (program:, file:, parents:) = (
+        program: asked.program,
+        file: asked.file,
+        parents: &asked.parents,
+    )
     let heap = program.heap
-    let ast = program.sources.ast(file)
-    let text = program.sources.files()[file].text()
-    let Named(at:, ..) = named_whole(program, file, selection)?
-    let code = Code.around(program, file, at)?
+    let (ast:, text:) = (ast: asked.ast(), text: asked.text())
+    let Named(at:, ..) = named_whole(program, file, asked.selection)?
+    let code = asked.code.as_ref()?
     let call = call_of(ast, at.start())?
-    let called = called(&code, call)?
-    let parents = Parents.new(heap, ast)
+    let called = called(code, call)?
     // It takes a call alone.
     if parents.of(call) is Some(above) && ast.node(above) is .Defer(_) {
         return None
@@ -84,7 +82,7 @@ pub fn put_body(
         program:,
         file:,
         call:,
-        parents: parents.move(),
+        parents:,
         called: called.move(),
         of:,
         body:,
@@ -195,7 +193,7 @@ impl PutBody {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
             _ => return None,
         }
-        if ast.node(statement) is .Let(..) | .Defer(_) ||
+        if !is_value(ast.node(statement)) ||
                 has_comment(ast, text, ast.first_token(self.body), ast.last_token(self.body)) ||
                 self.placed.iter().any(|one| !*one) {
             return None
@@ -216,7 +214,8 @@ impl PutBody {
         let heap = self.program.heap
         let ast = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
-        let parents = Parents.new(heap, ast)
+        let other = (self.of != self.file).then(|| Parents.new(heap, ast))
+        let parents = other.as_ref() else self.parents
         mut written: Option<Node> = None
         for nth in 0..self.placed.len() {
             let arg = &self.called.args[nth]
@@ -229,8 +228,8 @@ impl PutBody {
             )
             for read in &arg.reads {
                 if self.placed[nth] {
-                    let place = read_at(ast, &parents, read)
-                    let Placed(edit:, node:) = value.at(self.of, &parents, place)?
+                    let place = read_at(ast, parents, read)
+                    let Placed(edit:, node:) = value.at(self.of, parents, place)?
                     if one is Some(one) && edit.at == ast.span(text, one) {
                         written = Some(node)
                     }
@@ -247,7 +246,7 @@ impl PutBody {
                 self.placed[nth] && self.called.args[nth].reads.iter().any(|one| one.node == *node)
             })
             // What stands for it then says so where it is a place.
-            if !is_placed && moved_at(ast, &parents, *node) is None {
+            if !is_placed && moved_at(ast, parents, *node) is None {
                 let end = ast.span(text, *node).end()
                 mut pieces = Vec.new(heap)
                 pieces.push(self.word(".move()"))
@@ -273,7 +272,7 @@ impl PutBody {
         }
         let written = self.place_reads(Some(one), &mut changes)?
         mut out: Vec<Piece> = Vec.new(heap)
-        let is_apart = is_open(ast, &self.parents, self.call, written else of.node(one))
+        let is_apart = Slot.of(ast, self.parents, self.call).is_apart(written else of.node(one))
         if is_apart {
             out.push(self.word("("))
         }
@@ -294,7 +293,7 @@ impl PutBody {
         }
         self.place_reads(None, &mut changes)?.drop()
         mut out: Vec<Piece> = Vec.new(self.program.heap)
-        let is_apart = is_open(ast, &self.parents, self.call, of.node(self.body))
+        let is_apart = Slot.of(ast, self.parents, self.call).is_apart(of.node(self.body))
         out.push(self.word(if is_apart { "({\n" } else { "{\n" }))
         for nth in 0..self.placed.len() {
             if !self.placed[nth] {
@@ -357,13 +356,8 @@ impl PutBody {
         let tokens = ast.tokens()
         let whole = ast.span(text, self.body)
         let is_here = program.defs[self.called.def].module == module
-        mut names: Vec<NameUse> = Vec.new(program.heap)
-        for name in names_of(program, self.of)? {
-            if whole.start() < name.start && name.start < whole.end() {
-                names.push(*name)
-            }
-        }
-        for NameUse(start:, meaning:, ..) in &names {
+        let names = FileNames.new(program, self.of)
+        for NameUse(start:, meaning:, ..) in names.within(whole) {
             let nth = tokens.at(*start).index()
             let is_member = tokens.kind_at(nth - 1) == TokenKind.Dot
             let word = token_text(tokens, text, TokenId.new(nth))
@@ -389,11 +383,10 @@ impl PutBody {
                     rewrite.name(def) catch _ { return None }
                 },
                 .Module(_) if !is_here && !is_member => {
-                    let past = TokenId.new(past_modules(program, self.of, nth))
+                    let past = TokenId.new(past_modules(ast, &names, nth))
                     let end = tokens.get(past).start
                     changes.push(Edit(at: Span.new(*start, end), pieces: Vec.new(program.heap)))
-                    let item = names.iter().find(|one| one.start == end)?
-                    match item.meaning {
+                    match names.at(end).first()?.meaning {
                         .Declared(node) => {
                             rewrite.name(def_of(program, node)?) catch _ { return None }
                         },

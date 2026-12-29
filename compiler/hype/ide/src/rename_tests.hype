@@ -7,61 +7,17 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
-use manifest.choice.Chooser
+use program_of_tests.{MAIN, MANIFEST, SHAPES, TestProgram}
 use references.references
 use rename.rename
 use sema.drive.check
 use sema.program.Program
-use sema.program.package.{PackagePlace, Role}
-use source.source_file.{FileId, file_of}
-use target.platform.Target
 use writing_tests.unmarked
-
-/// A checked program of a package in `/w` that depends on one in `/other`.
-pub fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    mut program = unchecked(heap, NAMED, main, shapes)
-    check(&mut program)
-    program
-}
-
-/// That program with the manifest of the package given, and as it is read.
-pub fn unchecked(heap: Heap, manifest: &Str, main: &Str, shapes: &Str) -> Program {
-    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-    mut program = Program.for_editor(heap, target, None)
-    let place = PackagePlace(
-        workspace: None,
-        role: Role.Built,
-        chooser: Chooser.Root,
-        release: None,
-    )
-    let package = program.add_package(file_of(heap, "/w/package.hon", manifest), place)
-    program.add_module(package, &["main"], file_of(heap, "/w/src/main.hype", main)).drop()
-    program.add_module(package, &["shapes"], file_of(heap, "/w/src/shapes.hype", shapes)).drop()
-    let place = PackagePlace(
-        workspace: None,
-        role: Role.Dependency,
-        chooser: Chooser.Root,
-        release: None,
-    )
-    let other = program.add_package(file_of(heap, "/other/package.hon", OTHER), place)
-    let text =
-        "export fn far(near: u8) { }\n@non_exhaustive\nexport enum Wide { A, B(n: bool) }\nexport struct Pair { export a: bool, export b: bool }\n"
-    program.add_module(other, &["far"], file_of(heap, "/other/src/far.hype", text)).drop()
-    let name = program.symbols.intern("other")
-    program.add_dependency(package, name, other)
-    program
-}
-
-pub comptime NAMED: &Str = "Package(name: \"a.b\")"
-comptime OTHER: &Str = "Package(name: \"a.other\", options: (deep: 1_u8))"
-comptime MANIFEST: FileId = FileId.new(0)
-pub comptime MAIN: FileId = FileId.new(1)
-pub comptime SHAPES: FileId = FileId.new(2)
 
 /// Both texts with the name at the mark changed to `name`, or why it is not.
 fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
     let (text: main, cursor:) = unmarked(heap, marked)
-    let before = program(heap, main.as_str(), shapes)
+    let before = TestProgram(main: main.as_str(), shapes:, has_other: true).checked(heap)
     match rename(&before, "/w", MAIN, cursor, name) {
         Ok(tried) => {
             let main = changed(heap, tried.changes.as_slice(), MAIN, main.as_str()) else main.move()
@@ -69,7 +25,11 @@ fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
                 heap,
                 shapes,
             )
-            mut after = unchecked(heap, NAMED, main.as_str(), shapes.as_str())
+            mut after = TestProgram(
+                main: main.as_str(),
+                shapes: shapes.as_str(),
+                has_other: true,
+            ).read(heap)
             tried.trial.refusal(&mut after) else String.from(heap, "${main}--\n${shapes}")
         },
         Err(why) => why.move(),
@@ -278,6 +238,12 @@ test "a name stays where another would make another program" fn(heap: Heap) {
             name: "b",
             why: "a system starts the function `main`, by its name",
         ),
+        // What was wrong before is so by the new name too, and is not told.
+        (
+            text: "fn f(a|: u8) { a = 1\n { let b = true\n let c: u8 = a } }\n",
+            name: "b",
+            why: "the program would be wrong: expected `u8`, found `bool`",
+        ),
         // No name.
         (text: "fn f() { let a| = 1_u8 }\n", name: "1b", why: "`1b` is not a name"),
         (text: "fn f() { let a| = 1_u8 }\n", name: "if", why: "`if` is not a name"),
@@ -340,7 +306,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let marked =
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
     let (text: main, cursor:) = unmarked(heap, marked)
-    mut before = unchecked(heap, manifest, main.as_str(), "")
+    mut before = TestProgram(manifest:, main: main.as_str(), has_other: true).read(heap)
     check(&mut before)
     let tried = match rename(&before, "/w", MAIN, cursor, "noisy") {
         Ok(tried) => tried.move(),
@@ -357,7 +323,9 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
         main.as_str() ==
             "use options\nuse other.options.deep\n@when(options.noisy)\nfn f() { }\nfn g() -> bool { options.noisy }\nfn h() -> u8 { deep }\n",
     )
-    mut after = unchecked(heap, manifest.as_str(), main.as_str(), "")
+    mut after = TestProgram(manifest: manifest.as_str(), main: main.as_str(), has_other: true).read(
+        heap,
+    )
     assert(tried.trial.refusal(&mut after) is None)
 
     // One of another package is set in this manifest, and declared in its own.
@@ -394,7 +362,7 @@ test "references are of every file" fn(heap: Heap) {
     let shapes =
         "pub trait Area { fn area(self: &Self) }\npub fn free() { }\nfn g<T: Area>(t: T) { t.area() }\n"
     let (text:, cursor:) = unmarked(heap, text)
-    let areas = program(heap, text.as_str(), shapes)
+    let areas = TestProgram(main: text.as_str(), shapes:, has_other: true).checked(heap)
     for (has_declaration:, expected:) in &[
         (
             has_declaration: true,
@@ -419,7 +387,7 @@ test "references are of every file" fn(heap: Heap) {
     ] {
         let (text:, cursor:) = unmarked(heap, *text)
         let shapes = "pub trait One { type Item\n    fn one(self: &Self) -> Self.Item }\n"
-        let ones = program(heap, text.as_str(), shapes)
+        let ones = TestProgram(main: text.as_str(), shapes:, has_other: true).checked(heap)
         assert(places(&ones, cursor, true).as_str() == *expected)
     }
 }

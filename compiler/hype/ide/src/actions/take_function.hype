@@ -1,10 +1,10 @@
 //! A part of a body that is written as a function after it.
 
-use actions.form.Side
+use actions.asked.Asked
 use actions.names_in.names_in
 use actions.rewrite.Rewrite
 use actions.selected.Selected
-use actions.slot.Parents
+use actions.slot.{JOINED, Parents}
 use actions.type_text.type_text
 use core.alloc.Heap
 use core.cmp.Ord
@@ -23,7 +23,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
-use syntax.token.TokenId
+use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.{Tokens, token_text}
 
 /// Where the function goes.
@@ -48,24 +48,23 @@ struct Taken {
     apart: Apart,
     house: House,
     name: NewName,
+    parents: &Parents,
 }
 
-pub fn take_out_function(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
-    let ast = program.sources.ast(file)
-    let text = program.sources.files()[file].text()
-    let selected = Selected.new(program, file, selection)?
-    let code = Code.around(program, file, selected.at)?
+pub fn take_out_function(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let (program:, file:) = (program: asked.program, file: asked.file)
+    let (ast:, text:) = (ast: asked.ast(), text: asked.text())
+    let selected = Selected.new(program, file, asked.selection)?
+    let code = asked.code.as_ref()?
     let apart = match selected.statements() {
         Some(statements) => {
             let nodes = statements.nodes(ast)
-            statements_apart(&code, nodes[0], nodes[nodes.len() - 1])?
+            statements_apart(code, nodes[0], nodes[nodes.len() - 1])?
         },
-        None => value_of(&code, ast, &selected)?,
+        None => value_of(code, ast, &selected)?,
+    }
+    if !code.is_whole() {
+        return None
     }
     let house = House.new(program, file, selected.at)?
     let whole = Location(file:, span: Span.new(0, text.len()))
@@ -77,6 +76,7 @@ pub fn take_out_function(
         apart: apart.move(),
         house: house.move(),
         name:,
+        parents: &asked.parents,
     )
     taken.write(rewrite)
 }
@@ -399,7 +399,7 @@ impl Taken {
         out.push(Piece.Reads(self.name))
         // One that no parameter says is said here.
         let is_said = generics.iter().all(|node| {
-            types.iter().any(|one| names(heap, one.as_str(), self.generic_name(*node)))
+            types.iter().any(|one| says(heap, one.as_str(), self.generic_name(*node)))
         })
         if !is_said {
             for nth in 0..generics.len() {
@@ -500,7 +500,7 @@ impl Taken {
         for when in whens {
             out.push(self.word(before))
             before = " && "
-            let is_apart = !is_one && Side.Joined.is_apart(ast.node(*when))
+            let is_apart = !is_one && JOINED.is_apart(ast.node(*when))
             out.push(self.word(if is_apart { "(" } else { "" }))
             out.push(self.kept(ast.span(self.text(), *when)))
             out.push(self.word(if is_apart { ")" } else { "" }))
@@ -561,7 +561,6 @@ impl Taken {
     fn body(self: &Self, out: &mut Vec<Piece>) {
         let ast = self.ast()
         let text = self.text()
-        let parents = Parents.new(self.program.heap, ast)
         mut edits: Vec<Edit> = Vec.new(self.program.heap)
         for input in &self.apart.inputs {
             let lent = match input.passing {
@@ -569,7 +568,7 @@ impl Taken {
                 .Value | .Given | .Read => continue,
             }
             for name in &input.names {
-                if self.lent(&parents, *name, lent) is Some(edit) {
+                if self.lent(*name, lent) is Some(edit) {
                     edits.push(edit.move())
                 }
             }
@@ -607,11 +606,12 @@ impl Taken {
     }
 
     /// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
-    fn lent(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option<Edit> {
+    fn lent(self: &Self, name: NodeId, lent: Mutability) -> Option<Edit> {
         let ast = self.ast()
         let text = self.text()
         let at = ast.span(text, name)
         let kept = || Piece.Kept(file: self.file, at:)
+        let parents = self.parents
         let above = parents.of(name) else { return self.edit(at, [self.word("*"), kept()]) }
         let whole = ast.span(text, above)
         match ast.node(above) {
@@ -662,4 +662,13 @@ fn names(heap: Heap, ty: &Str, name: &Str) -> bool {
     mut errors = Vec.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)
     tokens.ids().any(|token| token_text(&tokens, ty, token) == name)
+}
+
+/// Whether a value of a type says what `name` is, which one of `name.Item` does not.
+fn says(heap: Heap, ty: &Str, name: &Str) -> bool {
+    mut errors = Vec.new(heap)
+    let tokens = Tokens.lex(heap, ty, &mut errors)
+    tokens.ids().any(|token| {
+        token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != TokenKind.Dot
+    })
 }

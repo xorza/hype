@@ -1,6 +1,6 @@
 //! A value that is written where a name of it was read.
 
-use actions.slot.{Parents, is_open}
+use actions.slot.{Parents, Slot}
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, Piece, splice}
@@ -62,7 +62,7 @@ impl StandIn {
             .Lent(.Mutable) => Node.Unary(op: UnaryOp.RefMut, operand: node),
             .Moved => Node.Call(callee: node, used_effects: NO_NODES, args: NO_NODES),
         }
-        let is_apart = is_open(ast, parents, place, written)
+        let is_apart = Slot.of(ast, parents, place).is_apart(written)
         if is_apart {
             pieces.push(Piece.Text(String.from(heap, "(")))
         }

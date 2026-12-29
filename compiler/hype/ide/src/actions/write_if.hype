@@ -1,22 +1,16 @@
 //! A `match` of two arms as an `if`.
 
-use actions.form.{Form, Side, Written}
+use actions.asked.Asked
+use actions.form.{Form, Written}
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
+use actions.slot.Slot
 use sema.code.tested.{Matched, TestedArm, two_arms}
-use sema.program.Program
-use source.source_file.FileId
-use source.span.Span
 use syntax.node.{Node, NodeId}
 
-pub fn write_if(
-    program: &Program,
-    file: FileId,
-    selection: Span,
-    rewrite: &mut Rewrite,
-) -> Option<()> {
-    let form = Form.new(program, file, selection, |node| node is .Match(..))?
-    let arms = two_arms(&form.code, form.node)?
+pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+    let form = Form.new(asked, |node| node is .Match(..))?
+    let arms = two_arms(form.code, form.node)?
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
         .Match(scrutinees:, arms:) => (
@@ -43,9 +37,9 @@ pub fn write_if(
         _ => (then:, otherwise:),
     }
     if ast.node(pattern) is .True | .False {
-        written.value(value, Side.Head)
+        written.value(value, Slot.Head)
     } else {
-        written.value(value, Side.Tested)
+        written.value(value, Slot.Tested)
         written.text(" is ")
         written.kept(pattern)
     }

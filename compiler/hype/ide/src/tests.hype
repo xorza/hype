@@ -9,50 +9,21 @@ use core.panic.{assert, panic}
 use core.string.String
 use hints.hints
 use hover.hover
-use manifest.choice.Chooser
 use names.{definitions, type_definitions, uses_in_file}
-use sema.drive.check
+use program_of_tests.{MAIN, SHAPES, TestProgram}
 use sema.program.Program
-use sema.program.package.{PackagePlace, Role}
 use source.location.Location
 use source.page.Page
-use source.source_file.{FileId, file_of}
 use source.span.Span
 use syntax.token.TokenKind
-use target.platform.Target
-
-/// A program for an editor, checked, of the modules `main` and `shapes`.
-fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    mut program = unchecked(heap, main, shapes)
-    check(&mut program)
-    program
-}
-
-pub fn unchecked(heap: Heap, main: &Str, shapes: &Str) -> Program {
-    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-    mut program = Program.for_editor(heap, target, None)
-    let place = PackagePlace(
-        workspace: None,
-        role: Role.Built,
-        chooser: Chooser.Root,
-        release: None,
-    )
-    let package = program.add_package(file_of(heap, "package.hon", "Package(name: \"a.b\")"), place)
-    program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
-    program.add_module(package, &["shapes"], file_of(heap, "shapes", shapes)).drop()
-    program
-}
-
-/// The file of the module `main`: the manifest's is before it.
-pub comptime MAIN: FileId = FileId.new(1)
 
 fn append_places(program: &Program, places: &[Location], out: &mut String) {
     for place in places {
         let source = &program.sources.files()[place.file]
         let at = source.line_col(place.span.start())
         out.append(" ")
-        if place.file != MAIN {
-            out.append("${source.name()} ")
+        if place.file == SHAPES {
+            out.append("shapes ")
         }
         out.append("${at.line + 1}:${at.col + 1}")
     }
@@ -134,12 +105,12 @@ test "each name is declared at one place" fn(heap: Heap) {
         impl Log { fn twice{Log}(by: u8) { Log.add(by) } }
         fn logged{Log}() { Log.twice(2) }
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     mut errors = String.new(heap)
     for diagnostic in &program.diagnostics() {
         diagnostic.render(program.sources.files(), Page(), &mut errors)
     }
-    let missing = "main:25:22: error: `missing` is not declared"
+    let missing = "/w/src/main.hype:25:22: error: `missing` is not declared"
     assert(errors.as_str().lines().next() == Some(missing))
     let declared = declared(&program)
     // `x` of `Point(x:)` is the field and the parameter. A tuple's names and the language's declare nothing.
@@ -212,7 +183,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
             Point(x:)
         }
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     let point = "
         ```hype
         pub struct Point {
@@ -226,7 +197,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         In the plane.
     "
     let cases = [
-        (part: "shapes.", after: 2_usize, shown: "```hype\nshapes\n```\n\nShapes."),
+        (part: "shapes.", after: 2_usize, shown: "```hype\n/w/src/shapes.hype\n```\n\nShapes."),
         (part: "Point}", after: 0, shown: point),
         // Right after its last letter.
         (part: "Point)", after: 5, shown: point),
@@ -289,7 +260,7 @@ test "what the compiler names itself is no name of the text" fn(heap: Heap) {
             once(closure.move()).drop()
         }
     "
-    let program = program(heap, main, "")
+    let program = TestProgram(main:).checked(heap)
     let cases = [
         (part: "width).", shown: "```hype\nfn width(width: i32) -> i32\n```", places: " 1:4"),
         (part: "closure.", shown: "```hype\nclosure: main.main.{closure#1}\n```", places: " 7:9"),
@@ -310,7 +281,7 @@ test "what the compiler names itself is no name of the text" fn(heap: Heap) {
 test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"
-    let program = program(heap, wide, "")
+    let program = TestProgram(main: wide).checked(heap)
     let shown = hover(&program, MAIN, offset_of(wide, "go", 0)) else { panic("`go` is a name") }
     assert(shown.text.as_str() == "```hype\nfn go(\n\u{3000}\u{3000}self: u8,\n)\n```")
 }
@@ -326,7 +297,7 @@ test "a long value is not shown" fn(heap: Heap) {
         heap,
         "comptime WHOLE: &Str = \"${whole}\"\ncomptime LONG: &Str = \"${long}\"\ncomptime LINES = 1_u8 +\n    1\ncomptime MADE = fn(heap: Heap) -> u8 {\n    1\n}\nstruct Point { x: u8 = 1 +\n    1, y: u8 = 1 }\n",
     )
-    let program = program(heap, text.as_str(), "")
+    let program = TestProgram(main: text.as_str()).checked(heap)
     let shown = String.from(heap, "comptime WHOLE: &Str = \"${whole}\"")
     for (part:, shown:) in &[
         (part: "WHOLE", shown: shown.as_str()),
@@ -355,7 +326,7 @@ test "a type is found behind a value" fn(heap: Heap) {
             unsafe { held }.drop()
         }
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     let cases = [
         (part: "held }", places: " shapes 3:23"),
         (part: "at:", places: " shapes 1:12"),
@@ -386,7 +357,7 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
             Point(x:, y: 1)
         }
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     let cases = [
         (part: "Point", places: " 1:12 2:23 3:19 5:13 7:5"),
         // A body checked for each instance and each turn has its names once.
@@ -447,7 +418,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         trait Equal { fn eq(self: &Self, other: &Self) -> bool }
         unsafe extern "c" let held: Num
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     let source = &program.sources.files()[MAIN]
     mut lines = String.new(heap)
     mut line = 0_usize
@@ -521,7 +492,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         } }
         fn main() { each(&Pair(a: 1_u8, b: true)) }
     "
-    let program = program(heap, main, shapes)
+    let program = TestProgram(main:, shapes:).checked(heap)
     let whole = Span.new(0, main.len())
     // None of `right:`, which is short for a field, and of `v`, which is of another type at each turn.
     let all = "

@@ -1,5 +1,6 @@
 //! What may be written at a place, by a title that a person picks.
 
+use actions.asked.Asked
 use actions.fixes.{
     impl_at, mut_of, value_at, write_arms, write_call_effects, write_effect, write_fields,
     write_functions,
@@ -7,7 +8,7 @@ use actions.fixes.{
 use actions.join_if.join_if
 use actions.put_body.put_body
 use actions.put_value.put_value
-use actions.rewrite.Rewrite
+use actions.rewrite.{Finished, Rewrite}
 use actions.take_function.take_out_function
 use actions.take_out.take_out_value
 use actions.turn_if.turn_if
@@ -140,19 +141,6 @@ enum Refactoring {
     Join,
 }
 
-comptime REFACTORINGS: Array<Refactoring, 10> = [
-    Refactoring.Value,
-    Refactoring.Function,
-    Refactoring.Let,
-    Refactoring.Call,
-    Refactoring.If,
-    Refactoring.Match,
-    Refactoring.Else,
-    Refactoring.Catch,
-    Refactoring.Turn,
-    Refactoring.Join,
-]
-
 impl Refactoring {
     fn title(self: Self) -> &Str {
         match self {
@@ -177,36 +165,37 @@ impl Refactoring {
         }
     }
 
+    /// Those that may be written there.
+    fn offered(asked: &Asked, module: ModuleId) -> Vec<Refactoring> {
+        mut offered: Vec<Refactoring> = Vec.new(asked.program.heap)
+        comptime for v in Self.variants {
+            mut rewrite = Rewrite.new(asked.program, asked.file, module)
+            let refactoring = v()
+            if refactoring.write(asked, &mut rewrite) is Some(_) {
+                offered.push(refactoring)
+            }
+        }
+        offered
+    }
+
     /// Writes it. `None` where it is not to be offered, as one that would lose a comment.
-    fn write(
-        self: Self,
-        program: &Program,
-        file: FileId,
-        selection: Span,
-        rewrite: &mut Rewrite,
-    ) -> Option<()> {
-        self.write_all(program, file, selection, rewrite)?
+    fn write(self: Self, asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
+        self.write_all(asked, rewrite)?
         rewrite.keeps_comments().then(|| ())
     }
 
-    fn write_all(
-        self: Self,
-        program: &Program,
-        file: FileId,
-        selection: Span,
-        rewrite: &mut Rewrite,
-    ) -> Option<()> {
+    fn write_all(self: Self, asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
         match self {
-            .Value => take_out_value(program, file, selection, rewrite),
-            .Function => take_out_function(program, file, selection, rewrite),
-            .Let => put_value(program, file, selection, rewrite),
-            .Call => put_body(program, file, selection, rewrite),
-            .If => write_if(program, file, selection, rewrite),
-            .Match => write_match(program, file, selection, rewrite),
-            .Else => write_fallback(program, file, selection, Fallible.OptionTy, rewrite),
-            .Catch => write_fallback(program, file, selection, Fallible.ResultTy, rewrite),
-            .Turn => turn_if(program, file, selection, rewrite),
-            .Join => join_if(program, file, selection, rewrite),
+            .Value => take_out_value(asked, rewrite),
+            .Function => take_out_function(asked, rewrite),
+            .Let => put_value(asked, rewrite),
+            .Call => put_body(asked, rewrite),
+            .If => write_if(asked, rewrite),
+            .Match => write_match(asked, rewrite),
+            .Else => write_fallback(asked, Fallible.OptionTy, rewrite),
+            .Catch => write_fallback(asked, Fallible.ResultTy, rewrite),
+            .Turn => turn_if(asked, rewrite),
+            .Join => join_if(asked, rewrite),
         }
     }
 }
@@ -222,11 +211,9 @@ export fn actions(program: &Program, file: FileId, selection: Span) -> Vec<Actio
             offers.actions[start].is_preferred = true
         }
     }
-    for refactoring in &REFACTORINGS {
-        mut rewrite = Rewrite.new(program, file, module)
-        if refactoring.write(program, file, selection, &mut rewrite) is Some(_) {
-            offers.refactor(module, *refactoring, selection)
-        }
+    let asked = Asked.new(program, file, selection)
+    for refactoring in &Refactoring.offered(&asked, module) {
+        offers.refactor(module, *refactoring, selection)
     }
     offers.actions.move()
 }
@@ -410,8 +397,9 @@ impl Action {
         match &self.work {
             .Fix(fix:, message:) => {
                 fix.write(program, self.file, &mut rewrite)?
-                let trial = Trial.written(program, rewrite.standing(), message.as_str())
-                Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
+                Finished(let changes:, let standing:) = rewrite.finish()?
+                let trial = Trial.written(program, standing.move(), message.as_str())
+                Ok(Tried(changes: changes.move(), trial: trial.move()))
             },
             .Refactor(refactoring:, selection:) => {
                 self.refactored(program, *refactoring, *selection, rewrite.move())
@@ -427,8 +415,10 @@ impl Action {
         mut rewrite: Rewrite,
     ) -> Result<Tried, String> {
         names_known(program)?
-        refactoring.write(program, self.file, selection, &mut rewrite) else panic("it was offered")
-        let trial = Trial.Refactored(standing: rewrite.standing(), errors: errors_of(program))
-        Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
+        let asked = Asked.new(program, self.file, selection)
+        refactoring.write(&asked, &mut rewrite) else panic("it was offered")
+        Finished(let changes:, let standing:) = rewrite.finish()?
+        let trial = Trial.Refactored(standing: standing.move(), errors: errors_of(program))
+        Ok(Tried(changes: changes.move(), trial: trial.move()))
     }
 }

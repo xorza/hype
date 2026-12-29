@@ -5,7 +5,7 @@ use actions.selected.comments_in
 use change.Change
 use core.cmp.Ord
 use core.iter.Iterator
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece}
@@ -22,6 +22,9 @@ use standing.Standing
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
 use used_lines.{UsedLines, path_before}
+
+/// The changes of a file in the order of their places, and what each of its names is to stand for with them.
+pub struct Finished { pub changes: Vec<Change>, pub standing: Standing }
 
 /// Changes of one file, which is a module of `program`.
 pub struct Rewrite {
@@ -73,13 +76,6 @@ impl Rewrite {
         let text = self.program.sources.files()[self.file].text()
         let item = ast.item_at(text, at) else panic("a body is in an item")
         ast.span(text, item)
-    }
-
-    /// What each name of the file is to stand for.
-    pub fn standing(self: &mut Self) -> Standing {
-        // Stable, so what is put at one place stays in the order it was.
-        self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
-        Standing.new(self.program, self.file, self.edits.as_slice())
     }
 
     /// Whether each comment in what the edits replace is in what they write, and there once.
@@ -154,7 +150,7 @@ impl Rewrite {
     }
 
     /// The changes that make it: each item that has one is laid out again, and no other.
-    pub fn finish(mut self: Self) -> Result<Vec<Change>, String> {
+    pub fn finish(mut self: Self) -> Result<Finished, String> {
         let heap = self.program.heap
         let file = self.file
         let name = self.program.sources.files()[file].name()
@@ -170,6 +166,7 @@ impl Rewrite {
         }
         // Stable, so what is put at one place stays in the order it was.
         self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        let standing = Standing.new(self.program, file, self.edits.as_slice())
         mut next = 0_usize
         for item in ast.items() {
             let at = ast.span(text, *item)
@@ -212,6 +209,9 @@ impl Rewrite {
                 changes.push(Change(file:, at:, text: edit.text.move()))
             }
         }
-        Ok(changes.move())
+        assert(next == self.edits.len())
+        // The `use` lines may stand after an item that is changed.
+        changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        Ok(Finished(changes: changes.move(), standing: standing.move()))
     }
 }
