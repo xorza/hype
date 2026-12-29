@@ -1,13 +1,10 @@
 use collections.interner.StrInterner
 use core.alloc.Heap
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use dependency.Dependency
 use error.{Form, ManifestError}
-use package_option.SetOptions
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
@@ -57,19 +54,6 @@ impl Reader {
         match self.ast.node(self.ast.root()) {
             .Hon(value) => Some(value),
             _ => panic("the tree is `Ast.parse_hon`'s"),
-        }
-    }
-
-    /// Reports each name of `set_options` that no dependency has. The last of all, as with something wrong before it may be
-    /// the dependency that is.
-    pub fn each_is_named(self: &mut Self, all: &Vec<SetOptions>, dependencies: &[Dependency]) {
-        if self.is_wrong {
-            return
-        }
-        for one in all {
-            if !dependencies.iter().any(|dependency| dependency.name == one.name) {
-                self.error(ManifestError.NoDependency(one.at))
-            }
         }
     }
 

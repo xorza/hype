@@ -4,8 +4,7 @@ use core.alloc.Heap
 use core.string.String
 use packages.byte_size.ByteSize
 use packages.cache.Cache
-use packages.load_error.LoadError
-use packages.package_files.of_path
+use packages.load_error.{LoadError, of_path}
 use packages.streams.print_all
 use std.clock.Clock
 use std.env.Env

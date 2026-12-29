@@ -12,10 +12,7 @@ use package_name.PackageName
 use package_option.{PackageOption, SetOptions}
 use version.Version
 use workspace.Member
-use written.{Fields, Stated}
-
-/// A field of what is built, which a package that a workspace lists leaves to that.
-pub struct OfRoot { }
+use written.{Fields, OfRoot, Stated}
 
 /// `Package(name: "mona.game")`.
 @About(text: "What a package is, and what it depends on.")

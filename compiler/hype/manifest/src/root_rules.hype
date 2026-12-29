@@ -1,9 +1,12 @@
 use core.cmp.Eq
+use core.iter.Iterator
 use core.vec.Vec
 use dependency.Dependency
 use effect_lists.EffectLists
+use error.ManifestError
 use package_list.PackageList
 use package_option.SetOptions
+use reader.Reader
 
 /// What only the root of a build may state: a workspace, or a package that no workspace lists.
 @derive(Eq)
@@ -16,4 +19,17 @@ export struct RootRules {
     export pins: Vec<Dependency>,
     /// The options it sets of what it depends on.
     export set_options: Vec<SetOptions>,
+}
+
+/// Reports each name of `set_options` that no dependency has. The last of all, as with something wrong before it may be
+/// the dependency that is.
+pub fn each_is_named(reader: &mut Reader, all: &Vec<SetOptions>, dependencies: &[Dependency]) {
+    if reader.is_wrong {
+        return
+    }
+    for one in all {
+        if !dependencies.iter().any(|dependency| dependency.name == one.name) {
+            reader.error(ManifestError.NoDependency(one.at))
+        }
+    }
 }

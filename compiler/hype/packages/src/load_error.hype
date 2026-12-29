@@ -226,6 +226,14 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
     report
 }
 
+/// What was asked of the file or the folder `path`, with the path where it was not done.
+export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Result<T, LoadError> {
+    match answer.move() {
+        Ok(value) => Ok(value.move()),
+        Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
+    }
+}
+
 test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let folders = |all: &[&Str]| all.iter().map(|one| text(*one)).collect(heap)

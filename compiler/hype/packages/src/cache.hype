@@ -15,13 +15,13 @@ use core.string.String
 use core.vec.Vec
 use intrinsics.core_files
 use kept.Kept
-use load_error.LoadError
+use load_error.{LoadError, of_path}
 use made_store.MadeStore
 use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
-use package_files.{exists, of_path, read_bytes, read_text}
+use package_files.{exists, read_bytes, read_text}
 use set_clock.SetClock
 use std.clock.Clock
 use std.env.Env

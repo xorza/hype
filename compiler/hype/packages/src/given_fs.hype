@@ -9,8 +9,8 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use listed_fs.ListedFs
-use load_error.LoadError
-use package_files.{of_path, read_bytes}
+use load_error.{LoadError, of_path}
+use package_files.read_bytes
 use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use std.input.In
 use std.time.Time

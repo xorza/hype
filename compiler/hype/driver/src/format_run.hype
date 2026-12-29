@@ -8,8 +8,8 @@ use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
 use manifest.workspace.WORKSPACE_FILE
-use packages.load_error.LoadError
-use packages.package_files.{manifest, modules, of_path, read, replace, source, unmarked}
+use packages.load_error.{LoadError, of_path}
+use packages.package_files.{manifest, modules, read, replace, source, unmarked}
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use packages.streams.{INPUT, page, print_all, tell}

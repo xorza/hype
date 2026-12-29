@@ -11,7 +11,7 @@ use files
 use folder_path.{is_inward, within}
 use portable_name.PortableNames
 use reader.{NamedField, Reader}
-use root_rules.RootRules
+use root_rules.{RootRules, each_is_named}
 use source.span.Span
 use syntax.ast.Ast
 use written.{Entry, Fields}
@@ -103,7 +103,7 @@ impl Workspace {
             dependencies.push(one.move())
         }
         each_folder_once(&mut reader, dependencies.as_slice())
-        reader.each_is_named(&set_options, dependencies.as_slice())
+        each_is_named(&mut reader, &set_options, dependencies.as_slice())
         if reader.is_wrong {
             return None
         }

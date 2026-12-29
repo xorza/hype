@@ -7,12 +7,14 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.vec.Vec
 use error.{Form, ManifestError}
-use files.OfRoot
 use offered.{About, Cursor, OfferedForm, Offers}
 use reader.{Named, NamedField, Reader}
 use repository.Repository
 use source.span.Span
 use syntax.node.{NodeId, NodeList}
+
+/// A field of what is built, which a package that a workspace lists leaves to that.
+pub struct OfRoot { }
 
 /// A type that a value of a manifest is read as.
 pub trait Written {

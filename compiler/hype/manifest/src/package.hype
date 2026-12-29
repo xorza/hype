@@ -13,7 +13,7 @@ use files.Package
 use package_name.PackageName
 use package_option.PackageOption
 use reader.Reader
-use root_rules.RootRules
+use root_rules.{RootRules, each_is_named}
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
@@ -130,7 +130,7 @@ impl Manifest {
                 dependencies.push(dependency.move())
             }
         }
-        reader.each_is_named(&set_options, dependencies.as_slice())
+        each_is_named(&mut reader, &set_options, dependencies.as_slice())
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),
             allow_effects: allow_effects.move(),

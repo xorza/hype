@@ -4,8 +4,8 @@ use core.panic.assert
 use core.path
 use core.string.String
 use core.vec.Vec
-use load_error.LoadError
-use package_files.{folder_of, of_path}
+use load_error.{LoadError, of_path}
+use package_files.folder_of
 use reader.Reader
 use std.fs.Fs
 
