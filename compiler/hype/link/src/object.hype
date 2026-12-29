@@ -36,6 +36,8 @@ export struct Object {
     pub rows: Vec<Row>,
     /// Those of each function in a row, each after the one it is in.
     export scopes: Table<Scope>,
+    /// The scope of the call that each scope is in, or is, or `None` for one of the function's own.
+    calls: Vec<Option<Id<Scope>>>,
     pub inlinees: Table<Inlinee>,
     /// Those of each function in a row, in the order it saves them.
     pub saved: Vec<SavedReg>,
@@ -80,6 +82,7 @@ impl Object {
             sources: Table.new(heap),
             rows: Vec.new(heap),
             scopes: Table.new(heap),
+            calls: Vec.new(heap),
             inlinees: Table.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
@@ -162,6 +165,7 @@ impl Object {
         self.relocations.reserve(with_spare(parts.relocations))
         self.rows.reserve(with_spare(parts.rows))
         self.scopes.reserve(with_spare(parts.scopes))
+        self.calls.reserve(with_spare(parts.scopes))
         self.variables.reserve(with_spare(parts.variables))
         self.shown.reserve(with_spare(parts.shown))
         self.saved.reserve(with_spare(parts.saved))
@@ -185,7 +189,11 @@ impl Object {
 
     /// Adds a scope of the function added next, after the one it is in.
     export fn add_scope(self: &mut Self, scope: Scope) -> Id<Scope> {
-        self.scopes.push(scope)
+        let id = self.scopes.push(scope)
+        self.calls.push(
+            if scope.call() is Some(_) { Some(id) } else { self.call_around(scope.above) },
+        )
+        id
     }
 
     /// Adds a register that the function added next saves, after those it saves before.
@@ -302,20 +310,24 @@ impl Object {
         self.data_relocations.push(relocation)
     }
 
-    /// Where a row is in the scope `within`, or where that is `None` in the function whose code it is: the
+    /// Where a row is in the scope of the call `within`, or where that is `None` in the function whose code it is: the
     /// call there, for the code of a call inside it.
     pub fn place_in(self: &Self, row: Row, within: Option<Id<Scope>>) -> Option<SourcePlace> {
         mut place = row.place
-        mut at = row.scope
+        mut at = self.call_around(row.scope)
         // A scope is added after the one it is in, so this ends.
         while at != within {
             let scope = self.scopes[at else { panic("the row is in the scope") }]
-            if scope.call() is Some(call) {
-                place = Some(call.place)
-            }
-            at = scope.above
+            place = scope.call().map(|call| call.place)
+            at = self.call_around(scope.above)
         }
         place
+    }
+
+    /// The scope of the innermost call that `scope` is in, or is.
+    pub fn call_around(self: &Self, scope: Option<Id<Scope>>) -> Option<Id<Scope>> {
+        let scope = scope?
+        self.calls[scope.index()]
     }
 
     /// The variables of one scope of a function, or where that is `None` of the function itself.

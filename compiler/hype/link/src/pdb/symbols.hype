@@ -47,8 +47,6 @@ local struct Symbols {
     /// The number of each type.
     types: &[usize],
     variables: Variables,
-    /// The call that each scope of the function is in, or is, or `None` for the function itself.
-    calls: Vec<Option<Id<Scope>>>,
     /// The function's own blocks, each before those in it.
     blocks: Vec<Block>,
     /// The scopes of each call in a row, the innermost first.
@@ -68,7 +66,6 @@ impl Symbols {
             object:,
             types:,
             variables: Variables.new(heap),
-            calls: Vec.new(heap),
             blocks: Vec.new(heap),
             of_calls: Vec.new(heap),
             open_blocks: Vec.new(heap),
@@ -121,22 +118,14 @@ impl Symbols {
 
     /// Finds the scopes that have variables.
     fn find(self: &mut Self, function: &Function, scopes: &ScopeTree) {
-        self.calls.clear()
         self.blocks.clear()
         self.of_calls.clear()
         for nth in function.scopes {
             let scope = Id<Scope>.new(nth)
-            let Scope(kind:, above:) = self.object.scopes[scope]
-            let call = match kind, above {
-                .Call(_), _ => Some(scope),
-                .Block, Some(above) => self.calls[above.index() - function.scopes.start()],
-                .Block, None => None,
-            }
-            self.calls.push(call)
             if self.object.variables_of(function, Some(scope)).is_empty() {
                 continue
             }
-            if call is Some(call) {
+            if self.object.call_around(Some(scope)) is Some(call) {
                 self.of_calls.push((call:, scope:))
                 continue
             }

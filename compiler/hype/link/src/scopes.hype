@@ -5,7 +5,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
 use frame.Caller
 use object.Object
@@ -25,7 +25,11 @@ pub struct ScopeTree {
     /// The first scope inside each one, and the next in the same one.
     inside: Vec<Option<usize>>,
     next: Vec<Option<usize>>,
+    /// The scopes that the last row is in, each after the one it is in, and whether each scope is one of them.
     open: Vec<usize>,
+    is_open: Vec<bool>,
+    /// Those that the next row is in beside them, the innermost first.
+    entered: Vec<usize>,
 }
 
 @derive(Copy, Eq)
@@ -53,6 +57,8 @@ impl ScopeTree {
             inside: Vec.new(heap),
             next: Vec.new(heap),
             open: Vec.new(heap),
+            is_open: Vec.new(heap),
+            entered: Vec.new(heap),
         )
     }
 
@@ -63,16 +69,23 @@ impl ScopeTree {
         let first = function.scopes.start()
         self.runs.clear()
         self.lasts.refill(count, None)
+        self.is_open.refill(count, false)
+        // What two rows in turn are both in is not gone through, as a function of many `let`s has a scope in the
+        // next for each.
         for nth in 0..rows.len() {
             let start = rows[nth].offset
-            let end = if nth + 1 == rows.len() { function.code.end() } else { rows[nth + 1].offset }
             mut at = rows[nth].scope
             // A scope is added after the one it is in, so this ends.
-            while at is Some(id) {
-                self.extend(id.index() - first, nth, start, end)
+            while at is Some(id) && !self.is_open[id.index() - first] {
+                self.entered.push(id.index() - first)
                 at = object.scopes[id].above
             }
+            self.leave(at.map(|id| id.index() - first), nth, start)
+            while self.entered.pop() is Some(scope) {
+                self.enter(scope, nth, start)
+            }
         }
+        self.leave(None, rows.len(), function.code.end())
         self.runs.as_mut_slice().sort_by(|a, b| {
             match a.scope.cmp(&b.scope) {
                 .Equal => a.start.cmp(&b.start),
@@ -91,13 +104,25 @@ impl ScopeTree {
         self.walk(object, function)
     }
 
-    fn extend(self: &mut Self, scope: usize, row: usize, start: usize, end: usize) {
-        if self.lasts[scope] is Some(last) && self.runs[last].end == start {
-            self.runs[last].end = end
-            self.runs[last].rows = Run.new(self.runs[last].rows.start(), row + 1)
-        } else {
+    /// Has the code of a scope, inside the open ones, go on from the row `row` at `start`.
+    fn enter(self: &mut Self, scope: usize, row: usize, start: usize) {
+        let goes_on = self.lasts[scope] is Some(last) && self.runs[last].end == start
+        if !goes_on {
             self.lasts[scope] = Some(self.runs.len())
-            self.runs.push(ScopeRun(scope:, rows: Run.new(row, row + 1), start:, end:))
+            self.runs.push(ScopeRun(scope:, rows: Run.new(row, row), start:, end: start))
+        }
+        self.open.push(scope)
+        self.is_open[scope] = true
+    }
+
+    /// Ends the code of the scopes inside `outer` before the row `row` at `end`.
+    fn leave(self: &mut Self, outer: Option<usize>, row: usize, end: usize) {
+        while self.open.last() is Some(scope) && Some(*scope) != outer {
+            let last = self.lasts[*scope] else { panic("it was entered") }
+            self.runs[last].end = end
+            self.runs[last].rows = Run.new(self.runs[last].rows.start(), row)
+            self.is_open[*scope] = false
+            self.open.pop().drop()
         }
     }
 
