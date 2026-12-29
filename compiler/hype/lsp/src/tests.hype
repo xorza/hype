@@ -124,6 +124,11 @@ test "a file is what its name says" fn(heap: Heap) {
         (uri: "file:///p/src/a.hype", text: "Package(\n    name: \"a.b\",\n)\n", is_well: false),
         (uri: "untitled:Untitled-1", text: "fn a() { }\n", is_well: true),
     ]
+    // The data of a program, whose layout is its own.
+    let data = talk.say(open(heap, "file:///p/save.hon", 1, "Save(level: 1)\n").as_str())
+    assert(data.as_str().ends_with("\"diagnostics\":[]}}"))
+    let formatted = talk.say(ask(heap, "formatting", "file:///p/save.hon", "").as_str())
+    assert(formatted == result(heap, "null"))
     for one in &cases {
         let told = talk.say(open(heap, one.uri, 3, one.text).as_str())
         assert(told.as_str().ends_with("\"diagnostics\":[]}}") == one.is_well)
@@ -449,7 +454,13 @@ test "a change on the disk is read" fn(heap: Heap) {
     mut talk = Talk.started(heap, abilities, &files)
     let asked = talk.say("{\"method\":\"initialized\",\"params\":{}}")
     assert(asked.as_str().contains("\"client/registerCapability\""))
-    assert(asked.as_str().contains("{\"globPattern\":\"**/*.hype\"}"))
+    assert(
+        asked
+            .as_str()
+            .contains(
+                "\"watchers\":[{\"globPattern\":\"**/*.hype\"},{\"globPattern\":\"**/{package,workspace}.hon\"}]",
+            ),
+    )
     let told = talk.errors(open(heap, "/w/src/a.hype", 1, "fn a() { }").as_str())
     assert(told.as_str() == "file:///w/src/a.hype 1:\n")
     talk.files[2] = (path: "/w/src/b.hype", text: "fn b() -> u8 { true }")
@@ -462,6 +473,19 @@ test "a change on the disk is read" fn(heap: Heap) {
     assert(
         talk.errors(other).as_str() == "file:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
     )
+}
+
+test "a manifest that another tool writes gives an open file its package" fn(heap: Heap) {
+    let text = "fn a() -> u8 { true }"
+    let files = [MANIFEST, (path: "/w/src/a.hype", text:)]
+    mut talk = Talk.started(heap, "", &files[1..])
+    let alone = talk.errors(open(heap, "/w/src/a.hype", 1, text).as_str())
+    assert(alone.as_str() == "file:///w/src/a.hype 1:\n")
+    talk.files = Vec.from_slice(heap, &files)
+    let made =
+        "{\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\"file:///w/package.hon\",\"type\":1}]}}"
+    let told = talk.errors(made)
+    assert(told.as_str().contains("a.hype 1: 0-0 expected `u8`, found `bool`;"))
 }
 
 /// The parts of a package, of which an editor tells nothing as it has no folder open.
@@ -886,18 +910,12 @@ fn said_outdated(
     mut nth = 0_usize
     while talk.work() is Some(work) {
         match work.move() {
-            .Read(folder:, before: Some(before), reason: .Trial(id:, changes:, ..), ..) if nth + 1 <
+            .Read(folder:, before: Some(before), reason: .Trial(trying), ..) if nth + 1 <
                     disks.len() => {
                 nth += 1
                 talk.files = Vec.from_slice(heap, &disks[nth])
                 let (folder:, before:) = (folder: folder.as_str(), before: before.move())
-                talk.server.outdated(
-                    folder,
-                    before.move(),
-                    id.move(),
-                    changes.move(),
-                    &mut talk.out,
-                )
+                talk.server.outdated(folder, before.move(), trying.move(), &mut talk.out)
             },
             work => talk.does(work.move()),
         }

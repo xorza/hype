@@ -1,4 +1,5 @@
 use core.alloc.Heap
+use core.mem.replace
 use core.string.String
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
@@ -11,7 +12,6 @@ pub struct Document {
     pub version: Option<i32>,
     pub kind: FileKind,
     pub place: Place,
-    pub home: Home,
     /// The programs may have another text for its file, as they were not held to this one yet.
     pub is_new: bool,
 }
@@ -21,7 +21,7 @@ pub enum Place {
     /// At a path that may lead through links, which nobody has followed yet.
     Asked(path: String),
     /// At its one path from the root, whose URI is `uri`.
-    Known(uri: String, path: String),
+    Known(uri: String, path: String, home: Home),
     /// At a path that led to nothing as it was followed: the folder may be made later.
     Missing(path: String),
     /// Nowhere: what the editor calls it is no path.
@@ -49,7 +49,6 @@ impl Document {
     /// The file that the editor calls `named`, with the text `text`. `None` for one of 4 GiB or more.
     pub fn new(heap: Heap, named: &Str, version: Option<i32>, text: &Str) -> Option<Document> {
         let path = uri.path_of(heap, named)
-        let home = if path is None { Home.Alone } else { Home.Unasked }
         Some(
             Document(
                 source: source(heap, named, text)?,
@@ -59,7 +58,6 @@ impl Document {
                     Some(path) => Place.Asked(path.move()),
                     None => Place.NoPath,
                 },
-                home: home.move(),
                 is_new: true,
             ),
         )
@@ -73,22 +71,68 @@ impl Document {
         Some(())
     }
 
-    /// Takes what the disk says of it, which is nothing where it is in no package.
-    pub fn house(self: &mut Self, homed: Option<Homed>) {
-        match homed.move() {
-            Some(Homed(folder:, kind:)) => {
-                self.kind = kind
-                self.home = Home.Folder(folder.move())
-            },
-            None => {
-                self.kind = kind_by_name(self.source.name())
-                self.home = Home.Alone
-            },
+    /// Takes its one path from the root, whose URI is `uri`.
+    pub fn place_at(self: &mut Self, uri: String, path: String) {
+        self.place = Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked)
+    }
+
+    /// Takes that its path led to nothing.
+    pub fn miss(self: &mut Self) {
+        self.kind = kind_by_name(self.source.name())
+        self.place = match replace(&mut self.place, Place.NoPath) {
+            .Asked(path) => Place.Missing(path.move()),
+            place => place.move(),
         }
     }
 
+    /// Takes what the disk says of it, which is nothing where it is in no package.
+    pub fn house(self: &mut Self, homed: Option<Homed>) {
+        if &mut self.place is .Known(home:, ..) {
+            match homed.move() {
+                Some(Homed(folder:, kind:)) => {
+                    self.kind = kind
+                    *home = Home.Folder(folder.move())
+                },
+                None => {
+                    self.kind = kind_by_name(self.source.name())
+                    *home = Home.Alone
+                },
+            }
+        }
+    }
+
+    /// Has its home asked again, as what a folder belongs to may be another, or its place where that led to nothing.
+    pub fn ask_again(self: &mut Self) {
+        self.place = match replace(&mut self.place, Place.NoPath) {
+            .Asked(path) | .Missing(path) => Place.Asked(path.move()),
+            .Known(uri:, path:, ..) => {
+                Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked)
+            },
+            .NoPath => Place.NoPath,
+        }
+    }
+
+    /// Whether what it is checked in is still to be found.
+    pub fn is_unsettled(self: &Self) -> bool {
+        &self.place is .Asked(_) | .Known(home: .Unasked, ..)
+    }
+
+    pub fn is_alone(self: &Self) -> bool {
+        &self.place is .NoPath | .Missing(_) | .Known(home: .Alone, ..)
+    }
+
+    /// The URI of its real path, where that is known.
+    pub fn uri(self: &Self) -> Option<&Str> {
+        if &self.place is .Known(uri:, ..) { Some(uri.as_str()) } else { None }
+    }
+
+    /// The folder of what it is checked in, where that is a workspace or a package.
+    pub fn folder(self: &Self) -> Option<&Str> {
+        if &self.place is .Known(home: .Folder(folder), ..) { Some(folder.as_str()) } else { None }
+    }
+
     pub fn is_in(self: &Self, folder: &Str) -> bool {
-        if &self.home is .Folder(home) { home.as_str() == folder } else { false }
+        self.folder() == Some(folder)
     }
 }
 

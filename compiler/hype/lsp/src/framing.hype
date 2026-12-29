@@ -91,7 +91,7 @@ pub fn write_message(message: &Str, out: &mut String) {
 
 test "messages come in pieces" fn(heap: Heap) {
     let stream = "content-length: 2\r\nX: y\r\n\r\n{}Content-Length: 3\r\n\r\n\"é"
-    // However it is cut, the first is there once all its 32 bytes are.
+    // However it is cut, the first is there once all its 29 bytes are.
     for cut in 0..=stream.len() {
         mut frames = Frames.new(heap)
         frames.push(&stream.as_bytes()[..cut])

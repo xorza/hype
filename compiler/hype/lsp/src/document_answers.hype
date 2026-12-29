@@ -25,8 +25,8 @@ pub fn answer_formatted(
 ) {
     let text = document.source.text()
     let ast = document.kind.parse(heap, text)
-    // A text with an error has no style, and its errors are told already.
-    if !ast.errors().is_empty() {
+    // A text with an error has none, and its errors are told already.
+    if !document.kind.has_style() || !ast.errors().is_empty() {
         answer_null(heap, id, out)
         return
     }

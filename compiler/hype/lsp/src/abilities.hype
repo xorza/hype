@@ -95,7 +95,7 @@ pub struct RegistrationParams { registrations: Array<Registration, 1> }
 struct Registration { id: &Str, method: &Str, register_options: WatchOptions }
 
 @derive(Encode)
-struct WatchOptions { watchers: Array<Watcher, 1> }
+struct WatchOptions { watchers: Array<Watcher, 2> }
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
@@ -106,7 +106,13 @@ pub comptime FILE_WATCH: RegistrationParams = RegistrationParams(
         Registration(
             id: "files",
             method: "workspace/didChangeWatchedFiles",
-            register_options: WatchOptions(watchers: [Watcher(glob_pattern: "**/*.hype")]),
+            register_options: WatchOptions(
+                // What says which files are read has them read again, and no other `.hon` file does.
+                watchers: [
+                    Watcher(glob_pattern: "**/*.hype"),
+                    Watcher(glob_pattern: "**/{package,workspace}.hon"),
+                ],
+            ),
         ),
     ],
 )

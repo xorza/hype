@@ -59,8 +59,13 @@ fn texts_formatted(sources: &[Source]) -> Vec<String> {
     let mut server = Server::start();
     let mut texts = Vec::new();
     for (nth, source) in sources.iter().enumerate() {
-        let extension = if source.is_hon { "hon" } else { "hype" };
-        let uri = format!("untitled:{nth}.{extension}");
+        // Any other value than a manifest is left as it is.
+        let name = if source.is_hon {
+            "/package.hon"
+        } else {
+            ".hype"
+        };
+        let uri = format!("untitled:{nth}{name}");
         server.send(&opened_as(&uri, &source.text));
         let text = text_formatted(&mut server, &uri, 1, &source.text);
         server.send(&changed(&uri, 2, &text));

@@ -119,11 +119,11 @@ impl Disk {
             .Read(folder:, before:, texts:, reason:) => {
                 let folder = folder.as_str()
                 match reason.move(), before.move() {
-                    .Trial(id:, changes:, ..), Some(program) if !editor.is_on_disk(
+                    .Trial(trying), Some(program) if !editor.is_on_disk(
                         heap,
                         &program,
                         &server.texts(),
-                    ) => server.outdated(folder, program.move(), id.move(), changes.move(), out),
+                    ) => server.outdated(folder, program.move(), trying.move(), out),
                     reason, before => {
                         let reader = Reader.Editor(texts: &texts, core:)
                         mut known = self.known.remove(folder) else KnownProofs.new(heap)

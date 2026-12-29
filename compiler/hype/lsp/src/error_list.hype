@@ -1,8 +1,11 @@
 use client.Client
+use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use documents.Documents
 use position.{Range, range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
 use said.FilePlace
@@ -36,46 +39,29 @@ struct RelatedInformation { location: FilePlace, message: String }
 /// The errors of one file.
 pub struct ErrorList { heap: Heap, client: Client, errors: Vec<ToldError> }
 
-/// A place that an error is related to.
-pub struct Related { pub uri: String, pub source: &SourceFile, pub at: Span, pub message: &Str }
-
 impl ErrorList {
     pub fn new(heap: Heap, client: Client) -> ErrorList {
         ErrorList(heap:, client:, errors: Vec.new(heap))
     }
 
-    /// Adds what is wrong at `at` in `source`.
-    pub fn add(
+    fn add(
         self: &mut Self,
         source: &SourceFile,
         at: Span,
         severity: Severity,
         message: String,
-        related: &[Related],
+        related: Vec<RelatedInformation>,
     ) {
-        let (heap:, encoding:) = (heap: self.heap, encoding: self.client.encoding)
-        mut places: Vec<RelatedInformation> = Vec.new(heap)
-        for one in related {
-            places.push(
-                RelatedInformation(
-                    location: FilePlace(
-                        uri: String.from(heap, one.uri.as_str()),
-                        range: range(one.source, one.at, encoding),
-                    ),
-                    message: String.from(heap, one.message),
-                ),
-            )
-        }
         self.errors.push(
             ToldError(
-                range: range(source, at, encoding),
+                range: range(source, at, self.client.encoding),
                 severity: match severity {
                     .Error => SEVERITY_ERROR,
                     .Warning => SEVERITY_WARNING,
                 },
                 source: ErrorSource.Hype,
                 message: message.move(),
-                related_information: (!places.is_empty()).then(move || places.move()),
+                related_information: (!related.is_empty()).then(move || related.move()),
             ),
         )
     }
@@ -83,35 +69,64 @@ impl ErrorList {
     /// Adds the errors of a file's syntax.
     pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) {
         // A document is the one file here, and none of its errors has a note, which would name it.
-        for diagnostic in &told(self.heap, ast, FileId.new(0)) {
-            if diagnostic.place is .Span(at) {
-                self.add_checked(source, at.span, diagnostic, &[])
+        for diagnostic in told(self.heap, ast, FileId.new(0)) {
+            let Diagnostic(message:, place:, severity:, ..) = diagnostic.move()
+            if place is .Span(at) {
+                self.add(source, at.span, severity, message.move(), Vec.new(self.heap))
             }
         }
     }
 
-    /// Adds an error that a check found. A note with no place of its own is a line of the message, and so
-    /// is every one where the editor takes none beside it. `uri_of` names the file of a note.
+    /// Adds an error in one of `files` that a check found. A note with no place is a line of the message, and so is each one
+    /// where the editor takes none beside it. It cannot be led to one in a file that lies in no folder.
     pub fn add_checked(
         self: &mut Self,
-        source: &SourceFile,
-        at: Span,
+        files: &Table<SourceFile>,
         diagnostic: &Diagnostic,
-        notes: &[Related],
+        documents: &Documents,
     ) {
-        mut message = String.from(self.heap, diagnostic.message.as_str())
+        let heap = self.heap
+        mut message = String.from(heap, diagnostic.message.as_str())
+        mut related: Vec<RelatedInformation> = Vec.new(heap)
         for note in &diagnostic.notes {
-            if note.location is None || !self.client.has_related {
-                message.append("\nnote: ")
-                message.append(note.message.as_str())
+            let at = match note.location {
+                Some(at) if self.client.has_related => at,
+                _ => {
+                    message.append("\nnote: ")
+                    message.append(note.message.as_str())
+                    continue
+                },
             }
+            let source = &files[at.file]
+            let uri = documents.name_of(source) else { continue }
+            related.push(
+                RelatedInformation(
+                    location: FilePlace(
+                        uri: uri.move(),
+                        range: range(source, at.span, self.client.encoding),
+                    ),
+                    message: String.from(heap, note.message.as_str()),
+                ),
+            )
         }
-        let count = if self.client.has_related { notes.len() } else { 0 }
-        self.add(source, at, diagnostic.severity, message.move(), &notes[..count])
+        let span = match diagnostic.place {
+            .Nowhere | .File(_) => Span.new(0, 0),
+            .Span(at) => at.span,
+        }
+        let source = &files[file_of(diagnostic)]
+        self.add(source, span, diagnostic.severity, message.move(), related.move())
     }
 
     pub fn finish(self: Self) -> Vec<ToldError> {
         let ErrorList(errors:, ..) = self.move()
         errors.move()
+    }
+}
+
+pub fn file_of(diagnostic: &Diagnostic) -> FileId {
+    match diagnostic.place {
+        .Nowhere => { panic("an editor is told of files alone") },
+        .File(file) => file,
+        .Span(at) => at.file,
     }
 }

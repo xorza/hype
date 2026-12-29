@@ -35,7 +35,10 @@ impl UseRun {
             return None
         }
         let items = ast.items()
-        mut start = 0_usize
+        mut start = match items.first() {
+            Some(first) => ast.span(text, *first).start(),
+            None => text.len(),
+        }
         mut lines: Vec<UseLine> = Vec.new(heap)
         for nth in 0..items.len() {
             let at = ast.span(text, items[nth])
@@ -45,9 +48,6 @@ impl UseRun {
                 text.len()
             }
             let names = used_names(heap, ast, items[nth])?
-            if lines.is_empty() {
-                start = at.start()
-            }
             let line = &text[at.start()..end]
             lines.push(
                 UseLine(
@@ -60,6 +60,7 @@ impl UseRun {
             // A comment on a line of its own, or none on it, ends the run.
             if text[at.end()..end].as_bytes().iter().filter(|byte| **byte == LINE_END).count() > 1 {
                 lines.clear()
+                start = end
             }
         }
         Some(UseRun(before: String.from(heap, &text[..start]), lines: lines.move()))
@@ -118,6 +119,8 @@ test "a name is put where the whole text written again has it" fn(heap: Heap) {
         "use a.b.X // why\nuse a.c\nuse a.d.{Y, Z}\n",
         "use a.d.{\n    // First.\n    Z, Y,\n}\nuse c\n",
         long,
+        "use a.b.X\n// It is said why.\n",
+        "// Of nothing.\n",
     ]
     // `a.a` has the line of `a.c` go before that of `a.b`.
     let paths = [

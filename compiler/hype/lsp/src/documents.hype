@@ -5,7 +5,7 @@ use core.panic.panic
 use core.path.is_absolute
 use core.string.String
 use core.vec.Vec
-use document.{Document, Home, Place}
+use document.Document
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
 use source.uri
@@ -61,7 +61,7 @@ impl Documents {
         if text_of(&self.last) == Some(name) {
             self.last = None
         }
-        if place.move() is .Known(uri:, path:) {
+        if place.move() is .Known(uri:, path:, ..) {
             let other = self.standing_for(uri.as_str()).map(|one| String.from(self.heap, one.name))
             if other.move() is Some(other) {
                 let other = self.files.get_mut(other.as_str()) else { panic("it stands for one") }
@@ -76,12 +76,8 @@ impl Documents {
     /// The file that was opened or changed last, where its document stands for it: its URI.
     pub fn last_uri(self: &Self) -> Option<&Str> {
         let name = text_of(&self.last)?
-        match &self.files.get(name)?.place {
-            .Known(uri:, ..) => (self.standing_for(uri.as_str())?.name == name).then(
-                || uri.as_str(),
-            ),
-            _ => None,
-        }
+        let uri = self.files.get(name)?.uri()?
+        (self.standing_for(uri)?.name == name).then(|| uri)
     }
 
     /// The path of a closed file whose text on the disk is to be asked for.
@@ -101,15 +97,13 @@ impl Documents {
     pub fn take_new(self: &mut Self) -> Option<String> {
         mut name: Option<String> = None
         for (key: one, value: document) in &self.files {
-            if !document.is_new || document.home is .Unasked {
+            if !document.is_new || document.is_unsettled() {
                 continue
             }
-            if &document.place is .Known(uri:, ..) {
-                let standing = self.standing_for(uri.as_str()) else { continue }
-                if standing.name == one.as_str() {
-                    name = Some(String.from(self.heap, one.as_str()))
-                    break
-                }
+            let uri = document.uri() else { continue }
+            if self.standing_for(uri) is Some(standing) && standing.name == one.as_str() {
+                name = Some(String.from(self.heap, one.as_str()))
+                break
             }
         }
         let name = name.move()?
@@ -120,7 +114,7 @@ impl Documents {
 
     /// Whether it is known of each document what it is checked in.
     pub fn has_homes(self: &Self) -> bool {
-        self.files.iter().all(|one| !(one.value.home is .Unasked))
+        self.files.iter().all(|one| !one.value.is_unsettled())
     }
 
     /// Whether the programs know the text of each file, or are to be read again: nothing of the disk is to be asked for.
@@ -137,10 +131,8 @@ impl Documents {
     pub fn standing_for(self: &Self, uri: &Str) -> Option<(name: &Str, document: &Document)> {
         mut standing: Option<(name: &Str, document: &Document)> = None
         for (key: name, value: document) in &self.files {
-            if &document.place is .Known(uri: known, ..) {
-                if known.as_str() == uri {
-                    standing = Some((name: name.as_str(), document:))
-                }
+            if document.uri() == Some(uri) {
+                standing = Some((name: name.as_str(), document:))
             }
         }
         standing
@@ -151,19 +143,10 @@ impl Documents {
         self.files.iter().any(|one| one.value.is_in(folder))
     }
 
-    /// Has the home of each asked again, as what a folder belongs to may be another, and the place of one
-    /// that led to nothing.
+    /// Has the home of [each asked again](Document.ask_again).
     pub fn ask_homes(self: &mut Self) {
         for (value: document, ..) in self.files.iter_mut() {
-            let missing = match &document.place {
-                .NoPath => { continue },
-                .Missing(path) => Some(String.from(self.heap, path.as_str())),
-                .Asked(_) | .Known(..) => None,
-            }
-            if missing.move() is Some(path) {
-                document.place = Place.Asked(path.move())
-            }
-            document.home = Home.Unasked
+            document.ask_again()
         }
     }
 
@@ -171,13 +154,10 @@ impl Documents {
     pub fn texts(self: &Self) -> Map<String, String> {
         mut texts = Map.new(self.heap)
         for (key: name, value: document) in &self.files {
-            if &document.place is .Known(uri:, ..) {
-                let uri = uri.as_str()
-                if self.standing_for(uri) is Some((name: standing, ..)) &&
-                        standing == name.as_str() {
-                    let text = String.from(self.heap, document.source.text())
-                    texts.insert(String.from(self.heap, uri), text.move()).drop()
-                }
+            let uri = document.uri() else { continue }
+            if self.standing_for(uri) is Some(standing) && standing.name == name.as_str() {
+                let text = String.from(self.heap, document.source.text())
+                texts.insert(String.from(self.heap, uri), text.move()).drop()
             }
         }
         texts

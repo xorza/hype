@@ -1729,18 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 21. The server's files
-
-Files: `lsp/{document,documents,server,workspaces,error_list,abilities,document_answers}.hype`, `ide/{file_kind,outline}.hype`, `source/uri.hype`, `fmt/use_run.hype`, `driver/lsp_run.hype`.
-
-- [ ] **A format on save rewrites a program's data** (run: an edit for `save.hon`, which `fmt/AGENTS.md` leaves alone). `answer_formatted` asks `has_style`. The harness opens its manifests as `untitled:{nth}/package.hon`.
-- [ ] **A manifest that changes on the disk is not told of** (run: only `**/*.hype` is watched). `**/{package,workspace}.hon` as a second watcher.
-- [ ] The outline names a token outside of a half-written field (read, `ide/outline.hype:83, 102`): what has an `Error` for its name is left out, and `push` asserts that a name lies in its item.
-- [ ] A share of Windows has no URI, or one that no editor takes (read, for Windows alone and not run; `source/uri.hype:24`): the first name of a path that starts with `//` is the authority, both ways.
-- [ ] `UseRun` loses a run that a comment ends (read, `fmt/use_run.hype:60`; no caller gives one): `start` begins at the first item and moves on as the lines are cleared.
-- [ ] `Place` and `Home`, `Trying`, and `ErrorList.add_checked` as declared. The first line of the doc comment at `fmt/formatter/item.hype:328` goes to `write_params`, and `lsp/framing.hype:94` says 29.
-- [ ] Tests: rows for `save.hon`, both watchers and a manifest that comes, `struct S { pub }` and `impl` as exact symbols, the URIs, and `"use a\n// c\n"`.
-
 ## Batch 22. Folders, fetches and the choice
 
 Files: `packages/{folder,package_graph,listing,cache,made_store,whole_file,git,releases,load_error}.hype`, `manifest/{choice,portable_name,release,content_hash,reader,written,root_rules}.hype`, `testing/bench_run.hype`. **C** for `..`.

@@ -13,7 +13,7 @@ use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.string.String
-use document.{Document, Homed, Place}
+use document.{Document, Homed}
 use document_answers.{answer_folds, answer_formatted, answer_outline}
 use documents.Documents
 use ide.change.changed
@@ -80,10 +80,20 @@ export enum Reason {
     Check,
     /// To answer the request `id` for what may be written: the text of its document `name` is `asked`'s.
     Completion(id: Json, name: String, asked: AskedText),
-    /// To hold it to `trial`, as it has the changes that the request `id` asks for, whose places are in the `file_count` files of
-    /// the program before. Those have to be on the disk as they are there, or it is [`outdated`](Server.outdated). `answer`
-    /// is what is said then.
-    Trial(id: Json, changes: AskedChanges, trial: Trial, answer: String, file_count: usize),
+    /// To hold it to the changes that it has. The files of the program before have to be on the disk as they are there, or it is
+    /// [`outdated`](Server.outdated).
+    Trial(trying: Trying),
+}
+
+/// The changes that a request asks for, and what they are held to.
+export struct Trying {
+    id: Json,
+    changes: AskedChanges,
+    trial: Trial,
+    /// What is said where they hold.
+    answer: String,
+    /// Of the program before, in whose files the places of `trial` are.
+    file_count: usize,
 }
 
 @derive(Copy, Eq)
@@ -130,12 +140,10 @@ impl Server {
         }
         // Each knows the texts of all.
         for (key: name, value: document) in self.documents.iter() {
-            if document.home is .Unasked {
-                if &document.place is .Known(path:, ..) {
-                    let name = String.from(heap, name.as_str())
-                    let path = String.from(heap, path.as_str())
-                    return Some(Work.House(name: name.move(), path: path.move()))
-                }
+            if &document.place is .Known(path:, home: .Unasked, ..) {
+                let name = String.from(heap, name.as_str())
+                let path = String.from(heap, path.as_str())
+                return Some(Work.House(name: name.move(), path: path.move()))
             }
         }
         // An editor waits for it, and the program after it takes its trees.
@@ -198,15 +206,15 @@ impl Server {
             return None
         }
         let asked = AskedText.new(heap, document.source.text(), at)
-        match &document.place, &document.home, asked.move() {
-            .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
+        match document.uri(), document.folder(), asked.move() {
+            Some(uri), Some(folder), Some(asked) if document.kind == FileKind.Module => {
                 mut texts = self.documents.texts()
                 let text = String.from(heap, asked.text.as_str())
-                texts.insert(String.from(heap, uri.as_str()), text.move()).drop()
+                texts.insert(String.from(heap, uri), text.move()).drop()
                 Some(
                     Work.Read(
-                        folder: String.from(heap, folder.as_str()),
-                        before: self.workspaces.lend(folder.as_str()),
+                        folder: String.from(heap, folder),
+                        before: self.workspaces.lend(folder),
                         texts: texts.move(),
                         reason: Reason.Completion(
                             id: id.move(),
@@ -270,11 +278,13 @@ impl Server {
                 folder: folder.move(),
                 texts: texts.move(),
                 reason: Reason.Trial(
-                    id: id.move(),
-                    changes: changes.move(),
-                    trial: trial.move(),
-                    answer: answer.move(),
-                    file_count:,
+                    Trying(
+                        id: id.move(),
+                        changes: changes.move(),
+                        trial: trial.move(),
+                        answer: answer.move(),
+                        file_count:,
+                    ),
                 ),
             ),
         )
@@ -285,18 +295,10 @@ impl Server {
         let heap = self.heap
         let document = self.documents.get_mut(name) else { return }
         if path.move() is Some(path) {
-            let uri = uri.of_path(heap, path.as_str())
-            document.place = Place.Known(uri: uri.move(), path: path.move())
+            document.place_at(uri.of_path(heap, path.as_str()), path.move())
         } else {
-            let missing = match &document.place {
-                .Asked(path) => Some(String.from(heap, path.as_str())),
-                _ => None,
-            }
-            document.place = match missing.move() {
-                Some(path) => Place.Missing(path.move()),
-                None => Place.NoPath,
-            }
-            self.housed(name, None, out)
+            document.miss()
+            self.take_home(name, out)
         }
     }
 
@@ -304,6 +306,11 @@ impl Server {
     export fn housed(self: &mut Self, name: &Str, homed: Option<Homed>, out: &mut String) {
         let document = self.documents.get_mut(name) else { return }
         document.house(homed.move())
+        self.take_home(name, out)
+    }
+
+    /// Goes on with a document of which it is known now what it is checked in.
+    fn take_home(self: &mut Self, name: &Str, out: &mut String) {
         self.hold_programs()
         self.tell_alone(name, out)
         self.settle(out)
@@ -325,16 +332,9 @@ impl Server {
     fn hold_programs(self: &mut Self) {
         while self.documents.take_new() is Some(name) {
             let document = self.documents.of_question(name.as_str())
-            let uri = match &document.place {
-                .Known(uri:, ..) => uri.as_str(),
-                _ => { continue },
-            }
-            let home = match &document.home {
-                .Folder(folder) => Some(folder.as_str()),
-                _ => None,
-            }
+            let uri = document.uri() else { continue }
             let (text:, kind:) = (text: document.source.text(), kind: document.kind)
-            let is_known = self.workspaces.hold(uri, Some(text), home)
+            let is_known = self.workspaces.hold(uri, Some(text), document.folder())
             if !is_known && kind is .Manifest(_) {
                 self.ask_again()
             }
@@ -354,12 +354,14 @@ impl Server {
             .Completion(id:, name:, asked:) => {
                 return self.complete(folder, &id, name.as_str(), &asked, given.move(), out)
             },
-            .Trial(id:, changes:, trial:, answer:, file_count:) => {
-                let program = given.move() catch _ { return self.refuse(&id, FILES_CHANGED, out) }
-                if program.sources.files().len() != file_count {
-                    return self.outdated(folder, program.move(), id.move(), changes.move(), out)
+            .Trial(trying) => {
+                let program = given.move() catch _ {
+                    return self.refuse(&trying.id, FILES_CHANGED, out)
                 }
-                return self.finish_trial(folder, &id, &trial, answer.as_str(), program.move(), out)
+                if program.sources.files().len() != trying.file_count {
+                    return self.outdated(folder, program.move(), trying.move(), out)
+                }
+                return self.finish_trial(folder, &trying, program.move(), out)
             },
         }
         mut listener = Listener(
@@ -393,16 +395,16 @@ impl Server {
         self.workspaces.take_back(folder, program.move())
     }
 
-    /// Takes back the program of a folder, whose files are others on the disk now: the request `id` for `changes` waits for
-    /// them to be read again.
+    /// Takes back the program of a folder, whose files are others on the disk now: what is tried waits for them to be read
+    /// again.
     export fn outdated(
         self: &mut Self,
         folder: &Str,
         program: Program,
-        id: Json,
-        mut changes: AskedChanges,
+        trying: Trying,
         out: &mut String,
     ) {
+        Trying(let id:, mut changes:, ..) = trying.move()
         self.workspaces.take_back(folder, program.move())
         if changes.outdated_count == OUTDATED_COUNT_MAX {
             return self.refuse(&id, FILES_CHANGED, out)
@@ -411,20 +413,18 @@ impl Server {
         self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
     }
 
-    /// Gives the message `answer`, where the program that has the changes is what it is to be.
+    /// Says the answer, where the program that has the changes is what it is to be.
     fn finish_trial(
         self: &mut Self,
         folder: &Str,
-        id: &Json,
-        trial: &Trial,
-        answer: &Str,
+        trying: &Trying,
         mut program: Program,
         out: &mut String,
     ) {
-        if trial.refusal(&mut program) is Some(why) {
-            self.refuse(id, why.as_str(), out)
+        if trying.trial.refusal(&mut program) is Some(why) {
+            self.refuse(&trying.id, why.as_str(), out)
         } else {
-            out.append(answer)
+            out.append(trying.answer.as_str())
         }
         self.workspaces.take_back(folder, program.move())
     }
@@ -487,7 +487,7 @@ impl Server {
     /// Tells the errors of a document that is in no program.
     fn tell_alone(self: &mut Self, name: &Str, out: &mut String) {
         let document = self.documents.get(name) else { return }
-        if document.home is .Alone {
+        if document.is_alone() {
             mut listener = Listener(
                 documents: &self.documents,
                 client: self.client,
@@ -786,11 +786,7 @@ fn completion_in(
     document: &Document,
     asked: &AskedText,
 ) -> Option<Completion> {
-    let uri = match &document.place {
-        .Known(uri:, ..) => uri.as_str(),
-        _ => return None,
-    }
-    let file = file_at(program, uri)?
+    let file = file_at(program, document.uri()?)?
     program.complete_at(CURSOR_NAME)
     read_program(program, RUN)
     check_cursor(program, file, asked.word.start())

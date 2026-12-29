@@ -9,7 +9,7 @@ use core.vec.Vec
 use one_line.in_one_line
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, NodeId, NodeList}
+use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenId
 use syntax.tokens.token_text
 
@@ -80,7 +80,7 @@ impl Outline {
                 self.named(id, docs, name, SymbolKind.Enum, Some(variants))
             },
             .Variant(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variant, None),
-            .FieldDecl(docs:, name:, ..) => {
+            .FieldDecl(docs:, name:, ..) if !self.is_missing(name) => {
                 self.named(id, docs, ast.first_token(name), SymbolKind.Field, None)
             },
             .Trait(docs:, name:, items:, ..) => {
@@ -99,7 +99,7 @@ impl Outline {
                 self.named(id, docs, name, SymbolKind.Variable, None)
             },
             .Labeled(name:, ..) => self.named(id, NO_NODES, name, SymbolKind.Entry, None),
-            .Impl(docs:, implemented:, ty:, items:, ..) => {
+            .Impl(docs:, implemented:, ty:, items:, ..) if !self.is_missing(ty) => {
                 mut name = String.from(self.heap, "impl ")
                 if implemented is Some(implemented) {
                     self.append(implemented, &mut name)
@@ -109,9 +109,14 @@ impl Outline {
                 let name_at = ast.span(self.text, ty)
                 self.push(id, docs, name.move(), name_at, SymbolKind.Impl, Some(items))
             },
-            // A `use`, an error, and what is declared for one target alone.
+            // A `use`, an error, what has no name yet, and what is declared for one target alone.
             _ => { },
         }
+    }
+
+    /// Whether `name` could not be read, so that it stands at what comes after the item.
+    fn is_missing(self: &Self, name: NodeId) -> bool {
+        self.ast.node(name) == Node.Error
     }
 
     fn named(
@@ -140,6 +145,8 @@ impl Outline {
             Some(first) => Span.new(self.ast.span(self.text, *first).start(), item.end()),
             None => item,
         }
+        assert(at.start() <= name_at.start())
+        assert(name_at.end() <= at.end())
         let place = self.symbols.len()
         self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))
         if inner is Some(inner) {
@@ -220,6 +227,9 @@ test "an outline of a broken text has what is whole" fn(heap: Heap) {
     let symbols = outline(heap, &Ast.parse(heap, text), text)
     let last = symbols.last() else { panic("it has some") }
     assert(last.name.as_str() == "c")
+    // What has no name yet is not told by the token after it.
+    let text = "struct S { a: u8, pub }\nfn c() { }\nimpl"
+    outlines(heap, &Ast.parse(heap, text), text, "S [S] 0..23\n  a [a] 11..16\nc [c] 24..34\n")
 }
 
 test "a value is outlined by its fields" fn(heap: Heap) {

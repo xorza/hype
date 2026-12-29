@@ -325,7 +325,6 @@ local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
     None
 }
 
-/// The parameters of a function, whose line ends are its signature's.
 /// `{Fs}(path: &Str)`. The list that breaks where the head does not fit is the parameters', or with none
 /// the effects'.
 fn effects_and_params(
@@ -345,6 +344,7 @@ fn effects_and_params(
     write_params(f, params, is_variadic)
 }
 
+/// The parameters of a function, whose line ends are its signature's.
 fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
     f.take(TokenKind.LParen)
     if f.ast.list(params).is_empty() && !is_variadic {
