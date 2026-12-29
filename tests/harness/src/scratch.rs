@@ -1,6 +1,8 @@
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
+use crate::remove_folder::remove_folder;
+
 /// Where a test process writes its folders, each at one path run after run, so what a failed
 /// test left can be looked at. The process has it alone: another run from the same checkout
 /// waits until this one ends, as each would remove the other's folders.
@@ -33,7 +35,7 @@ impl Scratch {
     pub fn folder(&self, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
         let folder = self.root.join(name);
         if folder.exists() {
-            fs::remove_dir_all(&folder).unwrap();
+            remove_folder(&folder);
         }
         fs::create_dir_all(&folder).unwrap();
         for (file, bytes) in files {

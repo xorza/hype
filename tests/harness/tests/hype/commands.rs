@@ -8,7 +8,7 @@ use std::process::Command;
 use std::thread;
 
 use harness::metrics::told::Told;
-use harness::{repository, with_root};
+use harness::{remove_folder, repository, with_root};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
@@ -231,7 +231,7 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
             silent
         );
         let first = executable(&built, mark);
-        fs::remove_dir_all(package.join("build")).unwrap();
+        remove_folder(&package.join("build"));
         assert_eq!(asked.run(&package, &["build", "--target", target]), silent);
         // Two builds of one program are the same bytes, and the second replaces the first.
         assert_eq!(executable(&built, mark), first);
@@ -272,7 +272,7 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
         ];
         assert_eq!(asked.run(&above, &args), silent);
         assert_eq!(executable(&above.join("out/δ bin/game"), mark), first);
-        fs::remove_dir_all(package.join("build")).unwrap();
+        remove_folder(&package.join("build"));
 
         #[cfg(unix)]
         modes_and_pipes(asked, &above, target);

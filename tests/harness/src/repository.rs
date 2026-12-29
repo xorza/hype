@@ -70,6 +70,7 @@ fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remove_folder;
 
     #[test]
     fn a_case_names_the_repository_by_a_mark() {
@@ -109,7 +110,7 @@ mod tests {
             hype_files_below(&root, folder, 0, &mut files);
         }
         files.sort_unstable();
-        fs::remove_dir_all(&root).unwrap();
+        remove_folder(&root);
         // The folders `build` that stand beside no manifest are a module's and a suite's.
         let expected = [
             "library/a/package.hon",

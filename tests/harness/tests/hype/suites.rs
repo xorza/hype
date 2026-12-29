@@ -9,7 +9,9 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use harness::{Fixture, Mode, Outcome, Suite, repository, side_by_side, with_root, without_root};
+use harness::{
+    Fixture, Mode, Outcome, Suite, remove_folder, repository, side_by_side, with_root, without_root,
+};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
@@ -130,7 +132,7 @@ fn run(asked: Compiler) {
             writeln!(wrong, "{case}, interpreted:\n{given}expected:\n{expected}").unwrap();
         }
         // Most of what is written for a case, and made again by a build.
-        fs::remove_dir_all(program.folder().join("build")).unwrap();
+        remove_folder(&program.folder().join("build"));
         vec![Outcome {
             extension: "out",
             text: ran,

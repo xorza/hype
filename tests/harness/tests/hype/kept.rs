@@ -7,7 +7,7 @@ use std::process::Command;
 use std::thread;
 
 use harness::metrics::told::Told;
-use harness::{Fixture, Mutator, Suite, repository, side_by_side};
+use harness::{Fixture, Mutator, Suite, remove_folder, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::beside::workspace;
@@ -423,7 +423,7 @@ fn a_workspace_has_checked_what_an_edit_reaches() {
     write(1, "fn more() { }\n");
     let one_taken = ends(ran, taken, "2 tests passed, 1 of them cached");
     assert_eq!(test(&[]), one_taken);
-    fs::remove_dir_all(root.join("build")).unwrap();
+    remove_folder(&root.join("build"));
     assert_eq!(test(&["--rerun"]), ends(ran, ran, "2 tests passed"));
     // Of one alone the name says so.
     assert_eq!(
@@ -497,7 +497,7 @@ fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
 
     // Nothing is built for what does not run, and what is built is not built again.
     let build = folder.join("build");
-    fs::remove_dir_all(&build).unwrap();
+    remove_folder(&build);
     assert_eq!(
         ran(&["--only", "sum"]),
         expected(

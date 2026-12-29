@@ -8,7 +8,7 @@ use std::path::Path;
 
 use harness::{
     DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, PdbPlace,
-    PdbVariable, side_by_side,
+    PdbVariable, remove_folder, side_by_side,
 };
 
 use crate::SCRATCH;
@@ -834,7 +834,7 @@ fn an_executable_and_its_debug_file_are_of_one_build() {
             let path = above.join("out/a.exe");
             let file = executable(&path, mark(target));
             let debug = debug_file(&path, target);
-            fs::remove_dir_all(above.join("out")).unwrap();
+            remove_folder(&above.join("out"));
             (file, debug)
         };
         let (file, debug) = build();

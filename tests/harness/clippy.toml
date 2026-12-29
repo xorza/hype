@@ -1,6 +1,9 @@
 allow-print-in-tests = true
 avoid-breaking-exported-api = false
 absolute-paths-allowed-crates = ["std", "core", "alloc"]
+disallowed-methods = [
+    { path = "std::fs::remove_dir_all", reason = "Windows refuses it for an executable that just ran: `harness::remove_folder`" },
+]
 disallowed-types = [
     { path = "std::thread::LocalKey", reason = "state lives on an owner and travels by parameter" },
 ]

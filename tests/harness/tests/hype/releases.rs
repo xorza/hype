@@ -13,7 +13,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use harness::{repository, sha256, with_root};
+use harness::{remove_folder, repository, sha256, with_root};
 
 use crate::SCRATCH;
 use crate::beside::copy_library;
@@ -246,7 +246,7 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     assert!(!kept.join("src/.number.hype").exists());
 
     // It needs neither the server nor `git` again.
-    fs::remove_dir_all(remotes.root.join("remotes")).unwrap();
+    remove_folder(&remotes.root.join("remotes"));
     let mut offline = remotes.command(&COMPILER);
     offline.args(["run", "app"]).env("PATH", "");
     assert_eq!(ended(&mut offline, &remotes.root), gave(7, "", ""));
@@ -333,7 +333,7 @@ fn a_kept_file_that_was_changed_is_an_error() {
     // A module of nobody's is none.
     fs::write(kept.join("in/src/other.hype"), "no module").unwrap();
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", ""));
-    fs::remove_dir_all(kept).unwrap();
+    remove_folder(kept);
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
 }
 
@@ -396,7 +396,7 @@ fn git_opens_no_window_and_runs_no_hook() {
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
     assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
 
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
     let locked = format!(
         "[core]\n\taskPass = {}\n[url \"{}\"]\n\tinsteadOf = https://example.org/\n",
         slashes(&window),
@@ -497,7 +497,7 @@ fn all_there_is_is_fetched_only_after_a_refusal() {
             .filter(|it| it.contains("built-in: git fetch "))
             .count();
         assert_eq!(count, fetches, "{name}: {calls}");
-        fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+        remove_folder(&remotes.root.join("cache"));
     }
 }
 
@@ -883,14 +883,14 @@ fn a_release_that_cannot_be_used_says_why() {
     assert_eq!(remotes.hype(&["check", "app"]), gave(1, "", two));
 
     // Without `git`, and with nothing kept.
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
     remotes.write(&[(
         "app/package.hon",
         &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
     )]);
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
     assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
     let mut without = remotes.command(&COMPILER);
     without.args(["check", "app"]).env("PATH", "");
     let no_git =
@@ -1083,8 +1083,8 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     assert_eq!(value("pins: (a: Path(\"../a\"))"), End::Status(20));
 
     // A pin of a package that is itself pinned away, by its repository being gone, is not fetched.
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
-    fs::remove_dir_all(remotes.root.join("remotes/a")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
+    remove_folder(&remotes.root.join("remotes/a"));
     assert_eq!(run(&b, "pins: (a: Path(\"../a\"))"), well(20));
 }
 
@@ -1315,7 +1315,7 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     };
     assert_eq!(run(&first, &second), (End::Status(2), String::new()));
     // By the first form of its protocol a server gives no commit by its name but the end of a branch.
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
     let config = remotes.root.join("gitconfig");
     let text = fs::read_to_string(&config).unwrap();
     fs::write(&config, format!("{text}[protocol]\n\tversion = 0\n")).unwrap();
@@ -1335,7 +1335,7 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     assert_eq!(end, End::Status(1));
     assert!(error == apart || error == swapped, "{error}");
     // What was asked of the history is kept, so the next build needs no server.
-    fs::remove_dir_all(remotes.root.join("remotes")).unwrap();
+    remove_folder(&remotes.root.join("remotes"));
     assert_eq!(run(&second, &first), (End::Status(2), String::new()));
 }
 
@@ -1387,7 +1387,7 @@ fn a_program_names_the_release_that_it_is_built_of() {
     other(&commit);
     let second = built();
     assert!(!names(&second, "@v1.0.0"));
-    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    remove_folder(&remotes.root.join("cache"));
     assert_eq!(built(), second);
 }
 
@@ -1434,7 +1434,7 @@ fn a_tag_that_is_moved_has_another_history() {
     let cache = remotes.root.join("cache");
     let forget = || {
         for kind in ["commits", "histories"] {
-            fs::remove_dir_all(cache.join(kind)).unwrap();
+            remove_folder(&cache.join(kind));
         }
     };
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
@@ -1454,7 +1454,7 @@ fn a_tag_that_is_moved_has_another_history() {
     );
     let beside = tagged("3");
     // It is moved, and what is stated is what it named before.
-    fs::remove_dir_all(cache.join("histories")).unwrap();
+    remove_folder(&cache.join("histories"));
     assert_eq!(run(&after), gave(2, "", ""));
     // The manifest that asks for the tag is told of, whichever is asked for first.
     let tag = entry("a", "v1.0.0", &after);
@@ -1466,7 +1466,7 @@ fn a_tag_that_is_moved_has_another_history() {
         );
         assert_eq!(run_asking(of_app, of_lib), gave(1, "", &error));
     }
-    fs::remove_dir_all(&cache).unwrap();
+    remove_folder(&cache);
     let found = run(&after);
     assert_eq!(found.end, End::Status(1));
     let other = "holds something else than is stated";

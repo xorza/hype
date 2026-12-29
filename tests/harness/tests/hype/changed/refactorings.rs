@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 
-use harness::{Mutator, Suite, side_by_side};
+use harness::{Mutator, Suite, remove_folder, side_by_side};
 
 use crate::compared::cases;
 use crate::compiler::hype;
@@ -70,7 +70,7 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
     // It starts with no file that another run left.
     let place = output.with_extension("run");
     if place.exists() {
-        fs::remove_dir_all(&place).unwrap();
+        remove_folder(&place);
     }
     fs::create_dir(&place).unwrap();
     let path = output.to_str().unwrap();

@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use harness::repository;
+use harness::{remove_folder, repository};
 
 use crate::SCRATCH;
 use crate::compiler::COMPILER;
@@ -515,7 +515,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let source = repository().join("library/core/src/cmp.hype");
     assert_eq!(held, fs::read_to_string(source).unwrap());
     // Whoever takes the cache away finds it again once a program is read.
-    fs::remove_dir_all(&kept).unwrap();
+    remove_folder(&kept);
     server.send(&changed(&main, 2, &format!("{text}\n")));
     assert_eq!(server.next(), told(&main, Some(2), &[]));
     assert_eq!(fs::read_to_string(kept.join(&inner[1..])).unwrap(), held);

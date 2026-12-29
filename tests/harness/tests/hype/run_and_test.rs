@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness::with_root;
+use harness::{remove_folder, with_root};
 
 use crate::SCRATCH;
 use crate::beside::{package_beside, workspace};
@@ -713,7 +713,9 @@ test "passes" { }
     let Program { above, name } = Program::of_case("run/program", "program", PROGRAM);
     let build = above.join(&name).join("build");
     let run = |args: &[&str]| {
-        let _none = fs::remove_dir_all(&build);
+        if build.exists() {
+            remove_folder(&build);
+        }
         fed(Command::new(&*COMPILER).args(args), &above, b"some\ntext")
     };
     let stderr = "some\ntext";
