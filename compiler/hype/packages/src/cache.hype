@@ -6,6 +6,8 @@
 use byte_size.ByteSize
 use collections.sha256.digest
 use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Copy
 use core.number.Parse
 use core.panic.assert
 use core.path.{join, parent}
@@ -20,6 +22,7 @@ use manifest.content_list.{ContentFile, ContentList}
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
 use package_files.{exists, of_path, read_bytes, read_text}
+use set_clock.SetClock
 use std.clock.Clock
 use std.env.Env
 use std.folder.Folder
@@ -27,16 +30,37 @@ use std.fs.{FileKind, Fs, OpenMode}
 use std.hex
 use whole_file
 
-/// The folder of the repositories that were fetched, each one's files in a folder named by their hash.
-comptime REPOSITORIES: &Str = "repositories"
+/// What is kept of the repositories, each kind in a folder of its own.
+@derive(Copy)
+enum CacheKind {
+    /// The files of one, in a folder named by their hash.
+    Repository,
+    /// The commit that a tag named, a small file for each.
+    Commit,
+    /// Whether one commit has another in its history, a small file for each.
+    History,
+}
 
-/// The commits that tags named, and whether one commit has another in its history: a small file for each.
-comptime COMMITS: &Str = "commits"
-comptime HISTORIES: &Str = "histories"
+impl CacheKind {
+    fn folder(self: Self) -> &Str {
+        match self {
+            .Repository => "repositories",
+            .Commit => "commits",
+            .History => "histories",
+        }
+    }
+}
 
 /// The folder of what the compiler made, and the file that says how much of that is kept, beside the others.
 comptime MADE: &Str = "made"
 comptime LIMIT: &Str = "limit"
+
+/// The folder that a repository is fetched in.
+comptime SCRATCHES: &Str = "scratch"
+
+/// How old what a run left there is before it is taken away: its time does not move while `git` writes below it, and no fetch
+/// takes a day.
+comptime SCRATCH_AGE_S: i64 = 86_400
 
 comptime DEFAULT_LIMIT: ByteSize = ByteSize(bytes: 5_000_000_000)
 
@@ -93,14 +117,9 @@ impl Cache {
     /// How much room what was fetched takes.
     export fn fetched_size{Fs}(self: &Self) -> Result<ByteSize, LoadError> {
         mut size = 0_u64
-        for name in list(self.heap, self.root.as_str())? {
-            if name.as_str() != MADE && name.as_str() != LIMIT {
-                size += size_of(
-                    self.heap,
-                    join(self.heap, self.root.as_str(), name.as_str()).as_str(),
-                    0,
-                )?
-            }
+        for kind in &[CacheKind.Repository, CacheKind.Commit, CacheKind.History] {
+            let folder = join(self.heap, self.root.as_str(), kind.folder())
+            size += size_of(self.heap, folder.as_str(), 0)?
         }
         ByteSize(bytes: size)
     }
@@ -108,7 +127,7 @@ impl Cache {
     /// What a repository holds whose hash is `hash`, where it is here.
     pub fn files{Fs}(self: &Self, hash: ContentHash) -> Result<Option<Kept>, LoadError> {
         let heap = self.heap
-        let folder = self.place(REPOSITORIES, hash.digits(heap).as_str())
+        let folder = self.place(CacheKind.Repository, hash.digits(heap).as_str())
         let place = join(heap, folder.as_str(), LIST)
         let bytes = match read_bytes(heap, place.as_str()) {
             Ok(bytes) => bytes.move(),
@@ -145,15 +164,15 @@ impl Cache {
         }
         self.write(join(heap, new.as_str(), LIST).as_str(), list.text.as_str().as_bytes())?
         let name = list.hash.digits(heap)
-        self.keep(new.as_str(), REPOSITORIES, name.as_str())?
-        Ok(self.place(REPOSITORIES, name.as_str()))
+        self.keep(new.as_str(), CacheKind.Repository, name.as_str())?
+        Ok(self.place(CacheKind.Repository, name.as_str()))
     }
 
     /// The folder of the `core` this compiler holds, whose [`core_hash`] is `hash`. It is written where it is
     /// not there yet.
     export fn core{Clock, Fs}(self: &Self, hash: ContentHash) -> Result<String, LoadError> {
         let heap = self.heap
-        let folder = self.place(REPOSITORIES, hash.digits(heap).as_str())
+        let folder = self.place(CacheKind.Repository, hash.digits(heap).as_str())
         if !exists(heap, folder.as_str())? {
             let files = core_contents(heap)
             let list = ContentList.of(heap, files.as_slice())
@@ -167,7 +186,7 @@ impl Cache {
     /// it is of what it held too.
     pub fn commit{Fs}(self: &Self, origin: &Origin) -> Option<CommitId> {
         let name = self.tag_name(&origin.repository, origin.at, origin.hash)
-        CommitId.new(self.text(COMMITS, name.as_str())?.as_str())
+        CommitId.new(self.text(CacheKind.Commit, name.as_str())?.as_str())
     }
 
     pub fn keep_commit{Fs}(
@@ -179,13 +198,18 @@ impl Cache {
         commit: CommitId,
     ) -> Result<(), LoadError> {
         let name = self.tag_name(repository, tag, hash)
-        self.keep_text(scratch, COMMITS, name.as_str(), String.from(self.heap, commit).as_str())
+        self.keep_text(
+            scratch,
+            CacheKind.Commit,
+            name.as_str(),
+            String.from(self.heap, commit).as_str(),
+        )
     }
 
     /// Whether `commit` has `other` in its history, where it was asked before. It never changes.
     pub fn history{Fs}(self: &Self, commit: CommitId, other: CommitId) -> Option<bool> {
         let name = String.from(self.heap, "${commit}-${other}")
-        let text = self.text(HISTORIES, name.as_str())?
+        let text = self.text(CacheKind.History, name.as_str())?
         if text.as_str() == YES {
             return Some(true)
         }
@@ -200,7 +224,7 @@ impl Cache {
         holds: bool,
     ) -> Result<(), LoadError> {
         let name = String.from(self.heap, "${commit}-${other}")
-        self.keep_text(scratch, HISTORIES, name.as_str(), if holds { YES } else { NO })
+        self.keep_text(scratch, CacheKind.History, name.as_str(), if holds { YES } else { NO })
     }
 
     /// Runs `work` with a new folder of the cache that no other run writes to, and takes it away after.
@@ -216,8 +240,9 @@ impl Cache {
     }
 
     fn scratch{Clock, Fs}(self: &Self) -> Result<String, LoadError> {
-        let above = join(self.heap, self.root.as_str(), "scratch")
+        let above = join(self.heap, self.root.as_str(), SCRATCHES)
         of_path(self.heap, above.as_str(), Fs.make_folders(above.as_str()))?
+        whole_file.sweep_scratch(self.heap, above.as_str(), SCRATCH_AGE_S)
         of_path(self.heap, above.as_str(), whole_file.make_scratch(self.heap, above.as_str()))
     }
 
@@ -226,7 +251,7 @@ impl Cache {
     }
 
     /// What a small file holds, where there is one: one that cannot be read is asked for again.
-    fn text{Fs}(self: &Self, kind: &Str, name: &Str) -> Option<String> {
+    fn text{Fs}(self: &Self, kind: CacheKind, name: &Str) -> Option<String> {
         match read_text(self.heap, self.place(kind, name).as_str()) {
             Ok(text) => Some(text.move()),
             Err(_) => None,
@@ -236,18 +261,18 @@ impl Cache {
     fn keep_text{Fs}(
         self: &Self,
         scratch: &Str,
-        kind: &Str,
+        kind: CacheKind,
         name: &Str,
         text: &Str,
     ) -> Result<(), LoadError> {
-        let new = join(self.heap, scratch, kind)
+        let new = join(self.heap, scratch, kind.folder())
         self.write(new.as_str(), text.as_bytes())?
         self.keep(new.as_str(), kind, name)
     }
 
     /// Moves `new` to its place, unless another run has put the same there.
-    fn keep{Fs}(self: &Self, new: &Str, kind: &Str, name: &Str) -> Result<(), LoadError> {
-        let folder = join(self.heap, self.root.as_str(), kind)
+    fn keep{Fs}(self: &Self, new: &Str, kind: CacheKind, name: &Str) -> Result<(), LoadError> {
+        let folder = join(self.heap, self.root.as_str(), kind.folder())
         of_path(self.heap, folder.as_str(), Fs.make_folders(folder.as_str()))?
         let place = join(self.heap, folder.as_str(), name)
         match Fs.rename(new, place.as_str()) {
@@ -256,8 +281,8 @@ impl Cache {
         }
     }
 
-    fn place(self: &Self, kind: &Str, name: &Str) -> String {
-        String.from(self.heap, "${self.root}/${kind}/${name}")
+    fn place(self: &Self, kind: CacheKind, name: &Str) -> String {
+        String.from(self.heap, "${self.root}/${kind.folder()}/${name}")
     }
 
     fn tag_name(self: &Self, repository: &Repository, tag: At, hash: ContentHash) -> String {
@@ -339,3 +364,27 @@ fn root{Env}(heap: Heap) -> Result<String, LoadError> {
 
 /// Names the folder of the cache, where a person wants another.
 comptime CACHE_VARIABLE = "HYPE_CACHE"
+
+test "what a fetch that was killed left is taken away by one a day later" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    let root = "build/cache-killed"
+    Fs.remove_all(heap, root).drop()
+    let git = "build/cache-killed/scratch/.hype-1/git"
+    Fs.make_folders(git)?
+    whole_file.create(join(heap, git, "x").as_str(), &[1], OpenMode.Write)?
+    let cache = Cache(heap:, root: String.from(heap, root))
+    let now_s = Clock.time().unix_s()
+    for (at_s:, is_there:) in &[
+        (at_s: 86_000_i64, is_there: true),
+        (at_s: 86_500, is_there: false),
+    ] {
+        with Clock = SetClock.at(now_s + *at_s) {
+            let done = cache.with_scratch(|scratch| of_path(heap, scratch, Fs.info(scratch)))
+            assert(done is Ok(_))
+        }
+        assert((Fs.info(git) is Ok(_)) == *is_there)
+    }
+    assert(Fs.list(heap, "build/cache-killed/scratch")?.is_empty())
+    Fs.remove_all(heap, root)
+}

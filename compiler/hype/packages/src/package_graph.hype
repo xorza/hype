@@ -92,7 +92,16 @@ enum ManifestFile {
 export struct WorkspaceNode {
     export folder: Folder,
     export source: SourceFile,
-    stated: Result<Workspace, Report>,
+    file: WorkspaceFile,
+}
+
+/// What the file of a workspace states.
+enum WorkspaceFile {
+    Read(workspace: Workspace),
+    /// It has errors.
+    Wrong(report: Report),
+    /// It has errors, which are told.
+    Told,
 }
 
 /// A dependency of a package in a folder, as its manifest has it.
@@ -306,13 +315,13 @@ impl PackageGraph {
 
     /// Holds that a workspace's file has no error, as what follows needs its members.
     export fn require_workspace(self: &mut Self, place: usize) -> Result<(), LoadError> {
-        let stated = &mut self.workspaces[place].stated
-        if stated is Ok(_) {
+        let file = &mut self.workspaces[place].file
+        if file is .Read(_) {
             return Ok(())
         }
-        match replace(stated, Err(Report.new(self.heap))) {
-            Ok(_) => Ok(()),
-            Err(report) => fail LoadError.Manifest(report.move()),
+        match replace(file, WorkspaceFile.Told) {
+            .Wrong(report) => fail LoadError.Manifest(report.move()),
+            _ => panic("a command ends with what it tells"),
         }
     }
 
@@ -526,14 +535,16 @@ impl PackageGraph {
         mut errors: Vec<ManifestError> = Vec.new(heap)
         let ast = Ast.parse_hon(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
-        let stated = match stated.move() {
-            Some(stated) => Ok(stated.move()),
-            None => Err(broken(heap, source.copy(heap), &ast, errors.as_slice())),
+        let file = match stated.move() {
+            Some(stated) => WorkspaceFile.Read(stated.move()),
+            None => {
+                WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, errors.as_slice()))
+            },
         }
         let place = self.workspaces.len()
         self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
         self.workspaces.push(
-            WorkspaceNode(folder: folder.move(), source: source.move(), stated: stated.move()),
+            WorkspaceNode(folder: folder.move(), source: source.move(), file: file.move()),
         )
         place
     }
@@ -708,13 +719,13 @@ impl PackageGraph {
     /// Holds that a package has a manifest with no error, as a choice needs each. One that has some is told of and gone.
     pub fn require(self: &mut Self, node: usize) -> Result<(), LoadError> {
         let file = &mut self.nodes[node].file
-        if !(file is .Unread(_) | .Wrong(..)) {
+        if file is .Read(..) | .Released(..) {
             return Ok(())
         }
         match replace(file, ManifestFile.Told) {
             .Unread(cause) => fail cause.move(),
             .Wrong(report:, ..) => fail LoadError.Manifest(report.move()),
-            _ => Ok(()),
+            _ => panic("a command ends with what it tells"),
         }
     }
 
@@ -879,10 +890,7 @@ fn below(heap: Heap, folder: &Str, inner: &Str) -> String {
 impl WorkspaceNode {
     /// What its file states: `None` where that has errors.
     export fn stated(self: &Self) -> Option<&Workspace> {
-        match &self.stated {
-            Ok(stated) => Some(stated),
-            Err(_) => None,
-        }
+        if &self.file is .Read(workspace) { Some(workspace) } else { None }
     }
 }
 

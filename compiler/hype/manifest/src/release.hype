@@ -1,4 +1,4 @@
-use content_hash.ContentHash
+use content_hash.{ContentHash, read_digits}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
@@ -54,7 +54,7 @@ comptime SHORT_LEN: usize = 12
 impl CommitId {
     export fn new(text: &Str) -> Option<Self> {
         mut commit = CommitId(digest: Array.filled(0))
-        hex.read_into(text, commit.digest.as_mut_slice()) catch _ { return None }
+        read_digits(text, commit.digest.as_mut_slice())?
         Some(commit)
     }
 }

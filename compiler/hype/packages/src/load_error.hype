@@ -51,12 +51,6 @@ export enum LoadError {
     Release(by: String, repository: String, at: Option<At>, cause: ReleaseError),
     /// A manifest that is not changed as it was asked.
     Edit(path: String, cause: EditError),
-    /// An executable that names no benches, or not as this compiler's do.
-    NoBenches(executable: String),
-    /// Packages whose benches are to run against one older executable.
-    SeveralBenched(folders: Vec<String>),
-    /// An older executable that is the one this run writes.
-    OlderIsNew(executable: String),
     /// No folder in `PATH` has a `git`.
     NoGit,
     /// The variable that says where the cache lies is not set to a path from the root.
@@ -176,30 +170,6 @@ impl LoadError {
                 cause.remark(heap, &mut report)
                 report
             },
-            .NoBenches(executable) => Report.of_path(
-                heap,
-                executable.move(),
-                String.from(
-                    heap,
-                    "this tells no benches: `hype bench` of the older code builds one that does",
-                ),
-            ),
-            .SeveralBenched(folders) => {
-                mut message = String.from(
-                    heap,
-                    "`--against` takes an older build of one package, and several have benches: ",
-                )
-                list(folders.as_slice(), &mut message)
-                Report.nowhere(heap, message.move())
-            },
-            .OlderIsNew(executable) => Report.of_path(
-                heap,
-                executable.move(),
-                String.from(
-                    heap,
-                    "this run writes the file: a copy under another name stays the older build",
-                ),
-            ),
             .NoGit => Report.nowhere(
                 heap,
                 String.from(
@@ -330,21 +300,6 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
                 ),
                 shown:
                     "p: error: `r` has several packages, and the command takes the folder of one\nnote: one is in `a`\nnote: one is in `b/c`\n",
-            ),
-            (
-                error: LoadError.NoBenches(text("p")),
-                shown:
-                    "p: error: this tells no benches: `hype bench` of the older code builds one that does\n",
-            ),
-            (
-                error: LoadError.SeveralBenched(folders(&["a", "b"])),
-                shown:
-                    "error: `--against` takes an older build of one package, and several have benches: `a`, `b`\n",
-            ),
-            (
-                error: LoadError.OlderIsNew(text("p")),
-                shown:
-                    "p: error: this run writes the file: a copy under another name stays the older build\n",
             ),
             (
                 error: LoadError.NoGit,

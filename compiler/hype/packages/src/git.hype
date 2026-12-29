@@ -82,8 +82,9 @@ comptime ALL: &[&Str] = &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/
 /// Of a history the commits alone, where the server can.
 comptime COMMITS_ALONE: &Str = "--filter=tree:0"
 
-/// The bytes past which no more of what a command says is wrong are kept.
-comptime ERROR_MAX: usize = 0x1000
+/// The most bytes that are kept of what a command says is wrong, which are the last: what a server greets by comes before why it
+/// refuses.
+comptime ERROR_LEN_MAX: usize = 0x1000
 
 pub struct Git {
     heap: Heap,
@@ -328,21 +329,8 @@ impl Git {
         Ok(given.output.move())
     }
 
-    fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
-        match self.output_of(scratch, args) {
-            Ok(given) => given.move(),
-            Err(cause) => fail ReleaseError.Git(
-                String.from(self.heap, "${self.program}: ${cause}"),
-            ),
-        }
-    }
-
     /// Runs a command over the repository at `scratch` to its end.
-    fn output_of{Processes}(
-        self: &Self,
-        scratch: &Str,
-        args: &[&Str],
-    ) -> Result<Result<Given, ReleaseError>, IoError> {
+    fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
         mut all: Vec<&Str> = Vec.new(heap)
@@ -371,31 +359,62 @@ impl Git {
             vars: vars.as_slice(),
             streams: Streams.Read(&[]),
         )
-        mut child = Child.start{Processes}(&command)?
-        mut output: Vec<u8> = Vec.new(heap)
-        mut error: Vec<u8> = Vec.new(heap)
-        mut room = Vec.filled(heap, 0x1_0000, 0_u8)
-        loop {
-            match child.read{Processes}(room.as_mut_slice(), None) {
-                Ok(.Output(count)) => {
-                    if count > BYTES_MAX - output.len() {
-                        end(child.move())
-                        return Ok(Err(ReleaseError.TooManyNames))
-                    }
-                    output.push_all(&room[..count])
-                },
-                Ok(.Error(count)) => if error.len() < ERROR_MAX { error.push_all(&room[..count]) },
-                Ok(.Late) => panic("late with no time given"),
-                Ok(.Ended) => break,
-                Err(cause) => {
-                    end(child.move())
-                    fail cause
-                },
-            }
-        }
-        let ended = child.wait{Processes}()?
-        Ok(Ok(Given(ended:, output: output.move(), error: readable(heap, error.as_slice()))))
+        output_of(heap, &command, BYTES_MAX)
     }
+}
+
+/// Runs a command to its end, which prints `len_max` bytes at most.
+fn output_of{Processes}(
+    heap: Heap,
+    command: &Command,
+    len_max: usize,
+) -> Result<Given, ReleaseError> {
+    let not_run = |cause: IoError| {
+        ReleaseError.NotRun(program: String.from(heap, command.program), cause:)
+    }
+    let child = Child.start{Processes}(command) catch cause { fail not_run(cause) }
+    mut child = child.move()
+    mut output: Vec<u8> = Vec.new(heap)
+    mut error: Vec<u8> = Vec.new(heap)
+    mut room = Vec.filled(heap, 0x1_0000, 0_u8)
+    loop {
+        match child.read{Processes}(room.as_mut_slice(), None) {
+            Ok(.Output(count)) => {
+                if count > len_max - output.len() {
+                    end(child.move())
+                    fail ReleaseError.TooManyNames
+                }
+                output.push_all(&room[..count])
+            },
+            Ok(.Error(count)) => {
+                error.push_all(&room[..count])
+                error = Vec.from_slice(heap, last_lines(error.as_slice(), ERROR_LEN_MAX))
+            },
+            Ok(.Late) => panic("late with no time given"),
+            Ok(.Ended) => break,
+            Err(cause) => {
+                end(child.move())
+                fail not_run(cause)
+            },
+        }
+    }
+    let ended = child.wait{Processes}() catch cause { fail not_run(cause) }
+    Ok(Given(ended:, output: output.move(), error: readable(heap, error.as_slice())))
+}
+
+/// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
+fn last_lines(text: &[u8], len_max: usize) -> &[u8] {
+    if text.len() <= len_max {
+        return text
+    }
+    let start = text.len() - len_max
+    // What comes before may end a line.
+    for at in start..text.len() {
+        if text[at - 1] == 0x0a {
+            return &text[at..]
+        }
+    }
+    &text[start..]
 }
 
 impl Given {
@@ -464,6 +483,48 @@ fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> bool {
 
 fn is_set{Env}(name: &Str) -> bool {
     !(Env.var(name) is Ok(None))
+}
+
+test "a command that prints more than is read of it is ended" fn{Env, Fs, Processes}(heap: Heap) {
+    let git = Git.find(heap) catch _ { panic("these tests need `git`") }
+    let args = ["--version"]
+    let command = Command(
+        program: git.program.as_str(),
+        args: &args,
+        vars: &[],
+        streams: Streams.Read(&[]),
+    )
+    let given = output_of(heap, &command, 4096) catch _ { panic("it ends well") }
+    assert(given.output.as_slice().starts_with("git version".as_bytes()))
+    let len = given.output.len()
+    assert(output_of(heap, &command, len) is Ok(_))
+    assert(output_of(heap, &command, len - 1) is Err(.TooManyNames))
+    let missing = Command(
+        program: "build/no-such-git",
+        args: &args,
+        vars: &[],
+        streams: Streams.Read(&[]),
+    )
+    match output_of(heap, &missing, 0) {
+        Err(.NotRun(program:, cause: .NotFound)) => {
+            assert(program.as_str() == "build/no-such-git")
+        },
+        _ => panic("there is none"),
+    }
+}
+
+test "of a long text its last lines are kept" fn() {
+    for (text:, len_max:, kept:) in &[
+        (text: "", len_max: 0_usize, kept: ""),
+        (text: "ab\nc\n", len_max: 5, kept: "ab\nc\n"),
+        (text: "ab\nc\n", len_max: 4, kept: "c\n"),
+        (text: "ab\nc\n", len_max: 2, kept: "c\n"),
+        // No line starts there.
+        (text: "ab\ncde", len_max: 2, kept: "de"),
+        (text: "ab\nc\n", len_max: 1, kept: "\n"),
+    ] {
+        assert(last_lines(text.as_bytes(), *len_max) == kept.as_bytes())
+    }
 }
 
 @when(test)

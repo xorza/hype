@@ -8,7 +8,7 @@ use core.path.{join, name, parent}
 use core.string.String
 use core.sync.Atomic
 use std.clock.{Clock, Instant}
-use std.fs.{File, FileInfo, Fs, OpenMode}
+use std.fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
 use std.threads.Threads
 use std.time.Time
@@ -88,6 +88,29 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
         }
     }
     fail IoError.AlreadyExists
+}
+
+/// Takes away the folders that runs which were killed left in `folder` as they wrote: those older than `age_s`. One that cannot be
+/// taken away stays, and is no more than room taken.
+pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) {
+    let names = Fs.list(heap, folder) catch _ { return }
+    for name in names.move() {
+        let name = name.move() catch _ { continue }
+        if !name.as_str().starts_with(SCRATCH) {
+            continue
+        }
+        let path = join(heap, folder, name.as_str())
+        let info = Fs.info(path.as_str()) catch _ { continue }
+        if info.kind == FileKind.Folder && !is_recent(info.modified, age_s) {
+            Fs.remove_all(heap, path.as_str()).drop()
+        }
+    }
+}
+
+/// Whether `time` is within `age_s` of now, before it or after: a clock may be set back.
+pub fn is_recent{Clock}(time: Time, age_s: i64) -> bool {
+    let time_s = Clock.time().unix_s() - time.unix_s()
+    time_s < age_s && time_s > -age_s
 }
 
 @when(test)

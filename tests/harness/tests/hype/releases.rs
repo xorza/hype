@@ -588,6 +588,83 @@ fn ssh_asks_nobody_and_does_not_wait_for_ever() {
     assert!(asked.starts_with(options), "{asked}");
 }
 
+/// Why a server refuses comes after what it greets by.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_commit_is_looked_for_whatever_a_server_says_before() {
+    let remotes = Remotes::new("banner");
+    let files = [
+        ("package.hon", "Package(name: \"mona.a\")\n"),
+        ("src/number.hype", &number("7")),
+    ];
+    let commit = remotes.commit("a", &files);
+    // So it is no end of a branch, which each server gives.
+    remotes.commit("a", &files[..1]);
+    program(
+        &remotes.root.join("bin/ssh"),
+        "#!/bin/sh\nyes 'a line of a banner' | head -n 5000 >&2\nfor last; do :; done\neval \"$last\"\n",
+    );
+    let folder = remotes.root.join("remotes");
+    let folder = folder.to_str().unwrap();
+    // By this form of its protocol a server gives no commit by its name.
+    let config = format!(
+        "[url \"ssh://localhost{folder}/\"]\n\tinsteadOf = https://example.org/\n[protocol]\n\tversion = 0\n"
+    );
+    let a = format!(
+        "a: Git(url: \"https://example.org/a\", name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")",
+        commit.id, commit.hash
+    );
+    remotes.write(&[
+        ("gitconfig", &config),
+        ("app/package.hon", &app(&a, "")),
+        ("app/src/main.hype", MAIN),
+    ]);
+    let path = env::var("PATH").unwrap();
+    let path = format!("{}:{path}", remotes.root.join("bin").display());
+    let mut command = remotes.command(&COMPILER);
+    command
+        .args(["run", "app"])
+        .env("PATH", path)
+        .env_remove("GIT_ALLOW_PROTOCOL");
+    let fetching = format!("fetching `https://example.org/a` {}\n", commit.id);
+    assert_eq!(ended(&mut command, &remotes.root), gave(7, "", &fetching));
+}
+
+/// A commit is named by a SHA-1, as nearly every repository has it.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_repository_of_sha_256_is_refused_by_what_git_says() {
+    let remotes = Remotes::new("sha256");
+    let folder = remotes.root.join("remotes/a");
+    fs::create_dir_all(&folder).unwrap();
+    remotes.git(
+        &folder,
+        &[
+            "init",
+            "--quiet",
+            "--initial-branch=main",
+            "--object-format=sha256",
+        ],
+    );
+    let hash = remotes.release(
+        "a",
+        "v1.0.0",
+        &[("package.hon", &manifest("a", "1.0.0", ""))],
+    );
+    let a = format!("a: {}", entry("a", "v1.0.0", &hash));
+    remotes.write(&[
+        ("app/package.hon", &app(&a, "")),
+        ("app/src/main.hype", MAIN),
+    ]);
+    let run = remotes.hype(&["run", "app"]);
+    let error = "fetching `https://example.org/a` v1.0.0\n\
+                 app/package.hon: error: `https://example.org/a` at v1.0.0 is not fetched\nnote: ";
+    assert_eq!(run.end, End::Status(1));
+    assert!(run.stderr.starts_with(error), "{}", run.stderr);
+    assert!(run.stderr.contains("sha256"), "{}", run.stderr);
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_highest_version_that_is_asked_for_is_taken() {

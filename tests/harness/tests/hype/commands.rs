@@ -1900,6 +1900,8 @@ fn the_cache_tells_what_it_holds() {
             ("cache/repositories/b/.list", &[0; 4097]),
             ("cache/made/packages/d", b"5"),
             ("cache/made/written", b"4096\n"),
+            // What a fetch that was killed left.
+            ("cache/scratch/.hype-1/git/x", b"x"),
         ],
     );
     let cache = root.join("cache").canonicalize().unwrap();

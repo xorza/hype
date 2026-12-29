@@ -3,6 +3,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.hash.Hash
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
@@ -23,7 +24,7 @@ impl ContentHash {
     /// The one whose `digits` these are.
     pub fn of_digits(digits: &Str) -> Option<Self> {
         mut hash = ContentHash(digest: Array.filled(0))
-        hex.read_into(digits, hash.digest.as_mut_slice()) catch _ { return None }
+        read_digits(digits, hash.digest.as_mut_slice())?
         Some(hash)
     }
 
@@ -35,6 +36,15 @@ impl ContentHash {
     export fn digits(self: &Self, heap: Heap) -> String {
         String.from(heap, hex.of(self.digest.as_slice()))
     }
+}
+
+/// Reads the bytes that `digits` are. A capital is none, so what a manifest names has one spelling.
+pub fn read_digits(digits: &Str, into: &mut [u8]) -> Option<()> {
+    if digits.chars().any(|digit| digit >= 'A' && digit <= 'F') {
+        return None
+    }
+    hex.read_into(digits, into) catch _ { return None }
+    Some(())
 }
 
 impl Show for ContentHash {
@@ -51,7 +61,8 @@ test "a hash is written and read" fn(heap: Heap) {
     assert(String.from(heap, read).as_str() == none)
     assert(read.digits(heap).as_str() == &none[3..])
     assert(ContentHash.of_digits(&none[3..]) == Some(read))
-    for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66]] {
+    let capitals = none.replace(heap, "e3b0", "E3B0")
+    for wrong in &["", "h2:", "h1:e3b0", &none[3..], &none[..66], capitals.as_str()] {
         assert(ContentHash.new(*wrong) is None)
     }
 }

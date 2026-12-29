@@ -438,7 +438,10 @@ fn bench{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     let older = match against {
         Some(executable) => match found.older_build(heap, executable, only else "") {
             Ok(older) => Some(older.move()),
-            Err(error) => return not_read(heap, error.move()),
+            Err(error) => {
+                tell_report{Out, Terminal}(heap, &error.report(heap))
+                return FAILURE
+            },
         },
         None => None,
     }

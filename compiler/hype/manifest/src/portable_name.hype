@@ -6,6 +6,12 @@ use core.map.Map
 use core.panic.assert
 use core.string.String
 
+/// The most bytes of one name: what ext4, APFS and NTFS take.
+comptime NAME_LEN_MAX: usize = 255
+
+/// The most bytes of a path of a tree, far more than one has. Each folder of it is kept, so they are a quarter of a megabyte at most.
+comptime PATH_LEN_MAX: usize = 1024
+
 /// The names that Windows takes for devices, whatever ending follows.
 comptime DEVICES: &[&Str] = &[
     "con",
@@ -48,9 +54,12 @@ impl PortableNames {
     }
 
     /// Adds a path, a `/` between its names. False where one of them is no name on some system, or
-    /// differs from another's by its capitals alone.
+    /// differs from another's by its capitals alone, and where the path is too long.
     export fn add(self: &mut Self, path: &Str) -> bool {
         let heap = self.heap
+        if path.len() > PATH_LEN_MAX {
+            return false
+        }
         for name in path.split('/') {
             if !is_portable(name) {
                 return false
@@ -77,7 +86,10 @@ impl PortableNames {
 
 /// Whether every system takes a file or a folder of this name.
 pub fn is_portable(name: &Str) -> bool {
-    if name.is_empty() || name.ends_with('.') || name.ends_with(' ') {
+    if name.is_empty() || name.len() > NAME_LEN_MAX {
+        return false
+    }
+    if name.ends_with('.') || name.ends_with(' ') {
         return false
     }
     for byte in name.as_bytes() {
@@ -121,4 +133,21 @@ test "a path is one file on every system" fn(heap: Heap) {
     for one in &paths {
         assert(names.add(one.path) == one.is_well)
     }
+}
+
+test "a name and a path have so many bytes and no more" fn(heap: Heap) {
+    let repeated = |text: &Str, count: usize| {
+        mut all = String.new(heap)
+        for _ in 0..count {
+            all.append(text)
+        }
+        all
+    }
+    let name = repeated("n", 255)
+    assert(is_portable(name.as_str()))
+    assert(!is_portable(String.from(heap, "${name}n").as_str()))
+    let path = String.from(heap, "${repeated("ab/", 341)}c")
+    assert(path.len() == 1024)
+    assert(PortableNames.new(heap).add(path.as_str()))
+    assert(!PortableNames.new(heap).add(String.from(heap, "${path}c").as_str()))
 }

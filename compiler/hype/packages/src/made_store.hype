@@ -18,7 +18,8 @@ use core.vec.Vec
 use made_key.{Key, KeyWriter}
 use made_trim.{MadeEntry, leaving}
 use package_files.{read_bytes, read_text}
-use std.clock.{Clock, Instant}
+use set_clock.SetClock
+use std.clock.Clock
 use std.fs.{File, FileKind, Fs, OpenMode}
 use std.threads.Threads
 use std.time.Time
@@ -72,13 +73,6 @@ export struct MadeStore {
     export limit: ByteSize,
     /// How much this command wrote.
     written: u64,
-}
-
-/// What the folder holds.
-struct Look {
-    entries: Vec<MadeEntry>,
-    /// The folders that runs were killed in as they wrote.
-    abandoned: Vec<String>,
 }
 
 impl MadeStore {
@@ -146,14 +140,16 @@ impl MadeStore {
 
     /// Looks at the folder, and takes away what was used longest ago where it is past its limit.
     pub fn trim{Clock, Fs}(self: &Self) -> Result<(), IoError> {
-        mut look = self.look()?
-        for folder in &look.abandoned {
-            Fs.remove_all(self.heap, folder.as_str()).drop()
+        whole_file.sweep_scratch(self.heap, self.folder.as_str(), HOUR_S)
+        for kind in self.names(self.folder.as_str())? {
+            let folder = join(self.heap, self.folder.as_str(), kind.as_str())
+            whole_file.sweep_scratch(self.heap, folder.as_str(), HOUR_S)
         }
-        let count = leaving(look.entries.as_mut_slice(), self.limit.bytes)
+        mut entries = self.entries()?
+        let count = leaving(entries.as_mut_slice(), self.limit.bytes)
         mut size = 0_u64
-        for nth in 0..look.entries.len() {
-            let entry = &look.entries[nth]
+        for nth in 0..entries.len() {
+            let entry = &entries[nth]
             // On Windows one that another program has open stays until the next time.
             if nth >= count || Fs.remove(entry.path.as_str()) is Err(_) {
                 size += entry.size
@@ -181,44 +177,37 @@ impl MadeStore {
     /// How much room it takes.
     export fn size{Clock, Fs}(self: &Self) -> Result<ByteSize, IoError> {
         mut size = 0_u64
-        for entry in &self.look()?.entries {
+        for entry in &self.entries()? {
             size += entry.size
         }
         ByteSize(bytes: size)
     }
 
     /// What the folders of all kinds hold, also those that another version of the compiler has.
-    fn look{Clock, Fs}(self: &Self) -> Result<Look, IoError> {
-        mut look = Look(entries: Vec.new(self.heap), abandoned: Vec.new(self.heap))
+    fn entries{Fs}(self: &Self) -> Result<Vec<MadeEntry>, IoError> {
+        mut entries: Vec<MadeEntry> = Vec.new(self.heap)
         for kind in self.names(self.folder.as_str())? {
             let folder = join(self.heap, self.folder.as_str(), kind.as_str())
             let info = Fs.info(folder.as_str()) catch _ { continue }
-            if info.kind != FileKind.Folder {
-                continue
-            }
-            if kind.as_str().starts_with(SCRATCH) {
-                if !is_recent(info.modified) {
-                    look.abandoned.push(folder.move())
-                }
+            // Another run may write in one that is no kind's.
+            if info.kind != FileKind.Folder || kind.as_str().starts_with(SCRATCH) {
                 continue
             }
             for name in self.names(folder.as_str())? {
                 let path = join(self.heap, folder.as_str(), name.as_str())
                 let info = Fs.info(path.as_str()) catch _ { continue }
                 if info.kind != FileKind.Folder {
-                    look.entries.push(
+                    entries.push(
                         MadeEntry(
                             path: path.move(),
                             size: ByteSize.on_disk(info.size).bytes,
                             used: info.modified,
                         ),
                     )
-                } else if !is_recent(info.modified) {
-                    look.abandoned.push(path.move())
                 }
             }
         }
-        look
+        entries
     }
 
     /// The names of what a folder holds, none where another command took it away.
@@ -235,7 +224,7 @@ impl MadeStore {
     }
 
     fn set_used{Clock, Fs}(self: &Self, place: &Str) -> Result<(), IoError> {
-        if is_recent(Fs.info(place)?.modified) {
+        if whole_file.is_recent(Fs.info(place)?.modified, HOUR_S) {
             return Ok(())
         }
         let file = File.open{Fs}(place, OpenMode.Append)?
@@ -276,32 +265,6 @@ fn sum(text: &Str) -> Option<u64> {
         rest = after
     }
     Some(sum)
-}
-
-/// Whether `time` is within an hour of now, before it or after: a clock may be set back.
-fn is_recent{Clock}(time: Time) -> bool {
-    let age_s = Clock.time().unix_s() - time.unix_s()
-    age_s < HOUR_S && age_s > -HOUR_S
-}
-
-/// The system's moments, for the names of the folders that are written in, at a time that a test chose.
-@when(test)
-struct SetClock { asked: Atomic<u64>, time: Time }
-
-impl SetClock {
-    fn at(s: i64) -> SetClock {
-        SetClock(asked: Atomic.new(0), time: Time.from_unix(s, 0))
-    }
-}
-
-impl Clock for SetClock {
-    fn now(self: &Self) -> Instant {
-        Instant(ns: i64.wrapping_from(self.asked.add(1)))
-    }
-
-    fn time(self: &Self) -> Time {
-        self.time
-    }
 }
 
 @when(test)

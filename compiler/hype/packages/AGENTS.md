@@ -40,7 +40,7 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   machine. Refused: `cat-file --batch`, which has to be written to, as `Child` cannot.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
-  prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. Its words are printed whole, in the
+  prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. The last 4 KB of its words are printed, as why a server refuses comes after what it greets by, in the
   person's language, with what would move a terminal's cursor shown by its number, as a server's are among them. Refused: `LC_ALL=C`, which takes that language. Cost: a `GIT_ASKPASS` that gives a password with no window is not run; a
   [credential helper](https://git-scm.com/docs/gitcredentials) is.
 - **`git` gets none of the variables of a repository, and those of a person**: the first are [what it lists itself](https://git-scm.com/docs/git-rev-parse#Documentation/git-rev-parse.txt---local-env-vars),
@@ -50,7 +50,9 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   commit. Refused: the words of each server, which differ, and which `git` prints in the person's language.
 - **A name of a file is printed with its hidden characters as escapes, to a file or a pipe too**, as a control character
   moves the cursor of a terminal. Refused: escaped for a terminal alone, by which one command prints two things.
-- **Bounds**: 1,024 packages in a build, 64 MiB of `.hype` and `.hon` files in a repository.
+- **Bounds**: 1,024 packages in a build, 64 MiB of `.hype` and `.hon` files in a repository, 255 bytes in a name of a file, which is what ext4, APFS and NTFS take, and 1,024 in a path, as each folder of one is kept to hold names apart.
+- **What a run that was killed left is taken away by a later one that writes there**, once it is older than any run takes: an hour for what was made, and a day for what is fetched, as the time of a folder does not move while `git` writes below it.
+  Refused: a handler of signals, which nothing calls where a process is killed; a sweep beside a file of a person, where such a folder is small and nobody asked for it.
 
 ## The folder of what was made
 

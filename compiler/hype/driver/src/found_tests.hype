@@ -15,8 +15,6 @@ use ir.verify.Verify
 use made.{Bodies, KnownRoot, Made, RootProof, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
-use packages.load_error.LoadError
-use packages.package_files.of_path
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use packages.streams.tell_report
@@ -30,7 +28,7 @@ use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
 use syntax.node.TestKind
-use testing.bench_run.OlderBuild
+use testing.bench_run.{OlderBuild, OlderBuildError}
 use testing.package_tests.{DeclaredTest, DeclaredTests, PackageTest, PackageTests, TestLabel}
 use testing.test_run.TestOptions
 
@@ -331,20 +329,22 @@ impl FoundTests {
         heap: Heap,
         executable: &Str,
         only: &Str,
-    ) -> Result<OlderBuild, LoadError> {
+    ) -> Result<OlderBuild, OlderBuildError> {
         if self.packages.len() > 1 {
             let folders = self.packages
                 .iter()
                 .map(|package| String.from(heap, package.folder.as_str()))
                 .collect(heap)
-            fail LoadError.SeveralBenched(folders.move())
+            fail OlderBuildError.Several(folders.move())
         }
-        let real = of_path(heap, executable, Fs.real_path(heap, executable))?
+        let real = Fs.real_path(heap, executable) catch cause {
+            fail OlderBuildError.NotRun(executable: String.from(heap, executable), cause:)
+        }
         for package in &self.packages {
             // One that is not there yet is no file.
             let output = Fs.real_path(heap, package.executable.as_str()) catch _ { continue }
             if output == real {
-                fail LoadError.OlderIsNew(String.from(heap, executable))
+                fail OlderBuildError.IsNew(String.from(heap, executable))
             }
         }
         let package = match self.of.first() {

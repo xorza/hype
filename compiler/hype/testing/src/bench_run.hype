@@ -11,13 +11,59 @@ use core.vec.Vec
 use outcome.Outcome
 use package_tests.{PackageTest, PackageTests, TestLabel}
 use packages.load_error.LoadError
-use packages.package_files.of_path
 use packages.streams.{Printed, print_all, tell}
 use sema.program.entry.TestRuns
+use source.hidden_char.Untrusted
+use source.page.Page
+use source.report.Report
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}
 use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
+
+/// Why no older build runs beside the new one.
+export enum OlderBuildError {
+    /// The file is not there, or does not run.
+    NotRun(executable: String, cause: IoError),
+    /// It names no benches, or not as this compiler's do.
+    NoBenches(executable: String),
+    /// Packages whose benches are to run against one older executable.
+    Several(folders: Vec<String>),
+    /// It is the one that this run writes.
+    IsNew(executable: String),
+}
+
+impl OlderBuildError {
+    export fn report(self: Self, heap: Heap) -> Report {
+        let of_path = |path: String, message: &Str| {
+            Report.of_path(heap, path.move(), String.from(heap, message))
+        }
+        match self.move() {
+            .NotRun(executable:, cause:) => {
+                Report.of_path(heap, executable.move(), String.from(heap, "${cause}"))
+            },
+            .NoBenches(executable) => of_path(
+                executable.move(),
+                "this tells no benches: `hype bench` of the older code builds one that does",
+            ),
+            .Several(folders) => {
+                mut message = String.from(
+                    heap,
+                    "`--against` takes an older build of one package, and several have benches: ",
+                )
+                for nth in 0..folders.len() {
+                    message.append(if nth == 0 { "" } else { ", " })
+                    message.append("`${Untrusted.of(&folders[nth])}`")
+                }
+                Report.nowhere(heap, message.move())
+            },
+            .IsNew(executable) => of_path(
+                executable.move(),
+                "this run writes the file: a copy under another name stays the older build",
+            ),
+        }
+    }
+}
 
 /// The benches of an older build.
 export struct OlderBuild {
@@ -34,9 +80,11 @@ impl OlderBuild {
         path: &Str,
         package: Option<&Str>,
         only: &Str,
-    ) -> Result<OlderBuild, LoadError> {
+    ) -> Result<OlderBuild, OlderBuildError> {
         let place = TestPlace(executable: path, folder: ".")
-        let given = of_path(heap, path, run_to_end(heap, place, &[], None))?
+        let given = run_to_end(heap, place, &[], None) catch cause {
+            fail OlderBuildError.NotRun(executable: String.from(heap, path), cause:)
+        }
         let text = given.output.text(heap)
         mut benches: Vec<TestLabel> = Vec.new(heap)
         mut has_some = false
@@ -48,7 +96,7 @@ impl OlderBuild {
             }
         }
         if !has_some || !given.is_passed() || !given.output.is_whole() {
-            fail LoadError.NoBenches(String.from(heap, path))
+            fail OlderBuildError.NoBenches(String.from(heap, path))
         }
         Ok(OlderBuild(executable: String.from(heap, path), benches: benches.move()))
     }
@@ -228,6 +276,39 @@ impl Script for Benches {
             _ => fail IoError.NotFound,
         }
         Ok(ChildScript(ended: Some(Ended.Exited(status)), output:))
+    }
+}
+
+test "each error of an older build prints as a line" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    let cases: Vec<(error: OlderBuildError, shown: &Str)> = Vec.from(
+        heap,
+        [
+            (
+                error: OlderBuildError.NotRun(executable: text("p"), cause: IoError.NotFound),
+                shown: "p: error: no such file or folder\n",
+            ),
+            (
+                error: OlderBuildError.NoBenches(text("p")),
+                shown:
+                    "p: error: this tells no benches: `hype bench` of the older code builds one that does\n",
+            ),
+            (
+                error: OlderBuildError.Several(Vec.from(heap, [text("a"), text("b\n")])),
+                shown:
+                    "error: `--against` takes an older build of one package, and several have benches: `a`, `b\\u{000A}`\n",
+            ),
+            (
+                error: OlderBuildError.IsNew(text("p")),
+                shown:
+                    "p: error: this run writes the file: a copy under another name stays the older build\n",
+            ),
+        ],
+    )
+    for (error:, shown:) in cases.move() {
+        mut out = String.new(heap)
+        error.report(heap).render(Page(), &mut out)
+        assert(out.as_str() == shown)
     }
 }
 

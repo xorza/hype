@@ -1,5 +1,6 @@
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
+use core.io_error.IoError
 use core.panic.assert
 use core.string.String
 use manifest.content_hash.ContentHash
@@ -12,6 +13,8 @@ use source.report.Report
 export enum ReleaseError {
     /// `git` did not do what was asked: `output` is what it said, a server's words among them.
     Git(output: String),
+    /// `git` is not run, or not to its end.
+    NotRun(program: String, cause: IoError),
     /// `git show` prints another count of bytes than `git ls-tree` listed.
     GitListing,
     /// The commit holds something else than the hash that is stated is of.
@@ -38,6 +41,10 @@ impl ReleaseError {
                     report.remark(heap, line)
                 }
             },
+            .NotRun(program:, cause:) => {
+                let line = String.from(heap, "${Untrusted.of(program)}: ${*cause}")
+                report.remark(heap, line.as_str())
+            },
             .OtherContent(stated:, found:) => {
                 report.remark(heap, String.from(heap, "its hash is ${*found}").as_str())
                 report.remark(heap, String.from(heap, "and not ${*stated}").as_str())
@@ -51,7 +58,7 @@ impl ReleaseError {
 impl Show for ReleaseError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            .Git(_) => out.put("is not fetched"),
+            .Git(_) | .NotRun(..) => out.put("is not fetched"),
             .GitListing => out.write(
                 "is not read: `git show` prints another count of bytes than it lists",
             ),
@@ -106,4 +113,13 @@ test "what a release is refused for is told below it" fn(heap: Heap) {
     mut out = String.new(heap)
     report.render(Page(), &mut out)
     assert(out.as_str() == "error: wrong\nnote: \u{4d0}\\u{001B}[A\u{fffd}\nnote: b\n")
+    mut report = Report.nowhere(heap, String.from(heap, "wrong"))
+    let not_run = ReleaseError.NotRun(
+        program: String.from(heap, "a/git\n"),
+        cause: IoError.NoPermission,
+    )
+    not_run.remark(heap, &mut report)
+    out.clear()
+    report.render(Page(), &mut out)
+    assert(out.as_str() == "error: wrong\nnote: a/git\\u{000A}: permission denied\n")
 }
