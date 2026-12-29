@@ -1,0 +1,36 @@
+src/main.hype:18:8: error: `h` is not of the shape its trait declares, with the impl's arguments put in
+    fn h<A: Ord2>(self: &Self, a: A) { }
+       ^
+src/main.hype:9:8: note: declared here
+    fn h<A: Eq2>(self: &Self, a: A)
+       ^
+src/main.hype:25:8: error: `f` is not of the shape its trait declares, with the impl's arguments put in
+    fn f<A: Eq2>(self: &Self, a: A) { }
+       ^
+src/main.hype:7:8: note: declared here
+    fn f<A: Ord2>(self: &Self, a: A)
+       ^
+src/main.hype:26:8: error: `g` is not of the shape its trait declares, with the impl's arguments put in
+    fn g<A: Eq2>(self: &Self, a: A) { }
+       ^
+src/main.hype:8:8: note: declared here
+    fn g<A: Ord2 + Eq2>(self: &Self, a: A)
+       ^
+src/main.hype:27:8: error: `h` is not of the shape its trait declares, with the impl's arguments put in
+    fn h<A>(self: &Self, a: A) { }
+       ^
+src/main.hype:9:8: note: declared here
+    fn h<A: Eq2>(self: &Self, a: A)
+       ^
+src/main.hype:29:8: error: `j` is not of the shape its trait declares, with the impl's arguments put in
+    fn j<A: Gives>(self: &Self, a: A) { }
+       ^
+src/main.hype:11:8: note: declared here
+    fn j<A: Gives<Given = i32>>(self: &Self, a: A)
+       ^
+src/main.hype:30:8: error: `k` is not of the shape its trait declares, with the impl's arguments put in
+    fn k<A: Gives<Given = i32>>(self: &Self, a: A) { }
+       ^
+src/main.hype:12:8: note: declared here
+    fn k<A: Passes>(self: &Self, a: A)
+       ^

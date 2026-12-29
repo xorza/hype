@@ -73,6 +73,9 @@ fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
 src/main.hype:72:50: warning: `count` is deprecated: use `len`
 fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
                                                  ^^^^^
-src/main.hype:80:21: warning: `width` is deprecated: use `w`
+src/main.hype:80:17: warning: `Extent` is deprecated: use `Size`
+comptime Span = Extent
+                ^^^^^^
+src/main.hype:84:21: warning: `width` is deprecated: use `w`
     let size = Size(width: 1, w: 2)
                     ^^^^^

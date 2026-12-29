@@ -1,0 +1,21 @@
+//- package.hon
+Package(name: "corpus.err_refused_copies")
+//- src/main.hype
+// A must-close type is told of before its destructor, which it has none of.
+use core.marker.Copy
+use core.ops.Destroy
+@derive(Copy) struct A { n: i32 }
+impl Destroy for A { fn destroy(self: &mut Self) { } }
+@must_close struct File { n: i32 }
+impl Copy for File { }
+@derive(Copy) @must_close struct File2 { n: i32 }
+@derive(Copy) struct Holds { f: File }
+struct D { n: i32 }
+impl Destroy for D { fn destroy(self: &mut Self) { } }
+impl Copy for D { }
+struct E<T> { t: T }
+impl<T> Destroy for E<T> { fn destroy(self: &mut Self) { } }
+impl<T: Copy> Copy for E<T> { }
+@must_close struct F { n: i32 }
+impl Destroy for F { fn destroy(self: &mut Self) { } }
+impl Copy for F { }

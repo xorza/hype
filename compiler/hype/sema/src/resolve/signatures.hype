@@ -151,7 +151,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     for nth in 0..count {
         let marker = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, marker) {
-            .Intrinsic => is_intrinsic = function.kind == DefKind.Fn,
+            .Intrinsic => is_intrinsic = function.kind == DefKind.Fn && linkage == Linkage.Own,
             .Own => own_marker(resolver, def, function.node, marker),
             // What it takes and gives is not known under a marker that is not.
             .Unknown => unsupported = Err(resolver.assert_reported()),

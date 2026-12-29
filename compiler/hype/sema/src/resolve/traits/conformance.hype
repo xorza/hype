@@ -6,7 +6,7 @@ use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
 use program.adt_region.region_count
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
@@ -21,8 +21,8 @@ use program.member_key.ImplItemKey
 use program.named_values.UnsureFn
 use program.reported.Reported
 use program.signature.FnTypes
-use program.trait_ref.{Bound, BoundsOf, StatedBound, TraitRef}
-use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait}
+use program.trait_ref.{Bound, BoundsOf, Stated, StatedBound, TraitRef}
+use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait}
 use program.types.NO_EFFECTS
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.Resolver
@@ -33,11 +33,12 @@ use resolve.signatures.signature
 use resolve.traits.assoc.{assoc_impl, assoc_types, dropped_assoc, has_unread_bound}
 use source.location.Location
 use syntax.node.{NodeId, Safety}
+use types.bounds.with_supertraits
 use types.impls.header_of
 use types.named_values.is_unsure
 use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use types.solve.{solve, solve_asked, thread_goal}
-use types.stated.asked_by
+use types.stated.{asked_by, stated_of}
 use types.subst.subst
 use types.unify.{is_written_alike, overlaps, param_index}
 use types.vtable.{dyn_traits, has_dyn}
@@ -419,17 +420,19 @@ fn is_fn_of_trait(
         declared,
         resolver.program.defs.bounds[trait_of(resolver, declared)].len() + 1,
     )
-    if own_bounds.len() == expected_bounds.len() {
-        for nth in 0..own_bounds.len() {
-            let expected = expected_bounds[nth]
-            let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
-            let expected = asked_by(resolver.program, expected, args, Bounds.InForce(env))
-            if is_known && StatedBound(trait_ref:, stated:) != expected {
-                is_same = false
-            }
+    if is_known && !(own_bounds.is_empty() && expected_bounds.is_empty()) {
+        mut own = Vec.new(resolver.program.heap)
+        for Bound(trait_ref:, stated:, ..) in own_bounds.move() {
+            own.push(StatedBound(trait_ref:, stated:))
         }
-    } else {
-        is_same = false
+        mut expected = Vec.new(resolver.program.heap)
+        for bound in expected_bounds.move() {
+            expected.push(asked_by(resolver.program, bound, args, Bounds.InForce(env)))
+        }
+        if !say_all(resolver.program, own.as_slice(), expected.as_slice()) ||
+                !say_all(resolver.program, expected.as_slice(), own.as_slice()) {
+            is_same = false
+        }
     }
     if !(signature.effects == expected.effects) {
         is_same = false
@@ -452,6 +455,35 @@ fn is_fn_of_trait(
         resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
     }
     is_same && is_known
+}
+
+/// Whether `bounds`, with what each builds on, say all that `asked` do, in whatever order: each trait by
+/// its arguments, and what is stated of it.
+fn say_all(program: &mut Program, bounds: &[StatedBound], asked: &[StatedBound]) -> bool {
+    mut traits = Vec.new(program.heap)
+    for bound in bounds {
+        traits.push(bound.trait_ref)
+    }
+    let traits = with_supertraits(program, traits.move())
+    for StatedBound(trait_ref:, stated: Stated(items:, tys:)) in asked {
+        if !traits.contains(trait_ref) {
+            return false
+        }
+        for held in with_supertraits(program, Vec.from(program.heap, [*trait_ref])) {
+            for nth in 0..program.types.items[*items].len() {
+                let item = program.types.items[*items][nth]
+                if program.defs[item].parent != Parent.Trait(held.def) {
+                    continue
+                }
+                let assoc = AssocTy(item:, args: held.args)
+                let of = Vec.from_slice(program.heap, bounds)
+                if stated_of(program, of.move(), assoc) != Some(program.types.lists[*tys][nth]) {
+                    return false
+                }
+            }
+        }
+    }
+    true
 }
 
 /// The trait an item is declared in.

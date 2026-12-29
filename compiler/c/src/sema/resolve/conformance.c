@@ -30,15 +30,15 @@ static void check_copy(Checker *c, const Implementation *impl) {
                     type.name, "` is copied"));
         return;
     }
-    if (has_destructor(type)) {
-        check_error(c, at,
-                    combine(c->arena, "`", type.name, "` has a destructor, so it is not copied"));
-        return;
-    }
     if (must_close(type)) {
         check_error(c, at,
                     combine(c->arena, "`", type.name,
                             "` is must-close, and a must-close value is not copied"));
+        return;
+    }
+    if (has_destructor(type)) {
+        check_error(c, at,
+                    combine(c->arena, "`", type.name, "` has a destructor, so it is not copied"));
         return;
     }
     const size_t count = record->derived ? record->derived->count : record->count;
@@ -377,22 +377,47 @@ static void check_header(Checker *c, const Implementation *impl) {
         const Bound need = asked_by(c->arena, s, header->args);
         (void)check_requirement(c, at, &need);
     }
+    (void)satisfies_bounds(c, at, header->args, 1);
 }
-static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
-                        const Parameter *right) {
-    const Bound *l = left->bounds;
-    const Bound *r = right->bounds;
-    while (l && r) {
-        if (l->trait != r->trait ||
-            !same_arguments(substitute_arguments(arena, args, l->args), r->args) ||
-            !same_stated(l->stated, r->stated) ||
-            !same_arguments(substitute_arguments(arena, args, l->stated), r->stated)) {
+// Whether `bounds`, with what each builds on, say all that `asked` do, in whatever order: each
+// trait by its arguments, and what is stated of it.
+static bool say_all(Arena *arena, const Bound *bounds, const Bound *asked) {
+    for (; asked; asked = asked->next) {
+        const Bound *b = bounds;
+        while (b && !(b->trait == asked->trait && same_arguments(b->args, asked->args))) {
+            b = b->next;
+        }
+        if (!b) {
             return false;
         }
-        l = l->next;
-        r = r->next;
+        for (size_t i = 0; i < asked->stated.count; ++i) {
+            const Parameter *item = asked->stated.params[i];
+            const Bound *s = next_giving(asked->trait->generics.params[0]->bounds, item);
+            for (; s; s = next_giving(s->next, item)) {
+                const Bound goal = asked_by(arena, s, asked->args);
+                if (!same_type(stated_in(arena, bounds, &goal, item->node),
+                               asked->stated.args[i].type)) {
+                    return false;
+                }
+            }
+        }
     }
-    if (l || r || left->node->kind != right->node->kind) {
+    return true;
+}
+// `left` is of the trait, and `right` of the impl, whose arguments are `args`.
+static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
+                        const Parameter *right) {
+    Bound *put_in = NULL;
+    Bound **tail = &put_in;
+    for (const Bound *b = left->bounds; b; b = b->next) {
+        Bound *copy = NEW(arena, Bound, 1);
+        *copy = asked_by(arena, b, args);
+        copy->next = NULL;
+        *tail = copy;
+        tail = &copy->next;
+    }
+    if (left->node->kind != right->node->kind || !say_all(arena, put_in, right->bounds) ||
+        !say_all(arena, right->bounds, put_in)) {
         return false;
     }
     if (left->node->kind == N_VALUE_PARAM) {
@@ -496,12 +521,12 @@ static void check_method(Checker *c, Function *f) {
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
     const char *message = NULL;
-    if (f->waits != decl->waits) {
-        message = f->waits ? "the trait declares this a `fn`, and the impl writes it `async fn`"
-                           : "the trait declares this an `async fn`, and the impl writes it `fn`";
-    } else if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
+    if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
+    } else if (f->waits != decl->waits) {
+        message = f->waits ? "the trait declares this a `fn`, and the impl writes it `async fn`"
+                           : "the trait declares this an `async fn`, and the impl writes it `fn`";
     } else {
         // A type that is wrong may be all that tells them apart.
         const bool matches =

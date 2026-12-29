@@ -67,7 +67,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 This is the one order of three documents. C4 is batch 4 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
 ```
-2 what is wrong: ┬─> C3 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+2 what is wrong: ┬─> C4 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
                  └─> L1 … L12 ─┘                       └─> 9b the insides of the C compiler: C9 … C17
 ```
 
@@ -75,7 +75,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-2. **What is wrong today**: C3 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
+2. **What is wrong today**: C4 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
    - The two reviews share no source file, only the harness and the cases, so they may go side by side.
    - C8 ends the C compiler's part: it holds each text of an error in C to a test, those of the next batches too. L12 has the examples of each README checked, so none keeps an old form.
 3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `Role` of C7. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
@@ -88,6 +88,14 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
    - **The library**: 2, as 7 and 9 have changed the lines it touches; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.
    - **The insides of the C compiler**: C9 to C17, which keep what it does. They come this late as batches 3 to 8 delete some of what they move and split.
      - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
+
+## Found
+
+- The two compilers part on a few programs with one token changed, found by mutating the cases:
+  - `err_patterns`: the place of `mut x`, a binding of an unknown field, a name bound on one side of `|`, what an assignment has on its left, and a moved value of a struct with a wrong field.
+  - `err_variants`: `a.get<f()`. `err_matches`: `export enum Unit { }`, and a column in `[[1_u8], [2,] [3]]`.
+  - `err_values_in_associated_types`: `comptime SIZE = size_of<P()`, where only Hype tells that `N` needs its own value.
+  - A module named `src/main./` is nested too deep for the C compiler alone.
 
 ## Wrong today, whatever is decided
 

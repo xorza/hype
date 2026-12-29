@@ -1,0 +1,10 @@
+//- package.hon
+Package(name: "hype.core")
+//- src/main.hype
+// A function that C calls, or one of a library, is none of the compiler's.
+@intrinsic
+extern fn size_of() -> usize { 1 }
+@intrinsic
+extern "c" fn align_of() -> usize
+@intrinsic
+fn panic(text: &Str) -> Never

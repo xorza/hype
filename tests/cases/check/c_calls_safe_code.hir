@@ -1,0 +1,8 @@
+main.doubled(n: i32) -> i32
+  Block: i32
+    value: Mul: i32
+      Literal 2: i32
+      Binding n: i32
+main.given() -> extern fn(i32) -> i32
+  Block: extern fn(i32) -> i32
+    value: Function doubled: extern fn(i32) -> i32

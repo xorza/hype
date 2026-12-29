@@ -135,6 +135,8 @@ bool builtin_overlap(const Implementation *impl);
 Generics trait_arguments(const Bound *bound);
 const char *bound_name(Arena *arena, const Bound *bound);
 bool check_requirement(Checker *c, const Node *n, const Bound *bound);
+// Whether each argument from the one at `first` on has what its parameter asks, which is told of.
+bool satisfies_bounds(Checker *c, const Node *n, Generics args, size_t first);
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args);
 Type associated_type(Checker *c, Type base, const Node *path);
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args);

@@ -57,6 +57,12 @@ pub struct Followed { pub def: DefId, pub depth: u32 }
 @derive(Copy)
 pub struct ConditionSplit { pub holds: ConditionId, pub fails: ConditionId }
 
+impl ConditionSplit {
+    pub fn negated(self: Self) -> Self {
+        ConditionSplit(holds: self.fails, fails: self.holds)
+    }
+}
+
 /// One build, as far as a condition asks.
 @derive(Copy)
 struct Build {
@@ -189,6 +195,16 @@ impl Conditions {
         } else {
             self.kept(Condition.Or(a:, b:))
         }
+    }
+
+    /// What is known of `a && b`.
+    pub fn split_both(self: &mut Self, a: ConditionSplit, b: ConditionSplit) -> ConditionSplit {
+        ConditionSplit(holds: self.both(a.holds, b.holds), fails: self.either(a.fails, b.fails))
+    }
+
+    /// What is known of `a || b`.
+    pub fn split_either(self: &mut Self, a: ConditionSplit, b: ConditionSplit) -> ConditionSplit {
+        ConditionSplit(holds: self.either(a.holds, b.holds), fails: self.both(a.fails, b.fails))
     }
 
     /// Whether `needed` holds in each build that `known` does: every one is tried. Where

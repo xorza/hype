@@ -605,9 +605,9 @@ struct TypeUse {
     bool named;
     TypeUse *next;
 };
-static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
+bool satisfies_bounds(Checker *c, const Node *n, Generics args, size_t first) {
     bool valid = true;
-    for (size_t i = 0; i < args.count; ++i) {
+    for (size_t i = first; i < args.count; ++i) {
         const Parameter *p = args.params[i];
         const Type type = args.args[i].type;
         if (type.kind == UNKNOWN || unbound_number(type) ||
@@ -711,7 +711,7 @@ bool require_bounds(Checker *c, const Node *at, Generics args) {
         const Parameter *param = args.params[i];
         if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
             if (has_read(c->checked, IMPLS_READ)) {
-                return satisfies_bounds(c, at, args);
+                return satisfies_bounds(c, at, args, 0);
             }
             // A type can mention a bound before its impl has been read.
             TypeUse *use = NEW(c->arena, TypeUse, 1);
@@ -738,7 +738,7 @@ void check_type_uses(Checker *c) {
                 continue;
             }
         }
-        (void)satisfies_bounds(&use, p->at, args);
+        (void)satisfies_bounds(&use, p->at, args, 0);
     }
     c->checked->uses = NULL;
     check_stated_uses(c);
@@ -828,5 +828,5 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
             valid = false;
         }
     }
-    return satisfies_bounds(c, n, args) && valid;
+    return satisfies_bounds(c, n, args, 0) && valid;
 }

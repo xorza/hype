@@ -1,0 +1,17 @@
+//- package.hon
+Package(name: "corpus.known_conditions")
+//- src/main.hype
+// A condition is known to hold wherever it means the same: a label is no name, though one here is declared.
+use sizes.{SIZE, Size, f}
+@when(SIZE == Size(width: 3))
+fn here() { f() }
+@when(SIZE == Size(width: 3))
+fn width() -> i32 { 1 }
+//- src/sizes.hype
+use core.marker.Copy
+use core.cmp.Eq
+@derive(Copy, Eq)
+export struct Size { export width: i32 }
+export comptime SIZE = Size(width: 3)
+@when(SIZE == Size(width: 3))
+export fn f() { }

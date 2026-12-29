@@ -1,3 +1,4 @@
+#include "context.h"
 #include "marker_kind.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
@@ -679,17 +680,15 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
         const Node *def = required(p->node, R_DEFAULT);
         kept->module = item->module;
         kept->at = span_of(def);
-        Checker inner = {.checked = c->checked,
-                         .arena = c->arena,
-                         .module = item->module,
-                         .syntax = item->module->syntax,
-                         .generics = item->value.record->generics,
-                         .indirect = true,
-                         .kept = &kept->names,
-                         .reading_header = c->reading_header,
-                         .type_depth = c->type_depth};
         // A default names the parameters before its own.
-        inner.generics.count = p->index;
+        Generics before = item->value.record->generics;
+        before.count = p->index;
+        Checker inner = item_context(c->checked, item->module, before,
+                                     (Reading){.exposure = tag_of(item->node, R_VISIBILITY),
+                                               .is_header = c->reading_header,
+                                               .indirect = true});
+        inner.kept = &kept->names;
+        inner.type_depth = c->type_depth;
         read_kept(&inner, kept, def, read_type);
     }
     const Type type = settle_kept(c->checked, kept);

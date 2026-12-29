@@ -5,6 +5,7 @@
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
 #include "sema/resolve/condition.h"
+#include "sema/resolve/context.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
@@ -43,9 +44,10 @@ static void read_supertraits(Checker *c, Item *item) {
 }
 static void read_parameter_bounds(Checker *c, Item *item) {
     if (declares_record(item)) {
-        c->exposure = tag_of(item->node, R_VISIBILITY);
-        read_bounds(c, item->value.record->generics, 0);
-        c->exposure = V_PRIVATE;
+        const Generics generics = item->value.record->generics;
+        Checker header = item_context(c->checked, item->module, generics,
+                                      (Reading){.exposure = tag_of(item->node, R_VISIBILITY)});
+        read_bounds(&header, generics, 0);
     }
 }
 static void read_record(Checker *c, Item *item) {

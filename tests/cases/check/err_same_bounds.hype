@@ -1,0 +1,34 @@
+//- package.hon
+Package(name: "corpus.err_same_bounds")
+//- src/main.hype
+// The bounds of a parameter are a set, with what each builds on: how they are written tells nothing apart.
+trait Eq2 { }
+trait Ord2: Eq2 { }
+trait Gives { type Given }
+trait Passes: Gives<Given = i32> { }
+trait T {
+    fn f<A: Ord2>(self: &Self, a: A)
+    fn g<A: Ord2 + Eq2>(self: &Self, a: A)
+    fn h<A: Eq2>(self: &Self, a: A)
+    fn i<A: Eq2 + Ord2>(self: &Self, a: A)
+    fn j<A: Gives<Given = i32>>(self: &Self, a: A)
+    fn k<A: Passes>(self: &Self, a: A)
+}
+struct S { }
+impl T for S {
+    fn f<A: Ord2 + Eq2>(self: &Self, a: A) { }
+    fn g<A: Ord2>(self: &Self, a: A) { }
+    fn h<A: Ord2>(self: &Self, a: A) { }
+    fn i<A: Ord2 + Eq2>(self: &Self, a: A) { }
+    fn j<A: Gives<Given = i32> + Gives>(self: &Self, a: A) { }
+    fn k<A: Gives<Given = i32> + Passes>(self: &Self, a: A) { }
+}
+struct R { }
+impl T for R {
+    fn f<A: Eq2>(self: &Self, a: A) { }
+    fn g<A: Eq2>(self: &Self, a: A) { }
+    fn h<A>(self: &Self, a: A) { }
+    fn i<A: Eq2 + Ord2 + Eq2>(self: &Self, a: A) { }
+    fn j<A: Gives>(self: &Self, a: A) { }
+    fn k<A: Gives<Given = i32>>(self: &Self, a: A) { }
+}

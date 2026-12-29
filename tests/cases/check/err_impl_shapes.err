@@ -1,0 +1,165 @@
+src/main.hype:8:6: error: the impl lacks `Other`, which the trait declares with no default
+impl T for A {
+     ^
+src/main.hype:4:10: note: declared here
+    type Other
+         ^^^^^
+src/main.hype:9:17: error: `Missing` is not declared
+    type Item = Missing
+                ^^^^^^^
+src/main.hype:15:10: error: `Item` is already declared
+    type Item = i64
+         ^^^^
+src/main.hype:14:10: note: the first is here
+    type Item = i32
+         ^^^^
+src/main.hype:17:10: error: `Third` is no item of the trait
+    type Third = i32
+         ^^^^^
+src/main.hype:2:7: note: the trait is declared here
+trait T {
+      ^
+src/main.hype:21:6: error: the impl lacks `Item`, which the trait declares with no default
+impl T for C {
+     ^
+src/main.hype:3:10: note: declared here
+    type Item
+         ^^^^
+src/main.hype:26:6: error: the impl lacks `Other`, which the trait declares with no default
+impl T for D {
+     ^
+src/main.hype:4:10: note: declared here
+    type Other
+         ^^^^^
+src/main.hype:27:8: error: `f` is not of the shape its trait declares, with the impl's arguments put in
+    fn f(self: &Self) -> i64 { 1 }
+       ^
+src/main.hype:5:8: note: declared here
+    fn f(self: &Self) -> Self.Item
+       ^
+src/main.hype:28:8: error: `g` is no item of the trait
+    fn g() { }
+       ^
+src/main.hype:2:7: note: the trait is declared here
+trait T {
+      ^
+src/main.hype:34:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn a(self: &Self)
+              ^
+src/main.hype:38:21: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    async unsafe fn e(self: &Self)
+                    ^
+src/main.hype:42:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+    fn a(self: &Self) { }
+       ^
+src/main.hype:34:15: note: declared here
+    unsafe fn a(self: &Self)
+              ^
+src/main.hype:43:8: error: the trait declares this an `async fn`, and the impl writes it `fn`
+    fn b(self: &Self) { }
+       ^
+src/main.hype:35:14: note: declared here
+    async fn b(self: &Self)
+             ^
+src/main.hype:44:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    unsafe fn c(self: &Self) { }
+              ^
+src/main.hype:36:8: note: declared here
+    fn c(self: &Self)
+       ^
+src/main.hype:44:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn c(self: &Self) { }
+              ^
+src/main.hype:45:14: error: the trait declares this a `fn`, and the impl writes it `async fn`
+    async fn d(self: &Self) { }
+             ^
+src/main.hype:37:8: note: declared here
+    fn d(self: &Self)
+       ^
+src/main.hype:46:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+    fn e(self: &Self) { }
+       ^
+src/main.hype:38:21: note: declared here
+    async unsafe fn e(self: &Self)
+                    ^
+src/main.hype:50:14: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+    async fn a(self: &Self) { }
+             ^
+src/main.hype:34:15: note: declared here
+    unsafe fn a(self: &Self)
+              ^
+src/main.hype:51:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    unsafe fn b(self: &Self) { }
+              ^
+src/main.hype:35:14: note: declared here
+    async fn b(self: &Self)
+             ^
+src/main.hype:51:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn b(self: &Self) { }
+              ^
+src/main.hype:52:21: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    async unsafe fn c(self: &Self) { }
+                    ^
+src/main.hype:36:8: note: declared here
+    fn c(self: &Self)
+       ^
+src/main.hype:52:21: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    async unsafe fn c(self: &Self) { }
+                    ^
+src/main.hype:53:21: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    async unsafe fn d(self: &Self) { }
+                    ^
+src/main.hype:37:8: note: declared here
+    fn d(self: &Self)
+       ^
+src/main.hype:53:21: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    async unsafe fn d(self: &Self) { }
+                    ^
+src/main.hype:54:14: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+    async fn e(self: &Self) { }
+             ^
+src/main.hype:38:21: note: declared here
+    async unsafe fn e(self: &Self)
+                    ^
+src/main.hype:58:21: error: the trait declares this a `fn`, and the impl writes it `async fn`
+    async unsafe fn a(self: &Self) { }
+                    ^
+src/main.hype:34:15: note: declared here
+    unsafe fn a(self: &Self)
+              ^
+src/main.hype:58:21: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    async unsafe fn a(self: &Self) { }
+                    ^
+src/main.hype:59:21: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    async unsafe fn b(self: &Self) { }
+                    ^
+src/main.hype:35:14: note: declared here
+    async fn b(self: &Self)
+             ^
+src/main.hype:59:21: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    async unsafe fn b(self: &Self) { }
+                    ^
+src/main.hype:60:14: error: the trait declares this a `fn`, and the impl writes it `async fn`
+    async fn c(self: &Self) { }
+             ^
+src/main.hype:36:8: note: declared here
+    fn c(self: &Self)
+       ^
+src/main.hype:61:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+    unsafe fn d(self: &Self) { }
+              ^
+src/main.hype:37:8: note: declared here
+    fn d(self: &Self)
+       ^
+src/main.hype:61:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn d(self: &Self) { }
+              ^
+src/main.hype:62:15: error: the trait declares this an `async fn`, and the impl writes it `fn`
+    unsafe fn e(self: &Self) { }
+              ^
+src/main.hype:38:21: note: declared here
+    async unsafe fn e(self: &Self)
+                    ^
+src/main.hype:62:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+    unsafe fn e(self: &Self) { }
+              ^

@@ -60,55 +60,53 @@ static Type field_type(Checker *c, Member *member) {
     }
     return type;
 }
-// Gives whether what they are is known: what is wrong with the type of one is of that field alone.
+// Reads the field that `d` writes, of `of`. Whether it is one: what is wrong with its type alone
+// leaves it there.
+static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, const Node *d,
+                           Tag visibility) {
+    assert(d->kind == N_FIELD_DECL);
+    if (!c->module->scope->package->embedded) {
+        check_markers(c->module, of, d);
+    }
+    if (!member_markers(c->syntax, d)) {
+        return false;
+    }
+    const Node *fallback = child(d, R_DEFAULT);
+    if (fallback) {
+        check_error(c, fallback,
+                    "a field takes no default in a struct whose fields a `comptime` block writes");
+        return false;
+    }
+    const Node *id = required(d, R_NAME);
+    if (id->kind != N_NAME && id->kind != N_FIELD) {
+        check_error(c, id,
+                    "a field is named by a name, or by the `name` of a type's field or variant");
+        return false;
+    }
+    const char *name = token_text(c->syntax, id->first);
+    const bool named = id->kind != N_NAME || check_name(c->syntax, id->first, name);
+    c->exposure = exposed_by(c->module, d, visibility);
+    c->field = required(d, R_TY);
+    const Type type = field_type(c, &fields->members[fields->count]);
+    const size_t i = fields->count++;
+    fields->members[i] =
+        (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
+    return named;
+}
+// Gives whether what they are is known.
 static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, Tag visibility) {
-    const size_t before = c->syntax->error_count;
-    size_t of_types = 0;
-    bool marked = false;
     const UnrolledList all = expand_list(c, child(of, R_MEMBERS), R_MEMBERS);
     size_t count = 0;
     for (Expansion it = all.first; it.node; advance(&it)) {
         ++count;
     }
     fields->members = NEW(c->arena, Member, count);
+    bool are_right = all.is_whole;
     for (Expansion it = all.first; it.node; advance(&it)) {
-        const Node *d = it.node;
-        assert(d->kind == N_FIELD_DECL);
         c->turn = it.turn;
-        if (!c->module->scope->package->embedded) {
-            check_markers(c->module, of, d);
-        }
-        if (!member_markers(c->syntax, d)) {
-            marked = true;
-            continue;
-        }
-        const Node *fallback = child(d, R_DEFAULT);
-        if (fallback) {
-            check_error(
-                c, fallback,
-                "a field takes no default in a struct whose fields a `comptime` block writes");
-            continue;
-        }
-        const Node *id = required(d, R_NAME);
-        if (id->kind != N_NAME && id->kind != N_FIELD) {
-            check_error(
-                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
-            continue;
-        }
-        const char *name = token_text(c->syntax, id->first);
-        if (id->kind == N_NAME) {
-            check_name(c->syntax, id->first, name);
-        }
-        c->exposure = exposed_by(c->module, d, visibility);
-        c->field = required(d, R_TY);
-        const size_t told = c->syntax->error_count;
-        const Type type = field_type(c, &fields->members[fields->count]);
-        of_types += c->syntax->error_count - told;
-        const size_t i = fields->count++;
-        fields->members[i] =
-            (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
+        are_right = declared_field(c, fields, of, it.node, visibility) && are_right;
     }
-    return !marked && all.is_whole && c->syntax->error_count - before == of_types;
+    return are_right;
 }
 typedef struct {
     Record *record;
@@ -129,116 +127,114 @@ static void set_field_type(Checker *c, Record *record, Member *member, Type type
         record->holds_ref = record->holds_ref || holds_reference(type);
     }
 }
-static void read_fields(Declaration *declaration, Variant *variant, const Node *members) {
+// Reads the field that `it` declares, whose default is `fallback`. Whether it is one: what is wrong
+// with its type alone leaves it there.
+static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
+                       Constant *fallback) {
     Checker *c = &declaration->checker;
     Record *record = declaration->record;
-    const Type type = declaration->type;
-    const Tag visibility = declaration->visibility;
-    const UnrolledList list =
-        variant ? (UnrolledList){.first = {.node = members, .selected = true, .original = true},
-                                 .is_whole = true}
-                : expand_list(c, members, R_MEMBERS);
-    Expansion expansion = list.first;
-    size_t fields = 0;
-    for (Expansion it = expansion; it.node; advance(&it)) {
-        fields += it.selected;
+    const Node *d = it.node;
+    c->turn = it.turn;
+    if (variant && d->kind != N_FIELD_DECL) {
+        check_error(c, d,
+                    "a variant's fields are written out: a struct's are what a `comptime if` "
+                    "or a `comptime for` gives");
+        return false;
     }
-    if (!variant) {
-        record->members = NEW(c->arena, Member, fields);
+    assert(d->kind == N_FIELD_DECL);
+    if (!member_markers(c->syntax, d)) {
+        return false;
     }
-    const size_t expected = record->count + fields;
-    const Expansion first = expansion;
-    const Item *pending = record->defaults;
-    for (; expansion.node; advance(&expansion)) {
-        const Node *d = expansion.node;
-        Constant *declared = NULL;
-        if (pending && pending->node == d) {
-            declared = pending->value.constant;
-            pending = pending->next;
-        }
-        c->turn = expansion.turn;
-        if (variant && d->kind != N_FIELD_DECL) {
-            check_error(c, d,
-                        "a variant's fields are written out: a struct's are what a `comptime if` "
-                        "or a `comptime for` gives");
-            continue;
-        }
-        assert(d->kind == N_FIELD_DECL);
-        if (!member_markers(c->syntax, d)) {
-            continue;
-        }
-        const Node *id = required(d, R_NAME);
-        const Token *token = id->first;
-        const size_t before = c->syntax->error_count;
-        const char *name =
-            id->kind == N_NAME ? token_text(c->syntax, token) : reflected_name(c, id);
-        if (!name && before != c->syntax->error_count) {
-            continue;
-        }
-        if (!name) {
+    const Node *id = required(d, R_NAME);
+    const Token *token = id->first;
+    const size_t before = c->syntax->error_count;
+    const char *name = id->kind == N_NAME ? token_text(c->syntax, token) : reflected_name(c, id);
+    if (!name) {
+        if (before == c->syntax->error_count) {
             check_error(
                 c, id,
                 record->derived
                     ? "a field is named by a name, or by the `name` of a type's field or variant"
                     : "expected a name");
-            continue;
         }
-        if (id->kind == N_NAME && !check_name(c->syntax, token, name)) {
-            continue;
+        return false;
+    }
+    if (id->kind == N_NAME && !check_name(c->syntax, token, name)) {
+        return false;
+    }
+    const Member *old = !it.selected ? NULL
+                        : variant    ? variant_field(record, variant, name)
+                                     : member_of(declaration->type, name);
+    if (old) {
+        if (record->derived) {
+            diagnose(c->syntax, (Problem){.span = span_of(id),
+                                          .text = combine(c->arena, "the field `", name,
+                                                          "` is declared twice"),
+                                          .note_file = &c->syntax->file,
+                                          .note_span = span_of(required(old->declaration, R_NAME)),
+                                          .note = "the first is here"});
+        } else {
+            redeclared(c->syntax, token, name, old->at);
         }
-        const Member *old = !expansion.selected ? NULL
-                            : variant           ? variant_field(record, variant, name)
-                                                : member_of(type, name);
-        if (old) {
-            if (record->derived) {
-                diagnose(
-                    c->syntax,
-                    (Problem){.span = span_of(id),
-                              .text = combine(c->arena, "the field `", name, "` is declared twice"),
-                              .note_file = &c->syntax->file,
-                              .note_span = span_of(required(old->declaration, R_NAME)),
-                              .note = "the first is here"});
-            } else {
-                redeclared(c->syntax, token, name, old->at);
-            }
-            continue;
+        return false;
+    }
+    if (variant && tag_of(d, R_VISIBILITY) != V_PRIVATE) {
+        check_error(c, d, "a variant's fields are seen wherever its enum is, and take no `pub`");
+    }
+    c->exposure =
+        variant ? declaration->visibility : exposed_by(c->module, d, declaration->visibility);
+    c->field = required(d, R_TY);
+    if (!it.selected) {
+        set_field_type(c, record, NULL, read_type(c, c->field));
+        return true;
+    }
+    const size_t i = record->count++;
+    Member *member = &record->members[i];
+    *member = (Member){.name = name, .at = token, .declaration = d, .index = i, .variant = variant};
+    set_field_type(c, record, member, field_type(c, member));
+    const Node *given = child(d, R_DEFAULT);
+    if (variant) {
+        ++variant->count;
+        if (given) {
+            check_error(c, given, "a variant's field takes no default: a struct's alone does");
         }
-        if (variant && tag_of(d, R_VISIBILITY) != V_PRIVATE) {
-            check_error(c, d,
-                        "a variant's fields are seen wherever its enum is, and take no `pub`");
+    } else if (given && !record->derived) {
+        if (!fallback) {
+            const char *field = combine(c->arena, record->item->name, ".", name);
+            fallback = constant_definition(c, d, token, field);
         }
-        c->exposure = variant ? visibility : exposed_by(c->module, d, visibility);
-        c->field = required(d, R_TY);
-        if (!expansion.selected) {
-            set_field_type(c, record, NULL, read_type(c, c->field));
-            continue;
+        member->fallback = fallback;
+    }
+    return true;
+}
+static void read_fields(Declaration *declaration, Variant *variant, const Node *members) {
+    Checker *c = &declaration->checker;
+    Record *record = declaration->record;
+    const UnrolledList list =
+        variant ? (UnrolledList){.first = {.node = members, .selected = true, .original = true},
+                                 .is_whole = true}
+                : expand_list(c, members, R_MEMBERS);
+    if (!variant) {
+        size_t count = 0;
+        for (Expansion it = list.first; it.node; advance(&it)) {
+            count += it.selected;
         }
-        const size_t i = record->count++;
-        Member *member = &record->members[i];
-        *member =
-            (Member){.name = name, .at = token, .declaration = d, .index = i, .variant = variant};
-        set_field_type(c, record, member, field_type(c, member));
-        const Node *fallback = child(d, R_DEFAULT);
-        if (variant) {
-            ++variant->count;
-            if (fallback) {
-                check_error(c, fallback,
-                            "a variant's field takes no default: a struct's alone does");
-            }
-        } else if (fallback && !record->derived) {
-            if (!declared) {
-                const char *field = combine(c->arena, record->item->name, ".", name);
-                declared = constant_definition(c, d, token, field);
-            }
-            member->fallback = declared;
+        record->members = NEW(c->arena, Member, count);
+    }
+    bool are_right = list.is_whole;
+    const Item *pending = record->defaults;
+    for (Expansion it = list.first; it.node; advance(&it)) {
+        Constant *fallback = NULL;
+        if (pending && pending->node == it.node) {
+            fallback = pending->value.constant;
+            pending = pending->next;
         }
+        are_right = read_field(declaration, variant, it, fallback) && are_right;
     }
     if (record->derived && record->holds_ref) {
-        derived_regions(c->arena, type, record, first);
+        derived_regions(c->arena, declaration->type, record, list.first);
     }
-    if (record->count != expected || !list.is_whole) {
-        record->invalid_fields = true;
-    }
+    record->invalid_fields = record->invalid_fields || !are_right;
 }
 static void check_layout_fields(Checker *c, const Record *record) {
     if (record->c_layout && !record->invalid_fields) {
@@ -489,6 +485,13 @@ void declare_fields(Checker *c, Record *record) {
             *record->derived = (DerivedFields){0};
         }
     }
+    if (n->kind == N_ENUM && !child(n, R_VARIANTS)) {
+        diagnose(inner->syntax,
+                 (Problem){.span = item->at->span,
+                           .text = "an enum has a variant: `Never` is the type with no value, "
+                                   "and `struct Tag { }` one that only tells two types apart"});
+        record->invalid_fields = true;
+    }
     if (!record->invalid_fields && !record->derived && !inner->module->scope->package->embedded) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {
@@ -516,12 +519,6 @@ void declare_fields(Checker *c, Record *record) {
         size_t total = 0;
         for (const Node *v = variants; v; v = v->next) {
             total += node_count(child(v, R_FIELDS));
-        }
-        if (!variants) {
-            diagnose(inner->syntax,
-                     (Problem){.span = item->at->span,
-                               .text = "an enum has a variant: `Never` is the type with no value, "
-                                       "and `struct Tag { }` one that only tells two types apart"});
         }
         record->members = NEW(c->arena, Member, total);
         record->variants = NEW(c->arena, Variant, node_count(variants));
@@ -551,7 +548,9 @@ void declare_fields(Checker *c, Record *record) {
         }
     } else {
         if (record->derived) {
-            record->invalid_fields = !declared_fields(inner, record->derived, n, visibility);
+            if (!declared_fields(inner, record->derived, n, visibility)) {
+                record->invalid_fields = true;
+            }
             for (size_t i = 0; i < record->derived->count; ++i) {
                 record->holds_ref =
                     record->holds_ref || holds_reference(record->derived->members[i].type);

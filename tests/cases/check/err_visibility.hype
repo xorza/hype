@@ -88,3 +88,16 @@ export effect Say {
 pub fn hidden() { }
 pub comptime LIMIT = 3_i32
 export fn make() -> Api { Api(wide: 1, own: 2) }
+//- src/bounds.hype
+// A bound is a part of what it stands on, on a parameter of a trait too.
+trait Hidden { fn a(self: &Self) -> i32 }
+struct Secret { n: i32 }
+export trait OfParam<T: Hidden> { fn b(self: &Self) -> i32 }
+export trait OfItself: Hidden { }
+export trait OfMethod { fn c<T: Hidden>(self: &Self) -> i32 }
+export trait OfAssoc { type Item: Hidden }
+export struct OfStruct<T: Hidden> { t: T }
+export trait Other<T> { fn a(self: &Self) -> i32 }
+export trait OfArgument<T: Other<Secret>> { }
+export fn of_function<T: Hidden>() { }
+export enum OfEnum<T: Hidden> { A(t: T) }

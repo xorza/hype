@@ -2,6 +2,7 @@
 #include "named_values.h"
 #include "sema/check/circle.h"
 #include "sema/check/inference.h"
+#include "sema/resolve/context.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/traits.h"
 #include <assert.h>
@@ -87,12 +88,8 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
         bounds_as_of_self(arena, &a->value, projected, goal, &own->value);
         return projected;
     }
-    Checker c = {.checked = trait->checked,
-                 .arena = arena,
-                 .module = m,
-                 .syntax = m->syntax,
-                 .exposure = tag_of(trait->item->node, R_VISIBILITY),
-                 .generics = goal->args};
+    Checker c = item_context(trait->checked, m, goal->args,
+                             (Reading){.exposure = tag_of(trait->item->node, R_VISIBILITY)});
     associated_bounds(&c, &a->value, node);
     a->has_bounds = true;
     return projected;
@@ -133,15 +130,11 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                           .implementation = impl,
                           .module = m,
                           .package = m->scope->package};
-        Checker c = {.checked = checked,
-                     .arena = arena,
-                     .module = m,
-                     .syntax = m->syntax,
-                     .generics = impl->generics,
-                     .function = &owner,
-                     .kept = &kept->names,
-                     .exposure = exposure_of_args(
-                         impl->header.args, tag_of(impl->header.trait->item->node, R_VISIBILITY))};
+        const Tag outer = tag_of(impl->header.trait->item->node, R_VISIBILITY);
+        Checker c = item_context(checked, m, impl->generics,
+                                 (Reading){.exposure = exposure_of_args(impl->header.args, outer)});
+        c.function = &owner;
+        c.kept = &kept->names;
         read_kept(&c, kept, required(assoc->node, R_TY), type_expression);
     }
     return settle_kept(checked, kept);

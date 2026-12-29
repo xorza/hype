@@ -82,6 +82,10 @@ fn every<T>(x: &T) {
     comptime for f in T.fields { let _ = &x.field<f.name>() }
 }
 
+// A name for a deprecated type is told of where it is given, and not where it is used.
+comptime Span = Extent
+fn reach(span: Span) { }
+
 fn main() {
     let size = Size(width: 1, w: 2)
     every(&size)

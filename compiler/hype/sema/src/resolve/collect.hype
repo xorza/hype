@@ -388,7 +388,7 @@ impl Collector {
             }
             let marked = match self.program.sources.ast(file).node(item) {
                 .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
-                .Fn(body:, ..) => Marked.Fn(has_body: body is Some(_), of:),
+                .Fn(body:, linkage:, ..) => Marked.Fn(has_body: body is Some(_), linkage:, of:),
                 .Struct(..) => Marked.Struct,
                 .Enum(..) => Marked.Enum(visibility),
                 .Trait(..) => Marked.Trait,

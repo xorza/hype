@@ -119,18 +119,17 @@ Program ── also the loader's state                  Program ── what sema
 
 ## 1.9 Work grows faster than the program
 
-Measured on `check`, in seconds. "Both" have the first and the third.
+Measured on `check`, in seconds. Both have the second.
 
 | Input | C | Hype |
 |---|---|---|
-| `(… is true \| false)` nested in `@when`, 16, 20, 22 deep | 0.07, 0.92, 4.05 | 0.83, 10.3, over 30 |
 | `Vec<Missing>.new(…)` nested 16, 18, 20 deep | 0.14, 0.55, 2.21 | 0.21 for each |
 | types that grow through 16, 18, 20 names, stated last to first | a crash, 1.4, out of memory | 2.0, 7.5, 26 |
 | 250, 500, 1,000 references alive over as many blocks | 0.09, 0.58, 4.07 | 0.29, 0.36, 0.86 |
 | 20,000 and 40,000 references kept of a comptime value | 0.48, 1.69 | 0.27, 0.32 |
 | 33,000 wrong characters in one line | over 30 | 1.9 |
 
-Each has its own small cause, named in the plan, but for the third, which item 7 of `simplify.md` ends.
+Each has its own small cause, named in the plan, but for the second, which item 7 of `simplify.md` ends.
 **None matters for a real program.** A check of Hype itself takes 2.0 s in the release build, and its profile is flat: the solver
 with all below it is 8%, copying the names of tokens 0.2%. So no table, index or cache is proposed for speed.
 
@@ -157,11 +156,6 @@ Type type_part(Type type, size_t index);
 ### Reading and checking: `resolve/`, `check/`
 
 ```c
-typedef enum { IN_BODY, IN_DECLARATION, IN_HEADER } Reading;  // a header names no value and no associated type
-typedef struct { Tag exposure; Reading reading; bool indirect; } HeaderKind;
-// resolve/context.h: the one way to a context for a header, so who sees it cannot be left out.
-Checker item_context(Checked *checked, Module *module, Generics generics, HeaderKind kind);
-
 // check/expect.h: what a place asks of its expression, in place of `want`, `expect` and six fields of `Checker`.
 typedef enum { GIVEN, PLACE, RETURNED, DISCARD } Use;
 typedef struct { Type want; Use use; bool misplaced; const Called *call; bool unstated; Type boxed_fn; } Expect;
@@ -333,30 +327,14 @@ What goes against the order, each a header that declares these functions and not
 - **A bug that item 7 of `simplify.md` ends is not mended before it.** The mend would be a list of what is asked again at a body's end, which that item deletes.
   - Cost: until then C takes one program that Hype refuses, compiles one wrongly, and fails at three.
 - **The insides wait until the language stands still**, so batches 9 to 17 come after batch 8 of `simplify.md`. Items 5, 7, 10, 12, 15 and 19 there delete branches that would be moved and split first.
-- **An impl's method is held to the set of bounds that the trait's brings**, in any order, each with what it brings itself. A repeated one asks nothing more of a caller, by whom
-  [`DESIGN.md`](../DESIGN.md) goes. rustc takes `<A: Ord + Eq>` where the trait has `<A: Ord>`, as was tried.
 - **The result of an `extern fn` in a field does not make its `T` exact**, as `DESIGN.md` lists what does, and a result is not in the list. So `@exact` is right there.
 - **A `comptime if` with no last `else` is a `()`, in a turn too**, by the rule of `DESIGN.md` for an `if`. So `comptime if A { 5 } else if B { 6 }` is an error, whichever holds.
 
 # 2. Plan
 
-The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batches 1 to 8 are part of batch 2 of
+The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batches 4 to 8 are part of batch 2 of
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
-
-## Batch 3: declarations
-
-`resolve/`, `drive/check.c`, `types/{associated,named_values,solve}.c`
-
-- [ ] **run** `conformance.c:373`: an impl of `Holds<Plain>` is taken though the trait has `T: Eqish`. The error comes only where somebody calls. Hold all bounds of the trait, by the function that `types/dynamic.c:129` has.
-- [ ] **run** `traits.c:524`: a private trait in the bound of an exported one's parameter is taken. `item_context` asks who sees it.
-- [ ] **run** `condition.c:342`: `@when(SIZE == Size(width: 3))` is not known to hold in another module that has a `width`. Build the key from nodes, with a label as text.
-- [ ] **run** `condition.c:558`: `is true | false` reads the value once for each side, in both compilers. Read it once and hand it on.
-- [ ] **run** `record.c:146`: whether a type's fields are right is found by counting them, so `@nope enum E { }` lacks an error and an empty enum gets one too many. Each member gives its own result.
-- [ ] **run** Errors that differ from Hype's: an associated type beside another error (`conformance.c:601`); `unsafe` before `async` (`:499`); `Copy` with a destructor, and of a must-close type (`:33`, `:170`);
-  two impls of `IntoIterator` (`:206`); a deprecated type named by an alias (`warnings.c:141`).
-- [ ] **run** `<A: Ord2 + Eq2>` in an impl, where the trait has `<A: Ord2>` and `Ord2: Eq2`, is refused by Hype, whose `conformance.hype:422` compares the bounds one by one. The sets, in both compilers.
-- [ ] **read** `generics.c`, `intrinsic.c`: `@intrinsic` on an `extern fn` with a body, and `@intrinsic fn panic` in a `core` with no `panic_at`. Compare the two compilers.
 
 ## Batch 4: one walk for what is reached
 

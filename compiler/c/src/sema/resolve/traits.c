@@ -1,4 +1,5 @@
 #include "traits.h"
+#include "context.h"
 #include "marker_kind.h"
 #include "path.h"
 #include "sema/check/effects.h"
@@ -316,17 +317,16 @@ void read_bounds(Checker *c, Generics args, size_t first) {
 }
 void supertraits(Checker *c, Trait *trait) {
     const Generics g = trait->generics;
-    c->generics = g;
-    c->exposure = tag_of(trait->item->node, R_VISIBILITY);
+    const Item *item = trait->item;
+    Checker own_context = item_context(c->checked, item->module, g,
+                                       (Reading){.exposure = tag_of(item->node, R_VISIBILITY)});
     // Beside its own bound, a trait that is bounded by itself would be told as one that is not.
     Bound *own = g.params[0]->bounds;
     g.params[0]->bounds = NULL;
-    collect_bound(c, g.params[0], g.args[0].type, child(trait->item->node, R_BOUNDS));
+    collect_bound(&own_context, g.params[0], g.args[0].type, child(item->node, R_BOUNDS));
     trait->supers = g.params[0]->bounds;
     own->next = g.params[0]->bounds;
     g.params[0]->bounds = own;
-    c->generics = (Generics){0};
-    c->exposure = V_PRIVATE;
 }
 // Whether a bound leads to `to`, by the bounds of its trait and of theirs.
 static bool leads_to(const Bound *bound, const Trait *to) {
@@ -522,9 +522,11 @@ bool repeated_member(Checker *c, const Node *parent, const Node *node) {
     return old != NULL;
 }
 void trait_items(Checker *c, Trait *trait) {
-    Generics g = trait->generics;
-    read_bounds(c, g, 1);
+    const Generics g = trait->generics;
     const Item *item = trait->item;
+    Checker header = item_context(c->checked, item->module, g,
+                                  (Reading){.exposure = tag_of(item->node, R_VISIBILITY)});
+    read_bounds(&header, g, 1);
     Function **tail = &trait->methods;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if (n->kind == N_TEST) {

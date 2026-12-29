@@ -1,0 +1,18 @@
+//- package.hon
+Package(name: "corpus.err_header_bounds")
+//- src/main.hype
+// What an `impl` gives a trait has what the trait asks of it, where no value uses either.
+trait Eqish { fn same(self: &Self) -> bool }
+trait Holds<T: Eqish> { fn get(self: &Self) -> i32 }
+struct Plain { n: i32 }
+struct Good { n: i32 }
+impl Eqish for Good { fn same(self: &Self) -> bool { true } }
+struct A { n: i32 }
+impl Holds<Plain> for A { fn get(self: &Self) -> i32 { 1 } }
+impl Holds<Good> for A { fn get(self: &Self) -> i32 { 1 } }
+struct B<T> { t: T }
+impl<T> Holds<T> for B<T> { fn get(self: &Self) -> i32 { 1 } }
+trait Two<T: Eqish, U: Holds<T>> { }
+impl Two<Good, A> for A { }
+impl Two<Plain, A> for A { }
+impl Two<Good, Good> for A { }

@@ -1,0 +1,78 @@
+src/main.hype:3:50: error: every value matches this pattern, so `is` tests nothing
+@when(((((((((((((((((((((((((((os is .Linux) is true | false) is true | false) is true | false) is true | false) is true | false) is ...
+                                                 ^^^^^^^^^^^^
+src/main.hype:3:67: error: every value matches this pattern, so `is` tests nothing
+...(((((((((((((((((((((((((((os is .Linux) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:84: error: every value matches this pattern, so `is` tests nothing
+...((((((((((os is .Linux) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:101: error: every value matches this pattern, so `is` tests nothing
+...Linux) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:118: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:135: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:152: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:169: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:186: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:203: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:220: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:237: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:254: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:271: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:288: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:305: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:322: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:339: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:356: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:373: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:390: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:407: error: every value matches this pattern, so `is` tests nothing
+...false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true ...
+                                                                ^^^^^^^^^^^^
+src/main.hype:3:424: error: every value matches this pattern, so `is` tests nothing
+...s true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false)
+                                                                         ^^^^^^^^^^^^
+src/main.hype:3:441: error: every value matches this pattern, so `is` tests nothing
+...s true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false)
+                                                                                          ^^^^^^^^^^^^
+src/main.hype:3:458: error: every value matches this pattern, so `is` tests nothing
+...s true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false)
+                                                                                                           ^^^^^^^^^^^^
+src/main.hype:3:475: error: every value matches this pattern, so `is` tests nothing
+...s true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false) is true | false)
+                                                                                                                            ^^^^^^^^^^^^

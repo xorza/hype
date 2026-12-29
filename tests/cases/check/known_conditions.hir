@@ -1,0 +1,32 @@
+main.here() -> ()
+  Block: ()
+    value: Call f: ()
+main.when() -> bool
+  Call Eq.eq<Size>: bool
+    Ref: &Size
+      Comptime sizes.SIZE: Size
+    Ref: &Size
+      Struct: Size
+        width: Literal 3: i32
+main.when() -> bool
+  Call Eq.eq<Size>: bool
+    Ref: &Size
+      Comptime sizes.SIZE: Size
+    Ref: &Size
+      Struct: Size
+        width: Literal 3: i32
+main.width() -> i32
+  Block: i32
+    value: Literal 1: i32
+sizes.SIZE() -> Size
+  Struct: Size
+    width: Literal 3: i32
+sizes.f() -> ()
+  Block: ()
+sizes.when() -> bool
+  Call Eq.eq<Size>: bool
+    Ref: &Size
+      Comptime sizes.SIZE: Size
+    Ref: &Size
+      Struct: Size
+        width: Literal 3: i32

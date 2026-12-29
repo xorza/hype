@@ -1,3 +1,4 @@
+#include "context.h"
 #include "path.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
@@ -148,16 +149,13 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         kept->name = item->name;
         kept->module = item->module;
         kept->at = item->at->span;
-        Checker inner = {.checked = c->checked,
-                         .arena = c->arena,
-                         .module = item->module,
-                         .syntax = item->module->syntax,
-                         .type_depth = c->type_depth,
-                         .layout = c->layout,
-                         .exposure = tag_of(item->node, R_VISIBILITY),
-                         .kept = &kept->names,
-                         .reading_header = c->reading_header,
-                         .indirect = true};
+        Checker inner = item_context(c->checked, item->module, (Generics){0},
+                                     (Reading){.exposure = tag_of(item->node, R_VISIBILITY),
+                                               .is_header = c->reading_header,
+                                               .indirect = true});
+        inner.type_depth = c->type_depth;
+        inner.layout = c->layout;
+        inner.kept = &kept->names;
         read_kept(&inner, kept, required(item->node, R_VALUE), type_expression);
     }
     see_name(c, kept);

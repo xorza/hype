@@ -91,6 +91,8 @@ main.plus(a: i32, b: i32) -> i32
     value: Add: i32
       Binding a: i32
       Binding b: i32
+main.reach(span: Extent) -> ()
+  Block: ()
 main.round() -> Shape
   Block: Shape
     value: Variant Round: Shape

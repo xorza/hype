@@ -1,0 +1,15 @@
+src/main.hype:2:1: error: `@intrinsic` stands on a function of a library that the compiler has the body of
+@intrinsic
+^^^^^^^^^^
+src/main.hype:4:1: error: `@intrinsic` stands on a function of a library that the compiler has the body of
+@intrinsic
+^^^^^^^^^^
+src/main.hype:5:1: error: an external function is written `unsafe extern fn`, and one that C calls has a body
+extern "c" fn align_of() -> usize
+^^^^^^
+src/main.hype:5:15: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+extern "c" fn align_of() -> usize
+              ^^^^^^^^
+src/main.hype:7:4: error: the compiler supplies `panic` as `fn panic(message: Fmt) -> Never`
+fn panic(text: &Str) -> Never
+   ^^^^^

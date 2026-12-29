@@ -11,7 +11,7 @@ use program.error.resolve_error.ResolveError
 use source.location.Location
 use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList, TestKind, Visibility}
+use syntax.node.{Linkage, Node, NodeId, NodeList, TestKind, Visibility}
 use syntax.tokens.token_text
 
 /// What a marker is, by its name.
@@ -97,7 +97,7 @@ pub enum MarkedPlace {
 pub enum Marked {
     Struct,
     Enum(visibility: Visibility),
-    Fn(has_body: bool, of: MarkedPlace),
+    Fn(has_body: bool, linkage: Linkage, of: MarkedPlace),
     /// A function of a library, with no body here.
     ExternFn,
     Trait,
@@ -150,7 +150,7 @@ impl Marked {
             .NonExhaustive => self == Marked.Enum(Visibility.Exported),
             .Unsized => self is .Trait | .AdtParam | .Param | .AssocType,
             .Exact => self == Marked.AdtParam,
-            .Intrinsic => self is .Fn(..),
+            .Intrinsic => self is .Fn(linkage: .Own, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
             // That the trait is an effect is asked once the header is read.
             .Default => self == Marked.TraitImpl,

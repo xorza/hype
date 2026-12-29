@@ -1414,6 +1414,8 @@ As in Rust, without the complex parts. Included are methods, default implementat
   - A bound that only a method needs belongs to its `impl`, as Rust's [guidelines](https://rust-lang.github.io/api-guidelines/future-proofing.html#data-structures-do-not-duplicate-derived-trait-bounds-c-struct-bounds) advise. What a `comptime for` gives a member is held to the bound in each type of the struct, where it is known.
   - Refused: the bound implied wherever the type is named, as [Go](https://go.dev/ref/spec#Method_declarations) has it of a method's receiver, by which a signature does not say all it asks.
 
+- **A method of an impl has the bounds that its trait gives it, as a set**, in any order and each with what it builds on: with `trait Ord: Eq`, `<A: Ord + Eq>` is right where the trait has `<A: Ord>`, as both ask the same of a caller.
+
 **Associated types**
 
 - **A trait says what its associated type may be, as it does of a parameter**: `type IntoIter: Iterator` holds each impl to the bound where the impl is written, and code generic over the trait uses it; `@unsized type Output` lets it be of no size of its own, as [Rust's `type Output: ?Sized`](https://doc.rust-lang.org/std/ops/trait.Index.html#associatedtype.Output). With no mark it has one, and it is never a must-close type. An impl states the type alone.

@@ -1,0 +1,24 @@
+src/main.hype:8:6: error: `Plain` does not implement `Eqish`
+impl Holds<Plain> for A { fn get(self: &Self) -> i32 { 1 } }
+     ^^^^^^^^^^^^
+src/main.hype:3:16: note: required by this bound
+trait Holds<T: Eqish> { fn get(self: &Self) -> i32 }
+               ^^^^^
+src/main.hype:11:9: error: `T` does not implement `Eqish`
+impl<T> Holds<T> for B<T> { fn get(self: &Self) -> i32 { 1 } }
+        ^^^^^^^^
+src/main.hype:3:16: note: required by this bound
+trait Holds<T: Eqish> { fn get(self: &Self) -> i32 }
+               ^^^^^
+src/main.hype:14:6: error: `Plain` does not implement `Eqish`
+impl Two<Plain, A> for A { }
+     ^^^^^^^^^^^^^
+src/main.hype:12:14: note: required by this bound
+trait Two<T: Eqish, U: Holds<T>> { }
+             ^^^^^
+src/main.hype:15:6: error: `Good` does not implement `Holds<Good>`
+impl Two<Good, Good> for A { }
+     ^^^^^^^^^^^^^^^
+src/main.hype:12:24: note: required by this bound
+trait Two<T: Eqish, U: Holds<T>> { }
+                       ^^^^^^^^

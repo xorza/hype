@@ -1,3 +1,51 @@
+src/bounds.hype:4:25: error: `Hidden` is private to its module, and what is `export` names it
+export trait OfParam<T: Hidden> { fn b(self: &Self) -> i32 }
+                        ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:5:24: error: `Hidden` is private to its module, and what is `export` names it
+export trait OfItself: Hidden { }
+                       ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:6:33: error: `Hidden` is private to its module, and what is `export` names it
+export trait OfMethod { fn c<T: Hidden>(self: &Self) -> i32 }
+                                ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:7:35: error: `Hidden` is private to its module, and what is `export` names it
+export trait OfAssoc { type Item: Hidden }
+                                  ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:8:27: error: `Hidden` is private to its module, and what is `export` names it
+export struct OfStruct<T: Hidden> { t: T }
+                          ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:10:34: error: `Secret` is private to its module, and what is `export` names it
+export trait OfArgument<T: Other<Secret>> { }
+                                 ^^^^^^
+src/bounds.hype:3:8: note: declared here
+struct Secret { n: i32 }
+       ^^^^^^
+src/bounds.hype:11:26: error: `Hidden` is private to its module, and what is `export` names it
+export fn of_function<T: Hidden>() { }
+                         ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
+src/bounds.hype:12:23: error: `Hidden` is private to its module, and what is `export` names it
+export enum OfEnum<T: Hidden> { A(t: T) }
+                      ^^^^^^
+src/bounds.hype:2:7: note: declared here
+trait Hidden { fn a(self: &Self) -> i32 }
+      ^^^^^^
 src/main.hype:2:24: error: `hidden` is private to its package
 use lib.api.{Api, Say, hidden, make}
                        ^^^^^^

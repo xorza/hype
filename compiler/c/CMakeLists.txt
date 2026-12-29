@@ -112,6 +112,7 @@ add_library(compiler OBJECT
     src/sema/mir/run.c
     src/sema/program.c
     src/sema/resolve/condition.c
+    src/sema/resolve/context.c
     src/sema/resolve/conformance.c
     src/sema/resolve/declare.c
     src/sema/resolve/generics.c

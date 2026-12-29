@@ -256,22 +256,6 @@ static const BuildCondition *platform(Module *m, Selection selection, unsigned i
 const BuildCondition *test_condition(Module *m, Tag kind) {
     return platform(m, BUILT_FOR, kind == V_TEST ? TESTED : BENCHED);
 }
-static bool names_body(const Checker *c, const Node *n) {
-    if (n->kind == N_NAME) {
-        return read_path(c, n).kind == PATH_BODY;
-    }
-    for (size_t i = 0; i < n->count; ++i) {
-        const Field *field = &n->fields[i];
-        if (field->kind == CHILD || field->kind == LIST) {
-            for (const Node *part = field->value.node; part; part = part->next) {
-                if (names_body(c, part)) {
-                    return true;
-                }
-            }
-        }
-    }
-    return false;
-}
 static Checker in_module(const Checker *c, Module *m) {
     return (Checker){.module = m, .syntax = m->syntax, .arena = c->arena};
 }
@@ -313,40 +297,59 @@ static const Question *question(Checked *checked, const char *key, const Syntax 
     *head = made;
     return made;
 }
-static BuildFacts asked(const Checker *c, const Node *n) {
-    if (names_body(c, n)) {
-        return (BuildFacts){0};
+static void push_tokens(const Syntax *s, const Token *from, const Token *end, Buffer *key) {
+    for (const Token *t = from; t < end; ++t) {
+        if (t->kind != T_NL) {
+            const Text text = spelling(s, t);
+            decimal(key, text.length);
+            repeat(key, ':', 1);
+            append(key, text);
+            repeat(key, ' ', 1);
+        }
     }
+}
+// Appends the tokens of `n`, each item as what it is wherever it is named. Whether none is of a
+// body, which is another thing elsewhere.
+static bool push_key(const Checker *c, const Node *n, Buffer *key) {
+    const Syntax *s = c->syntax;
+    const ItemPath path = read_path(c, n);
+    if (path.kind == PATH_BODY && n->kind == N_NAME) {
+        return false;
+    }
+    if (path.kind == PATH_ITEM || path.kind == PATH_UNSEEN) {
+        const Item *item = path.item;
+        decimal(key, item->module->scope->package->index);
+        repeat(key, '/', 1);
+        write_string(key, item->module->name);
+        repeat(key, '.', 1);
+        write_string(key, item->name);
+        repeat(key, ' ', 1);
+        return true;
+    }
+    const Token *next = n->first;
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field *field = &n->fields[i];
+        if (field->kind != CHILD && field->kind != LIST) {
+            continue;
+        }
+        for (const Node *part = field->value.node; part; part = part->next) {
+            assert(part->first >= next);
+            push_tokens(s, next, part->first, key);
+            if (!push_key(c, part, key)) {
+                return false;
+            }
+            next = part->last + 1;
+        }
+    }
+    push_tokens(s, next, n->last + 1, key);
+    return true;
+}
+static BuildFacts asked(const Checker *c, const Node *n) {
     Module *m = c->module;
     const Syntax *s = m->syntax;
     Buffer key = {.arena = s->arena};
-    for (const Token *t = n->first; t <= n->last; ++t) {
-        if (t->kind == T_NL) {
-            continue;
-        }
-        const Item *item = t->kind == T_IDENT && (t == n->first || t[-1].kind != T_DOT)
-                               ? item_named(m, token_text(s, t))
-                               : NULL;
-        if (item && item->node == item->module->root && n->last - t >= 2 && t[1].kind == T_DOT &&
-            t[2].kind == T_IDENT) {
-            item = item_named(item->module, token_text(s, t + 2));
-            if (item) {
-                t += 2;
-            }
-        }
-        if (item && item->node) {
-            decimal(&key, item->module->scope->package->index);
-            repeat(&key, '/', 1);
-            write_string(&key, item->module->name);
-            repeat(&key, '.', 1);
-            write_string(&key, item->name);
-        } else {
-            Text value = spelling(s, t);
-            decimal(&key, value.length);
-            repeat(&key, ':', 1);
-            append(&key, value);
-        }
-        repeat(&key, ' ', 1);
+    if (!push_key(c, n, &key)) {
+        return (BuildFacts){0};
     }
     repeat(&key, 0, 1);
     const BuildCondition term = {
@@ -448,7 +451,15 @@ typedef enum {
 static bool known(BuildFacts facts) {
     return facts.taken || facts.missed;
 }
-static BuildFacts pattern(const Checker *c, const Node *value, const Node *pat, size_t names);
+// A value that patterns are held to, read where the first of them asks, and once for all.
+typedef struct {
+    const Node *node;
+    // How many constants led to it.
+    size_t names;
+    BuildFacts facts;
+    bool is_read;
+} Matched;
+static BuildFacts pattern(const Checker *c, Matched *value, const Node *pat);
 // `names` is how many constants led to `n`.
 static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, size_t names) {
     Module *m = c->module;
@@ -492,7 +503,8 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
         }
     }
     if (n->kind == N_IS) {
-        const BuildFacts told = pattern(c, required(n, R_VALUE), required(n, R_PATTERN), names);
+        Matched value = {.node = required(n, R_VALUE), .names = names};
+        const BuildFacts told = pattern(c, &value, required(n, R_PATTERN));
         const BuildFacts itself = asked(c, n);
         return (BuildFacts){.taken = told.taken ? told.taken : itself.taken,
                             .missed = told.missed ? told.missed : itself.missed};
@@ -525,21 +537,24 @@ BuildFacts condition(const Checker *c, const Node *n) {
     return read_expression(c, n, BUILD_WORD, 0);
 }
 
-static BuildFacts pattern(const Checker *c, const Node *value, const Node *pat, size_t names) {
+static BuildFacts pattern(const Checker *c, Matched *value, const Node *pat) {
     if (pat->kind == N_PAREN) {
-        return pattern(c, value, required(pat, R_INNER), names);
+        return pattern(c, value, required(pat, R_INNER));
     }
     if (pat->kind == N_BINARY && tag_of(pat, R_OP) == V_BIT_OR) {
-        const BuildFacts a = pattern(c, value, required(pat, R_LHS), names);
-        const BuildFacts b = pattern(c, value, required(pat, R_RHS), names);
+        const BuildFacts a = pattern(c, value, required(pat, R_LHS));
+        const BuildFacts b = pattern(c, value, required(pat, R_RHS));
         return (BuildFacts){.taken = either(c->module, a.taken, b.taken),
                             .missed = both(c->module, a.missed, b.missed)};
     }
     if (pat->kind == N_TRUE || pat->kind == N_FALSE) {
-        const BuildFacts facts = read_expression(c, value, PLAIN_NAME, names);
-        return pat->kind == N_TRUE ? facts : negated(facts);
+        if (!value->is_read) {
+            value->facts = read_expression(c, value->node, PLAIN_NAME, value->names);
+            value->is_read = true;
+        }
+        return pat->kind == N_TRUE ? value->facts : negated(value->facts);
     }
-    return variant(c, target(c, value, names), pat);
+    return variant(c, target(c, value->node, value->names), pat);
 }
 BuildFacts arm_facts(const Checker *c, const Node *values, const Node *patterns) {
     BuildFacts all = {0};
@@ -549,7 +564,8 @@ BuildFacts arm_facts(const Checker *c, const Node *values, const Node *patterns)
         if (patterns->kind == N_WILDCARD) {
             continue;
         }
-        const BuildFacts one = pattern(c, values, patterns, 0);
+        Matched value = {.node = values};
+        const BuildFacts one = pattern(c, &value, patterns);
         all.taken = both(c->module, all.taken, one.taken);
         all.missed = first ? one.missed : either(c->module, all.missed, one.missed);
         first = false;

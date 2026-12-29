@@ -133,7 +133,7 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     let module = resolver.scope.module
     let known = resolver.scope.known
     resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))
-    implied(resolver, condition, true, TestIs.Word, 0)
+    implied(resolver, condition, TestIs.Word, 0).holds
 }
 
 /// What `test` and `bench` are where something is asked.
@@ -145,62 +145,61 @@ enum TestIs {
     Name,
 }
 
-/// What is known where the condition at `node` is `holds`, where `depth` bindings lead to it. A
-/// part that names what a body declares says nothing.
-fn implied(
-    resolver: &mut Resolver,
-    node: NodeId,
-    holds: bool,
-    test: TestIs,
-    depth: u32,
-) -> ConditionId {
-    let fact = match resolver.node(node) {
-        .Paren(inner) => return implied(resolver, inner, holds, test, depth),
-        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, test, depth),
+/// What is known where the condition at `node` holds and where it does not, where `depth` bindings
+/// lead to it. A part that names what a body declares says nothing.
+fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> ConditionSplit {
+    match resolver.node(node) {
+        .Paren(inner) => implied(resolver, inner, test, depth),
+        .Unary(op: .Not, operand:) => implied(resolver, operand, test, depth).negated(),
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
-            let lhs = implied(resolver, lhs, holds, test, depth)
-            let rhs = implied(resolver, rhs, holds, test, depth)
-            let conditions = &mut resolver.program.conditions
-            return if (op == BinaryOp.And) == holds {
-                conditions.both(lhs, rhs)
+            let lhs = implied(resolver, lhs, test, depth)
+            let rhs = implied(resolver, rhs, test, depth)
+            if op == BinaryOp.And {
+                resolver.program.conditions.split_both(lhs, rhs)
             } else {
-                conditions.either(lhs, rhs)
+                resolver.program.conditions.split_either(lhs, rhs)
             }
         },
         .Name if test == TestIs.Word && built_word(resolver, node) is Some(kind) => {
-            Some(Fact.Built(kind))
+            split(resolver, Some(Fact.Built(kind)))
         },
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
-                return if holds { told.holds } else { told.fails }
-            }
-            expression_asked(resolver, node)
-        },
-        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_of_two(
-            resolver,
-            lhs,
-            rhs,
-            depth,
-        ) {
-            Some(fact) => {
-                let holds = (op == BinaryOp.Eq) == holds
-                return resolver.program.conditions.fact(fact, holds)
-            },
-            None => expression_asked(resolver, node),
-        },
-        .Is(value:, pattern:) => {
-            let told = implied_by_pattern(resolver, value, pattern, holds, depth)
-            if told != ALWAYS {
                 return told
             }
-            expression_asked(resolver, node)
+            expression_split(resolver, node)
         },
-        _ => expression_asked(resolver, node),
+        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => {
+            let fact = variant_of_two(resolver, lhs, rhs, depth)
+            if fact is None {
+                return expression_split(resolver, node)
+            }
+            let told = split(resolver, fact)
+            if op == BinaryOp.Eq { told } else { told.negated() }
+        },
+        .Is(value:, pattern:) => {
+            mut matched = Matched.new(value, depth)
+            let told = implied_by_pattern(resolver, &mut matched, pattern)
+            let itself = expression_split(resolver, node)
+            ConditionSplit(
+                holds: if told.holds != ALWAYS { told.holds } else { itself.holds },
+                fails: if told.fails != ALWAYS { told.fails } else { itself.fails },
+            )
+        },
+        _ => expression_split(resolver, node),
     }
-    match fact {
-        Some(fact) => resolver.program.conditions.fact(fact, holds),
-        None => ALWAYS,
-    }
+}
+
+/// What is known where `fact` is so and where it is not: nothing of none.
+fn split(resolver: &mut Resolver, fact: Option<Fact>) -> ConditionSplit {
+    let fact = fact else { return ConditionSplit(holds: ALWAYS, fails: ALWAYS) }
+    let conditions = &mut resolver.program.conditions
+    ConditionSplit(holds: conditions.fact(fact, true), fails: conditions.fact(fact, false))
+}
+
+fn expression_split(resolver: &mut Resolver, node: NodeId) -> ConditionSplit {
+    let fact = expression_asked(resolver, node)
+    split(resolver, fact)
 }
 
 /// What the binding that `node` names tells, where it names one and that is not too long.
@@ -211,16 +210,13 @@ fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<
         return *told
     }
     let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-    let (holds:, fails:) = resolver.away(
+    let split = resolver.away(
         scope.move(),
-        |resolver| (
-            holds: implied(resolver, value, true, TestIs.Name, depth + 1),
-            fails: implied(resolver, value, false, TestIs.Name, depth + 1),
-        ),
+        |resolver| implied(resolver, value, TestIs.Name, depth + 1),
     )
     let conditions = &mut resolver.program.conditions
-    let fact_count = max(conditions.fact_count(holds), conditions.fact_count(fails))
-    let told = (fact_count <= FACT_COUNT_MAX).then(|| ConditionSplit(holds:, fails:))
+    let fact_count = max(conditions.fact_count(split.holds), conditions.fact_count(split.fails))
+    let told = (fact_count <= FACT_COUNT_MAX).then(|| split)
     conditions.followed.insert(followed, told).drop()
     told
 }
@@ -309,7 +305,8 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option<Symbol> {
 
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
 pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
-    let implied = implied(resolver, node, holds, TestIs.Word, 0)
+    let split = implied(resolver, node, TestIs.Word, 0)
+    let implied = if holds { split.holds } else { split.fails }
     resolver.program.conditions.both(resolver.scope.known, implied)
 }
 
@@ -339,12 +336,12 @@ pub fn known_in_arms(
             if resolver.node(pattern) is .Wildcard {
                 continue
             }
-            let matched = implied_by_pattern(resolver, asked, pattern, true, 0)
-            taken = resolver.program.conditions.both(taken, matched)
-            let missed = implied_by_pattern(resolver, asked, pattern, false, 0)
+            mut matched = Matched.new(asked, 0)
+            let split = implied_by_pattern(resolver, &mut matched, pattern)
+            taken = resolver.program.conditions.both(taken, split.holds)
             passed = Some(match passed {
-                Some(passed) => resolver.program.conditions.either(passed, missed),
-                None => missed,
+                Some(passed) => resolver.program.conditions.either(passed, split.fails),
+                None => split.fails,
             })
         }
         known.push(taken)
@@ -355,31 +352,47 @@ pub fn known_in_arms(
     known
 }
 
-/// What is known where the value at `asked` matches `pattern`, or where it does not. `depth`
-/// bindings lead to the two.
+/// A value that patterns are held to, which `depth` bindings lead to.
+struct Matched {
+    node: NodeId,
+    depth: u32,
+    /// What it is known by, read where the first of the patterns asks, and once for all.
+    told: Option<ConditionSplit>,
+}
+
+impl Matched {
+    fn new(node: NodeId, depth: u32) -> Self {
+        Matched(node:, depth:, told: None)
+    }
+
+    fn split(self: &mut Self, resolver: &mut Resolver) -> ConditionSplit {
+        if self.told is Some(told) {
+            return told
+        }
+        let told = implied(resolver, self.node, TestIs.Name, self.depth)
+        self.told = Some(told)
+        told
+    }
+}
+
+/// What is known where `value` matches `pattern`, and where it does not.
 fn implied_by_pattern(
     resolver: &mut Resolver,
-    asked: NodeId,
+    value: &mut Matched,
     pattern: NodeId,
-    holds: bool,
-    depth: u32,
-) -> ConditionId {
+) -> ConditionSplit {
     match resolver.node(pattern) {
-        .Paren(inner) => implied_by_pattern(resolver, asked, inner, holds, depth),
+        .Paren(inner) => implied_by_pattern(resolver, value, inner),
         .Binary(op: .BitOr, lhs:, rhs:) => {
-            let lhs = implied_by_pattern(resolver, asked, lhs, holds, depth)
-            let rhs = implied_by_pattern(resolver, asked, rhs, holds, depth)
-            if holds {
-                resolver.program.conditions.either(lhs, rhs)
-            } else {
-                resolver.program.conditions.both(lhs, rhs)
-            }
+            let lhs = implied_by_pattern(resolver, value, lhs)
+            let rhs = implied_by_pattern(resolver, value, rhs)
+            resolver.program.conditions.split_either(lhs, rhs)
         },
-        .True => implied(resolver, asked, holds, TestIs.Name, depth),
-        .False => implied(resolver, asked, !holds, TestIs.Name, depth),
-        _ => match variant_equal(resolver, asked, pattern, depth) {
-            Some(fact) => resolver.program.conditions.fact(fact, holds),
-            None => ALWAYS,
+        .True => value.split(resolver),
+        .False => value.split(resolver).negated(),
+        _ => {
+            let fact = variant_equal(resolver, value.node, pattern, value.depth)
+            split(resolver, fact)
         },
     }
 }

@@ -1,0 +1,66 @@
+//- package.hon
+Package(name: "corpus.err_impl_shapes")
+//- src/main.hype
+// An associated type that is wrong is known to be stated, and leaves the rest of its impl to be told of.
+trait T {
+    type Item
+    type Other
+    fn f(self: &Self) -> Self.Item
+}
+struct A { }
+impl T for A {
+    type Item = Missing
+    fn f(self: &Self) -> i32 { 1 }
+}
+struct B { }
+impl T for B {
+    type Item = i32
+    type Item = i64
+    type Other = i32
+    type Third = i32
+    fn f(self: &Self) -> i32 { 1 }
+}
+struct C { }
+impl T for C {
+    type Other = i32
+    fn f(self: &Self) -> i32 { 1 }
+}
+struct D { }
+impl T for D {
+    fn f(self: &Self) -> i64 { 1 }
+    fn g() { }
+    type Item = i32
+}
+
+// Which of two words is told of where both differ.
+trait Worded {
+    unsafe fn a(self: &Self)
+    async fn b(self: &Self)
+    fn c(self: &Self)
+    fn d(self: &Self)
+    async unsafe fn e(self: &Self)
+}
+struct X { }
+impl Worded for X {
+    fn a(self: &Self) { }
+    fn b(self: &Self) { }
+    unsafe fn c(self: &Self) { }
+    async fn d(self: &Self) { }
+    fn e(self: &Self) { }
+}
+struct Y { }
+impl Worded for Y {
+    async fn a(self: &Self) { }
+    unsafe fn b(self: &Self) { }
+    async unsafe fn c(self: &Self) { }
+    async unsafe fn d(self: &Self) { }
+    async fn e(self: &Self) { }
+}
+struct Z { }
+impl Worded for Z {
+    async unsafe fn a(self: &Self) { }
+    async unsafe fn b(self: &Self) { }
+    async fn c(self: &Self) { }
+    unsafe fn d(self: &Self) { }
+    unsafe fn e(self: &Self) { }
+}

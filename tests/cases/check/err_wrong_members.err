@@ -1,0 +1,78 @@
+src/main.hype:2:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
+@deprecated("a ${1}") struct A { a: Missing, @nope b: i32 }
+^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:2:37: error: `Missing` is not declared
+@deprecated("a ${1}") struct A { a: Missing, @nope b: i32 }
+                                    ^^^^^^^
+src/main.hype:2:46: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@deprecated("a ${1}") struct A { a: Missing, @nope b: i32 }
+                                             ^^^^^
+src/main.hype:3:1: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@nope struct B { a: Missing, @nope b: i32, @cold c: i32 }
+^^^^^
+src/main.hype:4:1: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@nope enum C { @nope A(x: Missing), B(x: Missing) }
+^^^^^
+src/main.hype:5:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline enum D { @inline A(x: Missing), B(x: Missing) }
+^^^^^^^
+src/main.hype:5:18: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline enum D { @inline A(x: Missing), B(x: Missing) }
+                 ^^^^^^^
+src/main.hype:5:31: error: `Missing` is not declared
+@inline enum D { @inline A(x: Missing), B(x: Missing) }
+                              ^^^^^^^
+src/main.hype:5:46: error: `Missing` is not declared
+@inline enum D { @inline A(x: Missing), B(x: Missing) }
+                                             ^^^^^^^
+src/main.hype:6:12: error: `comptime` in a struct's body asks something of its generic parameters, and this one has none
+struct E { comptime if true { a: Missing } @nope b: i32 }
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:7:1: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@nope struct F<T> { comptime if T.is_copy { a: Missing } @nope b: i32 }
+^^^^^
+src/main.hype:12:15: error: `D` has no variant `Y`
+    let d = D.Y
+              ^
+src/main.hype:16:1: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@nope enum N { }
+^^^^^
+src/main.hype:16:12: error: an enum has a variant: `Never` is the type with no value, and `struct Tag { }` one that only tells two types apart
+@nope enum N { }
+           ^
+src/main.hype:17:6: error: an enum has a variant: `Never` is the type with no value, and `struct Tag { }` one that only tells two types apart
+enum O { }
+     ^
+src/main.hype:18:1: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+@nope struct P { }
+^^^^^
+src/main.hype:19:12: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+struct Q { @nope a: i32, a: i32
+           ^^^^^
+src/main.hype:21:15: error: `Missing` is not declared
+struct R { a: Missing, a: i32 }
+              ^^^^^^^
+src/main.hype:21:24: error: `a` is already declared
+struct R { a: Missing, a: i32 }
+                       ^
+src/main.hype:21:12: note: the first is here
+struct R { a: Missing, a: i32 }
+           ^
+src/main.hype:22:15: error: `Missing` is not declared
+enum S { A(x: Missing), A }
+              ^^^^^^^
+src/main.hype:22:25: error: `A` is already declared
+enum S { A(x: Missing), A }
+                        ^
+src/main.hype:22:10: note: the first is here
+enum S { A(x: Missing), A }
+         ^
+src/main.hype:23:10: error: the compiler has no marker `@nope`, and one of the program's own is a struct, named with a capital
+enum T { @nope A, B }
+         ^^^^^
+src/main.hype:24:20: error: `x` is already declared
+enum U { A(x: i32, x: i32), B
+                   ^
+src/main.hype:24:12: note: the first is here
+enum U { A(x: i32, x: i32), B
+           ^

@@ -1,0 +1,44 @@
+//- package.hon
+Package(name: "corpus.err_wrong_members")
+//- src/main.hype
+// What is wrong with a member leaves what its type has unknown, and what is wrong with its type alone does not.
+@deprecated("a ${1}") struct A { a: Missing, @nope b: i32 }
+@nope struct B { a: Missing, @nope b: i32, @cold c: i32 }
+@nope enum C { @nope A(x: Missing), B(x: Missing) }
+@inline enum D { @inline A(x: Missing), B(x: Missing) }
+struct E { comptime if true { a: Missing } @nope b: i32 }
+@nope struct F<T> { comptime if T.is_copy { a: Missing } @nope b: i32 }
+fn use_marked() {
+    let a = A(a: 1)
+    let b = B(a: 1)
+    let c = C.X
+    let d = D.Y
+    let e = E(z: 1)
+}
+
+@nope enum N { }
+enum O { }
+@nope struct P { }
+struct Q { @nope a: i32, a: i32
+}
+struct R { a: Missing, a: i32 }
+enum S { A(x: Missing), A }
+enum T { @nope A, B }
+enum U { A(x: i32, x: i32), B
+}
+struct V { a: i32 = 1
+}
+fn use_them(g: P, h: Q, i: R, j: S, k: T, l: U) {
+    let x = g.a
+    let y = h.b
+    let z = i.c
+}
+fn make() {
+    let a = P()
+    let b = Q(a: 1)
+    let c = R(a: 1)
+    let d = S.A
+    let e = T.B
+    let f = U.B
+    let g = O.X
+}
