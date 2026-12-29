@@ -77,6 +77,36 @@ comptime POINTER_READ = fn(heap: Heap) -> usize {
     p.address() + 1
 }
 
+// No address is known, and so not that it is none either.
+comptime POINTER_IS_NULL = fn(heap: Heap) -> bool {
+    let x = 7_i64
+    let p: *i64 = &x
+    p.address() == 0
+}
+
+// The bytes that a write over a part of a pointer left of it.
+comptime POINTER_LEFT = fn(heap: Heap) -> u8 {
+    let x = 7_i64
+    mut p: *i64 = &x
+    let word: *mut *i64 = &mut p
+    let bytes: *mut u8 = word.cast()
+    unsafe {
+        *bytes.add(7) = 0
+        *bytes.add(1)
+    }
+}
+
+// A block that lies where another was that is freed.
+comptime BLOCK_REUSED = fn(heap: Heap) -> u8 {
+    let first = heap.alloc(8, 8)
+    unsafe { heap.free(first, 8, 8) }
+    let second = heap.alloc(8, 8)
+    unsafe {
+        *second = 1
+        *first
+    }
+}
+
 comptime INVALID = fn(heap: Heap) -> bool {
     let two = 2_u8
     let p: *u8 = &two

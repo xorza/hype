@@ -55,6 +55,8 @@ typedef struct {
     Word start;
 } Storage;
 
+enum { HEAP_LIMIT = 1024 * 1024 * 1024 };
+
 typedef enum { OBSERVE, MODIFY } AccessMode;
 static inline void storage_error(Storage *s, Undefined why) {
     if (!s->fault) {

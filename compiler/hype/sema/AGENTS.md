@@ -177,9 +177,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **The locals of the calls that run are slots of one buffer, and each block of the heap has its own.** A pointer names a slot and an
   offset, held to the slot's end, so a use after a free, a second free and a read past an end are caught where they happen. Refused: a
   buffer for each local, kept for the next in its place: a large local reached at many depths left one at each.
-- **The pointers in an allocation are a `Vec` sorted by offset**, as rustc's interpreter keeps its
-  [provenance](https://github.com/rust-lang/rust/blob/master/compiler/rustc_middle/src/mir/interpret/allocation/provenance_map.rs).
-  Refused: a tree, as a list is pushed to at its end.
+- **What a byte is stands beside it: never written, of a number, or which byte of a pointer**, whose word is an identity of what it points into and
+  an offset. So a copy carries a part of a pointer as one, as rustc's [provenance](https://github.com/rust-lang/rust/blob/master/compiler/rustc_middle/src/mir/interpret/allocation/provenance_map.rs)
+  does of each byte, and none is read as a number. Refused: a list of the pointers sorted by offset, which takes square time for those written from the end, and forgets what is left of one.
+- **An address is compared with nothing, 0 too**, and ends the value, as the run knows none. Refused: "no zero" as an answer, by which one comparison of all has one.
 - **A run has one thread: `start_thread` always says that there is none to have**, so the library runs each closure where
   it is. Refused: threads in an order from a seed, as Miri runs them. Cost: no race in `unsafe` code is found.
 - **A lock taken inside itself is reported where it is**, though it breaks no rule of `unsafe` code: the run would never

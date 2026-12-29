@@ -40,141 +40,159 @@ comptime POINTER_READ = fn(heap: Heap) -> usize {
 src/main.hype:71:5: note: here
     p.address() + 1
     ^^^^^^^^^^^^^^^
-src/main.hype:74:10: error: computing `INVALID`: a value is read that its type does not have
+src/main.hype:75:10: error: computing `POINTER_IS_NULL`: the bytes of a pointer are read as a number
+comptime POINTER_IS_NULL = fn(heap: Heap) -> bool {
+         ^^^^^^^^^^^^^^^
+src/main.hype:78:5: note: here
+    p.address() == 0
+    ^^^^^^^^^^^^^^^^
+src/main.hype:82:10: error: computing `POINTER_LEFT`: the bytes of a pointer are read as a number
+comptime POINTER_LEFT = fn(heap: Heap) -> u8 {
+         ^^^^^^^^^^^^
+src/main.hype:89:9: note: here
+        *bytes.add(1)
+        ^^^^^^^^^^^^^
+src/main.hype:94:10: error: computing `BLOCK_REUSED`: a reference or a pointer is used after what it refers to ended
+comptime BLOCK_REUSED = fn(heap: Heap) -> u8 {
+         ^^^^^^^^^^^^
+src/main.hype:100:9: note: here
+        *first
+        ^^^^^^
+src/main.hype:104:10: error: computing `INVALID`: a value is read that its type does not have
 comptime INVALID = fn(heap: Heap) -> bool {
          ^^^^^^^
-src/main.hype:78:14: note: here
+src/main.hype:108:14: note: here
     unsafe { *flag }
              ^^^^^
-src/main.hype:81:10: error: computing `FREE_MISMATCH`: memory is freed that the heap did not give, or with another size or alignment than it was asked
+src/main.hype:111:10: error: computing `FREE_MISMATCH`: memory is freed that the heap did not give, or with another size or alignment than it was asked
 comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
          ^^^^^^^^^^^^^
 hype.core/src/alloc.hype:LL:COL: note: here
         unsafe { heap_free(pointer, size, align) }
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:87:10: error: computing `APART`: the distance of two pointers is asked that do not point into one value a whole number of values apart
+src/main.hype:117:10: error: computing `APART`: the distance of two pointers is asked that do not point into one value a whole number of values apart
 comptime APART = fn(heap: Heap) -> isize {
          ^^^^^
-src/main.hype:92:14: note: here
+src/main.hype:122:14: note: here
     unsafe { p.offset_from(q) }
              ^^^^^^^^^^^^^^^^
-src/main.hype:95:10: error: computing `OVERLAP`: bytes are copied to a place that shares some with where they are
+src/main.hype:125:10: error: computing `OVERLAP`: bytes are copied to a place that shares some with where they are
 comptime OVERLAP = fn(heap: Heap) -> u8 {
          ^^^^^^^
-src/main.hype:98:14: note: here
+src/main.hype:128:14: note: here
     unsafe { copy_bytes(first, first.add(3), 4) }
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:102:10: error: computing `RELOCKED`: a lock is taken again inside itself, which would wait for ever
+src/main.hype:132:10: error: computing `RELOCKED`: a lock is taken again inside itself, which would wait for ever
 comptime RELOCKED = fn(heap: Heap) -> i64 {
          ^^^^^^^^
 hype.core/src/sync.hype:LL:COL: note: here
             lock(word)
             ^^^^^^^^^^
-src/main.hype:107:10: error: computing `NOT_LOCKED`: a lock is given up that is not held
+src/main.hype:137:10: error: computing `NOT_LOCKED`: a lock is given up that is not held
 comptime NOT_LOCKED = fn(heap: Heap) -> u64 {
          ^^^^^^^^^^
-src/main.hype:109:14: note: here
+src/main.hype:139:14: note: here
     unsafe { unlock(&mut word) }
              ^^^^^^^^^^^^^^^^^
-src/main.hype:116:10: error: computing `FIELD`: bytes that hold no pointer are used as one
+src/main.hype:146:10: error: computing `FIELD`: bytes that hold no pointer are used as one
 comptime FIELD = fn(heap: Heap) -> u64 {
          ^^^^^
-src/main.hype:118:14: note: here
+src/main.hype:148:14: note: here
     unsafe { (*p).b }
              ^^^^^^
-src/main.hype:121:10: error: computing `ELEMENT`: a value is read or written past its end, or a pointer moved past it
+src/main.hype:151:10: error: computing `ELEMENT`: a value is read or written past its end, or a pointer moved past it
 comptime ELEMENT = fn(heap: Heap) -> u64 {
          ^^^^^^^
-src/main.hype:125:5: note: here
+src/main.hype:155:5: note: here
     values[1 << 61]
     ^^^^^^^^^^^^^^^
-src/main.hype:130:20: error: this is behind a pointer, and what is not copyable is not moved out of one
+src/main.hype:160:20: error: this is behind a pointer, and what is not copyable is not moved out of one
     match unsafe { *p } {
                    ^^
-src/main.hype:137:10: error: computing `TO_NUMBER`: bytes that hold no pointer are used as one
+src/main.hype:167:10: error: computing `TO_NUMBER`: bytes that hold no pointer are used as one
 comptime TO_NUMBER = fn(heap: Heap) -> u32 {
          ^^^^^^^^^
-src/main.hype:139:28: note: here
+src/main.hype:169:28: note: here
     let r: &u32 = unsafe { &*p }
                            ^^^
-src/main.hype:143:10: error: computing `TO_PAST`: a value is read or written past its end, or a pointer moved past it
+src/main.hype:173:10: error: computing `TO_PAST`: a value is read or written past its end, or a pointer moved past it
 comptime TO_PAST = fn(heap: Heap) -> u32 {
          ^^^^^^^
-src/main.hype:146:28: note: here
+src/main.hype:176:28: note: here
     let r: &u32 = unsafe { &*p.add(1) }
                            ^^^^^^^^^^
-src/main.hype:150:10: error: computing `TO_LONG`: a value is read or written past its end, or a pointer moved past it
+src/main.hype:180:10: error: computing `TO_LONG`: a value is read or written past its end, or a pointer moved past it
 comptime TO_LONG = fn(heap: Heap) -> usize {
          ^^^^^^^
-src/main.hype:153:30: note: here
+src/main.hype:183:30: note: here
     let r: &[u32] = unsafe { &*from_parts(p, 3) }
                              ^^^^^^^^^^^^^^^^^^
-src/main.hype:157:10: error: computing `TO_ASKEW`: a value is read or written where its alignment is not
+src/main.hype:187:10: error: computing `TO_ASKEW`: a value is read or written where its alignment is not
 comptime TO_ASKEW = fn(heap: Heap) -> usize {
          ^^^^^^^^
-src/main.hype:162:30: note: here
+src/main.hype:192:30: note: here
     let r: &[i32] = unsafe { &*from_parts(inside, 2) }
                              ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:167:10: error: computing `TO_ASKEW_NUMBER`: a value is read or written where its alignment is not
+src/main.hype:197:10: error: computing `TO_ASKEW_NUMBER`: a value is read or written where its alignment is not
 comptime TO_ASKEW_NUMBER = fn(heap: Heap) -> usize {
          ^^^^^^^^^^^^^^^
-src/main.hype:169:30: note: here
+src/main.hype:199:30: note: here
     let r: &[i32] = unsafe { &*from_parts(p, 0) }
                              ^^^^^^^^^^^^^^^^^^
-src/main.hype:173:10: error: computing `TO_DYN`: bytes that hold no pointer are used as one
+src/main.hype:203:10: error: computing `TO_DYN`: bytes that hold no pointer are used as one
 comptime TO_DYN = fn(heap: Heap) -> i32 {
          ^^^^^^
-src/main.hype:182:34: note: here
+src/main.hype:212:34: note: here
     let r: &dyn Shape = unsafe { &**shape }
                                  ^^^^^^^^
-src/main.hype:189:10: error: computing `KEPT_NUMBER`: bytes that hold no pointer are used as one
+src/main.hype:219:10: error: computing `KEPT_NUMBER`: bytes that hold no pointer are used as one
 comptime KEPT_NUMBER = fn(heap: Heap) -> &u32 {
          ^^^^^^^^^^^
-src/main.hype:189:10: note: here
+src/main.hype:219:10: note: here
 comptime KEPT_NUMBER = fn(heap: Heap) -> &u32 {
          ^^^^^^^^^^^
-src/main.hype:196:10: error: computing `KEPT_ASKEW`: a value is read or written where its alignment is not
+src/main.hype:226:10: error: computing `KEPT_ASKEW`: a value is read or written where its alignment is not
 comptime KEPT_ASKEW = fn(heap: Heap) -> &u32 {
          ^^^^^^^^^^
-src/main.hype:196:10: note: here
-comptime KEPT_ASKEW = fn(heap: Heap) -> &u32 {
-         ^^^^^^^^^^
-src/main.hype:205:10: error: computing `KEPT_LONG`: a value is read or written past its end, or a pointer moved past it
-comptime KEPT_LONG = fn(heap: Heap) -> &[i64] {
-         ^^^^^^^^^
-src/main.hype:205:10: note: here
-comptime KEPT_LONG = fn(heap: Heap) -> &[i64] {
-         ^^^^^^^^^
-src/main.hype:210:10: error: computing `KEPT_NAME`: a value is read or written past its end, or a pointer moved past it
-comptime KEPT_NAME = fn(heap: Heap) -> Named {
-         ^^^^^^^^^
-src/main.hype:210:10: note: here
-comptime KEPT_NAME = fn(heap: Heap) -> Named {
-         ^^^^^^^^^
-src/main.hype:218:10: error: computing `KEPT_BOOL`: a value is read that its type does not have
-comptime KEPT_BOOL = fn(heap: Heap) -> Named {
-         ^^^^^^^^^
-src/main.hype:218:10: note: here
-comptime KEPT_BOOL = fn(heap: Heap) -> Named {
-         ^^^^^^^^^
-src/main.hype:226:10: error: computing `KEPT_FEW`: a value is read that its type does not have
-comptime KEPT_FEW = fn(heap: Heap) -> Array<u3, 2> {
-         ^^^^^^^^
 src/main.hype:226:10: note: here
+comptime KEPT_ASKEW = fn(heap: Heap) -> &u32 {
+         ^^^^^^^^^^
+src/main.hype:235:10: error: computing `KEPT_LONG`: a value is read or written past its end, or a pointer moved past it
+comptime KEPT_LONG = fn(heap: Heap) -> &[i64] {
+         ^^^^^^^^^
+src/main.hype:235:10: note: here
+comptime KEPT_LONG = fn(heap: Heap) -> &[i64] {
+         ^^^^^^^^^
+src/main.hype:240:10: error: computing `KEPT_NAME`: a value is read or written past its end, or a pointer moved past it
+comptime KEPT_NAME = fn(heap: Heap) -> Named {
+         ^^^^^^^^^
+src/main.hype:240:10: note: here
+comptime KEPT_NAME = fn(heap: Heap) -> Named {
+         ^^^^^^^^^
+src/main.hype:248:10: error: computing `KEPT_BOOL`: a value is read that its type does not have
+comptime KEPT_BOOL = fn(heap: Heap) -> Named {
+         ^^^^^^^^^
+src/main.hype:248:10: note: here
+comptime KEPT_BOOL = fn(heap: Heap) -> Named {
+         ^^^^^^^^^
+src/main.hype:256:10: error: computing `KEPT_FEW`: a value is read that its type does not have
 comptime KEPT_FEW = fn(heap: Heap) -> Array<u3, 2> {
          ^^^^^^^^
-src/main.hype:246:10: error: computing `NO_TABLE`: a value is read that its type does not have
+src/main.hype:256:10: note: here
+comptime KEPT_FEW = fn(heap: Heap) -> Array<u3, 2> {
+         ^^^^^^^^
+src/main.hype:276:10: error: computing `NO_TABLE`: a value is read that its type does not have
 comptime NO_TABLE = fn(heap: Heap) -> i32 {
          ^^^^^^^^
-src/main.hype:251:5: note: here
+src/main.hype:281:5: note: here
     unsafe { *shape }.area()
     ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:254:10: error: computing `OTHER_TABLE`: a value is read that its type does not have
+src/main.hype:284:10: error: computing `OTHER_TABLE`: a value is read that its type does not have
 comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
          ^^^^^^^^^^^
-src/main.hype:260:5: note: here
+src/main.hype:290:5: note: here
     unsafe { *taken }.area() + shape.area()
     ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:264:20: error: `Undeclared` is not declared
+src/main.hype:294:20: error: `Undeclared` is not declared
 struct Broken { a: Undeclared, b: u64 }
                    ^^^^^^^^^^

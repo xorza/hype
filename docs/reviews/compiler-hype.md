@@ -1729,17 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 4. The memory of a run
-
-Files: `sema/machine/{allocation,memory,pointer,stack}.hype`, `machine.hype`, `machine/memory/tests.hype`, `sema/AGENTS.md`.. C is right already.
-
-- [ ] **The leftover bytes of a pointer are read as a number** (run: H computes, C refuses). A byte has a `Mark`, a pointer's word its identity and offset. A copy out of data writes the bytes of its links so.
-- [ ] **Pointers written out of order take quadratic time that no fuel counts** (run: 25,000 in 0.51 s, 50,000 in 1.8, 100,000 in 6.8, 200,000 in 29.7; C 0.21). The list goes, with `Written`, `replace_pointers`, `forget`, `LIST_KEPT_BYTES` and `each_pointer`. With it goes a freed block that kept its list
-  (`memory.hype:182`, read).
-- [ ] The text of a panic costs nothing and has no bound (read, `machine.hype:653`). `Memory.append_to` charges it, and refuses past `HEAP_BYTES_MAX`.
-- [ ] **`== 0` of an address is answered** (run; C refuses the value). `is_with_null`, `machine.hype:781`, goes, so the operand's own error is told. A `u8` out of a pointer's last byte was "not zero" by it as well.
-- [ ] Tests: the read of leftover bytes in `memory/tests.hype:165`, and two halves of a pointer put together; `heap_alloc` and `heap_free` at alignments of 0, 3 and 8192, the last byte of the heap, `p.address() == 0` in `err_comptime_undefined.hype`, a block in a freed one, and each way to free wrongly; 100,000 pointers from the end within the time of the test.
-
 ## Batch 5. `fn` types wait for the structs
 
 Files: `sema/program/{ty,types,adts}.hype`, `resolve.hype`, `resolve/{adts,types,borrowed_from,type_names,signatures}.hype`, `types/regions.hype`, `program/adt_region.hype`. **C** for the order of declarations.
@@ -2106,6 +2095,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 
 - **Batch 1, a coerced `&mut` and a closure called by its name.** The borrow check makes a loan in two phases a `&mut` at the first use of what holds it, a statement as well as a call (`activate`, `borrowck/loans.hype`), which is rustc's own rule. So the checker keeps `lend` and has no `reserve`: one place holds for every maker of such a loan. The assertion of `pass_statement` would be wrong, as a call of an intrinsic is a statement that takes such a loan. The bootstrap refused the closure already.
 - **Batch 3, the alignment and the tests of `Kept`.** `.Ref` asks for the alignment too, as `from_parts` makes a reference that nothing held to it, and the bootstrap asks the same of a slice, a `dyn` and an address that is a number. What a kept reference leads to is a value each in `err_comptime_undefined.hype`, which holds both compilers, and not a table in a new `machine/kept/tests.hype`, which would hold one.
+- **Batch 4, what ends a run that has too much.** `word_of` gives no `Full`: an identity is of a datum or of a step's pointer, and comptime takes 100 million steps, so there are always more. A panic's text past `HEAP_BYTES_MAX` takes the steps that are left, in the bootstrap too, which had no bound either. A write over a part of a pointer leaves the rest a part of one, where the list forgot it.
 
 ## Looked at, and not taken
 

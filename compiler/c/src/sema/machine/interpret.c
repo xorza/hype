@@ -373,6 +373,11 @@ static bool primitive_call(const Externals *externals, const Stack *stack, const
         if (s->fault) {
             return false;
         }
+        // More than the heap has room for takes all the steps there are.
+        if (text.length > HEAP_LIMIT - out->message.length) {
+            out->status = OUT_OF_STEPS;
+            return false;
+        }
         s->work += text.length;
         append(&out->message, text);
         break;

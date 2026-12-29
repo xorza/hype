@@ -3,10 +3,11 @@
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use machine.allocation.{Buffer, Slot, SlotId}
+use machine.allocation.{Buffer, Mark, Slot, SlotId}
 use program.limits.STACK_BYTES_MAX
 use value.layout.Layout
 
@@ -22,7 +23,6 @@ local struct Full { }
 /// The locals of the calls that run, one after another in one buffer, so what it takes is what the
 /// deepest calls took together.
 local struct Stack {
-    on: Heap,
     /// Those of the live slots, one's after another's.
     local buffer: Buffer,
     /// The live ones first. One that ended waits for the next to begin, so a call allocates nothing
@@ -35,13 +35,7 @@ local struct Stack {
 
 impl Stack {
     local fn new(heap: Heap) -> Self {
-        Stack(
-            on: heap,
-            buffer: Buffer.new(heap),
-            slots: Vec.new(heap),
-            live_count: 0,
-            call_count: 0,
-        )
+        Stack(buffer: Buffer.new(heap), slots: Vec.new(heap), live_count: 0, call_count: 0)
     }
 
     /// The bytes there is room for yet.
@@ -66,10 +60,10 @@ impl Stack {
         }
         let nth = self.live_count
         if nth == self.slots.len() {
-            self.slots.push(Slot.new(self.on))
+            self.slots.push(Slot.new())
         }
         let slot = &mut self.slots[nth]
-        assert(slot.pointers.is_empty())
+        assert(slot.identity is None)
         slot.start = self.buffer.len()
         slot.size = layout.size
         slot.align = layout.align
@@ -85,9 +79,6 @@ impl Stack {
         if first < self.live_count {
             self.buffer.resize(self.slots[first].start)
         }
-        for slot in &mut self.slots[first..self.live_count] {
-            slot.forget(self.on)
-        }
         self.live_count = first
         self.call_count -= 1
     }
@@ -96,7 +87,6 @@ impl Stack {
     local fn renew(self: &mut Self, slot: SlotId, life: u64) {
         assert(slot.index() < self.live_count)
         let slot = &mut self.slots[slot.index()]
-        slot.forget(self.on)
         slot.life = life
         self.buffer.unset(slot.run())
     }
@@ -139,11 +129,13 @@ test "a call ends its own locals, and one that has none ends nothing" fn(heap: H
     stack.leave(1)
     assert(stack.enter() == Ok(1))
     assert(stack.push(of_bytes(2), 3) == Ok(SlotId.new(1)))
-    assert(stack.buffer.is_set.as_slice() == &[true, true, true, true, false, false])
+    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == Mark.Number))
+    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == Mark.Unset))
     // One renewed is unset alone.
     stack.buffer.put(Run.new(4, 6), 0x0605)
     stack.renew(SlotId.new(0), 4)
-    assert(stack.buffer.is_set.as_slice() == &[false, false, false, false, true, true])
+    assert(stack.buffer.marks[..4].iter().all(|mark| *mark == Mark.Unset))
+    assert(stack.buffer.marks[4..].iter().all(|mark| *mark == Mark.Number))
     assert(stack.slots[0].life == 4)
     assert(stack.slots[1].life == 3)
 }

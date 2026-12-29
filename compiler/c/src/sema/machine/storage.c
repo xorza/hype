@@ -8,7 +8,6 @@
 // positions in the word, so a partial copy cannot turn the bits of a number into a pointer.
 enum {
     BUCKETS = 16384,
-    HEAP_LIMIT = 1024 * 1024 * 1024,
     HEADER_SIZE = 16,
     MAX_ALIGNMENT = 4096,
     UNSET_MARK = 0,

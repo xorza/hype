@@ -30,7 +30,6 @@ use types.layouts.{
 use types.ownership.is_unsized
 use types.vtable.vtable
 use value.Value
-use value.bin_op.BinOp
 use value.conversion.ConvertTy
 use value.layout.Layout
 use value.panic_kind.PanicKind
@@ -652,8 +651,7 @@ impl Machine {
                 (pointer: self.memory.read_pointer(at)?, len: self.second_word_at(at)?)
             },
         }
-        self.panic_text.push_all(self.memory.bytes(bytes, len)?)
-        Ok(())
+        self.memory.append_to(bytes, len, &mut self.panic_text)
     }
 
     /// Writes the value of an operand, of the type `ty`, to `to`. The operand is of the
@@ -760,19 +758,8 @@ impl Machine {
         match value {
             .Use(operand) => self.store(body, operand, to, ty)?,
             .Binary(op:, lhs:, rhs:) => {
-                let lhs = self.scalar(body, lhs)
-                let rhs = self.scalar(body, rhs)
-                // A pointer has no address, which is known all the same to be no zero.
-                let is_with_null = (lhs:, rhs:) is
-                    (lhs: Err(.PointerRead), rhs: Ok((bits: 0, ..))) |
-                        (lhs: Ok((bits: 0, ..)), rhs: Err(.PointerRead))
-                if is_with_null && (op == BinOp.Eq || op == BinOp.Ne) {
-                    let is_other = if op == BinOp.Ne { 1_u64 } else { 0 }
-                    self.memory.write(to, Scalar.Bool.size(), is_other)?
-                    return Ok(())
-                }
-                let (scalar:, bits: lhs) = lhs?
-                let (bits: rhs, ..) = rhs?
+                let (scalar:, bits: lhs) = self.scalar(body, lhs)?
+                let (bits: rhs, ..) = self.scalar(body, rhs)?
                 let bits = match scalar {
                     .Int(ty) => op.eval_int(ty, lhs, rhs)?,
                     .Char => op.eval_int(CHAR_NUMBER, lhs, rhs)?,

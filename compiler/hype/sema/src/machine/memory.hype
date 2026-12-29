@@ -5,16 +5,17 @@ use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.iter.{DoubleEndedIterator, Iterator}
+use core.map.Map
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use machine.allocation.{Allocation, AllocationId, Buffer, POINTER_SIZE, Slot, SlotId, Written}
+use machine.allocation.{Allocation, AllocationId, Buffer, Mark, POINTER_SIZE, Slot, SlotId}
 use machine.pointer.{Base, Pointer}
 use machine.stack.{Full, Stack}
 use mir.{Local, Step}
 use program.Program
 use program.adt.variants_of
-use program.comptime_value.LinkTarget
+use program.comptime_value.{GlobalLink, LinkTarget}
 use program.ty.TyId
 use types.layouts.{known_layout, layout, tag}
 use value.layout.Layout
@@ -23,11 +24,10 @@ use value.tag.{Tag, TagValue}
 use value.undefined.Undefined
 
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls
-/// that run, the innermost call's last, and apart from them the blocks of the heap, which of
-/// their bytes are set, and where pointers stand among them. As rustc's
+/// that run, the innermost call's last, and apart from them the blocks of the heap. As rustc's
 /// interpreter, a value is its bytes and a place a slot, whose bytes they are, and an offset in it, so each
-/// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
-/// to, so what it points to is known wherever it is copied.
+/// local is bounded apart from the next. A pointer is written as an identity of what it points into and an
+/// offset, and what a byte is stands beside it, so what it points to is known wherever it is copied.
 local struct Memory {
     /// Whose data it reads where it is: the texts of its literals and its values known at compile time.
     program: &Program,
@@ -44,9 +44,14 @@ local struct Memory {
     heap_free: Vec<AllocationId>,
     /// The bytes of the live blocks of the heap together, and [`BLOCK_BYTES`] for
     /// each.
-    heap_bytes: u64,
-    /// The pointers a copy carries, gathered before any is written: a buffer.
-    carried: Vec<Written>,
+    local heap_bytes: u64,
+    /// What each identity in use names: a slot in its life, or data of the program.
+    local named: Map<u32, Base>,
+    /// The identities of the data that a pointer was written to.
+    of_data: Map<Base, u32>,
+    /// The identities that were given. A slot takes one for a pointer that a step made to it, so a run has
+    /// fewer than steps and data together, which are fewer than there are numbers.
+    identity_count: u32,
 }
 
 /// How many bytes written cost as much as a step: about as long as one takes.
@@ -76,7 +81,9 @@ impl Memory {
             heap: Vec.new(heap),
             heap_free: Vec.new(heap),
             heap_bytes: 0,
-            carried: Vec.new(heap),
+            named: Map.new(heap),
+            of_data: Map.new(heap),
+            identity_count: 0,
         )
     }
 
@@ -99,6 +106,9 @@ impl Memory {
     /// Ends the innermost call, whose slots are those from `first` on. A pointer to one of them
     /// reaches nothing from here.
     local fn leave(self: &mut Self, first: usize) {
+        for nth in first..self.stack.live_count {
+            self.end_life(Base.Stack(SlotId.new(nth)))
+        }
         self.stack.leave(first)
     }
 
@@ -125,6 +135,53 @@ impl Memory {
         life
     }
 
+    /// Ends the life that a slot is in for the pointers written to it.
+    fn end_life(self: &mut Self, base: Base) {
+        if replace(&mut self.slot_mut(base).identity, None) is Some(identity) {
+            self.named.remove(&identity).drop()
+        }
+    }
+
+    /// The word a pointer is written as: its identity above, its offset below.
+    fn word_of(self: &mut Self, pointer: Pointer) -> u64 {
+        let base = pointer.base
+        let is_ended = self.range(pointer.start(), 0) is Err(_)
+        let known = match base {
+            .Ended => Some(u32.from(pointer.life)),
+            .Stack(_) | .Heap(_) => if is_ended { None } else { self.slot(base).identity },
+            .Text(_) | .Global(_) => self.of_data.get(&base).map(|identity| *identity),
+            .Number => panic("it is written as the number it is"),
+        }
+        let identity = known else {
+            let identity = self.identity_count
+            self.identity_count += 1
+            // One that names nothing is of what ended.
+            if !is_ended {
+                self.named.insert(identity, base).drop()
+                match base {
+                    .Stack(_) | .Heap(_) => self.slot_mut(base).identity = Some(identity),
+                    _ => self.of_data.insert(base, identity).drop(),
+                }
+            }
+            identity
+        }
+        // It lies in what it names, and none of that is as large.
+        assert(pointer.offset >> 32 == 0)
+        u64.from(identity) << 32 | pointer.offset
+    }
+
+    /// What a pointer written as `word` points to.
+    fn pointer_of(self: &Self, word: u64) -> Pointer {
+        let identity = word >> 32
+        let base = *(self.named.get(&u32.from(identity)) else { &Base.Ended })
+        let life = match base {
+            .Stack(_) | .Heap(_) => self.slot(base).life,
+            .Ended => identity,
+            .Text(_) | .Global(_) | .Number => 0,
+        }
+        Pointer(base:, life:, offset: word & 0xffff_ffff)
+    }
+
     /// Where a live slot of the calls starts, in its life now.
     local fn start(self: &Self, slot: SlotId) -> Pointer {
         assert(slot.index() < self.stack.live_count)
@@ -133,7 +190,6 @@ impl Memory {
 
     /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
     /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
-    ///
     local fn heap_alloc(self: &mut Self, layout: Layout) -> Result<Pointer, Full> {
         let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
         if !is_power || layout.align > HEAP_ALIGN_MAX {
@@ -153,7 +209,7 @@ impl Memory {
         let size = usize.from(layout.size)
         let block = &mut self.heap[id.index()]
         assert(block.buffer.len() == 0)
-        assert(block.slot.pointers.is_empty())
+        assert(block.slot.identity is None)
         block.buffer.resize(size)
         block.slot.size = layout.size
         block.slot.align = layout.align
@@ -176,11 +232,11 @@ impl Memory {
             fail Undefined.FreeMismatch
         }
         self.heap_bytes -= layout.size + BLOCK_BYTES
+        self.end_life(at.base)
         let life = self.begin_life()
         let block = &mut self.heap[id.index()]
         block.slot.life = life
         block.slot.size = 0
-        block.slot.forget(self.on)
         // Its buffer goes: a block freed may be the largest the run had.
         block.buffer = Buffer.new(self.on)
         self.heap_free.push(id)
@@ -190,6 +246,7 @@ impl Memory {
     /// Ends what a live slot of the calls holds, and begins its next life: none of its bytes is
     /// set, and a pointer to it reaches nothing.
     local fn renew(self: &mut Self, slot: SlotId) {
+        self.end_life(Base.Stack(slot))
         let life = self.begin_life()
         self.stack.renew(slot, life)
         self.work += self.stack.slots[slot.index()].size
@@ -200,22 +257,24 @@ impl Memory {
         match base {
             .Stack(slot) => &self.stack.slots[slot.index()],
             .Heap(id) => &self.heap[id.index()].slot,
-            .Text(_) | .Global(_) | .Number => panic("it has no slot"),
+            .Text(_) | .Global(_) | .Ended | .Number => panic("it has no slot"),
         }
     }
 
-    /// The slot that `base` names, to be written to, and its buffer.
-    fn written_mut(self: &mut Self, base: Base) -> (slot: &mut Slot, buffer: &mut Buffer) {
+    fn slot_mut(self: &mut Self, base: Base) -> &mut Slot {
         match base {
-            .Stack(slot) => (
-                slot: &mut self.stack.slots[slot.index()],
-                buffer: &mut self.stack.buffer,
-            ),
-            .Heap(id) => {
-                let block = &mut self.heap[id.index()]
-                (slot: &mut block.slot, buffer: &mut block.buffer)
-            },
-            .Text(_) | .Global(_) | .Number => panic("it is not written to"),
+            .Stack(slot) => &mut self.stack.slots[slot.index()],
+            .Heap(id) => &mut self.heap[id.index()].slot,
+            .Text(_) | .Global(_) | .Ended | .Number => panic("it has no slot"),
+        }
+    }
+
+    /// The buffer of the slot that `base` names.
+    fn buffer_mut(self: &mut Self, base: Base) -> &mut Buffer {
+        match base {
+            .Stack(_) => &mut self.stack.buffer,
+            .Heap(id) => &mut self.heap[id.index()].buffer,
+            .Text(_) | .Global(_) | .Ended | .Number => panic("it is not written to"),
         }
     }
 
@@ -226,16 +285,16 @@ impl Memory {
             .Global(global) => self.program.data.get(global).bytes,
             .Stack(_) => self.stack.buffer.bytes.as_slice(),
             .Heap(id) => self.heap[id.index()].buffer.bytes.as_slice(),
-            .Number => &[],
+            .Ended | .Number => &[],
         }
     }
 
-    /// Which of those bytes are set, or `None` where all are.
-    fn is_set_of(self: &Self, base: Base) -> Option<&[bool]> {
+    /// What each of those bytes is, or `None` for the program's data, whose references are its links.
+    fn marks_of(self: &Self, base: Base) -> Option<&[Mark]> {
         match base {
-            .Stack(_) => Some(self.stack.buffer.is_set.as_slice()),
-            .Heap(id) => Some(self.heap[id.index()].buffer.is_set.as_slice()),
-            .Text(_) | .Global(_) | .Number => None,
+            .Stack(_) => Some(self.stack.buffer.marks.as_slice()),
+            .Heap(id) => Some(self.heap[id.index()].buffer.marks.as_slice()),
+            .Text(_) | .Global(_) | .Ended | .Number => None,
         }
     }
 
@@ -243,36 +302,18 @@ impl Memory {
     fn size(self: &Self, base: Base) -> u64 {
         match base {
             .Stack(_) | .Heap(_) => self.slot(base).size,
-            .Text(_) | .Global(_) | .Number => u64.from(self.bytes_of(base).len()),
+            .Text(_) | .Global(_) | .Ended | .Number => u64.from(self.bytes_of(base).len()),
         }
     }
 
-    /// Hands `each` every pointer of which a byte is among the `size` bytes from `at` on, by its place
-    /// in what `at` points into.
-    fn each_pointer(self: &Self, at: Pointer, size: u64, mut each: &mut fn(Written)) {
-        if size == 0 {
-            return
-        }
-        match at.base {
-            .Stack(_) | .Heap(_) => {
-                let slot = self.slot(at.base)
-                let found = slot.pointers_in(at.offset, size)
-                for pointer in &slot.pointers[found.start()..found.end()] {
-                    each(*pointer)
-                }
-            },
-            .Global(global) => {
-                let links = self.program.data.get(global).links
-                let first = links.count_before(|link| link.at + POINTER_SIZE <= at.offset)
-                for link in &links[first..] {
-                    if link.at >= at.offset + size {
-                        break
-                    }
-                    each(Written(at: link.at, to: Pointer.into_data(link.target, link.offset)))
-                }
-            },
-            .Text(_) | .Number => { },
-        }
+    /// The references in the program's data of which a byte is among the `size` bytes from `at` on: none
+    /// elsewhere.
+    fn links_in(program: &Program, at: Pointer, size: u64) -> &[GlobalLink] {
+        let global = if at.base is .Global(global) && size > 0 { global } else { return &[] }
+        let links = program.data.get(global).links
+        let first = links.count_before(|link| link.at + POINTER_SIZE <= at.offset)
+        let end = links.count_before(|link| link.at < at.offset + size)
+        &links[first..end]
     }
 
     /// The `size` bytes from `at` on, as a run of those that [`bytes_of`](Memory.bytes_of) gives, where
@@ -280,6 +321,7 @@ impl Memory {
     fn range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let start = match at.base {
             .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail Undefined.NoPointer },
+            .Ended => fail Undefined.Dead,
             .Text(_) | .Global(_) => 0_usize,
             .Stack(_) | .Heap(_) => {
                 // A stack's slot past the live ones keeps the life it ended in.
@@ -309,24 +351,41 @@ impl Memory {
         Ok(range)
     }
 
-    /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
-    /// pointer among them, whose address the run has not.
+    /// The `size` bytes from `at` on, each of them of a number or a text: a pointer's hold an identity,
+    /// which is no address.
     local fn bytes(self: &Self, at: Pointer, size: u64) -> Result<&[u8], Undefined> {
-        let range = self.set_range(at, size)?
-        if self.has_pointers(at, size) {
-            fail Undefined.PointerRead
+        let range = self.range(at, size)?
+        match self.marks_of(at.base) {
+            Some(marks) => for mark in &marks[range.start()..range.end()] {
+                match *mark {
+                    .Number => { },
+                    .Unset => fail Undefined.Unset,
+                    .OfPointer(_) => fail Undefined.PointerRead,
+                }
+            },
+            None => if !Memory.links_in(self.program, at, size).is_empty() {
+                fail Undefined.PointerRead
+            },
         }
         Ok(&self.bytes_of(at.base)[range.start()..range.end()])
     }
 
-    /// The bytes of a slot from `at` on, `size` of them, each of them set.
-    fn set_range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
-        let range = self.range(at, size)?
-        if self.is_set_of(at.base) is Some(is_set) &&
-                !is_set[range.start()..range.end()].iter().all(|is_set| *is_set) {
-            fail Undefined.Unset
+    /// Puts the `size` bytes from `at` on after those of `out`, at the cost of writing them. More than
+    /// the heap has room for cost all that is left.
+    local fn append_to(
+        self: &mut Self,
+        at: Pointer,
+        size: u64,
+        out: &mut Vec<u8>,
+    ) -> Result<(), Undefined> {
+        let bytes = self.bytes(at, size)?
+        if size > HEAP_BYTES_MAX - u64.from(out.len()) {
+            self.work = !0
+            return Ok(())
         }
-        Ok(range)
+        out.push_all(bytes)
+        self.work += size
+        Ok(())
     }
 
     /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
@@ -388,32 +447,14 @@ impl Memory {
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
     local fn read(self: &Self, at: Pointer, size: u64) -> Result<u64, Undefined> {
-        let bytes = self.bytes(at, size)?
-        mut bits = 0_u64
-        for nth in (0..bytes.len()).rev() {
-            bits = bits << 8 | u64.from(bytes[nth])
-        }
-        Ok(bits)
+        Ok(number_of(self.bytes(at, size)?))
     }
 
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
     local fn write(self: &mut Self, at: Pointer, size: u64, bits: u64) -> Result<(), Undefined> {
-        self.put(at, size, bits, &[])
-    }
-
-    /// [`write`](Memory.write), with `pointers` the ones that stand there from now on.
-    fn put(
-        self: &mut Self,
-        at: Pointer,
-        size: u64,
-        bits: u64,
-        pointers: &[Written],
-    ) -> Result<(), Undefined> {
         let range = self.written(at, size)?
         if size > 0 {
-            let (slot:, buffer:) = self.written_mut(at.base)
-            buffer.put(range, bits)
-            slot.replace_pointers(at.offset, size, pointers)
+            self.buffer_mut(at.base).put(range, bits)
         }
         Ok(())
     }
@@ -423,21 +464,14 @@ impl Memory {
     local fn copied_out(self: &Self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
         let range = self.range(at, size)?
         mut out = Vec.from_slice(self.on, &self.bytes_of(at.base)[range.start()..range.end()])
-        if self.is_set_of(at.base) is Some(is_set) {
+        // Those of a reference in data are zeros there.
+        if self.marks_of(at.base) is Some(marks) {
             for nth in 0..out.len() {
-                if !is_set[range.start() + nth] {
+                if marks[range.start() + nth] != Mark.Number {
                     out[nth] = 0
                 }
             }
         }
-        self.each_pointer(at, size, |pointer| {
-            for byte in max(pointer.at, at.offset)..min(
-                pointer.at + POINTER_SIZE,
-                at.offset + size,
-            ) {
-                out[usize.from(byte - at.offset)] = 0
-            }
-        })
         Ok(out.move())
     }
 
@@ -453,7 +487,7 @@ impl Memory {
             .Stack(_) | .Heap(_) => self.slot(at.base).align,
             .Global(global) => known_layout(self.program, self.program.data.get(global).ty).align,
             .Text(_) => 1,
-            .Number => 0,
+            .Ended | .Number => 0,
         }
     }
 
@@ -464,15 +498,19 @@ impl Memory {
         Ok(match at.base {
             .Text(text) => Some(LinkTarget.Text(text)),
             .Global(global) => Some(LinkTarget.Global(global)),
-            .Stack(_) | .Heap(_) | .Number => None,
+            .Stack(_) | .Heap(_) | .Ended | .Number => None,
         })
     }
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
     local fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
-        mut is_found = false
-        self.each_pointer(at, size, |_| is_found = true)
-        is_found
+        match self.marks_of(at.base) {
+            Some(marks) => {
+                let range = self.range(at, size) catch _ { return false }
+                marks[range.start()..range.end()].iter().any(|mark| *mark is .OfPointer(_))
+            },
+            None => !Memory.links_in(self.program, at, size).is_empty(),
+        }
     }
 
     /// The position of the variant the enum at `at`, of the type `ty`, holds.
@@ -516,16 +554,43 @@ impl Memory {
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
     /// a pointer is none.
     local fn read_pointer(self: &Self, at: Pointer) -> Result<Pointer, Undefined> {
-        self.set_range(at, POINTER_SIZE)?.drop()
-        mut first: Option<Written> = None
-        self.each_pointer(at, POINTER_SIZE, |pointer| first = Some(first else { pointer }))
-        if first is Some(pointer) {
-            if pointer.at != at.offset {
-                fail Undefined.NoPointer
-            }
-            return Ok(pointer.to)
+        let range = self.range(at, POINTER_SIZE)?
+        let bytes = &self.bytes_of(at.base)[range.start()..range.end()]
+        let is_pointer = match self.marks_of(at.base) {
+            Some(marks) => {
+                let marks = &marks[range.start()..range.end()]
+                let is_pointer = marks[0] is .OfPointer(_)
+                for nth in 0..marks.len() {
+                    let due = if is_pointer { Mark.OfPointer(u3.from(nth)) } else { Mark.Number }
+                    if marks[nth] != due {
+                        fail if marks[nth] == Mark.Unset {
+                            Undefined.Unset
+                        } else {
+                            Undefined.NoPointer
+                        }
+                    }
+                }
+                is_pointer
+            },
+            None => {
+                let links = Memory.links_in(self.program, at, POINTER_SIZE)
+                if links.first() is Some(link) {
+                    if link.at != at.offset {
+                        fail Undefined.NoPointer
+                    }
+                    return Ok(Pointer.into_data(link.target, link.offset))
+                }
+                false
+            },
         }
-        Ok(Pointer(base: Base.Number, life: 0, offset: self.read(at, POINTER_SIZE)?))
+        let word = number_of(bytes)
+        Ok(
+            if is_pointer {
+                self.pointer_of(word)
+            } else {
+                Pointer(base: Base.Number, life: 0, offset: word)
+            },
+        )
     }
 
     /// Writes `pointer` at `at`.
@@ -538,11 +603,14 @@ impl Memory {
         if pointer.is_number() {
             return self.write(at, POINTER_SIZE, pointer.offset)
         }
-        self.put(at, POINTER_SIZE, pointer.offset, &[Written(at: at.offset, to: pointer)])
+        let range = self.written(at, POINTER_SIZE)?
+        let word = self.word_of(pointer)
+        self.buffer_mut(at.base).put_pointer(range, word, 0)
+        Ok(())
     }
 
-    /// Copies `size` bytes, whether each is set, and the pointers among them: a byte that is
-    /// not set, as the padding of a struct, is copied as not set.
+    /// Copies `size` bytes, and what each is: one that is not set, as the padding of a struct, is copied
+    /// as not set.
     local fn copy(self: &mut Self, from: Pointer, to: Pointer, size: u64) -> Result<(), Undefined> {
         let source = self.range(from, size)?
         let dest = self.written(to, size)?
@@ -550,39 +618,39 @@ impl Memory {
             return Ok(())
         }
         self.work += size
-        let end = from.offset + size
-        mut carried = replace(&mut self.carried, Vec.new(self.on))
-        carried.clear()
-        self.each_pointer(from, size, |pointer| {
-            if pointer.at >= from.offset && pointer.at + POINTER_SIZE <= end {
-                let at = pointer.at - from.offset + to.offset
-                carried.push(Written(at:, to: pointer.to))
-            }
-        })
         let are_locals = from.base is .Stack(_) && to.base is .Stack(_)
         if are_locals || from.base == to.base {
-            self.written_mut(to.base).buffer.copy_within(source, dest.start())
-        } else {
-            // Out of the memory while it is written to, as the other is read beside it.
-            let nothing = Buffer.new(self.on)
-            mut written = replace(self.written_mut(to.base).buffer, nothing.move())
-            let bytes = &self.bytes_of(from.base)[source.start()..source.end()]
-            let is_set = match self.is_set_of(from.base) {
-                Some(is_set) => Some(&is_set[source.start()..source.end()]),
-                None => None,
-            }
-            written.copy_from(bytes, is_set, dest)
-            // Data has zeros where a pointer is.
-            if from.base is .Global(_) {
-                for pointer in &carried {
-                    let start = dest.start() + usize.from(pointer.at - to.offset)
-                    written.put(Run.new(start, start + usize.from(POINTER_SIZE)), pointer.to.offset)
-                }
-            }
-            *self.written_mut(to.base).buffer = written.move()
+            self.buffer_mut(to.base).copy_within(source, dest.start())
+            return Ok(())
         }
-        self.written_mut(to.base).slot.replace_pointers(to.offset, size, carried.as_slice())
-        self.carried = carried.move()
+        // Out of the memory while it is written to, as the other is read beside it.
+        let nothing = Buffer.new(self.on)
+        mut written = replace(self.buffer_mut(to.base), nothing.move())
+        let bytes = &self.bytes_of(from.base)[source.start()..source.end()]
+        let marks = match self.marks_of(from.base) {
+            Some(marks) => Some(&marks[source.start()..source.end()]),
+            None => None,
+        }
+        written.copy_from(bytes, marks, dest)
+        // Data has zeros where a pointer is, and may be copied from the middle of one on.
+        for link in Memory.links_in(self.program, from, size) {
+            let word = self.word_of(Pointer.into_data(link.target, link.offset))
+            let start = max(link.at, from.offset)
+            let end = min(link.at + POINTER_SIZE, from.offset + size)
+            let first = dest.start() + usize.from(start - from.offset)
+            let run = Run.new(first, first + usize.from(end - start))
+            written.put_pointer(run, word, usize.from(start - link.at))
+        }
+        *self.buffer_mut(to.base) = written.move()
         Ok(())
     }
+}
+
+/// The number that at most 8 bytes hold, the low byte first.
+fn number_of(bytes: &[u8]) -> u64 {
+    mut bits = 0_u64
+    for nth in (0..bytes.len()).rev() {
+        bits = bits << 8 | u64.from(bytes[nth])
+    }
+    bits
 }

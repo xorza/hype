@@ -84,6 +84,8 @@ local enum Base {
     Stack(value: SlotId),
     /// A block of the heap.
     Heap(value: AllocationId),
+    /// What a pointer read after its life ended points into. `Pointer.life` is its identity then.
+    Ended,
     /// None: a number read as a pointer, its offset the number, which points to values of no
     /// byte alone, as Rust's
     /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
