@@ -46,7 +46,16 @@ pub struct Within {
 
 /// A local, and where it is made: in another member, or in itself.
 @derive(Copy)
-struct Member { local: LocalId, size: u64, root: usize, offset: u64 }
+struct Member {
+    local: LocalId,
+    size: u64,
+    root: usize,
+    offset: u64,
+    /// The one before it in the list of those that are made in its root.
+    before: Option<usize>,
+    /// Of a root the last in that list, which ends with itself.
+    last: usize,
+}
 
 @derive(Copy, Eq)
 struct Goes { into: usize, offset: u64 }
@@ -122,9 +131,7 @@ impl Within {
     pub fn begins_alone(self: &Self, local: LocalId) -> bool {
         let nth = self.member_of[local.index()] else { return true }
         let Member(root:, ..) = self.members[nth]
-        (0..self.members.len()).all(|other| {
-            other == nth || self.members[other].root != root || !has(self.begins.of(nth), other)
-        })
+        self.made_in(root).all(|other| other == nth || !has(self.begins.of(nth), other))
     }
 
     /// Every local has memory of its own.
@@ -201,7 +208,8 @@ impl Within {
         }
         let member = self.members.len()
         let size = known_layout(program, mir.locals[local].ty).size
-        self.members.push(Member(local:, size:, root: member, offset: 0))
+        let last = member
+        self.members.push(Member(local:, size:, root: member, offset: 0, before: None, last:))
         self.goes.push(None)
         self.comes.push(None)
         self.comes_next.push(None)
@@ -479,10 +487,17 @@ impl Within {
             if root == member || !self.may_lie(member, root, of_into + offset, into) {
                 continue
             }
-            for other in 0..self.members.len() {
-                if self.members[other].root == member {
-                    self.members[other].root = root
-                    self.members[other].offset += of_into + offset
+            let before = self.members[root].last
+            self.members[root].last = self.members[member].last
+            mut next = Some(self.members[member].last)
+            // Each member is in one list.
+            while next is Some(nth) {
+                let made = &mut self.members[nth]
+                made.root = root
+                made.offset += of_into + offset
+                next = made.before
+                if next is None {
+                    made.before = Some(before)
                 }
             }
         }
@@ -490,18 +505,35 @@ impl Within {
 
     /// Whether all that is made in `member` may lie `offset` bytes into `root`, being `into` the one that it goes to.
     fn may_lie(self: &Self, member: usize, root: usize, offset: u64, into: usize) -> bool {
-        (0..self.members.len()).all(|a| {
-            self.members[a].root != member ||
-                (0..self.members.len()).all(|b| {
-                    let start = self.members[a].offset + offset
-                    let Member(root: of_b, offset: at, size:, ..) = self.members[b]
-                    of_b != root ||
-                        a == member && b == into ||
-                        start >= at + size ||
-                        at >= start + self.members[a].size ||
-                        !(has(self.apart.of(a), b) || has(self.apart.of(b), a))
-                })
+        self.made_in(member).all(|a| {
+            let start = self.members[a].offset + offset
+            let end = start + self.members[a].size
+            self.made_in(root).all(|b| {
+                let Member(offset: at, size:, ..) = self.members[b]
+                a == member && b == into ||
+                    start >= at + size ||
+                    at >= end ||
+                    !(has(self.apart.of(a), b) || has(self.apart.of(b), a))
+            })
         })
+    }
+
+    /// Those that are made in the memory of a root, itself among them.
+    fn made_in(self: &Self, root: usize) -> MadeIn {
+        MadeIn(members: self.members.as_slice(), next: Some(self.members[root].last))
+    }
+}
+
+/// The members of a list, in turn.
+struct MadeIn { members: &[Member], next: Option<usize> }
+
+impl Iterator for MadeIn {
+    type Item = usize
+
+    fn next(self: &mut Self) -> Option<usize> {
+        let nth = self.next else { return None }
+        self.next = self.members[nth].before
+        Some(nth)
     }
 }
 

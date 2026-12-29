@@ -134,12 +134,12 @@ impl Tracker {
             _ => return writer.mark(mark.variable, mark.bytes, mark.shown),
         }
         let told = Bytes(offset: home.offset + mark.bytes.offset, size: mark.bytes.size)
-        pieces.each_left(slot, |left| {
+        for left in pieces.left(slot) {
             if left.common(told) is Some(Bytes(offset:, size:)) {
                 let bytes = Bytes(offset: offset - home.offset, size:)
                 writer.mark(mark.variable, bytes, Shown.Home)
             }
-        })
+        }
     }
 
     /// What an instruction of the function before says of the variables in the slot it writes, where that is

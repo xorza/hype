@@ -13,6 +13,7 @@ use core.alloc.Heap
 use core.cmp.{max, min}
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
+use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Unbuilt
@@ -97,9 +98,13 @@ pub struct Building {
     result: Option<ValueId>,
     /// Of a function that may wait, which is built as its `run`.
     frame: Option<&Frame>,
-    /// The hidden tag last read, up to the switch by which its block ends.
+    /// The hidden tag last read, up to the switch by which its block ends: `None` between blocks.
     hidden: Option<HiddenRead>,
 }
+
+/// What the switch at a block's end tests.
+@derive(Copy)
+enum Switched { Number(value: ValueId), Variant(read: HiddenRead) }
 
 /// A hidden tag that was read to tell the variant of an enum.
 @derive(Copy)
@@ -376,7 +381,6 @@ impl Building {
         self.written_at(if statements.is_empty() { node } else { mir.nodes[statements.start()] })
         let started = self.out.start_block(&[], self.origin)
         assert(started == self.target(block))
-        self.hidden = None
         for nth in statements {
             // A local has its memory for the whole call.
             match mir.statements[nth] {
@@ -405,16 +409,17 @@ impl Building {
             // A drop that is left ends a value whose type has nothing to run.
             .Goto(next) | .Drop(next:, ..) => self.goto(next),
             .Switch(value:, cases:, otherwise:) => {
-                let hidden = self.hidden_read(value)
-                let value = self.scalar(value).value
+                let switched = self.switched(value)
                 let cases = mir.cases(cases)
                 if cases.is_empty() {
                     self.goto(otherwise)
                 }
                 for nth in 0..cases.len() {
-                    let test = match hidden {
-                        Some(read) => self.variant_test(read, usize.from(cases[nth].value)),
-                        None => Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value)),
+                    let test = match switched {
+                        .Variant(read) => self.variant_test(read, usize.from(cases[nth].value)),
+                        .Number(value) => {
+                            Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value))
+                        },
                     }
                     let is_last = nth + 1 == cases.len()
                     // The next case's block is the one written next.
@@ -449,6 +454,7 @@ impl Building {
             },
             .Return => self.returned(),
         }
+        assert(self.hidden is None)
         Ok(())
     }
 
@@ -808,13 +814,14 @@ impl Building {
         }
     }
 
-    /// The hidden tag whose variant's position a switch on `value` is by, where that is one.
-    fn hidden_read(self: &Self, value: Operand) -> Option<HiddenRead> {
-        let read = self.hidden?
-        match value {
-            .Copy(place) | .Move(place) if place.local == read.position => Some(read),
-            _ => None,
+    /// What a switch on `value` tests. It takes the hidden tag last read, whose variant's position nothing
+    /// but the switch may read.
+    fn switched(self: &mut Self, value: Operand) -> Switched {
+        let read = replace(&mut self.hidden, None) else {
+            return Switched.Number(self.scalar(value).value)
         }
+        assert(value.place() is Some(place) && place.local == read.position)
+        Switched.Variant(read)
     }
 
     /// The test that an enum holds `variant`, by its hidden tag.
@@ -938,6 +945,7 @@ impl Building {
                     .Hidden(tag) => {
                         let Spare(offset:, scalar:, ..) = tag.spare
                         let held = self.load_at(at.base, at.offset + offset, Access.of_tag(scalar))
+                        assert(self.hidden is None)
                         // The switch tests what is held, so its position is written nowhere.
                         self.hidden = Some(HiddenRead(position: place.local, tag:, held:))
                     },
@@ -1094,9 +1102,11 @@ impl Building {
 
     /// How many values of `stride` bytes `pointer` is past `origin`, a whole number of them: the
     /// bytes between them, shifted by the twos in the stride, then by the number that times the rest
-    /// of it is 1 in 64 bits.
+    /// of it is 1 in 64 bits. Of values of no bytes it is undefined, so it is any number.
     fn distance(self: &mut Self, pointer: ValueId, origin: ValueId, stride: u64) -> ValueId {
-        assert(stride > 0)
+        if stride == 0 {
+            return self.push(Op.Undefined, Class.Word)
+        }
         mut value = self.int(BinOp.SubWrapping, pointer, origin)
         mut odd = stride
         mut twos = 0_u64

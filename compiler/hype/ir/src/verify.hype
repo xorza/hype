@@ -8,14 +8,15 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use dominators.Dominators
-use function.{Block, BlockId, ENTRY, End, Function, Origin}
-use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use function.{Block, BlockId, ENTRY, End, Function, OWN, Origin, Slot}
+use inst.{Access, Address, Class, Cond, Inst, Op, Scaled, Test, TurnWidth, ValueId}
 use lanes.Lanes
+use run.builder.Builder
 use sema.value.bin_op.BinOp
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
 use syntax.number_type.{IntType, U8}
-use variable.Mark
+use variable.{Base, Bytes, Home, Mark, Shown, Variable, word_variable}
 
 /// What is wrong with a function.
 @derive(Copy, Eq, Show)
@@ -41,6 +42,12 @@ export enum Fault {
     WrongMark(block: BlockId, nth: usize),
     /// An instruction has the address of a slot that the function has not.
     NoSlot(value: ValueId),
+    /// An operator or a number that an instruction holds is none that it takes.
+    WrongNumber(value: ValueId),
+    /// The call that code stands in the place of is not before it.
+    WrongOrigin(origin: Id<Origin>),
+    /// Whether the function is given where its result goes is not what its signature says.
+    WrongResultPlace,
     /// The function takes something other than its signature says.
     WrongParams,
     /// It returns something other than that.
@@ -74,6 +81,11 @@ export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fa
             }
         }
         panic("one block is not reached")
+    }
+    for id in function.origins.ids() {
+        if function.origins[id].inlined_at is Some(call) && call.index() >= id.index() {
+            fail Fault.WrongOrigin(id)
+        }
     }
     let blocks_of = blocks_of(heap, function, stage)?
     let checked = Checked(function:, stage:, blocks_of: blocks_of.move(), dominators: &dominators)
@@ -127,6 +139,9 @@ impl Checked {
         for nth in block.insts {
             let value = ValueId.new(nth)
             let inst = function.insts[value]
+            if !is_stated(inst) {
+                fail Fault.WrongNumber(value)
+            }
             let operands = inst.op.operands()
             self.are_given(id, nth, operands.own())?
             self.are_given(id, nth, function.list(operands.listed))?
@@ -217,10 +232,10 @@ impl Checked {
         Ok(())
     }
 
-    /// Two values of one class, words where their signs are left out.
+    /// Two words or two floats of one class, words where their signs are left out.
     fn test(self: &Self, block: BlockId, test: Test) -> Result<(), Fault> {
         let class = self.function.insts[test.lhs].class
-        if class == Class.Nothing || test.cond.is_unsigned() && class != Class.Word {
+        if class != Class.Word && (class.float() is None || test.cond.is_unsigned()) {
             fail Fault.WrongClass(block:, value: test.lhs)
         }
         self.reads(block, test.rhs, class)
@@ -305,6 +320,24 @@ impl Checked {
             }
         }
         Ok(())
+    }
+}
+
+/// Whether the operator and the numbers of an instruction are among those it takes.
+fn is_stated(inst: Inst) -> bool {
+    match inst.op {
+        .Int(op:, ..) => !op.is_comparison(),
+        .Float(op:, ..) => op is .Mul | .Div | .Add | .Sub,
+        .FloatUnary(op:, ..) => op is .Neg | .Sqrt | .Floor | .Ceil | .Trunc,
+        .Count(op:, ..) => op is .CountOnes | .LeadingZeros | .TrailingZeros,
+        .VectorShift(op:, ..) => op is .Shl | .Shr,
+        .RotateLeft(width:, by:, ..) => 1 <= by && u64.from(by) < width.bits(),
+        .Concat(by:, ..) => u64.from(by) < inst.class.bytes(),
+        .Load(from: at, ..) | .Store(to: at, ..) => match at.index {
+            Some(index) => index.by is 1 | 2 | 4 | 8,
+            None => true,
+        },
+        _ => true,
     }
 }
 
@@ -459,11 +492,54 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         // A negation of floats, said to give a word.
         (op: Op.FloatUnary(op: UnOp.Neg, value: v(3)), fault: Fault.WrongResult(v(4))),
         (op: Op.Param, fault: Fault.WrongRow(b(1))),
+        // Operators and numbers that it takes none of.
+        (op: operator(BinOp.Lt), fault: Fault.WrongNumber(v(4))),
+        (op: Op.Float(op: BinOp.Rem, lhs: v(2), rhs: v(2)), fault: Fault.WrongNumber(v(4))),
+        (op: Op.FloatUnary(op: UnOp.Not, value: v(2)), fault: Fault.WrongNumber(v(4))),
+        (op: Op.Count(op: UnOp.Neg, value: v(3)), fault: Fault.WrongNumber(v(4))),
+        (op: shifted(BinOp.Add), fault: Fault.WrongNumber(v(4))),
+        (op: turned(TurnWidth.W32, 0), fault: Fault.WrongNumber(v(4))),
+        (op: turned(TurnWidth.W32, 32), fault: Fault.WrongNumber(v(4))),
+        (op: turned(TurnWidth.W64, 64), fault: Fault.WrongNumber(v(4))),
+        // It gives a word here, of no more than 8 bytes.
+        (op: Op.Concat(by: 8, low: v(3), high: v(3)), fault: Fault.WrongNumber(v(4))),
+        (op: Op.Load(access: Access.Word, from: scaled(3)), fault: Fault.WrongNumber(v(4))),
+        (op: store(scaled(0)), fault: Fault.WrongNumber(v(4))),
     ]
     for (op:, fault:) in &ops {
         mut function = a_loop(heap)
         function.insts[v(4)].op = *op
         refused(heap, &function, *fault)
+    }
+
+    // The last of each that it takes.
+    for op in &[
+        operator(BinOp.MulWrapping),
+        turned(TurnWidth.W32, 31),
+        turned(TurnWidth.W64, 63),
+        Op.Load(access: Access.Word, from: scaled(8)),
+    ] {
+        mut function = a_loop(heap)
+        function.insts[v(4)].op = *op
+        assert(verify(heap, &function, Stage.Finished) is Ok(_))
+    }
+
+    // Vectors have no order, nor are they equal.
+    mut function = a_loop(heap)
+    function.insts[v(2)] = Inst(op: Op.Undefined, class: Class.V128, origin: OWN)
+    let alike = Test(cond: Cond.Eq, lhs: v(2), rhs: v(2))
+    function.blocks[b(1)].end = End.Branch(test: alike, yes: b(2), no: b(3))
+    refused(heap, &function, Fault.WrongClass(block: b(1), value: v(2)))
+
+    // A call that stands in its own place, or in that of one after it.
+    for inlined_at in 1..=2_usize {
+        mut function = a_loop(heap)
+        for nth in 1..=2_usize {
+            mut origin = function.origins[OWN]
+            origin.inlined_at = Some(Id.new(if nth == 1 { inlined_at } else { 0 }))
+            function.origins.push(origin).drop()
+        }
+        refused(heap, &function, Fault.WrongOrigin(Id.new(1)))
     }
 
     // The list holds what the first block, the third and the last give, a value each.
@@ -506,4 +582,80 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
     mut function = a_loop(heap)
     function.blocks[b(2)].insts = Run.new(6, 6)
     refused(heap, &function, Fault.WrongRow(b(2)))
+}
+
+@when(test)
+fn operator(op: BinOp) -> Op {
+    Op.Int(op:, ty: IntType.Usize, lhs: v(3), rhs: v(0))
+}
+
+@when(test)
+fn shifted(op: BinOp) -> Op {
+    Op.VectorShift(op:, lanes: Lanes.U8, value: v(3), count: v(3))
+}
+
+@when(test)
+fn turned(width: TurnWidth, by: u32) -> Op {
+    Op.RotateLeft(width:, value: v(3), by:)
+}
+
+@when(test)
+fn scaled(by: u8) -> Address {
+    Address(base: v(0), index: Some(Scaled(value: v(3), by:)), offset: 0)
+}
+
+@when(test)
+fn store(to: Address) -> Op {
+    Op.Store(access: Access.Word, to:, value: v(3))
+}
+
+test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {
+    let own = Id<Variable>.new(0)
+    let home = Some(Home(base: Base.Value(v(0)), offset: 0))
+    // A word and one with a home, of which a block reads its parameter 2 and gives 3 and 4.
+    let function = |marks: &[Mark]| {
+        mut builder = Builder.new(heap)
+        builder.function.variables.push(word_variable(0)).drop()
+        mut other = word_variable(1)
+        other.home = home
+        builder.function.variables.push(other).drop()
+        builder.function.slots.push(Slot(size: 8, align: 8)).drop()
+        let first = builder.start(1)
+        let one = builder.constant(1)
+        builder.jump(1, &[one])
+        builder.start(1).drop()
+        let sum = builder.past(first, 8)
+        builder.function.marks.push_all(marks)
+        builder.give(sum)
+        builder.function.move()
+    }
+    let word = Bytes(offset: 0, size: 8)
+    let mark = |before: usize, shown: Shown| Mark(before:, variable: own, bytes: word, shown:)
+    let right = mark(5, Shown.Value(v(4)))
+    let homed = Mark(before: 3, variable: Id.new(1), bytes: word, shown: Shown.Home)
+    let all = [
+        mark(3, Shown.Value(v(2))),
+        homed,
+        mark(4, Shown.Address(slot: Id.new(0), offset: 0)),
+        right,
+        mark(5, Shown.Nowhere),
+    ]
+    assert(verify(heap, &function(&all), Stage.Finished) is Ok(_))
+    let wrong = [
+        // Not given yet, and in a block that need not have run.
+        mark(4, Shown.Value(v(4))),
+        mark(3, Shown.Value(v(9))),
+        mark(4, Shown.Address(slot: Id.new(1), offset: 0)),
+        mark(3, Shown.Home),
+        Mark(before: 3, variable: own, bytes: Bytes(offset: 4, size: 8), shown: Shown.Nowhere),
+        // Before the block's first instruction, and past its end.
+        mark(2, Shown.Nowhere),
+        mark(6, Shown.Nowhere),
+    ]
+    for mark in &wrong {
+        refused(heap, &function(&[*mark]), Fault.WrongMark(block: b(1), nth: 0))
+    }
+    // The second stands before the first.
+    let turned = [mark(4, Shown.Nowhere), mark(3, Shown.Nowhere)]
+    refused(heap, &function(&turned), Fault.WrongMark(block: b(1), nth: 1))
 }

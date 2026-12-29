@@ -57,6 +57,8 @@ struct Shape {
     returned: Vec<Class>,
     /// Whether more may follow what it takes.
     is_open: bool,
+    /// Whether what it takes first is where its result goes, which nothing else reaches then.
+    has_result: bool,
 }
 
 impl Shape {
@@ -72,6 +74,8 @@ impl Shape {
                 results: Vec.from(heap, [Class.Word]),
                 returned: Vec.from(heap, [Class.Word]),
                 is_open: false,
+                // Who calls a run to go on gives where the frame is.
+                has_result: false,
             )
         }
         let def = program.instances[instance].def
@@ -93,6 +97,7 @@ impl Shape {
             results: Vec.new(heap),
             returned: Vec.new(heap),
             is_open: false,
+            has_result: false,
         )
         add_params(program, leaves, linkage, types, &mut shape.params)
         match leaves.passed(program, linkage, Way.Returned, types.ret) {
@@ -100,10 +105,12 @@ impl Shape {
                 add_leaves(leaves, run, &mut shape.results)
                 add_leaves(leaves, run, &mut shape.returned)
             },
-            .ByAddress => if linkage == Linkage.Extern &&
-                    CRules.of(program.target).returns_address() {
+            // C may reach the memory by another pointer.
+            .ByAddress if linkage == Linkage.Extern => if CRules.of(program.target)
+                .returns_address() {
                 shape.returned.push(Class.Word)
             },
+            .ByAddress => shape.has_result = true,
         }
         shape.move()
     }
@@ -137,6 +144,9 @@ pub fn check_signatures(
     function: &Function,
 ) -> Result<(), Fault> {
     let own = Shape.of_instance(heap, program, leaves, instance)
+    if function.has_result != own.has_result {
+        fail Fault.WrongResultPlace
+    }
     let params = function.blocks[ENTRY].params
     if params.len() != own.params.len() {
         fail Fault.WrongParams
@@ -236,12 +246,30 @@ comptime CALLS: &Str = "
     fn calls_many() { unsafe { many(1, 2.5_f64, 3_i64).drop() } }
     fn calls_at(f: extern fn(Large) -> Large) { unsafe { f(Large(a: 1, b: 2, c: 3)).drop() } }
 
+    @intrinsic
+    unsafe fn start_run(job: &mut async fn())
+    @intrinsic
+    unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+    @intrinsic
+    async unsafe fn end_turn()
+    async fn next(a: i64) -> i64 {
+        unsafe { end_turn().await() }
+        a + 1
+    }
+    async fn waits(a: i64) { next(a).await().drop() }
+    fn run(job: &mut async fn()) {
+        unsafe { start_run(job) }
+        mut task = 0_u8
+        while !unsafe { resume(job, &mut task) } { }
+    }
+
     fn main() {
         calls_sum()
         calls_large()
         calls_for_c()
         calls_many()
         calls_at(for_c)
+        run(async || { waits(1).await() })
     }
 "
 
@@ -331,6 +359,32 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
         assert(past == Err(Fault.WrongReturn(ENTRY)))
         let to_c = fault_of(heap, program, "for_c", |function| give(function, NO_RUN))
         assert(to_c == if *gives_address { Err(Fault.WrongReturn(ENTRY)) } else { Ok(()) })
+
+        // The run of one that may wait is given its frame and the task, and gives a word.
+        let two = fault_of(heap, program, "waits", |function| {
+            let values = function.push_list(&words)
+            give(function, values)
+        })
+        assert(two == Err(Fault.WrongReturn(ENTRY)))
+        mut run = first
+        let alone = fault_of(heap, program, "waits", |function| {
+            let (value:, args:, ..) = call_of(function)
+            run = value
+            pass(function, Run.new(args.start(), args.start() + 1))
+        })
+        assert(alone == Err(Fault.WrongArgument(call: run, nth: 1)))
+
+        // Where the result of `large` goes is what nothing else reaches, but not that of one for C.
+        for (name:, is_apart:) in &[
+            (name: "large", is_apart: true),
+            (name: "for_c", is_apart: false),
+        ] {
+            let turned = fault_of(heap, program, *name, |function| {
+                assert(function.has_result == *is_apart)
+                function.has_result = !*is_apart
+            })
+            assert(turned == Err(Fault.WrongResultPlace))
+        }
 
         for (name:, is_open:) in &[
             (name: "calls_sum", is_open: false),

@@ -1,7 +1,7 @@
 use build.Builder
 use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.marker.{Copy, Sync}
 use core.mem.replace
@@ -115,23 +115,7 @@ impl Functions {
         forms: &mut Forms,
     ) -> Result<Self, Unbuilt> {
         let steps = Steps(heap:, program:, verify:)
-        mut workers: Vec<Worker> = Vec.new(heap)
-        for _ in 0..WORKERS_MAX {
-            workers.push(
-                Worker(
-                    builder: Builder.new(heap),
-                    rewriter: Rewriter.new(heap, &program.data),
-                    threader: Threader.new(heap),
-                    searcher: Searcher.new(heap),
-                    hoister: Hoister.new(heap),
-                    inliner: Inliner.new(heap),
-                    work: Function.new(heap),
-                    next: Function.new(heap),
-                    made: Vec.new(heap),
-                    error: None,
-                ),
-            )
-        }
+        mut workers = workers(steps)
         mut reached = Reached.new(heap, program, entry)
         mut functions = build_all(steps, &mut reached, workers.as_mut_slice(), forms)?
         let calls = calls_of(heap, &reached, functions.as_slice())
@@ -150,48 +134,8 @@ impl Functions {
         )
         inlining.run(workers.as_mut_slice())
 
-        // What every call was put in the place of is reached no more.
-        let Finished(places:, first:, made:, ..) = inlining.finished.move()
-        mut functions: Vec<Option<Function>> = Vec.new(heap)
-        for function in first.move() {
-            functions.push(Some(function.move()))
-        }
-        mut nth = 0_usize
-        for made in made.move() {
-            let Made(function:, ..) = made.into_value() else { panic("each is made") }
-            if function.move() is Some(function) {
-                functions[nth] = Some(function.move())
-            }
-            nth += 1
-        }
-        let running = workers_for(functions.len())
-        mut reached = Reached.new(heap, program, entry)
-        // An instance is met once, so this ends after the program's.
-        mut next = 0_usize
-        while next < reached.list.len() {
-            let instance = reached.list[next]
-            next += 1
-            let place = places.get(&instance) else { panic("it was reached before") }
-            let function = replace(&mut functions[*place], None) else { panic("it is met once") }
-            reached.function(&function)
-            workers[next % running].made.push((nth: next - 1, function: function.move()))
-        }
-        Threads.each(&mut workers[..running], |worker| {
-            mut made = replace(&mut worker.made, Vec.new(heap))
-            for (nth:, function:) in &mut made {
-                finish(steps, worker, reached.list[*nth], function)
-            }
-            worker.made = made.move()
-        })
-        mut left = Functions(list: Map.new(heap), calls_library: false)
-        mut nth = 0_usize
-        for function in gather(heap, workers.as_mut_slice(), next) {
-            let function = function.move() else { panic("each is made") }
-            left.calls_library = left.calls_library || calls_library(program, &function)
-            left.list.insert(reached.list[nth], function.move()).drop()
-            nth += 1
-        }
-        Ok(left.move())
+        let (functions:, places:) = inlining.into_functions()
+        Ok(finish_reached(steps, workers.as_mut_slice(), entry, functions.move(), &places))
     }
 
     /// Appends every function as text.
@@ -200,6 +144,27 @@ impl Functions {
             dump(program, *instance, function, out)
         }
     }
+}
+
+/// What each thread makes functions with.
+fn workers(steps: Steps) -> Vec<Worker> {
+    let Steps(heap:, program:, ..) = steps
+    (0..WORKERS_MAX)
+        .map(
+            |_| Worker(
+                builder: Builder.new(heap),
+                rewriter: Rewriter.new(heap, &program.data),
+                threader: Threader.new(heap),
+                searcher: Searcher.new(heap),
+                hoister: Hoister.new(heap),
+                inliner: Inliner.new(heap),
+                work: Function.new(heap),
+                next: Function.new(heap),
+                made: Vec.new(heap),
+                error: None,
+            ),
+        )
+        .collect(heap)
 }
 
 /// Builds each function a program reaches, by their places.
@@ -215,9 +180,13 @@ fn build_all{Threads}(
 ) -> Result<Vec<Function>, Unbuilt> {
     mut functions: Vec<Function> = Vec.new(steps.heap)
     build_reached(steps, reached, workers, forms, &mut functions)?
-    if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
+    let program = steps.program
+    if program.target.os == Os.Linux &&
+            functions.iter().any(|function| calls_library(program, function)) {
         link_threads(steps, functions.as_mut_slice(), reached, &mut workers[0].builder.leaves)?
         build_reached(steps, reached, workers, forms, &mut functions)?
+        // Those that the threads call are of libraries too.
+        check_imports(steps, functions.as_slice())?
     }
     Ok(functions.move())
 }
@@ -238,9 +207,9 @@ fn imported(program: &Program, op: Op) -> Option<DefId> {
     }
 }
 
-/// Whether a function or a variable of a library is named, on Linux: an error where two of one name
-/// are, of two libraries, or two libraries by one name.
-fn loads_library(steps: Steps, functions: &[Function]) -> Result<bool, Unbuilt> {
+/// Refuses two functions or variables of one name that are of two libraries, and two libraries by one name, as
+/// Linux looks a name up in every library.
+fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
     let Steps(heap:, program:, ..) = steps
     mut called: Map<&Str, DefId> = Map.new(heap)
     mut files: Map<&Str, DefId> = Map.new(heap)
@@ -262,7 +231,7 @@ fn loads_library(steps: Steps, functions: &[Function]) -> Result<bool, Unbuilt> 
             files.insert(file, other).drop()
         }
     }
-    Ok(!called.is_empty())
+    Ok(())
 }
 
 /// Puts the C library's threads in the place of the library's own: what loads a library needs them, and
@@ -425,6 +394,44 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) {
     steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
 }
 
+/// Does what comes last to each function that `entry` still reaches, by several threads: what every call was put
+/// in the place of is reached no more.
+fn finish_reached{Threads}(
+    steps: Steps,
+    workers: &mut [Worker],
+    entry: InstanceId,
+    functions: Vec<Function>,
+    places: &Map<InstanceId, usize>,
+) -> Functions {
+    let Steps(heap:, program:, ..) = steps
+    mut functions = functions.move()
+    let running = workers_for(functions.len())
+    mut reached = Reached.new(heap, program, entry)
+    // An instance is met once, so this ends after the program's.
+    mut count = 0_usize
+    while count < reached.list.len() {
+        let place = places.get(&reached.list[count]) else { panic("it was reached before") }
+        let function = replace(&mut functions[*place], Function.new(heap))
+        reached.function(&function)
+        workers[count % running].made.push((nth: count, function: function.move()))
+        count += 1
+    }
+    Threads.each(&mut workers[..running], |worker| {
+        mut made = replace(&mut worker.made, Vec.new(heap))
+        for (nth:, function:) in &mut made {
+            finish(steps, worker, reached.list[*nth], function)
+        }
+        worker.made = made.move()
+    })
+    mut finished = Functions(list: Map.new(heap), calls_library: false)
+    for (at: nth, item: function) in gather(heap, workers, count).into_iter().enumerate() {
+        let function = function.move() else { panic("each is made") }
+        finished.calls_library = finished.calls_library || calls_library(program, &function)
+        finished.list.insert(reached.list[nth], function.move()).drop()
+    }
+    finished
+}
+
 /// What is done to a function that is final, in this order.
 @derive(Copy)
 enum LastStep { Hoist, Search }
@@ -493,6 +500,19 @@ impl Inlining {
                 self.make(worker, order[nth])
             }
         })
+    }
+
+    /// Each function with what it calls in it, by its place.
+    fn into_functions(self: Self) -> (functions: Vec<Function>, places: Map<InstanceId, usize>) {
+        let Finished(places:, first:, made:, ..) = self.finished.move()
+        mut functions = first.move()
+        for (at: nth, item: made) in made.move().into_iter().enumerate() {
+            let Made(function:, ..) = made.into_value() else { panic("each is made") }
+            if function.move() is Some(function) {
+                functions[nth] = function.move()
+            }
+        }
+        (functions: functions.move(), places: places.move())
     }
 
     /// Has the function at `place` be made, and first those that go into it. Another thread took each of these before, as they stand before it
@@ -572,8 +592,10 @@ fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Laye
         for inst in &function.insts {
             if inst.op is .Call(callee: .Function(callee), ..) {
                 calls[reached.place(callee)] += 1
-            } else {
-                each_named(program, inst.op, |instance| named.push(reached.place(instance)))
+                continue
+            }
+            for instance in named_functions(program, inst.op) {
+                named.push(reached.place(instance))
             }
         }
     }
@@ -629,28 +651,45 @@ impl Reached {
 
     /// Meets what a function names, in the order it does.
     fn function(self: &mut Self, function: &Function) {
-        let program = self.program
         for inst in &function.insts {
-            each_named(program, inst.op, |instance| self.meet(instance))
+            for instance in named_functions(self.program, inst.op) {
+                self.meet(instance)
+            }
         }
     }
 }
 
-/// Runs `then` with each function an instruction names, in turn.
-fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
-    match op {
-        .Call(callee: .Extern(instance), ..) if program.is_extern(instance) => { },
+/// The functions that an instruction names, in turn.
+struct NamedFunctions { one: Option<InstanceId>, slots: &[InstanceId] }
+
+impl Iterator for NamedFunctions {
+    type Item = InstanceId
+
+    fn next(self: &mut Self) -> Option<InstanceId> {
+        if replace(&mut self.one, None) is Some(instance) {
+            return Some(instance)
+        }
+        let first = self.slots.first() else { return None }
+        self.slots = &self.slots[1..]
+        Some(*first)
+    }
+}
+
+fn named_functions(program: &Program, op: Op) -> NamedFunctions {
+    let one = match op {
+        .Call(callee: .Extern(instance), ..) if program.is_extern(instance) => None,
         .Call(callee: .Function(instance), ..) |
         .Call(callee: .Extern(instance), ..) |
         .Name(.Function(instance)) |
         .Name(.ThreadEntry(instance)) |
         .Name(.FaultEntry(instance)) |
-        .Syscall(run: Some(instance), ..) => then(instance),
+        .Syscall(run: Some(instance), ..) => Some(instance),
         // Those of a table are its slots', whichever of them are called. A table it names calls
         // some of the same.
-        .Name(.Table(table)) => for instance in program.tables.slots(table) {
-            then(*instance)
+        .Name(.Table(table)) => {
+            return NamedFunctions(one: None, slots: program.tables.slots(table))
         },
-        _ => { },
+        _ => None,
     }
+    NamedFunctions(one:, slots: &[])
 }

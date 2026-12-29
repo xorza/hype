@@ -1,10 +1,12 @@
 //! What a function in the form does, an instruction at a time.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.vec.Vec
 use function.{Origin, Slot}
 use lanes.{Lanes, VectorOp}
 use name.Name
@@ -774,28 +776,112 @@ impl Op {
     }
 }
 
-test "mapping reads the operands in the same order as listing them" fn() {
-    let base = ValueId.new(1)
-    let index = ValueId.new(2)
-    let value = ValueId.new(3)
-    let at = Address(base:, index: Some(Scaled(value: index, by: 4)), offset: 8)
-    for op in &[
-        Op.Load(access: Access.U32, from: at),
-        Op.Store(access: Access.U32, to: at, value:),
-        Op.Narrowed(low: base, high: Some(index)),
-        Op.Narrowed(low: base, high: None),
-        Op.Call(callee: Callee.Slot(table: base, slot: 0), args: NO_RUN),
-        Op.AtomicCompareSwap(at: base, old: index, new: value),
-    ] {
+test "mapping reads the operands in the same order as listing them" fn(heap: Heap) {
+    let a = ValueId.new(1)
+    let b = ValueId.new(2)
+    let c = ValueId.new(3)
+    let d = ValueId.new(4)
+    let past = Address(base: a, index: Some(Scaled(value: b, by: 4)), offset: 8)
+    let test = Test(cond: Cond.Below, lhs: a, rhs: b)
+    let run = Run.new(5, 7)
+    let of = |own: &[ValueId], listed: Run| (own: Vec.from_slice(heap, own), listed:)
+    let none = || of(&[], NO_RUN)
+    let one = || of(&[a], NO_RUN)
+    let two = || of(&[a, b], NO_RUN)
+    let three = || of(&[a, b, c], NO_RUN)
+    let cases = [
+        (op: Op.Param, reads: none()),
+        (op: Op.Const(1), reads: none()),
+        (op: Op.Undefined, reads: none()),
+        (op: Op.Name(Name.Function(Id.new(0))), reads: none()),
+        (op: Op.Slot(Id.new(0)), reads: none()),
+        (op: Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: a, rhs: b), reads: two()),
+        (op: Op.Float(op: BinOp.Add, lhs: a, rhs: b), reads: two()),
+        (op: Op.FloatUnary(op: UnOp.Neg, value: a), reads: one()),
+        (op: Op.MulAdd(a:, b:, c:), reads: three()),
+        (op: Op.Count(op: UnOp.CountOnes, value: a), reads: one()),
+        (op: Op.RotateLeft(width: TurnWidth.W64, value: a, by: 1), reads: one()),
+        (op: Op.SwapBytes(width: SwapWidth.B8, value: a), reads: one()),
+        (op: Op.Compare(test), reads: two()),
+        (op: Op.Extend(ty: IntType.Usize, value: a), reads: one()),
+        (op: Op.IntToFloat(ty: IntType.Usize, value: a), reads: one()),
+        (op: Op.FloatToInt(ty: IntType.Usize, value: a), reads: one()),
+        (op: Op.FloatToFloat(a), reads: one()),
+        (op: Op.Bits(a), reads: one()),
+        (op: Op.Vector(op: VectorOp.Add, lanes: Lanes.U8, lhs: a, rhs: b), reads: two()),
+        (op: Op.VectorShift(op: BinOp.Shl, lanes: Lanes.U8, value: a, count: b), reads: two()),
+        (op: Op.VectorMulAdd(lanes: Lanes.F32, a:, b:, c:), reads: three()),
+        (op: Op.Splat(lanes: Lanes.U8, value: a), reads: one()),
+        (op: Op.Lookup(table: a, places: b), reads: two()),
+        (op: Op.Select(mask: a, yes: b, no: c), reads: three()),
+        (op: Op.Concat(by: 1, low: a, high: b), reads: two()),
+        (op: Op.Reversed(lanes: Lanes.U8, value: a), reads: one()),
+        (op: Op.Widened(is_upper: true, value: a), reads: one()),
+        (op: Op.Narrowed(low: a, high: Some(b)), reads: two()),
+        (op: Op.Narrowed(low: a, high: None), reads: one()),
+        (op: Op.LaneBits(lanes: Lanes.U8, mask: a), reads: one()),
+        (op: Op.Load(access: Access.U32, from: Address.of(a)), reads: one()),
+        (op: Op.Load(access: Access.U32, from: past), reads: two()),
+        (op: Op.Store(access: Access.U32, to: Address.of(a), value: b), reads: two()),
+        (op: Op.Store(access: Access.U32, to: past, value: c), reads: three()),
+        (op: Op.Copy(to: a, from: b, size: 8), reads: two()),
+        (op: Op.Fresh(at: a, size: 8), reads: one()),
+        (op: Op.Hidden(a), reads: one()),
+        (op: Op.EvenTiming(is_on: a, by: EvenTiming.Asked), reads: one()),
+        (op: Op.AtomicLoad(a), reads: one()),
+        (op: Op.AtomicStore(at: a, value: b), reads: two()),
+        (op: Op.AtomicCompareSwap(at: a, old: b, new: c), reads: three()),
+        (op: Op.AtomicSwap(at: a, new: b), reads: two()),
+        (op: Op.Check(test:, kind: PanicKind.Overflow), reads: two()),
+        (op: Op.Holds(test), reads: two()),
+        (op: Op.Call(callee: Callee.Function(Id.new(0)), args: run), reads: of(&[], run)),
+        (op: Op.Call(callee: Callee.Extern(Id.new(0)), args: run), reads: of(&[], run)),
+        (
+            op: Op.Call(callee: Callee.Pointer(function: a, ty: Id.new(0)), args: run),
+            reads: of(&[a], run),
+        ),
+        (op: Op.Call(callee: Callee.Slot(table: a, slot: 0), args: run), reads: of(&[a], run)),
+        (op: Op.MulWide(lhs: a, rhs: b), reads: two()),
+        (op: Op.MulHigh(lhs: a, rhs: b), reads: two()),
+        (op: Op.Given(call: a, nth: 0), reads: one()),
+        (op: Op.Syscall(args: run, run: None), reads: of(&[], run)),
+    ]
+    mut are_held: Vec<bool> = Vec.filled(heap, variant_of(&Op.Param).count, false)
+    for (op:, reads:) in &cases {
+        are_held[variant_of(op).at] = true
         let operands = op.operands()
-        let own = operands.own()
-        mut nth = 0_usize
-        let mapped = op.by(|id| {
-            assert(id == own[nth])
-            nth += 1
-            id
-        })
-        assert(nth == own.len())
-        assert(mapped == *op)
+        assert(Vec.from_slice(heap, operands.own()) == reads.own)
+        assert(operands.listed == reads.listed)
+        mut mapped = Vec.new(heap)
+        assert(
+            op.by(|id| {
+                mapped.push(id)
+                id
+            }) ==
+                *op,
+        )
+        assert(mapped == reads.own)
+        // Each is what it is mapped to.
+        let moved = op.by(|id| ValueId.new(id.index() + d.index()))
+        for nth in 0..reads.own.len() {
+            assert(moved.operands().own()[nth].index() == reads.own[nth].index() + d.index())
+        }
+    }
+    for is_held in &are_held {
+        assert(*is_held)
+    }
+}
+
+/// Where the variant of a value stands among those of its enum, and how many these are.
+@when(test)
+fn variant_of<T>(value: &T) -> (at: usize, count: usize) {
+    mut count = 0_usize
+    comptime for _v in T.variants {
+        count += 1
+    }
+    match value {
+        comptime for v in T.variants {
+            v(_) => (at: v.index, count:),
+        }
     }
 }

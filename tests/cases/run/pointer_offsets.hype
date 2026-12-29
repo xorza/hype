@@ -36,6 +36,14 @@ fn measure<T>() -> usize {
     size_of<T>() + align_of<T>()
 }
 
+// The call is built also where the type has no bytes, and does not run there.
+fn between<T>(from: *T, to: *T) -> isize {
+    if size_of<T>() == 0 {
+        return 0
+    }
+    unsafe { to.offset_from(from) }
+}
+
 fn main() -> u8 {
     mut words = [0x102_u32, 3, 5]
     let start: *mut u32 = &mut words[0]
@@ -115,6 +123,10 @@ fn main() -> u8 {
     let converted: *u8 = start.cast()
     if unsafe { *converted.add(1) } != 1 {
         return 15
+    }
+    let nothing: *() = &()
+    if between(nothing, nothing) != 0 || between(converted, unsafe { converted.add(1) }) != 1 {
+        return 16
     }
     0
 }

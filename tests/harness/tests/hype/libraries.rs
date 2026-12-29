@@ -71,6 +71,16 @@ unsafe extern \"libb.so\" fn f()
 
 pub fn call() { unsafe { f() } }
 ";
+    const THREADS: &str = "\
+use std.threads.Threads
+
+unsafe extern \"liba.so\" fn pthread_join(thread: u64, result: usize) -> i32
+
+fn main{Threads}() {
+    Threads.join(|| 1_u8, || 2_u8).drop()
+    unsafe { pthread_join(0, 0).drop() }
+}
+";
     const FOLDERS: &str = "\
 unsafe extern \"$ORIGIN/a/libf.so\" fn f()
 unsafe extern \"$ORIGIN/b/libf.so\" fn g()
@@ -127,6 +137,11 @@ unsafe extern \"liba.so\" fn f()
 --- status 1
 ";
     assert_eq!(built(&twice, "x86_64-linux"), refused);
+    // So is one that the threads of a program with a library take, which no file of the program names.
+    let refused = built(&program("threads", THREADS), "x86_64-linux");
+    let two = "error: `pthread_join` is of `libpthread.so.0` and of `liba.so`, and Linux looks";
+    assert!(refused.contains(two), "{refused}");
+    assert!(refused.ends_with("--- status 1\n"), "{refused}");
     // glibc is asked for each by its whole path, and musl by the name of the file.
     let folders = program("folders", FOLDERS);
     assert_eq!(built(&folders, "x86_64-linux"), "--- status 0\n");

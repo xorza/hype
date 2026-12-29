@@ -229,17 +229,9 @@ impl Pieces {
         self.slots[slot.index()].is_lent
     }
 
-    /// Runs `each` with the bytes of each piece of a slot that is memory still.
-    pub fn each_left(self: &Self, slot: Id<Slot>, each: &mut fn(Bytes)) {
-        mut next = self.slots[slot.index()].first
-        // At most `PIECES_MAX`.
-        while next is Some(id) {
-            let piece = self.list[id]
-            if !self.is_value(id) {
-                each(Bytes(offset: piece.offset, size: piece.access.bytes()))
-            }
-            next = piece.next
-        }
+    /// The bytes of each piece of a slot that is memory still.
+    pub fn left(self: &Self, slot: Id<Slot>) -> Left {
+        Left(pieces: self, next: self.slots[slot.index()].first)
     }
 
     /// The blocks that write a piece.
@@ -250,6 +242,25 @@ impl Pieces {
     /// The blocks that read what is in a piece before they write it.
     pub fn reads(self: &Self, id: Id<Piece>) -> Listed {
         Listed(blocks: self.blocks.as_slice(), next: self.list[id].reads)
+    }
+}
+
+/// The bytes of each piece of a slot that is memory still, in turn.
+pub struct Left { pieces: &Pieces, next: Option<Id<Piece>> }
+
+impl Iterator for Left {
+    type Item = Bytes
+
+    fn next(self: &mut Self) -> Option<Bytes> {
+        // At most `PIECES_MAX`.
+        while self.next is Some(id) {
+            let piece = self.pieces.list[id]
+            self.next = piece.next
+            if !self.pieces.is_value(id) {
+                return Some(Bytes(offset: piece.offset, size: piece.access.bytes()))
+            }
+        }
+        None
     }
 }
 

@@ -1729,18 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 14. Building the form
-
-Files: `ir/{build,program,verify,signature,inst,pieces}.hype`, `ir/build/within.hype`.
-
-- [ ] **`offset_from` of a type of no bytes stops the compiler** (run: `ir/build.hype:1099`; C builds the program). `distance` gives `Op.Undefined` for a stride of 0.
-- [ ] **One function runs for two of one name** (run: H builds a program with `pthread_join` imported from two libraries, C refuses it). `check_imports` runs after `link_threads`.
-- [ ] The rules of the form that are comments alone go into `verify`: `is_stated`, `WrongNumber`, `WrongOrigin`, `WrongResultPlace`, and no vector in a test.
-- [ ] `Switched`, with `hidden` asserted `None` at a block's end. The load of a slot that is never written goes.
-- [ ] `workers`, `into_functions` and `finish_reached` take `Functions.build` apart (`program.hype:110-195`). `NamedFunctions` and `Left` take the place of two closures. `Access.of_tag` goes to `inst.hype`, which cuts `within` → `build`.
-- [ ] `Within` keeps the members of a root in lists: `may_lie` is cubic in them (read; 1,024 members are some 5 × 10⁸ steps).
-- [ ] Tests: a case beside `pointer_offsets.hype`; a third program in `an_executable_for_linux_loads_the_libraries_its_functions_name`; `Op.operands` against `Op.by` for every variant, none left out; `WrongMark` and each new fault, by a `Builder` in `ir/run/builder.hype`; the signature of an `async` function.
-
 ## Batch 15. A program that was built
 
 Files: `driver/{made,executable,checked_packages,found_tests,package_key,main}.hype`, `driver/built_program.hype`, `packages/whole_file.hype`.
@@ -2006,6 +1994,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 10, the end of a value**: what is counted is the parts that the end of a part is written for (`part_count`, `INLINE_PARTS_MAX`), and no table keeps it, as a count stops at the bound. The bound is 8: a build of the compiler takes 7.6 MB for 8.8 before, a check of it 27.3 G instructions for 28.4, and every bound from 4 to 32 is within 2% of it. Where `solve` finds no destructor, an error has been told and `assert_reported` holds that, as a comptime value of a program with a wrong `impl` ends too. A constant is asked for (`is_constant`) before any is written, so no walk leaves data behind that nobody names.
 - **Batch 11, associated types, unification, captures**: `AssocWalk` also tells of an associated type that is not read yet, as what leads to one is kept no more than what is endless. The size of captures is kept by the closure's type (`Closures.tuples`), not by its definition, and `insert_tuple` is what refuses: an instance of a generic function may double what its closures capture, which had no end in either compiler, and is now an instance that holds a type too large. Where `Self` is a parameter the solver is asked first, as before: a walk is counted through the searches it makes, so none is without a bound. The supertraits and the bounds of an associated type (`types/solve.hype`) say `Open`, as no bound names an associated type; the check of `Copy` for an impl says `InForce`, and had the defect of `Send`. The iterator over arguments, `type_args`, says of each whether it is held by value, as one of its four readers asks more. The chain of headers is a shared case, `check/err_long_headers.hype`, and no unit test, as both compilers had the defect.
 - **Batch 13, a build that uses all its memory**: a block of a chain may still hold a `Holds`, as `Searcher.is_inside` asks `is_silent`: what goes with such a block is lost and is not made up. The rule for joined blocks is `may_be_joined`, which `is_empty`, `is_short` and `loaded` ask. How often a build joins a case with a `Holds` was not counted, as the rule is right in any case. The functions that the tests make at random have marks at random places.
+- **Batch 14, building the form**: `SwapBytes` and the width of `RotateLeft` had become types since, so `is_stated` asks the operators, the count of a turn, `Concat.by` and `Scaled.by`. The lists of `Within` are two fields of `Member`, `before` and `last`, and no tables beside it; `begins_alone` walks one too. `loads_library` is one call of `any` over `calls_library`, at its one site. The operands of every variant are held by a table in which a new one is missed, counted by `T.variants` in the test, so `Op` derives nothing for it.
 
 ## Found
 
