@@ -787,7 +787,7 @@ impl Building {
         if tag.value(variant) is Some(TagValue(offset:, scalar:, number:, ..)) {
             let to = self.place(to)
             let number = self.word(as_held(scalar, number))
-            self.store_at(to.base, to.offset + offset, tag_access(scalar), number)
+            self.store_at(to.base, to.offset + offset, Access.of_tag(scalar), number)
         }
     }
 
@@ -799,7 +799,7 @@ impl Building {
         for nth in start..self.out.insts.len() {
             if self.out.insts[ValueId.new(nth)].op is .Store(access:, to: at, value:) &&
                     at == to &&
-                    access == tag_access(spare.scalar) {
+                    access == Access.of_tag(spare.scalar) {
                 let number = self.word(as_held(spare.scalar, spare.first))
                 let test = Test(cond: Cond.Ne, lhs: value, rhs: number)
                 self.push(Op.Holds(test), Class.Nothing).drop()
@@ -932,12 +932,12 @@ impl Building {
                 match tag(program, at.ty) {
                     .Stated(ty:, offset:) => {
                         let tag = Scalar.Int(ty)
-                        let value = self.load_at(at.base, at.offset + offset, tag_access(tag))
+                        let value = self.load_at(at.base, at.offset + offset, Access.of_tag(tag))
                         self.write_scalar(place, tag, value)
                     },
                     .Hidden(tag) => {
                         let Spare(offset:, scalar:, ..) = tag.spare
-                        let held = self.load_at(at.base, at.offset + offset, tag_access(scalar))
+                        let held = self.load_at(at.base, at.offset + offset, Access.of_tag(scalar))
                         // The switch tests what is held, so its position is written nowhere.
                         self.hidden = Some(HiddenRead(position: place.local, tag:, held:))
                     },
@@ -1252,14 +1252,9 @@ test "a product with the inverse is one" {
     }
 }
 
-/// How a scalar that tells a variant lies.
-pub fn tag_access(scalar: Scalar) -> Access {
-    Access.of(scalar) else { panic("a tag has bytes") }
-}
-
 /// How many bits the bytes of a scalar have.
 fn tag_width(scalar: Scalar) -> BitWidth {
-    let width = BitWidth.new(8 * tag_access(scalar).bytes())
+    let width = BitWidth.new(8 * Access.of_tag(scalar).bytes())
     width else { panic("a scalar is of 1, 2, 4 or 8 bytes") }
 }
 

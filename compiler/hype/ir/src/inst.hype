@@ -233,6 +233,11 @@ impl Access {
         })
     }
 
+    /// How a scalar that tells a variant lies.
+    pub fn of_tag(scalar: Scalar) -> Self {
+        Access.of(scalar) else { panic("a tag has bytes") }
+    }
+
     /// The one that takes as many bytes as they are, for what is held as two others.
     pub fn raw(bytes: u64) -> Self {
         match bytes {

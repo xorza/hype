@@ -1,7 +1,6 @@
 //! Which locals are made where they go: one that is moved whole into a part of another, or into the result, has its memory
 //! there from the start, and the move is no copy.
 
-use build.tag_access
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
@@ -9,6 +8,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
+use inst.Access
 use leaves.Leaves
 use rows.{Rows, has, join, set, unset, words}
 use sema.mir
@@ -318,7 +318,7 @@ impl Within {
             return
         }
         if tag(program, ty).value(variant) is Some(TagValue(offset:, scalar:, ..)) {
-            let size = tag_access(scalar).bytes()
+            let size = Access.of_tag(scalar).bytes()
             self.uses_bytes(reach(program, mir, place).part(offset, size))
         }
     }
