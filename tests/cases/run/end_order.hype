@@ -86,6 +86,38 @@ fn sum(told: *mut i32) {
     tell(told, a)
 }
 
+fn after(first: (), told: *mut i32, digit: i32) {
+    tell(told, digit)
+}
+
+fn of_lent(of: &Ended, digit: i32) -> Ended {
+    Ended(told: of.told, digit:)
+}
+
+/// A `.drop()` ends its value where it stands: before what is written after it runs, be it an argument, a
+/// field or an arm. What the value was made with ends with the statement.
+fn dropped(told: *mut i32) {
+    let (a:, b:, c:, d:) = (
+        a: Ended(told:, digit: 1),
+        b: Ended(told:, digit: 3),
+        c: Ended(told:, digit: 4),
+        d: Ended(told:, digit: 5),
+    )
+    after(a.drop(), told, 2)
+    let both = (first: b.drop(), second: c.drop())
+    match d.drop() {
+        () => tell(told, 6),
+    }
+    after(of_lent(&Ended(told:, digit: 9), 7).drop(), told, 8)
+}
+
+/// Nor is it ended once more where the statement is left after it.
+fn dropped_and_left(told: *mut i32) -> Option<i32> {
+    let of = Ended(told:, digit: 3)
+    after(of_lent(&of, 1).drop(), told, None?)
+    None
+}
+
 fn told_by(f: &fn(*mut i32)) -> i32 {
     mut told = 0_i32
     f(&mut told)
@@ -102,9 +134,11 @@ fn main() -> u8 {
         (rule: 16, told: told_by(|told| condition(told)), right: 12_343),
         (rule: 32, told: told_by(|told| fields(told)), right: 12),
         (rule: 64, told: told_by(|told| sum(told)), right: 3),
+        (rule: 128, told: told_by(|told| dropped(told)), right: 123_456_789),
+        (rule: 128, told: told_by(|told| dropped_and_left(told).drop()), right: 13),
     ] {
         if *told != *right {
-            broken += *rule
+            broken |= *rule
         }
     }
     broken

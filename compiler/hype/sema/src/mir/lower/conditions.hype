@@ -1,7 +1,6 @@
 //! Conditions, with what their `is` bind, and `&&` and `||`.
 
 use core.alloc.Heap
-use core.panic.panic
 use core.vec.Vec
 use hir.{ExprId, LogicOp}
 use mir.{BlockId, Case, Operand, Place, Rvalue, Terminator}
@@ -38,12 +37,12 @@ local fn condition(
             declare_bindings(lowerer, pat, scrutinee, end, &mut locals)
             let matched = lowerer.builder.block()
             let binds = Binds.PerCase
-            let untested = lower_cases(lowerer, &[pat], &[subject], binds, matched, false)
-            let untested = untested else { panic("a case before the last arm's last is tested") }
+            let untested = lowerer.builder.block()
+            lower_cases(lowerer, &[pat], &[subject], binds, matched, Some(untested))
             lowerer.builder.enter(untested)
             if subject.taking == Taking.Apart {
                 let ended = lowerer.builder.block()
-                lower_cases(lowerer, &[rest], &[subject], binds, ended, true).drop()
+                lower_cases(lowerer, &[rest], &[subject], binds, ended, None)
                 lowerer.builder.enter(ended)
             }
             end_above(lowerer, mark, node)

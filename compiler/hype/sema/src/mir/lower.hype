@@ -14,7 +14,9 @@ use mir.lower.conditions.{condition, lower_condition, lower_logic, tests_pattern
 use mir.lower.late_places.LentLate
 use mir.lower.matches.{lower_chosen, lower_let, lower_match}
 use mir.lower.operands.{named_data, read_named}
-use mir.lower.scopes.{Loop, Scopes, close_scope, end_params, exit_to, leave_scopes, temp}
+use mir.lower.scopes.{
+    Loop, Scopes, close_scope, end_params, exit_to, leave_scopes, lower_drop, temp,
+}
 use mir.lower.values.{
     lower_array, lower_assign, lower_compound_assign, lower_operation, lower_own, lower_ref,
     lower_struct, lower_unsize,
@@ -323,7 +325,7 @@ impl Lowerer {
             ),
             .Ref(borrow:, place: of) => lower_ref(self, heap, expr, borrow, of, dest),
             .Drop(value) => {
-                self.lower(heap, value, Dest.Discard)
+                lower_drop(self, heap, value, node)
                 self.write_unit(dest, expr)
             },
             .Block(stmts:, tail:) => self.lower_block(

@@ -36,6 +36,7 @@ local fn lower_call(
     }
     if intrinsic == Some(Intrinsic.Assert) {
         lower_assert(lowerer, heap, args[0], expr)
+        lowerer.write_unit(dest, expr)
         return
     }
     let mark = lowerer.operand_stack.len()
@@ -67,29 +68,9 @@ local fn lower_call(
             let dest = lowerer.place_of(dest, expr)
             lower_panic(lowerer, heap, message, expr, dest)
             lowerer.stop_after_never(expr)
-        } else if intrinsic == Some(Intrinsic.Write) {
-            let items = &lowerer.operand_stack[mark..]
-            if items.len() != 2 {
-                panic("`write` takes a pointer and a value")
-            }
-            let pointer = items[0]
-            let value = items[1]
-            lowerer.operand_stack.truncate(mark)
-            let to = behind(lowerer, pointer, node)
-            lowerer.builder.push(to, Rvalue.Use(value), node)
-        } else if intrinsic == Some(Intrinsic.Forget) {
-            let value = lowerer.operand_stack[mark]
-            lowerer.operand_stack.truncate(mark)
-            let ty = match lowerer.program.types.args[generics][0] {
-                .Ty(ty) => ty,
-                _ => { panic("what is forgotten is of a type") },
-            }
-            forget(lowerer, ty, value, node)
-        } else if intrinsic == Some(Intrinsic.DropInPlace) {
-            let pointer = lowerer.operand_stack[mark]
-            lowerer.operand_stack.truncate(mark)
-            let ended = behind(lowerer, pointer, node)
-            lowerer.builder.drop_place(ended, node)
+        } else if intrinsic is Some(intrinsic) &&
+                lower_unit_call(lowerer, intrinsic, generics, mark, node) {
+            lowerer.write_unit(dest, expr)
         } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
             let value = lower_intrinsic(lowerer, intrinsic, generics, mark, expr)
             lowerer.operand_stack.truncate(mark)
@@ -101,6 +82,44 @@ local fn lower_call(
             lowerer.stop_after_never(expr)
         }
     }
+}
+
+/// Lowers a call of an intrinsic that gives `()` by no statement of its own, whose operands lie from `mark`
+/// on. Whether `intrinsic` is such.
+fn lower_unit_call(
+    lowerer: &mut Lowerer,
+    intrinsic: Intrinsic,
+    generics: ArgsId,
+    mark: usize,
+    node: NodeId,
+) -> bool {
+    match intrinsic {
+        .Write => {
+            let items = &lowerer.operand_stack[mark..]
+            if items.len() != 2 {
+                panic("`write` takes a pointer and a value")
+            }
+            let pointer = items[0]
+            let value = items[1]
+            let to = behind(lowerer, pointer, node)
+            lowerer.builder.push(to, Rvalue.Use(value), node)
+        },
+        .Forget => {
+            let value = lowerer.operand_stack[mark]
+            let ty = match lowerer.program.types.args[generics][0] {
+                .Ty(ty) => ty,
+                _ => { panic("what is forgotten is of a type") },
+            }
+            forget(lowerer, ty, value, node)
+        },
+        .DropInPlace => {
+            let ended = behind(lowerer, lowerer.operand_stack[mark], node)
+            lowerer.builder.drop_place(ended, node)
+        },
+        _ => return false,
+    }
+    lowerer.operand_stack.truncate(mark)
+    true
 }
 
 /// A call of what `callee` holds or refers to.

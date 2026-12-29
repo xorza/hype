@@ -6,7 +6,7 @@ use mir.{LocalId, Place, Projection}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bindings.binding_place
 use mir.lower.bounds.{check_again, check_step, range_of}
-use mir.lower.late_places.{put_off, reach_last}
+use mir.lower.late_places.{Since, put_off, reach_last}
 use mir.lower.operands.{is_inert, is_read, named_data}
 use mir.lower.scopes.temp
 
@@ -60,7 +60,7 @@ fn place_named(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
 /// into. Nothing comes past where one of `Never` is read.
 local fn lower_place(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Place {
     if put_off(lowerer, heap, expr) is Some(late) {
-        return reach_last(lowerer, late, false)
+        return reach_last(lowerer, late, Since.Nothing)
     }
     place_here(lowerer, heap, expr)
 }

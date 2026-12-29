@@ -229,42 +229,49 @@ local fn bind(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId
     }
 }
 
-/// Ends what the case chosen of a pattern that takes `place` apart leaves of it: a part
-/// matched by `_` ends, and the place holds nothing after. `is_top` where the place is
-/// the scrutinee's, which nothing around ends.
-local fn end_taken(
-    lowerer: &mut Lowerer,
-    pat: PatId,
-    place: Place,
-    read_node: NodeId,
-    is_top: bool,
-) {
+/// Ends what the case chosen of a pattern that takes `place` apart, a scrutinee's, leaves of it: a part
+/// matched by `_` ends, and the place holds nothing after.
+local fn end_taken(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) {
     let hir = lowerer.hir
-    let ty = hir.tables.pat_tys[pat]
+    match hir.tables.pats[pat] {
+        .Or(..) => end_taken(lowerer, chosen(lowerer, pat), place, read_node),
+        // Nothing around it ends it.
+        .Wild | .Literal(..) | .Text(..) if !is_part_ended(lowerer, pat) => {
+            lowerer.builder.note_read(place, read_node)
+            lowerer.builder.deinit(place, hir.tables.pat_nodes[pat])
+        },
+        _ => end_part(lowerer, pat, place, read_node),
+    }
+}
+
+/// [`end_taken`] of a part of the scrutinee, which holds nothing once what is around it does not.
+fn end_part(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) {
+    let hir = lowerer.hir
     let node = hir.tables.pat_nodes[pat]
     match hir.tables.pats[pat] {
-        .Binding(..) | .Deref(..) => { },
+        .Binding(..) | .Deref(..) | .Literal(..) | .Text(..) => { },
         .Lent(..) => panic("what is lent is behind a reference"),
-        .Or(..) => end_taken(lowerer, chosen(lowerer, pat), place, read_node, is_top),
-        .Wild | .Literal(..) | .Text(..) => {
-            if hir.tables.pats[pat] == Pat.Wild && needs_drop(lowerer.program, ty) {
-                lowerer.builder.note_read(place, read_node)
-                lowerer.builder.drop_place(place, node)
-            } else if is_top {
-                lowerer.builder.note_read(place, read_node)
-                lowerer.builder.deinit(place, node)
-            }
+        .Or(..) => end_part(lowerer, chosen(lowerer, pat), place, read_node),
+        .Wild => if is_part_ended(lowerer, pat) {
+            lowerer.builder.note_read(place, read_node)
+            lowerer.builder.drop_place(place, node)
         },
         .Fields(fields) | .Variant(fields:, ..) => {
             for nth in 0..hir.tables.pat_lists.get(fields).len() {
                 let field = hir.tables.pat_lists.get(fields)[nth]
                 let part = field_place(lowerer, pat, place, nth)
-                end_taken(lowerer, field, part, read_node, false)
+                end_part(lowerer, field, part, read_node)
             }
             lowerer.builder.note_read(place, read_node)
             lowerer.builder.deinit(place, node)
         },
     }
+}
+
+/// Whether `pat` is a `_`, and what it matches has an end.
+fn is_part_ended(lowerer: &Lowerer, pat: PatId) -> bool {
+    lowerer.hir.tables.pats[pat] == Pat.Wild &&
+        needs_drop(lowerer.program, lowerer.hir.tables.pat_tys[pat])
 }
 
 /// Goes on where the case chosen of a pattern matches what `place` holds, and to `fail`

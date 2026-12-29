@@ -18,6 +18,7 @@ use program.adt.{field_ty_in, variant_field_ty_in}
 use program.comptime_value.GlobalId
 use program.def.DefId
 use program.instance.InstanceId
+use program.layouts.NO_BOUNDS
 use program.signature.Signature
 use program.ty.{ArgsId, FnTy, TyId, TyKind, TysId}
 use source.span.Span
@@ -727,6 +728,7 @@ impl Mir {
                 .Goto(..) | .Drop(..) | .Return => { },
             }
         }
+        self.env = NO_BOUNDS
     }
 }
 

@@ -108,9 +108,9 @@ main.all
     _35: i32
     _36: &mut Count
     _37: Count
-    _38: &mut Count
-    _39: Count
-    _40: Option<i32>
+    _38: Option<i32>
+    _39: &mut Count
+    _40: Count
     _41: usize
     _42: i32
 bb0:
@@ -242,18 +242,18 @@ bb10:
     StorageDead(_34)
     StorageLive(_38)
     StorageLive(_39)
-    _39 = Count(n: 0_i32)
-    _38 = &mut _39
     StorageLive(_40)
-    _40 = await main.first<main.Count>(move _38) -> bb11
+    _40 = Count(n: 0_i32)
+    _39 = &mut _40
+    _38 = await main.first<main.Count>(move _39) -> bb11
 bb11:
-    drop _40 -> bb12
+    drop _38 -> bb12
 bb12:
-    StorageDead(_40)
-    drop _39 -> bb13
-bb13:
-    StorageDead(_39)
     StorageDead(_38)
+    drop _40 -> bb13
+bb13:
+    StorageDead(_40)
+    StorageDead(_39)
     StorageLive(_41)
     _41 = await main.faked() -> bb14
 bb14:

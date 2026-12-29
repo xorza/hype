@@ -68,6 +68,14 @@ void destroy(Builder *b, Operand target, const Expr *end) {
         place(b, next);
     }
 }
+static void end_local(Builder *b, const Local *l, const Expr *end) {
+    if (needs_drop(l->type)) {
+        destroy(b, (Operand){.slot = l->slot, .type = l->type}, end);
+    }
+    if (l->slot > b->parameter_count) {
+        emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = end});
+    }
+}
 void unwind(Builder *b, Cleanup *mark, const Expr *end) {
     while (b->block && b->cleanup != mark) {
         Cleanup *action = b->cleanup;
@@ -79,13 +87,7 @@ void unwind(Builder *b, Cleanup *mark, const Expr *end) {
             into(b, action->deferred, SIZE_MAX);
             unwind(b, action->outer, action->deferred);
         } else {
-            const Local *l = action->storage;
-            if (needs_drop(l->type)) {
-                destroy(b, (Operand){.slot = l->slot, .type = l->type}, end);
-            }
-            if (l->slot > b->parameter_count) {
-                emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = end});
-            }
+            end_local(b, action->storage, end);
         }
     }
     b->cleanup = mark;
@@ -853,10 +855,31 @@ static void lower_block(Builder *b, const Expr *expr, size_t dest) {
     }
 }
 
+// The value ends here, and what it was made with ends with the statement.
+static void lower_drop(Builder *b, const Expr *expr) {
+    const Expr *value = expr->first;
+    if (!needs_drop(value->type)) {
+        into(b, value, SIZE_MAX);
+        return;
+    }
+    const size_t slot = local(b, value->type, NULL);
+    Cleanup *held = b->cleanup;
+    into(b, value, slot);
+    if (b->block) {
+        end_local(b, held->storage, expr);
+    }
+    Cleanup **at = &b->cleanup;
+    while (*at != held) {
+        at = &(*at)->outer;
+    }
+    *at = held->outer;
+}
+
 static void lower_call(Builder *b, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     const Function *callee = expr->value.callee;
     if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(b, expr)) {
+        write_unit(b, expr, dest);
         return;
     }
     const bool indirect = expr->kind == CALL_FN;
@@ -872,6 +895,10 @@ static void lower_call(Builder *b, const Expr *expr, size_t dest) {
         return;
     }
     if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
+        const Intrinsic op = callee->intrinsic;
+        if (op == ASSERT_TRUE || op == FORGET || op == PTR_DROP || op == PTR_WRITE) {
+            write_unit(b, expr, dest);
+        }
         return;
     }
     call_item(b, expr, args, arity, dest);
@@ -1100,7 +1127,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         }
         break;
     case DROP:
-        into(b, arg, SIZE_MAX);
+        lower_drop(b, expr);
         write_unit(b, expr, dest);
         break;
     case IF:

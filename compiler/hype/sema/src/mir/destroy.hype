@@ -1,8 +1,9 @@
 use collections.id.Run
 use core.alloc.Heap
-use core.iter.DoubleEndedIterator
-use core.panic.panic
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.panic.{assert, panic}
 use core.vec.Vec
+use drive.check
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
@@ -13,7 +14,9 @@ use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
 use program.def.{DefId, DefKind}
 use program.lang.LangItem
 use program.layouts.NO_BOUNDS
+use program.tests.{empty_program, rendered}
 use program.ty.{Arg, TyId, TyKind}
+use source.source_file.file_of
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
 use types.layouts.position_ty
@@ -23,6 +26,9 @@ use types.vtable.DROP_SLOT
 use value.Value
 use value.bin_op.BinOp
 
+/// The most parts, itself among them, that the end of a part is written out for in place.
+comptime INLINE_PARTS_MAX: usize = 8
+
 /// Writes out each drop of a body whose types are known, of a value that may run a
 /// destructor: its `Destroy` impl's `destroy`, given a `&mut` to the value, then each part
 /// that may run one, in the order declared, as rustc's drop glue ends a value
@@ -31,7 +37,9 @@ use value.bin_op.BinOp
 ///
 /// The drop's block goes on to the blocks it is written as, which follow the body's own:
 /// an enum's tells its variant by a switch on its tag, and an array's goes through its
-/// values from the first in a loop.
+/// values from the first in a loop. A part of more than [`INLINE_PARTS_MAX`] parts ends by a
+/// call of its type's own `drop_in_place`, so what is written does not double with each
+/// type that holds two of another.
 pub struct Destroyer {
     local program: &mut Program,
     local mir: &mut Mir,
@@ -87,7 +95,7 @@ impl Destroyer {
                     let part = field_ty(self.program, ty, field)
                     if may_destroy(self.program, part) {
                         let at = self.mir.project(heap, place, Projection.Field(field))
-                        next = self.end(heap, at, part, next, node)
+                        next = self.end_part(heap, at, part, next, node)
                     }
                 }
             },
@@ -96,7 +104,7 @@ impl Destroyer {
                     let part = field_ty(self.program, ty, field)
                     if may_destroy(self.program, part) {
                         let at = self.mir.project(heap, place, Projection.Field(field))
-                        next = self.end(heap, at, part, next, node)
+                        next = self.end_part(heap, at, part, next, node)
                     }
                 }
             },
@@ -140,42 +148,77 @@ impl Destroyer {
         if !has_destructor(self.program, def) {
             return next
         }
-        // The impl may be for some arguments alone.
         let generics = self.program.types.args.intern(&[Arg.Ty(ty)])
         let goal = self.program.trait_ref(self.trait_def, generics)
         if solve(self.program, goal, NO_BOUNDS) is Err(_) {
+            // A destructor runs for every value of its type, so the impl is told to be wrong.
+            self.program.assert_reported().drop()
             return next
         }
+        let (to:, lend:) = self.lent(place, ty)
+        let callee = Callee.Item(def: self.destroy, args: generics)
+        self.call(&[lend], callee, Operand.Move(to), next, node)
+    }
+
+    /// [`end`](Destroyer.end) of a part of a value, which is written out where that is short, and else a call
+    /// of its type's own.
+    fn end_part(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        ty: TyId,
+        next: BlockId,
+        node: NodeId,
+    ) -> BlockId {
+        let drop_def = self.program.intrinsics.drop_in_place() else {
+            return self.end(heap, place, ty, next, node)
+        }
+        if part_count(self.program, ty, INLINE_PARTS_MAX) <= INLINE_PARTS_MAX {
+            return self.end(heap, place, ty, next, node)
+        }
+        let (to:, lend:) = self.lent(place, ty)
+        let pointer = self.program.types.intern(
+            TyKind.Ptr(mutability: Mutability.Mutable, pointee: ty),
+        )
+        let pointer = self.mir.push_local(pointer)
+        let point = Statement.Assign(place: pointer, value: Rvalue.Pointer(Operand.Move(to)))
+        let args = self.program.types.args.intern(&[Arg.Ty(ty)])
+        let callee = Callee.Item(def: drop_def, args:)
+        self.call(&[lend, point], callee, Operand.Copy(pointer), next, node)
+    }
+
+    /// A new local that `place`, of the type `ty`, is lent to as `&mut`, and what lends it.
+    fn lent(self: &mut Self, place: Place, ty: TyId) -> (to: Place, lend: Statement) {
         let reference = self.program.types.intern(
             TyKind.Ref(mutability: Mutability.Mutable, pointee: ty),
         )
-        let unit = self.program.types.intern(TyKind.Unit)
         let to = self.mir.push_local(reference)
-        let result = self.mir.push_local(unit)
         let lend = Statement.Assign(place: to, value: Rvalue.Ref(borrow: Borrow.Mutable, place:))
-        let args = self.mir.operands.push(&[Operand.Move(to)])
-        let call = Terminator.Call(
-            callee: Callee.Item(def: self.destroy, args: generics),
-            args:,
-            dest: result,
-            next:,
-        )
-        self.mir.push_block(&[lend], call, node)
+        (to:, lend:)
+    }
+
+    /// A block that does `first`, then calls `callee`, which gives `()`, with `arg`, and goes on to `next`.
+    fn call(
+        self: &mut Self,
+        first: &[Statement],
+        callee: Callee,
+        arg: Operand,
+        next: BlockId,
+        node: NodeId,
+    ) -> BlockId {
+        let unit = self.program.types.intern(TyKind.Unit)
+        let args = self.mir.operands.push(&[arg])
+        let call = Terminator.Call(callee:, args:, dest: self.mir.push_local(unit), next:)
+        self.mir.push_block(first, call, node)
     }
 
     /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
     /// function of its table that ends one.
     fn erased(self: &mut Self, holder: Place, next: BlockId, node: NodeId) -> BlockId {
-        let args = self.mir.operands.push(&[Operand.Copy(holder)])
         let unit = self.program.types.intern(TyKind.Unit)
         let no_params = self.program.types.lists.intern(&[])
-        let call = Terminator.Call(
-            callee: virtual_callee(self.program, Asyncness.Plain, no_params, unit, DROP_SLOT),
-            args:,
-            dest: self.mir.push_local(unit),
-            next:,
-        )
-        self.mir.push_block(&[], call, node)
+        let callee = virtual_callee(self.program, Asyncness.Plain, no_params, unit, DROP_SLOT)
+        self.call(&[], callee, Operand.Copy(holder), next, node)
     }
 
     /// The `usize` `bits`.
@@ -206,7 +249,7 @@ impl Destroyer {
                         place,
                         Projection.VariantField(variant:, field:),
                     )
-                    first = self.end(heap, at, part, first, node)
+                    first = self.end_part(heap, at, part, first, node)
                 }
             }
             if first != next {
@@ -251,7 +294,7 @@ impl Destroyer {
         )
         let step = self.mir.push_block(&[step], Terminator.Goto(test), node)
         let value = self.mir.project(heap, place, Projection.Index(at.local))
-        let body = self.end(heap, value, elem, step, node)
+        let body = self.end_part(heap, value, elem, step, node)
         let compare = Statement.Assign(
             place: is_below,
             value: Rvalue.Binary(op: BinOp.Lt, lhs: Operand.Copy(at), rhs: len),
@@ -269,4 +312,82 @@ impl Destroyer {
         let begin = Statement.Assign(place: at, value: Rvalue.Use(zero))
         self.mir.push_block(&[begin], Terminator.Goto(test), node)
     }
+}
+
+/// Of how many parts the end of a value of the type `ty`, which may run a destructor, is written: itself, and
+/// each part of it that may run one, an array's or a slice's value once. More than `max` where they are more.
+fn part_count(program: &mut Program, ty: TyId, max: usize) -> usize {
+    mut parts: Vec<TyId> = Vec.from(program.heap, [ty])
+    mut nth = 0_usize
+    while nth < parts.len() && parts.len() <= max {
+        push_parts(program, parts[nth], &mut parts)
+        nth += 1
+    }
+    parts.len()
+}
+
+/// Adds the type of each part of a value of the type `ty` that may run a destructor to `parts`.
+fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) {
+    let is_enum = match program.types[ty] {
+        .Adt(def:, ..) => program.defs[def].kind == DefKind.Enum,
+        .Tuple(..) | .Closure(..) => false,
+        .ArrayTy(elem:, ..) | .Slice(elem) => {
+            parts.push(elem)
+            return
+        },
+        // Its table says how it ends.
+        _ => return,
+    }
+    if is_enum {
+        for variant in 0..variants_of(program, ty).len() {
+            let fields = variants_of(program, ty)[variant].fields
+            for field in 0..fields.end() - fields.start() {
+                let part = variant_field_ty(program, ty, variant, field)
+                if may_destroy(program, part) {
+                    parts.push(part)
+                }
+            }
+        }
+        return
+    }
+    for field in 0..field_count(program, ty) {
+        let part = field_ty(program, ty, field)
+        if may_destroy(program, part) {
+            parts.push(part)
+        }
+    }
+}
+
+test "what ends in many parts is counted up to one more than is written in place" fn(heap: Heap) {
+    let text = "
+        @lang(destroy)
+        trait Destroy { fn destroy(self: &mut Self) }
+        struct End { n: u8 }
+        impl Destroy for End { fn destroy(self: &mut Self) { } }
+        // The struct, and seven fields: the `u8` has no end.
+        struct Most { a: End, b: End, c: End, d: End, e: End, f: End, g: End, h: u8 }
+        // The same, and one more in the other variant.
+        enum More { All(it: Most), One(it: End, n: u8) }
+        // The array, and one of its values.
+        struct Row { all: Array<End, 100> }
+        fn of(most: Most, more: More, row: Row) { }
+        fn main() { }
+    "
+    (mut program:, let package:) = empty_program(heap)
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", text)).drop()
+    check(&mut program)
+    assert(rendered(&program).is_empty())
+    let of = program.defs.ids().find(|def| program.name(*def) == "of") else { panic("it is there") }
+    let params = program.signature(of).params
+    for (nth:, count:) in &[
+        (nth: 0_usize, count: 8_usize),
+        (nth: 1, count: 10),
+        (nth: 2, count: 3),
+    ] {
+        let ty = program.types.lists[params][*nth]
+        assert(part_count(&mut program, ty, 100) == *count)
+    }
+    // It goes no further than what tells that they are more.
+    let more = program.types.lists[params][1]
+    assert(part_count(&mut program, more, 1) == 3)
 }

@@ -1,4 +1,4 @@
-use collections.id.Run
+use collections.id.{Run, items_of}
 use core.cmp.Ord
 use core.panic.panic
 use hir.{ExprId, Hir, Init}
@@ -12,74 +12,109 @@ use types.ownership.is_copy
 use types.subst.{fill, is_concrete}
 use value.tag.TagValue
 
-/// Writes an expression that is a constant in place: a literal, the name of a `comptime`
+/// Writes an expression that [`is_constant`].
+struct ConstantWriter { program: &mut Program, hir: &Hir, value: Constant }
+
+/// Whether `expr` is a constant of a type that names no type parameter: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
 /// is `Copy`, or a closure that captures nothing. An operator and a call are none, so nothing is
-/// computed, and nothing can fail, where a reference is taken.
-struct ConstantWriter {
-    program: &mut Program,
-    hir: &Hir,
-    /// The bounds the body holds to.
-    env: Run,
-    value: Constant,
-}
-
-/// An expression that is no constant.
-struct NotConstant { }
-
-/// The data `expr` is, where it is a constant of a type that names no type parameter: a
-/// binding's own, or new. `env` is the bounds the body of `hir` holds to.
-local fn constant_data(
-    program: &mut Program,
-    hir: &Hir,
-    env: Run,
-    expr: ExprId,
-) -> Option<GlobalId> {
+/// computed, and nothing can fail, where a reference is taken. `env` is the bounds the body of `hir` holds to.
+local fn is_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) -> bool {
     match hir.tables.exprs[expr] {
-        .Global(global) => return Some(global),
+        .Global(_) => return true,
         .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
             // The run of one that waits lies in it, so each is a value of its own.
-            if !inits.is_empty() ||
-                    written_generic_count(program, def) > 0 ||
-                    program.is_async(def) {
-                return None
+            return inits.is_empty() &&
+                written_generic_count(program, def) == 0 &&
+                !program.is_async(def)
+        },
+        _ => { },
+    }
+    let ty = hir.tables.tys[expr]
+    if !is_concrete(program, ty) || !is_part_constant(program, hir, env, expr) {
+        return false
+    }
+    fill(program, ty, &NO_BOUNDS)
+    layout(program, ty) is Some(_)
+}
+
+/// [`is_constant`] of a part of a value.
+fn is_part_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) -> bool {
+    let ty = hir.tables.tys[expr]
+    match hir.tables.exprs[expr] {
+        .Literal(value) => !(program.types.values[value] is .Param(..)),
+        .Global(_) => true,
+        .Ref(borrow: .Shared, place:) => {
+            is_copy(program, hir.tables.tys[place], env) && is_constant(program, hir, env, place)
+        },
+        // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
+        .Unsize(array) => {
+            let is_slice = match program.types[ty] {
+                .Ref(pointee:, ..) => program.types[pointee] is .Slice(..),
+                _ => false,
             }
+            is_slice && is_part_constant(program, hir, env, array)
+        },
+        // A closure is a struct of what it captures.
+        .Struct(inits) => {
+            !(program.types[ty] is .Closure(..)) && are_constant(program, hir, env, inits)
+        },
+        .Variant(inits:, ..) => are_constant(program, hir, env, inits),
+        .ArrayOf(items) => {
+            for item in hir.tables.lists.get(items) {
+                if !is_part_constant(program, hir, env, *item) {
+                    return false
+                }
+            }
+            true
+        },
+        _ => false,
+    }
+}
+
+fn are_constant(program: &mut Program, hir: &Hir, env: Run, inits: Run) -> bool {
+    for init in items_of(hir.tables.inits.as_slice(), inits) {
+        if !is_part_constant(program, hir, env, init.value) {
+            return false
+        }
+    }
+    true
+}
+
+/// The data that `expr`, which [`is_constant`], is: a binding's own, or new.
+local fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> GlobalId {
+    let ty = hir.tables.tys[expr]
+    match hir.tables.exprs[expr] {
+        .Global(global) => return global,
+        .Struct(_) if program.types[ty] is .Closure(..) => {
             // It holds nothing, so its data is that of a `()`.
             let unit = program.types.intern(TyKind.Unit)
             let value = Constant.zeroed(program.heap, 0)
-            return Some(program.data.push(None, unit, &value))
+            return program.data.push(None, unit, &value)
         },
-        .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },
-        _ => return None,
+        _ => { },
     }
-    let ty = hir.tables.tys[expr]
-    if !is_concrete(program, ty) {
-        return None
-    }
-    fill(program, ty, &NO_BOUNDS)
-    let size = layout(program, ty)?.size
+    let layout = layout(program, ty) else { panic("a constant has a layout") }
     mut value = {
-        let value = Constant.zeroed(program.heap, size)
-        mut writer = ConstantWriter(program:, hir:, env:, value: value.move())
-        if writer.write(expr, 0) is Err(_) {
-            return None
-        }
+        let value = Constant.zeroed(program.heap, layout.size)
+        mut writer = ConstantWriter(program:, hir:, value: value.move())
+        writer.write(expr, 0)
         writer.value.move()
     }
     // A struct's fields are written in the order they are set in.
     value.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-    Some(program.data.push(None, ty, &value))
+    program.data.push(None, ty, &value)
 }
 
 impl ConstantWriter {
     /// Writes `expr` `at` bytes into the value.
-    fn write(self: &mut Self, expr: ExprId, at: u64) -> Result<(), NotConstant> {
+    fn write(self: &mut Self, expr: ExprId, at: u64) {
         let hir = self.hir
         let ty = hir.tables.tys[expr]
         match hir.tables.exprs[expr] {
-            .Literal(value) => match self.program.types.values[value] {
-                .Param(..) => { fail NotConstant() },
-                value => self.value.write_value(self.program, at, value),
+            .Literal(value) => {
+                let value = self.program.types.values[value]
+                self.value.write_value(self.program, at, value)
             },
             .Global(global) => {
                 let (bytes:, links:, ..) = self.program.data.get(global)
@@ -92,33 +127,21 @@ impl ConstantWriter {
                 }
             },
             .Ref(borrow: .Shared, place:) => {
-                let global = self.referent(place)?
+                let global = constant_data(self.program, hir, place)
                 self.value.reference(at, LinkTarget.Global(global))
             },
-            // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
             .Unsize(array) => {
-                let is_slice = match self.program.types[ty] {
-                    .Ref(pointee:, ..) => self.program.types[pointee] is .Slice(..),
-                    _ => false,
-                }
-                if !is_slice {
-                    fail NotConstant()
-                }
                 let pointee = self.program.pointee(hir.tables.tys[array])
                 let len = array_len(self.program, pointee) else {
                     panic("an array states its number of values")
                 }
-                self.write(array, at)?
+                self.write(array, at)
                 self.value.len(at, len)
             },
             .Struct(inits) => {
-                // A closure is a struct of what it captures.
-                if self.program.types[ty] is .Closure(..) {
-                    fail NotConstant()
-                }
                 for nth in inits {
                     let Init(field:, value:) = hir.tables.inits[nth]
-                    self.write(value, at + field_slot(self.program, ty, field).offset)?
+                    self.write(value, at + field_slot(self.program, ty, field).offset)
                 }
             },
             .Variant(variant:, inits:) => {
@@ -131,25 +154,16 @@ impl ConstantWriter {
                     self.write(
                         value,
                         at + variant_field_slot(self.program, ty, variant, field).offset,
-                    )?
+                    )
                 }
             },
             .ArrayOf(items) => {
                 let items = hir.tables.lists.get(items)
                 for nth in 0..items.len() {
-                    self.write(items[nth], at + field_slot(self.program, ty, nth).offset)?
+                    self.write(items[nth], at + field_slot(self.program, ty, nth).offset)
                 }
             },
-            _ => { fail NotConstant() },
+            _ => panic("it is a constant"),
         }
-        Ok(())
-    }
-
-    /// The data `place` is, which a reference to it refers to.
-    fn referent(self: &mut Self, place: ExprId) -> Result<GlobalId, NotConstant> {
-        if !is_copy(self.program, self.hir.tables.tys[place], self.env) {
-            fail NotConstant()
-        }
-        Ok(constant_data(self.program, self.hir, self.env, place) else { fail NotConstant() })
     }
 }

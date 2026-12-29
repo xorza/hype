@@ -4,6 +4,11 @@
 #include "sema/types/instance.h"
 #include <assert.h>
 
+// The most parts, itself among them, that the end of a part is written out for in place. One of
+// more ends by a call of its type's own `drop_in_place`, so what is written does not double with
+// each type that holds two of another.
+#define INLINE_PARTS_MAX 8U
+
 static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next);
 
 static Operand temporary(Builder *b, Type type) {
@@ -12,6 +17,77 @@ static Operand temporary(Builder *b, Type type) {
 }
 static Operand count(size_t value) {
     return (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = value};
+}
+// Calls `callee`, which gives `()`, with `value` lent as its `parameter`, a `&mut` or a pointer.
+static BasicBlock *call_with_address(Builder *b, Function *callee, Type parameter, Operand value,
+                                     BasicBlock *next) {
+    BasicBlock *first = fresh(b);
+    place(b, first);
+    Operand *arg = NEW(b->arena, Operand, 1);
+    const Type reference = reference_to(b->arena, MUT_REF, value.type);
+    *arg = temporary(b, reference);
+    arg->moving = true;
+    const Expr *borrow = new_expr(b->arena, b->body->node, BORROW, reference, NULL);
+    emit(b, (Instruction){
+                .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
+    if (parameter.kind == MUT_PTR) {
+        Operand *lent = arg;
+        arg = NEW(b->arena, Operand, 1);
+        *arg = temporary(b, parameter);
+        const Expr *at = new_expr(b->arena, b->body->node, TO_POINTER, parameter, NULL);
+        emit(b, (Instruction){.kind = CAST, .args = lent, .at = at, .dest = arg->slot});
+    }
+    const Operand dest = temporary(b, callee->result);
+    emit(b, (Instruction){.kind = INVOKE,
+                          .args = arg,
+                          .at = borrow,
+                          .dest = dest.slot,
+                          .target = next,
+                          .data.call = &(Invocation){.callee = callee, .arity = 1}});
+    return first;
+}
+// Takes the parts that the end of a value of the type is written for, itself among them, from
+// `left`. Whether there were as many.
+static bool take_parts(Type type, size_t *left) {
+    if (!*left) {
+        return false;
+    }
+    --*left;
+    if (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+        return take_parts(*element_of(type), left);
+    }
+    const Record *record =
+        type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE ? NULL : whole_record(type);
+    if (!record || record->incomplete || record->recursive) {
+        return true;
+    }
+    record = record_of(type);
+    size_t count = record->count;
+    if (type.kind == ENUM_TYPE) {
+        count = 0;
+        for (size_t j = 0; j < record->variant_count; ++j) {
+            const Variant *v = &record->variants[j];
+            count = v->start + v->count > count ? v->start + v->count : count;
+        }
+    }
+    for (size_t j = 0; j < count; ++j) {
+        const Type part = record->members[j].type;
+        if (may_destroy(part) && !take_parts(part, left)) {
+            return false;
+        }
+    }
+    return true;
+}
+static BasicBlock *end_part(Builder *b, Operand value, BasicBlock *next) {
+    Function *drop = b->checked->drop_in_place;
+    size_t left = INLINE_PARTS_MAX;
+    if (!drop || take_parts(value.type, &left)) {
+        return end_value(b, value, next);
+    }
+    const Generics g = fresh_arguments(b->arena, drop->generics);
+    g.args[0].type = value.type;
+    return call_with_address(b, function_instance(b->arena, drop, g),
+                             reference_to(b->arena, MUT_PTR, value.type), value, next);
 }
 static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     const Type sequence = values.type;
@@ -45,7 +121,7 @@ static BasicBlock *end_elements(Builder *b, Operand values, BasicBlock *next) {
     *at = (Projection){
         .kind = INDEX_PATH, .container = sequence, .start = index.slot, .parent = values.field};
     branch->target =
-        end_value(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
+        end_part(b, (Operand){.type = element, .slot = values.slot, .field = at}, advance);
     BasicBlock *first = fresh(b);
     place(b, first);
     emit(b, (Instruction){.kind = COPY, .dest = index.slot, .args = (Operand[1]){count(0)}});
@@ -67,7 +143,7 @@ static BasicBlock *end_fields(Builder *b, Operand value, size_t start, size_t le
         if (may_destroy(field->type)) {
             Operand part = project(b->arena, value, field);
             part.moving = false;
-            next = end_value(b, part, next);
+            next = end_part(b, part, next);
         }
     }
     return next;
@@ -172,23 +248,7 @@ static BasicBlock *end_value(Builder *b, Operand value, BasicBlock *next) {
     if (!method) {
         return next;
     }
-    BasicBlock *first = fresh(b);
-    place(b, first);
-    const Type ref = method->params[0].type;
-    Operand *arg = NEW(b->arena, Operand, 1);
-    *arg = temporary(b, ref);
-    arg->moving = true;
-    const Expr *borrow = new_expr(b->arena, b->body->node, BORROW, ref, NULL);
-    emit(b, (Instruction){
-                .kind = ADDRESS, .args = (Operand[1]){value}, .at = borrow, .dest = arg->slot});
-    const Operand dest = temporary(b, method->result);
-    emit(b, (Instruction){.kind = INVOKE,
-                          .args = arg,
-                          .at = borrow,
-                          .dest = dest.slot,
-                          .target = next,
-                          .data.call = &(Invocation){.callee = method, .arity = 1}});
-    return first;
+    return call_with_address(b, method, method->params[0].type, value, next);
 }
 void expand_destructors(Checked *checked, Function *f) {
     Mir *mir = f->mir;

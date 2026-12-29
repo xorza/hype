@@ -98,11 +98,11 @@ impl Lowered {
     ) {
         for at in self.mir.points() {
             MovePaths.effects(&self.mir, at, |effect_def| match effect_def {
-                .Move(place) => { self.moved_out(program, at, place, false, found) },
+                .Move(place) => { self.moved_out(program, at, place, Taken.Moved, found) },
                 // One the body does not name is a `Box` made one of a `dyn`, whose parts
                 // the new one holds.
                 .Deinit(place) => if self.find_read(at, place) is Some(_) {
-                    self.moved_out(program, at, place, true, found)
+                    self.moved_out(program, at, place, Taken.Apart, found)
                 } else { },
                 .Read(..) | .Write(..) | .Drop(..) => { },
             })
@@ -116,13 +116,13 @@ impl Lowered {
         program: &Program,
         at: Point,
         place: Place,
-        is_whole: bool,
+        taken: Taken,
         found: &mut Vec<(node: NodeId, ty: TyId)>,
     ) {
         let projection = self.mir.projection(place)
         mut ty = self.mir.locals[place.local].ty
         for depth in 0..=projection.len() {
-            if depth == projection.len() && !is_whole {
+            if depth == projection.len() && taken == Taken.Moved {
                 return
             }
             let is_destroyed = match program.types[ty] {
@@ -142,6 +142,15 @@ impl Lowered {
             }
         }
     }
+}
+
+/// How a place comes to hold nothing.
+@derive(Copy, Eq)
+enum Taken {
+    /// Its value goes elsewhere whole.
+    Moved,
+    /// Each of its parts does.
+    Apart,
 }
 
 /// Which body of a [`Hir`] is lowered.

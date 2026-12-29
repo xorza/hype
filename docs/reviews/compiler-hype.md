@@ -1729,26 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 10. Lowering, and the end of a value
-
-Files: `sema/mir/lower.hype`, `mir/lower/`, `mir/destroy.hype`, `mir.hype`. **C** for all.
-
-- [ ] **The compiler panics on a `()` that `assert`, `write`, `forget` or `drop_in_place` gives on one way alone** (run: `mir/dataflow.hype:386`; C accepts the program). `mir/lower/calls.hype:37-92`: the four arms are gathered in
-
-  ```
-  /// Lowers a call of what gives `()` by no statement of its own. Whether `intrinsic` is such.
-  fn lower_unit_call(lowerer: &mut Lowerer, intrinsic: Intrinsic, generics: ArgsId, mark: usize, node: NodeId) -> bool
-  ```
-
-  and its one caller writes the unit.
-- [ ] **`x.drop()` in a larger expression ends the value late** (run, both: `f(a.drop(), g())` runs `g` first). `mir/lower.hype:325`: lower the value into a temporary of its own, and end that by `drop_local` at once. The end of the statement finds it empty, and the elaboration leaves that end out. Its operand's temporaries stay.
-- [ ] **A drop is exponential in the depth of nested types** (run, both: enums of two variants 8, 10, 12, 14 and 16 deep give executables of 42 KB, 65 KB, 155 KB, 518 KB and 2.0 MB, four times for each two levels). `mir/destroy.hype:72, 189`: past `INLINE_STEPS_MAX` a part ends by `called`. Set the number by the size and the time of a
-  build of the compiler.
-- [ ] `lower_cases` (`mir/lower/matches.hype:296`) takes `untested: Option<BlockId>` in place of `is_last_arm`, and gives nothing. `is_old`, `is_top` and `is_whole` (`late_places.hype:157`, `patterns.hype:235`, `lowered.hype:114`) become `enum Since { Nothing, CodeRan }`, `end_taken` with a private `end_part`, and `enum Taken { Moved, Apart }`.
-- [ ] `constant_data` in `lower_ref` (`mir/lower/values.hype:233`) adds a global that nobody names where a `yes` is all that is asked. `fn is_constant(...) -> bool` for that use.
-- [ ] `substitute` ends with `self.env = NO_BOUNDS`, which makes its comment true. The comments at `mir/destroy.hype:143` and of `has_destructor` say what `DESIGN.md` does: a destructor runs for every instance, and `solve` failing there is a `panic`.
-- [ ] Tests: `tests/cases/mir/` with a function for each of the four; a `run/` case beside `end_order.hype` for `f(a.drop(), g())`, `(a.drop(), b.drop())` a `match` on a drop, and `make(&tmp()).drop()`, whose `tmp()` ends with the statement; 40 nested enums in `tests/harness/tests/hype/limits.rs`; `step_count` at 16 and 17.
-
 ## Batch 11. Associated types, unification, captures
 
 Files: `sema/types/{subst,normalize,stated,closure,solve,unify,regions}.hype`, `program/{solver,goal,closures}.hype`, `check/resolved.hype`, and every caller of `subst`. **C** for the three that do not end.
@@ -2052,6 +2032,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 5, `fn` types wait for the structs**: an open type names what was written (`FnSources.Open(Id<OpenFn>)`) and not `ByRule` or `Named`, as a supertrait's `Self` is put in before the structs are read and the rule goes by what was written; the walk is `types/open_fns.hype`. `refuse_overlaps` was left out: a header holds only types as written, and one by the rule and one with a `from` are equal only where that `from` is an error, so no two impls of a right program become one. C settles in the same two steps.
 - **Batch 6, `Coverage`**: `coverage_of` gives the errors to tell beside the `Coverage`, as the arms lend what a report changes. C asks `binds_loan` whether a pattern lends, which it told by two types that differ, and so took `Err(x) | Ok(x)` for a loan.
 - **Batch 9**: a frame holds `gives_away` and `open_moves` in place of a list of `CaptureMove`, as a move that is known needs no place in a list. The value that a `?` or a `char.checked_from` binds is `Role.Made` too, so a debugger is told of no variable `checked_from`.
+- **Batch 10, the end of a value**: what is counted is the parts that the end of a part is written for (`part_count`, `INLINE_PARTS_MAX`), and no table keeps it, as a count stops at the bound. The bound is 8: a build of the compiler takes 7.6 MB for 8.8 before, a check of it 27.3 G instructions for 28.4, and every bound from 4 to 32 is within 2% of it. Where `solve` finds no destructor, an error has been told and `assert_reported` holds that, as a comptime value of a program with a wrong `impl` ends too. A constant is asked for (`is_constant`) before any is written, so no walk leaves data behind that nobody names.
 
 ## Found
 

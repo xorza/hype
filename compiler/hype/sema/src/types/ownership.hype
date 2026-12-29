@@ -118,8 +118,8 @@ pub fn needs_drop(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`
-/// for some arguments at the least.
+/// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`,
+/// which is of every value of it.
 pub fn has_destructor(program: &Program, def: DefId) -> bool {
     program.adts.destroys().get(&def) == Some(&Destroys.Own)
 }

@@ -2,6 +2,7 @@
 //! written after such a place may use what it is lent from, as it may with a slice.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.panic
@@ -152,16 +153,26 @@ fn push_position(lowerer: &mut Lowerer, heap: Heap, position: ExprId, late: &mut
     lowerer.positions.push(at)
 }
 
-/// Makes the calls that lend `late`, as `&mut` or as `&`, and gives the place. `is_old` where code ran since
-/// it was put off.
+/// What ran since a place was put off.
+@derive(Copy, Eq)
+local enum Since { Nothing, CodeRan }
+
+impl Since {
+    /// Where `value` was evaluated.
+    local fn of(lowerer: &mut Lowerer, value: ExprId) -> Self {
+        if is_inert(lowerer, value) { Since.Nothing } else { Since.CodeRan }
+    }
+}
+
+/// Makes the calls that lend `late`, as `&mut` or as `&`, and gives the place.
 local fn reach(
     lowerer: &mut Lowerer,
     late: LatePlace,
     mutability: Mutability,
-    is_old: bool,
+    since: Since,
 ) -> Place {
     let outer = lowerer.builder.wait_reads()
-    if is_old || late.is_base_old {
+    if since == Since.CodeRan || late.is_base_old {
         check_again(lowerer, late.base, lowerer.hir.tables.nodes[late.from])
     }
     mut at = late.positions
@@ -171,8 +182,8 @@ local fn reach(
 }
 
 /// [`reach`] of a place that is changed and reached no more, the last that was put off.
-local fn reach_last(lowerer: &mut Lowerer, late: LatePlace, is_old: bool) -> Place {
-    let place = reach(lowerer, late, Mutability.Mutable, is_old)
+local fn reach_last(lowerer: &mut Lowerer, late: LatePlace, since: Since) -> Place {
+    let place = reach(lowerer, late, Mutability.Mutable, since)
     lowerer.positions.truncate(late.positions)
     place
 }

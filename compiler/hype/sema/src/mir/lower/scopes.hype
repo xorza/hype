@@ -159,6 +159,20 @@ fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
     }
 }
 
+/// `value.drop()`, at `node`: the value ends here, and what it was made with ends with the statement.
+local fn lower_drop(lowerer: &mut Lowerer, heap: Heap, value: ExprId, node: NodeId) {
+    let ty = lowerer.ty(value)
+    if !needs_drop(lowerer.program, ty) {
+        lowerer.lower(heap, value, Dest.Discard)
+        return
+    }
+    let nth = lowerer.scopes.mark()
+    let dropped = temp(lowerer, ty, lowerer.hir.tables.nodes[value])
+    lowerer.lower(heap, value, Dest.Init(dropped))
+    end_local(lowerer, dropped.local, node)
+    assert(lowerer.scopes.live.remove(nth) == dropped.local)
+}
+
 /// Ends the locals that began after the first `mark` did, the last first, on a way out
 /// of their scopes that leaves what is written after it to them.
 local fn end_above(lowerer: &mut Lowerer, mark: usize, node: NodeId) {

@@ -7,7 +7,7 @@ use hir.{BindingId, Borrow, ExprId}
 use mir.{Operand, Place, Projection, RESULT, Rvalue}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bindings.binding_place
-use mir.lower.late_places.{LentLate, is_late, lending_call, put_off, reach}
+use mir.lower.late_places.{LentLate, Since, is_late, lending_call, put_off, reach}
 use mir.lower.places.lower_place
 use mir.lower.scopes.temp
 use mir.lower.values.lend_place
@@ -349,7 +349,7 @@ local fn push_values(
     for nth in first_late..lowerer.lent_late.len() {
         let LentLate(operand:, lent:, place:) = lowerer.lent_late[nth]
         let of = place.expr
-        let place = reach(lowerer, place, Mutability.Mutable, true)
+        let place = reach(lowerer, place, Mutability.Mutable, Since.CodeRan)
         let ty = lowerer.ty(lent)
         let node = lowerer.hir.tables.nodes[lent]
         let to = temp(lowerer, ty, node)

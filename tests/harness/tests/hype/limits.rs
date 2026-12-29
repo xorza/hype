@@ -369,6 +369,39 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
     assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
 }
 
+/// What ends a value is written out for each part that is short, and once for a type whose parts are many: 40
+/// enums, each of which holds the one before in two variants, would take 2^40 ends else.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
+    let mut text = String::from(
+        "//- package.hon\nPackage(name: \"corpus.nested\", has_unsafe: true, \
+         allow_unsafe: [\"hype.std\"], dependencies: (std: Path(\"{repo}/library/std\")))\n\
+         //- src/main.hype\nuse core.ops.Destroy\nuse core.panic.assert\n\n\
+         struct Ended { told: *mut i32 }\n\
+         impl Destroy for Ended {\n    fn destroy(self: &mut Self) { unsafe { *self.told += 1 } }\n}\n\
+         enum E0 { A(of: Ended), B(of: Ended) }\n",
+    );
+    let mut value = String::from("E0.B(Ended(told:))");
+    for nth in 1..40 {
+        writeln!(text, "enum E{nth} {{ A(of: E{0}), B(of: E{0}) }}", nth - 1).unwrap();
+        value = format!("E{nth}.{}({value})", if nth % 2 == 0 { "A" } else { "B" });
+    }
+    write!(
+        text,
+        "fn end(told: *mut i32) {{ {value}.drop() }}\n\
+         fn main() {{\n    mut told = 0_i32\n    end(&mut told)\n    assert(told == 1)\n}}\n"
+    )
+    .unwrap();
+    let program = Program::of_case("self/ends", "nested", &text);
+    let mut build = Command::new(&*COMPILER);
+    build.args(["build", "."]);
+    assert_eq!(ended(&mut build, &program.folder()), printed(""));
+    let built = fs::metadata(program.executable(*HOST)).unwrap();
+    assert!(built.len() < 40_000, "{}", built.len());
+    assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+}
+
 /// The nesting bound is on syntax. The next type in the chain can be declared before or after
 /// this one. Each wrapper holds one value, so a chain has the size of its one leaf.
 #[test]

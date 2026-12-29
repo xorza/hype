@@ -4,11 +4,11 @@ use core.alloc.Heap
 use core.panic.{assert, panic}
 use hir.{Borrow, ExprId, Init}
 use mir.{Operand, Place, Projection, Rvalue, WHOLE}
-use mir.constant_writer.constant_data
+use mir.constant_writer.{constant_data, is_constant}
 use mir.lower.{Dest, Lowerer}
 use mir.lower.bounds.check_again
 use mir.lower.intrinsics.ty_arg
-use mir.lower.late_places.{is_used_in, put_off, reach, reach_last}
+use mir.lower.late_places.{Since, is_used_in, put_off, reach, reach_last}
 use mir.lower.operands.{
     is_behind_loan, is_closure_written, is_inert, is_of_copied_name, is_of_data, is_of_other,
     is_read, is_written_once, lower_operand, operand_apart, operand_in_temp, operand_pair,
@@ -190,27 +190,20 @@ local fn lower_own(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, closure: Exp
     let hir = lowerer.hir
     let node = hir.tables.nodes[expr]
     let is_closure = is_closure_written(lowerer, closure)
-    let constant = if is_closure {
-        constant_data(lowerer.program, hir, lowerer.env, closure)
+    let place = if is_closure && is_constant(lowerer.program, hir, lowerer.env, closure) {
+        let global = constant_data(lowerer.program, hir, closure)
+        let ty = lowerer.program.types.intern(
+            TyKind.Ref(mutability: Mutability.Mutable, pointee: lowerer.ty(closure)),
+        )
+        let reference = temp(lowerer, ty, node)
+        lowerer.builder.push(reference, Rvalue.Lend(global), node)
+        lowerer.builder.part(reference, Projection.Deref)
     } else {
-        None
-    }
-    let place = match constant {
-        Some(global) => {
-            let ty = lowerer.program.types.intern(
-                TyKind.Ref(mutability: Mutability.Mutable, pointee: lowerer.ty(closure)),
-            )
-            let reference = temp(lowerer, ty, node)
-            lowerer.builder.push(reference, Rvalue.Lend(global), node)
-            lowerer.builder.part(reference, Projection.Deref)
-        },
-        None => {
-            let place = lower_place(lowerer, heap, closure)
-            if is_closure {
-                lowerer.uncopied.push(place.local)
-            }
-            place
-        },
+        let place = lower_place(lowerer, heap, closure)
+        if is_closure {
+            lowerer.uncopied.push(place.local)
+        }
+        place
     }
     let dest = lowerer.place_of(dest, expr)
     let ty = lowerer.ty(expr)
@@ -230,19 +223,16 @@ local fn lower_ref(
     let node = hir.tables.nodes[expr]
     let is_closure = is_closure_written(lowerer, of)
     // One that holds nothing has nothing that a `&mut` to it changes.
-    let constant = if borrow == Borrow.Shared || is_closure {
-        constant_data(lowerer.program, hir, lowerer.env, of)
-    } else {
-        None
-    }
-    if constant is Some(global) &&
-            (is_closure || is_copy(lowerer.program, lowerer.ty(of), lowerer.env)) {
+    let is_of_constant = (borrow == Borrow.Shared || is_closure) &&
+        is_constant(lowerer.program, hir, lowerer.env, of)
+    if is_of_constant && (is_closure || is_copy(lowerer.program, lowerer.ty(of), lowerer.env)) {
+        let global = constant_data(lowerer.program, hir, of)
         let dest = lowerer.place_of(dest, expr)
         lowerer.builder.push(dest, Rvalue.Lend(global), node)
         return
     }
     let place = lower_place(lowerer, heap, of)
-    if constant is Some(_) || is_closure || is_of_copied_name(lowerer, of) {
+    if is_of_constant || is_closure || is_of_copied_name(lowerer, of) {
         lowerer.uncopied.push(place.local)
     }
     if borrow.mutability() == Mutability.Mutable {
@@ -290,7 +280,8 @@ local fn lower_assign(
         let is_there = lowerer.hir.tables.exprs[value] is .Literal(..) ||
             is_apart(lowerer, value, target)
         let made = (!is_there).then(|| operand_in_temp(lowerer, heap, value))
-        let place = reach_last(lowerer, late, !is_inert(lowerer, value))
+        let since = Since.of(lowerer, value)
+        let place = reach_last(lowerer, late, since)
         if needs_drop(lowerer.program, ty) {
             lowerer.builder.drop_place(place, node)
         }
@@ -352,17 +343,18 @@ local fn lower_compound_assign(
         if late.is_repeatable && is_used_in(lowerer, heap, late.from, value) {
             // The value uses what the place is lent from, which a `&` leaves it: so the place is
             // reached by one to be read, and once more to be written.
-            let read_at = reach(lowerer, late, Mutability.Shared, false)
+            let read_at = reach(lowerer, late, Mutability.Shared, Since.Nothing)
             lowerer.builder.note_read(read_at, place_node)
             let lhs = temp(lowerer, ty, place_node)
             lowerer.builder.push(lhs, Rvalue.Use(Operand.Copy(read_at)), place_node)
             let rhs = operand_in_temp(lowerer, heap, value)
-            let place = reach_last(lowerer, late, !is_inert(lowerer, value))
+            let since = Since.of(lowerer, value)
+            let place = reach_last(lowerer, late, since)
             lowerer.builder.push(place, Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs:), node)
             lowerer.write_unit(dest, expr)
             return
         }
-        reach_last(lowerer, late, false)
+        reach_last(lowerer, late, Since.Nothing)
     } else {
         lower_place(lowerer, heap, place)
     }

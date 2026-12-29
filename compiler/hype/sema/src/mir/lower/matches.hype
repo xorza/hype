@@ -4,7 +4,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.vec.Vec
 use hir.{Arm, BindingId, Borrow, ExprId, PatId}
 use mir.{BlockId, Case, Operand, Place, Projection, Rvalue, Terminator}
@@ -83,8 +83,7 @@ local fn lower_let(lowerer: &mut Lowerer, heap: Heap, pat: PatId, value: ExprId,
     let mark = lowerer.scopes.start_statement()
     let subject = lower_scrutinee(lowerer, heap, value)
     let next = lowerer.builder.block()
-    let untested = lower_cases(lowerer, &[pat], &[subject], Binds.Begun, next, true)
-    assert(untested == None)
+    lower_cases(lowerer, &[pat], &[subject], Binds.Begun, next, None)
     lowerer.builder.enter(next)
     exit_to(lowerer, mark, node)
 }
@@ -145,16 +144,17 @@ local fn lower_match(
             declare_bindings(lowerer, pats[at], scrutinees[at], end, &mut locals)
         }
         let body = lowerer.builder.block()
-        let untested = if guard is Some(guard) {
+        // The next arm is tested where this one's cases do not match.
+        let untested = (last != Some(nth)).then(|| lowerer.builder.block())
+        if guard is Some(guard) {
+            let untested = untested else { panic("an arm with a guard has one after it") }
             lowerer.scopes.open(arm_node)
-            Some(lower_guard(lowerer, heap, guard, pats, subjects.as_slice(), body, end))
+            lower_guard(lowerer, heap, guard, pats, subjects.as_slice(), body, untested, end)
         } else {
-            let is_last = last == Some(nth)
             let of = subjects.as_slice()
-            let untested = lower_cases(lowerer, pats, of, Binds.PerCase, body, is_last)
+            lower_cases(lowerer, pats, of, Binds.PerCase, body, untested)
             lowerer.builder.enter(body)
             lowerer.scopes.open(arm_node)
-            untested
         }
         lowerer.scopes.hold(locals.as_slice())
         let mark = lowerer.scopes.start_statement()
@@ -162,7 +162,6 @@ local fn lower_match(
         exit_to(lowerer, mark, hir.tables.nodes[value])
         close_scope(lowerer, heap)
         lowerer.builder.end(Terminator.Goto(join), arm_node)
-        // The next arm is tested where this one's cases do not match.
         if untested is Some(untested) {
             lowerer.builder.enter(untested)
         }
@@ -222,7 +221,7 @@ fn lower_in_braces(lowerer: &mut Lowerer, heap: Heap, value: ExprId, dest: Dest)
 }
 
 /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
-/// guard's `is` bind among the live, and binds what they do. The block where they do not, or
+/// guard's `is` bind among the live, and binds what they do. Goes to `untested` where they do not, or
 /// it does not.
 ///
 /// The guard is asked once, of the first case that matches, of what the case lends it. The
@@ -235,8 +234,9 @@ fn lower_guard(
     pats: &[PatId],
     subjects: &[Subject],
     body: BlockId,
+    untested: BlockId,
     end: usize,
-) -> BlockId {
+) {
     let asked = lowerer.builder.block()
     let refused = lowerer.builder.block()
     let elsewhere = lowerer.elsewhere.len()
@@ -257,20 +257,18 @@ fn lower_guard(
         hold_elsewhere(lowerer, binding, place)
     }
     lowerer.pat_bindings.clear()
-    let untested = lower_cases(lowerer, pats, subjects, Binds.Lent, asked, false)
-    let untested = untested else { panic("a case before the last arm's last is tested") }
+    lower_cases(lowerer, pats, subjects, Binds.Lent, asked, Some(untested))
     lowerer.builder.enter(asked)
     mut held = Vec.new(heap)
     hold(lowerer, subjects, &mut held)
     condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)
     lowerer.elsewhere.truncate(elsewhere)
     release(lowerer, held.as_slice())
-    lower_cases(lowerer, pats, subjects, Binds.PerCase, body, true).drop()
+    lower_cases(lowerer, pats, subjects, Binds.PerCase, body, None)
     lowerer.builder.enter(refused)
     release(lowerer, held.as_slice())
     lowerer.builder.end(Terminator.Goto(untested), lowerer.hir.tables.nodes[guard])
     lowerer.builder.enter(body)
-    untested
 }
 
 /// Whether a pattern binds `binding` as a reference to what it matches.
@@ -290,24 +288,25 @@ local fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
 
 /// Lowers the cases of patterns, one for each of `subjects`, `|` by `|`: each tested in turn,
 /// the first that matches doing what `binds` says, ending what it leaves where it takes a
-/// place apart, and going to `matched`. The block where no case matches, which the next arm
-/// tests from; none where this is the last arm, whose last case matches untested, as the
-/// patterns cover every value.
+/// place apart, and going to `matched`. `untested` is where it goes where no case matches: `None` of the
+/// last arm, whose last case matches untested, as the patterns cover every value.
 local fn lower_cases(
     lowerer: &mut Lowerer,
     pats: &[PatId],
     subjects: &[Subject],
     binds: Binds,
     matched: BlockId,
-    is_last_arm: bool,
-) -> Option<BlockId> {
+    untested: Option<BlockId>,
+) {
     let hir = lowerer.hir
     let count = cases_of_all(hir, pats)
-    mut untested: Option<BlockId> = None
     for case in 0..count {
         choose_all(lowerer, pats, case)
-        let is_tested = !(is_last_arm && case + 1 == count)
-        let fail_ = is_tested.then(|| lowerer.builder.block())
+        let next_case = (case + 1 < count).then(|| lowerer.builder.block())
+        let fail_ = match next_case {
+            Some(_) => next_case,
+            None => untested,
+        }
         if fail_ is Some(fail_) {
             for nth in 0..pats.len() {
                 test_pattern(
@@ -338,21 +337,15 @@ local fn lower_cases(
             }
             bind(lowerer, pat, place, read_node, taking)
             if taking == Taking.Apart {
-                end_taken(lowerer, pat, place, read_node, true)
+                end_taken(lowerer, pat, place, read_node)
             }
         }
         lowerer.builder.end(Terminator.Goto(matched), hir.tables.pat_nodes[pats[pats.len() - 1]])
         lowerer.choices.clear()
-        match fail_ {
-            Some(next) => if case + 1 < count {
-                lowerer.builder.enter(next)
-            } else {
-                untested = fail_
-            },
-            None => untested = None,
+        if next_case is Some(next_case) {
+            lowerer.builder.enter(next_case)
         }
     }
-    untested
 }
 
 /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
