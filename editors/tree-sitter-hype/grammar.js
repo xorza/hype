@@ -502,6 +502,14 @@ module.exports = grammar({
 
     _type_unary: ($) => prefix($._type_prefixed),
 
+    // The result of a function type, whose marks are the function's: a `dyn` with its own stands in parentheses.
+    _type_given: ($) =>
+      choice(alias($._type_given_unary, $.unary), alias($._type_given_dyn, $.dyn), $._postfix),
+
+    _type_given_unary: ($) => prefix($._type_given),
+
+    _type_given_dyn: ($) => prec(POWER.PREFIX, seq("dyn", field("ty", $._type_given))),
+
     _type_binary: ($) => choice(...TYPE_OPS.map(([op, power]) => infix($._type, op, power))),
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix, $.closure, $.return, $.fail),
@@ -849,7 +857,7 @@ module.exports = grammar({
       seq("(", commaList(field("params", choice($._type, $.param))), ")"),
 
     _fn_type_result: ($) =>
-      prec.right(POWER.TAIL, seq("->", field("ret", $._type_prefixed), optional($._from))),
+      prec.right(POWER.TAIL, seq("->", field("ret", $._type_given), optional($._from))),
 
     extern_fn_type: ($) =>
       prec.right(
@@ -858,7 +866,7 @@ module.exports = grammar({
           "extern",
           "fn",
           $._extern_fn_type_params,
-          optional(seq("->", field("ret", $._type_prefixed))),
+          optional(seq("->", field("ret", $._type_given))),
         ),
       ),
 
