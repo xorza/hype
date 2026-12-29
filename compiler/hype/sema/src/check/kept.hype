@@ -60,7 +60,7 @@ fn home_of(program: &Program, def: DefId) -> Option<PackageId> {
     let instance = specialized(program, def)?
     mut named = Vec.from(program.heap, [program.package_of(instance.def)])
     for arg in &program.types.args[instance.args] {
-        packages_of(program, *arg, |package| named.push(package))
+        push_packages(program, *arg, &mut named)
     }
     let sources = &program.sources
     mut home = named[0]
@@ -73,21 +73,21 @@ fn home_of(program: &Program, def: DefId) -> Option<PackageId> {
     knows_all.then(|| home)
 }
 
-/// Runs `then` with the package of each definition that `arg` names.
-fn packages_of(program: &Program, arg: Arg, then: &mut fn(PackageId)) {
+/// Adds the package of each definition that `arg` names to `packages`.
+fn push_packages(program: &Program, arg: Arg, packages: &mut Vec<PackageId>) {
     let ty = match arg {
         .Ty(ty) => ty,
         .Value(_) => return,
     }
     match program.types[ty] {
         .Adt(def:, ..) | .Closure(ClosureTy(def:, ..)) | .Dyn(DynTy(def:, ..)) => {
-            then(program.package_of(def))
+            packages.push(program.package_of(def))
         },
         _ => { },
     }
     program.types
         .any_part(ty, |part| {
-            packages_of(program, part, then)
+            push_packages(program, part, packages)
             false
         })
         .drop()

@@ -2,6 +2,7 @@
 
 use check.Checker
 use check.before_dot.owner_named
+use check.captures.{IsMove, push_move}
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, is_one, positional_arg,
     positional_field, struct_fields, variant_form,
@@ -24,7 +25,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.path.name
 use core.vec.Vec
-use hir.{BindingId, Expr, ExprId, Pat, PatId}
+use hir.{BindingId, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants, variants_of}
 use program.cursor.Slot
 use program.def
@@ -1278,7 +1279,7 @@ local fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> 
     if reach == Reach.Owned &&
             is_must_close(checker.names.program, ty) &&
             pats.iter().any(|pat| destructures(checker, *pat)) {
-        return checker.push(Expr.Move(scrutinee), ty, checker.node(scrutinee))
+        return push_move(checker, scrutinee, IsMove.Always)
     }
     for Bound(binding:, lent:) in names.move() {
         if lent is Some(_) {

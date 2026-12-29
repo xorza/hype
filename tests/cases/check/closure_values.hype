@@ -57,6 +57,29 @@ fn forwarded() {
     once(d.move()).drop()
 }
 
+fn read(f: &fn() -> i32) -> i32 { f() }
+
+// What the closure inside gives away is its own copy, so the one around it gives away nothing.
+fn around() -> i32 {
+    let n = 1_i32
+    let outer = || {
+        let inner = move || n.move() + 1
+        inner()
+    }
+    outer() + outer() + read(&outer) + read(&outer)
+}
+
+fn around_stated_later() -> i32 {
+    let from = None
+    let outer = || {
+        let inner = move || from.move()
+        inner()
+    }
+    let first: Option<i32> = outer()
+    let second = outer()
+    (first else 1) + (second else 2)
+}
+
 fn kept(is_first: bool) -> Rule {
     let empty: &fn(i32) -> i32 = |x| x
     let owned: fn() -> i32 = || 1

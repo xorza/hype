@@ -249,7 +249,9 @@ fn loop_binding(
     node: NodeId,
 ) -> BindingId {
     let ty = checker.ty(value)
-    checker.declare(checker.names.first_token(node), ty, mutability)
+    let token = checker.names.first_token(node)
+    let name = checker.names.symbol(token)
+    checker.made_binding(token, name, ty, mutability)
 }
 
 /// The block of `stmts` with no value.

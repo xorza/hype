@@ -14,7 +14,6 @@ use check.matched.{Matched, settle_matched}
 use check.resolved.{resolved, resolved_args}
 use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
 use check.written_names.note_bindings
-use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
@@ -52,8 +51,8 @@ pub struct Pending {
     pub held: Vec<MarkedArg>,
     /// What was asked of a type of the body that a later statement may state.
     pub asked: Vec<PutOffQuestion>,
-    /// The closures, by their positions in the body, of which it is asked how each is given its captures.
-    pub open_envs: Vec<usize>,
+    /// The closures of which it is asked how each is given its captures.
+    pub open_envs: Vec<OpenEnv>,
     /// The types taken as one that an argument not known yet decides.
     pub put_off: Vec<PutOff>,
     /// The bounds of the body's calls.
@@ -90,6 +89,9 @@ pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
 @derive(Copy)
 pub struct PutOffQuestion { pub ty: TyId, pub at: Location, pub what: Question }
 
+/// The closure at a position in the body whose env hangs on `moves`, of which each may turn out to be a copy.
+pub struct OpenEnv { pub closure: usize, pub moves: Vec<ExprId> }
+
 /// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
 /// statement before states: compared again once the body's types are known.
 @derive(Copy, Eq)
@@ -109,10 +111,10 @@ pub enum Question {
     /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
     /// it is not, `into`, taken to be it, is what `From.from` makes of it.
     Converted(error: ExprId, into: ExprId),
-    /// How the closure at `closure` is given its captures: by value where a move of one among `exprs`
-    /// stays one, and else as its `env` says. PutOffQuestion after each of those moves, and before what is asked
+    /// How the closure at `closure` is given its captures: by value where a move of its [`OpenEnv`]
+    /// stays one, and else as its `env` says. Asked after each of those moves, and before what is asked
     /// of its uses.
-    Env(closure: usize, exprs: Run),
+    Env(closure: usize),
     /// Whether that closure is one that is given its captures as `env` says.
     EnvTaken(closure: usize, env: Env),
     /// Whether that closure, which a call finds in `place`, is given away as `moved` or lent: `into`, taken
@@ -323,8 +325,8 @@ local fn settle_asked(checker: &mut Checker) {
                 checker.body.hir.exprs[into] = expr
                 continue
             },
-            .Env(closure:, exprs:) => {
-                settle_env(checker, closure, exprs)
+            .Env(closure) => {
+                settle_env(checker, closure)
                 continue
             },
             .EnvUsed(closure:, place:, moved:, held:, into:) => {

@@ -11,8 +11,6 @@ use mir.lower.patterns.bindings_of
 use mir.lowered.{Given, GivenAs, Implementation}
 use source.span.Span
 use syntax.node.NodeId
-use syntax.token.TokenKind
-use syntax.tokens.token_text
 
 /// The result and the parameters of a closure: what it captures, then its own, each
 /// binding it captures reached through the first. Its value.
@@ -57,16 +55,9 @@ local fn binding_place(lowerer: &Lowerer, binding: BindingId) -> Place {
     }
 }
 
-/// Whether a name in the source declares a binding. The compiler names one of its own by the first
-/// token of what it is for.
+/// Whether a name in the source declares a binding.
 fn is_named(lowerer: &Lowerer, binding: BindingId) -> bool {
-    let Binding(name:, role:, ..) = lowerer.hir.tables.bindings[binding]
-    let token = lowerer.hir.tables.binding_tokens[binding.index()]
-    let tokens = lowerer.program.sources.ast(lowerer.file).tokens()
-    role == Role.Named &&
-        tokens.get(token).kind == TokenKind.Ident &&
-        token_text(tokens, lowerer.program.sources.files()[lowerer.file].text(), token) ==
-            &lowerer.program.symbols[name]
+    lowerer.hir.tables.bindings[binding].role == Role.Named
 }
 
 /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
@@ -101,7 +92,7 @@ local fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> Loca
     let Binding(name:, ty:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let name = match role {
         .Pattern => LocalName.Pattern(name),
-        .Named | .Effect(..) | .Implementation(..) => LocalName.Name(name),
+        .Named | .Made | .Effect(..) | .Implementation(..) => LocalName.Name(name),
     }
     let known = is_named(lowerer, binding).then(|| known)
     let local = lowerer.builder.locals.push(Local(ty:, name: Some(name), known:))
@@ -149,7 +140,7 @@ fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
     let Binding(name:, role:, ..) = lowerer.hir.tables.bindings[binding]
     let given = match role {
         .Effect(effect_def) => GivenAs.Effect(effect_def),
-        .Named | .Pattern => if place.local.index() <= lowerer.param_count {
+        .Named | .Made | .Pattern => if place.local.index() <= lowerer.param_count {
             GivenAs.Value(name)
         } else {
             return

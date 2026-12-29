@@ -341,18 +341,11 @@ fn split(
     absent: Absent,
     node: NodeId,
 ) -> ExprId {
-    let scope = checker.names.scope.locals_mark()
-    let (pat: present_pat, binding: held) = bound_variant(
-        checker,
-        fallible,
-        PRESENT,
-        token,
-        fallible.value,
-        node,
-    )
+    let name = checker.names.symbol(token)
+    let held = checker.made_binding(token, name, fallible.value, Mutability.Shared)
+    let present_pat = bound_variant(checker, fallible, PRESENT, held, node)
     let value = checker.push(Expr.Binding(held), fallible.value, node)
     let value = given(checker, value, Expect.Returned(fallible.value), Borrow.Mutable)
-    checker.names.scope.leave(scope)
     let present = arm_of(checker, present_pat, value, node)
 
     let scope = checker.names.scope.locals_mark()
@@ -360,14 +353,8 @@ fn split(
         .Returned(ret) => {
             let (pat:, value: error) = match fallible.error {
                 Some(error) => {
-                    let (pat:, binding: held) = bound_variant(
-                        checker,
-                        fallible,
-                        ABSENT,
-                        token,
-                        error,
-                        node,
-                    )
+                    let held = checker.made_binding(token, name, error, Mutability.Shared)
+                    let pat = bound_variant(checker, fallible, ABSENT, held, node)
                     (pat:, value: Some(converted(checker, held, error, ret, node)))
                 },
                 None => (pat: variant_pat(checker, fallible, ABSENT, None, node), value: None),
@@ -382,7 +369,10 @@ fn split(
         .Caught(name:, handler:) => {
             let error = fallible.error else { panic("`catch` takes a `Result`") }
             let pat = match name {
-                Some(name) => bound_variant(checker, fallible, ABSENT, name, error, node).pat,
+                Some(name) => {
+                    let held = checker.declare(name, error, Mutability.Shared)
+                    bound_variant(checker, fallible, ABSENT, held, node)
+                },
                 None => {
                     let wild = push_pat(checker, Pat.Wild, error, node)
                     variant_pat(checker, fallible, ABSENT, Some(wild), node)
@@ -398,19 +388,17 @@ fn split(
     match_of(checker, scrutinee, &[present, absent], fallible.value, node)
 }
 
-/// The pattern of the variant at `variant` of `fallible` that binds what it holds, of the
-/// type `ty`, to the name at `token`, and that binding.
+/// The pattern of the variant at `variant` of `fallible` that binds what it holds as `binding`.
 fn bound_variant(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
-    token: TokenId,
-    ty: TyId,
+    binding: BindingId,
     node: NodeId,
-) -> (pat: PatId, binding: BindingId) {
-    let binding = checker.declare(token, ty, Mutability.Shared)
+) -> PatId {
+    let ty = checker.body.hir.bindings[binding].ty
     let held = push_pat(checker, Pat.Binding(binding), ty, node)
-    (pat: variant_pat(checker, fallible, variant, Some(held), node), binding:)
+    variant_pat(checker, fallible, variant, Some(held), node)
 }
 
 /// The pattern of the variant at `variant` of `fallible`, with `held` for what it holds
@@ -441,17 +429,16 @@ fn converted(
     let ret_error = ret.error else { panic("`?` on a `Result` returns one") }
     let value = checker.push(Expr.Binding(held), error, node)
     let value = given(checker, value, Expect.Returned(error), Borrow.Mutable)
-    mut is_open = false
-    if unify(checker, error, ret_error, Unify.Bind, &mut is_open) {
-        if !is_open {
-            return value
-        }
-        let into = checker.push(checker.body.hir.exprs[value], ret_error, node)
-        let what = Question.Converted(error: value, into:)
-        ask(checker, error, checker.names.at(node), what)
-        return into
+    match unify(checker, error, ret_error, Unify.Bind) {
+        .Same => value,
+        .Open => {
+            let into = checker.push(checker.body.hir.exprs[value], ret_error, node)
+            let what = Question.Converted(error: value, into:)
+            ask(checker, error, checker.names.at(node), what)
+            into
+        },
+        .Other => converted_by_from(checker, value, ret_error, node),
     }
-    converted_by_from(checker, value, ret_error, node)
 }
 
 /// The error `value` as `From.from` makes it one of the type `ret_error`.

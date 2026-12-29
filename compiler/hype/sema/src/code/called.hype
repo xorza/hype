@@ -8,7 +8,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use hir.{BindingId, ExprId, Role}
+use hir.{BindingId, ExprId}
 use program.Program
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
@@ -108,7 +108,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
     }
     // Those for its effects come after what is written.
     let count = (0..of.body.hir.param_count)
-        .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role == Role.Named)
+        .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role is .Named | .Made)
         .count()
     let written = written(code, node, count)?
     mut args = Vec.new(program.heap)

@@ -275,6 +275,21 @@ fn taken_references{Out}(heap: Heap) {
     say(i64.from(len))
 }
 
+fn once_more(f: &fn() -> i64) -> i64 {
+    f()
+}
+
+// The closure inside gives away its own copy, and the one around it is called and lent again.
+fn around{Out}() {
+    let n = 1_i64
+    let outer = || {
+        let inner = move || n.move() + 1
+        inner()
+    }
+    // 4 * (1 + 1) = 8
+    say(outer() + outer() + once_more(&outer) + once_more(&outer))
+}
+
 fn main{Out}(heap: Heap) {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
@@ -310,4 +325,5 @@ fn main{Out}(heap: Heap) {
     captured(heap)
     nested(heap, &players)
     taken_references(heap)
+    around()
 }

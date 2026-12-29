@@ -739,8 +739,25 @@ impl Checker {
         mutability: Mutability,
     ) -> BindingId {
         let name = self.names.symbol(token)
+        self.add_binding(token, Binding(name:, ty:, mutability:, role: Role.Named))
+    }
+
+    /// A binding that the compiler makes for what is written at `token`, called `name` in a dump and an
+    /// error.
+    pub fn made_binding(
+        self: &mut Self,
+        token: TokenId,
+        name: Symbol,
+        ty: TyId,
+        mutability: Mutability,
+    ) -> BindingId {
+        self.add_binding(token, Binding(name:, ty:, mutability:, role: Role.Made))
+    }
+
+    /// The only place that adds a binding of a body.
+    pub fn add_binding(self: &mut Self, token: TokenId, binding: Binding) -> BindingId {
         self.body.hir.binding_tokens.push(token)
-        self.body.hir.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
+        self.body.hir.bindings.push(binding)
     }
 
     /// Checks an expression whose value is given to the place it is written in, against

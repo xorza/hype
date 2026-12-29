@@ -5,11 +5,13 @@ use check.closure.{EnvBy, closure}
 use check.effects.capture_name
 use check.expect.{Reach, Use}
 use check.fit.{allowed, taken}
-use check.pending.{PutOffQuestion, Question}
+use check.pending.{OpenEnv, PutOffQuestion, Question}
 use check.resolved.resolved
-use collections.id.{Run, items_of}
+use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.{assert, panic}
+use core.marker.Copy
+use core.panic.panic
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId}
 use program.closures.ClosureEffect
@@ -30,55 +32,76 @@ pub struct ClosureFrame {
     local written: Capture,
     /// What it captures so far, which joins the body's `captures` once it is whole.
     local captures: Vec<Captured>,
+    /// Whether its own body gives away one of them, or a part of one.
+    gives_away: bool,
+    /// The moves that do so only where a type or an env not known yet says that they are no copies.
+    local open_moves: Vec<ExprId>,
 }
 
 impl ClosureFrame {
+    local fn new(
+        heap: Heap,
+        first: usize,
+        asyncness: Asyncness,
+        env: Env,
+        env_by: EnvBy,
+        written: Capture,
+    ) -> Self {
+        ClosureFrame(
+            first:,
+            asyncness:,
+            env:,
+            env_by:,
+            written:,
+            captures: Vec.new(heap),
+            gives_away: false,
+            open_moves: Vec.new(heap),
+        )
+    }
+
     /// Where `captures` holds the capture of `binding`.
     fn captured(self: &Self, binding: BindingId) -> Option<usize> {
         self.captures.iter().position(|capture| capture.binding == binding)
     }
 }
 
-/// How a closure that no `fn` states is given its captures: by value where its body, `exprs`, moves one
+/// How a closure that no `fn` states is given its captures: by value where its body moves one
 /// out, and else as what it changes says. `None` where each such move is of a type not known yet, which may
-/// be copied: those are among what is asked from `first_asked` on.
-local fn env_found(
-    checker: &Checker,
-    frame: &ClosureFrame,
-    exprs: Run,
-    first_asked: usize,
-) -> Option<Env> {
-    let captures = frame.captures.as_slice()
-    mut moves = 0_usize
-    for nth in exprs {
-        if moves_capture(checker, captures, ExprId.new(nth)) {
-            moves += 1
-        }
+/// be copied.
+local fn env_found(frame: &ClosureFrame) -> Option<Env> {
+    if frame.gives_away {
+        Some(Env.Owned)
+    } else if frame.open_moves.is_empty() {
+        Some(frame.env)
+    } else {
+        None
     }
-    if moves == 0 {
-        return frame.env
-    }
-    mut open = 0_usize
-    for asked in &checker.body.pending.asked[first_asked..] {
-        match asked.what {
-            .Moved(moved) | .EnvUsed(moved:, ..) => if moves_capture(checker, captures, moved) {
-                open += 1
-            },
-            _ => { },
-        }
-    }
-    assert(open <= moves)
-    (moves > open).then(|| Env.Owned)
 }
 
-/// Whether `expr` moves one of `captures`, or a part of one.
-fn moves_capture(checker: &Checker, captures: &[Captured], expr: ExprId) -> bool {
-    let place = match checker.body.hir.exprs[expr] {
-        .Move(place) => place,
-        _ => return false,
+/// Whether a place is moved out of.
+@derive(Copy, Eq)
+local enum IsMove {
+    Always,
+    /// Its type, or the env of the closure it holds, says so once that is known.
+    IfNotCopied,
+}
+
+/// `place`, moved out of. The only place that makes an `Expr.Move`, so the closure whose body it is in knows
+/// what it gives away.
+local fn push_move(checker: &mut Checker, place: ExprId, is_move: IsMove) -> ExprId {
+    let ty = checker.ty(place)
+    let node = checker.node(place)
+    let expr = checker.push(Expr.Move(place), ty, node)
+    let moved = root_binding(checker, place)
+    if checker.walk.closure_frames.last_mut() is Some(frame) &&
+            moved is Some(moved) &&
+            frame.captured(moved) is Some(_) {
+        match is_move {
+            .Always => frame.gives_away = true,
+            .IfNotCopied => frame.open_moves.push(expr),
+        }
     }
-    let moved = root_binding(checker, place) else { return false }
-    captures.iter().any(|capture| capture.binding == moved)
+    expr
 }
 
 /// The binding that `place` is, or is a part of.
@@ -101,24 +124,21 @@ local fn ask_env(checker: &mut Checker, closure: usize, at: Location, what: Ques
 /// Whether nothing says yet how the closure of the body at `closure` is given its captures: its `env` is
 /// what it is where each that its body gives away is copied.
 local fn is_env_open(checker: &Checker, closure: usize) -> bool {
-    checker.body.pending.open_envs.as_slice().contains(&closure)
+    checker.body.pending.open_envs.iter().any(|open| open.closure == closure)
 }
 
-/// Settles how the closure at `closure`, of the body `exprs`, is given its captures.
-local fn settle_env(checker: &mut Checker, closure: usize, exprs: Run) {
-    let captures = checker.body.hir.closures[closure].captures
-    for nth in exprs {
-        let expr = ExprId.new(nth)
-        let captured = items_of(checker.body.hir.captures.as_slice(), captures)
-        // What the type of the value is an error of says nothing of the closure.
-        if moves_capture(checker, captured, expr) && checker.ty(expr) != checker.error {
+/// Settles how the closure at `closure` is given its captures.
+local fn settle_env(checker: &mut Checker, closure: usize) {
+    let open = &mut checker.body.pending.open_envs
+    let at = open.iter().position(|open| open.closure == closure) else { panic("it is asked once") }
+    let OpenEnv(moves:, ..) = open.remove(at)
+    for moved in moves.move() {
+        // One of a copied type is a move no more, and what the type is an error of says nothing of the closure.
+        if checker.body.hir.exprs[moved] is .Move(_) && checker.ty(moved) != checker.error {
             checker.body.hir.closures[closure].env = Env.Owned
-            break
+            return
         }
     }
-    let open = &mut checker.body.pending.open_envs
-    let at = open.iter().position(|open| *open == closure) else { panic("it is asked once") }
-    open.remove(at).drop()
 }
 
 /// What a closure is made with for a binding it captures `by`, used at `node`, and the binding's type.
@@ -170,7 +190,7 @@ local fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
         }
         // What is passed for an effect is copied, whatever a `move` says.
         let by = match frame.written, checker.body.hir.bindings[binding].role {
-            .ByRef, .Named => CaptureBy.Ref,
+            .ByRef, .Named | .Made => CaptureBy.Ref,
             _, _ => CaptureBy.Value,
         }
         let name = capture_name(checker, binding)

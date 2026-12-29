@@ -437,7 +437,7 @@ fn dumped_name(hir: &Hir, program: &Program, id: BindingId) -> &Str from program
     let Binding(name:, role:, ..) = hir.tables.bindings[id]
     match role {
         .Pattern => "_",
-        .Named | .Effect(..) | .Implementation(..) => &program.symbols[name],
+        .Named | .Made | .Effect(..) | .Implementation(..) => &program.symbols[name],
     }
 }
 

@@ -8,6 +8,100 @@ main.apply(f: &fn(i32) -> i32) -> i32
     value: CallFn: i32
       Literal 1: i32
       Binding f: &fn(i32) -> i32
+main.around() -> i32
+  Block: i32
+    Let n: i32
+      Literal 1: i32
+    Let outer: main.around.{closure#1}
+      Closure: main.around.{closure#1}
+        n: Ref: &i32
+          Binding n: i32
+    value: Add: i32
+      Add: i32
+        Add: i32
+          CallFn: i32
+            Unsize: &fn() -> i32
+              Ref: &main.around.{closure#1}
+                Binding outer: main.around.{closure#1}
+          CallFn: i32
+            Unsize: &fn() -> i32
+              Ref: &main.around.{closure#1}
+                Binding outer: main.around.{closure#1}
+        Call read: i32
+          Unsize: &fn() -> i32
+            Ref: &main.around.{closure#1}
+              Binding outer: main.around.{closure#1}
+      Call read: i32
+        Unsize: &fn() -> i32
+          Ref: &main.around.{closure#1}
+            Binding outer: main.around.{closure#1}
+main.around.{closure#0}() -> i32
+  captures n
+  Add: i32
+    Move: i32
+      Binding n: i32
+    Literal 1: i32
+main.around.{closure#1}() -> i32
+  captures &n
+  Block: i32
+    Let inner: main.around.{closure#0}
+      Closure: main.around.{closure#0}
+        n: Binding n: i32
+    value: CallFn: i32
+      Own: fn() -> i32
+        Move: main.around.{closure#0}
+          Binding inner: main.around.{closure#0}
+main.around_stated_later() -> i32
+  Block: i32
+    Let from: Option<i32>
+      Variant None: Option<i32>
+    Let outer: main.around_stated_later.{closure#1}
+      Closure: main.around_stated_later.{closure#1}
+        from: Ref: &Option<i32>
+          Binding from: Option<i32>
+    Let first: Option<i32>
+      CallFn: Option<i32>
+        Unsize: &fn() -> Option<i32>
+          Ref: &main.around_stated_later.{closure#1}
+            Binding outer: main.around_stated_later.{closure#1}
+    Let second: Option<i32>
+      CallFn: Option<i32>
+        Unsize: &fn() -> Option<i32>
+          Ref: &main.around_stated_later.{closure#1}
+            Binding outer: main.around_stated_later.{closure#1}
+    value: Add: i32
+      Match: i32
+        Arm: i32
+          Variant Some: Option<i32>
+            value: Binding else: i32
+          Binding else: i32
+        Arm: i32
+          Variant None: Option<i32>
+          Literal 1: i32
+        Binding first: Option<i32>
+      Match: i32
+        Arm: i32
+          Variant Some: Option<i32>
+            value: Binding else#1: i32
+          Binding else#1: i32
+        Arm: i32
+          Variant None: Option<i32>
+          Literal 2: i32
+        Binding second: Option<i32>
+main.around_stated_later.{closure#0}() -> Option<i32>
+  captures from
+  Move: Option<i32>
+    Binding from: Option<i32>
+main.around_stated_later.{closure#1}() -> Option<i32>
+  captures &from
+  Block: Option<i32>
+    Let inner: main.around_stated_later.{closure#0}
+      Closure: main.around_stated_later.{closure#0}
+        from: Binding from: Option<i32>
+    value: CallFn: Option<i32>
+      Own: fn() -> Option<i32>
+        Move: main.around_stated_later.{closure#0}
+          Binding inner: main.around_stated_later.{closure#0}
 main.change(f: &mut fn(i32)) -> ()
   Block: ()
     value: CallFn: ()
@@ -252,6 +346,10 @@ main.owned(f: fn() -> Option<i32>) -> Option<i32>
     value: CallFn: Option<i32>
       Move: fn() -> Option<i32>
         Binding f: fn() -> Option<i32>
+main.read(f: &fn() -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Binding f: &fn() -> i32
 main.same(x: T) -> T
   Block: T
     value: Move: T

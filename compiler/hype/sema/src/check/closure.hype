@@ -2,8 +2,8 @@
 
 use check.Checker
 use check.captures.{
-    ClosureFrame, ask_env, capture, capture_changed, captured_value, env_found, is_env_open,
-    keep_captures, root_binding,
+    ClosureFrame, IsMove, ask_env, capture, capture_changed, captured_value, env_found, is_env_open,
+    keep_captures, push_move, root_binding,
 }
 use check.expect.{Change, Expect, Reach, Use}
 use check.fit.{
@@ -14,7 +14,7 @@ use check.flow.Flow
 use check.function_value.{enter_fn_effects, other_fn}
 use check.generic_args.{declared, forget_ty}
 use check.pattern.bound_beside
-use check.pending.{Question, crosses}
+use check.pending.{OpenEnv, Question, crosses}
 use check.place.{changeable, reach}
 use check.resolved.resolved
 use check.statement.let_beside
@@ -51,7 +51,7 @@ use program.used_effect.{Passing, UsedEffect, effect_of_pair, fn_written_count}
 use resolve.types
 use resolve.types.reference
 use source.location.Location
-use syntax.node.{Asyncness, Capture, Mutability, Node, NodeId, NodeList, Safety, Visibility}
+use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
 use value.symbol.Symbol
 
 /// What says how a closure is given its captures.
@@ -132,10 +132,9 @@ local fn closure(
     let first = checker.body.hir.bindings.len()
     let told = checker.names.program.told.errors().len()
     let first_expr = checker.body.hir.exprs.len()
-    let first_asked = checker.body.pending.asked.len()
     let outer = enter_closure(
         checker,
-        ClosureFrame(first:, asyncness:, env:, env_by:, written:, captures: Vec.new(checker.heap)),
+        ClosureFrame.new(checker.heap, first, asyncness, env, env_by, written),
         ret,
     )
     let scope = checker.names.scope.locals_mark()
@@ -158,13 +157,19 @@ local fn closure(
         let (name:, mutability:) = match checker.names.node(pattern) {
             .Name => (name: token, mutability: Mutability.Shared),
             .MutBind(name) => (name:, mutability: Mutability.Mutable),
-            written => {
-                let param = checker.push_binding(token, declared, Mutability.Shared)
-                if written != Node.Wildcard {
-                    checker.body.hir.bindings[param].name = checker.names.node_symbol(pattern)
-                    checker.body.hir.bindings[param].role = Role.Pattern
-                    taken_apart.push((pattern:, param:))
-                }
+            .Wildcard => {
+                let name = checker.names.symbol(token)
+                checker.made_binding(token, name, declared, Mutability.Shared).drop()
+                continue
+            },
+            _ => {
+                let taken = Binding(
+                    name: checker.names.node_symbol(pattern),
+                    ty: declared,
+                    mutability: Mutability.Shared,
+                    role: Role.Pattern,
+                )
+                taken_apart.push((pattern:, param: checker.add_binding(token, taken)))
                 continue
             },
         }
@@ -190,7 +195,7 @@ local fn closure(
     }
     checker.names.scope.leave(scope)
     checker.walk.in_force.truncate(in_force)
-    let frame = leave_closure(checker, outer.move())
+    mut frame = leave_closure(checker, outer.move())
     if is_error {
         // It takes what it captures all the same.
         for Captured(binding:, by:, node:, ..) in &frame.captures {
@@ -202,11 +207,10 @@ local fn closure(
         // What it takes is not known, so neither is what it is.
         return checker.error_expr(node)
     }
-    let exprs = Run.new(first_expr, checker.body.hir.exprs.len())
     if stated is Some(taken) {
         let crossings = checker.body.pending.crossings.len()
         let is_broken = checker.names.program.told.errors().len() > told ||
-            has_error(checker, exprs)
+            has_error(checker, Run.new(first_expr, checker.body.hir.exprs.len()))
         let value = closure_value(checker, node, taken, frame.move(), params, root)
         if is_broken {
             // What it captures is not all known.
@@ -214,13 +218,14 @@ local fn closure(
         }
         return value
     }
-    let found = env_found(checker, &frame, exprs, first_asked)
+    let found = env_found(&frame)
+    let moves = replace(&mut frame.open_moves, Vec.new(checker.heap))
     let taken = Taken(env: found else frame.env, fn_ty: fn_found(checker, params, ret), ty: None)
     let value = closure_value(checker, node, taken, frame.move(), params, root)
     if found is None {
         let closure = checker.body.hir.closures.len() - 1
-        checker.body.pending.open_envs.push(closure)
-        ask_env(checker, closure, checker.names.at(node), Question.Env(closure:, exprs:))
+        checker.body.pending.open_envs.push(OpenEnv(closure:, moves: moves.move()))
+        ask_env(checker, closure, checker.names.at(node), Question.Env(closure))
     }
     value
 }
@@ -348,19 +353,6 @@ fn is_other_taken(checker: &mut Checker, expect: Expect) -> bool {
         .Closure(..) => false,
         _ => true,
     }
-}
-
-/// A binding that no name of the program reaches, of what is written at `node`.
-local fn hidden_binding(
-    checker: &mut Checker,
-    name: Symbol,
-    ty: TyId,
-    mutability: Mutability,
-    node: NodeId,
-) -> BindingId {
-    let token = checker.names.first_token(node)
-    checker.body.hir.binding_tokens.push(token)
-    checker.body.hir.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
 }
 
 /// Whether the place takes a `fn`.
@@ -645,12 +637,13 @@ fn called_once(
     let body = checker.body.hir.closures[nth]
     let node = checker.node(closure)
     let name = checker.names.program.symbols.intern("closure")
-    let held = hidden_binding(checker, name, body.ty, Mutability.Mutable, node)
+    let token = checker.names.first_token(node)
+    let held = checker.made_binding(token, name, body.ty, Mutability.Mutable)
     let first = checker.body.hir.bindings.len()
     let mark = checker.walk.stack.len()
     for param in body.params {
         let Binding(name: param_name, ty:, ..) = checker.body.hir.bindings[BindingId.new(param)]
-        let param = hidden_binding(checker, param_name, ty, Mutability.Shared, node)
+        let param = checker.made_binding(token, param_name, ty, Mutability.Shared)
         let arg = checker.push(Expr.Binding(param), ty, node)
         checker.walk.stack.push(arg)
     }
@@ -711,7 +704,7 @@ local fn closure_called(checker: &mut Checker, place: ExprId, closure: usize) ->
             },
         }
     }
-    let moved = if held is None { checker.push(Expr.Move(place), body.ty, node) } else { place }
+    let moved = if held is None { push_move(checker, place, IsMove.IfNotCopied) } else { place }
     let into = checker.push(Expr.Own(moved), fn_ty, node)
     let what = Question.EnvUsed(closure:, place:, moved:, held:, into:)
     ask_env(checker, closure, checker.names.at(node), what)

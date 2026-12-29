@@ -311,7 +311,7 @@ impl Cut {
                         apart.used_effects.push(def)
                     }
                 },
-                .Pattern => { },
+                .Pattern | .Made => { },
                 .Named if is_own => if !outside.is_empty() {
                     let is_changed = outside.iter().any(|one| self.code.use_of(*one) == Use.Changes)
                     apart.outputs.push(

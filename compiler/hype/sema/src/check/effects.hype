@@ -75,16 +75,8 @@ fn hidden(
     ty: TyId,
     token: TokenId,
 ) -> BindingId {
-    let binding = checker.body.hir.bindings.push(
-        Binding(
-            name: checker.names.program.defs[effect_def].name,
-            ty:,
-            mutability: Mutability.Shared,
-            role:,
-        ),
-    )
-    checker.body.hir.binding_tokens.push(token)
-    binding
+    let name = checker.names.program.defs[effect_def].name
+    checker.add_binding(token, Binding(name:, ty:, mutability: Mutability.Shared, role:))
 }
 
 /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
@@ -92,7 +84,7 @@ fn hidden(
 local fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
     let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
     match role {
-        .Named => name,
+        .Named | .Made => name,
         .Effect(effect_def) => {
             let program = &mut *checker.names.program
             let path = String.from(checker.heap, def_path(program, effect_def))

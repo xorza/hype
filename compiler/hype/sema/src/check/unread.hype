@@ -16,12 +16,10 @@ local fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
         if id.index() < hir.param_count {
             continue
         }
-        let Binding(name:, ty:, role:, ..) = hir.tables.bindings[id]
-        let token = hir.tables.binding_tokens[id.index()]
+        let Binding(ty:, role:, ..) = hir.tables.bindings[id]
         if checker.names.program.types[ty] is .Adt(def:, ..) &&
                 Some(def) == result &&
-                role == Role.Named &&
-                checker.names.symbol(token) == name {
+                role == Role.Named {
             unread.insert(id)
             is_any = true
         }

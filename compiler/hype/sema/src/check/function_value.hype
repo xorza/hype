@@ -3,10 +3,10 @@
 use check.Checker
 use check.call.stated_by_call
 use check.captures.ClosureFrame
-use check.closure.{EnvBy, Taken, async_unstated, closure_value, fn_taken, hidden_binding}
+use check.closure.{EnvBy, Taken, async_unstated, closure_value, fn_taken}
 use check.effects.{enter_effect, hold_in_force, pass_effects}
 use check.expect.{Expect, StatedArgs}
-use check.fit.{Unify, given, is_error_taken, settled_given, taken, takes_and_returns}
+use check.fit.{Unified, Unify, given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
 use check.traits.oblige
@@ -89,13 +89,13 @@ local fn function_value(
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
-    mut is_open = false
-    if !takes_and_returns(checker, written, expected, Unify.Bind, &mut is_open) {
+    let unified = takes_and_returns(checker, written, expected, Unify.Bind)
+    if unified == Unified.Other {
         forget_args(checker, generics)
         let found = own_ty(checker, def, signature, found, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
-    if is_open {
+    if unified == Unified.Open {
         // What the types take and return alone is compared again.
         let written = FnTy(
             head: expected.head,
@@ -120,13 +120,13 @@ local fn function_value(
         return other_fn(checker, found, taken.fn_ty, node)
     }
     let first = checker.body.hir.bindings.len()
-    let frame = ClosureFrame(
-        first:,
-        asyncness: signature.asyncness,
-        env: taken.env,
-        env_by: EnvBy.Place,
-        written: Capture.ByRef,
-        captures: Vec.new(checker.heap),
+    let frame = ClosureFrame.new(
+        checker.heap,
+        first,
+        signature.asyncness,
+        taken.env,
+        EnvBy.Place,
+        Capture.ByRef,
     )
     let is_whole = !is_misread(checker.names.program, def)
     if !is_whole {
@@ -134,10 +134,11 @@ local fn function_value(
         forget_args(checker, generics)
     }
     let mark = checker.walk.stack.len()
+    let token = checker.names.first_token(node)
     for nth in 0..count {
         let ty = checker.names.program.types.lists[written.params][nth]
         let name = checker.names.param_name(def, nth)
-        let binding = hidden_binding(checker, name, ty, Mutability.Shared, node)
+        let binding = checker.made_binding(token, name, ty, Mutability.Shared)
         let arg = checker.push(Expr.Binding(binding), ty, node)
         checker.walk.stack.push(arg)
     }

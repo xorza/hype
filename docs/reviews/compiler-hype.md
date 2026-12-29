@@ -1729,17 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 9. What a closure does itself
-
-Files: `sema/check/{captures,closure,call,fit,pattern,pending,unread}.hype`, `hir.hype`, `check.hype`, `check/effects.hype`, `code/called.hype`, `mir/lower/bindings.hype`. Needs batch 8.
-
-- [ ] **A closure around one that moves its own copy is taken for one that is called once** (run; C accepts). `env_found` and `settle_env` count the moves in a run of expressions that holds the inner closure's too. `push_move` records each on the innermost frame.
-- [ ] A binding the compiler made is told to an editor as one of the text (read, `check/closure.hype:772`, `check/written_names.hype:17`): with `fn width(width: i32)` given as `apply(width)`, a hover shows two things and a definition leads to the use. `Role.Made`, and `add_binding` as the one maker. Search for each `push_binding(` whose
-  word is no name.
-- [ ] `Unified` in `check/fit.hype:632-814`: the four closures over `all` become loops.
-- [ ] `own_args` (`check/traits.hype:488`) takes an `Inference` and no `Result`; both callers fail first. `push_packages(program: &Program, arg: Arg, packages: &mut Vec<PackageId>)` in `check/kept.hype` takes the place of `packages_of`.
-- [ ] Tests: `check/closure_values.hype` with the closure called twice, lent twice, and with a type stated later, and its sum in `run/closures.hype`; in `ide/tests.hype` the hover, the definition and the hints of `width` in `apply(width)`, and of a variable named `closure` that is given away.
-
 ## Batch 10. Lowering, and the end of a value
 
 Files: `sema/mir/lower.hype`, `mir/lower/`, `mir/destroy.hype`, `mir.hype`. **C** for all.
@@ -2062,6 +2051,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 4, what ends a run that has too much.** `word_of` gives no `Full`: an identity is of a datum or of a step's pointer, and comptime takes 100 million steps, so there are always more. A panic's text past `HEAP_BYTES_MAX` takes the steps that are left, in the bootstrap too, which had no bound either. A write over a part of a pointer leaves the rest a part of one, where the list forgot it.
 - **Batch 5, `fn` types wait for the structs**: an open type names what was written (`FnSources.Open(Id<OpenFn>)`) and not `ByRule` or `Named`, as a supertrait's `Self` is put in before the structs are read and the rule goes by what was written; the walk is `types/open_fns.hype`. `refuse_overlaps` was left out: a header holds only types as written, and one by the rule and one with a `from` are equal only where that `from` is an error, so no two impls of a right program become one. C settles in the same two steps.
 - **Batch 6, `Coverage`**: `coverage_of` gives the errors to tell beside the `Coverage`, as the arms lend what a report changes. C asks `binds_loan` whether a pattern lends, which it told by two types that differ, and so took `Err(x) | Ok(x)` for a loan.
+- **Batch 9**: a frame holds `gives_away` and `open_moves` in place of a list of `CaptureMove`, as a move that is known needs no place in a list. The value that a `?` or a `char.checked_from` binds is `Role.Made` too, so a debugger is told of no variable `checked_from`.
 
 ## Found
 

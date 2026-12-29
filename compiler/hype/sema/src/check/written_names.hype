@@ -16,9 +16,9 @@ local fn note_bindings(checker: &mut Checker) {
     }
     let file = checker.names.scope.file
     for binding in checker.body.hir.bindings.ids() {
-        let Binding(name:, ty:, mutability:, role:) = checker.body.hir.bindings[binding]
+        let Binding(ty:, mutability:, role:, ..) = checker.body.hir.bindings[binding]
         let token = checker.body.hir.binding_tokens[binding.index()]
-        if role == Role.Named && checker.names.symbol(token) == name {
+        if role == Role.Named {
             let place = TokenKey(file:, token:)
             checker.names.note_binding(token, token)
             if &mut checker.names.program.editor is Some(editor) {
@@ -44,8 +44,8 @@ local fn note_bindings(checker: &mut Checker) {
                 continue
             }
             let token = checker.names.first_token(node)
-            let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
-            if role == Role.Named && checker.names.symbol(token) == name {
+            let Binding(role:, ..) = checker.body.hir.bindings[binding]
+            if role == Role.Named {
                 checker.names.note_binding(token, checker.body.hir.binding_tokens[binding.index()])
             }
         }

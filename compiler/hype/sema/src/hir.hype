@@ -189,6 +189,9 @@ export struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutabili
 pub enum Role {
     /// A name the source declares.
     Named,
+    /// What the compiler made for an expression. Its name is for a dump and an error, and no name in the
+    /// source reaches it.
+    Made,
     /// The argument that a closure's parameter takes apart by a pattern, whose text is its name in an
     /// error. No name in the source reaches it.
     Pattern,

@@ -3,7 +3,7 @@
 
 use check.Checker
 use check.expect.{Inference, MethodName, WrittenArgs}
-use check.fit.{Unify, could_be, is_same, unify}
+use check.fit.{Unified, Unify, could_be, is_same, unify}
 use check.generic_args.{forget_args, push_args, take_args}
 use check.pending.Obligation
 use check.resolved.{resolved, resolved_args}
@@ -81,11 +81,13 @@ local fn trait_method(
         let args = checker.names.args_in_instance(args)
         let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
         checker.walk.arg_stack.push_all(args.as_slice())
-        Ok(Inference.NothingLeft)
+        Inference.NothingLeft
     } else {
         checker.walk.arg_stack.push(Arg.Ty(ty))
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
-        push_args(checker, first.def, rest, None, node)
+        push_args(checker, first.def, rest, None, node) catch reported {
+            return Some(Err(reported))
+        }
     }
     Some(match own_args(checker, def, mark, inference, written, node) {
         Ok(args) => Ok((def:, args:)),
@@ -451,35 +453,15 @@ local fn trait_call(
     checker.names.used(def, at)
     let params = checker.names.program.defs.generics[trait_def]
     let mark = checker.walk.arg_stack.len()
-    let inference = match push_args(
-        checker,
-        trait_def,
-        Run.new(params.start(), params.start() + 1),
-        None,
-        node,
-    ) {
-        Ok(first) => {
-            let rest = push_args(
-                checker,
-                trait_def,
-                Run.new(params.start() + 1, params.end()),
-                written,
-                node,
-            )
-            if rest is Err(_) {
-                checker.walk.arg_stack.truncate(mark)
-            }
-            match rest {
-                Ok(rest) => Ok(first.or(rest)),
-                Err(reported) => Err(reported),
-            }
-        },
-        Err(reported) => Err(reported),
+    let first = Run.new(params.start(), params.start() + 1)
+    let first = push_args(checker, trait_def, first, None, node)?
+    let rest = Run.new(params.start() + 1, params.end())
+    let rest = push_args(checker, trait_def, rest, written, node) catch reported {
+        checker.walk.arg_stack.truncate(mark)
+        fail reported
     }
-    match own_args(checker, def, mark, inference, own, node) {
-        Ok(args) => Ok((def:, args:)),
-        Err(reported) => fail reported,
-    }
+    let args = own_args(checker, def, mark, first.or(rest), own, node)?
+    Ok((def:, args:))
 }
 
 /// The arguments of the trait's function `def`, those of its trait pushed to
@@ -489,35 +471,18 @@ fn own_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
-    inference: Result<Inference, Reported>,
+    inference: Inference,
     written: Option<WrittenArgs>,
     node: NodeId,
 ) -> Result<ArgsId, Reported> {
     let params = checker.names.program.defs.generics[def]
     let pushed = checker.walk.arg_stack.len() - mark
-    let own = match inference {
-        Ok(inference) => {
-            let rest = push_args(
-                checker,
-                def,
-                Run.new(params.start() + pushed, params.end()),
-                written,
-                node,
-            )
-            match rest {
-                Ok(rest) => Ok(inference.or(rest)),
-                Err(reported) => Err(reported),
-            }
-        },
-        Err(reported) => Err(reported),
+    let own = Run.new(params.start() + pushed, params.end())
+    let own = push_args(checker, def, own, written, node) catch reported {
+        checker.walk.arg_stack.truncate(mark)
+        fail reported
     }
-    match own {
-        Ok(inference) => Ok(take_args(checker, def, mark, inference, node)),
-        Err(reported) => {
-            checker.walk.arg_stack.truncate(mark)
-            fail reported
-        },
-    }
+    Ok(take_args(checker, def, mark, inference.or(own), node))
 }
 
 /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
@@ -641,8 +606,7 @@ local fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
                 &env,
             ) {
                 let known = (found: resolved(checker, found), stated: resolved(checker, stated))
-                mut is_open = false
-                unify(checker, found, stated, Unify.Bind, &mut is_open).drop()
+                unify(checker, found, stated, Unify.Bind).drop()
                 let is_same = resolved(checker, found) == known.found &&
                     resolved(checker, stated) == known.stated
                 is_told = is_told || !is_same
@@ -706,8 +670,7 @@ local fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option<S
 fn differs(checker: &mut Checker, asked: StatedBound) -> Option<StatedPair> {
     let env = checker.names.scope.env
     for StatedPair(item:, found:, stated:) in stated_pairs(checker.names.program, asked, &env) {
-        mut is_open = false
-        if !unify(checker, found, stated, Unify.Bind, &mut is_open) {
+        if unify(checker, found, stated, Unify.Bind) == Unified.Other {
             let found = resolved(checker, found)
             let stated = resolved(checker, stated)
             return Some(StatedPair(item:, found:, stated:))

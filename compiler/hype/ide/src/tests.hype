@@ -277,6 +277,36 @@ test "a hover shows what is declared" fn(heap: Heap) {
     }
 }
 
+test "what the compiler names itself is no name of the text" fn(heap: Heap) {
+    let main = "
+        fn width(width: i32) -> i32 { width }
+        fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
+        fn once(f: fn() -> u8) -> u8 { f() }
+        fn main() {
+            apply(width).drop()
+            let kept = 1_u8
+            let closure = || kept
+            once(closure.move()).drop()
+        }
+    "
+    let program = program(heap, main, "")
+    let cases = [
+        (part: "width).", shown: "```hype\nfn width(width: i32) -> i32\n```", places: " 1:4"),
+        (part: "closure.", shown: "```hype\nclosure: main.main.{closure#1}\n```", places: " 7:9"),
+    ]
+    for one in &cases {
+        let at = offset_of(main, one.part, 0)
+        let hover = hover(&program, MAIN, at) else { panic("${one.part} is a name") }
+        assert(hover.text.as_str() == one.shown)
+        mut places = String.new(heap)
+        append_places(&program, definitions(&program, MAIN, at).as_slice(), &mut places)
+        assert(places.as_str() == one.places)
+    }
+    // One for each `let`, and none where the compiler's own bindings stand.
+    let hints = "6     let kept: u8\n7     let closure: main.main.{closure#1}\n"
+    assert(hinted(&program, Span.new(0, main.len())).as_str() == hints)
+}
+
 test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"
