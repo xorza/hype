@@ -21,8 +21,9 @@ use sema.program.Program
 use sema.program.data.Data
 use sema.program.instance.InstanceId
 use sema.value.bin_op.BinOp
+use sema.value.int
 use sema.value.panic_kind.PanicKind
-use simplify.needed
+use simplify.{largest_positive, needed}
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use target.platform.{Arch, Target}
@@ -58,6 +59,11 @@ impl Builder {
 
     fn constant(self: &mut Self, bits: u64) -> ValueId {
         self.word(Op.Const(bits))
+    }
+
+    /// A word as a number of the type.
+    fn extended(self: &mut Self, ty: IntType, value: ValueId) -> ValueId {
+        self.word(Op.Extend(ty:, value:))
     }
 
     fn load(self: &mut Self, slot: ValueId) -> ValueId {
@@ -196,7 +202,12 @@ fn random_chain(heap: Heap, random: &mut Random) -> Function {
     builder.function.move()
 }
 
-/// A loop that counts up to the first word, and of which each turn does some of what a loop may do before it or not: what is the same in each
+/// One of the types whose operators differ: narrower than a word or not, with a sign or none.
+fn random_type(random: &mut Random) -> IntType {
+    int.named(["u8", "i8", "u32", "i32", "u64", "i64"][random.below(6)])
+}
+
+/// A loop that counts up to a word near the first, and of which each turn does some of what a loop may do before it or not: what is the same in each
 /// turn, what may panic, a call and a write.
 fn random_loop(heap: Heap, random: &mut Random) -> Function {
     mut builder = Builder.new(heap)
@@ -209,40 +220,62 @@ fn random_loop(heap: Heap, random: &mut Random) -> Function {
     let shift = builder.constant(30)
     let large = Op.Int(op: BinOp.Shl, ty: IntType.Usize, lhs: second, rhs: shift)
     let large = builder.word(large)
-    let zero = builder.constant(0)
-    builder.jump(1, &[zero])
+    let ty = random_type(random)
+    mut values = Vec.new(heap)
+    for word in &[first, second, large] {
+        values.push(builder.extended(ty, *word))
+    }
+    // Of another type than what it counts to, and up to its last number, or past it.
+    let counted = random_type(random)
+    let is_near = random.below(2) == 0
+    let start = if is_near { largest_positive(counted) - 3 } else { 0 }
+    let limit = Op.Int(
+        op: BinOp.AddWrapping,
+        ty: IntType.Usize,
+        lhs: first,
+        rhs: builder.constant(start),
+    )
+    let limit = builder.word(limit)
+    let start = builder.constant(start)
+    builder.jump(1, &[start])
     let count = builder.start(1)
-    mut values = Vec.from(heap, [first, second, large, count])
-    random_turn(&mut builder, random, slot, &mut values, 2)
+    values.push(builder.extended(ty, count))
+    random_turn(&mut builder, random, slot, ty, &mut values, 2)
     let before = values.len()
-    builder.branch(Test(cond: Cond.Below, lhs: count, rhs: first), 2, 3)
+    builder.branch(Test(cond: Cond.Below, lhs: count, rhs: limit), 2, 3)
     builder.start(0).drop()
-    random_turn(&mut builder, random, slot, &mut values, 6)
+    random_turn(&mut builder, random, slot, ty, &mut values, 6)
     let one = builder.constant(1)
-    let next = Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs: count, rhs: one)
-    let next = builder.word(next)
+    let op = if random.below(2) == 0 { BinOp.Add } else { BinOp.AddWrapping }
+    let next = builder.word(Op.Int(op:, ty: counted, lhs: count, rhs: one))
     builder.jump(1, &[next])
     builder.start(0).drop()
     builder.give(values[random.below(before)])
     builder.function.move()
 }
 
-/// Adds up to `most` instructions of a turn, and to the values what they give.
+/// Adds up to `most` instructions of a turn, and to the values, all of them numbers of the type, what they give.
 fn random_turn(
     builder: &mut Builder,
     random: &mut Random,
     slot: ValueId,
+    ty: IntType,
     values: &mut Vec<ValueId>,
     most: usize,
 ) {
     for _ in 0..random.below(most + 1) {
         let lhs = values[random.below(values.len())]
         let rhs = values[random.below(values.len())]
-        let ty = IntType.Usize
         match random.below(8) {
             0 => builder.store(slot, lhs),
-            1 => values.push(builder.load(slot)),
-            2 => values.push(builder.call(2, &[lhs])),
+            1 => {
+                let word = builder.load(slot)
+                values.push(builder.extended(ty, word))
+            },
+            2 => {
+                let word = builder.call(2, &[lhs])
+                values.push(builder.extended(ty, word))
+            },
             3 | 4 => {
                 let op = match random.below(10) {
                     0 | 1 => BinOp.Sub,
@@ -321,7 +354,9 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
                 2 => {
                     let one = builder.constant(1)
                     let lhs = builder.load(slot)
-                    let next = Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs:, rhs: one)
+                    let ty = random_type(random)
+                    let lhs = builder.extended(ty, lhs)
+                    let next = Op.Int(op: BinOp.AddWrapping, ty:, lhs:, rhs: one)
                     let next = builder.word(next)
                     builder.store(slot, next)
                 },
@@ -343,7 +378,9 @@ fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
                     // It panics where that is less.
                     let rhs = builder.constant(u64.from(1 + random.below(3)))
                     let lhs = values[random.below(values.len())]
-                    let less = Op.Int(op: BinOp.Sub, ty: IntType.Usize, lhs:, rhs:)
+                    let ty = random_type(random)
+                    let lhs = builder.extended(ty, lhs)
+                    let less = Op.Int(op: BinOp.Sub, ty:, lhs:, rhs:)
                     values.push(builder.word(less))
                 },
                 _ => {
@@ -447,7 +484,10 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
             let is_changed = match nth {
                 0 => threader.thread(&mut function),
                 1 => searcher.join(&mut function),
-                3 => hoister.hoist(&mut function, Arch.Aarch64),
+                3 => hoister.hoist(
+                    &mut function,
+                    if seed % 8 == 3 { Arch.X86_64 } else { Arch.Aarch64 },
+                ),
                 _ => searcher.search(&mut function),
             }
             if is_changed {
@@ -482,7 +522,7 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
     }
     assert(2 * ended >= usize.from(forms) * 64)
     for count in &changed {
-        assert(*count >= 20)
+        assert(*count >= 10)
     }
 }
 

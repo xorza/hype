@@ -188,7 +188,7 @@ fn holds(to: IntType, from: IntType) -> bool {
     if from.signedness() == to.signedness() {
         return to.bits() >= from.bits()
     }
-    from.signedness() == Signedness.Unsigned && to.bits() > from.bits()
+    !from.is_signed() && to.bits() > from.bits()
 }
 
 /// The bits of the largest number of a type.

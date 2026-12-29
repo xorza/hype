@@ -15,7 +15,7 @@ use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
 use high_bits.HighBits
 use ir.function.Function
-use ir.inst.{Access, Address, Class, Op, Test, ValueId}
+use ir.inst.{Access, Address, Class, Op, SwapWidth, Test, ValueId}
 use ir.simplify.{constant, is_extended}
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
@@ -31,7 +31,7 @@ use reg_set.{NO_REGS, RegSet}
 use registers.Registers
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
-use syntax.number_type.{IntType, Signedness}
+use syntax.number_type.IntType
 use target.platform.Os
 use width.Width
 use x86_64.{address, vector}
@@ -105,19 +105,6 @@ fn held(function: &Function, value: ValueId) -> Option<i64> {
     is_imm32(signed).then(|| signed)
 }
 
-fn is_slot(function: &Function, value: ValueId) -> bool {
-    function.insts[value].op is .Slot(..)
-}
-
-/// How a value of an address or a copy is read: a slot's address is the frame's.
-fn base_need(function: &Function, value: ValueId) -> Need {
-    if is_slot(function, value) { Need.Inside } else { Need.Any }
-}
-
-fn is_signed(ty: IntType) -> bool {
-    ty.signedness() == Signedness.Signed
-}
-
 fn sum_width(ty: IntType) -> Width {
     if ty.bits() == 32 { Width.W } else { Width.X }
 }
@@ -125,7 +112,7 @@ fn sum_width(ty: IntType) -> Width {
 /// Whether a product of two numbers of an unsigned type is held to it by the high half that `mul`
 /// gives: it may have more than 64 bits.
 fn is_wide(ty: IntType) -> bool {
-    !is_signed(ty) && ty.bits() > 32
+    !ty.is_signed() && ty.bits() > 32
 }
 
 /// [System V's](https://gitlab.com/x86-psABIs/x86-64-ABI) convention for scalars.
@@ -253,9 +240,9 @@ impl Machine for X64Assembler {
                     }
                 }
             },
-            .Load(from:, ..) => needs.operands[0] = base_need(function, from.base),
+            .Load(from:, ..) => needs.operands[0] = Need.of_base(function, from.base),
             .Store(access:, to:, value:) => {
-                needs.operands[0] = base_need(function, to.base)
+                needs.operands[0] = Need.of_base(function, to.base)
                 let is_held = !function.insts[value].class.is_vector() &&
                     constant(function, value) is Some(_) &&
                     (access.bytes() < 8 || held(function, value) is Some(_))
@@ -265,8 +252,8 @@ impl Machine for X64Assembler {
                 }
             },
             .Copy(to:, from:, ..) => {
-                needs.operands[0] = base_need(function, to)
-                needs.operands[1] = base_need(function, from)
+                needs.operands[0] = Need.of_base(function, to)
+                needs.operands[1] = Need.of_base(function, from)
             },
             .Splat(value:, ..) => {
                 if constant(function, value) is Some(_) {
@@ -338,7 +325,7 @@ impl Machine for X64Assembler {
         }
         let ty = access.int() else { return false }
         // Sign extension preserves both orders. Zero extension preserves only the unsigned order.
-        if !is_signed(ty) && test.cond is .Lt | .Le | .Gt | .Ge {
+        if !ty.is_signed() && test.cond is .Lt | .Le | .Gt | .Ge {
             return false
         }
         let other = if is_first { test.rhs } else { test.lhs }
@@ -468,17 +455,20 @@ impl Machine for X64Assembler {
                 }
                 self.push(Inst.Count(op:, rd: given(result), rn: word(places[0])))
             },
-            .RotateLeft(ty:, by:, ..) => {
-                let size = if is_wide(ty) { Size.Wide } else { Size.Least }
-                let by = ty.bits() - u64.from(by)
+            .RotateLeft(width:, by:, ..) => {
+                let size = match width {
+                    .W32 => Size.Least,
+                    .W64 => Size.Wide,
+                }
+                let by = width.bits() - u64.from(by)
                 self.push(Inst.RotateRight(size:, rd: given(result), rn: word(places[0]), by:))
             },
-            .SwapBytes(bytes:, ..) => {
+            .SwapBytes(width:, ..) => {
                 let rd = given(result)
                 self.mov(rd, word(places[0]))
-                let size = if bytes == 8 { Size.Wide } else { Size.Least }
+                let size = if width == SwapWidth.B8 { Size.Wide } else { Size.Least }
                 self.push(Inst.SwapBytes(size:, rd:))
-                if bytes == 2 {
+                if width == SwapWidth.B2 {
                     // They went to the upper half of 32 bits.
                     self.push(Inst.ShiftImm(op: ShiftOp.Shr, rd:, by: 16))
                 }
@@ -980,7 +970,7 @@ impl X64Assembler {
 
     /// Panics unless `rd` is a value of an integer type narrower than a register.
     fn check_fits(self: &mut Self, rd: Reg, ty: IntType, site: &mut Site) {
-        if is_signed(ty) {
+        if ty.is_signed() {
             self.extend(TEMP, rd, ty)
             self.arith(BinaryOp.Cmp, TEMP, rd)
             return self.check(Cond.Ne, PanicKind.Overflow, site)
@@ -999,9 +989,9 @@ impl X64Assembler {
         if ty.bits() != 32 && ty.bits() != 64 {
             return self.check_fits(rd, ty, site)
         }
-        let cond = if is_signed(ty) { Cond.O } else { Cond.B }
+        let cond = if ty.is_signed() { Cond.O } else { Cond.B }
         self.check(cond, PanicKind.Overflow, site)
-        if ty.bits() == 32 && is_signed(ty) {
+        if ty.bits() == 32 && ty.is_signed() {
             self.extend(rd, rd, ty)
         }
     }
@@ -1073,7 +1063,7 @@ impl X64Assembler {
         match op {
             .Add | .AddWrapping | .Sub | .SubWrapping => {
                 let width = sum_width(ty)
-                let extend = ty.bits() != 64 && (ty.bits() != 32 || is_signed(ty))
+                let extend = ty.bits() != 64 && (ty.bits() != 32 || ty.is_signed())
                 if op == BinOp.AddWrapping && !extend && step.memory is None && rd != word(lhs) {
                     match rhs {
                         .Const(bits) => {
@@ -1096,7 +1086,7 @@ impl X64Assembler {
                 } else {
                     self.binary(BinaryOp.Sub, width, rd, step)
                 }
-                if op == BinOp.Sub && !is_signed(ty) {
+                if op == BinOp.Sub && !ty.is_signed() {
                     // Zero extension preserves borrow at every width.
                     self.check(Cond.B, PanicKind.Overflow, site)
                 } else if op is .Add | .Sub {
@@ -1116,7 +1106,7 @@ impl X64Assembler {
             .Shl | .Shr => {
                 let shift = if op == BinOp.Shl {
                     ShiftOp.Shl
-                } else if is_signed(ty) {
+                } else if ty.is_signed() {
                     ShiftOp.Sar
                 } else {
                     ShiftOp.Shr
@@ -1142,7 +1132,7 @@ impl X64Assembler {
         if !is_wide(ty) {
             // Two numbers of 32 bits have a product of 64. One of two with no sign may look negative there.
             self.product(rd, word(lhs), rhs)
-            if is_signed(ty) && ty.bits() > 32 {
+            if ty.is_signed() && ty.bits() > 32 {
                 self.check(Cond.O, PanicKind.Overflow, site)
             }
             if ty.bits() < 64 {
@@ -1172,7 +1162,7 @@ impl X64Assembler {
     ) {
         // Processors before Ice Lake and Zen 2 take several times as long for 64 bits.
         let width = if ty.bits() <= 32 { Width.W } else { Width.X }
-        if !is_signed(ty) {
+        if !ty.is_signed() {
             self.mov_imm(RDX, 0)
             self.push(Inst.Unary(op: UnaryOp.Div, width:, rd: rhs))
             return
@@ -1320,7 +1310,7 @@ impl X64Assembler {
     fn int_to_float(self: &mut Self, from: IntType, size: FloatSize, rd: FpReg, rn: Reg) {
         // The instruction keeps the upper half of its result, and so waits for what was there.
         self.push(Inst.XorFp(rd:, rn: rd, rm: rd))
-        if from.bits() < 64 || is_signed(from) {
+        if from.bits() < 64 || from.is_signed() {
             return self.push(Inst.IntToFloat(size:, rd:, rn:))
         }
         let large = self.code.label()
@@ -1345,7 +1335,7 @@ impl X64Assembler {
     /// The instruction gives a signed number. One past those is converted less `2^63`, which is its
     /// highest bit.
     fn float_to_int(self: &mut Self, size: FloatSize, to: IntType, rd: Reg, rn: FpReg) {
-        if to.bits() < 64 || is_signed(to) {
+        if to.bits() < 64 || to.is_signed() {
             // The integer is held extended to 64 bits, as this gives it.
             return self.push(Inst.FloatToInt(size:, rd:, rn:))
         }

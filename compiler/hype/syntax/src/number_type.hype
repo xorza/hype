@@ -64,6 +64,10 @@ impl IntType {
         }
     }
 
+    export fn is_signed(self: Self) -> bool {
+        self.signedness() == Signedness.Signed
+    }
+
     export fn signedness(self: Self) -> Signedness {
         match self {
             .Bits(signedness:, ..) => signedness,

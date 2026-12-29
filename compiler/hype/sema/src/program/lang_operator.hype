@@ -6,7 +6,7 @@ use core.marker.Copy
 use core.panic.assert
 use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
-use syntax.number_type.{FloatType, IntType, Signedness}
+use syntax.number_type.{FloatType, IntType}
 use value.bin_op.BinOp
 
 /// A function of a library's trait that the compiler supplies for a number or a `bool`, which
@@ -168,7 +168,7 @@ impl LangOperator {
             // Which types are iterators, impls say: `is_iterator`.
             .IntoIter => false,
             .Neg => match ty {
-                .Int(ty) => ty.signedness() == Signedness.Signed,
+                .Int(ty) => ty.is_signed(),
                 _ => is_float,
             },
             .Not => is_int || ty == TyKind.Bool,

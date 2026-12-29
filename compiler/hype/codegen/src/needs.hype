@@ -2,6 +2,7 @@ use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
 use core.cmp.Eq
 use core.marker.Copy
+use ir.function.Function
 use ir.inst.ValueId
 use reg_set.{NO_REGS, RegSet}
 
@@ -36,6 +37,13 @@ pub enum Need {
     In(reg: AnyReg),
     /// In none: it is a constant or an address of the frame that the instruction holds itself.
     Inside,
+}
+
+impl Need {
+    /// How a value of an address or a copy is read: a slot's address is the frame's.
+    pub fn of_base(function: &Function, value: ValueId) -> Self {
+        if function.insts[value].op is .Slot(..) { Need.Inside } else { Need.Any }
+    }
 }
 
 impl Needs {

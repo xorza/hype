@@ -12,7 +12,7 @@ use sema.program.instance.InstanceId
 use sema.program.names.{instance_path, ty_name}
 use sema.program.vtable.VTable
 use sema.value.{Value, ValueText}
-use syntax.number_type.{FloatType, IntType}
+use syntax.number_type.IntType
 use variable.{Bytes, Mark, Variable}
 
 /// Appends a function under the name of its instance: its slots, then each block.
@@ -197,13 +197,13 @@ impl Dump {
                 self.out.append("${op}")
                 self.unary("", value)
             },
-            .RotateLeft(ty:, value:, by:) => {
-                self.out.append("RotateLeft[${ty}](")
+            .RotateLeft(width:, value:, by:) => {
+                self.out.append("RotateLeft[${width.bits()}](")
                 self.value(value)
                 self.out.append(", ${by})")
             },
-            .SwapBytes(bytes:, value:) => {
-                self.out.append("SwapBytes[${bytes}](")
+            .SwapBytes(width:, value:) => {
+                self.out.append("SwapBytes[${width.bytes()}](")
                 self.value(value)
                 self.out.append(")")
             },
@@ -424,12 +424,10 @@ impl Dump {
         let inst = self.function.insts[id]
         match inst.op {
             .Const(bits) => {
-                let value = match inst.class {
-                    .F16 => Value.Float(ty: FloatType.F16, bits:),
-                    .F32 => Value.Float(ty: FloatType.F32, bits:),
-                    .F64 => Value.Float(ty: FloatType.F64, bits:),
+                let value = match inst.class.float() {
+                    Some(ty) => Value.Float(ty:, bits:),
                     // The least of the two ways to write it.
-                    .Word | .Nothing | .V128 | .V256 => Value.Int(ty: IntType.Isize, bits:),
+                    None => Value.Int(ty: IntType.Isize, bits:),
                 }
                 self.constant(value)
             },

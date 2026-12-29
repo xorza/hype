@@ -243,7 +243,7 @@ impl Checked {
                 return self.reads(block, value, access.class())
             },
             .FloatToInt(value:, ..) | .FloatToFloat(value) => {
-                if !is_float(self.function.insts[value].class) {
+                if self.function.insts[value].class.float() is None {
                     fail Fault.WrongClass(block:, value:)
                 }
                 return Ok(())
@@ -251,7 +251,7 @@ impl Checked {
             .Bits(value) => {
                 // One of the two is a word, or a float is what a vector begins with.
                 let class = self.function.insts[value].class
-                let is_part = class.is_vector() && is_float(inst.class)
+                let is_part = class.is_vector() && inst.class.float() is Some(_)
                 if class == Class.Nothing ||
                         !is_part && (class == Class.Word) == (inst.class == Class.Word) {
                     fail Fault.WrongClass(block:, value:)
@@ -308,10 +308,6 @@ impl Checked {
     }
 }
 
-fn is_float(class: Class) -> bool {
-    class is .F16 | .F32 | .F64
-}
-
 /// What an instruction gives, or what it is said to where that is its own to say.
 fn class_of(inst: Inst) -> Class {
     match inst.op {
@@ -319,7 +315,7 @@ fn class_of(inst: Inst) -> Class {
             if inst.class == Class.Nothing { Class.Word } else { inst.class }
         },
         .Float(..) | .FloatUnary(..) | .MulAdd(..) | .IntToFloat(..) | .FloatToFloat(..) => {
-            if is_float(inst.class) { inst.class } else { Class.F64 }
+            if inst.class.float() is Some(_) { inst.class } else { Class.F64 }
         },
         .Vector(..) |
         .VectorShift(..) |

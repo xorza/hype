@@ -12,7 +12,7 @@ use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.function.Function
 use ir.inst
-use ir.inst.{Access, Address, Class, Op, Test}
+use ir.inst.{Access, Address, Class, Op, SwapWidth, Test, TurnWidth}
 use ir.lanes.{Lanes, VectorOp}
 use machine.{BranchStep, Machine, MemoryOperand, Place, Step}
 use needs.Need
@@ -23,6 +23,7 @@ use sema.value.int
 use width.Width
 use x86_64.address
 use x86_64.assembler.{FP_TEMP, TEMP, X64Assembler}
+use x86_64.encoding.Size
 use x86_64.inst.{BinaryOp, Block, Cond, Inst, ShiftOp, UnaryOp}
 use x86_64.reg.{R12, RAX, RBP, RBX, RCX, RDX, RSP, XMM14}
 
@@ -188,6 +189,39 @@ fn is_operated(
         memory: None,
     )
     is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
+}
+
+test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
+    let function = Function.new(heap)
+    let is_step = |op: Op, insts: &[Inst]| {
+        let step = Step(
+            function: &function,
+            op:,
+            class: Class.Word,
+            result: Some(AnyReg.general(RCX)),
+            places: [Place.Reg(AnyReg.general(RAX)), Place.Const(0), Place.Const(0)],
+            memory: None,
+        )
+        is_written(heap, insts, &[], |asm, site| asm.write(step, site.move()))
+    }
+    let value = Id.new(0)
+    for (width:, size:, by:) in &[
+        (width: TurnWidth.W32, size: Size.Least, by: 27_u64),
+        (width: TurnWidth.W64, size: Size.Wide, by: 59),
+    ] {
+        let op = Op.RotateLeft(width: *width, value:, by: 5)
+        assert(is_step(op, &[Inst.RotateRight(size: *size, rd: RCX, rn: RAX, by: *by)]))
+    }
+    let insts = [
+        Inst.Mov(rd: RCX, rn: RAX),
+        Inst.SwapBytes(size: Size.Least, rd: RCX),
+        // The two are in the upper half of 32 bits by then.
+        Inst.ShiftImm(op: ShiftOp.Shr, rd: RCX, by: 16),
+    ]
+    assert(is_step(Op.SwapBytes(width: SwapWidth.B2, value:), &insts))
+    assert(is_step(Op.SwapBytes(width: SwapWidth.B4, value:), &insts[..2]))
+    let insts = [Inst.Mov(rd: RCX, rn: RAX), Inst.SwapBytes(size: Size.Wide, rd: RCX)]
+    assert(is_step(Op.SwapBytes(width: SwapWidth.B8, value:), &insts))
 }
 
 test "a function saves the registers it changes and gives them back" fn(heap: Heap) {

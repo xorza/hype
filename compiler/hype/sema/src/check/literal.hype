@@ -17,7 +17,7 @@ use program.error.check_error.CheckError
 use program.ty.{TyId, TyKind, VarKind}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
-use syntax.number_type.{NumberType, Signedness}
+use syntax.number_type.NumberType
 use value.{Value, float_value, int_value}
 
 local fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
@@ -174,7 +174,7 @@ local fn settle(checker: &mut Checker, marks: Marks) {
         let ty = checker.ty(operand)
         match checker.kind(ty) {
             .Int(int) => {
-                if int.signedness() == Signedness.Unsigned {
+                if !int.is_signed() {
                     let at = checker.names.at(checker.node(operand))
                     checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
                 }

@@ -8,7 +8,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
-use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use inst.{Access, Address, Class, Cond, Inst, Op, SwapWidth, Test, TurnWidth, ValueId}
 use joined_load.JoinedLoad
 use known
 use known.KnownValues
@@ -300,18 +300,21 @@ impl Writer {
                     if !is_turned {
                         return load
                     }
-                    return self.push(Op.SwapBytes(bytes: access.bytes(), value: load), Class.Word)
+                    return self.push(
+                        Op.SwapBytes(width: SwapWidth.of(access), value: load),
+                        Class.Word,
+                    )
                 }
             },
             // Its check is one by itself, as what is known may say that it holds, and the product is a shift by some numbers.
-            .Int(op: .Mul, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => {
+            .Int(op: .Mul, ty:, lhs:, rhs:) if !ty.is_signed() => {
                 if simplify.constant(&self.out, rhs) is Some(by) && by > 0 {
                     let last = self.constant(simplify.largest_word(ty) / by, Class.Word)
                     self.check(Test(cond: Cond.BelowEq, lhs:, rhs: last), PanicKind.Overflow)
                     return self.push(Op.Int(op: BinOp.MulWrapping, ty:, lhs:, rhs:), class)
                 }
             },
-            .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => {
+            .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if !ty.is_signed() => {
                 // By a power of two it is a shift or a mask by now, and by zero it is not reached.
                 if simplify.constant(&self.out, rhs) is Some(by) && by.count_ones() > 1 {
                     return self.divided(lhs, by, op)
@@ -540,7 +543,7 @@ impl Writer {
             return simpler
         }
         let (op:, ty:, lhs:, rhs:) = match op {
-            .Int(op:, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => (op:, ty:, lhs:, rhs:),
+            .Int(op:, ty:, lhs:, rhs:) if !ty.is_signed() => (op:, ty:, lhs:, rhs:),
             .Extend(ty:, value:) if self.bounds.of(&self.out, value).most <=
                     simplify.largest_positive(ty) => { return Simpler.Value(value) },
             _ => return simpler,
@@ -817,6 +820,8 @@ test "two shifts of a number are a rotation where each of its bits is in one of 
         (left: 5, right: 27, join: BinOp.BitOr, name: "i32", is_turn: false),
         (left: 5, right: 27, join: BinOp.BitOr, name: "u64", is_turn: false),
         (left: 5, right: 2, join: BinOp.BitOr, name: "u7", is_turn: false),
+        (left: 10, right: 38, join: BinOp.BitOr, name: "u48", is_turn: false),
+        (left: 32, right: 1, join: BinOp.BitXor, name: "u33", is_turn: false),
     ]
     let data = Data.new(heap)
     mut writer = Writer.new(heap, &data)
@@ -841,7 +846,8 @@ test "two shifts of a number are a rotation where each of its bits is in one of 
             let whole = writer.push(Op.Int(op: *join, ty:, lhs:, rhs:), Class.Word)
             let op = writer.out.insts[whole].op
             if *is_turn {
-                assert(op == Op.RotateLeft(ty:, value: word, by: u32.from(*by)))
+                let width = TurnWidth.of(ty) else { panic("a register turns it") }
+                assert(op == Op.RotateLeft(width:, value: word, by: u32.from(*by)))
             } else {
                 assert(op is .Int(..))
             }
@@ -899,6 +905,35 @@ test "a test holds where it did" fn(heap: Heap) {
                 }
             }
         }
+    }
+}
+
+test "a word that goes through a smaller float loses what is above it" fn(heap: Heap) {
+    let data = Data.new(heap)
+    mut writer = Writer.new(heap, &data)
+    for (class:, ty:, wider:) in &[
+        (class: Class.F16, ty: "u16", wider: Some("u17")),
+        (class: Class.F32, ty: "u32", wider: Some("i32")),
+        (class: Class.F64, ty: "i64", wider: None),
+    ] {
+        for (ty:, is_whole:) in &[(ty: Some(*ty), is_whole: true), (ty: *wider, is_whole: false)] {
+            let name = *ty else { continue }
+            let word = started(&mut writer)
+            let word = writer.push(Op.Extend(ty: int.named(name), value: word), Class.Word)
+            let float = writer.push(Op.Bits(word), *class)
+            let back = writer.push(Op.Bits(float), Class.Word)
+            assert((back == word) == *is_whole)
+        }
+    }
+    for (class:, bits:) in &[
+        (class: Class.F16, bits: 0xffff_u64),
+        (class: Class.F32, bits: 0xffff_ffff),
+        (class: Class.F64, bits: 0xffff_ffff_ffff_ffff),
+    ] {
+        started(&mut writer).drop()
+        let ones = writer.constant(0xffff_ffff_ffff_ffff, Class.Word)
+        let float = writer.push(Op.Bits(ones), *class)
+        assert(simplify.constant(&writer.out, float) == Some(*bits))
     }
 }
 

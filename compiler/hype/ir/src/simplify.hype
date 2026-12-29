@@ -5,14 +5,14 @@ use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.panic.panic
 use function.Function
-use inst.{Class, Cond, Op, Test, ValueId}
+use inst.{Class, Cond, Op, SwapWidth, Test, TurnWidth, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
 use sema.value.nan.is_nan
 use sema.value.panic_kind.PanicKind
 use sema.value.un_op.mul_add
-use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U64}
+use syntax.number_type.{FloatType, IntType, NumberType, U64}
 
 /// What an instruction may be in place of itself.
 @derive(Copy, Eq)
@@ -54,14 +54,15 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
         .Const(bits) => bits,
         .Compare(..) => 1,
         .Count(..) => 64,
-        .SwapBytes(bytes:, ..) => ONES >> 64 - 8 * bytes,
+        .SwapBytes(width:, ..) => ONES >> 64 - 8 * width.bytes(),
+        .RotateLeft(width:, ..) => ONES >> 64 - width.bits(),
         .Load(access:, ..) => match access {
             .U8 => 0xff,
             .U16 => 0xffff,
             .U32 => 0xffff_ffff,
             _ => ONES,
         },
-        .Extend(ty:, ..) | .FloatToInt(ty:, ..) | .RotateLeft(ty:, ..) => largest_word(ty),
+        .Extend(ty:, ..) | .FloatToInt(ty:, ..) => largest_word(ty),
         .Int(op:, ty:, rhs:, ..) => {
             let most = largest_word(ty)
             let rhs = constant(function, rhs) else { return most }
@@ -95,7 +96,7 @@ fn signed_bits(function: &Function, value: ValueId) -> Option<u64> {
         .Extend(ty:, ..) | .FloatToInt(ty:, ..) | .Int(ty:, ..) => ty,
         _ => return None,
     }
-    (ty.signedness() == Signedness.Signed).then(|| ty.bits())
+    (ty.is_signed()).then(|| ty.bits())
 }
 
 /// The largest number of the type.
@@ -111,7 +112,7 @@ export fn is_extended(function: &Function, ty: IntType, value: ValueId) -> bool 
     if bound(function, value) <= largest_positive(ty) {
         return true
     }
-    if ty.signedness() == Signedness.Unsigned {
+    if !ty.is_signed() {
         return false
     }
     match constant(function, value) {
@@ -153,7 +154,7 @@ export fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -
     match op {
         .Add | .Sub | .Mul => true,
         // The least number by -1 has no quotient.
-        .Div => ty.signedness() == Signedness.Signed && match constant(function, rhs) {
+        .Div => ty.is_signed() && match constant(function, rhs) {
             Some(rhs) => rhs == ONES,
             None => true,
         },
@@ -173,13 +174,8 @@ fn power_of_two(value: u64) -> Option<u64> {
     Some(power)
 }
 
-fn float_ty(class: Class) -> FloatType {
-    match class {
-        .F16 => FloatType.F16,
-        .F32 => FloatType.F32,
-        .F64 => FloatType.F64,
-        _ => panic("a float is of a float's class"),
-    }
+pub fn float_ty(class: Class) -> FloatType {
+    class.float() else panic("a float is of a float's class")
 }
 
 /// A float that is computed here. Machines give a NaN of different bits, so one stays theirs, of a
@@ -225,12 +221,12 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             },
             None => Simpler.Same,
         },
-        .RotateLeft(ty:, value:, by:) => match constant(function, value) {
-            Some(bits) => Simpler.Const(turned(ty, bits, by)),
+        .RotateLeft(width:, value:, by:) => match constant(function, value) {
+            Some(bits) => Simpler.Const(turned(width, bits, by)),
             None => Simpler.Same,
         },
-        .SwapBytes(bytes:, value:) => match function.insts[value].op {
-            .Const(bits) => Simpler.Const(swapped(bytes, bits)),
+        .SwapBytes(width:, value:) => match function.insts[value].op {
+            .Const(bits) => Simpler.Const(swapped(width, bits)),
             _ => Simpler.Same,
         },
         .Extend(ty:, value:) => {
@@ -267,10 +263,12 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             None => Simpler.Same,
         },
         .Bits(value) => match function.insts[value].op {
-            .Const(bits) => Simpler.Const(bits),
-            // A vector is not what its low bits are.
-            .Bits(value) if function.insts[value].class == class && !class.is_vector() => {
-                Simpler.Value(value)
+            .Const(bits) => Simpler.Const(bits & most_bits(class)),
+            // A vector is not what its low bits are, and neither is a word that a smaller float dropped some of.
+            .Bits(from) if function.insts[from].class == class &&
+                    !class.is_vector() &&
+                    bound(function, from) <= most_bits(function.insts[value].class) => {
+                Simpler.Value(from)
             },
             _ => Simpler.Same,
         },
@@ -278,27 +276,35 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
     }
 }
 
+/// The bits of a word that a value of the class has, all of them set.
+fn most_bits(class: Class) -> u64 {
+    match class {
+        .F16 => 0xffff,
+        .F32 => 0xffff_ffff,
+        _ => ONES,
+    }
+}
+
 /// What `SwapBytes` gives.
-pub fn swapped(bytes: u64, value: u64) -> u64 {
+pub fn swapped(width: SwapWidth, value: u64) -> u64 {
     mut out = 0_u64
-    for nth in 0..bytes {
+    for nth in 0..width.bytes() {
         out = out << 8 | value >> 8 * nth & 0xff
     }
     out
 }
 
-/// A number of a type of `RotateLeft` turned to the left.
-pub fn turned(ty: IntType, value: u64, by: u32) -> u64 {
+/// What `RotateLeft` gives.
+pub fn turned(width: TurnWidth, value: u64, by: u32) -> u64 {
+    let bits = width.bits()
     let by = u64.from(by)
-    int.extend(ty, value << by | value >> (ty.bits() - by))
+    (value << by | value >> bits - by) & ONES >> 64 - bits
 }
 
 /// What two shifts of one number are together, where one gives the bits that the other drops: no bit is of both, so it is
 /// the same whether they are joined by `|`, `^` or `+`.
 fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Option<Op> {
-    if ty.signedness() == Signedness.Signed || ty.bits() < 32 {
-        return None
-    }
+    let width = TurnWidth.of(ty)?
     let first = function.insts[lhs].op
     let second = function.insts[rhs].op
     let (left:, right:) = if first is .Int(op: .Shl, ..) {
@@ -318,7 +324,7 @@ fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Opt
     let rest = constant(function, rest)?
     // One by all bits is a panic.
     let is_whole = by < ty.bits() && rest < ty.bits() && by + rest == ty.bits()
-    is_whole.then(|| Op.RotateLeft(ty:, value:, by: u32.from(by)))
+    is_whole.then(|| Op.RotateLeft(width:, value:, by: u32.from(by)))
 }
 
 fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId) -> Simpler {
@@ -353,7 +359,7 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
         None, Some(number) => number,
     }
     let ones = int.extend(ty, ONES)
-    let is_unsigned = ty.signedness() == Signedness.Unsigned
+    let is_unsigned = !ty.is_signed()
     match op {
         .Add | .Sub | .AddWrapping | .SubWrapping | .BitOr | .BitXor | .Shl | .Shr if number == 0 =>
             { return Simpler.Value(lhs) },

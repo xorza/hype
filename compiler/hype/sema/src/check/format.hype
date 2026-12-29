@@ -251,7 +251,7 @@ fn substitution(
     if format.is_hex {
         match checker.kind(shown) {
             .Int(int) => {
-                if int.signedness() == Signedness.Signed {
+                if int.is_signed() {
                     // A number below zero is shown by the bits it has, not by those it is widened to.
                     let bits = match int {
                         .Bits(width:, ..) => IntType.Bits(signedness: Signedness.Unsigned, width:),

@@ -41,6 +41,19 @@ fn narrow(x: u16) -> u16 {
 fn too_few(x: u32) -> u32 {
     x << 5 | x >> 26
 }
+// No register turns a number of these bits.
+@cold
+fn wide(x: u48) -> u48 {
+    x << 10 | x >> 38
+}
+@cold
+fn wide_differing(x: u33) -> u33 {
+    x << 1 ^ x >> 32
+}
+@cold
+fn wide_added(x: u33) -> u33 {
+    (x << 32) + (x >> 1)
+}
 @cold
 fn of_two(x: u32, y: u32) -> u32 {
     x << 5 | y >> 27
@@ -56,5 +69,6 @@ fn main{Out}() {
     Out.print("${added(3)} ${added(1_usize << 63)}")
     Out.print("${of_wider(0xffff_ffff_0000_0003)}")
     Out.print("${signed(-2)} ${narrow(0x8001)} ${too_few(0x8000_0001)}")
+    Out.print("${wide(0xc000_0000_0001)} ${wide_differing(0x1_0000_0001)} ${wide_added(3)}")
     Out.print("${of_two(1, 0x8000_0000)} ${both(0x8800_0001)}")
 }

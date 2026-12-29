@@ -4,7 +4,6 @@ use function.Function
 use inst.{Access, Address, ValueId}
 use memory.{Found, Memory}
 use simplify.constant
-use syntax.number_type.Signedness
 
 /// A load of a word whose bytes a program reads one by one and joins by shifts and `|`, as it does where they lie in an order that it is told.
 pub struct JoinedLoad {
@@ -61,7 +60,7 @@ struct Piece { load: ValueId, access: Access, from: Address, is_turned: bool, at
 impl Piece {
     fn of(function: &Function, value: ValueId) -> Option<Self> {
         let (shifted:, by:, bits:) = match function.insts[value].op {
-            .Int(op: .Shl, ty:, lhs:, rhs:) if ty.signedness() == Signedness.Unsigned => {
+            .Int(op: .Shl, ty:, lhs:, rhs:) if !ty.is_signed() => {
                 (shifted: lhs, by: constant(function, rhs)?, bits: ty.bits())
             },
             _ => (shifted: value, by: 0, bits: 64),

@@ -21,6 +21,20 @@ fn end(_value: Plain) { }
     while count > at { at += 1 }
 }
 
+// It goes past the last number of the type, or begins again after it.
+@cold fn narrow(count: u64) {
+    mut at = 0_u8
+    while u64.from(at) < count { at += 1 }
+}
+@cold fn narrow_wrapping(count: u64) {
+    mut at = 0_u8
+    while u64.from(at) < count { at = at.wrapping_add(1) }
+}
+@cold fn narrow_held(count: u8) {
+    mut at = 0_u32
+    while at < u32.from(count) { at += 1 }
+}
+
 // How far it came is read.
 @cold fn counted(from: usize, count: usize) -> usize {
     mut at = from
@@ -57,6 +71,9 @@ fn end(_value: Plain) { }
 fn main() {
     ended(4).drop()
     turned(1, 4)
+    narrow(4)
+    narrow_wrapping(4)
+    narrow_held(4)
     counted(1, 4).drop()
     signed(4)
     unequal(4)

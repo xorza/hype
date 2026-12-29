@@ -71,10 +71,10 @@ export enum Op {
     /// A count of the bits of a word: its ones, or its zeros above the first one or below the last,
     /// 64 of zero.
     Count(op: UnOp, value: ValueId),
-    /// A number of the type, which has no sign and 32 or 64 bits, turned to the left by a count from 1 to below them.
-    RotateLeft(ty: IntType, value: ValueId, by: u32),
-    /// The low 2, 4 or 8 bytes of a word in the other order, and zeros above.
-    SwapBytes(bytes: u64, value: ValueId),
+    /// A number without a sign of as many bits, turned to the left by a count from 1 to below them.
+    RotateLeft(width: TurnWidth, value: ValueId, by: u32),
+    /// The low bytes of a word in the other order. The word has zeros above them, and so has what this gives.
+    SwapBytes(width: SwapWidth, value: ValueId),
     /// 1 where the test holds, else 0.
     Compare(test: Test),
     /// The low bits of a word as a number of the type.
@@ -312,6 +312,53 @@ impl Access {
     }
 }
 
+/// The bits of a number that a register turns in one instruction.
+@derive(Copy, Eq, Hash)
+export enum TurnWidth { W32, W64 }
+
+impl TurnWidth {
+    /// That of a type without a sign, or `None` where no register turns a number of its bits.
+    pub fn of(ty: IntType) -> Option<Self> {
+        match ty.bits() {
+            _ if ty.is_signed() => None,
+            32 => Some(TurnWidth.W32),
+            64 => Some(TurnWidth.W64),
+            _ => None,
+        }
+    }
+
+    export fn bits(self: Self) -> u64 {
+        match self {
+            .W32 => 32,
+            .W64 => 64,
+        }
+    }
+}
+
+/// How many bytes are put in the other order.
+@derive(Copy, Eq, Hash)
+export enum SwapWidth { B2, B4, B8 }
+
+impl SwapWidth {
+    /// That of a word that a load gives, of more than one byte.
+    pub fn of(access: Access) -> Self {
+        match access.bytes() {
+            2 => SwapWidth.B2,
+            4 => SwapWidth.B4,
+            8 => SwapWidth.B8,
+            _ => panic("a word of several bytes is swapped"),
+        }
+    }
+
+    export fn bytes(self: Self) -> u64 {
+        match self {
+            .B2 => 2,
+            .B4 => 4,
+            .B8 => 8,
+        }
+    }
+}
+
 impl Class {
     /// The bytes that memory it is kept in takes.
     export fn bytes(self: Self) -> u64 {
@@ -334,6 +381,16 @@ impl Class {
             .F32 => Class.F32,
             .F64 => Class.F64,
             _ => Class.Word,
+        }
+    }
+
+    /// The float type of the class, or `None` where it holds no float alone.
+    pub fn float(self: Self) -> Option<FloatType> {
+        match self {
+            .F16 => Some(FloatType.F16),
+            .F32 => Some(FloatType.F32),
+            .F64 => Some(FloatType.F64),
+            .Nothing | .Word | .V128 | .V256 => None,
         }
     }
 
@@ -640,8 +697,8 @@ impl Op {
             .FloatUnary(op:, value:) => Op.FloatUnary(op:, value: now(value)),
             .MulAdd(a:, b:, c:) => Op.MulAdd(a: now(a), b: now(b), c: now(c)),
             .Count(op:, value:) => Op.Count(op:, value: now(value)),
-            .RotateLeft(ty:, value:, by:) => Op.RotateLeft(ty:, value: now(value), by:),
-            .SwapBytes(bytes:, value:) => Op.SwapBytes(bytes:, value: now(value)),
+            .RotateLeft(width:, value:, by:) => Op.RotateLeft(width:, value: now(value), by:),
+            .SwapBytes(width:, value:) => Op.SwapBytes(width:, value: now(value)),
             .Compare(test) => Op.Compare(test.by(now)),
             .Extend(ty:, value:) => Op.Extend(ty:, value: now(value)),
             .IntToFloat(ty:, value:) => Op.IntToFloat(ty:, value: now(value)),

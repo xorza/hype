@@ -121,7 +121,7 @@ impl KnownBounds {
             .Int(op:, ty:, lhs:, rhs:) => (op:, ty:, lhs:, rhs:),
             _ => return,
         }
-        if ty.signedness() is .Signed {
+        if ty.is_signed() {
             return
         }
         let a = self.of(function, lhs)

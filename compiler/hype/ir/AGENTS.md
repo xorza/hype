@@ -174,7 +174,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A load of the program's data at a known place is what is there**, a number or the address that a reference holds, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Analysis/ConstantFolding.cpp) has it. So what a `comptime` struct or `Option` says
   takes away the branch that asks it, which makes the compiler [2% smaller](../../../docs/research/2026-12-29-backend-measured.md#what-the-programs-data-holds). Refused: a vector of it, which would be loaded all the same.
 - **A load of the first bytes of a vector that is known to be there takes them from its register**, as of `a.to_array()[0]`. Refused, until a program needs it: any other part.
-- **A loop that counts up to a number and does nothing else is left out**, where nothing reads how far it came: it has an end and no panic. It is what is left of one that ends each value of a list whose values need nothing done. Refused: an
+- **A loop that counts up to a number and does nothing else is left out**, where nothing reads how far it came and the type of the count holds that number: it has an end and no panic. It is what is left of one that ends each value of a list whose values need nothing done. Refused: an
   intrinsic by which `core` asks whether a type needs it, a third thing for each compiler to know.
 - **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
   LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),

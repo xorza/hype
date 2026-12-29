@@ -16,7 +16,7 @@ use core.vec.Vec
 use extension.Extension
 use ir.function.Function
 use ir.inst
-use ir.inst.{Class, EvenTiming, Op}
+use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth}
 use machine.{BranchForm, Machine, Mem, Place, Places, Step}
 use needs.Need
 use reg.Reg
@@ -398,6 +398,20 @@ fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) {
 
 /// The chunks of a copy: how many of 16 bytes, and the last ones by their offsets.
 struct Chunks { size: u64, wholes: u64, rest: (width: FpWidth, ats: &[u64]) }
+
+test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
+    let places = [general(X1), Place.Const(0), Place.Const(0)]
+    let value = Id.new(0)
+    for (width:, by:) in &[(width: TurnWidth.W32, by: 27_u64), (width: TurnWidth.W64, by: 59)] {
+        let op = Op.RotateLeft(width: *width, value:, by: 5)
+        let inst = Inst.RotateRight(width: *width, rd: X0, rn: X1, by: *by)
+        assert(is_step(heap, &[inst], op, Some(X0), places))
+    }
+    for width in &[SwapWidth.B2, SwapWidth.B4, SwapWidth.B8] {
+        let inst = Inst.SwapBytes(width: *width, rd: X0, rn: X1)
+        assert(is_step(heap, &[inst], Op.SwapBytes(width: *width, value:), Some(X0), places))
+    }
+}
 
 test "a copy ends with one chunk" fn(heap: Heap) {
     for Chunks(size:, wholes:, rest:) in &[

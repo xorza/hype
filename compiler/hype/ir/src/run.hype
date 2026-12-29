@@ -8,13 +8,13 @@ use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{ENTRY, Function}
-use inst.{Address, Callee, Class, Inst, Test, ValueId}
+use inst.{Address, Callee, Inst, Test, ValueId}
 use sema.value.bin_op.bit
 use sema.value.int
 use sema.value.panic_kind.PanicKind
 use sema.value.un_op.mul_add
-use simplify.{swapped, turned}
-use syntax.number_type.{FloatType, U64}
+use simplify.{float_ty, swapped, turned}
+use syntax.number_type.U64
 
 /// How a run ended.
 @derive(Eq)
@@ -132,13 +132,18 @@ impl Running {
             .Const(..) | .Slot(..) => 0,
             .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),
             .Float(op:, lhs:, rhs:) => {
-                op.eval_float(float(inst.class), self.of(lhs), self.of(rhs))
+                op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs))
             },
-            .FloatUnary(op:, value:) => op.eval_float(float(inst.class), self.of(value)),
-            .MulAdd(a:, b:, c:) => mul_add(float(inst.class), self.of(a), self.of(b), self.of(c)),
+            .FloatUnary(op:, value:) => op.eval_float(float_ty(inst.class), self.of(value)),
+            .MulAdd(a:, b:, c:) => mul_add(
+                float_ty(inst.class),
+                self.of(a),
+                self.of(b),
+                self.of(c),
+            ),
             .Count(op:, value:) => op.eval_int(U64, self.of(value)),
-            .RotateLeft(ty:, value:, by:) => turned(ty, self.of(value), by),
-            .SwapBytes(bytes:, value:) => swapped(bytes, self.of(value)),
+            .RotateLeft(width:, value:, by:) => turned(width, self.of(value), by),
+            .SwapBytes(width:, value:) => swapped(width, self.of(value)),
             .Compare(test) => bit(self.holds(test)),
             .Extend(ty:, value:) => int.extend(ty, self.of(value)),
             .Bits(value) => self.of(value),
@@ -191,7 +196,15 @@ impl Running {
                 u64.from(nth)
             },
             .MulHigh(lhs:, rhs:) => self.of(lhs).mul_wide(self.of(rhs)).high,
-            .Given(call:, ..) => self.of(call),
+            // Its halves are read off its operands.
+            .MulWide(..) => 0,
+            .Given(call:, nth:) => match self.function.insts[call].op {
+                .MulWide(lhs:, rhs:) => {
+                    let product = self.of(lhs).mul_wide(self.of(rhs))
+                    if nth == 0 { product.low } else { product.high }
+                },
+                _ => self.of(call),
+            },
             _ => panic("the tests write no other"),
         }
     }
@@ -203,7 +216,7 @@ impl Running {
             .Word => test.cond.holds(lhs, rhs),
             class => {
                 let op = test.cond.op() else { panic("a float is compared by its sign") }
-                op.eval_float(float(class), lhs, rhs) == 1
+                op.eval_float(float_ty(class), lhs, rhs) == 1
             },
         }
     }
@@ -216,14 +229,5 @@ impl Running {
         }
         let at = self.of(address.base).wrapping_add(index)
         usize.from(at.wrapping_add(u64.wrapping_from(address.offset)) - FRAME)
-    }
-}
-
-fn float(class: Class) -> FloatType {
-    match class {
-        .F16 => FloatType.F16,
-        .F32 => FloatType.F32,
-        .F64 => FloatType.F64,
-        _ => panic("it is no float"),
     }
 }

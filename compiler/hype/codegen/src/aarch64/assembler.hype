@@ -23,7 +23,7 @@ use frame.RECORD_SIZE
 use high_bits.HighBits
 use ir.function.Function
 use ir.inst
-use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
+use ir.inst.{Access, Class, EvenTiming, Op, Test}
 use ir.simplify.constant
 use link.file.put_u32_at
 use link.frame.RegKind
@@ -38,7 +38,7 @@ use registers.Registers
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use sema.value.un_op.UnOp
-use syntax.number_type.{IntType, Signedness}
+use syntax.number_type.IntType
 use target.platform.Os
 use width.Width
 
@@ -114,10 +114,6 @@ fn convention(heap: Heap, stack: StackSlots, past_params: PastParams) -> Convent
     )
 }
 
-fn is_signed(ty: IntType) -> bool {
-    ty.signedness() == Signedness.Signed
-}
-
 /// Whether an `add` or a `sub` holds the number.
 fn is_imm(bits: u64) -> bool {
     bits < 1 << 12 || bits < IMM_END && bits & 0xfff == 0
@@ -126,11 +122,6 @@ fn is_imm(bits: u64) -> bool {
 /// Whether one holds it or, as the other operator, what it is less than zero.
 fn is_imm_either(bits: u64) -> bool {
     is_imm(bits) || is_imm(0_u64.wrapping_sub(bits))
-}
-
-/// How a value of an address is read: a slot's address is the frame's.
-fn base_need(function: &Function, value: ValueId) -> Need {
-    if function.insts[value].op is .Slot(..) { Need.Inside } else { Need.Any }
 }
 
 impl Machine for A64Assembler {
@@ -211,11 +202,11 @@ impl Machine for A64Assembler {
                 }
             },
             .Load(from:, ..) => if from.index is None {
-                needs.operands[0] = base_need(function, from.base)
+                needs.operands[0] = Need.of_base(function, from.base)
             },
             .Store(to:, value:, ..) => {
                 if to.index is None {
-                    needs.operands[0] = base_need(function, to.base)
+                    needs.operands[0] = Need.of_base(function, to.base)
                 }
                 let is_vector = function.insts[value].class.is_vector()
                 if !is_vector && constant(function, value) == Some(0) {
@@ -224,8 +215,8 @@ impl Machine for A64Assembler {
                 }
             },
             .Copy(to:, from:, ..) => {
-                needs.operands[0] = base_need(function, to)
-                needs.operands[1] = base_need(function, from)
+                needs.operands[0] = Need.of_base(function, to)
+                needs.operands[1] = Need.of_base(function, from)
             },
             .Splat(value:, ..) => {
                 if constant(function, value) is Some(_) {
@@ -370,13 +361,12 @@ impl Machine for A64Assembler {
                 ),
             ),
             .Count(op:, ..) => self.count(op, given(result), word(places[0])),
-            .RotateLeft(ty:, by:, ..) => {
-                let by = ty.bits() - u64.from(by)
-                let is_wide = ty.bits() == 64
-                self.push(Inst.RotateRight(is_wide:, rd: given(result), rn: word(places[0]), by:))
+            .RotateLeft(width:, by:, ..) => {
+                let by = width.bits() - u64.from(by)
+                self.push(Inst.RotateRight(width:, rd: given(result), rn: word(places[0]), by:))
             },
-            .SwapBytes(bytes:, ..) => {
-                self.push(Inst.SwapBytes(bytes:, rd: given(result), rn: word(places[0])))
+            .SwapBytes(width:, ..) => {
+                self.push(Inst.SwapBytes(width:, rd: given(result), rn: word(places[0])))
             },
             .Compare(test) => {
                 let cond = self.flags(function, test, places)
@@ -951,7 +941,7 @@ impl A64Assembler {
 
     /// Panics unless `rd` is a value of an integer type narrower than a register.
     fn check_fits(self: &mut Self, rd: Reg, ty: IntType, site: &mut Site) {
-        if !is_signed(ty) {
+        if !ty.is_signed() {
             // No bit above the type's.
             let above = Mask.new(0xffff_ffff_ffff_ffff << ty.bits()) else {
                 panic("a run of ones is held")
@@ -1018,7 +1008,7 @@ impl A64Assembler {
         let lhs = word(places[0])
         let rhs = places[1]
         let is_full = ty.bits() == 64
-        let is_signed = is_signed(ty)
+        let is_signed = ty.is_signed()
         // A W result clears the upper half. A signed i32 would still need an extension.
         let width = if !is_signed && ty.bits() == 32 { Width.W } else { Width.X }
         match op {
@@ -1105,7 +1095,7 @@ impl A64Assembler {
         if ty.bits() <= 32 {
             // 64 bits hold it.
             self.push(low)
-        } else if is_signed(ty) {
+        } else if ty.is_signed() {
             // The high half must be what extends the low one.
             self.arith(BinaryOp.Smulh, TEMP, lhs, rhs)
             self.push(low)
@@ -1132,7 +1122,7 @@ impl A64Assembler {
         known: Option<u64>,
         site: &mut Site,
     ) {
-        let is_signed = is_signed(ty)
+        let is_signed = ty.is_signed()
         let divide = if is_signed { BinaryOp.Sdiv } else { BinaryOp.Udiv }
         if op == BinOp.Rem {
             // The least value by -1 gives a quotient that wraps or is too wide, and the remainder 0
@@ -1177,7 +1167,7 @@ impl A64Assembler {
             // The bits shifted out of the type are dropped.
             self.narrow(rd, ty)
         } else {
-            let op = if is_signed(ty) { BinaryOp.Asr } else { BinaryOp.Lsr }
+            let op = if ty.is_signed() { BinaryOp.Asr } else { BinaryOp.Lsr }
             self.arith(op, rd, lhs, word(rhs))
         }
     }

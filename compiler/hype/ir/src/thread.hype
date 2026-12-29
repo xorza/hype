@@ -711,8 +711,10 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     }
     match function.insts[next].op {
         .Int(op: .Add | .AddWrapping, ty:, lhs:, rhs:) if lhs == count &&
-                !(ty.signedness() is .Signed) &&
-                simplify.constant(function, rhs) == Some(1) => {
+                !ty.is_signed() &&
+                simplify.constant(function, rhs) == Some(1) &&
+                // The count goes no further than its type does.
+                simplify.bound(function, test.rhs) <= simplify.largest_word(ty) => {
             Some(Idle(count:, next:, body:, to:))
         },
         _ => None,

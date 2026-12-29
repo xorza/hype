@@ -1729,20 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 2. Operators of narrow types
-
-Files: `ir/{inst,simplify,thread,verify,dump,run,writer}.hype`, `codegen/x86_64/`, `codegen/aarch64/`, `syntax/number_type.hype`, `codegen/needs.hype`.
-
-- [ ] **A rotation of 33 to 63 bits is compiled wrong** (run on x86-64: `x << 10 | x >> 38` of a `u48` gives 67109376 for 1536; on AArch64 read: a wrong number, or the compiler panics). `ir/simplify.hype:299` lets every width from 32 on pass. `Op.RotateLeft` takes a `TurnWidth`, and `rotation` starts with
-  `TurnWidth.of(ty)?`.
-- [ ] `Op.SwapBytes` takes a `SwapWidth` and states that its word has zeros above. AArch64's `rev16` (`aarch64/inst.hype:722`) breaks what the comment says now, for a word that nothing makes.
-- [ ] **A loop that panics or never ends is left out** (run: `while u64.from(at) < n { at += 1 }` with a `u8` and 300 goes on, C panics). In `idle`, `ir/thread.hype:713`, the arm asks also that
-  `simplify.bound(function, test.rhs) <= simplify.largest_word(ty)`.
-- [ ] `Bits(Bits(w))` through an `F32` or an `F16` keeps the high half of `w` (`ir/simplify.hype:269-276`; open, as no maker of such a word was found). Fold where the inner class is `F64`, and else where the bound of the word fits it, and cut a constant to its class.
-- [ ] `Class.float(self) -> Option<FloatType>` in `ir/inst.hype` takes the place of three matches (`verify.hype:311`, `run.hype:222`, `dump.hype:428`). `IntType.is_signed` and `Need.of_base` take the place of four functions of the machines.
-- [ ] Tests: `tests/cases/run/rotations.hype` gets a `u48` by 10 and 38 and a `u33` by 1 and 32, for each join; the table of `ir/writer.hype` the `u48` that is none; `tests/cases/ir/idle.hype` a `u8` against a `u64` by `+=` and by `wrapping_add`; a new `tests/cases/run/panic_idle_narrow.hype`; both
-  `assembler/tests.hype` a step of each new operator. The random functions of `ir/run/tests.hype` draw the type of what they count from six, have `MulWide` in the interpreter, and draw the architecture (`:450`, `:721`).
-
 ## Batch 3. What a reference of a comptime value refers to
 
 Files: `sema/machine.hype`, `machine/{memory,kept}.hype`, `value/scalar.hype`. **C** for the length of a slice, and for the values of a kept struct.

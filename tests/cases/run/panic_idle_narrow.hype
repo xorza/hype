@@ -1,0 +1,18 @@
+//- package.hon
+Package(
+    name: "corpus.panic_idle_narrow",
+)
+//- src/main.hype
+// A loop that does nothing else but count past the last number of its type panics.
+@cold
+fn count_to(end: u64) {
+    mut at = 0_u8
+    while u64.from(at) < end {
+        at += 1
+    }
+}
+
+fn main() {
+    count_to(255)
+    count_to(300)
+}

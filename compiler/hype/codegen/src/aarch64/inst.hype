@@ -5,6 +5,7 @@ use core.panic.{assert, panic}
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.inst
+use ir.inst.{SwapWidth, TurnWidth}
 use reg.{FpReg, Reg}
 use width.Width
 
@@ -59,7 +60,7 @@ local enum Inst {
     /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
     Bitfield(extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64),
     /// `ror`: a register turned to the right, or the low 32 bits of one, with zeros above.
-    RotateRight(is_wide: bool, rd: Reg, rn: Reg, by: u64),
+    RotateRight(width: TurnWidth, rd: Reg, rn: Reg, by: u64),
     /// `cmp reg, reg, sxtb` and its wider forms: whether a register is its low bytes, which are not all 8, with their
     /// sign.
     CmpSigned(width: Width, reg: Reg),
@@ -140,7 +141,7 @@ local enum Inst {
     /// `rbit`: the bits in the other order.
     Rbit(rd: Reg, rn: Reg),
     /// `rev`, of 32 bits `rev w`, and of 16 `rev16 w`: the low bytes in the other order.
-    SwapBytes(bytes: u64, rd: Reg, rn: Reg),
+    SwapBytes(width: SwapWidth, rd: Reg, rn: Reg),
     /// `cnt rd.8b, rn.8b`: the ones of each of the low eight bytes.
     Cnt(rd: FpReg, rn: FpReg),
     /// `addv rd, rn.8b`: the sum of the low eight bytes, the rest zero.
@@ -561,9 +562,12 @@ impl Inst {
                 }
                 word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
-            .RotateRight(is_wide:, rd:, rn:, by:) => {
-                assert(by < if is_wide { 64_u64 } else { 32 })
-                let word: u64 = if is_wide { 0x93c0_0000 } else { 0x1380_0000 }
+            .RotateRight(width:, rd:, rn:, by:) => {
+                assert(by < width.bits())
+                let word: u64 = match width {
+                    .W32 => 0x1380_0000,
+                    .W64 => 0x93c0_0000,
+                }
                 word | or_zr(rn) << 16 | by << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
             .CmpSigned(width:, reg:) => {
@@ -717,12 +721,11 @@ impl Inst {
             },
             .Clz(rd:, rn:) => 0xdac0_1000 | or_zr(rn) << 5 | or_zr(rd),
             .Rbit(rd:, rn:) => 0xdac0_0000 | or_zr(rn) << 5 | or_zr(rd),
-            .SwapBytes(bytes:, rd:, rn:) => {
-                let op = match bytes {
-                    2 => 0x5ac0_0400_u64,
-                    4 => 0x5ac0_0800,
-                    8 => 0xdac0_0c00,
-                    _ => panic("no other bytes are swapped"),
+            .SwapBytes(width:, rd:, rn:) => {
+                let op = match width {
+                    .B2 => 0x5ac0_0400_u64,
+                    .B4 => 0x5ac0_0800,
+                    .B8 => 0xdac0_0c00,
                 }
                 op | or_zr(rn) << 5 | or_zr(rd)
             },
