@@ -23,7 +23,7 @@ use program.instance.Instance
 use program.ty.{ArgsId, FnTy, TyId}
 use syntax.node.Mutability
 use types.assoc_regions.ArgRegions
-use types.regions.{asked_regions, fn_regions, params_in}
+use types.regions.{asked_regions, fn_regions, params_held}
 
 /// Reads the statements and the calls of a body into its constraints.
 struct Gatherer {
@@ -94,11 +94,15 @@ local fn gather(of: CheckedBody, heap: Heap, closures: &Map<DefId, ClosureFacts>
 /// The regions of the type parameters a value of the type `ty` holds.
 fn hidden_in(gatherer: &Gatherer, heap: Heap, ty: TyId) -> Vec<RegionId> {
     mut regions = Vec.new(heap)
-    params_in(gatherer.of.program, ty, |held| for (param:, region:) in &gatherer.to.params {
-        if *param == held {
-            regions.push(*region)
+    mut held: Vec<usize> = Vec.new(heap)
+    params_held(gatherer.of.program, ty, &mut held)
+    for held in &held {
+        for (param:, region:) in &gatherer.to.params {
+            if *param == *held {
+                regions.push(*region)
+            }
         }
-    })
+    }
     regions
 }
 

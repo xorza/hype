@@ -1,34 +1,63 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! which regions of a `fn`'s result and of its parameters are given.
 
-use collections.id.Run
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.adt.captures
+use program.closures.TooLarge
+use program.goal.Bounds
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
 use program.types.NO_POSITIONS
 use types.open_fns.settled_fn
 use types.regions.GivenRegions
-use types.subst.{subst, subst_in}
+use types.subst.subst
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
-/// found yet: of a closure whose captures are known.
-local fn fill_closure(program: &mut Program, closure: TyId) {
+/// found yet: of a closure whose captures are known. Those too large are refused in the body that makes
+/// a value of the type.
+pub fn fill_closure(program: &mut Program, closure: TyId) -> Result<(), TooLarge> {
     if program.closures.tuple(closure) is Some(_) {
-        return
+        if program.closures.is_refused(closure) {
+            fail TooLarge()
+        }
+        return Ok(())
     }
     let (def:, args:) = match program.types[closure] {
         .Closure(ClosureTy(def:, args:)) => (def:, args:),
         _ => { panic("a closure's captures are a closure type's") },
     }
-    let captures = subst(program, program.closures.captures(def), args)
-    program.closures.insert_tuple(closure, captures)
+    let captures = subst(program, program.closures.captures(def), args, Bounds.Open)
+    if !program.types.facts(captures).is_too_large() {
+        mut held: Vec<TyId> = Vec.new(program.heap)
+        push_closures(program, captures, &mut held)
+        for closure in &held {
+            // What holds one too large is so itself.
+            fill_closure(program, *closure).drop()
+        }
+    }
+    program.closures.insert_tuple(&mut program.types, closure, captures)
 }
 
-/// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
-pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option<&Run>) -> TysId {
+/// Pushes to `out` each closure type that `ty` is written with.
+fn push_closures(program: &Program, ty: TyId, out: &mut Vec<TyId>) {
+    if !program.types.facts(ty).holds_closure {
+        return
+    }
+    if program.types[ty] is .Closure(..) {
+        out.push(ty)
+    }
+    let _ = program.types.any_part(ty, |part| {
+        if part is .Ty(ty) {
+            push_closures(program, ty, out)
+        }
+        false
+    })
+}
+
+/// Each of a list of types with the arguments `args` put in, as [`subst`] does.
+pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, bounds: Bounds) -> TysId {
     let types = &program.types
     if !types.lists[tys].iter().any(|ty| types.facts(*ty).takes_args()) {
         return tys
@@ -37,15 +66,15 @@ pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option<&R
     mut substituted = Vec.new(program.heap)
     substituted.reserve(count)
     for nth in 0..count {
-        substituted.push(subst_in(program, program.types.lists[tys][nth], args, env))
+        substituted.push(subst(program, program.types.lists[tys][nth], args, bounds))
     }
     program.types.lists.intern(substituted.as_slice())
 }
 
-/// A `fn` type with the arguments `args` put in, as [`subst_in`] does.
-pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, env: Option<&Run>) -> FnTy {
-    let ret = subst_in(program, fn_ty.ret, args, env)
-    let params = subst_tys(program, fn_ty.params, args, env)
+/// A `fn` type with the arguments `args` put in, as [`subst`] does.
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, bounds: Bounds) -> FnTy {
+    let ret = subst(program, fn_ty.ret, args, bounds)
+    let params = subst_tys(program, fn_ty.params, args, bounds)
     if fn_ty.head.result_from is .Open(written) {
         let open = FnTy(
             head: fn_ty.head,

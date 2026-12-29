@@ -7,7 +7,8 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.def.DefId
-use program.ty.TyId
+use program.ty.{Arg, TyId, TyKind}
+use program.types.{NODES_MAX, Types}
 use value.symbol.Symbol
 
 pub struct Closures {
@@ -17,8 +18,18 @@ pub struct Closures {
     /// The effects each holds what is passed for.
     effects: Map<DefId, Vec<ClosureEffect>>,
     /// The captures of each closure type a body holds, with its arguments put in.
-    tuples: Map<TyId, TyId>,
+    tuples: Map<TyId, Captures>,
 }
+
+struct Captures {
+    tuple: TyId,
+    /// How many types it is written with, those that the closures in it captured among them.
+    node_count: usize,
+}
+
+/// What a closure captured holds more than [`NODES_MAX`] types.
+@derive(Copy, Eq)
+pub struct TooLarge { }
 
 /// An effect that a closure holds what is passed for, by the name of the field.
 @derive(Copy, Eq)
@@ -29,10 +40,67 @@ impl Closures {
         Closures(captures: Map.new(heap), effects: Map.new(heap), tuples: Map.new(heap))
     }
 
-    /// Keeps what the closure `def` captures, once its body is checked.
-    pub fn insert(self: &mut Self, def: DefId, captures: TyId, effects: Vec<ClosureEffect>) {
-        self.captures.insert(def, captures).drop()
+    /// Keeps what the closure `def`, of the type `ty` in its own body, captures once that is checked, as
+    /// [`insert_tuple`](Closures.insert_tuple) does.
+    pub fn insert(
+        self: &mut Self,
+        types: &mut Types,
+        def: DefId,
+        ty: TyId,
+        tuple: TyId,
+        effects: Vec<ClosureEffect>,
+    ) -> Result<(), TooLarge> {
+        let kept = self.insert_tuple(types, ty, tuple)
+        let tuple = if kept is Ok(_) { tuple } else { types.intern(TyKind.Error) }
+        self.captures.insert(def, tuple).drop()
         self.effects.insert(def, effects.move()).drop()
+        kept
+    }
+
+    /// Keeps the captures of the closure type `ty`, once those of each closure in them are. Where they are
+    /// too large they are the error, so no walk of a type goes through them.
+    pub fn insert_tuple(
+        self: &mut Self,
+        types: &mut Types,
+        ty: TyId,
+        tuple: TyId,
+    ) -> Result<(), TooLarge> {
+        let node_count = self.node_count(types, Arg.Ty(tuple))
+        let is_too_large = node_count > NODES_MAX
+        let tuple = if is_too_large { types.intern(TyKind.Error) } else { tuple }
+        self.tuples.insert(ty, Captures(tuple:, node_count:)).drop()
+        if is_too_large {
+            fail TooLarge()
+        }
+        Ok(())
+    }
+
+    /// How many types `arg` is written with, those that the closures in it captured among them:
+    /// more than [`NODES_MAX`] where they are more.
+    fn node_count(self: &Self, types: &Types, arg: Arg) -> usize {
+        let facts = types.arg_facts(arg)
+        let ty = match arg {
+            .Ty(ty) if facts.holds_closure => ty,
+            _ => return facts.node_count,
+        }
+        // Nothing is known yet of one whose body is being checked.
+        mut count = 1 +
+            (match self.tuples.get(&ty) {
+                Some(captured) => captured.node_count,
+                None => 0,
+            })
+        types
+            .any_part(ty, |part| {
+                count += self.node_count(types, part)
+                count > NODES_MAX
+            })
+            .drop()
+        count
+    }
+
+    /// Whether the captures of the closure type `ty` were found too large.
+    pub fn is_refused(self: &Self, ty: TyId) -> bool {
+        self.tuples.get(&ty) is Some(captured) && captured.node_count > NODES_MAX
     }
 
     /// What the closure `def` captures.
@@ -48,13 +116,8 @@ impl Closures {
         }).as_slice()
     }
 
-    /// Keeps the captures of the closure type `ty`.
-    pub fn insert_tuple(self: &mut Self, ty: TyId, captures: TyId) {
-        self.tuples.insert(ty, captures).drop()
-    }
-
     /// The captures of the closure type `ty`, where they are found yet.
     pub fn tuple(self: &Self, ty: TyId) -> Option<TyId> {
-        self.tuples.get(&ty).map(|captures| *captures)
+        self.tuples.get(&ty).map(|captured| captured.tuple)
     }
 }

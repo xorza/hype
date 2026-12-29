@@ -22,6 +22,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
+use program.goal.Bounds
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.lang.OF_BACKEND
 use program.layouts.NO_BOUNDS
@@ -38,7 +39,7 @@ use program.types.NO_ARGS
 use program.used_effect.written_count
 use program.vtable.{VTable, VTableId}
 use syntax.node.NodeId
-use types.closure.subst_tys
+use types.closure.{fill_closure, subst_tys}
 use types.frame.names_room
 use types.layouts.layout
 use types.ownership.is_unsized
@@ -452,8 +453,9 @@ impl Reach {
                         &program.types.lists[signature.params][1..],
                     )
                     let params = program.types.lists.intern(params.as_slice())
-                    let params = subst_tys(program, params, args, None)
-                    let ret = subst(program, signature.ret, args)
+                    let bounds = Bounds.InForce(NO_BOUNDS)
+                    let params = subst_tys(program, params, args, bounds)
+                    let ret = subst(program, signature.ret, args, bounds)
                     let asyncness = signature.asyncness
                     virtual_callee(program, asyncness, params, ret, slot)
                 },
@@ -710,8 +712,13 @@ fn write_body(
 }
 
 /// Whether a body holds or measures a type that is [too large](TyFacts.is_too_large), as one of a generic
-/// function may once the arguments are put in.
-fn holds_too_large(program: &Program, mir: &Mir) -> bool {
+/// function may once the arguments are put in, or makes a closure whose captures are.
+fn holds_too_large(program: &mut Program, mir: &Mir) -> bool {
+    for local in &mir.locals {
+        if program.types[local.ty] is .Closure(..) && fill_closure(program, local.ty) is Err(_) {
+            return true
+        }
+    }
     mir.locals.iter().any(|local| program.types.facts(local.ty).is_too_large()) ||
         mir.statements.iter().any(|statement| match *statement {
             .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).is_too_large(),

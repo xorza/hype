@@ -24,6 +24,7 @@ use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin, param_arg}
+use program.goal.Bounds
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
@@ -215,7 +216,7 @@ impl Resolver {
     /// being read put in, where one is.
     pub fn in_instance(self: &mut Self, ty: TyId) -> TyId {
         match self.scope.instance_args {
-            Some(args) => subst(self.program, ty, args),
+            Some(args) => subst(self.program, ty, args, Bounds.Open),
             None => ty,
         }
     }
@@ -223,7 +224,7 @@ impl Resolver {
     /// Generic arguments, as [`in_instance`](Resolver.in_instance) gives a type.
     pub fn args_in_instance(self: &mut Self, inner: ArgsId) -> ArgsId {
         match self.scope.instance_args {
-            Some(args) => subst_args(self.program, inner, args),
+            Some(args) => subst_args(self.program, inner, args, Bounds.Open),
             None => inner,
         }
     }

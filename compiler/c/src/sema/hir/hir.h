@@ -382,6 +382,8 @@ typedef struct {
     Proofs proofs;
     size_t projection_depth;
     bool endless_projection;
+    // What each one was found to be by the walk under way that others led to.
+    Interner projected;
     struct Computing *computing;
     // Circular uses discovered in declarations, one per value.
     struct Circle *circles;

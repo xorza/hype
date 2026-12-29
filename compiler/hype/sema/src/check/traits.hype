@@ -18,7 +18,7 @@ use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.trait_error.TraitError
-use program.goal.{StatedPair, Unmet, UnmetWhy, self_arg}
+use program.goal.{Bounds, StatedPair, Unmet, UnmetWhy, self_arg}
 use program.impl_block.ImplId
 use program.lang.LangItem
 use program.module.ModuleId
@@ -304,7 +304,12 @@ local fn impls_that_may_be(
     for block in &blocks {
         let own = self_arg(checker.names.program, header_of(checker.names.program, *block))
         if fresh_args(checker, *block) is Some(args) {
-            let own = subst(checker.names.program, own, args)
+            let own = subst(
+                checker.names.program,
+                own,
+                args,
+                Bounds.InForce(checker.names.scope.env),
+            )
             if could_be(checker, ty, own) {
                 found.push((block: *block, own:))
             }
@@ -540,7 +545,7 @@ local fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option<Stated
     if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
         return None
     }
-    let asked = asked_by(program, bound, args, None)
+    let asked = asked_by(program, bound, args, Bounds.InForce(checker.names.scope.env))
     (!program.types.args_facts(asked.trait_ref.args).holds_error).then(|| asked)
 }
 

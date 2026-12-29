@@ -11,6 +11,7 @@ use core.vec.Vec
 use program.Program
 use program.adt_region.{is_in_doubt, region_count}
 use program.generic_param.{GenericKind, TyDefault}
+use program.goal.Bounds
 use program.impl_block.{ImplOf, OwnerRef}
 use program.impl_index.ImplIndex
 use program.lazy.Lazy
@@ -20,7 +21,7 @@ use program.ty.{ArgsId, FnHead, FnSources, FnTy, OpenFn, TyId, TysId}
 use program.types.{NO_ARGS, NO_POSITIONS}
 use program.used_effect.fn_written_count
 use types.closure.{given_params_through, given_through, subst_tys}
-use types.regions.params_in
+use types.regions.params_held
 use types.subst.{subst, subst_args}
 /// The types that a declaration writes, by which what `from` names is held.
 @derive(Copy)
@@ -63,9 +64,9 @@ pub enum FromFault {
 /// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
 /// parameter, which may be one, or something wrong with it leaves that unknown.
 fn may_refer(program: &Program, ty: TyId) -> bool {
-    mut may = is_in_doubt(program, ty) || region_count(program, ty) > 0
-    params_in(program, ty, |_| may = true)
-    may
+    mut held: Vec<usize> = Vec.new(program.heap)
+    params_held(program, ty, &mut held)
+    !held.is_empty() || is_in_doubt(program, ty) || region_count(program, ty) > 0
 }
 
 /// What is wrong with `sources`, what `from` names for a declaration of `types`.
@@ -137,13 +138,17 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
 
 /// `ty` with each `fn` in it settled.
 pub fn settled(program: &mut Program, ty: TyId) -> TyId {
-    if program.types.facts(ty).has_open_sources { subst(program, ty, NO_ARGS) } else { ty }
+    if program.types.facts(ty).has_open_sources {
+        subst(program, ty, NO_ARGS, Bounds.Open)
+    } else {
+        ty
+    }
 }
 
 fn settled_tys(program: &mut Program, tys: TysId) -> TysId {
     let types = &program.types
     if types.lists[tys].iter().any(|ty| types.facts(*ty).has_open_sources) {
-        subst_tys(program, tys, NO_ARGS, None)
+        subst_tys(program, tys, NO_ARGS, Bounds.Open)
     } else {
         tys
     }
@@ -151,7 +156,7 @@ fn settled_tys(program: &mut Program, tys: TysId) -> TysId {
 
 fn settled_args(program: &mut Program, args: ArgsId) -> ArgsId {
     if program.types.args_facts(args).has_open_sources {
-        subst_args(program, args, NO_ARGS)
+        subst_args(program, args, NO_ARGS, Bounds.Open)
     } else {
         args
     }

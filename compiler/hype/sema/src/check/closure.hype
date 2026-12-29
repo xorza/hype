@@ -481,8 +481,10 @@ fn closure_of(
             given_params: taken.fn_ty.given_params,
         ),
     )
-    keep_captures(checker, checker.body.hir.closures.len() - 1)
-    value
+    match keep_captures(checker, checker.body.hir.closures.len() - 1) {
+        Ok(_) => value,
+        Err(_) => checker.error_expr(node),
+    }
 }
 
 /// Declares the closure written at `node` of the function `owner`, in the scope of its
@@ -828,7 +830,7 @@ local fn refuse_fn_of_closure(checker: &mut Checker) {
 local fn settle_closures(checker: &mut Checker) {
     mut tys = Vec.new(checker.heap)
     for nth in 0..checker.body.hir.closures.len() {
-        keep_captures(checker, nth)
+        keep_captures(checker, nth).drop()
         let ClosureBody(
             def:,
             ty:,

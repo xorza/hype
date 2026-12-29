@@ -17,6 +17,7 @@ use program.Program
 use program.adt.{field_ty_in, variant_field_ty_in}
 use program.comptime_value.GlobalId
 use program.def.DefId
+use program.goal.Bounds
 use program.instance.InstanceId
 use program.layouts.NO_BOUNDS
 use program.signature.Signature
@@ -622,8 +623,9 @@ impl Mir {
     /// parameters: in the types of its locals and its values, the constants that are value
     /// parameters, and the arguments of each call.
     pub fn substitute(self: &mut Self, program: &mut Program, args: ArgsId) {
+        let bounds = Bounds.InForce(NO_BOUNDS)
         for local in self.locals.ids() {
-            let ty = subst(program, self.locals[local].ty, args)
+            let ty = subst(program, self.locals[local].ty, args, bounds)
             self.locals[local].ty = ty
         }
         for operand in self.operands.items_mut() {
@@ -657,19 +659,25 @@ impl Mir {
                     operand: constant(program, operand, args),
                     to:,
                 ),
-                .Aggregate(ty:, fields:) => Rvalue.Aggregate(ty: subst(program, ty, args), fields:),
+                .Aggregate(ty:, fields:) => Rvalue.Aggregate(
+                    ty: subst(program, ty, args, bounds),
+                    fields:,
+                ),
                 .Repeat(ty:, value:) => Rvalue.Repeat(
-                    ty: subst(program, ty, args),
+                    ty: subst(program, ty, args, bounds),
                     value: constant(program, value, args),
                 ),
                 .Variant(ty:, variant:, fields:) => Rvalue.Variant(
-                    ty: subst(program, ty, args),
+                    ty: subst(program, ty, args, bounds),
                     variant:,
                     fields:,
                 ),
                 .Unsize(operand) => Rvalue.Unsize(constant(program, operand, args)),
-                .Erase(operand:, ty:) => Rvalue.Erase(operand:, ty: subst(program, ty, args)),
-                .Own(place:, ty:) => Rvalue.Own(place:, ty: subst(program, ty, args)),
+                .Erase(operand:, ty:) => Rvalue.Erase(
+                    operand:,
+                    ty: subst(program, ty, args, bounds),
+                ),
+                .Own(place:, ty:) => Rvalue.Own(place:, ty: subst(program, ty, args, bounds)),
                 .Pointer(operand) => Rvalue.Pointer(constant(program, operand, args)),
                 .Cast(operand) => Rvalue.Cast(constant(program, operand, args)),
                 .Offset(step:, pointer:, count:) => Rvalue.Offset(
@@ -677,9 +685,12 @@ impl Mir {
                     pointer: constant(program, pointer, args),
                     count: constant(program, count, args),
                 ),
-                .Measure(measure:, ty:) => Rvalue.Measure(measure:, ty: subst(program, ty, args)),
+                .Measure(measure:, ty:) => Rvalue.Measure(
+                    measure:,
+                    ty: subst(program, ty, args, bounds),
+                ),
                 .MeasureOf(measure:, pointer:, ty:) => {
-                    let ty = subst(program, ty, args)
+                    let ty = subst(program, ty, args, bounds)
                     if is_unsized(program, ty) {
                         Rvalue.MeasureOf(measure:, pointer:, ty:)
                     } else {
@@ -698,7 +709,7 @@ impl Mir {
                 .FromAddress(operand) => Rvalue.FromAddress(constant(program, operand, args)),
                 .LendConstant(def:, args: of) => Rvalue.LendConstant(
                     def:,
-                    args: subst_args(program, of, args),
+                    args: subst_args(program, of, args, bounds),
                 ),
                 .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
@@ -713,12 +724,12 @@ impl Mir {
                     *callee = match *callee {
                         .Item(def:, args: inner) => Callee.Item(
                             def:,
-                            args: subst_args(program, inner, args),
+                            args: subst_args(program, inner, args, bounds),
                         ),
-                        .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, None)),
+                        .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, bounds)),
                         .Pointer(params:, ret:) => Callee.Pointer(
-                            params: subst_tys(program, params, args, None),
-                            ret: subst(program, ret, args),
+                            params: subst_tys(program, params, args, bounds),
+                            ret: subst(program, ret, args, bounds),
                         ),
                         .Instance(..) | .Virtual(..) => {
                             panic("a generic body's calls are as lowered")

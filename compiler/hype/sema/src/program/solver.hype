@@ -2,14 +2,17 @@
 
 use core.alloc.Heap
 use core.map.Map
-use program.goal.{AssocWalk, Goal, Source, Unmet}
+use program.goal.{AssocGoal, AssocWalk, Goal, NO_WALK, Source, Unmet}
 use program.impl_index.ImplIndex
+use program.ty.TyId
 
 pub struct Solver {
     impls: ImplIndex,
     /// What was found of each goal that holds nothing being inferred, by the goal and the bounds that
     /// held.
     solutions: Map<Goal, Result<Source, Unmet>>,
+    /// What each associated type was found to be, of those that hold nothing being inferred.
+    assocs: Map<AssocGoal, TyId>,
     pub walk: AssocWalk,
 }
 
@@ -18,7 +21,8 @@ impl Solver {
         Solver(
             impls: ImplIndex.new(heap),
             solutions: Map.new(heap),
-            walk: AssocWalk(depth: 0, is_endless: false),
+            assocs: Map.new(heap),
+            walk: NO_WALK,
         )
     }
 
@@ -30,6 +34,7 @@ impl Solver {
     pub fn set_impls(self: &mut Self, heap: Heap, impls: ImplIndex) {
         self.impls = impls.move()
         self.solutions = Map.new(heap)
+        self.assocs = Map.new(heap)
     }
 
     /// What was found of `goal`.
@@ -39,5 +44,14 @@ impl Solver {
 
     pub fn keep(self: &mut Self, goal: Goal, found: Result<Source, Unmet>) {
         self.solutions.insert(goal, found.move()).drop()
+    }
+
+    /// What the associated type of `goal` was found to be.
+    pub fn assoc(self: &Self, goal: &AssocGoal) -> Option<TyId> {
+        self.assocs.get(goal).map(|ty| *ty)
+    }
+
+    pub fn keep_assoc(self: &mut Self, goal: AssocGoal, ty: TyId) {
+        self.assocs.insert(goal, ty).drop()
     }
 }

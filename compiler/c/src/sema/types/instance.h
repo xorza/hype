@@ -14,6 +14,7 @@ bool inferred(Generics g);
 bool valid_instance_arguments(Generics g);
 bool same_argument(Argument a, Argument b);
 bool same_arguments(Generics a, Generics b);
+uint64_t arguments_hash(Generics g);
 Nested argument_types(Generics g);
 Type record_instance(Arena *arena, Record *master, Generics args);
 Function *function_instance(Arena *arena, Function *master, Generics args);

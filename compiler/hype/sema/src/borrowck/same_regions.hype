@@ -21,7 +21,7 @@ use program.def.{DefId, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.generic_param.own_args
-use program.goal.{UnmetWhy, self_arg}
+use program.goal.{Bounds, UnmetWhy, self_arg}
 use program.instance.Instance
 use program.shape.OfRegion
 use program.trait_ref.{Bound, BoundedAssoc, NO_STATED, StatedBound, TraitRef}
@@ -99,7 +99,7 @@ impl<R: Copy> Goal<R> {
         env: &[ArgRegions<R>],
         unnamed: &mut fn(Unnamed<R>) -> R,
     ) -> Self {
-        let put = subst_args(program, declared.args, args)
+        let put = subst_args(program, declared.args, args, Bounds.Open)
         let trait_ref = TraitRef(def: declared.def, args: put)
         mut given = Vec.new(program.heap)
         for nth in 0..program.types.args[put].len() {
@@ -444,7 +444,7 @@ impl Classes {
             return
         }
         let heap = program.heap
-        let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, None)
+        let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, Bounds.Open)
         mut regions = Vec.new(heap)
         for nth in 0..program.types.lists[stated.tys].len() {
             let declared = program.types.lists[bound.stated.tys][nth]

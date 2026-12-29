@@ -13,6 +13,7 @@ use program.comptime_value.Comptime
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
+use program.goal.Bounds
 use program.lazy.Lazy
 use program.named_values.{Misplaced, ValuePlace}
 use program.progress.Read
@@ -157,7 +158,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
         return program.types.intern(TyKind.Error)
     }
     hold_named(program, named.as_slice())
-    subst(program, ty, NO_ARGS)
+    subst(program, ty, NO_ARGS, Bounds.Open)
 }
 
 /// Tells of a type that does not stand where it is written: once the values it names are known, where

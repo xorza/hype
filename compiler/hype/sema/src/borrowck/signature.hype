@@ -24,7 +24,7 @@ use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.location.Location
 use syntax.node.NodeId
 use types.assoc_regions.ArgRegions
-use types.regions.{handed_params, nested_regions, params_in}
+use types.regions.{handed_params, nested_regions, params_held}
 use value.symbol.Symbol
 
 /// A pair of the signature told of: a reference of the one goes to what the other reaches.
@@ -267,7 +267,7 @@ fn handed_over(borrowck: &Borrowck, heap: Heap) -> Vec<usize> {
     handed_params(program, program.signature(def).params, &mut declared)
     for param in &declared {
         if program.types.args[args][*param] is .Ty(ty) {
-            params_in(program, ty, |param| handed.push(param))
+            params_held(program, ty, &mut handed)
         }
     }
     handed
@@ -325,12 +325,12 @@ fn may_hold(borrowck: &Borrowck, short: RegionId, param: usize, is_handed: bool)
     if local != RESULT {
         return false
     }
-    mut is_held = false
+    mut held: Vec<usize> = Vec.new(program.heap)
     for source in sources_at(borrowck, position) {
         let ty = borrowck.of.mir.locals[Mir.param(source.param())].ty
-        params_in(program, ty, |held| is_held = is_held || held == param)
+        params_held(program, ty, &mut held)
     }
-    is_held
+    held.contains(&param)
 }
 
 /// What the region at a position of the result's, which the signature writes, depends on.

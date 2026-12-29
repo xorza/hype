@@ -1,0 +1,95 @@
+//- package.hon
+Package(name: "corpus.err_long_headers")
+//- src/main.hype
+//! Two headers whose parameters each stand for a pair of the one before: written out, the last would be
+//! of 2^32 types. Whether some type fits both is told by the length of what is written.
+
+struct P<A, B> { a: A, b: B }
+struct Q<A, B> { a: A, b: B }
+
+trait Same { }
+impl<
+    X0, X1, X2, X3, X4, X5, X6, X7, X8, X9, X10, X11, X12, X13, X14, X15, X16, X17, X18, X19,
+    X20, X21, X22, X23, X24, X25, X26, X27, X28, X29, X30, X31, X32, W0, W1, W2, W3, W4, W5,
+    W6, W7, W8, W9, W10, W11, W12, W13, W14, W15, W16, W17, W18, W19, W20, W21, W22, W23, W24,
+    W25, W26, W27, W28, W29, W30, W31
+> Same for
+    Q<X1, Q<P<X0, X0>, Q<X2, Q<P<X1, X1>, Q<X3, Q<P<X2, X2>, Q<X4, Q<P<X3, X3>, Q<X5, Q<P<X4,
+    X4>, Q<X6, Q<P<X5, X5>, Q<X7, Q<P<X6, X6>, Q<X8, Q<P<X7, X7>, Q<X9, Q<P<X8, X8>, Q<X10,
+    Q<P<X9, X9>, Q<X11, Q<P<X10, X10>, Q<X12, Q<P<X11, X11>, Q<X13, Q<P<X12, X12>, Q<X14,
+    Q<P<X13, X13>, Q<X15, Q<P<X14, X14>, Q<X16, Q<P<X15, X15>, Q<X17, Q<P<X16, X16>, Q<X18,
+    Q<P<X17, X17>, Q<X19, Q<P<X18, X18>, Q<X20, Q<P<X19, X19>, Q<X21, Q<P<X20, X20>, Q<X22,
+    Q<P<X21, X21>, Q<X23, Q<P<X22, X22>, Q<X24, Q<P<X23, X23>, Q<X25, Q<P<X24, X24>, Q<X26,
+    Q<P<X25, X25>, Q<X27, Q<P<X26, X26>, Q<X28, Q<P<X27, X27>, Q<X29, Q<P<X28, X28>, Q<X30,
+    Q<P<X29, X29>, Q<X31, Q<P<X30, X30>, Q<X32, Q<P<X31, X31>, Q<W0, Q<W0, Q<W1, Q<W1, Q<W2,
+    Q<W2, Q<W3, Q<W3, Q<W4, Q<W4, Q<W5, Q<W5, Q<W6, Q<W6, Q<W7, Q<W7, Q<W8, Q<W8, Q<W9, Q<W9,
+    Q<W10, Q<W10, Q<W11, Q<W11, Q<W12, Q<W12, Q<W13, Q<W13, Q<W14, Q<W14, Q<W15, Q<W15, Q<W16,
+    Q<W16, Q<W17, Q<W17, Q<W18, Q<W18, Q<W19, Q<W19, Q<W20, Q<W20, Q<W21, Q<W21, Q<W22, Q<W22,
+    Q<W23, Q<W23, Q<W24, Q<W24, Q<W25, Q<W25, Q<W26, Q<W26, Q<W27, Q<W27, Q<W28, Q<W28, Q<W29,
+    Q<W29, Q<W30, Q<W30, Q<W31, Q<W31,
+    X32>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> { }
+impl<
+    Y0, Y1, Y2, Y3, Y4, Y5, Y6, Y7, Y8, Y9, Y10, Y11, Y12, Y13, Y14, Y15, Y16, Y17, Y18, Y19,
+    Y20, Y21, Y22, Y23, Y24, Y25, Y26, Y27, Y28, Y29, Y30, Y31, Y32, Z0, Z1, Z2, Z3, Z4, Z5,
+    Z6, Z7, Z8, Z9, Z10, Z11, Z12, Z13, Z14, Z15, Z16, Z17, Z18, Z19, Z20, Z21, Z22, Z23, Z24,
+    Z25, Z26, Z27, Z28, Z29, Z30, Z31
+> Same for
+    Q<Z0, Q<Z0, Q<Z1, Q<Z1, Q<Z2, Q<Z2, Q<Z3, Q<Z3, Q<Z4, Q<Z4, Q<Z5, Q<Z5, Q<Z6, Q<Z6, Q<Z7,
+    Q<Z7, Q<Z8, Q<Z8, Q<Z9, Q<Z9, Q<Z10, Q<Z10, Q<Z11, Q<Z11, Q<Z12, Q<Z12, Q<Z13, Q<Z13,
+    Q<Z14, Q<Z14, Q<Z15, Q<Z15, Q<Z16, Q<Z16, Q<Z17, Q<Z17, Q<Z18, Q<Z18, Q<Z19, Q<Z19, Q<Z20,
+    Q<Z20, Q<Z21, Q<Z21, Q<Z22, Q<Z22, Q<Z23, Q<Z23, Q<Z24, Q<Z24, Q<Z25, Q<Z25, Q<Z26, Q<Z26,
+    Q<Z27, Q<Z27, Q<Z28, Q<Z28, Q<Z29, Q<Z29, Q<Z30, Q<Z30, Q<Z31, Q<Z31, Q<Y1, Q<P<Y0, Y0>,
+    Q<Y2, Q<P<Y1, Y1>, Q<Y3, Q<P<Y2, Y2>, Q<Y4, Q<P<Y3, Y3>, Q<Y5, Q<P<Y4, Y4>, Q<Y6, Q<P<Y5,
+    Y5>, Q<Y7, Q<P<Y6, Y6>, Q<Y8, Q<P<Y7, Y7>, Q<Y9, Q<P<Y8, Y8>, Q<Y10, Q<P<Y9, Y9>, Q<Y11,
+    Q<P<Y10, Y10>, Q<Y12, Q<P<Y11, Y11>, Q<Y13, Q<P<Y12, Y12>, Q<Y14, Q<P<Y13, Y13>, Q<Y15,
+    Q<P<Y14, Y14>, Q<Y16, Q<P<Y15, Y15>, Q<Y17, Q<P<Y16, Y16>, Q<Y18, Q<P<Y17, Y17>, Q<Y19,
+    Q<P<Y18, Y18>, Q<Y20, Q<P<Y19, Y19>, Q<Y21, Q<P<Y20, Y20>, Q<Y22, Q<P<Y21, Y21>, Q<Y23,
+    Q<P<Y22, Y22>, Q<Y24, Q<P<Y23, Y23>, Q<Y25, Q<P<Y24, Y24>, Q<Y26, Q<P<Y25, Y25>, Q<Y27,
+    Q<P<Y26, Y26>, Q<Y28, Q<P<Y27, Y27>, Q<Y29, Q<P<Y28, Y28>, Q<Y30, Q<P<Y29, Y29>, Q<Y31,
+    Q<P<Y30, Y30>, Q<Y32, Q<P<Y31, Y31>,
+    Y32>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> { }
+
+// The same, but for the last of all.
+trait Other { }
+impl<
+    X0, X1, X2, X3, X4, X5, X6, X7, X8, X9, X10, X11, X12, X13, X14, X15, X16, X17, X18, X19,
+    X20, X21, X22, X23, X24, X25, X26, X27, X28, X29, X30, X31, X32, W0, W1, W2, W3, W4, W5,
+    W6, W7, W8, W9, W10, W11, W12, W13, W14, W15, W16, W17, W18, W19, W20, W21, W22, W23, W24,
+    W25, W26, W27, W28, W29, W30, W31
+> Other for
+    Q<X1, Q<P<X0, X0>, Q<X2, Q<P<X1, X1>, Q<X3, Q<P<X2, X2>, Q<X4, Q<P<X3, X3>, Q<X5, Q<P<X4,
+    X4>, Q<X6, Q<P<X5, X5>, Q<X7, Q<P<X6, X6>, Q<X8, Q<P<X7, X7>, Q<X9, Q<P<X8, X8>, Q<X10,
+    Q<P<X9, X9>, Q<X11, Q<P<X10, X10>, Q<X12, Q<P<X11, X11>, Q<X13, Q<P<X12, X12>, Q<X14,
+    Q<P<X13, X13>, Q<X15, Q<P<X14, X14>, Q<X16, Q<P<X15, X15>, Q<X17, Q<P<X16, X16>, Q<X18,
+    Q<P<X17, X17>, Q<X19, Q<P<X18, X18>, Q<X20, Q<P<X19, X19>, Q<X21, Q<P<X20, X20>, Q<X22,
+    Q<P<X21, X21>, Q<X23, Q<P<X22, X22>, Q<X24, Q<P<X23, X23>, Q<X25, Q<P<X24, X24>, Q<X26,
+    Q<P<X25, X25>, Q<X27, Q<P<X26, X26>, Q<X28, Q<P<X27, X27>, Q<X29, Q<P<X28, X28>, Q<X30,
+    Q<P<X29, X29>, Q<X31, Q<P<X30, X30>, Q<X32, Q<P<X31, X31>, Q<W0, Q<W0, Q<W1, Q<W1, Q<W2,
+    Q<W2, Q<W3, Q<W3, Q<W4, Q<W4, Q<W5, Q<W5, Q<W6, Q<W6, Q<W7, Q<W7, Q<W8, Q<W8, Q<W9, Q<W9,
+    Q<W10, Q<W10, Q<W11, Q<W11, Q<W12, Q<W12, Q<W13, Q<W13, Q<W14, Q<W14, Q<W15, Q<W15, Q<W16,
+    Q<W16, Q<W17, Q<W17, Q<W18, Q<W18, Q<W19, Q<W19, Q<W20, Q<W20, Q<W21, Q<W21, Q<W22, Q<W22,
+    Q<W23, Q<W23, Q<W24, Q<W24, Q<W25, Q<W25, Q<W26, Q<W26, Q<W27, Q<W27, Q<W28, Q<W28, Q<W29,
+    Q<W29, Q<W30, Q<W30, Q<W31, Q<W31, Q<X32,
+    u8>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> { }
+impl<
+    Y0, Y1, Y2, Y3, Y4, Y5, Y6, Y7, Y8, Y9, Y10, Y11, Y12, Y13, Y14, Y15, Y16, Y17, Y18, Y19,
+    Y20, Y21, Y22, Y23, Y24, Y25, Y26, Y27, Y28, Y29, Y30, Y31, Y32, Z0, Z1, Z2, Z3, Z4, Z5,
+    Z6, Z7, Z8, Z9, Z10, Z11, Z12, Z13, Z14, Z15, Z16, Z17, Z18, Z19, Z20, Z21, Z22, Z23, Z24,
+    Z25, Z26, Z27, Z28, Z29, Z30, Z31
+> Other for
+    Q<Z0, Q<Z0, Q<Z1, Q<Z1, Q<Z2, Q<Z2, Q<Z3, Q<Z3, Q<Z4, Q<Z4, Q<Z5, Q<Z5, Q<Z6, Q<Z6, Q<Z7,
+    Q<Z7, Q<Z8, Q<Z8, Q<Z9, Q<Z9, Q<Z10, Q<Z10, Q<Z11, Q<Z11, Q<Z12, Q<Z12, Q<Z13, Q<Z13,
+    Q<Z14, Q<Z14, Q<Z15, Q<Z15, Q<Z16, Q<Z16, Q<Z17, Q<Z17, Q<Z18, Q<Z18, Q<Z19, Q<Z19, Q<Z20,
+    Q<Z20, Q<Z21, Q<Z21, Q<Z22, Q<Z22, Q<Z23, Q<Z23, Q<Z24, Q<Z24, Q<Z25, Q<Z25, Q<Z26, Q<Z26,
+    Q<Z27, Q<Z27, Q<Z28, Q<Z28, Q<Z29, Q<Z29, Q<Z30, Q<Z30, Q<Z31, Q<Z31, Q<Y1, Q<P<Y0, Y0>,
+    Q<Y2, Q<P<Y1, Y1>, Q<Y3, Q<P<Y2, Y2>, Q<Y4, Q<P<Y3, Y3>, Q<Y5, Q<P<Y4, Y4>, Q<Y6, Q<P<Y5,
+    Y5>, Q<Y7, Q<P<Y6, Y6>, Q<Y8, Q<P<Y7, Y7>, Q<Y9, Q<P<Y8, Y8>, Q<Y10, Q<P<Y9, Y9>, Q<Y11,
+    Q<P<Y10, Y10>, Q<Y12, Q<P<Y11, Y11>, Q<Y13, Q<P<Y12, Y12>, Q<Y14, Q<P<Y13, Y13>, Q<Y15,
+    Q<P<Y14, Y14>, Q<Y16, Q<P<Y15, Y15>, Q<Y17, Q<P<Y16, Y16>, Q<Y18, Q<P<Y17, Y17>, Q<Y19,
+    Q<P<Y18, Y18>, Q<Y20, Q<P<Y19, Y19>, Q<Y21, Q<P<Y20, Y20>, Q<Y22, Q<P<Y21, Y21>, Q<Y23,
+    Q<P<Y22, Y22>, Q<Y24, Q<P<Y23, Y23>, Q<Y25, Q<P<Y24, Y24>, Q<Y26, Q<P<Y25, Y25>, Q<Y27,
+    Q<P<Y26, Y26>, Q<Y28, Q<P<Y27, Y27>, Q<Y29, Q<P<Y28, Y28>, Q<Y30, Q<P<Y29, Y29>, Q<Y31,
+    Q<P<Y30, Y30>, Q<Y32, Q<P<Y31, Y31>, Q<Y32,
+    u16>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> { }
+
+fn main() { }

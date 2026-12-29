@@ -7,9 +7,11 @@ Package(
 //- src/main.hype
 // A bound states the associated types of its trait: what is of them is that type in the body, and a
 // type parameter stated for one is known from what the type gives.
+use core.adapters.Zipped
 use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
+use core.iter.{IntoIterator, Iterator}
+use core.marker.{Copy, Send}
+use core.range.Range
 use core.vec.Vec
 use std.out.Out
 
@@ -133,6 +135,52 @@ impl<I: Iterator<Item = i32>> Kept<I> {
 struct Mapped<T, I: Iterator<Item = T>> { it: I, of: &fn(T) -> i32, last: Option<T> }
 struct Late<T, I: Iterator<Item = T>> { it: Option<I>, last: Option<T> }
 
+// A field of an associated type is what the bounds state it as where a trait is asked of the whole.
+struct Peeked<I: Iterator> { it: I, next: Option<I.Item> }
+fn needs<T: Send>(_of: &T) -> i32 {
+    1
+}
+fn sends<I: Iterator<Item = u8> + Send>(of: &Peeked<I>) -> i32 {
+    needs(of)
+}
+fn passes<T: Send, I: Iterator<Item = T> + Send>(of: &Peeked<I>) -> i32 {
+    needs(of)
+}
+struct Peek<I: Iterator> { next: Option<I.Item> }
+impl<I: Iterator<Item = u8>> Copy for Peek<I> { }
+
+// What an impl states of two others is of what the bounds state of both, however deep.
+fn pairs<I: Iterator<Item = (first: u8, second: u8)>>(it: &mut I) -> u8 {
+    let (first:, second:) = it.next() else (first: 0, second: 0)
+    first + second
+}
+fn zipped<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<A, B>) -> u8 {
+    pairs(it)
+}
+fn deeper<I: Iterator<Item = (first: (first: u8, second: u8), second: u8)>>(it: &mut I) -> u8 {
+    let (first:, second:) = it.next() else return 0
+    first.first + first.second + second
+}
+fn twice<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<Zipped<A, B>, B>) -> u8 {
+    deeper(it)
+}
+
+// And what a closure captures of one.
+fn captured<I: Iterator>(mut it: I) -> bool {
+    let got = it.next()
+    let has = || got is Some(_)
+    has()
+}
+fn counted<I: IntoIterator>(of: I) -> usize {
+    mut inner = of.move().into_iter()
+    mut step = || inner.next() is Some(_)
+    mut count = 0_usize
+    while step() {
+        count += 1
+    }
+    count
+}
+
 fn main{Out}(heap: Heap) {
     let bytes = [7_u8, 8]
     Out.print("${total(&mut of())} ${all(&mut of())} ${all_dyn(&mut of())}")
@@ -148,4 +196,12 @@ fn main{Out}(heap: Heap) {
     late.last = Some(5)
     Out.print("${(mapped.of)(4)} ${late.last else 0}")
     Out.print("${given(&mut of()) else 0} ${*(passed(&mut bytes.iter()) else &0)}")
+    let peeked = Peeked(it: 1_u8..4, next: Some(1_u8))
+    let peek: Peek<Range<u8>> = Peek(next: Some(7_u8))
+    let copied = peek
+    Out.print("${sends(&peeked)} ${passes(&peeked)} ${peek.next else 0} ${copied.next else 0}")
+    mut flat = (1_u8..4).zip(5_u8..9)
+    mut nested = (1_u8..4).zip(5_u8..9).zip(7_u8..9)
+    Out.print("${zipped(&mut flat)} ${twice(&mut nested)}")
+    Out.print("${captured(0_u8..3)} ${captured(0_u8..0)} ${counted(0_u8..5)}")
 }

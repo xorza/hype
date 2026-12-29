@@ -12,7 +12,7 @@ use drive.check
 use program.Program
 use program.adt.captures
 use program.def.DefId
-use program.goal.{Goal, SOLVE_DEPTH_MAX, Source, Step, Unmet, UnmetWhy, self_arg}
+use program.goal.{Bounds, Goal, SOLVE_DEPTH_MAX, Source, Step, Unmet, UnmetWhy, self_arg}
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
@@ -96,7 +96,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result<Source, 
     mut search = Search(env:, chain: Vec.new(program.heap), held: Set.new(program.heap))
     let found = solve_at(program, goal, 0, &mut search)
     // What a variable stands for changes as its body is checked.
-    if !facts.holds_infer {
+    if !facts.holds_infer && !program.solver.walk.is_partial() {
         let kept = kept(program.heap, &found)
         program.solver.keep(key, kept.move())
     }
@@ -186,7 +186,12 @@ fn solve_at(
     if item is Some(item) && has_builtin(program, item, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.defs.bounds[goal.def] {
-            let asked = asked_by(program, program.defs.predicates[nth], goal.args, None)
+            let asked = asked_by(
+                program,
+                program.defs.predicates[nth],
+                goal.args,
+                Bounds.InForce(search.env),
+            )
             holds_asked(program, asked, depth + 1, search)?
         }
         return Source.Builtin
@@ -267,7 +272,12 @@ fn solve_impl(
         }
     }
     for nth in bounds {
-        let asked = asked_by(program, program.defs.predicates[nth], args, None)
+        let asked = asked_by(
+            program,
+            program.defs.predicates[nth],
+            args,
+            Bounds.InForce(search.env),
+        )
         holds_asked(program, asked, depth + 1, search)?
     }
     search.chain.pop().drop()
@@ -326,14 +336,14 @@ fn solve_thread(
             mut parts = Vec.new(program.heap)
             for field in (held_fields(program, ty) else Run.new(0, 0)) {
                 let ty = program.adts.fields[field].ty
-                let ty = subst(program, ty, args)
+                let ty = subst(program, ty, args, Bounds.InForce(search.env))
                 let step = Some(Step.Field(owner: def, field:))
                 parts.push(Part(step:, which:, ty:))
             }
             parts.move()
         },
         .Closure(ClosureTy(def: closure, ..)) => {
-            fill_closure(program, ty)
+            fill_closure(program, ty).drop()
             let effects = program.closures.effects(closure)
             if effects.iter().find(|used| !is_shared_effect(program, used.effect_def)) is
                     Some(used) {
@@ -571,7 +581,7 @@ pub fn supertraits_past(
 pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
     for nth in own_assoc_bounds(program, assoc.item) {
         let bound = program.defs.predicates[nth].trait_ref
-        let args = subst_args(program, bound.args, assoc.args)
+        let args = subst_args(program, bound.args, assoc.args, Bounds.Open)
         out.push(TraitRef(def: bound.def, args:))
     }
 }
@@ -598,7 +608,7 @@ fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
         if !is_self(program, self_arg(program, bound)) {
             continue
         }
-        let args = subst_args(program, bound.args, held.args)
+        let args = subst_args(program, bound.args, held.args, Bounds.Open)
         out.push(TraitRef(def: bound.def, args:))
     }
 }

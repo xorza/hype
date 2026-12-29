@@ -1,10 +1,14 @@
 //! Whether two headers, each with parameters of its own, may be one.
 
+use collections.bit_set.BitSet
+use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use program.Program
 use program.ty.{Arg, ArgsId, ClosureTy, TyId}
@@ -12,19 +16,39 @@ use program.types.DEPTH_MAX
 use types.ownership.is_unsized
 
 /// Which of two impls' headers a parameter of a unification is of.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 enum Side { A, B }
 
 /// The arguments two impls' headers bind as they are unified, each side's by position.
-struct Holes { a: Vec<Option<Sided>>, b: Vec<Option<Sided>> }
+struct Holes {
+    a: Vec<Option<Sided>>,
+    b: Vec<Option<Sided>>,
+    /// The parameters that the walk of [`holds_hole`] under way has been through.
+    seen_a: BitSet<Hole>,
+    seen_b: BitSet<Hole>,
+    /// The types that were unified, or are being: one pair that does not fit ends it all.
+    unified: Set<SidedPair>,
+}
+
+/// A parameter of a header, by its position.
+struct Hole { }
 
 /// An argument, and the header it is of.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 struct Sided { arg: Arg, side: Side }
+
+@derive(Copy, Eq, Hash)
+struct SidedPair { a: Sided, b: Sided }
 
 impl Holes {
     fn new(heap: Heap, a: usize, b: usize) -> Holes {
-        Holes(a: Vec.filled(heap, a, None), b: Vec.filled(heap, b, None))
+        Holes(
+            a: Vec.filled(heap, a, None),
+            b: Vec.filled(heap, b, None),
+            seen_a: BitSet.new(heap, a),
+            seen_b: BitSet.new(heap, b),
+            unified: Set.new(heap),
+        )
     }
 
     fn of(self: &mut Self, side: Side) -> &mut Vec<Option<Sided>> {
@@ -32,6 +56,17 @@ impl Holes {
             .A => &mut self.a,
             .B => &mut self.b,
         }
+    }
+
+    /// Whether the walk under way comes to a parameter for the first time.
+    fn see(self: &mut Self, side: Side, index: usize) -> bool {
+        let seen = match side {
+            .A => &mut self.seen_a,
+            .B => &mut self.seen_b,
+        }
+        let is_first = !seen.contains(Id.new(index))
+        seen.insert(Id.new(index))
+        is_first
     }
 }
 
@@ -107,6 +142,9 @@ impl Sides {
         }
         // A type that names a parameter is another type on the other side, whose own it names.
         if x == y && !program.types.facts(x).holds_param {
+            return true
+        }
+        if !holes.unified.insert(SidedPair(a:, b:)) {
             return true
         }
         let of = Sides(program:, a: a.side, b: b.side)
@@ -246,6 +284,8 @@ fn bind(
     holes: &mut Holes,
     depth: usize,
 ) -> bool {
+    holes.seen_a.clear()
+    holes.seen_b.clear()
     if holds_hole(program, to, (index:, side:), holes, depth) {
         return false
     }
@@ -255,7 +295,7 @@ fn bind(
 
 fn holds_hole(
     program: &Program,
-    arg: Sided,
+    mut arg: Sided,
     wanted: (index: usize, side: Side),
     holes: &mut Holes,
     depth: usize,
@@ -264,9 +304,17 @@ fn holds_hole(
     if depth > DEPTH_MAX && arg.arg is .Ty(_) {
         return true
     }
-    let arg = bound_hole(program, arg, holes)
-    if param_index(program, arg.arg) is Some(index) {
-        return index == wanted.index && arg.side == wanted.side
+    while param_index(program, arg.arg) is Some(index) {
+        if index == wanted.index && arg.side == wanted.side {
+            return true
+        }
+        if !holes.see(arg.side, index) {
+            return false
+        }
+        match holes.of(arg.side)[index] {
+            Some(bound) => arg = bound,
+            None => return false,
+        }
     }
     let ty = match arg.arg {
         .Ty(ty) => ty,

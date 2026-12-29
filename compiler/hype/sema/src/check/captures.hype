@@ -17,6 +17,8 @@ use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr
 use program.closures.ClosureEffect
 use program.error.SemaError
 use program.error.place_error.{CaptureWhy, PlaceError}
+use program.error.resolve_error.ResolveError
+use program.reported.Reported
 use program.ty.{TupleField, TyKind}
 use resolve.types.reference
 use source.location.Location
@@ -239,8 +241,8 @@ local fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location
 }
 
 /// Keeps what the closure `nth` of the body captures, in the types known now: its settled ones
-/// take their place at the body's end.
-local fn keep_captures(checker: &mut Checker, nth: usize) {
+/// take their place at the body's end. What is too large is reported, once a closure.
+local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Reported> {
     let ClosureBody(def:, ty: closure_ty, captures:, ..) = checker.body.hir.closures[nth]
     mut fields = Vec.new(checker.heap)
     mut held = Vec.new(checker.heap)
@@ -259,12 +261,20 @@ local fn keep_captures(checker: &mut Checker, nth: usize) {
         }
         fields.push(TupleField(name:, ty:))
     }
+    let at = checker.names.at(checker.names.program.defs[def].node)
     let program = &mut *checker.names.program
     let captures = if fields.is_empty() {
         program.types.intern(TyKind.Unit)
     } else {
         program.tuple(fields.as_mut_slice())
     }
-    program.closures.insert(def, captures, held.move())
-    program.closures.insert_tuple(closure_ty, captures)
+    let is_told = program.closures.is_refused(closure_ty)
+    let kept = program.closures.insert(&mut program.types, def, closure_ty, captures, held.move())
+    if kept is Ok(_) {
+        return Ok(())
+    }
+    if is_told {
+        fail program.assert_reported()
+    }
+    fail program.report(SemaError.Resolve(ResolveError.TypeTooLarge(at)))
 }

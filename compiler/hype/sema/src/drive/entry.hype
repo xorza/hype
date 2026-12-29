@@ -4,7 +4,7 @@
 use check.Checker
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{panic, unreachable}
+use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
@@ -461,7 +461,9 @@ fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
         captures.push(TupleField(name:, ty: cases.lent(program)))
     }
     let captures = program.tuple(captures.as_mut_slice())
-    program.closures.insert(def, captures, Vec.new(program.heap))
+    let effects = Vec.new(program.heap)
+    let types = &mut program.types
+    assert(program.closures.insert(types, def, closure, captures, effects.move()) is Ok(_))
     let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
     let ret = program.types.intern(TyKind.Unit)
     let params = program.types.lists.intern(&[env])

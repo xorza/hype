@@ -6,7 +6,9 @@ use core.panic.panic
 use program.Program
 use program.def.DefId
 use program.defs.Made
+use program.goal.Bounds
 use program.instance.{Instance, InstanceId}
+use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
@@ -24,8 +26,9 @@ local fn signature_with(
         .Done(signature) => signature?,
         _ => { panic("the signatures are read before an instance is made") },
     }
-    let params = subst_tys(program, signature.params, args, None)
-    Ok(signature.of_types(FnTypes(params:, ret: subst(program, signature.ret, args))))
+    let bounds = Bounds.InForce(NO_BOUNDS)
+    let params = subst_tys(program, signature.params, args, bounds)
+    Ok(signature.of_types(FnTypes(params:, ret: subst(program, signature.ret, args, bounds))))
 }
 
 /// Declares the function with no generic parameters, of `signature`, whose body is that of `instance`, of
@@ -35,7 +38,7 @@ local fn declare_own(program: &mut Program, instance: InstanceId, signature: Sig
     let trait_fn = match program.defs.trait_fns.get(&def) {
         Some(of_trait) => {
             let Instance(def:, args: given) = *of_trait
-            Some(Instance(def:, args: subst_args(program, given, args)))
+            Some(Instance(def:, args: subst_args(program, given, args, Bounds.InForce(NO_BOUNDS))))
         },
         None => None,
     }

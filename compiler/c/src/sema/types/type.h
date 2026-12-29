@@ -305,6 +305,9 @@ struct Record {
     const Item *item;
     Item *defaults;
     Function *methods, *closure;
+    // How many types what a closure captured is written with, those of the closures in it among
+    // them.
+    size_t captured_types;
     struct RunFrame *run;
     size_t run_offset;
     bool settled;
@@ -391,6 +394,9 @@ void write_result(Buffer *out, Type type);
 bool same_type(Type a, Type b);
 // One for all types that `same_type` holds equal.
 uint64_t type_hash(Type type);
+// How many types `type` is written with, those that the closures in it captured among them: more
+// than `TYPE_LIMIT` where they are more.
+size_t written_types(Type type);
 // Whether the same references of two signatures of one shape are given, and the same are of each
 // call alone.
 bool same_given(const Function *a, const Function *b);

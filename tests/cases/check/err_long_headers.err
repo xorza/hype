@@ -1,0 +1,6 @@
+src/main.hype:33:3: error: this impl of `Same` overlaps another: some type fits both
+> Same for
+  ^^^^
+src/main.hype:13:3: note: the other impl
+> Same for
+  ^^^^

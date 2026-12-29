@@ -8,6 +8,7 @@ use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.lang_error.{LangError, LangUse}
 use program.error.marker_error.MarkerError
+use program.goal.Bounds
 use program.lang.LangItem
 use program.layouts.NO_BOUNDS
 use program.marker.MarkerKind
@@ -86,7 +87,12 @@ pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
     let made = program.lang.get(LangItem.MadeValue) else { panic("the library has it") }
     let given = program.types.args.intern(&[Arg.Ty(ty)])
     for nth_bound in program.defs.bounds[made] {
-        let asked = asked_by(program, program.defs.predicates[nth_bound], given, None)
+        let asked = asked_by(
+            program,
+            program.defs.predicates[nth_bound],
+            given,
+            Bounds.InForce(NO_BOUNDS),
+        )
         let missing = asked.trait_ref.def
         if solve_asked(program, asked, NO_BOUNDS) is Err(_) {
             let file = program.def_file(def)

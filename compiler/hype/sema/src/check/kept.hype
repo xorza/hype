@@ -290,8 +290,8 @@ fn read_bodies(
             .Ref(pointee:, ..) => pointee,
             _ => own,
         }
-        program.closures.insert(closure, captures, effects.move())
-        program.closures.insert_tuple(own, captures)
+        let types = &mut program.types
+        assert(program.closures.insert(types, closure, own, captures, effects.move()) is Ok(_))
         program.defs.signatures[closure] = Lazy.Done(Ok(signature))
         bodies.push((def: closure, mir: Mir.read(&mut from)))
     }

@@ -46,21 +46,27 @@ struct ByTrait<@exact T> { draw: &dyn Into<T> }
 src/main.hype:72:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct ByBound<@exact T, I: Into<T>> { value: T, by: I }
                ^^^^^^
-src/main.hype:80:10: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:75:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
+struct ByTaken<@exact T, F: Gives<fn(T)>> { value: T, by: F }
+               ^^^^^^
+src/main.hype:77:17: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
+struct ByPassed<@exact T, F: Gives<extern fn(*mut T)>> { value: T, by: F }
+                ^^^^^^
+src/main.hype:87:10: error: `@exact` stands on a type parameter of a struct or an enum
 fn exact<@exact T>(x: T) { }
          ^^^^^^
-src/main.hype:82:13: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:89:13: error: `@exact` stands on a type parameter of a struct or an enum
 trait Exact<@exact T> { }
             ^^^^^^
-src/main.hype:84:6: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:91:6: error: `@exact` stands on a type parameter of a struct or an enum
 impl<@exact T> Plain<T> { }
      ^^^^^^
-src/main.hype:86:1: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:93:1: error: `@exact` stands on a type parameter of a struct or an enum
 @exact
 ^^^^^^
-src/main.hype:89:18: error: the compiler has no marker `@unsized.move()`, and one of the program's own is a struct, named with a capital
+src/main.hype:96:18: error: the compiler has no marker `@unsized.move()`, and one of the program's own is a struct, named with a capital
 struct Misplaced<@unsized.move() T, @exact() U> { x: T, y: U }
                  ^^^^^^^^^^^^^^^
-src/main.hype:89:37: error: the compiler has no marker `@exact()`, and one of the program's own is a struct, named with a capital
+src/main.hype:96:37: error: the compiler has no marker `@exact()`, and one of the program's own is a struct, named with a capital
 struct Misplaced<@unsized.move() T, @exact() U> { x: T, y: U }
                                     ^^^^^^^^

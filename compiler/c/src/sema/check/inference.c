@@ -14,8 +14,10 @@ struct Variable {
     const Node *site;
     const char *name;
     Variable *next;
-    // Of a header's parameter that stands for no type without a size.
+    // Of a header's parameter: whether it stands for no type without a size, and the last one that
+    // was looked for in what it is assigned.
     bool sized;
+    const Variable *seen_for;
 };
 
 // Arguments that stand together, of which a variable stands for one at least.
@@ -90,7 +92,29 @@ Argument resolve_value(Argument arg) {
 }
 typedef struct {
     Generics left, right;
+    // The types that were unified, or are being: one pair that does not fit ends it all.
+    Interner *unified;
+    Arena *arena;
 } Headers;
+typedef struct {
+    Type left, right;
+} TypePair;
+static bool pair_has(const void *value, const void *key) {
+    const TypePair *a = value, *b = key;
+    return same_type(a->left, b->left) && same_type(a->right, b->right);
+}
+// Whether `left` and `right` are met for the first time.
+static bool first_met(const Headers *headers, Type left, Type right) {
+    const TypePair key = {.left = left, .right = right};
+    const uint64_t hash = hashed(type_hash(left), type_hash(right));
+    if (interned(headers->unified, hash, pair_has, &key)) {
+        return false;
+    }
+    TypePair *met = NEW(headers->arena, TypePair, 1);
+    *met = key;
+    intern(headers->arena, headers->unified, hash, met);
+    return true;
+}
 typedef struct {
     enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } action;
     const Headers *headers;
@@ -171,6 +195,27 @@ static bool too_deep(size_t depth) {
     return depth > TYPE_DEPTH_LIMIT;
 }
 static bool contains(Type type, const Variable *needle, size_t depth, const Headers *headers) {
+    if (headers && too_deep(depth)) {
+        return true;
+    }
+    // A variable of a header is assigned once, after one walk that looks for it: what it has been
+    // through is not gone through again.
+    while (headers && (type.kind == TYPE_PARAM || type.kind == INFER_TYPE)) {
+        if (type.kind == TYPE_PARAM) {
+            const Argument *slot = parameter_slot(headers, type_parameter(type));
+            if (!slot) {
+                break;
+            }
+            type = slot->type;
+            continue;
+        }
+        Variable *v = type.data.variable;
+        if (v == needle || v->seen_for == needle || !v->assigned.name) {
+            return v == needle;
+        }
+        v->seen_for = needle;
+        type = v->assigned;
+    }
     type = type_of(type, headers);
     if (!type.open && !headers) {
         return false;
@@ -313,6 +358,9 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
          !holds_error(a, depth) && !holds_error(b, depth))) {
         return false;
     }
+    if (mode.headers && !first_met(mode.headers, a, b)) {
+        return true;
+    }
     if (element_if_any(a)) {
         if (!unify(*element_of(a), *element_of(b), depth + 1, mode)) {
             return false;
@@ -422,8 +470,11 @@ bool overlapping_headers(Arena *arena, const Implementation *a, const Implementa
     }
     // Both sides can bind a parameter, as in `Pair<T, u8>` and `Pair<i32, U>`.
     const ArenaMark mark = arena_mark(arena);
-    Headers headers = {.left = open_header(arena, a->generics),
-                       .right = open_header(arena, b->generics)};
+    Interner unified = {0};
+    const Headers headers = {.left = open_header(arena, a->generics),
+                             .right = open_header(arena, b->generics),
+                             .unified = &unified,
+                             .arena = arena};
     const Unification mode = {.action = ASSIGN_TYPES, .headers = &headers};
     const bool overlap = unify_arguments(a->header.args, b->header.args, 0, mode);
     arena_rewind(arena, mark);

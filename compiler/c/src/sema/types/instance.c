@@ -452,6 +452,9 @@ static void find_members(Arena *arena, Record *master, Record *record) {
                      (Problem){.span = m->at->span, .text = "the type of this is " OVERSIZED});
             m->type = unknown_type();
         }
+        if (master->closure && record->captured_types <= TYPE_LIMIT) {
+            record->captured_types += written_types(m->type);
+        }
         record->needs_drop = record->needs_drop || needs_drop(m->type);
         if (!record->recursive && holds_itself(arena, master, record, i)) {
             record->layout = (Layout){.alignment = 1};
@@ -530,7 +533,7 @@ void fill(Record *record) {
     record->state = COMPLETE;
     --master->expanding;
 }
-static uint64_t arguments_hash(Generics g) {
+uint64_t arguments_hash(Generics g) {
     uint64_t hash = g.count;
     for (size_t i = 0; i < g.count; i++) {
         const Argument *const arg = &g.args[i];

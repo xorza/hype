@@ -12,7 +12,7 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.generic_param.param_arg
-use program.goal.{Step, Unmet, self_arg}
+use program.goal.{Bounds, Step, Unmet, self_arg}
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{DefaultTaken, Instance}
 use program.lang.LangItem
@@ -38,7 +38,7 @@ use types.named_values.is_unsure
 use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use types.solve.{solve, solve_asked, thread_goal}
 use types.stated.asked_by
-use types.subst.{subst, subst_in}
+use types.subst.subst
 use types.unify.{is_written_alike, overlaps, param_index}
 use types.vtable.{dyn_traits, has_dyn}
 
@@ -77,7 +77,7 @@ pub fn trait_impls(resolver: &mut Resolver) {
         impl_items(resolver, block, header)
         for nth in resolver.program.defs.bounds[header.def] {
             let bound = resolver.program.defs.predicates[nth]
-            let asked = asked_by(resolver.program, bound, header.args, None)
+            let asked = asked_by(resolver.program, bound, header.args, Bounds.Open)
             let at = resolver.program.header_location(block)
             resolver.hold(asked, at, resolver.program.location(header.def, bound.node))
         }
@@ -194,7 +194,7 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
     for nth in resolver.program.defs.impl_bounds[block] {
         let bound = resolver.program.defs.predicates[nth]
         let Bound(trait_ref:, node:, ..) = bound
-        let asked = asked_by(resolver.program, bound, to, None)
+        let asked = asked_by(resolver.program, bound, to, Bounds.Open)
         // What the type states may be what is wrong with a bound of its own.
         let ty = self_arg(resolver.program, asked.trait_ref)
         let is_unread = resolver.program.traits.unread_bounds
@@ -392,7 +392,7 @@ fn is_fn_of_trait(
     mut is_known = true
     for nth in 0..params.len() {
         let param = &params[nth]
-        let param = subst_in(resolver.program, *param, args, Some(&env))
+        let param = subst(resolver.program, *param, args, Bounds.InForce(env))
         let written = resolver.program.types.lists[signature.params][nth]
         if resolver.program.types.facts(param).holds_error {
             is_known = false
@@ -401,7 +401,7 @@ fn is_fn_of_trait(
         }
         stated.push(param)
     }
-    let ret = subst_in(resolver.program, expected.ret, args, Some(&env))
+    let ret = subst(resolver.program, expected.ret, args, Bounds.InForce(env))
     if resolver.program.types.facts(ret).holds_error {
         is_known = false
     } else if !(is_written_alike(resolver.program, signature.ret, ret, count)) {
@@ -434,7 +434,7 @@ fn is_fn_of_trait(
         for nth in 0..own_bounds.len() {
             let expected = expected_bounds[nth]
             let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
-            let expected = asked_by(resolver.program, expected, args, Some(&env))
+            let expected = asked_by(resolver.program, expected, args, Bounds.InForce(env))
             if is_known && StatedBound(trait_ref:, stated:) != expected {
                 is_same = false
             }
@@ -629,7 +629,7 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let fields = adt_fields(resolver.program, def) else { return }
     for nth in fields {
         let field = resolver.program.adts.fields[nth]
-        let field_ty = subst(resolver.program, field.ty, args)
+        let field_ty = subst(resolver.program, field.ty, args, Bounds.InForce(resolver.scope.env))
         if !is_copy(resolver.program, field_ty, resolver.scope.env) {
             let field_at = resolver.program.field_location(def, &field)
             resolver

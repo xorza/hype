@@ -10,7 +10,7 @@ use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
-use program.goal.self_arg
+use program.goal.{Bounds, self_arg}
 use program.impl_block.ImplId
 use program.lazy.Lazy
 use program.progress.Read
@@ -225,7 +225,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
     let (assoc:, ..) = found else { return no_assoc_ty(resolver, base, name) }
     resolver.note_def(name, assoc.item)
     let env = resolver.scope.env
-    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc)
+    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc, Bounds.Open)
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.

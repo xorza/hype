@@ -13,6 +13,7 @@ use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
+use program.goal.Bounds
 use program.instance.{Instance, InstanceId}
 use program.layouts.NO_BOUNDS
 use program.lazy.Lazy
@@ -67,7 +68,7 @@ pub fn constant(
     check_constant(program, def, at)?
     program.computed(ComptimeOf.Instance(instance), at, |program| {
         instantiate(program, instance)?
-        let ty = subst(program, ty, args)
+        let ty = subst(program, ty, args, Bounds.InForce(NO_BOUNDS))
         let start = program.told.errors().len()
         let done = compute(program, instance, ty)
         if done is Err(_) {

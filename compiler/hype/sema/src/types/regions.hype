@@ -113,17 +113,30 @@ fn hold_bounded_params(program: &mut Program) {
             let Bound(trait_ref:, stated:, ..) = program.defs.predicates[nth]
             for arg in &program.types.args[trait_ref.args] {
                 if *arg is .Ty(ty) {
-                    params_in(program, ty, |param| named.push(param))
+                    params_named(program, ty, &mut named)
                 }
             }
             for ty in &program.types.lists[stated.tys] {
-                params_in(program, *ty, |param| named.push(param))
+                params_named(program, *ty, &mut named)
             }
         }
         for param in &named {
             program.defs.generic_params[start + *param].held.invariant = true
         }
     }
+}
+
+/// The type parameters that the type names, anywhere in it, by their positions.
+fn params_named(program: &Program, ty: TyId, out: &mut Vec<usize>) {
+    if program.types[ty] is .Param(param) {
+        out.push(param.index)
+    }
+    let _ = program.types.any_part(ty, |part| {
+        if part is .Ty(ty) {
+            params_named(program, ty, out)
+        }
+        false
+    })
 }
 
 /// Adds to what each generic struct and enum holds of its type parameters what its fields say.
@@ -269,17 +282,14 @@ fn field_region(program: &Program, ty: TyId) -> Option<AdtRegion> {
 /// was lent one alone.
 pub fn handed_params(program: &Program, params: TysId, handed: &mut Vec<usize>) {
     for param in &program.types.lists[params] {
-        params_at(program, *param, Stands.Whole, |param, stands| {
-            if stands == Stands.Whole {
-                handed.push(param)
-            }
-        })
+        push_held(program, *param, Behind.Values, handed)
     }
 }
 
-/// Each generic parameter a type holds, anywhere in it, by its position.
-pub fn params_in(program: &Program, ty: TyId, each: &mut fn(usize)) {
-    params_at(program, ty, Stands.Whole, |param, _| each(param))
+/// The generic parameters that a value of the type may hold a value of, by their positions: not what
+/// a `fn` takes.
+pub fn params_held(program: &Program, ty: TyId, out: &mut Vec<usize>) {
+    push_held(program, ty, Behind.References, out)
 }
 
 /// Whether a `fn` that has a generic parameter in its result or in a parameter of its own
@@ -287,12 +297,12 @@ pub fn params_in(program: &Program, ty: TyId, each: &mut fn(usize)) {
 pub fn gives_param(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Fn(FnTy(params:, ret:, ..)) => {
-            mut is_found = false
-            params_in(program, ret, |_| is_found = true)
+            mut held: Vec<usize> = Vec.new(program.heap)
+            params_held(program, ret, &mut held)
             for param in &program.types.lists[params] {
-                params_in(program, *param, |_| is_found = true)
+                params_held(program, *param, &mut held)
             }
-            is_found ||
+            !held.is_empty() ||
                 gives_param(program, ret) ||
                 program.types.lists[params].iter().any(|ty| gives_param(program, *ty))
         },
@@ -313,40 +323,48 @@ pub fn gives_param(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// How a type stands in another.
+/// How far what a value holds is looked for.
 @derive(Copy, Eq)
-enum Stands {
-    Whole,
-    /// Behind a `&`.
-    Lent,
+enum Behind {
+    /// Not behind a `&`.
+    Values,
+    References,
 }
 
-/// Each generic parameter a type holds, and how it stands: the whole type does as `stands`.
-fn params_at(program: &Program, ty: TyId, stands: Stands, each: &mut fn(usize, Stands)) {
+fn push_held(program: &Program, ty: TyId, behind: Behind, out: &mut Vec<usize>) {
     match program.types[ty] {
-        .Param(param) => each(param.index, stands),
-        .Ref(mutability: .Shared, pointee:) => params_at(program, pointee, Stands.Lent, each),
+        .Param(param) => out.push(param.index),
+        .Ref(mutability: .Shared, ..) if behind == Behind.Values => { },
         .Ref(pointee: inner, ..) |
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
-        .Slice(inner) => params_at(program, inner, stands, each),
+        .Slice(inner) => push_held(program, inner, behind, out),
         .Adt(args:, ..) | .Assoc(AssocTy(args:, ..)) | .Dyn(DynTy(args:, ..)) => {
             for arg in &program.types.args[args] {
                 match *arg {
-                    .Ty(arg) => { params_at(program, arg, stands, each) },
-                    _ => { },
+                    .Ty(arg) => push_held(program, arg, behind, out),
+                    .Value(_) => { },
                 }
             }
         },
         .Tuple(fields) => {
             for field in &program.types.tuples[fields] {
-                params_at(program, field.ty, stands, each)
+                push_held(program, field.ty, behind, out)
             }
         },
         // Its own arguments are those of the function it is written in, whatever it captured.
-        .Closure(..) => params_at(program, captures(program, ty), stands, each),
-        .Fn(FnTy(ret:, ..)) => params_at(program, ret, stands, each),
-        _ => { },
+        .Closure(..) => push_held(program, captures(program, ty), behind, out),
+        .Fn(FnTy(ret:, ..)) => push_held(program, ret, behind, out),
+        .ExternFn(..) |
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Infer(..) |
+        .Error => { },
     }
 }
 

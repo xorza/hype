@@ -74,6 +74,13 @@ struct ByTrait<@exact T> { draw: &dyn Into<T> }
 
 struct ByBound<@exact T, I: Into<T>> { value: T, by: I }
 
+// Also where a bound names it as what a function takes, of which a value holds none.
+struct ByTaken<@exact T, F: Gives<fn(T)>> { value: T, by: F }
+
+struct ByPassed<@exact T, F: Gives<extern fn(*mut T)>> { value: T, by: F }
+
+trait Gives<@unsized F> { }
+
 trait Into<T> { fn into(self: &Self, x: T) }
 
 // Not where a field that holds itself is what says so.

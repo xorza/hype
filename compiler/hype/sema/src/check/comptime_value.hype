@@ -27,6 +27,7 @@ use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.ResolveError
+use program.goal.Bounds
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
 use program.lazy.Lazy
@@ -482,7 +483,7 @@ local fn named_constant(
         forget_args(checker, generics)
         return checker.error_expr(node)
     }
-    let ty = subst(checker.names.program, ty, generics)
+    let ty = subst(checker.names.program, ty, generics, Bounds.InForce(checker.names.scope.env))
     checker.push(Expr.Constant(def:, generics:), ty, node)
 }
 

@@ -13,7 +13,7 @@ use program.def.{DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.generic_param.own_args
-use program.goal.self_arg
+use program.goal.{Bounds, self_arg}
 use program.held_later.StatedWritten
 use program.member_key.TraitItem
 use program.progress.Read
@@ -29,7 +29,7 @@ use resolve.types.ty_behind
 use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
-use types.normalize.normalize_in
+use types.normalize.normalize
 use types.solve.{is_self, with_supertraits}
 use types.stated.asked_by
 
@@ -72,7 +72,7 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
                 program,
                 bound,
                 held.args,
-                None,
+                Bounds.Open,
             )
             for at in 0..program.types.items[items].len() {
                 let key = TraitItem(trait_def:, item: program.types.items[items][at])
@@ -108,7 +108,11 @@ fn hold_stated(resolver: &mut Resolver, asked: StatedBound, places: &[Location])
             dropped_assoc(resolver, stated, at)
             hold_assoc(resolver, item, held, stated, at)
             // The first that is stated is what the bounds have it be.
-            let found = normalize_in(resolver.program, AssocTy(item:, args: held.args), &env)
+            let found = normalize(
+                resolver.program,
+                AssocTy(item:, args: held.args),
+                Bounds.InForce(env),
+            )
             if found != stated && !resolver.program.types.facts(found).holds_error {
                 let ty = self_arg(resolver.program, trait_ref)
                 let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)

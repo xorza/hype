@@ -15,6 +15,7 @@ use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
+use program.goal.Bounds
 use program.held_later.DynWritten
 use program.lang.LangItem
 use program.lazy.Lazy
@@ -590,7 +591,7 @@ fn adt_ty(
                     break
                 }
                 let before = resolver.program.types.args.intern(&resolver.args[mark..])
-                let ty = subst(resolver.program, default, before)
+                let ty = subst(resolver.program, default, before, Bounds.Open)
                 marked_arg(
                     resolver,
                     MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
@@ -654,7 +655,7 @@ fn hold_args(resolver: &mut Resolver, named: NamedType) {
     let NamedType(def:, args:, at:, ..) = named
     for nth in resolver.program.defs.bounds[def] {
         let bound = resolver.program.defs.predicates[nth]
-        let asked = asked_by(resolver.program, bound, args, None)
+        let asked = asked_by(resolver.program, bound, args, Bounds.Open)
         let bound_at = resolver.program.node_location(resolver.program.def_file(def), bound.node)
         resolver.hold(asked, at, bound_at)
     }

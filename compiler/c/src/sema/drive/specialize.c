@@ -207,10 +207,12 @@ void note_instance(const Function *f, size_t first) {
 }
 enum { INSTANCE_COUNT_MAX = 262144 };
 // Whether a body holds or measures a type past the limit, as one of a generic function may once the
-// arguments are put in.
+// arguments are put in, or makes a closure of captures past it.
 static bool holds_too_large(const Mir *mir) {
     for (const Local *l = mir->locals; l; l = l->next) {
-        if (oversized(l->type.nested)) {
+        if (oversized(l->type.nested) ||
+            (l->type.kind == STRUCT_TYPE && record_of(l->type)->closure &&
+             record_of(l->type)->captured_types > TYPE_LIMIT)) {
             return true;
         }
     }

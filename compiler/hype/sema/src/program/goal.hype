@@ -10,7 +10,7 @@ use program.Program
 use program.def.DefId
 use program.impl_block.ImplId
 use program.trait_ref.TraitRef
-use program.ty.{ArgsId, DynTy, TyId}
+use program.ty.{ArgsId, AssocTy, DynTy, TyId}
 use value.symbol.Symbol
 
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
@@ -38,12 +38,23 @@ pub enum Step {
     Shared(def: DefId),
 }
 
-/// The impls an associated type has led through, each stating it as one of another type.
+/// The associated types that one has led through, each needed for the one before it.
 @derive(Copy, Eq)
 pub struct AssocWalk {
     pub depth: usize,
     /// Whether it led further than [`SOLVE_DEPTH_MAX`], and is being left.
     pub is_endless: bool,
+    /// Whether it led to one that the impl's declaration is not read for yet.
+    pub is_unread: bool,
+}
+
+pub comptime NO_WALK: AssocWalk = AssocWalk(depth: 0, is_endless: false, is_unread: false)
+
+impl AssocWalk {
+    /// Whether what is found on it may be another later: it is not kept.
+    pub fn is_partial(self: Self) -> bool {
+        self.is_endless || self.is_unread
+    }
 }
 
 @derive(Copy, Eq)
@@ -71,6 +82,20 @@ pub enum UnmetWhy {
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
 @derive(Copy, Eq, Hash)
 pub struct Goal { pub trait_ref: TraitRef, pub env: Run }
+
+/// What is known of the bounds where arguments are put into a type.
+@derive(Copy, Eq, Hash)
+pub enum Bounds {
+    /// Nothing: an associated type of a parameter stays itself.
+    Open,
+    /// These hold and no others: one of a parameter is what they state, and one of a type that has not
+    /// the trait is an error.
+    InForce(env: Run),
+}
+
+/// An associated type, and what is known of the bounds where it is asked for.
+@derive(Copy, Eq, Hash)
+pub struct AssocGoal { pub assoc: AssocTy, pub bounds: Bounds }
 
 /// How deep the search of one trait follows the bounds of the impls it finds.
 pub comptime SOLVE_DEPTH_MAX: usize = 128

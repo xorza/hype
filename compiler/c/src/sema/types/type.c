@@ -351,6 +351,39 @@ const Member *member_of(Type type, const char *name) {
     return bsearch(&key, record_of(type)->members, record_of(type)->count, sizeof(Member), by_name);
 }
 
+size_t written_types(Type type) {
+    size_t count = 1;
+    if (element_if_any(type)) {
+        return count + written_types(*element_of(type));
+    }
+    if (has_signature(type)) {
+        const Function *f = signature_of(type);
+        for (size_t i = 0; i < f->arity && count <= TYPE_LIMIT; ++i) {
+            count += written_types(f->params[i].type);
+        }
+        return count + written_types(f->result);
+    }
+    const Record *r = record_if_any(type);
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < r->count && count <= TYPE_LIMIT; ++i) {
+            count += written_types(r->members[i].type);
+        }
+        return count;
+    }
+    if (r && r->closure) {
+        count += record_of(type)->captured_types;
+    }
+    const Generics g = r                    ? r->generics
+                       : bound_if_any(type) ? object_bound(type)->args
+                                            : (Generics){0};
+    for (size_t i = 0; i < g.count && count <= TYPE_LIMIT; ++i) {
+        if (g.params[i]->node->kind != N_VALUE_PARAM) {
+            count += written_types(g.args[i].type);
+        }
+    }
+    return count;
+}
+
 Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
     *record = (Record){.count = count, .members = members, .state = COMPLETE, .unfilled = true};
@@ -361,6 +394,9 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         nested = count_nested(nested, members[i].type);
     }
     if (oversized(nested)) {
+        // It is told of as too large wherever it stands, and no walk goes through what it holds.
+        record->count = 0;
+        record->members = NULL;
         record->layout = (Layout){.alignment = 1};
         record->unfilled = false;
         return (Type){.kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = nested};

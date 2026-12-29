@@ -14,6 +14,7 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.resolve_error.{ArgOf, ResolveError}
+use program.goal.Bounds
 use program.impl_block.{Owner, OwnerRef}
 use program.names.owner_ref
 use program.reported.Reported
@@ -32,7 +33,7 @@ local fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
     if checker.names.program.types.args[args].is_empty() {
         return ty
     }
-    subst(checker.names.program, ty, args)
+    subst(checker.names.program, ty, args, Bounds.InForce(checker.names.scope.env))
 }
 
 /// The generic arguments of `def` where it is named at `node`, with the arguments
@@ -148,7 +149,12 @@ fn args_of_header(
     }
     let inference = of_block.or(inference)
     let args = take_args(checker, def, mark, inference, node)
-    let header = subst_args(checker.names.program, target.args, args)
+    let header = subst_args(
+        checker.names.program,
+        target.args,
+        args,
+        Bounds.InForce(checker.names.scope.env),
+    )
     let types = &mut checker.names.program.types
     let found = OwnerRef(owner: target.owner, args: owner_args).ty(types)
     let expected = OwnerRef(owner: target.owner, args: header).ty(types)

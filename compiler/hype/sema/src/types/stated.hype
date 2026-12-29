@@ -6,33 +6,28 @@ use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.def.Parent
-use program.goal.{StatedPair, self_arg}
+use program.goal.{Bounds, StatedPair, self_arg}
 use program.trait_ref.{Bound, Stated, StatedBound, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.types.NO_ITEMS
 use types.closure.subst_tys
-use types.normalize.normalize_in
+use types.normalize.normalize
 use types.solve.{is_self, own_assoc_bounds, with_self, with_supertraits}
-use types.subst.subst_args_in
+use types.subst.subst_args
 use types.vtable.trait_arg_count
 
-/// The bound `bound` with the arguments `args` put in, where the bounds `env` hold.
-pub fn asked_by(
-    program: &mut Program,
-    bound: Bound,
-    args: ArgsId,
-    env: Option<&Run>,
-) -> StatedBound {
+/// The bound `bound` with the arguments `args` put in, as [`subst_args`] does.
+pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, bounds: Bounds) -> StatedBound {
     let Bound(trait_ref: TraitRef(def:, args: own), stated: Stated(items:, tys:), ..) = bound
-    let trait_ref = TraitRef(def:, args: subst_args_in(program, own, args, env))
-    let tys = if items == NO_ITEMS { tys } else { subst_tys(program, tys, args, env) }
+    let trait_ref = TraitRef(def:, args: subst_args(program, own, args, bounds))
+    let tys = if items == NO_ITEMS { tys } else { subst_tys(program, tys, args, bounds) }
     StatedBound(trait_ref:, stated: Stated(items:, tys:))
 }
 
 /// The bound `bound` of an associated type, its `Self`, with the arguments `args` of its trait put in,
 /// asked of `ty`, which an impl gives for the type.
 pub fn asked_of(program: &mut Program, bound: Bound, args: ArgsId, ty: TyId) -> StatedBound {
-    let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, None)
+    let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, Bounds.Open)
     StatedBound(trait_ref: with_self(program, trait_ref, ty), stated:)
 }
 
@@ -66,7 +61,11 @@ pub fn stated_pairs(program: &mut Program, asked: StatedBound, env: &Run) -> Vec
         for nth in 0..program.types.items[items].len() {
             let item = program.types.items[items][nth]
             if program.defs[item].parent == Parent.Trait(held.def) {
-                let found = normalize_in(program, AssocTy(item:, args: held.args), env)
+                let found = normalize(
+                    program,
+                    AssocTy(item:, args: held.args),
+                    Bounds.InForce(*env),
+                )
                 pairs.push(StatedPair(item:, found:, stated: program.types.lists[tys][nth]))
             }
         }
@@ -102,7 +101,7 @@ pub fn stated_in(program: &mut Program, assoc: AssocTy, env: &Run) -> Option<TyI
     }
     if of is .Assoc(of) {
         for nth in own_assoc_bounds(program, of.item) {
-            held.push(asked_by(program, program.defs.predicates[nth], of.args, None))
+            held.push(asked_by(program, program.defs.predicates[nth], of.args, Bounds.Open))
         }
     }
     stated_of(program, held.move(), assoc)
@@ -144,7 +143,7 @@ pub fn push_built_on(program: &mut Program, held: &mut Vec<StatedBound>, nth: us
     for bound in program.defs.bounds[trait_ref.def] {
         let bound = program.defs.predicates[bound]
         if is_self(program, self_arg(program, bound.trait_ref)) {
-            let built_on = asked_by(program, bound, trait_ref.args, None)
+            let built_on = asked_by(program, bound, trait_ref.args, Bounds.Open)
             if !held.contains(&built_on) {
                 held.push(built_on)
             }

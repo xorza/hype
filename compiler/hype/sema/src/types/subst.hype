@@ -15,6 +15,7 @@ use program.comptime_value.Comptime
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
+use program.goal.Bounds
 use program.layouts.{Filled, Lies}
 use program.tests.empty_program
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
@@ -23,20 +24,14 @@ use source.source_file.file_of
 use types.closure.{fill_closure, subst_fn, subst_tys}
 use types.layouts.lay_out
 use types.named_values.def_named
-use types.normalize.{normalize, normalize_in}
+use types.normalize.normalize
 use types.shape.{held_fields, waits_for_args}
 use value.ValueId
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
 /// reference to an error, and a tuple that holds one, is the error. With no arguments a parameter
-/// stays itself.
-pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
-    subst_in(program, ty, args, None)
-}
-
-/// What [`subst`] gives, with each associated type of a parameter in it as [`normalize_in`] gives
-/// it where the bounds `env` hold.
-pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>) -> TyId {
+/// stays itself. Each associated type in it is what [`normalize`] gives.
+pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> TyId {
     if !program.types.facts(ty).takes_args() {
         return ty
     }
@@ -47,39 +42,35 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>
             .Value(..) => panic("a type parameter's argument is a type"),
         },
         .Assoc(AssocTy(item:, args: inner)) => {
-            let args = subst_args_in(program, inner, args, env)
-            let assoc = AssocTy(item:, args:)
-            match env {
-                Some(env) => normalize_in(program, assoc, env),
-                None => normalize(program, assoc),
-            }
+            let args = subst_args(program, inner, args, bounds)
+            normalize(program, AssocTy(item:, args:), bounds)
         },
         .Adt(def:, args: inner) => {
-            let inner = subst_args_in(program, inner, args, env)
+            let inner = subst_args(program, inner, args, bounds)
             program.types.intern(TyKind.Adt(def:, args: inner))
         },
         .Closure(ClosureTy(def:, args: inner)) => {
-            let args = subst_args_in(program, inner, args, env)
+            let args = subst_args(program, inner, args, bounds)
             program.types.intern(TyKind.Closure(ClosureTy(def:, args:)))
         },
         .Fn(fn_ty) => {
-            let fn_ty = subst_fn(program, fn_ty, args, env)
+            let fn_ty = subst_fn(program, fn_ty, args, bounds)
             program.types.intern(TyKind.Fn(fn_ty))
         },
         .ExternFn(params:, ret:) => {
-            let params = subst_tys(program, params, args, env)
-            let ret = subst_in(program, ret, args, env)
+            let params = subst_tys(program, params, args, bounds)
+            let ret = subst(program, ret, args, bounds)
             program.types.intern(TyKind.ExternFn(params:, ret:))
         },
         .Ref(mutability:, pointee:) => {
-            let pointee = subst_in(program, pointee, args, env)
+            let pointee = subst(program, pointee, args, bounds)
             if program.types[pointee] == TyKind.Error {
                 return pointee
             }
             program.types.intern(TyKind.Ref(mutability:, pointee:))
         },
         .Ptr(mutability:, pointee:) => {
-            let pointee = subst_in(program, pointee, args, env)
+            let pointee = subst(program, pointee, args, bounds)
             if program.types[pointee] == TyKind.Error {
                 return pointee
             }
@@ -90,13 +81,13 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>
             for nth in 0..program.types.tuples[fields].len() {
                 let field = program.types.tuples[fields][nth]
                 substituted.push(
-                    TupleField(name: field.name, ty: subst_in(program, field.ty, args, env)),
+                    TupleField(name: field.name, ty: subst(program, field.ty, args, bounds)),
                 )
             }
             program.tuple(substituted.as_mut_slice())
         },
         .ArrayTy(elem:, len:) => {
-            let elem = subst_in(program, elem, args, env)
+            let elem = subst(program, elem, args, bounds)
             if program.types[elem] == TyKind.Error {
                 return elem
             }
@@ -104,14 +95,14 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>
             program.types.intern(TyKind.ArrayTy(elem:, len:))
         },
         .Slice(elem) => {
-            let elem = subst_in(program, elem, args, env)
+            let elem = subst(program, elem, args, bounds)
             if program.types[elem] == TyKind.Error {
                 return elem
             }
             program.types.intern(TyKind.Slice(elem))
         },
         .Dyn(dyn_ty) => {
-            let args = subst_args_in(program, dyn_ty.args, args, env)
+            let args = subst_args(program, dyn_ty.args, args, bounds)
             let DynTy(def:, stated:, threads:, ..) = dyn_ty
             program.types.intern(TyKind.Dyn(DynTy(def:, args:, stated:, threads:)))
         },
@@ -121,17 +112,7 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>
 }
 
 /// Arguments with the argument of each generic parameter in them, from `args`, put in.
-pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId) -> ArgsId {
-    subst_args_in(program, inner, args, None)
-}
-
-/// What [`subst_args`] gives, as [`subst_in`] does.
-pub fn subst_args_in(
-    program: &mut Program,
-    inner: ArgsId,
-    args: ArgsId,
-    env: Option<&Run>,
-) -> ArgsId {
+pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, bounds: Bounds) -> ArgsId {
     if !program.types.args_facts(inner).takes_args() {
         return inner
     }
@@ -140,7 +121,7 @@ pub fn subst_args_in(
     substituted.reserve(count)
     for nth in 0..count {
         substituted.push(match program.types.args[inner][nth] {
-            .Ty(ty) => Arg.Ty(subst_in(program, ty, args, env)),
+            .Ty(ty) => Arg.Ty(subst(program, ty, args, bounds)),
             .Value(value) => Arg.Value(subst_value(program, value, args)),
         })
     }
@@ -266,7 +247,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
         .Closure(..) => {
-            fill_closure(program, ty)
+            fill_closure(program, ty).drop()
             // One that captures nothing holds `()`.
             return match program.types[captures(program, ty)] {
                 .Tuple(_) => field_tys(program, captures(program, ty), env),
@@ -292,7 +273,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Option<Vec<TyId>> {
     let are_concrete = program.types.args_facts(args).is_concrete()
     for field in fields {
         let declared = program.adts.fields[field]
-        let ty_of_field = subst_in(program, declared.ty, args, Some(env))
+        let ty_of_field = subst(program, declared.ty, args, Bounds.InForce(*env))
         let facts = program.types.facts(ty_of_field)
         if facts.is_too_large() {
             let at = program.field_location(def, &declared)

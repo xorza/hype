@@ -1729,19 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 11. Associated types, unification, captures
-
-Files: `sema/types/{subst,normalize,stated,closure,solve,unify,regions}.hype`, `program/{solver,goal,closures}.hype`, `check/resolved.hype`, and every caller of `subst`. **C** for the three that do not end.
-
-- [ ] **`Send` of a struct forgets the bounds in force** (run; C accepts). `types/solve.hype:329` puts a field together without them. `subst`, `subst_args`, `subst_tys`, `subst_fn`, `asked_by` and `normalize` take a `Bounds`, and the names with `_in` go. Each caller says what the table in [1.2](#12-data-structures) has for it.
-- [ ] **What an impl states with an associated type inside is left open** (run; C accepts). `types/normalize.hype:38` puts the bounds into what the impl gave before it returns. The second pass of `check/resolved.hype:129` goes.
-- [ ] **An associated type used twice takes twice the time a level** (run: H 0.08 s at 14 levels, 0.55 at 18, then "more than 65536 types"; nothing stops a type that stays small). `Solver.assocs`, beside `AssocWalk`. Where the `Self` is a parameter, `stated_in` is asked before any search.
-- [ ] **Overlapping headers double with each parameter** (run: 18 parameters 0.04 s, 24 take H 1.24 and C 2.13). `Holes.seen_a`, `seen_b`, `unified`.
-- [ ] **Closures that call the two before them do not end** (run: 16 take 0.23 s, 20 take 9.8, 24 over 60; C the same). `Closures.insert` counts through the captures and fails with `TooLarge`; `keep_captures` reports `TypeTooLarge` at the closure and gives the error type.
-- [ ] A parameter that a bound names only in what a `fn` takes is not exact (read, `types/regions.hype:348`; C has it right). `params_named` and `params_held`.
-- [ ] One iterator over the arguments that a value holds, `held_args`, takes the place of three loops (`types/ownership.hype:138, 194, 233`).
-- [ ] Tests: `run/stated_bounds.hype` with both programs and a `Zipped` of a `Zipped`, `err_threads.hype` with the twin that has no `Send`; `err_large_types.hype` with associated types 14 and 40 deep, two impls that state each other's, one that states a larger type at each step, and 50 closures; a closure of a generic function that captures an `I.Item`; the chain of 40 parameters, and its twin that does not overlap, as a unit test of `types/unify.hype`; `err_exact.hype` with a bound on `fn(T)`.
-
 ## Batch 12. Moves: `types/`
 
 Needs batch 11.
@@ -2033,6 +2020,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 6, `Coverage`**: `coverage_of` gives the errors to tell beside the `Coverage`, as the arms lend what a report changes. C asks `binds_loan` whether a pattern lends, which it told by two types that differ, and so took `Err(x) | Ok(x)` for a loan.
 - **Batch 9**: a frame holds `gives_away` and `open_moves` in place of a list of `CaptureMove`, as a move that is known needs no place in a list. The value that a `?` or a `char.checked_from` binds is `Role.Made` too, so a debugger is told of no variable `checked_from`.
 - **Batch 10, the end of a value**: what is counted is the parts that the end of a part is written for (`part_count`, `INLINE_PARTS_MAX`), and no table keeps it, as a count stops at the bound. The bound is 8: a build of the compiler takes 7.6 MB for 8.8 before, a check of it 27.3 G instructions for 28.4, and every bound from 4 to 32 is within 2% of it. Where `solve` finds no destructor, an error has been told and `assert_reported` holds that, as a comptime value of a program with a wrong `impl` ends too. A constant is asked for (`is_constant`) before any is written, so no walk leaves data behind that nobody names.
+- **Batch 11, associated types, unification, captures**: `AssocWalk` also tells of an associated type that is not read yet, as what leads to one is kept no more than what is endless. The size of captures is kept by the closure's type (`Closures.tuples`), not by its definition, and `insert_tuple` is what refuses: an instance of a generic function may double what its closures capture, which had no end in either compiler, and is now an instance that holds a type too large. Where `Self` is a parameter the solver is asked first, as before: a walk is counted through the searches it makes, so none is without a bound. The supertraits and the bounds of an associated type (`types/solve.hype`) say `Open`, as no bound names an associated type; the check of `Copy` for an impl says `InForce`, and had the defect of `Send`. The iterator over arguments, `type_args`, says of each whether it is held by value, as one of its four readers asks more. The chain of headers is a shared case, `check/err_long_headers.hype`, and no unit test, as both compilers had the defect.
 
 ## Found
 

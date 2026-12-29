@@ -33,7 +33,7 @@ use syntax.node.{NodeId, NodeList, Visibility}
 use types.layouts.{has_c_layout, is_c_pointer}
 use types.named_values.settle_fields
 use types.open_fns.{settle_fns, settled}
-use types.ownership.find_must_close
+use types.ownership.{find_must_close, type_args}
 use types.regions.{find_adt_regions, find_held_params}
 
 /// Reads the fields of every struct and the variants of every enum, reports each that
@@ -606,16 +606,9 @@ local fn held(
     match resolver.program.types[ty] {
         .Adt(def:, args:) => {
             edges.push((field:, def:))
-            let start = resolver.program.defs.generics[def].start()
-            for nth in 0..resolver.program.types.args[args].len() {
-                let arg = resolver.program.types.args[args][nth]
-                match arg {
-                    .Ty(arg) => {
-                        if resolver.program.defs.generic_params[start + nth].held.by_value {
-                            held(resolver, field, arg, edges)
-                        }
-                    },
-                    _ => { },
+            for arg in type_args(resolver.program, def, args) {
+                if arg.is_by_value {
+                    held(resolver, field, arg.ty, edges)
                 }
             }
         },

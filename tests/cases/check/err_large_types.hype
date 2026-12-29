@@ -91,3 +91,66 @@ struct Second<T> { value: *mut T }
 impl<T: Follows<(a: First<Second<T>>, b: i32)>> Copy for First<T> { }
 impl<T, U: Copy> Follows<U> for T { }
 fn follows(first: &First<i32>) { copy_of(first) }
+
+// An associated type that an impl states by one of another, twice: found once a level, it is of 2^15 - 1
+// types at 14 and past the bound at 40.
+trait Of { type Out }
+impl Of for u8 { type Out = u8 }
+struct Wrap<T> { of: T }
+impl<T: Of> Of for Wrap<T> { type Out = (a: T.Out, b: T.Out) }
+fn out<T: Of>(of: &T) -> Option<T.Out> { None }
+fn fourteen(
+    of: &Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<u8>>>>>>>>>>>>>>,
+) {
+    let _ = out(of)
+}
+fn forty(
+    of: &Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<
+    Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<
+    Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<
+    Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<
+    u8>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>,
+) {
+    let _ = out(of)
+}
+
+// What a closure captured is part of it: each here holds the two before it. What holds the first that is
+// too large says nothing more.
+fn closures() {
+    let g0 = || 1_u64
+    let g1 = || g0()
+    let g2 = || g1() + g0()
+    let g3 = || g2() + g1()
+    let g4 = || g3() + g2()
+    let g5 = || g4() + g3()
+    let g6 = || g5() + g4()
+    let g7 = || g6() + g5()
+    let g8 = || g7() + g6()
+    let g9 = || g8() + g7()
+    let g10 = || g9() + g8()
+    let g11 = || g10() + g9()
+    let g12 = || g11() + g10()
+    let g13 = || g12() + g11()
+    let g14 = || g13() + g12()
+    let g15 = || g14() + g13()
+    let g16 = || g15() + g14()
+    let g17 = || g16() + g15()
+    let g18 = || g17() + g16()
+    let g19 = || g18() + g17()
+    let g20 = || g19() + g18()
+    let g21 = || g20() + g19()
+    let g22 = || g21() + g20()
+    let g23 = || g22() + g21()
+    let g24 = || g23() + g22()
+    let _ = g24()
+}
+
+// So is what one of an instance captured, in the types of the instance: twice as much here each time.
+fn one<T: Copy>(of: T) -> u32 { 1 }
+fn doubled<T: Copy>(of: T) -> u32 {
+    let a = of
+    let b = of
+    let both = || one(a) + one(b)
+    both() + doubled(&both)
+}
+fn doubled_from_one() -> u32 { doubled(1_u8) }

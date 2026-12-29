@@ -278,6 +278,18 @@ Type associated_type(Checker *c, Type base, const Node *path) {
     return unknown_type();
 }
 
+typedef struct {
+    const Trait *trait;
+    Generics args;
+    const char *name;
+    Type found;
+} Projected;
+static bool projected_has(const void *value, const void *key) {
+    const Projected *a = value, *b = key;
+    return a->trait == b->trait && !strcmp(a->name, b->name) && same_arguments(a->args, b->args);
+}
+static Type find_projection(Arena *arena, const Parameter *param, const Bound *asked);
+// One that another led to is found once in the walk of the outermost: each may name the next twice.
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     const Associated *a = param->projection;
     Bound goal = a->goal;
@@ -285,6 +297,28 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     if (!inferred(goal.args)) {
         return unknown_type();
     }
+    Checked *checked = goal.trait->checked;
+    if (!checked->projection_depth) {
+        checked->projected = (Interner){0};
+        return find_projection(arena, param, &goal);
+    }
+    Projected key = {.trait = goal.trait, .args = goal.args, .name = a->name};
+    const uint64_t hash = hashed(arguments_hash(goal.args), (uint64_t)(uintptr_t)goal.trait);
+    const Projected *known = interned(&checked->projected, hash, projected_has, &key);
+    if (known) {
+        return known->found;
+    }
+    key.found = find_projection(arena, param, &goal);
+    if (!checked->endless_projection) {
+        Projected *kept = NEW(arena, Projected, 1);
+        *kept = key;
+        intern(arena, &checked->projected, hash, kept);
+    }
+    return key.found;
+}
+static Type find_projection(Arena *arena, const Parameter *param, const Bound *asked) {
+    const Associated *a = param->projection;
+    const Bound goal = *asked;
     const Type type = goal.args.args[0].type;
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return project_type(&goal, a->name, param->node);

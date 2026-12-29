@@ -16,6 +16,7 @@ use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
+use program.goal.Bounds
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.reported.Reported
@@ -342,7 +343,14 @@ fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option
                 None
             } else {
                 let args = checker.names.program.types.args.intern(args.as_slice())
-                Some(subst(checker.names.program, stated, args))
+                Some(
+                    subst(
+                        checker.names.program,
+                        stated,
+                        args,
+                        Bounds.InForce(checker.names.scope.env),
+                    ),
+                )
             },
         )
     }

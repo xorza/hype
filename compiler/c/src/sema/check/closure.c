@@ -323,6 +323,19 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         *tail = value;
         tail = &value->next;
     }
+    r->captured_types = 1;
+    for (size_t j = 0; j < captures.count && r->captured_types <= TYPE_LIMIT; ++j) {
+        const Type held = resolve_type(arena, r->members[j].type);
+        if (without_reference(held).kind == UNKNOWN) {
+            // One of what is wrong is wrong itself, however much it holds beside.
+            r->captured_types = 1;
+            break;
+        }
+        r->captured_types += written_types(held);
+    }
+    if (r->captured_types > TYPE_LIMIT) {
+        check_error(c, n, "the type of this is " OVERSIZED);
+    }
     (void)layout_fields(r);
     f->params[0] =
         (Binding){.name = "captures",
