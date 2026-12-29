@@ -1,0 +1,91 @@
+//! [XXH64](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description) with the seed 0: a hash
+//! that tells apart what differs by accident, and not what someone makes to be alike.
+
+use core.panic.assert
+use file.{u32_at, u64_at}
+
+comptime P1 = 0x9e37_79b1_85eb_ca87_u64
+comptime P2 = 0xc2b2_ae3d_27d4_eb4f_u64
+comptime P3 = 0x1656_67b1_9e37_79f9_u64
+comptime P4 = 0x85eb_ca77_c2b2_ae63_u64
+comptime P5 = 0x27d4_eb2f_1656_67c5_u64
+
+/// How many bytes one step reads, eight for each of its four lanes.
+comptime STEP: usize = 32
+
+pub fn hash(bytes: &[u8]) -> u64 {
+    mut at = 0_usize
+    mut sum = P5
+    if bytes.len() >= STEP {
+        mut a = P1.wrapping_add(P2)
+        mut b = P2
+        mut c = 0_u64
+        mut d = 0_u64.wrapping_sub(P1)
+        while bytes.len() - at >= STEP {
+            let step = &bytes[at..at + STEP]
+            a = round(a, word(step, 0))
+            b = round(b, word(step, 8))
+            c = round(c, word(step, 16))
+            d = round(d, word(step, 24))
+            at += STEP
+        }
+        sum = turned(a, 1)
+            .wrapping_add(turned(b, 7))
+            .wrapping_add(turned(c, 12))
+            .wrapping_add(turned(d, 18))
+        for lane in &[a, b, c, d] {
+            sum = (sum ^ round(0, *lane)).wrapping_mul(P1).wrapping_add(P4)
+        }
+    }
+    sum = sum.wrapping_add(u64.from(bytes.len()))
+    while bytes.len() - at >= 8 {
+        sum = turned(sum ^ round(0, word(bytes, at)), 27).wrapping_mul(P1).wrapping_add(P4)
+        at += 8
+    }
+    if bytes.len() - at >= 4 {
+        sum = turned(sum ^ u64.from(u32_at(bytes, at)).wrapping_mul(P1), 23)
+            .wrapping_mul(P2)
+            .wrapping_add(P3)
+        at += 4
+    }
+    for byte in &bytes[at..] {
+        sum = turned(sum ^ u64.from(*byte).wrapping_mul(P5), 11).wrapping_mul(P1)
+    }
+    sum = (sum ^ sum >> 33).wrapping_mul(P2)
+    sum = (sum ^ sum >> 29).wrapping_mul(P3)
+    sum ^ sum >> 32
+}
+
+fn word(bytes: &[u8], at: usize) -> u64 {
+    u64.from(u64_at(bytes, at))
+}
+
+fn round(lane: u64, word: u64) -> u64 {
+    turned(lane.wrapping_add(word.wrapping_mul(P2)), 31).wrapping_mul(P1)
+}
+
+fn turned(word: u64, by: u64) -> u64 {
+    word << by | word >> 64 - by
+}
+
+test "a hash is that of `xxh64sum`" {
+    let text =
+        "The quick brown fox jumps over the lazy dog, twice: The quick brown fox jumps over the lazy dog".as_bytes()
+    // None, bytes alone, four and more, words, a step, and steps with each of them after.
+    for (len:, wanted:) in &[
+        (len: 0_usize, wanted: 0xef46_db37_51d8_e999_u64),
+        (len: 3, wanted: 0x4108_f90b_5de1_4d15),
+        (len: 4, wanted: 0xcdf1_3a49_d263_200f),
+        (len: 7, wanted: 0xc6fc_e9d7_2e31_0949),
+        (len: 8, wanted: 0xd07b_38a7_8a15_3b0b),
+        (len: 15, wanted: 0x59bf_1a33_358c_7d98),
+        (len: 31, wanted: 0x3f8d_95ab_32c1_27d9),
+        (len: 32, wanted: 0xe2bb_c913_6629_a4ee),
+        (len: 33, wanted: 0x6d92_fe2e_bab7_db31),
+        (len: 64, wanted: 0x21e6_fcac_2fb4_ac46),
+        (len: 79, wanted: 0x7e5b_718f_7564_571e),
+        (len: 95, wanted: 0xa6d0_8bfe_abb8_8a54),
+    ] {
+        assert(hash(&text[..*len]) == *wanted)
+    }
+}

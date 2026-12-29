@@ -58,10 +58,17 @@ A build of the compiler's driver by all performance cores, from an empty cache, 
 | --- | --- | --- |
 | locals made where they go | 92.78 G | 50.0 G |
 | where a variable is, by dominators | 89.72 G | 49.0 G |
+| words read by bytes, and what is known of numbers | 87.93 G | 48.7 G |
+| the id and the checksum | 83.19 G | 47.3 G |
 
 Of a variable all of whose marks are in one block, which are nine in ten of the blocks gone through, what it is elsewhere follows from the tree of
 dominators. The step before went through each block and those that lead to it, twice where there is a loop. It took what comes from outside of a scope for
 unknown, so some 12,500 blocks of the compiler more have a variable now, and none has one less.
+
+### The id and the checksum
+
+SHA-256 of the executable and its debug file, 42 MB, and then the checksum of the debug file on one thread were 7% of the instructions of a build. With XXH64 for each MiB, and the checksum in pieces of a MiB
+on all threads, the stage that links takes 110 ms and not 199, and 0.80 s of processor time and not 1.25. The whole build takes 17.5 s of processor time and not 18.2, the least of three.
 
 ## What is known of numbers
 

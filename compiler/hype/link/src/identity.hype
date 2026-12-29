@@ -1,11 +1,13 @@
 //! The id by which a debugger knows that an executable and a debug file are of one build.
 
-use collections.sha256.{DIGEST_LEN, digest}
+use collections.sha256.digest
 use core.alloc.Heap
 use core.cmp.min
 use core.panic.assert
 use core.vec.Vec
+use file.put_u64_at
 use std.threads.Threads
+use xxh64
 
 export comptime ID_LEN: usize = 16
 
@@ -15,7 +17,7 @@ comptime PIECE_LEN: usize = 1 << 20
 /// The bytes of a debug file but for its id, whose place is zeros.
 pub struct DebugFile { pub bytes: Vec<u8>, pub id_at: usize }
 
-struct Piece { bytes: &[u8], hash: Array<u8, DIGEST_LEN> }
+struct Piece { bytes: &[u8], hash: u64 }
 
 /// Puts the id of the two files in both, at `id_at` in the executable, where zeros are.
 pub fn identify{Threads}(heap: Heap, executable: &mut [u8], id_at: usize, debug: &mut DebugFile) {
@@ -33,14 +35,14 @@ fn id_of{Threads}(heap: Heap, executable: &[u8], debug: &[u8]) -> Array<u8, ID_L
         mut start = 0_usize
         while start < file.len() {
             let end = min(file.len(), start + PIECE_LEN)
-            pieces.push(Piece(bytes: &(*file)[start..end], hash: Array.filled(0)))
+            pieces.push(Piece(bytes: &(*file)[start..end], hash: 0))
             start = end
         }
     }
-    Threads.each(pieces.as_mut_slice(), |piece| piece.hash = digest(piece.bytes))
-    mut hashes: Vec<u8> = Vec.new(heap)
-    for piece in &pieces {
-        hashes.push_all(&piece.hash)
+    Threads.each(pieces.as_mut_slice(), |piece| piece.hash = xxh64.hash(piece.bytes))
+    mut hashes = Vec.filled(heap, 8 * pieces.len(), 0_u8)
+    for nth in 0..pieces.len() {
+        put_u64_at(hashes.as_mut_slice(), 8 * nth, usize.from(pieces[nth].hash))
     }
     mut id: Array<u8, ID_LEN> = Array.filled(0)
     id.as_mut_slice().copy_from(&digest(hashes.as_slice())[..ID_LEN])

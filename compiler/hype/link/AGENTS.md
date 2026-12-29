@@ -60,6 +60,9 @@ Decisions of the files of the three systems, and of the debug info and the libra
 - **The id is a hash of the executable and of its debug file**, made with the places of the id and the checksum zero, so two machines build the same
   bytes. The checksum of the finished debug file goes into the executable next, and the signature of a Mach-O file last. Refused: a random id or a
   time, as Microsoft's linker has.
+- **The id hashes each MiB by XXH64 on a thread of its own, and those hashes by SHA-256**, as LLD's [`--build-id=fast`](https://github.com/llvm/llvm-project/blob/main/lld/ELF/Writer.cpp) hashes pieces by XXH3: it
+  only has to tell builds apart that nobody made to be alike. Refused: SHA-256 for the pieces too, [4% of the processor time of a build](../../../docs/research/2026-12-29-backend-measured.md#the-id-and-the-checksum); the hash of `core`'s maps, by which
+  changes that lie a word apart can undo each other. The checksum is of pieces too, joined as zlib's [`crc32_combine`](https://github.com/madler/zlib/blob/master/crc32.c) does.
 - **A debug file repeats the headers of the executable's segments and sections, in their order and at their addresses, with no bytes**, as
   `objcopy --only-keep-debug` and `dsymutil` write one, and has a symbol a function. Valgrind [takes no
   file](https://sourceware.org/git/?p=valgrind.git;a=blob;f=coregrind/m_debuginfo/readelf.c) without the segments. A Mach-O executable keeps the symbols of its imports.

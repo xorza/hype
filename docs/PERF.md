@@ -8,18 +8,27 @@ What was tried on the compiler, with what it gave. The measurements of the chang
 - **A high-end x86-64 laptop**: a check of the compiler's driver, pinned to one performance core. Instructions repeat to 0.1%, cycles to
   0.5%, misses of the first data cache to 2%. A whole build on all cores: 3% of its wall time, 1% of its processor time.
 - **An Apple laptop processor**: the least of four checks in turn. Instructions repeat to 0.1%, cycles to 0.5%.
-- **Memory**: a build of the compiler takes 1.5 GB at the most.
+- **Memory**: a build of the compiler takes 1.8 GB at the most.
+
+## What counts
+
+A change is kept where one number is better beyond the noise and none is worse. The peak of memory is the exception: it may grow where a build is faster, its code better or
+fewer files are read and written, and is told with the change. The user's choice, as memory is there to be used.
 
 ## Where it is
 
 | | start | now |
 | --- | --- | --- |
-| x86-64, instructions of a check | 30.81 G | 29.14 G |
-| x86-64, cycles of a check | 15.43 G | 13.82 G |
-| x86-64, misses of the first data cache | 86.9 M | 74.4 M |
-| x86-64, size of the compiler | 10,694,304 | 9,250,624 |
-| Apple, instructions of a check | 32.91 G | 31.48 G |
-| Apple, cycles of a check | 10.28 G | 9.70 G |
+| x86-64, instructions of a check | 30.81 G | 29.13 G |
+| x86-64, cycles of a check | 15.43 G | 13.81 G |
+| x86-64, misses of the first data cache | 86.9 M | 75.6 M |
+| x86-64, size of the compiler | 10,694,304 | 9,170,112 |
+| x86-64, processor time of a build | 19.5 s | 17.7 s |
+| x86-64, wall time of a build | 5.49 s | 4.92 s |
+| x86-64, cycles of a build | 51.9 G | 47.3 G |
+| x86-64, peak of the heap in a build | 1.79 GB | 1.84 GB |
+| Apple, instructions of a check | 33.03 G | 31.44 G |
+| Apple, cycles of a check | 10.31 G | 9.68 G |
 
 ## Kept
 
@@ -27,6 +36,10 @@ What was tried on the compiler, with what it gave. The measurements of the chang
 - what was just made is written where it is copied to; a result in memory is made where the caller has it go
 - a place of the frame from the frame pointer; a frame by how often its parts are named
 - a local that is moved whole into another, or into the result, is made there
+- where a variable is that one block tells of, by the dominators: 3.3% fewer instructions of a build
+- how large what each operator gives is, by which checks go away; a division by a known number by a product; a comparison with a run of ones by a shift
+- bytes that are read one by one are one load: ChaCha20 11% faster, SHA-3 6%
+- the id of a build by XXH64, and the checksum of its debug file on all threads: 3.4% less processor time of a build
 
 ## Refused
 
@@ -36,10 +49,10 @@ What was tried on the compiler, with what it gave. The measurements of the chang
 
 ## Open
 
-- **Slots that share memory**, on the branch `spike-share`: 13% fewer misses of the first data cache, 1.5% of the size, no cycles; 2% more processor time and memory in a build. To be measured again, as locals made where they go leave it less.
+- **Slots that share memory**, on the branch `spike-share`: 13% fewer misses of the first data cache, 1.5% of the size, no cycles; 2% more processor time and 3% more memory in a build, of which the memory no longer counts against it. To be measured again, as locals made where they go leave it less.
 - Loads that wait for narrower stores before them, some 150 M in a check.
-- The places of variables for a debugger, 7% of a build.
 - Jump tables; finer classes of the heap; the registers a function saves, saved only on the ways that need it.
 - Instances of `Map.insert`, `sort.merge`, `Vec.truncate` and `Drain`: some 430 KB.
-- SHA-256 by the instructions for it; the peak of memory of a build.
+- SHA-256 by the instructions for it, for the names of kept packages.
+- What a build reads again or writes and then reads, and what each stage makes anew that the one before had: memory may hold it.
 - A load folded into a comparison, 61,000 places; the ends of blocks that jump to a jump.

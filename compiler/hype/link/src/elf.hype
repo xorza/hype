@@ -355,7 +355,7 @@ pub fn link{Threads}(
     identify(heap, file.bytes.as_mut_slice(), id_at, &mut debug)
     // By which gdb holds the debug file that it finds to the executable
     // (https://sourceware.org/gdb/current/onlinedocs/gdb.html/Separate-Debug-Files.html).
-    let checksum = !crc32.update(!0, debug.bytes.as_slice())
+    let checksum = crc32.of_file(heap, debug.bytes.as_slice())
     put_u32_at(file.bytes.as_mut_slice(), checksum_at, checksum)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
