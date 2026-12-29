@@ -1729,15 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 38. Runs of a test
-
-Files: `testing/{test_process,test_run,bench_run,failed_case,case_search,bench_report}.hype`, `driver/{protocol_test,update_run}.hype`.
-
-- [ ] `Run.start`, `read`, `to_end` and `stop` for a stored closure.
-- [ ] A try that the system did not start is noted as one that passed (read, `failed_case.hype:203`): `failed: Mutex<Option<(nth: usize, cause: IoError)>>` with the lowest one, and `Stopped(NotRun(cause))` where it lies before the first that fails.
-- [ ] The columns of `hype bench` are counted in characters (read, `bench_run.hype:73`, `bench_report.hype:122`): `std.terminal.width.cells`.
-- [ ] Tests: a try not started below one that fails, with 16 at once; a wide name beside a narrow one. `update_run.hype` takes its folder away.
-
 ## Batch 39. Measured first
 
 Each has a cost that was not shown. Make the run, and take the item or delete it.
@@ -1771,6 +1762,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **31, `size_max`**: it counts no rows of calls, as these go to the module's symbols, which it leaves out.
 - **33, `Frames`**: `are_of_one` stays open, as a flag that nothing else goes with, and `settle` has `is_settled` beside it, as a type that needs work is settled after that work.
 - **Batch 37**: `give_back` gives the end of a run for a result that has no place, by `undefined`, as that is the caller's and not of the block that ran. The arguments of a call are written by `give_args`. The result is one of what is `taken` from the start, so `Placing` has no field for it. A record of the bootstrap that has no run in it says so (`has_no_run`). The nested struct is in `check/err_async_large.hype`, which is where the message is told.
+- **Batch 38**: a try that fails and one that the system did not start are held in one place, `FirstEnd`, whose first counts, and no second list has the errors.
 
 
 ## Decisions

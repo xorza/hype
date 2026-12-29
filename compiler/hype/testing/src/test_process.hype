@@ -5,7 +5,7 @@ use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.{Copy, Sync}
 use core.mem.replace
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
@@ -26,69 +26,24 @@ export struct TestPlace {
 /// How long a test runs before it is named, as Cargo names one.
 pub comptime SLOW_S = 60_i64
 
-/// What is told once of a run that takes long.
-export struct Late { pub at: Instant, pub tell: &mut fn() }
-
 /// Runs what `args` name to its end, which nothing cuts short.
 export fn run_to_end{Processes}(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
-    late: Option<Late>,
 ) -> Result<Outcome, IoError> {
-    mut late = late.move()
-    mut run = Run.start(heap, place, args, &[])?
-    loop {
-        let until = late.as_ref().map(|late| late.at)
-        match run.move().read(until)? {
-            .Ended(outcome) => return Ok(outcome.move()),
-            .Late(same) => {
-                run = same.move()
-                if replace(&mut late, None) is Some(late) {
-                    (late.tell)()
-                }
-            },
-        }
-    }
-}
-
-/// Runs what `args` name, with `input` to read, for as long as it is `wanted`: that gives the moment to ask again, and
-/// `None` to have it killed, or not started, and then there is no outcome.
-export fn run_while{Processes}(
-    heap: Heap,
-    place: TestPlace,
-    args: &[&Str],
-    input: &[u8],
-    wanted: &mut fn() -> Option<Instant>,
-) -> Result<Option<Outcome>, IoError> {
-    mut until = wanted() else { return Ok(None) }
-    mut run = Run.start(heap, place, args, input)?
-    loop {
-        match run.move().read(Some(until))? {
-            .Ended(outcome) => return Ok(Some(outcome.move())),
-            .Late(same) => match wanted() {
-                Some(next) => {
-                    run = same.move()
-                    until = next
-                },
-                None => {
-                    let Run(child:, ..) = same.move()
-                    end{Processes}(child.move())
-                    return Ok(None)
-                },
-            },
-        }
-    }
+    Run.start(heap, place, args, &[])?.to_end()
 }
 
 /// A test that runs, with what it wrote so far.
-struct Run { child: Child, output: Tail, error: Tail, room: Vec<u8> }
+export struct Run { child: Child, output: Tail, error: Tail, room: Vec<u8> }
 
 /// What came of a run by a moment.
-enum Read { Ended(outcome: Outcome), Late(run: Run) }
+export enum Read { Ended(outcome: Outcome), Late(run: Run) }
 
 impl Run {
-    fn start{Processes}(
+    /// Starts what `args` name, with `input` to read.
+    export fn start{Processes}(
         heap: Heap,
         place: TestPlace,
         args: &[&Str],
@@ -111,7 +66,7 @@ impl Run {
     }
 
     /// Reads what it writes until it ends, or `until` is past. One that is lost is ended.
-    fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
+    export fn read{Processes}(self: Self, until: Option<Instant>) -> Result<Read, IoError> {
         mut run = self.move()
         loop {
             match run.child.read{Processes}(run.room.as_mut_slice(), until) {
@@ -120,8 +75,7 @@ impl Run {
                 Ok(.Late) => return Ok(Read.Late(run.move())),
                 Ok(.Ended) => break,
                 Err(cause) => {
-                    let Run(child:, ..) = run.move()
-                    end{Processes}(child.move())
+                    run.move().stop()
                     fail cause
                 },
             }
@@ -136,6 +90,22 @@ impl Run {
                 ),
             ),
         )
+    }
+
+    export fn to_end{Processes}(self: Self) -> Result<Outcome, IoError> {
+        match self.move().read(None)? {
+            .Ended(outcome) => Ok(outcome.move()),
+            .Late(run) => {
+                run.move().stop()
+                panic("it is read to its end")
+            },
+        }
+    }
+
+    /// Kills it.
+    export fn stop{Processes}(self: Self) {
+        let Run(child:, ..) = self.move()
+        end{Processes}(child.move())
     }
 }
 
@@ -269,42 +239,35 @@ impl Script for EndsOrNot {
     }
 }
 
-test "a run is ended when it is no longer wanted, and one that is late is told once" fn{Clock}(
-    heap: Heap,
-) {
+/// The run that `name` names, after a read of it that was late.
+@when(test)
+fn late{Clock, Processes}(heap: Heap, name: &Str) -> Run from Processes {
+    let place = TestPlace(executable: "x", folder: ".")
+    let run = Run.start(heap, place, &[name], &[]) catch cause { panic("${cause}") }
+    match run.move().read(Some(Clock.now())) {
+        Ok(.Late(run)) => run.move(),
+        Ok(.Ended(_)) => panic("a child is late once"),
+        Err(cause) => panic("${cause}"),
+    }
+}
+
+test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
-    let now = Clock.now()
     let is_whole = |outcome: &Outcome| {
         outcome.ended == Ended.Exited(3) && outcome.output.text(heap).as_str() == "out"
     }
     with Processes = &children {
-        // One that is not wanted is not started.
-        assert(run_while(heap, place, &["never"], &[], || None) is Ok(None))
-        assert(children.children.lock(|children| children.is_empty()))
-        let ran = run_while(heap, place, &["ends"], &[], || Some(now))
-        assert(&ran is Ok(Some(outcome)) && is_whole(outcome))
-        // Asked before it starts, and each time it is late.
-        mut asked = 0_u32
-        let ran = run_while(heap, place, &["never"], &[], || {
-            asked += 1
-            if asked < 4 { Some(now) } else { None }
-        })
-        assert(ran is Ok(None))
-        assert(asked == 4)
-        mut told = 0_u32
-        mut tell = || told += 1
-        let ran = run_to_end(heap, place, &["ends"], Some(Late(at: now, tell: &mut tell)))
-        assert(&ran is Ok(outcome) && is_whole(outcome))
-        assert(told == 1)
-        let ran = run_to_end(heap, place, &["ends"], None)
-        assert(&ran is Ok(outcome) && is_whole(outcome))
+        let run = late(heap, "ends")
+        assert(&run.move().to_end() is Ok(outcome) && is_whole(outcome))
+        assert(&run_to_end(heap, place, &["ends"]) is Ok(outcome) && is_whole(outcome))
+        late(heap, "never").stop()
     }
     children.children.lock(|children| {
-        assert(children.len() == 4)
+        assert(children.len() == 3)
         for nth in 0..children.len() {
             assert(children[nth].is_waited)
-            assert(children[nth].is_killed == (nth == 1))
+            assert(children[nth].is_killed == (nth == 2))
         }
     })
 }

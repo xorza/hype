@@ -21,7 +21,7 @@ use packages.whole_file
 use sema.drive
 use session.Session
 use source.page.Page
-use std.clock.{Clock, Duration}
+use std.clock.Clock
 use std.env.Env
 use std.fs.{Fs, OpenMode}
 use std.out.Out
@@ -30,7 +30,7 @@ use std.threads.Threads
 use syntax.node.TestKind
 use testing.bench_report.{Turn, told}
 use testing.case_search.Numbers
-use testing.test_process.{TestPlace, run_to_end, run_while}
+use testing.test_process.{Run, TestPlace, run_to_end}
 
 comptime MANIFEST = "
     Package(
@@ -114,7 +114,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
 /// What the executable at the path writes that is given `args`, and passes.
 fn written{Processes}(heap: Heap, executable: &Str, args: &[&Str]) -> String {
     let place = TestPlace(executable:, folder: ".")
-    let outcome = run_to_end{Processes}(heap, place, args, None) catch cause { panic("${cause}") }
+    let outcome = run_to_end{Processes}(heap, place, args) catch cause { panic("${cause}") }
     assert(outcome.is_passed())
     outcome.output.text(heap)
 }
@@ -136,21 +136,12 @@ test "a case is made of the numbers that it is handed" fn{
     let handed = |numbers: &Numbers| {
         let args = ["main: a list", "numbers"]
         let input = numbers.input(heap)
-        let ran = run_while{Processes}(
-            heap,
-            place,
-            &args,
-            input.as_slice(),
-            || Some(Clock.now() + Duration.from_s(1)),
-        )
-        match ran.move() {
-            Ok(Some(outcome)) => {
-                assert(outcome.is_passed())
-                outcome.output.text(heap)
-            },
-            Ok(None) => panic("it is wanted"),
-            Err(cause) => panic("${cause}"),
+        let run = Run.start{Processes}(heap, place, &args, input.as_slice()) catch cause {
+            panic("${cause}")
         }
+        let outcome = run.move().to_end{Processes}() catch cause { panic("${cause}") }
+        assert(outcome.is_passed())
+        outcome.output.text(heap)
     }
     // A 1 says that the list goes on, and each number that there is none for is 0.
     mut numbers = Numbers(of_values: Vec.from(heap, [1_u64]), of_test: Vec.new(heap))

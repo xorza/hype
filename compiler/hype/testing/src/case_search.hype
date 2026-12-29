@@ -98,9 +98,9 @@ pub enum Stop {
 }
 
 /// What came of cases that were tried.
-@derive(Copy)
+@derive(Copy, Eq)
 pub enum Tried {
-    /// The first of them that fails as the one before did.
+    /// The first of them that fails as the one before did. All before it were run.
     Fails(nth: usize),
     /// None does.
     Passes,

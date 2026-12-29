@@ -6,7 +6,7 @@ use core.io_error.IoError
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
-use core.sync.{Atomic, Mutex}
+use core.sync.Mutex
 use core.vec.Vec
 use outcome.Outcome
 use package_tests.{PackageTest, PackageTests, TestLabel}
@@ -19,7 +19,8 @@ use source.report.Report
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}
-use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
+use std.terminal.width.cells
+use test_process.{ChildScript, Run, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
 
 /// Why no older build runs beside the new one.
 export enum OlderBuildError {
@@ -82,7 +83,7 @@ impl OlderBuild {
         only: &Str,
     ) -> Result<OlderBuild, OlderBuildError> {
         let place = TestPlace(executable: path, folder: ".")
-        let given = run_to_end(heap, place, &[], None) catch cause {
+        let given = run_to_end(heap, place, &[]) catch cause {
             fail OlderBuildError.NotRun(executable: String.from(heap, path), cause:)
         }
         let text = given.output.text(heap)
@@ -118,7 +119,7 @@ export fn run{Clock, Out, Processes}(
     mut count = 0_usize
     for package in packages {
         for bench in &package.tests {
-            let own = bench.label.shown.as_str().chars().count()
+            let own = cells(bench.label.shown.as_str())
             width = if own > width { own } else { width }
             count += 1
         }
@@ -179,7 +180,7 @@ fn turns{Clock, Out, Processes}(
     mut before: Vec<Turn> = Vec.new(heap)
     // Told once of all the turns.
     let at = Clock.now() + Duration.from_s(SLOW_S)
-    let is_told = Atomic.new(false)
+    mut is_told = false
     let count = if older is None { TURNS } else { 2 * TURNS }
     for nth in 0..count {
         let of_older = if nth % 4 == 0 || nth % 4 == 3 { older } else { None }
@@ -188,13 +189,20 @@ fn turns{Clock, Out, Processes}(
             folder: package.folder.as_str(),
         )
         let failure = |end: End| Failure(is_older: of_older is Some(_), end: end.move())
-        mut tell_late = || {
-            tell{Out}(String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n").as_str())
-            is_told.store(true)
+        let not_run = |cause: IoError| failure(End.NotRun(cause))
+        let args = [label.name.as_str()]
+        let run = Run.start(heap, place, &args, &[]) catch cause { fail not_run(cause) }
+        let until = (!is_told).then(|| at)
+        let read = run.move().read(until) catch cause { fail not_run(cause) }
+        let outcome = match read.move() {
+            .Ended(outcome) => outcome.move(),
+            .Late(run) => {
+                is_told = true
+                let line = String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n")
+                tell{Out}(line.as_str())
+                run.move().to_end() catch cause { fail not_run(cause) }
+            },
         }
-        let late = if is_told.load() { None } else { Some(Late(at:, tell: &mut tell_late)) }
-        let given = run_to_end(heap, place, &[label.name.as_str()], late.move())
-        let outcome = given.move() catch cause { fail failure(End.NotRun(cause)) }
         if !outcome.is_passed() {
             fail failure(End.Failed(outcome.move()))
         }
@@ -313,7 +321,7 @@ test "each error of an older build prints as a line" fn(heap: Heap) {
 }
 
 test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
-    let tests = ["a: b", "a: new", "a: ends", "a: fails", "a: missing"]
+    let tests = ["a: b", "a: new", "a: ends", "a: fails", "a: 日本日本"]
         .iter()
         .map(
             |name| PackageTest(
@@ -344,16 +352,16 @@ test "benches run in turns with an older build" fn{Clock}(heap: Heap) {
     }
     let expected = "
         bench p/a: b has run for 60 s
-        p/a: b          12.0 ns ±0%     0 allocations     was  15.0 ns ±0%     2 allocations     -20.0%
+        p/a: b           12.0 ns ±0%     0 allocations     was  15.0 ns ±0%     2 allocations     -20.0%
         bench p/a: new has run for 60 s
-        p/a: new        12.0 ns ±0%     0 allocations     new
+        p/a: new         12.0 ns ±0%     0 allocations     new
         bench p/a: ends has run for 60 s
         bench p/a: ends ... failed
             it has timed nothing: neither `run` nor `run_on` of its `Bench` was called
         bench p/a: fails has run for 60 s
         bench p/a: fails ... failed
             no
-        bench p/a: missing ... failed
+        bench p/a: 日本日本 ... failed
             not run: no such file or folder
 
         in the older build alone: p/a: gone

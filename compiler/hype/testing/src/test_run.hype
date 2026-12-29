@@ -21,7 +21,7 @@ use std.out.Out
 use std.process.{Command, Ended, Processes}
 use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
-use test_process.{ChildScript, Late, SLOW_S, Script, ScriptedChildren, TestPlace, run_to_end}
+use test_process.{ChildScript, Run, SLOW_S, Script, ScriptedChildren, TestPlace}
 use test_report.{TestEnd, TestReport}
 
 /// What a run of tests is asked for.
@@ -141,14 +141,19 @@ impl Listed {
         report: &Mutex<TestReport>,
     ) -> Result<Outcome, IoError> {
         let case = self.case_test(options)
-        mut tell_late = || report.lock(|report| tell{Out}(report.slow(at, SLOW_S).as_str()))
         let slow = Clock.now() + Duration.from_s(SLOW_S)
-        let late = Late(at: slow, tell: &mut tell_late)
         // One that asks for no number is given none.
-        if self.test.runs is .Alike {
-            run_to_end(heap, case.place, &[case.name], Some(late.move()))
+        let run = if self.test.runs is .Alike {
+            Run.start(heap, case.place, &[case.name], &[])?
         } else {
-            case.of_seed(heap, 0, case.count, Some(late.move()))
+            case.start(heap, 0, case.count)?
+        }
+        match run.move().read(Some(slow))? {
+            .Ended(outcome) => Ok(outcome.move()),
+            .Late(run) => {
+                report.lock(|report| tell{Out}(report.slow(at, SLOW_S).as_str()))
+                run.move().to_end()
+            },
         }
     }
 

@@ -10,6 +10,7 @@ use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use std.terminal.width.cells
 
 /// How many turns a bench has in each build.
 pub comptime TURNS = 10_usize
@@ -119,7 +120,7 @@ comptime GAP = "   "
 /// The line of the bench `name`, which is written as wide as `name_width`. `older` is what an older build gave.
 pub fn line(heap: Heap, name: &Str, name_width: usize, now: &[Turn], older: Older) -> String {
     mut out = String.from(heap, name)
-    for _ in name.chars().count()..name_width {
+    for _ in cells(name)..name_width {
         out.append(' ')
     }
     out.append(GAP)
@@ -164,7 +165,7 @@ fn sorted_times(heap: Heap, turns: &[Turn]) -> Vec<f64> {
 }
 
 fn pad(width: usize, part: &String, out: &mut String) {
-    for _ in part.as_str().chars().count()..width {
+    for _ in cells(part.as_str())..width {
         out.append(' ')
     }
 }
@@ -477,5 +478,13 @@ test "the lines of benches have their columns" fn(heap: Heap) {
     for case in &cases {
         let printed = line(heap, "a: é", 5, now, case.older)
         assert(printed.as_str() == case.line)
+    }
+    // Two of two cells each, and one of one cell that is drawn by two characters.
+    for start in &["日本 ", "abcde", "e\u{301}    "] {
+        let printed = line(heap, start.trim_end(), 5, now, Older.NotAsked)
+        assert(
+            printed.as_str() ==
+                String.from(heap, "${*start}    5.50 ns ±64%    0 allocations\n").as_str(),
+        )
     }
 }

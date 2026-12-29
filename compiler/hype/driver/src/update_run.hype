@@ -249,4 +249,5 @@ test "what is written before a manifest that cannot be is told of" fn{Clock, Fs}
         let found = read_text{Fs}(heap, path)?
         assert(found.as_str() == *text)
     }
+    Fs.remove_all(heap, folder)
 }
