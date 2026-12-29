@@ -35,14 +35,25 @@ pub struct CheckedBody {
     pub file: FileId,
 }
 
+/// The closure that a body is of, as its first parameter holds it.
+@derive(Copy)
+local struct ClosureEnv {
+    pub ty: TyId,
+    /// How many regions of the parameter come before the closure's own: that of the reference to it.
+    pub first: usize,
+}
+
 impl CheckedBody {
-    /// The type of the closure that the body is of.
-    local fn closure_ty(self: Self) -> TyId {
-        let ty = self.mir.locals[Mir.param(0)].ty
-        match self.program.types[ty] {
-            .Ref(pointee:, ..) => pointee,
-            _ => ty,
+    /// `None` for the body of a function.
+    local fn closure_env(self: Self) -> Option<ClosureEnv> {
+        if self.body.root is .Function(..) {
+            return None
         }
+        let ty = self.mir.locals[Mir.param(0)].ty
+        Some(match self.program.types[ty] {
+            .Ref(pointee:, ..) => ClosureEnv(ty: pointee, first: 1),
+            _ => ClosureEnv(ty:, first: 0),
+        })
     }
 
     local fn location(self: Self, node: NodeId) -> Location {

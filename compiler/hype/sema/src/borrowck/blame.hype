@@ -1,6 +1,7 @@
 //! What an error about a loan or a region names, and where it points.
 
 use borrowck.Borrowck
+use borrowck.checked_body.ClosureEnv
 use borrowck.constraints.{Loan, LoanId}
 use borrowck.regions.{CONSTANT, RegionId}
 use borrowck.used.Use
@@ -37,18 +38,16 @@ local struct Way { local first: Point, local last: Point }
 /// What the source names that `region`, one of the signature's, is of, where it reaches the
 /// end of `short`.
 local fn holder_of(borrowck: &Borrowck, region: RegionId, short: RegionId) -> Holder {
-    let program = borrowck.of.program
-    let mir = borrowck.of.mir
     let local = borrowck.solved.regions.local_of(region)
-    if !(borrowck.of.body.root is .Closure(..)) || local != Mir.param(0) {
+    let env = borrowck.of.closure_env() else { return Holder(local:, capture: None) }
+    if local != Mir.param(0) {
         return Holder(local:, capture: None)
     }
     let regions = borrowck.solved.regions.of_local(local)
-    let own = if program.types[mir.locals[local].ty] is .Ref(..) { 1_usize } else { 0 }
-    mut next = own
-    let captured = captured_fields(borrowck)
+    mut next = env.first
+    let captured = captured_fields(borrowck, env)
     for nth in 0..captured.len() {
-        let end = next + region_count(program, captured[nth].ty)
+        let end = next + region_count(borrowck.of.program, captured[nth].ty)
         for position in next..end {
             if borrowck.solved.regions.nth(regions, position) == region {
                 return Holder(local:, capture: Some(nth))
@@ -79,7 +78,8 @@ local fn holder_name(borrowck: &Borrowck, holder: Holder) -> Symbol {
             return borrowck.of.program.defs[effect_def].name
         }
     }
-    captured_fields(borrowck)[nth].name
+    let env = borrowck.of.closure_env() else { panic("a closure captures it") }
+    captured_fields(borrowck, env)[nth].name
 }
 
 /// The position of the capture that a place reached through a closure's is in.
@@ -93,14 +93,9 @@ fn capture_of(borrowck: &Borrowck, place: Place) -> Option<usize> {
 }
 
 /// What the closure that the body is of captures.
-fn captured_fields(borrowck: &Borrowck) -> &[TupleField] {
+fn captured_fields(borrowck: &Borrowck, env: ClosureEnv) -> &[TupleField] {
     let program = borrowck.of.program
-    let ty = borrowck.of.mir.locals[Mir.param(0)].ty
-    let env = match program.types[ty] {
-        .Ref(pointee:, ..) => pointee,
-        _ => ty,
-    }
-    match program.types[captures(program, env)] {
+    match program.types[captures(program, env.ty)] {
         .Tuple(fields) => &program.types.tuples[fields],
         _ => panic("captures are a tuple"),
     }

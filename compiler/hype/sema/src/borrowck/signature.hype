@@ -2,6 +2,7 @@
 
 use borrowck.Borrowck
 use borrowck.blame.{Holder, blame, holder_name, holder_of}
+use borrowck.checked_body.ClosureEnv
 use borrowck.closure_facts.{ClosureRegion, ClosureTie}
 use borrowck.contract.{Assumed, ContractScratch, Signed, SignedValue, Stated, state_contract}
 use borrowck.instance.{declared, declared_region, param_region}
@@ -87,7 +88,7 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
     let is_unheld = program.traits.unheld_fns.contains(&borrowck.of.body.def)
     // How these are related, and which has to be of constant data, is held to where the closure is made.
     mut of_closure: BitSet<Region> = BitSet.new(heap, assumed.region_count())
-    if borrowck.of.body.root is .Closure(..) {
+    if borrowck.of.closure_env() is Some(_) {
         of_closure.insert(CONSTANT)
         for (region:, ..) in &closure_regions(borrowck, heap) {
             of_closure.insert(*region)
@@ -360,10 +361,13 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
         }).drop()
     }
     let signature = borrowck.of.body.signature
-    for position in &program.types.positions[signature.given] {
-        let short = borrowck.solved.regions.nth(borrowck.solved.regions.of_local(RESULT), *position)
-        for long in borrowck.solved.regions.listed(captured_regions(borrowck)) {
-            stated.push(Stated(long: *long, short:))
+    if borrowck.of.closure_env() is Some(env) {
+        for position in &program.types.positions[signature.given] {
+            let results = borrowck.solved.regions.of_local(RESULT)
+            let short = borrowck.solved.regions.nth(results, *position)
+            for long in borrowck.solved.regions.listed(captured_regions(borrowck, env)) {
+                stated.push(Stated(long: *long, short:))
+            }
         }
     }
 
@@ -413,22 +417,17 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
 }
 
 /// The regions of what the closure that the body is of captured.
-fn captured_regions(borrowck: &Borrowck) -> PlaceRegions {
+fn captured_regions(borrowck: &Borrowck, env: ClosureEnv) -> PlaceRegions {
     let regions = borrowck.solved.regions.of_local(Mir.param(0))
-    match borrowck.of.program.types[borrowck.of.mir.locals[Mir.param(0)].ty] {
-        .Ref(..) => regions.inner(),
-        _ => regions,
-    }
+    regions.run(env.first, regions.len() - env.first)
 }
 
 /// The regions of a closure's body that the body it is written in knows: of what it captured, and of what each call
 /// gives it, and it gives, for a type parameter of its `fn`. None of any other body.
 fn closure_regions(borrowck: &Borrowck, heap: Heap) -> Vec<(region: RegionId, of: ClosureRegion)> {
     mut regions: Vec<(region: RegionId, of: ClosureRegion)> = Vec.new(heap)
-    if borrowck.of.body.root is .Function(..) {
-        return regions
-    }
-    let captured = captured_regions(borrowck)
+    let env = borrowck.of.closure_env() else { return regions }
+    let captured = captured_regions(borrowck, env)
     for position in 0..captured.len() {
         let region = borrowck.solved.regions.nth(captured, position)
         regions.push((region:, of: ClosureRegion.Captured(position)))

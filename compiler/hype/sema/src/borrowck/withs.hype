@@ -5,6 +5,7 @@
 //! What whoever calls the closure chooses, the type of the closure declares.
 
 use borrowck.Borrowck
+use borrowck.checked_body.ClosureEnv
 use borrowck.closure_facts.{Asked, AskedOf, ClosureFacts}
 use borrowck.constraints.TypedPlace
 use borrowck.effects.hidden_params
@@ -455,22 +456,20 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Outside {
     let mir = borrowck.of.mir
     let holds = EffectHolds.new(program, effect_def, borrowck.of.body.def)
     mut origins = Vec.new(heap)
-    let is_closure = borrowck.of.body.root is .Closure(_)
+    let env = borrowck.of.closure_env()
     // The regions of a closure's parameters are counted without what it captured.
     mut before = 0_usize
     for nth in 0..mir.param_count {
         let param = Mir.param(nth)
         let regions = borrowck.solved.regions.of_local(param)
-        if is_closure && nth == 0 {
-            let ty = borrowck.of.closure_ty()
-            let own = regions.len() - region_count(program, ty)
+        if nth == 0 && env is Some(ClosureEnv(ty:, first:)) {
             for hold in holds.of(ty) {
                 let region = hold.region else { continue }
                 let of = match hold.of {
                     Some(of) => AskedOf.Captured(of),
                     None => AskedOf.Param,
                 }
-                origins.push((region: borrowck.solved.regions.nth(regions, own + region), of:))
+                origins.push((region: borrowck.solved.regions.nth(regions, first + region), of:))
             }
             continue
         }

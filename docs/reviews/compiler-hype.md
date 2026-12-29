@@ -1729,26 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 26. A closure that needs constant data
-
-Files: `sema/borrowck/{closure_facts,signature,gather}.hype`. **C** as well.
-
-- [ ] A closure that gives a captured text where constant data is asked is refused, and its function is not (run, both; `DESIGN.md:672` holds a closure to its function). `ClosureRegion.Constant`, which only a `short` is, handed on by `given_ties` and reported in the function.
-- [ ] `Groups` for the rows of `Sources`, `Assumed` and the solver; `ClosureEnv` as declared here; `used.hype`, and `Asked` with the facts.
-
-```
-/// The closure that a body is of, as its first parameter holds it.
-@derive(Copy)
-local struct ClosureEnv {
-    pub ty: TyId,
-    /// How many regions of the parameter come before the closure's own: that of the reference to it.
-    pub first: usize,
-}
-local fn closure_env(self: Self) -> Option<ClosureEnv>
-```
-
-- [ ] Tests: `inside` in a case that passes, and one with a `String`'s text in `err_constant_items.hype`.
-
 ## Batch 27. Walks over a body
 
 Files: `sema/mir.hype`, `mir/{move_paths,dataflow,entry_states,elaborate,body_builder,prepare,held,lowered}.hype`, `borrowck/liveness.hype`, `ir/build/within.hype`.

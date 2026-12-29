@@ -4,6 +4,7 @@
 use borrowck.regions.{CONSTANT, Region, RegionId}
 use borrowck.same_regions.Same
 use collections.bit_set.BitSet
+use collections.groups.Groups
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, min}
@@ -312,10 +313,8 @@ fn may_be_one(program: &Program, a: TypeRegion, b: TypeRegion) -> bool {
 
 /// What a body may assume, by the region that outlives.
 local struct Assumed {
-    /// Those stated of the regions, one's a run after another's.
-    shorts: Vec<RegionId>,
-    /// Where each region's run starts, and the end.
-    starts: Vec<usize>,
+    /// Those stated of each region.
+    shorts: Groups<RegionId>,
     /// What is left to go through, kept between calls.
     queue: Vec<RegionId>,
 }
@@ -323,26 +322,17 @@ local struct Assumed {
 impl Assumed {
     /// `count` is that of the regions `stated` speaks of.
     local fn new(heap: Heap, stated: &[Stated], count: usize) -> Self {
-        mut starts = Vec.filled(heap, count + 1, 0_usize)
-        for each in stated {
-            starts[each.long.index() + 1] += 1
-        }
-        for nth in 0..count {
-            let before = starts[nth]
-            starts[nth + 1] += before
-        }
-        mut ends = Vec.from_slice(heap, starts.as_slice())
-        mut shorts = Vec.filled(heap, stated.len(), CONSTANT)
-        for each in stated {
-            let end = &mut ends[each.long.index()]
-            shorts[*end] = each.short
-            *end += 1
-        }
-        Self(shorts: shorts.move(), starts: starts.move(), queue: Vec.new(heap))
+        mut shorts = Groups.new(heap)
+        shorts.fill(count, CONSTANT, |give| {
+            for Stated(long:, short:) in stated {
+                give(long.index(), *short)
+            }
+        })
+        Self(shorts: shorts.move(), queue: Vec.new(heap))
     }
 
     local fn region_count(self: &Self) -> usize {
-        self.starts.len() - 1
+        self.shorts.count()
     }
 
     /// Has `known` hold what `long` is stated to outlive, and what that is, with itself. Constant data
@@ -360,11 +350,10 @@ impl Assumed {
                 }
                 break
             }
-            for nth in self.starts[region.index()]..self.starts[region.index() + 1] {
-                let short = self.shorts[nth]
-                if !known.contains(short) {
-                    known.insert(short)
-                    self.queue.push(short)
+            for short in self.shorts.of(region.index()) {
+                if !known.contains(*short) {
+                    known.insert(*short)
+                    self.queue.push(*short)
                 }
             }
         }

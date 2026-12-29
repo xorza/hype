@@ -1,7 +1,8 @@
 //! What each region of a body holds.
 
 use borrowck.constraints.Outlives
-use borrowck.regions.{Element, RegionId}
+use borrowck.regions.{CONSTANT, Element, RegionId}
+use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Ord, max}
@@ -27,10 +28,8 @@ pub struct RegionValues {
 struct Solver {
     /// Adds what a region holds of its own.
     own: &fn(RegionId, &mut Vec<Run>),
-    /// Where the regions of `shorts` start that each region outlives, by its index, then how many
-    /// there are.
-    starts: Vec<usize>,
-    shorts: Vec<RegionId>,
+    /// The regions that each outlives.
+    shorts: Groups<RegionId>,
     /// The order each region was met in, from 1 on, or 0 for one not met.
     numbers: Vec<usize>,
     met_count: usize,
@@ -38,7 +37,7 @@ struct Solver {
     lows: Vec<usize>,
     /// The regions met and not solved.
     open: Vec<RegionId>,
-    /// Those the walk stands in, the innermost last, each with the next of `shorts` it goes on to.
+    /// Those the walk stands in, the innermost last, each with the position of the next of its `shorts` it goes on to.
     path: Vec<(region: RegionId, next: usize)>,
     values: RegionValues,
     is_solved: Vec<bool>,
@@ -54,25 +53,14 @@ impl RegionValues {
         constraints: &[Outlives],
         own: &fn(RegionId, &mut Vec<Run>),
     ) -> Self {
-        // The regions each one outlives: its run ends where the next one's starts.
-        mut starts = Vec.filled(heap, count + 1, 0_usize)
-        for constraint in constraints {
-            starts[constraint.long.index() + 1] += 1
-        }
-        for slot in 1..=count {
-            let before = starts[slot - 1]
-            starts[slot] += before
-        }
-        mut ends = Vec.from_slice(heap, starts.as_slice())
-        mut shorts = Vec.filled(heap, constraints.len(), RegionId.new(0))
-        for constraint in constraints {
-            let slot = constraint.long.index()
-            shorts[ends[slot]] = constraint.short
-            ends[slot] += 1
-        }
+        mut shorts = Groups.new(heap)
+        shorts.fill(count, CONSTANT, |give| {
+            for Outlives(long:, short:, ..) in constraints {
+                give(long.index(), *short)
+            }
+        })
         mut solver = Solver(
             own:,
-            starts: starts.move(),
             shorts: shorts.move(),
             numbers: Vec.filled(heap, count, 0),
             met_count: 0,
@@ -112,9 +100,9 @@ impl Solver {
             let last = self.path.len() - 1
             let (region:, next:) = self.path[last]
             let slot = region.index()
-            if next < self.starts[slot + 1] {
+            if self.shorts.of(slot).get(next) is Some(short) {
                 self.path[last].next = next + 1
-                let short = self.shorts[next]
+                let short = *short
                 let number = self.numbers[short.index()]
                 if number == 0 {
                     self.meet(short)
@@ -145,7 +133,7 @@ impl Solver {
         self.numbers[region.index()] = self.met_count
         self.lows[region.index()] = self.met_count
         self.open.push(region)
-        self.path.push((region:, next: self.starts[region.index()]))
+        self.path.push((region:, next: 0))
     }
 
     /// Finds what `first` holds and those met after it that are open, which outlive each other.
@@ -162,8 +150,8 @@ impl Solver {
         for nth in start..self.open.len() {
             let region = self.open[nth]
             (self.own)(region, &mut self.gathered)
-            for at in self.starts[region.index()]..self.starts[region.index() + 1] {
-                let range = self.values.ranges[self.shorts[at].index()]
+            for short in self.shorts.of(region.index()) {
+                let range = self.values.ranges[short.index()]
                 // One of those being solved holds nothing yet.
                 if range.is_empty() || is_shared && range == shared {
                     continue
