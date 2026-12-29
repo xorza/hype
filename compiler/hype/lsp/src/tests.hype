@@ -357,8 +357,8 @@ test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
     let files = [MANIFEST, (path: "/w/src/a.hype", text: "")]
     let related = "\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}"
     let cases = [
-        (abilities: "", note: "\nnote: declared here;"),
-        (abilities: related, note: "; file:///w/src/a.hype: declared here;"),
+        (abilities: "", note: "\nnote: the first is here;"),
+        (abilities: related, note: "; file:///w/src/a.hype: the first is here;"),
     ]
     for one in &cases {
         mut talk = Talk.started(heap, one.abilities, &files)
