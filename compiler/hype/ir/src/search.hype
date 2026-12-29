@@ -4,18 +4,18 @@
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.Ord
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use function.{Block, BlockId, End, Function, Origin}
+use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
 use run.{Ended, trace}
 use simplify.constant
 use syntax.node.NodeId
-use variable.{Bytes, Mark, Named, Reach, Shown, Variable}
+use variable.{Bytes, Mark, Shown, word_variable}
 use verify.{Stage, verify}
 
 pub struct Searcher {
@@ -128,13 +128,8 @@ impl Searcher {
             function.blocks[id].end = end
             for part in &self.later {
                 self.are_parts[part.index()] = true
-                if function.blocks[*part].marks.is_empty() {
-                    continue
-                }
-                for to in &self.parts {
-                    function.forget(to.to, *part)
-                }
             }
+            function.forget_after(id, self.later.as_slice())
             is_any = true
         }
         if is_any {
@@ -143,9 +138,10 @@ impl Searcher {
         is_any
     }
 
-    /// Whether a block does nothing but test.
+    /// Whether a block does nothing but test, or say what is lost with it.
     fn is_inside(self: &Self, function: &Function, id: BlockId) -> bool {
-        is_empty(function, id) && self.preds.of(id).len() == 1
+        let block = function.blocks[id]
+        block.params.is_empty() && function.is_silent(block.insts) && self.preds.of(id).len() == 1
     }
 
     /// Lists the cases of a chain by their words, and gives where the others lead.
@@ -222,7 +218,7 @@ impl Searcher {
             }
             // Only a chain that will replace the tests can lose a location.
             if case.joined != case.to {
-                function.forget_both(case.joined, case.to)
+                stand_for_both(function, case.joined, case.to)
             }
             add(&mut self.parts, Part(word: case.word, to: case.joined))
             next = (case.word != LAST).then(|| case.word + 1)
@@ -326,11 +322,33 @@ fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
         is_short(function, b.to)
 }
 
+/// Has the block of a case stand for another's too, with the two that each goes on to where they are not one.
+fn stand_for_both(function: &mut Function, block: BlockId, other: BlockId) {
+    function.forget_both(block, other)
+    match function.blocks[block].end, function.blocks[other].end {
+        .Branch(yes:, no:, ..), .Branch(yes: other_yes, no: other_no, ..) => {
+            if yes != other_yes {
+                function.forget_both(yes, other_yes)
+            }
+            if no != other_no {
+                function.forget_both(no, other_no)
+            }
+        },
+        _, _ => { },
+    }
+}
+
+/// Whether a block that others are joined to may have an instruction: what a `Holds` says would be taken
+/// for true where they come from too.
+fn may_be_joined(op: Op) -> bool {
+    op.is_remade() || op is .Fresh(..)
+}
+
 /// Whether a block does nothing but make values again, and load one.
 fn is_short(function: &Function, id: BlockId) -> bool {
     mut count = 0_usize
     for nth in function.blocks[id].insts {
-        if !function.insts[ValueId.new(nth)].op.is_silent() {
+        if !may_be_joined(function.insts[ValueId.new(nth)].op) {
             count += 1
         }
     }
@@ -342,7 +360,7 @@ fn loaded(function: &Function, id: BlockId) -> Option<ValueId> {
     for nth in function.blocks[id].insts {
         let value = ValueId.new(nth)
         let op = function.insts[value].op
-        if !op.is_silent() {
+        if !may_be_joined(op) {
             return (op is .Load(..)).then(|| value)
         }
     }
@@ -376,12 +394,8 @@ fn is_given_alike(function: &Function, args: Run, others: Run) -> bool {
 
 fn is_empty(function: &Function, id: BlockId) -> bool {
     let block = function.blocks[id]
-    for nth in block.insts {
-        if !function.insts[ValueId.new(nth)].op.is_silent() {
-            return false
-        }
-    }
-    block.params.is_empty()
+    block.params.is_empty() &&
+        block.insts.into_iter().all(|nth| may_be_joined(function.insts[ValueId.new(nth)].op))
 }
 
 /// Adds a part, or makes the last one larger where both lead to one block.
@@ -422,6 +436,16 @@ test "a chain is searched once" fn(heap: Heap) {
         function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
         let word = Op.Const(u64.from(10 * (nth + 1)))
         let rhs = function.insts.push(Inst(op: word, class: Class.Word, origin:))
+        // Each says of a local of its own what it is.
+        let variable = function.variables.push(word_variable(nth))
+        function.marks.push(
+            Mark(
+                before: function.insts.len(),
+                variable:,
+                bytes: Bytes(offset: 0, size: 8),
+                shown: Shown.Const(1),
+            ),
+        )
         let no = BlockId.new(if nth == 7 { 16 } else { nth + 1 })
         let test = Test(cond: Cond.Eq, lhs: value, rhs:)
         function.end_block(End.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
@@ -456,6 +480,18 @@ test "a chain is searched once" fn(heap: Heap) {
     assert(function.insts.len() == 1 + 8 + 9 + 15)
     // One for each test, and the 9 they lead to.
     assert(function.blocks.len() == 15 + 9)
+    // The first alone says something: what its own local is, and that the 7 others are gone, each once.
+    // With those that the 8 had it is all there is.
+    assert(function.marks.len() == 8 + 8)
+    for block in function.blocks.ids() {
+        assert(function.blocks[block].marks.len() == if block == ENTRY { 8 } else { 0 })
+    }
+    let marks = function.blocks[ENTRY].marks
+    for nth in 0..marks.len() {
+        let mark = function.marks[marks.start() + nth]
+        assert(mark.variable.index() == nth)
+        assert((mark.shown == Shown.Nowhere) == (nth > 0))
+    }
 }
 
 test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
@@ -463,16 +499,7 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
     )
-    let variable = function.variables.push(
-        Variable(
-            instance: Id.new(0),
-            call: None,
-            named: Named.Captured(0),
-            size: 8,
-            reach: Reach.Own,
-            home: None,
-        ),
-    )
+    let variable = function.variables.push(word_variable(0))
     let lhs = ValueId.new(0)
     for nth in 0..6_usize {
         function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
@@ -522,7 +549,8 @@ test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
             count += 1
         }
     }
-    assert(count == 6)
+    // Its own, and what it says at its start of the other five, which had the same local.
+    assert(count == 2)
     for (word:, expected:) in &[
         (word: 0_u64, expected: 0_u64),
         (word: 1, expected: 7),

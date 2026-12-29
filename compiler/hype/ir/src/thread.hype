@@ -6,7 +6,7 @@ use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use dominators.Dominators
 use function.{Arm, Block, BlockId, ENTRY, End, Function, WayTo}
@@ -150,7 +150,8 @@ impl Threader {
     }
 
     fn start(self: &mut Self, function: &Function) {
-        self.dominators.find(function).drop()
+        let is_ordered = self.dominators.find(function)
+        assert(is_ordered)
         self.ends.clear()
         self.holds.clear()
         self.holds_of.clear()
@@ -231,7 +232,7 @@ impl Threader {
         }
         let block = function.blocks[id]
         let test = match block.end {
-            .Jump(..) => return is_silent(function, block.insts),
+            .Jump(..) => return function.is_silent(block.insts),
             .Branch(test:, ..) => test,
             .Return(..) | .Stop => return false,
         }
@@ -259,7 +260,7 @@ impl Threader {
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
             let holds = self.known(function, block, id, way, test) else { continue }
-            let args = args_of(function, way)
+            let args = function.args_from(way)
             let (to:, of:) = if holds {
                 (to: yes, of: Run.new(0, of_yes))
             } else {
@@ -391,7 +392,7 @@ impl Threader {
         }
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
-            let args = args_of(function, way)
+            let args = function.args_from(way)
             let copy = self.copy(function, id, args, to, Run.new(0, self.read.len()))
             function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
         }
@@ -407,7 +408,7 @@ impl Threader {
         way: BlockId,
         test: Test,
     ) -> Option<bool> {
-        let args = args_of(function, way)
+        let args = function.args_from(way)
         let start = block.params.start()
         mut test = test.by(|value| {
             let nth = value.index()
@@ -621,30 +622,7 @@ impl Threader {
                 between += 1
                 continue
             }
-            let block = function.blocks[id]
-            for nth in block.insts {
-                let op = function.insts[ValueId.new(nth)].op
-                let op = op.by(|value| self.now(id, value))
-                function.insts[ValueId.new(nth)].op = op
-                for nth in op.operands().listed {
-                    let value = self.now(id, function.values[nth])
-                    function.values[nth] = value
-                }
-            }
-            match block.end {
-                .Branch(test:, yes:, no:) => {
-                    function.blocks[id].end = End.Branch(
-                        test: test.by(|value| self.now(id, value)),
-                        yes:,
-                        no:,
-                    )
-                },
-                .Jump(args:, ..) | .Return(args) => for nth in args {
-                    let value = self.now(id, function.values[nth])
-                    function.values[nth] = value
-                },
-                .Stop => { },
-            }
+            function.replace_in(id, |value| self.now(id, value))
         }
     }
 
@@ -676,7 +654,7 @@ struct Idle {
 /// The loop that starts at a block, where it counts by one while it is below a number that stays: that has an end and no panic.
 fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     let block = function.blocks[id]
-    if block.params.len() != 1 || !is_silent(function, block.insts) {
+    if block.params.len() != 1 || !function.is_silent(block.insts) {
         return None
     }
     let count = ValueId.new(block.params.start())
@@ -721,15 +699,6 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     }
 }
 
-fn is_silent(function: &Function, insts: Run) -> bool {
-    for nth in insts {
-        if !function.insts[ValueId.new(nth)].op.is_silent() {
-            return false
-        }
-    }
-    true
-}
-
 /// The test of a block that does nothing else and takes nothing: of a word and a constant.
 fn tested(function: &Function, block: &Block) -> Option<Test> {
     let test = match block.end {
@@ -739,7 +708,7 @@ fn tested(function: &Function, block: &Block) -> Option<Test> {
     let is_plain = block.params.is_empty() &&
         function.insts[test.lhs].class == Class.Word &&
         simplify.constant(function, test.rhs) is Some(_)
-    if is_plain && is_silent(function, block.insts) { Some(test) } else { None }
+    if is_plain && function.is_silent(block.insts) { Some(test) } else { None }
 }
 
 /// Whether a test of words holds where another one does.
@@ -758,14 +727,6 @@ fn implied(function: &Function, known: Test, test: Test) -> Option<bool> {
         }
     }
     if known.cond == Cond.Eq { Some(test.cond.holds(there?, here?)) } else { None }
-}
-
-/// What the block before one with parameters gives it.
-fn args_of(function: &Function, way: BlockId) -> Run {
-    match function.blocks[way].end {
-        .Jump(args:, ..) => args,
-        _ => panic("a block with parameters is jumped to"),
-    }
 }
 
 fn copy_of(copies: &[ValueId], first: usize, value: ValueId) -> ValueId {

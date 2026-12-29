@@ -87,6 +87,19 @@ export comptime ADDRESS_SIZE: u64 = 8
 @derive(Copy, Eq)
 export struct Bytes { export offset: u64, export size: u64 }
 
+/// A local of a word that a test shows, the `nth` of its function.
+@when(test)
+pub fn word_variable(nth: usize) -> Variable {
+    Variable(
+        instance: Id.new(0),
+        call: None,
+        named: Named.Captured(nth),
+        size: 8,
+        reach: Reach.Own,
+        home: None,
+    )
+}
+
 /// What some bytes of a variable are.
 @derive(Copy, Eq)
 pub struct Told { pub bytes: Bytes, pub shown: Shown }

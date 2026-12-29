@@ -2,7 +2,7 @@ use collections.id.{Id, NO_RUN, Run, items_of}
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -227,29 +227,65 @@ impl Function {
     }
 
     /// Has the first instruction of a block say that what the marks of another tell of is nowhere: that
-    /// one is on no way there any more.
+    /// one is on no way there any more. What the block says there already is not said again.
     pub fn forget(self: &mut Self, block: BlockId, other: BlockId) {
-        let lost = self.blocks[other].marks
-        if lost.is_empty() {
+        let before = self.blocks[block].insts.start()
+        let own = self.blocks[block].marks
+        mut first = own.start()
+        while first < own.end() && self.marks[first].before == before {
+            first += 1
+        }
+        let said = Run.new(own.start(), first)
+        let start = self.marks.len()
+        self.push_lost(before, other, said, start)
+        if self.marks.len() == start {
             return
         }
-        let before = self.blocks[block].insts.start()
+        self.push_marks(own)
+        self.blocks[block].marks = Run.new(start, self.marks.len())
+    }
+
+    /// Has the end of a block say so of what the marks of others tell of: none of them is on a way from it
+    /// any more.
+    pub fn forget_after(self: &mut Self, block: BlockId, others: &[BlockId]) {
+        let own = self.blocks[block].marks
+        let before = self.blocks[block].insts.end()
         let start = self.marks.len()
-        for nth in lost {
-            let Mark(variable:, bytes:, ..) = self.marks[nth]
-            let mark = Mark(before:, variable:, bytes:, shown: Shown.Nowhere)
-            if !self.marks[start..].contains(&mark) {
-                self.marks.push(mark)
-            }
+        self.push_marks(own)
+        let lost = self.marks.len()
+        for other in others {
+            self.push_lost(before, *other, NO_RUN, lost)
         }
-        for nth in self.blocks[block].marks {
-            let mark = self.marks[nth]
-            self.marks.push(mark)
+        if self.marks.len() == lost {
+            self.marks.truncate(start)
+            return
         }
         self.blocks[block].marks = Run.new(start, self.marks.len())
     }
 
-    /// The same where one block now stands for both.
+    /// Adds that what the marks of `other` tell of is nowhere, but where one of `said` or of those from
+    /// `start` on says it.
+    fn push_lost(self: &mut Self, before: usize, other: BlockId, said: Run, start: usize) {
+        for nth in self.blocks[other].marks {
+            let Mark(variable:, bytes:, ..) = self.marks[nth]
+            let mark = Mark(before:, variable:, bytes:, shown: Shown.Nowhere)
+            let is_said = items_of(self.marks.as_slice(), said).contains(&mark) ||
+                self.marks[start..].contains(&mark)
+            if !is_said {
+                self.marks.push(mark)
+            }
+        }
+    }
+
+    fn push_marks(self: &mut Self, marks: Run) {
+        for nth in marks {
+            let mark = self.marks[nth]
+            self.marks.push(mark)
+        }
+    }
+
+    /// Has a block that now stands for another too say that what the marks of the two tell of is nowhere, but
+    /// where they say the same.
     pub fn forget_both(self: &mut Self, block: BlockId, other: BlockId) {
         let marks = self.blocks[block].marks
         let others = self.blocks[other].marks
@@ -268,6 +304,42 @@ impl Function {
             self.marks[nth].shown = Shown.Nowhere
         }
         self.forget(block, other)
+    }
+
+    /// Has a block read what `now` gives for each value that it reads. Its marks stay as they are.
+    pub fn replace_in(self: &mut Self, id: BlockId, now: &mut fn(ValueId) -> ValueId) {
+        let block = self.blocks[id]
+        for nth in block.insts {
+            let op = self.insts[ValueId.new(nth)].op.by(now)
+            self.insts[ValueId.new(nth)].op = op
+            self.replace_listed(op.operands().listed, now)
+        }
+        match block.end {
+            .Branch(test:, yes:, no:) => {
+                self.blocks[id].end = End.Branch(test: test.by(now), yes:, no:)
+            },
+            .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now),
+            .Stop => { },
+        }
+    }
+
+    fn replace_listed(self: &mut Self, listed: Run, now: &mut fn(ValueId) -> ValueId) {
+        for nth in listed {
+            self.values[nth] = now(self.values[nth])
+        }
+    }
+
+    /// Whether a run of instructions writes no code.
+    pub fn is_silent(self: &Self, insts: Run) -> bool {
+        insts.into_iter().all(|nth| self.insts[ValueId.new(nth)].op.is_silent())
+    }
+
+    /// What a block that jumps gives the one it leads to.
+    pub fn args_from(self: &Self, way: BlockId) -> Run {
+        match self.blocks[way].end {
+            .Jump(args:, ..) => args,
+            _ => panic("a block with parameters is jumped to"),
+        }
     }
 
     /// The values of a run of the list.

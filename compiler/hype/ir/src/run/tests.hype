@@ -2,7 +2,7 @@
 
 @when(test) module
 
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.map.Map
@@ -28,6 +28,7 @@ use syntax.node.NodeId
 use syntax.number_type.IntType
 use target.platform.{Arch, Target}
 use thread.Threader
+use variable.{Bytes, Mark, Shown, word_variable}
 use verify.{Stage, verify}
 
 /// Writes a function by hand.
@@ -152,10 +153,44 @@ comptime FORM: InstanceId = Id.new(1)
 /// or anywhere.
 fn random_form(heap: Heap, seed: u64) -> Function {
     mut random = Random.new(seed)
-    match seed % 4 {
+    mut form = match seed % 4 {
         0 => random_chain(heap, &mut random),
         3 => random_loop(heap, &mut random),
         nth => random_graph(heap, &mut random, nth == 1),
+    }
+    mark_at_random(&mut form, &mut random)
+    form.move()
+}
+
+/// Has the blocks of a function say here and there what two variables are: a constant, one of the function's
+/// two words, what an instruction before in the block gives, or nowhere.
+fn mark_at_random(function: &mut Function, random: &mut Random) {
+    let variables = [
+        function.variables.push(word_variable(0)),
+        function.variables.push(word_variable(1)),
+    ]
+    for id in function.blocks.ids() {
+        let start = function.marks.len()
+        let insts = function.blocks[id].insts
+        for before in insts.start()..=insts.end() {
+            if random.below(3) != 0 {
+                continue
+            }
+            let shown = match random.below(4) {
+                0 => Shown.Nowhere,
+                1 => Shown.Const(u64.from(random.below(8))),
+                2 => Shown.Value(ValueId.new(random.below(2))),
+                _ if before > insts.start() &&
+                        function.insts[ValueId.new(before - 1)].class == Class.Word => {
+                    Shown.Value(ValueId.new(before - 1))
+                },
+                _ => Shown.Const(8),
+            }
+            let bytes = Bytes(offset: 0, size: 8)
+            let variable = variables[random.below(2)]
+            function.marks.push(Mark(before:, variable:, bytes:, shown:))
+        }
+        function.blocks[id].marks = Run.new(start, function.marks.len())
     }
 }
 
@@ -453,7 +488,8 @@ impl Held {
             panic("form ${self.seed} after ${step}: ${fault}")
         }
         for (given:, trace: before) in &self.runs {
-            if before.ended != Ended.OutOfSteps && trace(heap, function, given) != *before {
+            if before.ended != Ended.OutOfSteps &&
+                    !before.is_kept_by(&trace(heap, function, given)) {
                 panic("form ${self.seed} after ${step}, of ${given[0]} and ${given[1]}")
             }
         }
@@ -841,4 +877,67 @@ test "a loop that is entered in two places is changed as another" fn(heap: Heap)
     let data = Data.new(heap)
     Rewriter.new(heap, &data).rewrite(&mut builder.function).drop()
     held.hold(heap, &builder.function, Stage.Finished, "`rewrite`")
+}
+
+/// Three cases of the first word, 1 to 3, of which each tests the second for the same and then calls: with 7 from a
+/// block that says of a local that it is ten times the word, or with 0. The first case holds the second word
+/// to be no 9 where `is_held`.
+fn alike_cases(heap: Heap, is_held: bool) -> Function {
+    mut builder = Builder.new(heap)
+    let variable = builder.function.variables.push(word_variable(0))
+    for nth in 0..3_usize {
+        builder.start(if nth == 0 { 2 } else { 0 }).drop()
+        let test = builder.test(Cond.Eq, ValueId.new(0), u64.from(nth + 1))
+        builder.branch(test, 3 + nth, if nth == 2 { 9 } else { nth + 1 })
+    }
+    for nth in 0..3_usize {
+        builder.start(0).drop()
+        if is_held && nth == 0 {
+            let test = builder.test(Cond.Ne, ValueId.new(1), 9)
+            builder.push(Op.Holds(test), Class.Nothing).drop()
+        }
+        let test = builder.test(Cond.Eq, ValueId.new(1), u64.from(nth + 1))
+        builder.branch(test, 6 + nth, 9)
+    }
+    for nth in 0..3_usize {
+        builder.start(0).drop()
+        let seven = builder.constant(7)
+        let shown = Shown.Const(10 * u64.from(nth + 1))
+        let bytes = Bytes(offset: 0, size: 8)
+        let before = builder.function.insts.len()
+        builder.function.marks.push(Mark(before:, variable:, bytes:, shown:))
+        builder.jump(10, &[seven])
+    }
+    builder.start(0).drop()
+    let zero = builder.constant(0)
+    builder.jump(10, &[zero])
+    let param = builder.start(1)
+    builder.call(2, &[param]).drop()
+    builder.give(param)
+    builder.function.move()
+}
+
+test "of the cases that one block stands for a debugger shows what none of them says" fn(
+    heap: Heap,
+) {
+    mut function = alike_cases(heap, false)
+    let held = Held.of(heap, 0, &function)
+    let shown = |function: &Function, word: u64| trace(heap, function, &[word, word]).shown
+    for (word:, expected:) in &[(word: 2_u64, expected: Some(20_u64)), (word: 4, expected: None)] {
+        assert(shown(&function, *word) == Vec.from(heap, [*expected]))
+    }
+    assert(Searcher.new(heap).join(&mut function))
+    held.hold(heap, &function, Stage.Between, "`join`")
+    for word in 1..=3_u64 {
+        assert(shown(&function, word) == Vec.from(heap, [None]))
+    }
+}
+
+test "what one case holds for true is not taken for true in another" fn(heap: Heap) {
+    mut function = alike_cases(heap, true)
+    // The other two are joined.
+    assert(Searcher.new(heap).join(&mut function))
+    // A run asserts what it is held to on its way.
+    let run = trace(heap, &function, &[2, 9])
+    assert(run.ended == Ended.Returned(Vec.from(heap, [0_u64])))
 }

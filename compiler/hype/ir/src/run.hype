@@ -5,6 +5,7 @@
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{ENTRY, Function}
@@ -31,8 +32,26 @@ pub enum Ended {
 pub struct Called { pub callee: Callee, pub args: Vec<u64> }
 
 /// What can be seen of a run from outside: the calls stand in the order they were made.
-@derive(Eq)
-pub struct Trace { pub ended: Ended, pub calls: Vec<Called> }
+pub struct Trace {
+    pub ended: Ended,
+    pub calls: Vec<Called>,
+    /// What a debugger shows at each call, of every variable in turn: `None` for what is gone. No test
+    /// has a variable of more than a word, or one with a home.
+    pub shown: Vec<Option<u64>>,
+}
+
+impl Trace {
+    /// Whether a run of the function does the same once that is changed, and shows the same of what is
+    /// not gone.
+    pub fn is_kept_by(self: &Self, changed: &Self) -> bool {
+        self.ended == changed.ended &&
+            self.calls == changed.calls &&
+            self.shown.len() == changed.shown.len() &&
+            (0..self.shown.len()).all(|nth| {
+                changed.shown[nth] is None || changed.shown[nth] == self.shown[nth]
+            })
+    }
+}
 
 /// How many instructions a run takes at most, each way on among them.
 comptime STEPS_MAX: usize = 1000
@@ -58,10 +77,12 @@ pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
         frame: Vec.filled(heap, usize.from(end - FRAME), 0),
         calls: Vec.new(heap),
         given: Vec.from_slice(heap, given),
+        now: Vec.filled(heap, function.variables.len(), None),
+        shown: Vec.new(heap),
     )
     let ended = run.blocks(heap)
-    let Running(calls:, ..) = run.move()
-    Trace(ended: ended.move(), calls: calls.move())
+    let Running(calls:, shown:, ..) = run.move()
+    Trace(ended: ended.move(), calls: calls.move(), shown: shown.move())
 }
 
 struct Running {
@@ -74,6 +95,9 @@ struct Running {
     calls: Vec<Called>,
     /// What the way to the next block gives its parameters.
     given: Vec<u64>,
+    /// What each variable is shown as.
+    now: Vec<Option<u64>>,
+    shown: Vec<Option<u64>>,
 }
 
 impl Running {
@@ -90,11 +114,14 @@ impl Running {
             for nth in 0..self.given.len() {
                 self.values[block.params.start() + nth] = self.given[nth]
             }
+            mut mark = block.marks.start()
             for nth in block.insts {
+                mark = self.show(Run.new(mark, block.marks.end()), nth)
                 let inst = self.function.insts[ValueId.new(nth)]
                 let bits = self.inst(heap, inst) catch kind { return Ended.Panicked(kind) }
                 self.values[nth] = bits
             }
+            self.show(Run.new(mark, block.marks.end()), block.insts.end()).drop()
             self.given.clear()
             at = match block.end {
                 .Jump(to:, args:) => {
@@ -109,6 +136,23 @@ impl Running {
                 .Stop => return Ended.Stopped,
             }
         }
+    }
+
+    /// Takes the first of some marks, up to those of the instruction `before`, and gives where the others start.
+    fn show(self: &mut Self, marks: Run, before: usize) -> usize {
+        for nth in marks {
+            let mark = self.function.marks[nth]
+            if mark.before > before {
+                return nth
+            }
+            self.now[mark.variable.index()] = match mark.shown {
+                .Value(value) => Some(self.of(value)),
+                .Const(bits) => Some(bits),
+                .Nowhere => None,
+                _ => panic("the tests show no other"),
+            }
+        }
+        marks.end()
     }
 
     /// What a list holds, for the next block or the caller.
@@ -193,6 +237,7 @@ impl Running {
                     given.push(self.of(*value))
                 }
                 self.calls.push(Called(callee:, args: given.move()))
+                self.shown.push_all(self.now.as_slice())
                 u64.from(nth)
             },
             .MulHigh(lhs:, rhs:) => self.of(lhs).mul_wide(self.of(rhs)).high,

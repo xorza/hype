@@ -139,18 +139,8 @@ impl Hoister {
 
     /// Has all read what stands for a value in its place.
     fn replace(self: &Self, function: &mut Function) {
-        for nth in 0..function.insts.len() {
-            let op = function.insts[ValueId.new(nth)].op
-            function.insts[ValueId.new(nth)].op = op.by(|value| self.now(value))
-        }
-        for value in &mut function.values {
-            *value = self.now(*value)
-        }
         for id in function.blocks.ids() {
-            if function.blocks[id].end is .Branch(test:, yes:, no:) {
-                let test = test.by(|value| self.now(value))
-                function.blocks[id].end = End.Branch(test:, yes:, no:)
-            }
+            function.replace_in(id, |value| self.now(value))
         }
         for mark in &mut function.marks {
             if mark.shown is .Value(value) {

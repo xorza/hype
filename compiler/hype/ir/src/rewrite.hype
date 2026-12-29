@@ -402,10 +402,7 @@ impl Rewriter {
         let nth = param.index() - old.blocks[id].params.start()
         mut same: Option<ValueId> = None
         for way in self.preds.of(id) {
-            let value = match old.blocks[*way].end {
-                .Jump(args:, ..) => old.list(args)[nth],
-                _ => panic("a block with parameters is jumped to"),
-            }
+            let value = old.list(old.args_from(*way))[nth]
             if value == param || same == Some(value) {
                 continue
             }

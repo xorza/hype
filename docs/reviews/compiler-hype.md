@@ -1729,16 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 13. A build that uses all its memory
-
-Files: `ir/{function,search,thread,hoist,memory,rewrite}.hype`.
-
-- [ ] **Marks grow with the fourth power of a chain of tests** (run: `let` and `if` 25 times 0.03 s, 50 times 0.11, 100 times 2.27, 200 times out of memory at 8 GB; C 0.02). `ir/search.hype:129-137` calls `Function.forget_after` once, and `forget` says nothing twice.
-- [ ] Where alike cases are joined, the marks of the blocks behind them stay, so a debugger shows one case's local in another (read, `ir/search.hype:224`). `stand_for_both(function: &mut Function, block: BlockId, other: BlockId)` forgets for the two blocks and for the two that each goes on to.
-- [ ] A `Holds` in a case that others are joined to is taken for true in them (open; count such cases over a build of the compiler). `is_empty` and `is_short` ask `op.is_remade() || op is .Fresh(..)`, which is right in any case.
-- [ ] `Function.replace_in`, `is_silent` and `args_from` take the place of the copies in `thread.hype:624, 722, 762`, `hoist.hype:141` and `rewrite.hype:405`. `Memory.keep_newest(count: usize)` takes that of `keep`. `thread.hype:153` asserts what `Dominators.find` gives.
-- [ ] Tests: in `search.hype`, 8 cases with one mark each and the exact count of marks, three alike cases with marks of other constants, and two cases that differ in a `Holds`; the trace of `ir/run.hype` records at each call what each variable is shown as, and a finished function shows the same or `Nowhere`.
-
 ## Batch 14. Building the form
 
 Files: `ir/{build,program,verify,signature,inst,pieces}.hype`, `ir/build/within.hype`.
@@ -2015,6 +2005,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 9**: a frame holds `gives_away` and `open_moves` in place of a list of `CaptureMove`, as a move that is known needs no place in a list. The value that a `?` or a `char.checked_from` binds is `Role.Made` too, so a debugger is told of no variable `checked_from`.
 - **Batch 10, the end of a value**: what is counted is the parts that the end of a part is written for (`part_count`, `INLINE_PARTS_MAX`), and no table keeps it, as a count stops at the bound. The bound is 8: a build of the compiler takes 7.6 MB for 8.8 before, a check of it 27.3 G instructions for 28.4, and every bound from 4 to 32 is within 2% of it. Where `solve` finds no destructor, an error has been told and `assert_reported` holds that, as a comptime value of a program with a wrong `impl` ends too. A constant is asked for (`is_constant`) before any is written, so no walk leaves data behind that nobody names.
 - **Batch 11, associated types, unification, captures**: `AssocWalk` also tells of an associated type that is not read yet, as what leads to one is kept no more than what is endless. The size of captures is kept by the closure's type (`Closures.tuples`), not by its definition, and `insert_tuple` is what refuses: an instance of a generic function may double what its closures capture, which had no end in either compiler, and is now an instance that holds a type too large. Where `Self` is a parameter the solver is asked first, as before: a walk is counted through the searches it makes, so none is without a bound. The supertraits and the bounds of an associated type (`types/solve.hype`) say `Open`, as no bound names an associated type; the check of `Copy` for an impl says `InForce`, and had the defect of `Send`. The iterator over arguments, `type_args`, says of each whether it is held by value, as one of its four readers asks more. The chain of headers is a shared case, `check/err_long_headers.hype`, and no unit test, as both compilers had the defect.
+- **Batch 13, a build that uses all its memory**: a block of a chain may still hold a `Holds`, as `Searcher.is_inside` asks `is_silent`: what goes with such a block is lost and is not made up. The rule for joined blocks is `may_be_joined`, which `is_empty`, `is_short` and `loaded` ask. How often a build joins a case with a `Holds` was not counted, as the rule is right in any case. The functions that the tests make at random have marks at random places.
 
 ## Found
 

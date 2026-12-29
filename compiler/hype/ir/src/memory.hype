@@ -6,7 +6,7 @@ use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Function, Slot}
 use inst.{Access, Address, Class, Inst, Op, Scaled, ValueId}
@@ -265,8 +265,7 @@ impl Memory {
 
     fn add(self: &mut Self, at: Address, has: Has) {
         if self.now.count >= CELLS_MAX {
-            // The older half is left out.
-            self.keep(|nth, _| nth < CELLS_MAX / 2)
+            self.keep_newest(CELLS_MAX / 2)
         }
         self.push(Cell(at:, has:, next: None))
     }
@@ -373,18 +372,14 @@ impl Memory {
         false
     }
 
-    /// Keeps the cells that `is_kept` says, by how many are after each.
-    fn keep(self: &mut Self, is_kept: &fn(usize, Cell) -> bool) {
+    /// Keeps the last `count` of the cells, of which there are as many.
+    fn keep_newest(self: &mut Self, count: usize) {
         self.kept.clear()
         mut next = self.now.last
-        mut count = 0_usize
-        // The cells of one list.
-        while next is Some(nth) {
+        for _ in 0..count {
+            let nth = next else { panic("there are as many cells") }
             let cell = self.cells[nth]
-            if is_kept(count, cell) {
-                self.kept.push(cell)
-            }
-            count += 1
+            self.kept.push(cell)
             next = cell.next
         }
         self.rebuild()
