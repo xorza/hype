@@ -5,9 +5,6 @@ pub comptime AGE: usize = 1
 
 pub comptime NO_STREAM: usize = 0xffff
 
-/// The bytes of a section's header in the executable.
-pub comptime SECTION_HEADER_LEN: usize = 40
-
 pub comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
 
 /// The section of the code, counted from 1.

@@ -11,6 +11,7 @@ use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
 use error.LinkError
+use file.File
 use identity.DebugFile
 use object.Object
 use pdb.module.Module
@@ -24,14 +25,15 @@ use pdb.rules.rules
 use pdb.strings.Strings
 use pdb.symbol_streams.SymbolStreams
 use pdb.types.Types
+use pe.section.Section
 
 comptime LF_FUNC_ID: usize = 0x1601
 
 /// The most bytes that the streams have of nothing in the program: the heads of the tables, and the rules of references.
 comptime OF_NO_PART_MAX: usize = 1 << 13
 
-/// The PDB of an executable. `section_headers` are the executable's, of 40 bytes each, the first the code's.
-pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<DebugFile, LinkError> {
+/// The PDB of an executable, the first of whose `sections` is the code.
+pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugFile, LinkError> {
     // A module counts its files in 16 bits.
     if object.sources.len() > 0xffff {
         fail LinkError.TooLarge
@@ -52,7 +54,7 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<Debu
     let module = Module.new(heap, object, types.numbers.as_slice(), strings.offsets.as_slice())?
     let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
     let source_count = object.sources.len()
-    let program = program_stream(heap, object, &module, &names[..source_count], section_headers)
+    let program = program_stream(heap, object, &module, &names[..source_count], sections)
     let symbols_len = module.symbols.len()
     mut module_stream = module.symbols.move()
     module_stream.put_bytes(module.lines.bytes.as_slice())
@@ -65,13 +67,17 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<Debu
     streams.push(types.records.stream(heap, TYPE_HASHES))
     streams.push(program.bytes.move())
     let ids = function_ids(heap, object)
+    mut section_headers = File.new(heap)
+    for section in sections {
+        section.put_header(&mut section_headers)
+    }
     streams.push(ids.stream(heap, ID_HASHES))
     // `/LinkInfo`, which every linker leaves empty.
     streams.push(Vec.new(heap))
     streams.push(symbols.globals.bytes.move())
     streams.push(symbols.publics.bytes.move())
     streams.push(symbols.records.bytes.move())
-    streams.push(Vec.from_slice(heap, section_headers))
+    streams.push(section_headers.bytes.move())
     streams.push(module_stream.bytes.move())
     let rules = rules(heap, object)
     let rules_name = strings.offsets[source_count]

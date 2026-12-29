@@ -30,13 +30,13 @@ use linked.Linked
 use object.Object
 use parts.ALIGN_MAX
 use pdb
-use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, SECTION_HEADER_LEN}
+use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64}
 use pe.imports.Imports
 use pe.relocations.relocation_table
 use pe.resources.{WINDOWED_MANIFEST, resources}
 use pe.section.{
-    BASE, CODE, DISCARDABLE, Directory, FILE_ALIGN, INITIALIZED_DATA, NO_DIRECTORY, READ, Section,
-    WRITE,
+    BASE, CODE, DISCARDABLE, Directory, FILE_ALIGN, INITIALIZED_DATA, NO_DIRECTORY, READ,
+    SECTION_HEADER_LEN, Section, WRITE,
 }
 use pe.unwind.Unwind
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
@@ -56,9 +56,6 @@ comptime COFF_HEADER_LEN: usize = 4 + 20
 comptime OPTIONAL_HEADER_LEN: usize = 112 + 8 * DIRECTORY_COUNT
 
 comptime DIRECTORY_COUNT: usize = 16
-
-/// The bytes a section's header has for its name.
-comptime SECTION_NAME_LEN: usize = 8
 
 /// Every table is found by 32 bits with a sign, so an image has 2 GiB at most.
 comptime IMAGE_SIZE_MAX: usize = 1 << 31
@@ -310,6 +307,11 @@ impl Layout {
                 sections.push(*section)
             }
         }
+        mut offset = next_multiple(headers_len(sections.len()), FILE_ALIGN)
+        for section in &mut sections {
+            section.offset = offset
+            offset += section.raw_size()
+        }
         sections
     }
 
@@ -325,11 +327,7 @@ impl Layout {
                 directories[nth] = Directory(addr: section.addr, size: section.size)
             }
         }
-        let headers_len = DOS_HEADER_LEN +
-            COFF_HEADER_LEN +
-            OPTIONAL_HEADER_LEN +
-            SECTION_HEADER_LEN * sections.len()
-        let headers_size = next_multiple(headers_len, FILE_ALIGN)
+        let headers_size = sections[0].offset
         let code_size = sections[0].raw_size()
         mut data_size = 0_usize
         for section in &sections[1..] {
@@ -386,23 +384,16 @@ impl Layout {
             file.put_u32(directory.size)
         }
 
-        mut offset = headers_size
         for section in sections {
-            let end = file.len() + SECTION_NAME_LEN
-            file.put_bytes(section.name.as_bytes())
-            file.pad_to(end)
-            file.put_u32(section.size)
-            file.put_u32(section.addr)
-            file.put_u32(section.raw_size())
-            file.put_u32(offset)
-            // No relocations and no line numbers, and none of either.
-            file.pad_to(end + 28)
-            file.put_u32(section.flags)
-            offset += section.raw_size()
+            section.put_header(&mut file)
         }
-        assert(file.len() == headers_len)
+        assert(file.len() == headers_len(sections.len()))
         file
     }
+}
+
+fn headers_len(section_count: usize) -> usize {
+    DOS_HEADER_LEN + COFF_HEADER_LEN + OPTIONAL_HEADER_LEN + SECTION_HEADER_LEN * section_count
 }
 
 /// Zeros up to where the next section starts in the file.
@@ -427,7 +418,6 @@ pub fn link{Threads}(
 
     let sections = layout.sections(heap, object, &data)
     mut file = layout.headers(heap, sections.as_slice(), object.entry())
-    let headers_len = file.len()
     end_section(&mut file)
     mut size = file.len()
     for section in &sections {
@@ -451,8 +441,7 @@ pub fn link{Threads}(
     let record_at = read_only_at + layout.record_addr - layout.read_only_addr + DEBUG_ENTRY_LEN
     put_u32_at(file.bytes.as_mut_slice(), record_at - 4, u32.from(record_at))
 
-    let section_headers_at = headers_len - SECTION_HEADER_LEN * sections.len()
-    mut debug = pdb.write(heap, object, &file.bytes[section_headers_at..headers_len])?
+    mut debug = pdb.write(heap, object, sections.as_slice())?
     identify(heap, file.bytes.as_mut_slice(), record_at + PDB_MARK.len(), &mut debug)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))

@@ -1729,10 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 32. Moves: `pdb.hype`, `pe.hype`
-
-- [ ] The files of [1.5](#15-module-layout). `pdb.write` then takes `sections: &[Section]` and parses no header back.
-
 ## Batch 33. The tables of the program
 
 Files: `sema/program/{package,frames,members,options,package_proof,progress}.hype`, `program.hype`, `drive.hype`, `drive/frame.hype`, `check/{offered,kept}.hype`.

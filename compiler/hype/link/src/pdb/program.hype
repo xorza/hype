@@ -1,15 +1,17 @@
 //! What the program is made of, the stream every other but the id's is found from.
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.assert
-use file.{File, next_multiple, u32_at}
+use file.{File, next_multiple}
 use object.Object
 use pdb.module.Module
 use pdb.numbers.{
-    AGE, GLOBALS, IMAGE_FILE_MACHINE_AMD64, MODULE, NO_STREAM, PUBLICS, SECTION_HEADERS,
-    SECTION_HEADER_LEN, SYMBOLS, TEXT,
+    AGE, GLOBALS, IMAGE_FILE_MACHINE_AMD64, MODULE, NO_STREAM, PUBLICS, SECTION_HEADERS, SYMBOLS,
+    TEXT,
 }
 use pdb.strings.Strings
+use pe.section.{EXECUTE, READ, Section, WRITE}
 
 /// The code as what one module gave: its section, its place there, its length and flags,
 /// the module, and no checksums.
@@ -29,9 +31,9 @@ local fn program_stream(
     object: &Object,
     module: &Module,
     names: &[&[u8]],
-    section_headers: &[u8],
+    sections: &[Section],
 ) -> File {
-    let characteristics = usize.from(u32_at(section_headers, 36))
+    let characteristics = sections[0].flags
     let code_len = object.code_len()
 
     mut modules = File.new(heap)
@@ -57,7 +59,7 @@ local fn program_stream(
     contributions.put_u32(0xeffe_0000 + 19_970_605)
     contribution(&mut contributions, code_len, characteristics)
 
-    let sections = section_map(heap, section_headers)
+    let sections = section_map(heap, sections)
     let files = files(heap, names)
     // The names of files changed as they were debugged: none.
     let changed = Strings.new(heap, &[])
@@ -104,21 +106,25 @@ comptime DATA_STREAM_COUNT: usize = 11
 comptime SECTION_HEADERS_DATA: usize = 5
 
 /// The sections in the form an older format had them.
-fn section_map(heap: Heap, section_headers: &[u8]) -> File {
-    assert(section_headers.len() % SECTION_HEADER_LEN == 0)
-    let section_count = section_headers.len() / SECTION_HEADER_LEN
-    let count = section_count + 1
+fn section_map(heap: Heap, sections: &[Section]) -> File {
+    let count = sections.len() + 1
     mut file = File.new(heap)
     file.put_u16(count)
     file.put_u16(count)
-    for nth in 0..section_count {
-        let header = nth * SECTION_HEADER_LEN
+    for (at:, item: section) in sections.iter().enumerate() {
         // Whether it is read, written and run, then that its addresses have 32 bits and that
         // it is a section.
-        let flags = u32_at(section_headers, header + 36)
-        let access = flags >> 30 & 1 | (flags >> 31 & 1) << 1 | (flags >> 29 & 1) << 2
-        let size = usize.from(u32_at(section_headers, header + 8))
-        map_entry(&mut file, usize.from(access) | 1 << 3 | 1 << 8, nth + 1, size)
+        mut flags = 1_usize << 3 | 1 << 8
+        for (nth:, access:) in &[
+            (nth: 0_usize, access: READ),
+            (nth: 1, access: WRITE),
+            (nth: 2, access: EXECUTE),
+        ] {
+            if section.flags & *access != 0 {
+                flags |= 1 << *nth
+            }
+        }
+        map_entry(&mut file, flags, at + 1, section.size)
     }
     // What is at an address of its own.
     map_entry(&mut file, 1 << 3 | 1 << 9, count, 0xffff_ffff)
