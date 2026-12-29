@@ -37,6 +37,19 @@ export struct Vec<T, A: Alloc = Heap> {
 @derive(Copy)
 struct Held { len: usize, room: usize, size: usize, align: usize }
 
+/// Moves what is held at `start` to memory for twice as many values as it has room for, or for `wanted` where they are more, and gives
+/// where that is and how many it has room for.
+@cold
+unsafe fn grown<A: Alloc>(
+    alloc: &A,
+    start: *mut u8,
+    held: Held,
+    wanted: usize,
+) -> (start: *mut u8, room: usize) {
+    let room = max(if held.room == 0 { ROOM_MIN } else { held.room * 2 }, wanted)
+    (start: unsafe { moved(alloc, start, held, room) }, room:)
+}
+
 /// Moves what is held at `start` to memory for `room` values, and gives where that is. It is one function for the lists of all types.
 @cold
 unsafe fn moved<A: Alloc>(alloc: &A, start: *mut u8, held: Held, room: usize) -> *mut u8 {
@@ -172,14 +185,18 @@ impl<T, A: Alloc> Vec<T, A> {
     /// Holds room for `wanted` values, more than there is. Apart, so that a push whose value has room is short.
     @cold
     fn grow(self: &mut Self, wanted: usize) {
-        let room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
-        self.set_room(max(room, wanted))
+        let (start:, room:) = unsafe { grown(&self.alloc, self.start.cast(), self.held(), wanted) }
+        self.start = start.cast()
+        self.room = room
+    }
+
+    fn held(self: &Self) -> Held {
+        Held(len: self.len, room: self.room, size: size_of<T>(), align: align_of<T>())
     }
 
     /// Moves the values to memory of `room` values, no fewer than there are.
     fn set_room(self: &mut Self, room: usize) {
-        let held = Held(len: self.len, room: self.room, size: size_of<T>(), align: align_of<T>())
-        self.start = unsafe { moved(&self.alloc, self.start.cast(), held, room) }.cast()
+        self.start = unsafe { moved(&self.alloc, self.start.cast(), self.held(), room) }.cast()
         self.room = room
     }
 
