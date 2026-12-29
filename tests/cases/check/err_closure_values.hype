@@ -289,3 +289,13 @@ fn given_away_late(heap: Heap) {
     }
     v.push(Box.new(heap, 1_i32))
 }
+
+// A call lends a closure that changes what it captured as `&mut`, for as long as it runs.
+fn seen_by_an_argument() {
+    mut total = 0_i32
+    mut count = |n: i32| total += n
+    let seen = &count
+    count(1)
+    lend_closure(seen)
+}
+fn lend_closure<T>(of: &T) { }

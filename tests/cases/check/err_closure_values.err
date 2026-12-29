@@ -265,3 +265,9 @@ src/main.hype:283:29: error: the closure moves `x` out, so it is called once: it
 src/main.hype:284:9: error: this value is not used: `.drop()` discards it
         inner()
         ^^^^^^^
+src/main.hype:295:5: error: `count` is lent, and the loan is still used: this lends it as `&mut`
+    count(1)
+    ^^^^^
+src/main.hype:294:16: note: lent here
+    let seen = &count
+               ^^^^^^

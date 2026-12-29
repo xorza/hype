@@ -55,23 +55,6 @@ Only what is added or changed. A type with no file named goes where the comment 
 
 ### `sema`: the checker
 
-**Two-phase borrows** (`check/fit.hype`, `check/call.hype`, `borrowck/loans.hype`). `given`, `given_to`, `offered` and `Checker.lent_as` lose their
-parameter `lend` and always make `Borrow.Mutable`. What builds a call then asks:
-
-```
-/// Lends `operand`, an argument, in two phases where it is a `&mut` lent on by its bare name: an `Expr.Ref` of
-/// `Borrow.Mutable` whose place has the node of the operand itself. Any other operand stays as it is.
-local fn reserve(checker: &mut Checker, operand: ExprId)
-```
-
-- `&mut v` that the source writes has a place with a node of its own, so it stays `Borrow.Mutable`, as `explicit` in `err_borrows.hype` asks. A coercion is an
-  `Expr.Unsize` or an `Expr.Unmark` around the loan, so it stays so too. C tells the two by the same comparison (`compiler/c/src/sema/check/call.c:52`).
-- Where the compiler itself lends a place to the call that it builds, the maker writes `Borrow.TwoPhase` as today, as the loan is the operand: the receiver
-  (`check/call.hype:1100`), the run of an `async` closure (`check/closure.hype:1396`), a compound assignment and an `Index` (`check/overload.hype:175, 252`) and what is lent late
-  (`mir/lower/late_places.hype:242`).
-- Invariant: the holder of a two-phase loan is an operand of a call. `pass_statement` (`borrowck/loans.hype`) asserts that no operand of a *statement* holds one, so a loan
-  that nothing would activate stops the compiler.
-
 **A closure's own moves** (`check/closure.hype`, then `check/captures.hype`):
 
 ```
@@ -1585,7 +1568,7 @@ types.ty_behind
 
 check_definitions(checker, part, next, end, pause) → definition              sema/check/definition, for drive.check_part
 ├─ body → Checker.expr
-│  ├─ call_function, call_fn, fn_arguments → given → reserve
+│  ├─ call_function, call_fn, fn_arguments → given
 │  ├─ closure → env_found(frame)
 │  ├─ taken, move_, drop_, captured_value, pattern → push_move
 │  ├─ pattern_of_value → unit_variant_pattern | payload_pattern | call_pattern ? Reported → push_variant
@@ -1706,7 +1689,7 @@ The graph of modules, by the imports of all packages: there is no cycle between 
 Those that the user chose say so, and nothing is open. Each goes to the `AGENTS.md` of its folder, or to a doc comment, with the batch that builds it.
 
 - **A coerced `&mut` is lent for the whole call.** Two phases are for an argument that is itself the reborrow, as in [rustc](https://doc.rust-lang.org/nightly/nightly-rustc/src/rustc_hir_typeck/coercion.rs.html), whose
-  `coerce_unsized` asks for no two-phase borrow, and as in C. The [guide](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html) lists the cases: a receiver, a reborrow in an argument and a compound assignment. Refused: following the holder through the coercion, which
+  `coerce_unsized` asks for no two-phase borrow, and as in C. The loan is one in two phases from the first use of what holds it, as the [guide](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html) has it, and the coercion is that use. Refused: following the holder through the coercion, which
   takes a little more (`fill(xs, xs.len())` of an array) and differs from both.
 - **The end of a large part is a call of its type's own function**, as rustc's [drop glue](https://rustc-dev-guide.rust-lang.org/mir/drop-elaboration.html) is a function of a type. Up to 16 steps are written out in place. Refused: a call for each part, which costs one
   where a part ends by one free. The 16 is a guess, to be set by the size and the time of a build of the compiler.
@@ -1745,17 +1728,6 @@ Each batch leaves the gate green: `cargo gate-self`, and the [C gate](../../comp
 batch names what it needs. Whoever addresses an item deletes it, and an empty batch with it. A decision of [1.6](#16-decisions) goes to the `AGENTS.md` of its folder with its batch.
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
-
-## Batch 1. Loans of a coerced `&mut`
-
-Files: `sema/check.hype`, `check/fit.hype`, `check/call.hype`, `check/closure.hype`, `borrowck/loans.hype`. **C** for the closure alone.
-
-- [ ] **Safe code reads freed memory** (run; C refuses). `check.hype:753` lends each argument as `Borrow.TwoPhase`, `check/fit.hype:398-414` then wraps it for a `&mut [T]`, a `&mut dyn Trait` or fewer marks, and `borrowck/loans.hype:153` activates only a loan
-  whose holder is the operand itself. So the loan stays a mere reservation: `both(v, &v[0])` with a `&mut dyn Grow`, `fill(xs, &xs[0])` and `two(xs, xs)` of slices are accepted. Make every loan `Borrow.Mutable`, drop the parameter `lend`, and have `call_function`,
-  `call_fn`, `fn_arguments` and the overloads call `reserve` on each finished operand. `&mut v` that the source writes is not reserved, as today.
-- [ ] **The same for a closure called by its name** (run; H and C accept it). `check/closure.hype:1168-1183`, `lent_as_fn`, writes the two-phase loan under an `Unsize` itself, so `let seen = &count`, `count(1)` and a use of `seen` pass. It becomes `Borrow.Mutable`. **C**: the same program is refused.
-- [ ] `pass_statement` asserts that no operand of a statement holds a two-phase loan.
-- [ ] Tests: `tests/cases/check/err_borrows.hype` gets, for each of a slice, a `dyn` and fewer marks, one with a `&` beside the `&mut` and one with two `&mut`; `err_closure_values.hype` the closure.
 
 ## Batch 2. Operators of narrow types
 
@@ -2154,6 +2126,10 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - [ ] Each row of a debug line walks up all scopes around it (`link/scopes.hype:71`, `object.hype:326`). Time a Windows build of a function of 10,000 `let`s. If it is over a tenth of the build, `ScopeTree.fill` keeps the path of the row before, and the nearest call of each scope.
 - [ ] `dyn_slot` (`sema/types/vtable.hype:260`) makes the list of all slots for one position. Drop it under half a percent of a check of the workspace.
 - [ ] A fetch loads every file of a commit to read its `.hype` and `.hon` (`packages/git.hype:259`). Time `--filter=blob:none` and a fetch of the listed ids against today's, for a repository of source alone and one with 500 MB beside it.
+
+## Changed
+
+- **Batch 1, a coerced `&mut` and a closure called by its name.** The borrow check makes a loan in two phases a `&mut` at the first use of what holds it, a statement as well as a call (`activate`, `borrowck/loans.hype`), which is rustc's own rule. So the checker keeps `lend` and has no `reserve`: one place holds for every maker of such a loan. The assertion of `pass_statement` would be wrong, as a call of an intrinsic is a statement that takes such a loan. The bootstrap refused the closure already.
 
 ## Looked at, and not taken
 

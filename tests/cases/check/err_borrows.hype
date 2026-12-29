@@ -1,6 +1,7 @@
 //- package.hon
 Package(name: "corpus.err_borrows")
 //- src/main.hype
+use core.marker.Send
 use core.ops.Destroy
 
 // `Buf` stands in for a `Vec`: it owns what it holds.
@@ -399,3 +400,21 @@ fn after_a_match(n: i64) {
     }
     show(first)
 }
+
+// A `&mut` that is taken as another reference is lent for the whole call.
+trait Grow { fn grow(self: &mut Self) }
+
+impl Grow for Buf {
+    fn grow(self: &mut Self) { self.first = 0 }
+}
+
+fn fill(to: &mut [i64], of: &i64) { }
+fn fill_both(a: &mut [i64], b: &mut [i64]) { }
+fn grow(of: &mut dyn Grow, beside: &i64) { of.grow() }
+fn grow_both(a: &mut dyn Grow, b: &mut dyn Grow) { }
+
+fn as_slice(all: &mut Array<i64, 4>) { fill(all, &all[0]) }
+fn as_slices(all: &mut Array<i64, 4>) { fill_both(all, all) }
+fn as_dyn(b: &mut Buf) { grow(b, &b.first) }
+fn as_dyns(b: &mut Buf) { grow_both(b, b) }
+fn unmarked(b: &mut dyn Grow + Send, n: &i64) { grow_both(b, b) }

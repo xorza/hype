@@ -149,16 +149,8 @@ fn pass(
                 for arg in args {
                     used(borrowck, at, read(*arg), state, each)
                 }
-                // A receiver lent in two phases is a `&mut` from its call on.
                 for arg in args {
-                    let holder = read(*arg) else { continue }
-                    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { continue }
-                    assert(mir.projection(holder.place).is_empty())
-                    let lent = borrowck.solved.loans[*loan].place
-                    used(borrowck, at, deep(lent, UseKind.Activate(*loan)), state, each)
-                    if state.contains(*loan) {
-                        state.insert(*loan, Phase.Activated)
-                    }
+                    activate(borrowck, at, *arg, state, each)
                 }
                 used(borrowck, at, shallow(dest, UseKind.Assign), state, each)
                 kill(borrowck, dest, state)
@@ -201,6 +193,7 @@ fn pass_statement(
         .StorageLive(..) => return,
     }
     borrowck.of.mir.each_operand(value, |operand| used(borrowck, at, read(operand), state, each))
+    borrowck.of.mir.each_operand(value, |operand| activate(borrowck, at, operand, state, each))
     match value {
         .Discriminant(place) | .Len(place) => {
             used(borrowck, at, deep(place, UseKind.Read), state, each)
@@ -237,6 +230,26 @@ fn pass_statement(
             }
         },
         _ => { },
+    }
+}
+
+/// Has the loan that `operand` holds, where it is one in two phases, be a `&mut` from here on: from the first
+/// use of what holds it, be that a call, a function of the compiler's or a coercion to another reference, as
+/// [rustc](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html) has it.
+fn activate(
+    borrowck: &Borrowck,
+    at: Point,
+    operand: Operand,
+    state: &mut LoanState,
+    mut each: &mut fn(Point, Use, &LoanState),
+) {
+    let holder = read(operand) else { return }
+    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { return }
+    assert(borrowck.of.mir.projection(holder.place).is_empty())
+    let lent = borrowck.solved.loans[*loan].place
+    used(borrowck, at, deep(lent, UseKind.Activate(*loan)), state, each)
+    if state.contains(*loan) {
+        state.insert(*loan, Phase.Activated)
     }
 }
 

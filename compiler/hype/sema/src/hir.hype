@@ -154,8 +154,8 @@ export enum Borrow {
     /// `&mut`: nothing but the reference reaches the place while it is used.
     Mutable,
     /// A `&mut` lent to a call, a method's `self` or a `&mut` passed on, in two phases: as a
-    /// `&` until the call, so its other arguments still read the place, and as a `&mut` from
-    /// the call on, as rustc lends one
+    /// `&` until the reference is used, by the call or a coercion, so the arguments evaluated before still
+    /// read the place, and as a `&mut` from there on, as rustc lends one
     /// ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
     TwoPhase,
     /// What a `match` holds while a later value or a guard runs: a `&` whose place, and each
