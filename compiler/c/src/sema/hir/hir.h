@@ -404,6 +404,8 @@ uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
 uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
+// Whether the name that `bound` binds, a pattern's `BOUND`, is a reference to what it matches.
+bool binds_loan(const Expr *bound);
 // Each expression stands at a node, whether a check or the lowering made it: a panic names its
 // place.
 Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first);

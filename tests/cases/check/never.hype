@@ -125,3 +125,28 @@ struct Bytes<comptime N: usize> { all: Array<u8, N> }
 fn sized(n: Never) {
     let Bytes(all:) = n
 }
+
+enum Held { Unit, One(value: i32), Two(left: i32, right: u8) }
+
+// A loop's variant is taken as one written out is, whole and in a part.
+impl Held {
+    fn turns(n: Never, pair: (a: Never, b: i32), lent: &(a: Never)) {
+        comptime for v in Self.variants {
+            if n is v(_) { }
+            if pair is (a: v(_), b: 1) { }
+            if lent is (a: v(_)) { }
+        }
+        match n {
+            comptime for v in Self.variants {
+                v(a) => { comptime for f in v.fields { let x: u8 = a.get<f>() } },
+            }
+        }
+    }
+}
+
+// Of the sides of a `|`, one that has a value says what a name is.
+fn sides(first: Result<i32, Never>, last: Result<Never, i32>, neither: Result<Never, Never>) {
+    let a: i32 = match first { Err(x) | Ok(x) => x }
+    let b: i32 = match last { Err(x) | Ok(x) => x }
+    let c: u8 = match neither { Err(x) | Ok(x) => x }
+}

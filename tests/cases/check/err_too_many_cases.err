@@ -1,3 +1,6 @@
 src/main.hype:3:11: error: these patterns have too many cases to check
     match a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a, a {
           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:56:11: error: these patterns have too many cases to check
+    match a, b, c, d, e {
+          ^^^^^^^^^^^^^

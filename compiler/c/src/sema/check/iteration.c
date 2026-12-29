@@ -226,11 +226,18 @@ Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown_type(), GIVEN);
     Type type = value->type;
-    if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
-        ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
-         (unbound_number(named_record(type)->generics.args[0].type) ||
-          !known_for(c, named_record(type)->generics.args[0].type, LI_NONE, source)))) {
+    if (!known_for(c, type, LI_INTO_ITERATOR, source)) {
         return unlooped(c, n);
+    }
+    if (is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) {
+        const Type limit = named_record(type)->generics.args[0].type;
+        if (unbound_number(limit)) {
+            type_needed(c, limit, source);
+            return unlooped(c, n);
+        }
+        if (!known_for(c, limit, LI_NONE, source)) {
+            return unlooped(c, n);
+        }
     }
     Binding *outer = c->bindings;
     Loop *enclosing = c->loop;

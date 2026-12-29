@@ -13,6 +13,8 @@ trait Zero { fn zero() -> Self }
 impl Zero for i32 { fn zero() -> i32 { 0 } }
 impl Zero for f32 { fn zero() -> f32 { 0.0 } }
 
+fn width<T: Zero>() -> u8 { 4 }
+
 fn names<T>() {
     comptime for f in T.fields { take(f.name) }
 }
@@ -51,6 +53,19 @@ fn arms<E>(e: &E, own: E) -> E {
 impl Point {
     fn own(self: &Point) {
         comptime for f in Self.fields { take(f.name) }
+    }
+}
+
+// The branch that a turn does not choose may be wrong for its field, in a closure and in a value too.
+impl Point {
+    fn turns() {
+        comptime for f in Self.fields {
+            let closure = || { comptime if f.type.is_number { width<f.type>() } else { 0_u8 } }
+            comptime VALUE = { comptime if f.type.is_number { width<f.type>() } else { 0_u8 } }
+            comptime F = f.type
+            let f = 1_i32
+            comptime HIDDEN = { comptime if F.is_number { width<F>() } else { 0_u8 } }
+        }
     }
 }
 

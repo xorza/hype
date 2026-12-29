@@ -46,3 +46,12 @@ fn of_floats() {
     let a = u8.wrapping_from(1.5)
     let b = char.from(1.5)
 }
+
+fn apply<T>(f: &fn(T), last: T) { }
+
+// Nothing states a type before the last argument does.
+fn before_stated() {
+    apply(|x| { let n = u32.from(x) }, 1_u8)
+    apply(|x| { let n = f32.checked_from(x) }, 1_u8)
+    apply(|x| { let n = char.from(x) }, 1_u8)
+}

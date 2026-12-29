@@ -514,7 +514,7 @@ static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const
             Binding *binding = part->value.binding;
             Expr *e = make_expr(c, n, BINDING, binding->type, NULL);
             e->value.binding = binding;
-            return same_type(binding->type, part->label->type) ? e : deref(c, n, e);
+            return binds_loan(part) ? deref(c, n, e) : e;
         }
     }
     const char *start =

@@ -302,10 +302,10 @@ fn payload_part(
     capture(checker, binding, node)
     let bound = checker.body.hir.bindings[binding].ty
     let value = checker.push(Expr.Binding(binding), bound, node)
-    if bound == ty || bound == checker.error {
-        value
-    } else {
-        checker.push(Expr.Deref(value), ty, node)
+    match checker.kind(bound) {
+        // Of a `Never` value each part is a `Never`, whatever the field is of.
+        .Ref(pointee:, ..) if bound != ty => checker.push(Expr.Deref(value), pointee, node),
+        _ => value,
     }
 }
 

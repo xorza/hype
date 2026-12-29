@@ -1,3 +1,101 @@
+main.Held.turns(n: Never, pair: (a: Never, b: i32), lent: &(a: Never)) -> ()
+  Block: ()
+    Block: ()
+      Block: ()
+        If: ()
+          cond: Is: bool
+            Struct: Never
+            Binding n: Never
+          then: Block: ()
+        If: ()
+          cond: Is: bool
+            Tuple: (a: Never, b: i32)
+              a: Struct: Never
+              b: Literal 1: i32
+            Binding pair: (a: Never, b: i32)
+          then: Block: ()
+        value: If: ()
+          cond: Is: bool
+            Deref: &(a: Never)
+              Tuple: (a: Never)
+                a: Struct: Never
+            Binding lent: &(a: Never)
+          then: Block: ()
+      Block: ()
+        If: ()
+          cond: Is: bool
+            Struct: Never
+              Wild: Never
+            Binding n: Never
+          then: Block: ()
+        If: ()
+          cond: Is: bool
+            Tuple: (a: Never, b: i32)
+              a: Struct: Never
+                Wild: Never
+              b: Literal 1: i32
+            Binding pair: (a: Never, b: i32)
+          then: Block: ()
+        value: If: ()
+          cond: Is: bool
+            Deref: &(a: Never)
+              Tuple: (a: Never)
+                a: Struct: Never
+                  Wild: Never
+            Binding lent: &(a: Never)
+          then: Block: ()
+      Block: ()
+        If: ()
+          cond: Is: bool
+            Struct: Never
+              Wild: Never
+              Wild: Never
+            Binding n: Never
+          then: Block: ()
+        If: ()
+          cond: Is: bool
+            Tuple: (a: Never, b: i32)
+              a: Struct: Never
+                Wild: Never
+                Wild: Never
+              b: Literal 1: i32
+            Binding pair: (a: Never, b: i32)
+          then: Block: ()
+        value: If: ()
+          cond: Is: bool
+            Deref: &(a: Never)
+              Tuple: (a: Never)
+                a: Struct: Never
+                  Wild: Never
+                  Wild: Never
+            Binding lent: &(a: Never)
+          then: Block: ()
+    value: Match: ()
+      Arm: ()
+        Struct: Never
+        Block: ()
+          value: Block: ()
+      Arm: ()
+        Struct: Never
+          Binding a: Never
+        Block: ()
+          value: Block: ()
+            Block: ()
+              Let x: u8
+                Binding a: Never
+      Arm: ()
+        Struct: Never
+          Binding a#1: Never
+          Binding a#2: Never
+        Block: ()
+          value: Block: ()
+            Block: ()
+              Let x#1: u8
+                Binding a#1: Never
+            Block: ()
+              Let x#2: u8
+                Binding a#2: Never
+      Binding n: Never
 main.apart(n: Never) -> i32
   Block: Never
     Let: Never
@@ -414,6 +512,38 @@ main.same(value: T) -> T
       Binding value: T
 main.show(view: View) -> ()
   Block: ()
+main.sides(first: Result<i32, Never>, last: Result<Never, i32>, neither: Result<Never, Never>) -> ()
+  Block: ()
+    Let a: i32
+      Match: i32
+        Arm: i32
+          Or: Result<i32, Never>
+            Variant Err: Result<i32, Never>
+              error: Binding x: Never
+            Variant Ok: Result<i32, Never>
+              value: Binding x: i32
+          Binding x: i32
+        Binding first: Result<i32, Never>
+    Let b: i32
+      Match: i32
+        Arm: i32
+          Or: Result<Never, i32>
+            Variant Err: Result<Never, i32>
+              error: Binding x#1: i32
+            Variant Ok: Result<Never, i32>
+              value: Binding x#1: Never
+          Binding x#1: i32
+        Binding last: Result<Never, i32>
+    Let c: u8
+      Match: Never
+        Arm: Never
+          Or: Result<Never, Never>
+            Variant Err: Result<Never, Never>
+              error: Binding x#2: Never
+            Variant Ok: Result<Never, Never>
+              value: Binding x#2: Never
+          Binding x#2: Never
+        Binding neither: Result<Never, Never>
 main.sized(n: Never) -> ()
   Block: ()
     Let: Never

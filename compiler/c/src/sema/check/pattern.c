@@ -143,7 +143,12 @@ static void share_names(Pattern p, Expr *e, Binding *first, const Binding *outer
                                             .text = combine(p.c->arena, "the sides of `|` bind `",
                                                             b->name, "` as `mut` and not")});
         }
-        (void)require_type(p.c, e->node, other->type, b->type);
+        if (other->type.kind == NEVER) {
+            // No value comes by the sides before, so this one says what the name is.
+            other->type = b->type;
+        } else {
+            (void)require_type(p.c, e->node, other->type, b->type);
+        }
         e->value.binding = other;
     }
     for (Expr *child_expr = e->first; child_expr; child_expr = child_expr->next) {
@@ -250,6 +255,18 @@ static Expr *patterns_alone(Pattern p, const Node *n) {
         }
     }
     return recovery;
+}
+// The parts of `variant`, a pattern, as those of a `Never` value, which is of no variant.
+static Expr *parts_alone(Checker *c, const Expr *variant) {
+    Expr *parts = make_expr(c, variant->node, STRUCT, primitive("Never"), NULL);
+    Expr **tail = &parts->first;
+    for (const Expr *part = variant->first; part; part = part->next) {
+        Expr *copy = make_expr(c, part->node, part->kind, part->type, NULL);
+        copy->value = part->value;
+        *tail = copy;
+        tail = &copy->next;
+    }
+    return parts;
 }
 static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *variant) {
     Checker *c = p.c;
@@ -471,11 +488,13 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                                "sides of `|` bind the same names")});
             return make_expr(c, n, WILD, type, NULL);
         }
-        if (type.kind != NEVER) {
+        // No value of `Never` is made, so its parts are of `Never` too.
+        const bool never = type.kind == NEVER;
+        if (!never) {
             (void)require_type(c, n, type, turn->value.owner);
         }
-        type = turn->value.owner;
-        Expr *e = make_expr(c, n, VARIANT, type, NULL);
+        const Type owner = turn->value.owner;
+        Expr *e = make_expr(c, n, VARIANT, owner, NULL);
         e->value.variant = v;
         Expr **tail = &e->first;
         if (!v->count && pat->kind != N_WILDCARD) {
@@ -485,18 +504,18 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             name->payload = e;
         }
         for (size_t i = 0; i < v->count; ++i) {
-            const Member *field = &record_of(type)->members[v->start + i];
+            const Member *field = &record_of(owner)->members[v->start + i];
             Pattern part = p;
             if (i) {
                 part.outer = c->bindings;
             }
             part.payload = e;
-            Expr *value = read_pattern(part, pat, field->type);
+            Expr *value = read_pattern(part, pat, never ? type : field->type);
             value->label = field;
             *tail = value;
             tail = &value->next;
         }
-        return e;
+        return never ? parts_alone(c, e) : e;
     }
     p.never = type.kind == NEVER;
     if (p.never && (n->kind == N_TUPLE || n->kind == N_UNIT)) {

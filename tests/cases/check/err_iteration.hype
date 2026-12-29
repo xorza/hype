@@ -1,6 +1,8 @@
 //- package.hon
 Package(name: "hype.core")
 //- src/main.hype
+use core.range.Range
+
 // `for` goes through ranges of integers, arrays and slices it is lent, and iterators; only an
 // index leaves an end of a range out, and a pattern of `for` matches every value.
 @lang(option)
@@ -45,3 +47,8 @@ impl Iterator for Countdown {
 fn unmoved(countdown: Countdown) {
     for n in countdown { }
 }
+
+fn apply<T>(range: Range<T>, f: &fn(Range<T>), last: T) { }
+
+// The type is asked for where the loop is, before the last argument states it.
+fn stated_later() { apply(0..3, |range| { for i in range.move() { } }, 5_u8) }

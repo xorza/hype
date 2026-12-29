@@ -48,17 +48,29 @@ comptime STEPS_MAX: usize = 1 << 16
 /// The most arms that are written for what a `match` leaves out.
 comptime ARMS_MAX: usize = 100
 
-/// What the check finds.
-@derive(Eq)
-local enum Finding {
-    /// A value no arm matches, as a pattern is written, and the enum it is of where that is one
-    /// that may gain it. `arms` are what would cover all, where they are asked for.
-    Missing(value: String, grows: Option<DefId>, arms: Option<MissingArms>),
-    /// An arm, or a side of `|`, that no value reaches past `covered`, after which none does.
-    Unreachable(side: Side, covered: Side),
-    /// The patterns have more cases than are checked.
-    TooComplex,
+/// What the arms of a `match`, or one pattern, cover.
+local struct Coverage {
+    /// The arms and the sides of `|` that no value reaches, in their order.
+    pub unreachable: Vec<Unreachable>,
+    /// A value that none of them matches.
+    pub missing: Option<Missing>,
 }
+
+/// `side`, which no value reaches past `covered`.
+@derive(Copy)
+local struct Unreachable { pub side: Side, pub covered: Side }
+
+local struct Missing {
+    /// The value, as a pattern is written.
+    pub value: String,
+    /// The enum that it is of, where that is one that may gain it.
+    pub grows: Option<DefId>,
+    /// What would cover all, where it is asked for.
+    pub arms: Option<MissingArms>,
+}
+
+/// The patterns have more cases than are checked, or one takes more steps.
+local struct TooComplex { }
 
 /// What a check looks for beside what is wrong.
 @derive(Copy, Eq)
@@ -295,9 +307,6 @@ struct Check {
     listed: Option<NodeId>,
 }
 
-/// The step bound was reached.
-struct TooComplex { }
-
 impl Usefulness {
     /// The types of the fields of a constructor of `ty`.
     fn field_tys(self: &Self, heap: Heap, ty: TyId, ctor: Ctor) -> Vec<TyId> {
@@ -323,9 +332,7 @@ impl Usefulness {
         found
     }
 
-    /// Checks a `match`'s arms, in their order, or the pattern of a `let`, against values of
-    /// `tys`: each arm and each side of `|` in it no value reaches, then values none of the arms
-    /// matches. The arms from `looped` on may be reached by none, and a loop's variants are those
+    /// What a `match`'s arms, in their order, or the pattern of a `let` cover of the values of `tys`. The arms from `looped` on may be reached by none, and a loop's variants are those
     /// an enum gains, too.
     local fn check(
         self: &Self,
@@ -334,8 +341,7 @@ impl Usefulness {
         looped: Option<usize>,
         tys: &[TyId],
         wanted: Wanted,
-        findings: &mut Vec<Finding>,
-    ) {
+    ) -> Result<Coverage, TooComplex> {
         mut check = Check(
             of: self,
             heap:,
@@ -349,10 +355,7 @@ impl Usefulness {
             is_growing: looped is None,
             listed: None,
         )
-        if check.check(arms, looped else arms.len(), tys, wanted, findings) is Err(_) {
-            findings.clear()
-            findings.push(Finding.TooComplex)
-        }
+        check.check(arms, looped else arms.len(), tys, wanted)
     }
 }
 
@@ -363,8 +366,7 @@ impl Check {
         reached: usize,
         tys: &[TyId],
         wanted: Wanted,
-        findings: &mut Vec<Finding>,
-    ) -> Result<(), TooComplex> {
+    ) -> Result<Coverage, TooComplex> {
         mut alternatives: Vec<Alternative> = Vec.new(self.heap)
         mut runs = Vec.new(self.heap)
         for arm in arms {
@@ -393,19 +395,31 @@ impl Check {
                 }
             }
         }
+        mut unreachable: Vec<Unreachable> = Vec.new(self.heap)
         for nth in 0..reached {
             let run = cases.runs[nth]
-            if !items_of(is_useful.as_slice(), run).iter().any(|useful| *useful) {
+            let of_run = items_of(is_useful.as_slice(), run)
+            if of_run.iter().all(|useful| *useful) {
+                continue
+            }
+            if !of_run.iter().any(|useful| *useful) {
                 mut of_arm: Vec<usize> = Vec.new(self.heap)
                 for case in run {
                     of_arm.push(case)
                 }
                 let covered = self.covered_cases(first, &cases, Side.Arm(nth), of_arm.as_slice())?
-                findings.push(Finding.Unreachable(side: Side.Arm(nth), covered:))
+                unreachable.push(Unreachable(side: Side.Arm(nth), covered:))
                 continue
             }
             for case in run {
-                self.unreached_sides(first, &cases, is_useful.as_slice(), run, case, findings)?
+                self.unreached_sides(
+                    first,
+                    &cases,
+                    is_useful.as_slice(),
+                    run,
+                    case,
+                    &mut unreachable,
+                )?
             }
         }
         mut wilds: Vec<usize> = Vec.new(self.heap)
@@ -413,6 +427,7 @@ impl Check {
             wilds.push(self.flat(*ty, FlatKind.Wild))
         }
         let all = Before(end: cases.alternatives.len(), arm: arms.len())
+        mut missing: Option<Missing> = None
         if self.case(first, wilds.as_slice(), all)? is Some(witness) {
             mut value = String.new(self.heap)
             mut grows: Option<DefId> = None
@@ -427,9 +442,9 @@ impl Check {
             } else {
                 None
             }
-            findings.push(Finding.Missing(value: value.move(), grows:, arms: arms.move()))
+            missing = Some(Missing(value: value.move(), grows:, arms: arms.move()))
         }
-        Ok(())
+        Ok(Coverage(unreachable: unreachable.move(), missing: missing.move()))
     }
 
     /// The arms that cover what the rows of `first` do not, each asked for as if those before it were there: `wilds`
@@ -574,7 +589,7 @@ impl Check {
         is_useful: &[bool],
         run: Run,
         nth: usize,
-        findings: &mut Vec<Finding>,
+        unreachable: &mut Vec<Unreachable>,
     ) -> Result<(), TooComplex> {
         for ChosenSide(pat:, around:, ..) in &cases.alternatives[nth].sides {
             mut with_side: Vec<usize> = Vec.new(self.heap)
@@ -601,7 +616,7 @@ impl Check {
             if is_outer_useful {
                 let side = Side.Pat(*pat)
                 let covered = self.covered_cases(first, cases, side, with_side.as_slice())?
-                findings.push(Finding.Unreachable(side:, covered:))
+                unreachable.push(Unreachable(side:, covered:))
             }
         }
         Ok(())

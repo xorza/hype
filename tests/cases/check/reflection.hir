@@ -26,6 +26,54 @@ main.Parts.part<Single>(self: &Single) -> i32
               Variant Text: Piece
                 value: Literal "no fields": &Str
                 width: Literal 0: usize
+main.Point.HIDDEN() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<f32>: u8
+main.Point.HIDDEN() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<i32>: u8
+main.Point.HIDDEN() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Literal 0: u8
+main.Point.VALUE() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<f32>: u8
+main.Point.VALUE() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<i32>: u8
+main.Point.VALUE() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Literal 0: u8
+main.Point.comptime() -> bool
+  Literal false: bool
+main.Point.comptime() -> bool
+  Literal false: bool
+main.Point.comptime() -> bool
+  Literal false: bool
+main.Point.comptime() -> bool
+  Literal true: bool
+main.Point.comptime() -> bool
+  Literal true: bool
+main.Point.comptime() -> bool
+  Literal true: bool
+main.Point.comptime() -> bool
+  Literal true: bool
+main.Point.comptime() -> bool
+  Literal true: bool
+main.Point.comptime() -> bool
+  Literal true: bool
 main.Point.own(self: &Point) -> ()
   Block: ()
     value: Block: ()
@@ -38,6 +86,48 @@ main.Point.own(self: &Point) -> ()
       Block: ()
         value: Call take: ()
           Literal "tag": &Str
+main.Point.turns() -> ()
+  Block: ()
+    value: Block: ()
+      Block: ()
+        Let closure: main.Point.turns.{closure#0}
+          Closure: main.Point.turns.{closure#0}
+        Literal (): ()
+        Literal (): ()
+        Let f: i32
+          Literal 1: i32
+        Literal (): ()
+      Block: ()
+        Let closure#1: main.Point.turns.{closure#1}
+          Closure: main.Point.turns.{closure#1}
+        Literal (): ()
+        Literal (): ()
+        Let f#1: i32
+          Literal 1: i32
+        Literal (): ()
+      Block: ()
+        Let closure#2: main.Point.turns.{closure#2}
+          Closure: main.Point.turns.{closure#2}
+        Literal (): ()
+        Literal (): ()
+        Let f#2: i32
+          Literal 1: i32
+        Literal (): ()
+main.Point.turns.{closure#0}() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<i32>: u8
+main.Point.turns.{closure#1}() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Call width<f32>: u8
+main.Point.turns.{closure#2}() -> u8
+  Block: u8
+    value: Chosen 0: u8
+      Block: u8
+        value: Literal 0: u8
 main.WIDE() -> bool
   Gt: bool
     Literal 4: u8
@@ -260,3 +350,6 @@ main.variants<Shape>() -> ()
       Block: ()
         value: Call take: ()
           Literal "Circle": &Str
+main.width() -> u8
+  Block: u8
+    value: Literal 4: u8

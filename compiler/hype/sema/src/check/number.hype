@@ -7,9 +7,8 @@ use check.Checker
 use check.call.{arguments_alone, unnamed_arg}
 use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
-use check.fit.taken
+use check.fit.{known, not_known, taken}
 use check.pattern.push_pat
-use check.resolved.resolved
 use core.marker.Copy
 use core.panic.panic
 use hir.{Expr, ExprId, Pat}
@@ -99,7 +98,7 @@ local fn conversion(
         return checker.error_expr(node)
     }
     let from = checker.ty(value)
-    let from = resolved(checker, from)
+    let from = known(checker, from, checker.node(value))
     let is_integer = is_integer(checker, from)
     let to_number = target == ConvertTy.Number(ConvertTy.Char.number())
     let is_taken = match target, checker.kind(from) {
@@ -230,11 +229,8 @@ local fn value_call(
 fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: NodeId) -> ExprId {
     let int = match checker.kind(ty) {
         .Int(int) => int,
-        // A number whose type nothing states yet is reported here, and is the error from here on.
-        .Infer(var) => {
-            let at = checker.names.at(checker.node(value))
-            checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
-            checker.body.infer.bind(var, checker.error)
+        .Infer(..) => {
+            not_known(checker, ty, checker.node(value)).drop()
             return checker.error_expr(node)
         },
         _ => panic("an integer has the function"),

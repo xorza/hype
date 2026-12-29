@@ -11,12 +11,12 @@ use check.construct.{has_fields, positional_field}
 use check.expect.{Expect, FieldsOf, Use}
 use check.fit.{Unify, adapted, allowed, coerced, could_be, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
-use check.pattern.push_pat
+use check.pattern.{push_pat, push_variant}
 use check.pending.{Question, ask}
 use check.place.place
 use check.reflection.variant_of_name
 use check.resolved.resolved
-use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
+use check.statement.{Leaves, arm_of, jump_from_defer, match_of}
 use collections.id.NO_RUN
 use collections.list_pool.no_ids
 use core.marker.Copy
@@ -199,7 +199,7 @@ local fn variant_of(
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
 local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.first_token(node)
-    jump_from_defer(checker, EVERY_LOOP, token).drop()
+    jump_from_defer(checker, Leaves.Function, token).drop()
     let at = checker.names.at_token(token)
     let ret = exit_result(
         checker,
@@ -226,7 +226,7 @@ local fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(token)
     let other = SemaError.Check(CheckError.TryReturn(item: held.item, at:))
     let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
-    jump_from_defer(checker, EVERY_LOOP, token).drop()
+    jump_from_defer(checker, Leaves.Function, token).drop()
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
 }
 
@@ -426,7 +426,7 @@ local fn variant_pat(
         Some(held) => checker.body.hir.pat_lists.push(&[held]),
         None => no_ids(),
     }
-    push_pat(checker, Pat.Variant(variant:, fields:), fallible.ty, node)
+    push_variant(checker, variant, fields, fallible.ty, node)
 }
 
 /// The error bound as `held`, of the type `error`, as the function's result `ret` holds

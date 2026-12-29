@@ -197,8 +197,12 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<Through,
                 let bound = known_or_assoc(checker, bound, iterable)
                 match checker.kind(bound) {
                     .Int(int) => return Through.Range(ty: int, limits:),
-                    // A literal with no type is reported as the body ends.
-                    .Infer(..) | .Error => fail checker.names.assert_reported(),
+                    .Error => fail checker.names.assert_reported(),
+                    // A number, whose type is asked for here, whatever states it after this.
+                    .Infer(..) => {
+                        not_known(checker, bound, iterable).drop()
+                        fail checker.names.assert_reported()
+                    },
                     .NeverTy => return Through.Unmade,
                     _ => { },
                 }
@@ -467,7 +471,7 @@ fn iterate(
     }
     let scope = checker.names.scope.locals_mark()
     let item = pattern_top(checker, pattern, Part.given(option.value))
-    checker.body.pending.matched.push(Matched.Pat(item))
+    checker.body.pending.matched.push(Matched.Total(item))
     let present = variant_pat(checker, option, PRESENT, Some(item), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.scope.leave(scope)

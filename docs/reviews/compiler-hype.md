@@ -1729,19 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 6. What the arms and the patterns say
-
-Files: `sema/check/{pattern,matched,usefulness,statement,iteration,construct,fallible,comptime_value,number}.hype`, `resolve/scope.hype`. **C** for what is marked.
-
-- [ ] **A loop's variant pattern on a `Never` stops both compilers** (run: H panics at `program/adt.hype:148`, C ends by a segmentation fault). `payload_pattern`, `check/pattern.hype:903`, pushes the row by hand. All three builders end in `push_variant`. **C** as well.
-- [ ] **A `for` over a range whose type a later argument states stops both compilers** (run: H at `program/reported.hype:15`, C says that it is wrong itself). `check/iteration.hype:200`: the arm `.Infer(..)` calls `not_known`, and so does `bit_count`. **C** as well.
-- [ ] **A `comptime if` in a closure or a `comptime` value of a turn has every branch checked** (run; C accepts). `is_chosen_alone`, `check/comptime_value.hype:667`, asks `Scope.is_in_turn`. `outer_scope` hands a hidden `Reflected` on too.
-- [ ] `u32.from(x)` of what nothing states says "converts a number, and this is a type not known yet" (run, both). `conversion` in `check/number.hype` calls `known`. **C** as well.
-- [ ] **`Err(x) | Ok(x)` of a `Result<i32, Never>` is a mismatch, and the other order is right** (run, both). `bind` takes the later side's type where the first is a `Never`. **C** as well, and `DESIGN.md:1072` says so of a `|`.
-- [ ] `Matched`, `Coverage`, `Leaves`, `wrong_pat`, `call_pattern` and `variant_form` as declared. Two panics and six copies of one way out go. The errors keep their order: what is unreachable, then the missing value.
-- [ ] `unreached_sides` (`usefulness.hype:570`) first asks whether every case of the arm is useful, and `bound_by` (`pattern.hype:1245`) compares the names of one arm alone.
-- [ ] Tests: `never.hype` and `run/never_values.hype` with `v(_)`, `v(a)` and a part of a tuple, and both orders of `|`; `reflection.hype` with the closure and the value; `err_iteration.hype`; 1,024 and 1,280 cases in `err_too_many_cases.hype`; 100 and 101 arms left out in `ide/actions_tests.hype:150`.
-
 ## Batch 7. Moves: `usefulness.hype`
 
 Needs batch 6, which changes what moves.
@@ -2085,6 +2072,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 3, the alignment and the tests of `Kept`.** `.Ref` asks for the alignment too, as `from_parts` makes a reference that nothing held to it, and the bootstrap asks the same of a slice, a `dyn` and an address that is a number. What a kept reference leads to is a value each in `err_comptime_undefined.hype`, which holds both compilers, and not a table in a new `machine/kept/tests.hype`, which would hold one.
 - **Batch 4, what ends a run that has too much.** `word_of` gives no `Full`: an identity is of a datum or of a step's pointer, and comptime takes 100 million steps, so there are always more. A panic's text past `HEAP_BYTES_MAX` takes the steps that are left, in the bootstrap too, which had no bound either. A write over a part of a pointer leaves the rest a part of one, where the list forgot it.
 - **Batch 5, `fn` types wait for the structs**: an open type names what was written (`FnSources.Open(Id<OpenFn>)`) and not `ByRule` or `Named`, as a supertrait's `Self` is put in before the structs are read and the rule goes by what was written; the walk is `types/open_fns.hype`. `refuse_overlaps` was left out: a header holds only types as written, and one by the rule and one with a `from` are equal only where that `from` is an error, so no two impls of a right program become one. C settles in the same two steps.
+- **Batch 6, `Coverage`**: `coverage_of` gives the errors to tell beside the `Coverage`, as the arms lend what a report changes. C asks `binds_loan` whether a pattern lends, which it told by two types that differ, and so took `Err(x) | Ok(x)` for a loan.
 
 ## Found
 

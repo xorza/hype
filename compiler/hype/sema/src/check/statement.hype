@@ -18,7 +18,7 @@ use check.resolved.resolved
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
 use collections.list_pool.IdList
-use core.cmp.max
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{panic, unreachable}
@@ -206,9 +206,8 @@ local fn let_beside(
 ) -> ExprId {
     let pat = pattern_beside(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
-    let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.body.pending.matched.push(Matched.Let(expr))
-    expr
+    checker.body.pending.matched.push(Matched.Total(pat))
+    checker.push(Expr.Let(pat:, value:), checker.unit, node)
 }
 
 /// `defer call`: the call is checked as a statement, and no jump leaves it.
@@ -234,13 +233,18 @@ fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     checker.push(Expr.Defer(call), checker.unit, node)
 }
 
-/// How many loops a `return` leaves.
-local comptime EVERY_LOOP = 0xffff_ffff_ffff_ffff_usize
+/// What a jump leaves.
+@derive(Copy, Eq)
+local enum Leaves {
+    /// The innermost loop, or a turn of it.
+    Loop,
+    Function,
+}
 
 /// Whether a jump, written as `token`, would leave the deferred call it is in, which is reported.
-local fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: TokenId) -> bool {
+local fn jump_from_defer(checker: &mut Checker, leaves: Leaves, token: TokenId) -> bool {
     let is_leaving = match checker.flow.defer_loops {
-        Some(loops) => checker.flow.loops.len() - loops < loops_left,
+        Some(loops) => leaves == Leaves.Function || checker.flow.loops.len() == loops,
         None => false,
     }
     if is_leaving {
@@ -509,9 +513,8 @@ fn is_(
     }
     let scrutinee = scrutinee(checker, of, &[pat])
     let rest = rest_of(checker, pat, node)
-    let expr = checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
-    checker.body.pending.matched.push(Matched.Is(expr:, is_of_loop:))
-    expr
+    checker.body.pending.matched.push(Matched.Is(pat:, is_of_loop:))
+    checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
 }
 
 /// The body of a loop, and whether a `break` leaves the loop.
@@ -527,7 +530,7 @@ local fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_lef
 
 /// A `break` or a `continue`.
 local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
-    let is_told = jump_from_defer(checker, 1, checker.names.first_token(node))
+    let is_told = jump_from_defer(checker, Leaves.Loop, checker.names.first_token(node))
     let innermost = checker.flow.loops.last().map(|frame| *frame)
     match innermost {
         Some(.Runs(has_break)) => {
@@ -548,7 +551,7 @@ local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
 
 local fn return_(checker: &mut Checker, value: Option<NodeId>, node: NodeId) -> ExprId {
     let token = checker.names.first_token(node)
-    jump_from_defer(checker, EVERY_LOOP, token).drop()
+    jump_from_defer(checker, Leaves.Function, token).drop()
     let ret = checker.flow.ret else {
         let at = checker.names.at_token(token)
         checker.names.error(SemaError.Check(CheckError.OutsideFunction(at))).drop()

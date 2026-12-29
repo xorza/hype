@@ -19,6 +19,10 @@ bool is_place(const Expr *value) {
     return value->kind == BINDING || value->kind == PROJECT || value->kind == DEREF ||
            value->kind == INDEX || value->kind == SLICE;
 }
+bool binds_loan(const Expr *bound) {
+    const Type held = bound->value.binding->type;
+    return reference(held) && same_type(*element_of(held), bound->type);
+}
 Expr *new_expr(Arena *arena, const Node *node, ExprKind kind, Type type, Expr *first) {
     assert(node);
     Expr *e = NEW(arena, Expr, 1);
@@ -273,7 +277,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         if (b->mutable) {
             write_string(out, "mut ");
         }
-        if (!same_type(b->type, expr->type)) {
+        if (binds_loan(expr)) {
             write_string(out, b->type.kind == MUT_REF ? "&mut " : "&");
         }
         show_binding(out, b);

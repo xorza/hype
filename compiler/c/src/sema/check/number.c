@@ -100,7 +100,10 @@ Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Bu
     c->invalid_hint = false;
     Expr *value = check_argument(c, arg, unknown_type(), GIVEN);
     c->invalid_hint = outer;
-    const Type from = value->type;
+    if (!known_for(c, value->type, LI_NONE, arg)) {
+        return make_expr(c, n, CALL, unknown_type(), NULL);
+    }
+    const Type from = resolve_type(c->arena, value->type);
     if (from.kind == UNKNOWN || from.kind == NEVER) {
         return value;
     }

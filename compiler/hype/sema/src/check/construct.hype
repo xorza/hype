@@ -69,9 +69,7 @@ local fn unit_variant(
     node: NodeId,
 ) -> ExprId {
     if has_fields(checker, def, variant) {
-        let at = checker.names.at(node)
-        let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
+        variant_form(checker, FieldsOwner.Variant(def:, variant:), node).drop()
         return checker.error_expr(node)
     }
     let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
@@ -84,6 +82,12 @@ local fn unit_variant(
 /// fields.
 local fn has_fields(checker: &Checker, def: DefId, variant: usize) -> bool {
     !variants(checker.names.program, def)[variant].fields.is_empty()
+}
+
+/// Reports what `of` is written as at `node`: with fields where it has none, or with none where it has some.
+local fn variant_form(checker: &mut Checker, of: FieldsOwner, node: NodeId) -> Reported {
+    let at = checker.names.at(node)
+    checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:)))
 }
 
 /// An array value, `[a, b, c]`: its values evaluated as written, each of the type of the
@@ -546,9 +550,7 @@ local fn variant_value(
     node: NodeId,
 ) -> ExprId {
     if !has_fields(checker, def, variant) {
-        let at = checker.names.at(node)
-        let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
+        variant_form(checker, FieldsOwner.Variant(def:, variant:), node).drop()
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }

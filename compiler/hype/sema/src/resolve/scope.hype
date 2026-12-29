@@ -1,6 +1,7 @@
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
@@ -186,6 +187,12 @@ impl Scope {
         self.hidden.push((name:, local: before))
     }
 
+    /// Whether this is in a turn of a `comptime for`: a name declared here stands for a field or a
+    /// variant, though another may hide it.
+    pub fn is_in_turn(self: &Self) -> bool {
+        self.hidden.iter().any(|each| is_turn(each.local) || is_turn(self.local(each.name)))
+    }
+
     /// The names that a body declares here, the innermost first, each as often as it is declared,
     /// with what it stands for.
     pub fn declared_names(self: &Self, heap: Heap) -> Vec<(name: Symbol, local: Local)> {
@@ -199,10 +206,14 @@ impl Scope {
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
-    /// them, written to `out`: its bindings as ones it cannot read.
+    /// them, written to `out`: its bindings as ones it cannot read. What a turn stands for is among
+    /// them where another name hides it.
     pub fn outer_scope(self: &Self, out: &mut Vec<(name: Symbol, local: Local)>) {
         out.clear()
-        for (name:, ..) in &self.hidden {
+        for (name:, local: before) in &self.hidden {
+            if is_turn(*before) && *before is Some(before) {
+                out.push((name: *name, local: before))
+            }
             let item = {
                 let local = self.local(*name) else { panic("a name declared is visible") }
                 let local = match local {
@@ -235,6 +246,11 @@ impl Scope {
             self.visible.insert(name, before).drop()
         }
     }
+}
+
+/// Whether `local` is what a turn of a `comptime for` stands for.
+fn is_turn(local: Option<Local>) -> bool {
+    local is Some(.Reflected(.Field(..) | .Variant(..)))
 }
 
 /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an

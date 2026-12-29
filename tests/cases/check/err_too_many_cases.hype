@@ -42,3 +42,21 @@ fn cases(a: bool) -> i32 {
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => 17,
     }
 }
+
+enum Four { A, B, C, D }
+
+// 4 to the 5th cases are as many as are checked.
+fn most(a: Four, b: Four, c: Four, d: Four, e: Four) {
+    match a, b, c, d, e {
+        .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D => { },
+    }
+}
+
+enum Five { A, B, C, D, E }
+
+// 5 for each of the 256 before it are too many.
+fn too_many(a: Four, b: Four, c: Four, d: Four, e: Five) {
+    match a, b, c, d, e {
+        .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D, .A | .B | .C | .D | .E => { },
+    }
+}

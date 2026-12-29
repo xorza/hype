@@ -85,3 +85,12 @@ src/main.hype:44:23: error: a `char` is made of its number, an integer, and this
 src/main.hype:44:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b = char.from(1.5)
                       ^^^
+src/main.hype:51:34: error: nothing before this states its type: write it where the value is made
+    apply(|x| { let n = u32.from(x) }, 1_u8)
+                                 ^
+src/main.hype:52:42: error: nothing before this states its type: write it where the value is made
+    apply(|x| { let n = f32.checked_from(x) }, 1_u8)
+                                         ^
+src/main.hype:53:35: error: nothing before this states its type: write it where the value is made
+    apply(|x| { let n = char.from(x) }, 1_u8)
+                                  ^

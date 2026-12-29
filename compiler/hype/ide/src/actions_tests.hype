@@ -213,6 +213,22 @@ test "the arms that are left out are written" fn(heap: Heap) {
     ] {
         assert(offered(heap, *text, "").is_empty())
     }
+    // As many as are written, and one more.
+    for (count:, arms:) in &[(count: 100_usize, arms: 100_usize), (count: 101, arms: 0)] {
+        mut text = String.new(heap)
+        text.append("enum Many {")
+        for nth in 0..*count {
+            text.append(" V${nth},")
+        }
+        text.append(" }\nfn f(m: Many) { match ‹m { } }\n")
+        let found = if offered(heap, text.as_str(), "").is_empty() {
+            0
+        } else {
+            written(heap, text.as_str(), "", ARMS).as_str().split("=> not_implemented()").count() -
+                1
+        }
+        assert(found == *arms)
+    }
     assert(
         written(heap, "fn f(t: Option<&Str>) { match ‹t { None => { } } }\n", "", ARMS)
             .as_str()

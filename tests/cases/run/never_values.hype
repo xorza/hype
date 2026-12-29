@@ -55,13 +55,43 @@ fn stated_after() -> bool {
     true
 }
 
+enum Held { Unit, One(value: i32), Two(left: i32, right: u8) }
+
+impl Held {
+    fn turns(n: &fn() -> Never) -> i32 {
+        match n() {
+            comptime for v in Self.variants {
+                v(a) => {
+                    comptime for f in v.fields {
+                        return a.get<f>()
+                    }
+                },
+            }
+        }
+        0
+    }
+}
+
+/// The side that no value comes by is the first, or the last.
+fn sides(of: Result<i32, Never>) -> i32 {
+    let first = match of {
+        Err(x) | Ok(x) => x,
+    }
+    let last = match of {
+        Ok(x) | Err(x) => x,
+    }
+    first * 10 + last
+}
+
 fn main{Out}(heap: Heap) {
     if false {
         let later = [panic("later")]
         let pair: (a: i32, b: i32) = (a: panic("later"), b: 1)
         let mixed = [panic("later"), 1_u8]
         for x in panic("later")..1_u8 { }
-        Out.print(pair.a + i32.from(mixed[0]))
+        Out.print(pair.a + i32.from(mixed[0]) + Held.turns(|| panic("later")))
     }
-    Out.print("built ${told_of(heap, true).told()} ${called(heap, true)(3)} ${stated_after()}")
+    Out.print(
+        "built ${told_of(heap, true).told()} ${called(heap, true)(3)} ${stated_after()} ${sides(Ok(4))}",
+    )
 }

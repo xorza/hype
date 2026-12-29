@@ -177,7 +177,7 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
     const Expr *p = shape->pattern;
     if (p->kind == BOUND) {
         const Binding *name = p->value.binding;
-        const bool by_ref = !same_type(p->type, name->type);
+        const bool by_ref = binds_loan(p);
         if (phase == TENTATIVE) {
             if (!name->guard_slot && !by_ref) {
                 value = pointed_to(b->arena, value);
@@ -378,7 +378,7 @@ void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
 static bool lends_binding(const Shape *row, size_t count, const Binding *name) {
     for (size_t j = 0; j < count; j++) {
         const Expr *p = row[j].pattern;
-        if (p->kind == BOUND && p->value.binding == name && !same_type(p->type, name->type)) {
+        if (p->kind == BOUND && p->value.binding == name && binds_loan(p)) {
             return true;
         }
         if (row[j].fields &&
