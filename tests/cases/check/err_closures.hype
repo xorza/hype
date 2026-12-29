@@ -104,6 +104,11 @@ fn lend(f: fn()) {
     each_unit(&f)
 }
 
+fn lend_captured(f: fn()) {
+    let g = || each_unit(&f)
+    g()
+}
+
 fn each_unit(f: &fn()) { }
 
 struct Held<T> { value: T }

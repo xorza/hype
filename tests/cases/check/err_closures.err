@@ -74,187 +74,190 @@ src/main.hype:93:14: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:98:15: error: a `fn` held by value is called once, and is not lent: a `&fn` is called any number of times
     each_unit(&f)
               ^^
-src/main.hype:127:26: error: expected `&fn(&i32) -> &i32`, found `&fn(&i32) -> &i32`
+src/main.hype:102:26: error: a `fn` held by value is called once, and is not lent: a `&fn` is called any number of times
+    let g = || each_unit(&f)
+                         ^^
+src/main.hype:132:26: error: expected `&fn(&i32) -> &i32`, found `&fn(&i32) -> &i32`
     let a = apply(5_i32, f)
                          ^
 note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
-src/main.hype:129:22: error: expected `&fn() -> &i32`, found `&fn() -> &i32`
+src/main.hype:134:22: error: expected `&fn() -> &i32`, found `&fn() -> &i32`
     let c = Later(f: g)
                      ^
 note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
-src/main.hype:132:52: error: `Later` has no method `name`
+src/main.hype:137:52: error: `Later` has no method `name`
 fn of_written(l: &Later<&fn() -> &i32>) -> i32 { l.name() }
                                                    ^^^^
-src/main.hype:135:30: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:140:30: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, |x| x)
                              ^
-src/main.hype:136:29: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:141:29: error: the result refers to `x`, and what a closure gives for a type parameter holds no reference that a call lends it
     let b = hold(5_i32, |x| Held(value: x))
                             ^^^^^^^^^^^^^^
-src/main.hype:138:26: error: the result refers to `n`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:143:26: error: the result refers to `n`, and what a closure gives for a type parameter holds no reference that a call lends it
     let c = call(move || &n)
                          ^^
-src/main.hype:140:25: error: the result refers to `m`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:145:25: error: the result refers to `m`, and what a closure gives for a type parameter holds no reference that a call lends it
     let d = call_mut(|| &mut m)
                         ^^^^^^
-src/main.hype:146:18: error: `x` ends while a reference to it is still used
+src/main.hype:151:18: error: `x` ends while a reference to it is still used
         call(|| &x)
                  ^
-src/main.hype:147:5: note: it ends here
+src/main.hype:152:5: note: it ends here
     }
     ^
-src/main.hype:150:23: error: `x` ends while a reference to it is still used
+src/main.hype:155:23: error: `x` ends while a reference to it is still used
         call_once(|| &x)
                       ^
-src/main.hype:151:5: note: it ends here
-    }
-    ^
-src/main.hype:154:37: error: `|| &x` ends while a reference to it is still used
-        let give = Later(f: pass_on(|| &x))
-                                    ^^^^^
-src/main.hype:154:9: note: a value in no place ends with its statement
-        let give = Later(f: pass_on(|| &x))
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
-src/main.hype:154:41: error: `x` ends while a reference to it is still used
-        let give = Later(f: pass_on(|| &x))
-                                        ^
 src/main.hype:156:5: note: it ends here
     }
     ^
-src/main.hype:170:14: error: expected `&fn(&i32)`, found `&fn(&i32)`
+src/main.hype:159:37: error: `|| &x` ends while a reference to it is still used
+        let give = Later(f: pass_on(|| &x))
+                                    ^^^^^
+src/main.hype:159:9: note: a value in no place ends with its statement
+        let give = Later(f: pass_on(|| &x))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
+src/main.hype:159:41: error: `x` ends while a reference to it is still used
+        let give = Later(f: pass_on(|| &x))
+                                        ^
+src/main.hype:161:5: note: it ends here
+    }
+    ^
+src/main.hype:175:14: error: expected `&fn(&i32)`, found `&fn(&i32)`
     take_any(g)
              ^
 note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
-src/main.hype:186:30: error: the closure captures `player` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:191:30: error: the closure captures `player` by reference, and nothing is moved out of one: `move` captures it by value
     run(|| run(move || look(&player)))
                              ^^^^^^
-src/main.hype:192:23: error: `Lease` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+src/main.hype:197:23: error: `Lease` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
     run(move || look(&lease))
                       ^^^^^
-src/main.hype:198:5: error: expected a function
+src/main.hype:203:5: error: expected a function
     numbers[0](1)
     ^^^^^^^^^^
-src/main.hype:199:5: error: expected a function
+src/main.hype:204:5: error: expected a function
     half(1)(2)
     ^^^^^^^
-src/main.hype:200:5: error: expected a function
+src/main.hype:205:5: error: expected a function
     (half(1))(2)
     ^^^^^^^^^
-src/main.hype:201:5: error: expected a function
+src/main.hype:206:5: error: expected a function
     Player(hp: 1)(2)
     ^^^^^^^^^^^^^
-src/main.hype:208:26: error: `b` is already declared
+src/main.hype:213:26: error: `b` is already declared
     each_pair(|(a:, b:), b| { })
                          ^
-src/main.hype:208:21: note: the first is here
+src/main.hype:213:21: note: the first is here
     each_pair(|(a:, b:), b| { })
                     ^
-src/main.hype:209:19: error: `i32` is no tuple, and this pattern matches one
+src/main.hype:214:19: error: `i32` is no tuple, and this pattern matches one
     each_pair(|b, (a:, b:)| { })
                   ^^^^^^^^
-src/main.hype:209:24: error: `b` is already declared
+src/main.hype:214:24: error: `b` is already declared
     each_pair(|b, (a:, b:)| { })
                        ^
-src/main.hype:209:16: note: the first is here
+src/main.hype:214:16: note: the first is here
     each_pair(|b, (a:, b:)| { })
                ^
-src/main.hype:210:23: error: `n` is already declared
+src/main.hype:215:23: error: `n` is already declared
     each_pair(|n, mut n| { })
                       ^
-src/main.hype:210:16: note: the first is here
+src/main.hype:215:16: note: the first is here
     each_pair(|n, mut n| { })
                ^
-src/main.hype:211:15: error: the closure takes 3 parameters where its `fn` takes 2
+src/main.hype:216:15: error: the closure takes 3 parameters where its `fn` takes 2
     each_pair(|(a:, b:), a, c| { })
               ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:212:16: error: the field `b` is missing
+src/main.hype:217:16: error: the field `b` is missing
     each_pair(|(a:), _| { })
                ^^^^
-src/main.hype:213:16: error: the field `b` is missing
+src/main.hype:218:16: error: the field `b` is missing
     each_pair(|(a:, c:), _| { })
                ^^^^^^^^
-src/main.hype:213:21: error: `(a: i32, b: i32)` has no field `c`
+src/main.hype:218:21: error: `(a: i32, b: i32)` has no field `c`
     each_pair(|(a:, c:), _| { })
                     ^
-src/main.hype:214:26: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+src/main.hype:219:26: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
     each(|Player(hp: mut hp)| { })
                          ^^
-src/main.hype:218:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
+src/main.hype:223:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
     each_pair(|(a: 1, b:), _| { })
                ^^^^^^^^^^
-src/main.hype:235:9: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:240:9: error: nothing here states the argument of `T`: a call states it in `< >`
     one(count_of)
         ^^^^^^^^
-src/main.hype:236:9: error: `i32` does not implement `Named`
+src/main.hype:241:9: error: `i32` does not implement `Named`
     one(name_of)
         ^^^^^^^
-src/main.hype:227:15: note: required by this bound
+src/main.hype:232:15: note: required by this bound
 fn name_of<T: Named>(x: T) -> i32 { x.name() }
               ^^^^^
-src/main.hype:237:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
+src/main.hype:242:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
     one(second_of)
         ^^^^^^^^^
-src/main.hype:238:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
+src/main.hype:243:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
     first_of(borrow_second)
              ^^^^^^^^^^^^^
-src/main.hype:243:26: error: the result refers to `value`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:248:26: error: the result refers to `value`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, generic)
                          ^^^^^^^
-src/main.hype:244:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:249:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
     first_of(second_of)
              ^^^^^^^^^
-src/main.hype:245:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:250:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter holds no reference that a call lends it
     let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
                                                                  ^^^
-src/main.hype:250:12: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:255:12: error: an `unsafe fn` is called in an `unsafe` block
     run(|| tell(2))
            ^^^^^^^
-src/main.hype:256:8: error: expected `bool`, found a closure
+src/main.hype:261:8: error: expected `bool`, found a closure
     if f { return f }
        ^
-src/main.hype:256:19: error: expected `bool`, found a closure
+src/main.hype:261:19: error: expected `bool`, found a closure
     if f { return f }
                   ^
-src/main.hype:257:5: error: expected `bool`, found a closure
+src/main.hype:262:5: error: expected `bool`, found a closure
     f
     ^
-src/main.hype:262:5: error: expected `&fn(i32) -> i32`, found a closure
+src/main.hype:267:5: error: expected `&fn(i32) -> i32`, found a closure
     f
     ^
-src/main.hype:267:16: error: the closure captures `f` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:272:16: error: the closure captures `f` by reference, and nothing is moved out of one: `move` captures it by value
     let g = || f
                ^
-src/main.hype:269:27: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:274:27: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         if false { return two.value }
                           ^^^^^^^^^
-src/main.hype:270:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:275:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         two.value
         ^^^^^^^^^
-src/main.hype:279:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:284:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match s { .Circle(p) => { p.hp += 1 }, .Empty => { } })
                               ^
-src/main.hype:280:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:285:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| { if s is .Circle(p) { p.hp += 1 } })
                               ^
-src/main.hype:282:14: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:287:14: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
         let (a:, b:) = pair
              ^
-src/main.hype:285:46: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:290:46: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match s, t { .Circle(_), .Circle(p) => { p.hp += 1 }, _, _ => { } })
                                              ^
-src/main.hype:286:32: error: an arm has a pattern for each value matched: 3, and this one has 1
+src/main.hype:291:32: error: an arm has a pattern for each value matched: 3, and this one has 1
     call(|| match s, t, pair { .Circle(p) => { p.hp += 1 }, _, _, _ => { } })
                                ^^^^^^^^^^
-src/main.hype:287:24: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:292:24: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match &mut pair.b { p => { p.hp += 1 } })
                        ^^^^^^
-src/main.hype:294:30: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:299:30: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
     run(|| match s { .Circle(p) => { }, .Empty => { } })
                              ^
-src/main.hype:295:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:300:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
     run(move || match s { .Circle(p) => { }, .Empty => { } })
                                   ^
-src/main.hype:301:30: error: this operator does not take a closure
+src/main.hype:306:30: error: this operator does not take a closure
     change_each(&mut v, |n| *run *= 2)
                              ^^^

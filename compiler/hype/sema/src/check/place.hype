@@ -135,7 +135,8 @@ local fn reference(
     }
     let pointee = checker.ty(place)
     match checker.kind(pointee), reach(checker, place) {
-        .Fn(..), Some(.Owned) | None => {
+        .Fn(..), Some(.Borrowed(_)) => { },
+        .Fn(..), _ => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Place(PlaceError.LendsOwnedFn(at))).drop()
             return checker.error_expr(node)
