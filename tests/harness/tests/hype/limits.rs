@@ -260,6 +260,34 @@ fn many_errors_on_one_line_are_told_by_what_prints_of_it() {
     assert_eq!(run.stderr.matches(told).count(), count - 34);
 }
 
+/// The move behind a use is looked for by the blocks that lead to each: where every block was asked for each, the 200 uses
+/// past the 2,000 tests of this body took 16 seconds, and they take a twentieth of one. Only Linux is asked, whose shell bounds the time.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_move_far_from_its_uses_is_found_by_the_ways_there() {
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    let text = format!(
+        "use core.alloc.Heap\nuse core.string.String\n\nfn take(of: String) {{ }}\n\nfn f(heap: Heap, is_more: bool) {{\n    \
+         let of = String.new(heap)\n    mut count = 0_usize\n    take(of.move())\n{}{}}}\n\nfn main() {{ }}\n",
+        "    if is_more { count += 1 }\n".repeat(2000),
+        "    count += of.len()\n".repeat(200),
+    );
+    let program = Program::new("self/long", "moved_far", &text);
+    for compiler in Compiler::BOTH {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", "ulimit -c 0 && ulimit -t 5 && exec \"$@\"", "sh"])
+            .arg(compiler.path())
+            .args(["check", "."]);
+        let run = ended(&mut command, &program.folder());
+        assert_eq!(run.end, End::Status(1), "{}", run.stderr);
+        let told = "`of` was moved, and holds no value here";
+        assert_eq!(run.stderr.matches(told).count(), 1, "{}", run.stderr);
+    }
+}
+
 /// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
 /// in 133 MB, of which the library takes 103 and 13 are left for it to grow, and 4,000 more take 38 more. Only Linux holds a process to such a limit.
 #[test]

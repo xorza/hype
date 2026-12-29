@@ -1,0 +1,162 @@
+//! Finds the move behind a use of a place that may hold no value, for the error of it.
+
+use collections.bit_set.BitSet
+use collections.groups.Groups
+use core.alloc.Heap
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use mir.{Block, BlockId, ENTRY, Place, Point}
+use mir.lowered.Lowered
+use mir.move_paths.{Effect, MovePathId, MovePaths, effects_at}
+use syntax.node.NodeId
+
+/// The searches of one body.
+local struct MoveSearch {
+    paths: &MovePaths,
+    lowered: &Lowered,
+    /// The blocks that lead to each, found by the first search: most bodies have none.
+    preds: Groups<BlockId>,
+    /// The blocks a search has come to, each once, the nearest first.
+    queue: Vec<BlockId>,
+    is_queued: BitSet<Block>,
+    /// Those of the point that a search is at.
+    effects: Vec<Effect>,
+}
+
+/// What a way back through a block meets last of a path's value.
+@derive(Copy)
+enum Before {
+    /// The node that moved it out, and the point that does.
+    Moved(node: NodeId, at: Point),
+    /// It was given or ended here, so no move before this is the one looked for.
+    Given,
+    /// Neither: the way back goes on past the block's start.
+    Start,
+}
+
+impl MoveSearch {
+    local fn new(
+        heap: Heap,
+        paths: &MovePaths,
+        lowered: &Lowered,
+    ) -> MoveSearch from (paths, lowered) {
+        MoveSearch(
+            paths:,
+            lowered:,
+            preds: Groups.new(heap),
+            queue: Vec.new(heap),
+            is_queued: BitSet.new(heap, lowered.mir.blocks.len()),
+            effects: Vec.new(heap),
+        )
+    }
+
+    fn find_preds(self: &mut Self) {
+        let mir = &self.lowered.mir
+        self.preds.fill(mir.blocks.len(), ENTRY, |give| {
+            for block in mir.blocks.ids() {
+                for next in mir.successors(block) {
+                    give(next.index(), block)
+                }
+            }
+        })
+    }
+
+    /// Where the place is written whose move left `path` without a value at the point `at`, after its
+    /// effects `before`: the nearest on a way back from there on which nothing gave the path a value
+    /// again. A way back that reaches where the path's scope ended, or where the function starts, has no
+    /// move: a local is given its value before anything in its scope uses it.
+    local fn find(
+        self: &mut Self,
+        at: Point,
+        before: &[Effect],
+        path: MovePathId,
+    ) -> (moved: NodeId, is_of_earlier_turn: bool) {
+        let lowered = self.lowered
+        let mir = &lowered.mir
+        if self.preds.count() == 0 {
+            self.find_preds()
+        }
+        self.queue.clear()
+        self.is_queued.clear()
+        self.effects.clear()
+        self.effects.push_all(before)
+        mut from = at
+        mut next = 0_usize
+        loop {
+            match self.last_end(from, path) {
+                .Moved(node:, at: moved_at) => return (
+                    moved: node,
+                    is_of_earlier_turn: next > 0 && moved_at >= at,
+                ),
+                .Given => { },
+                .Start => for block in self.preds.of(from.block.index()) {
+                    if !self.is_queued.contains(*block) {
+                        self.is_queued.insert(*block)
+                        self.queue.push(*block)
+                    }
+                },
+            }
+            if next == self.queue.len() {
+                panic("a use after a move has the move on a way to it")
+            }
+            from = mir.end_of(self.queue[next])
+            next += 1
+            effects_at(mir, from, &mut self.effects)
+        }
+    }
+
+    /// What last took a path's value or gave it one in the block of the point `last`, up to that
+    /// point, of which `effects` has those to look at.
+    fn last_end(self: &mut Self, last: Point, path: MovePathId) -> Before {
+        let lowered = self.lowered
+        let mir = &lowered.mir
+        mut at = last
+        loop {
+            for nth in (0..self.effects.len()).rev() {
+                let effect_def = self.effects[nth]
+                let place = match effect_def {
+                    .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
+                    .Read(..) => continue,
+                }
+                let found = self.paths.find(mir, place)
+                if !found.is_exact || !self.paths.holds(found.path, path) {
+                    continue
+                }
+                // A place taken apart is moved out of where the scrutinee is written.
+                return match effect_def {
+                    .Move(..) | .Deinit(..) => {
+                        let node = read_after(lowered, at, &self.effects[..nth], place)
+                        Before.Moved(node: node else mir.node_of(at), at:)
+                    },
+                    // The end of what a pattern leaves of a value is of the value it took.
+                    .Drop(place) => match lowered.find_read(at, place) {
+                        Some(node) => Before.Moved(node:, at:),
+                        None => Before.Given,
+                    },
+                    .Write(..) | .Read(..) => Before.Given,
+                }
+            }
+            if at.statement == 0 {
+                return Before.Start
+            }
+            at.statement -= 1
+            effects_at(mir, at, &mut self.effects)
+        }
+    }
+}
+
+/// Where the read of `place` at a point is written that comes after its effects `before`.
+local fn read_after(
+    lowered: &Lowered,
+    at: Point,
+    before: &[Effect],
+    place: Place,
+) -> Option<NodeId> {
+    let earlier = before
+        .iter()
+        .filter(|effect_def| **effect_def is .Read(other) | .Move(other) && other == place)
+        .count()
+    lowered.nth_read(at, place, earlier)
+}

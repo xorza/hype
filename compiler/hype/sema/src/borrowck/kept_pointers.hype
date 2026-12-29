@@ -117,15 +117,17 @@ impl KeptPointers {
                 }
             },
             .Aggregate(..) | .Variant(..) | .Repeat(..) => {
-                mir.each_operand(value, |operand| {
+                for operand in mir.value_operands(value) {
                     if operand.place() is Some(from) {
                         self.pass_on(from.local, holder)
                     }
-                })
+                }
             },
             _ => { },
         }
-        mir.each_operand(value, |operand| self.read(operand))
+        for operand in mir.value_operands(value) {
+            self.read(operand)
+        }
         if value is .Ref(place: of, ..) | .Own(place: of, ..) | .Discriminant(of) {
             self.use_local(of.local)
         }

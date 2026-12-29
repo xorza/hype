@@ -160,8 +160,12 @@ fn pass_statement(
         },
         .StorageLive(..) => return,
     }
-    borrowck.of.mir.each_operand(value, |operand| used(borrowck, at, read(operand), state, each))
-    borrowck.of.mir.each_operand(value, |operand| activate(borrowck, at, operand, state, each))
+    for operand in borrowck.of.mir.value_operands(value) {
+        used(borrowck, at, read(operand), state, each)
+    }
+    for operand in borrowck.of.mir.value_operands(value) {
+        activate(borrowck, at, operand, state, each)
+    }
     match value {
         .Discriminant(place) | .Len(place) => {
             used(borrowck, at, deep(place, UseKind.Read), state, each)
@@ -379,8 +383,10 @@ local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError
     // are one place in the source: what both find is reported once.
     mut reported: Vec<(node: NodeId, loan: LoanId)> = Vec.new(heap)
     mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())
-    flow(borrowck, heap).visit(borrowck.of.mir.blocks.len(), &mut state, |block, state| {
-        pass(borrowck, block, state, |at, used, state| {
+    let starts = flow(borrowck, heap)
+    for block in borrowck.of.mir.blocks.ids() {
+        starts.enter(block, &mut state)
+        pass(borrowck, block, &mut state, |at, used, state| {
             let loan = forbidding(borrowck, used, state) else { return }
             if used.kind == UseKind.End {
                 if !is_end_reported.contains(loan) {
@@ -409,7 +415,7 @@ local fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError
                 ),
             )
         })
-    })
+    }
 }
 
 /// The step from the `nth` on that leads into a value: a range that another position follows is

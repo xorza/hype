@@ -78,20 +78,24 @@ impl MovePaths {
             keys.push(Key(local:, steps: Run.new(0, 0)))
         }
         mut emptied: BitSet<Local> = BitSet.new(heap, mir.locals.len())
+        mut effects: Vec<Effect> = Vec.new(heap)
         for at in mir.points() {
-            MovePaths.effects(mir, at, |effect_def| match effect_def {
-                .Move(place) | .Deinit(place) => {
-                    emptied.insert(place.local)
-                    let start = steps.len()
-                    for step in mir.projection(place) {
-                        steps.push(*step)
-                        let run = Run.new(start, steps.len())
-                        keys.push(Key(local: place.local, steps: run))
-                    }
-                },
-                .Drop(place) => emptied.insert(place.local),
-                .Read(..) | .Write(..) => { },
-            })
+            effects_at(mir, at, &mut effects)
+            for effect_def in &effects {
+                match *effect_def {
+                    .Move(place) | .Deinit(place) => {
+                        emptied.insert(place.local)
+                        let start = steps.len()
+                        for step in mir.projection(place) {
+                            steps.push(*step)
+                            let run = Run.new(start, steps.len())
+                            keys.push(Key(local: place.local, steps: run))
+                        }
+                    },
+                    .Drop(place) => emptied.insert(place.local),
+                    .Read(..) | .Write(..) => { },
+                }
+            }
         }
         keys.as_mut_slice().sort_by(|a, b| order(steps.as_slice(), *a, *b))
 
@@ -147,16 +151,17 @@ impl MovePaths {
 
     /// Whether the body moves a value out of a place or ends one anywhere: where it does
     /// neither, every place holds its value wherever it is read, and no drop is to decide.
-    pub fn has_ends(mir: &Mir) -> bool {
-        mut has_ends = false
+    pub fn has_ends(heap: Heap, mir: &Mir) -> bool {
+        mut effects = Vec.new(heap)
         for at in mir.points() {
-            MovePaths.effects(mir, at, |effect_def| {
-                if effect_def is .Move(..) | .Drop(..) | .Deinit(..) {
-                    has_ends = true
+            effects_at(mir, at, &mut effects)
+            for effect_def in &effects {
+                if *effect_def is .Move(..) | .Drop(..) | .Deinit(..) {
+                    return true
                 }
-            })
+            }
         }
-        has_ends
+        false
     }
 
     /// The path of a local.
@@ -205,50 +210,46 @@ impl MovePaths {
         }
         Found(path:, is_exact: true)
     }
+}
 
-    /// What the statement or the end of a block at a point does with the places it names, in
-    /// the order it does it: its operands as written, then what it writes, each after the
-    /// positions of the indexes it reads. A local's storage begins and ends around every use
-    /// of it, and does nothing to what it holds.
-    local fn effects(mir: &Mir, at: Point, mut each: &mut fn(Effect)) {
-        let block = &mir.blocks[at.block]
-        if at.statement == block.statements.len() {
-            match block.terminator {
-                .Switch(value:, ..) | .Assert(cond: value, ..) => read(mir, value, each),
-                .Call(args:, dest:, ..) => {
-                    for arg in mir.operands(args) {
-                        read(mir, *arg, each)
-                    }
-                    give(mir, Effect.Write(dest), each)
-                },
-                .Drop(place:, ..) => give(mir, Effect.Drop(place), each),
-                .Goto(..) | .Return => { },
-            }
-            return
-        }
-        let (place:, value:) = match mir.statements(at.block)[at.statement] {
-            .Assign(place:, value:) => (place:, value:),
-            .Deinit(place) => {
-                give(mir, Effect.Deinit(place), each)
-                return
+/// What the statement or the end of a block at a point does with the places it names, in the order it
+/// does it, to `effects`, which holds nothing else after: its operands as written, then what it writes,
+/// each after the positions of the indexes it reads. A local's storage begins and ends around every use
+/// of it, and does nothing to what it holds.
+local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) {
+    effects.clear()
+    let block = &mir.blocks[at.block]
+    if at.statement == block.statements.len() {
+        match block.terminator {
+            .Switch(value:, ..) | .Assert(cond: value, ..) => add_read(mir, value, effects),
+            .Call(args:, dest:, ..) => {
+                for arg in mir.operands(args) {
+                    add_read(mir, *arg, effects)
+                }
+                add(mir, Effect.Write(dest), effects)
             },
-            .StorageLive(..) | .StorageDead(..) => return,
+            .Drop(place:, ..) => add(mir, Effect.Drop(place), effects),
+            .Goto(..) | .Return => { },
         }
-        mir.each_operand(value, |operand| read(mir, operand, each))
-        match value {
-            .Ref(place:, ..) | .Discriminant(place) | .Len(place) => give(
-                mir,
-                Effect.Read(place),
-                each,
-            ),
-            // One that is the program's data stays that.
-            .Own(place:, ..) if mir.is_behind(place) => give(mir, Effect.Read(place), each),
-            // The `fn` owns the closure from here, where it stays.
-            .Own(place:, ..) => give(mir, Effect.Move(place), each),
-            _ => { },
-        }
-        give(mir, Effect.Write(place), each)
+        return
     }
+    let (place:, value:) = match mir.statements(at.block)[at.statement] {
+        .Assign(place:, value:) => (place:, value:),
+        .Deinit(place) => {
+            add(mir, Effect.Deinit(place), effects)
+            return
+        },
+        .StorageLive(..) | .StorageDead(..) => return,
+    }
+    for operand in mir.value_operands(value) {
+        add_read(mir, operand, effects)
+    }
+    if value.asked_place() is Some(asked) {
+        // The `fn` owns the closure from here, where it stays. One that is the program's data stays that.
+        let is_owned = value is .Own(..) && !mir.is_behind(asked)
+        add(mir, if is_owned { Effect.Move(asked) } else { Effect.Read(asked) }, effects)
+    }
+    add(mir, Effect.Write(place), effects)
 }
 
 /// The order of two places: a local's are together, and a place stands before what is inside it.
@@ -283,22 +284,22 @@ fn step_order(step: Projection) -> (kind: usize, field: usize) {
     }
 }
 
-/// Hands `each` what is done with a place, after the positions of the indexes it reads.
-fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
+/// Adds what is done with a place, after the positions of the indexes it reads.
+fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) {
     let place = match effect_def {
         .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
     }
     for local in mir.index_locals(place) {
-        each(Effect.Read(Place.whole(local)))
+        effects.push(Effect.Read(Place.whole(local)))
     }
-    each(effect_def)
+    effects.push(effect_def)
 }
 
-/// Hands `each` what reading an operand does.
-fn read(mir: &Mir, operand: Operand, mut each: &mut fn(Effect)) {
+/// Adds what reading an operand does.
+fn add_read(mir: &Mir, operand: Operand, effects: &mut Vec<Effect>) {
     match operand {
-        .Copy(place) => give(mir, Effect.Read(place), each),
-        .Move(place) => give(mir, Effect.Move(place), each),
+        .Copy(place) => add(mir, Effect.Read(place), effects),
+        .Move(place) => add(mir, Effect.Move(place), effects),
         .Const(..) => { },
     }
 }

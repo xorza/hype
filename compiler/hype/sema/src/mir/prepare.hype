@@ -2,7 +2,7 @@
 
 use collections.id.Run
 use core.iter.Iterator
-use mir.{Mir, Place}
+use mir.{Mir, Operand, Place}
 use program.Program
 use program.adt.{field_ty_in, variant_field_ty_in}
 use program.def.DefId
@@ -26,11 +26,37 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Repor
         prepare_ty(program, local.ty, &mir.env, def, errors)?
     }
     // The type of a place, which a statement asks below, is found by those on the way to it.
-    mut prepared: Result<(), Reported> = Ok(())
-    mir.places(|place| if prepared is Ok(_) {
-        prepared = prepare_place(program, mir, place, def, errors)
-    })
-    prepared?
+    // The position of an index is a number, whose layout is there.
+    for statement in &mir.statements {
+        match *statement {
+            .Assign(place:, value:) => {
+                prepare_place(program, mir, place, def, errors)?
+                for operand in mir.value_operands(value) {
+                    prepare_operand(program, mir, operand, def, errors)?
+                }
+                if value.asked_place() is Some(asked) {
+                    prepare_place(program, mir, asked, def, errors)?
+                }
+            },
+            .Deinit(place) => prepare_place(program, mir, place, def, errors)?,
+            .StorageLive(..) | .StorageDead(..) => { },
+        }
+    }
+    for block in &mir.blocks {
+        match block.terminator {
+            .Switch(value:, ..) | .Assert(cond: value, ..) => {
+                prepare_operand(program, mir, value, def, errors)?
+            },
+            .Call(args:, dest:, ..) => {
+                for operand in mir.operands(args) {
+                    prepare_operand(program, mir, *operand, def, errors)?
+                }
+                prepare_place(program, mir, dest, def, errors)?
+            },
+            .Drop(place:, ..) => prepare_place(program, mir, place, def, errors)?,
+            .Goto(..) | .Return => { },
+        }
+    }
     for statement in &mir.statements {
         match *statement {
             .Assign(value: .Measure(ty:, ..), ..) => {
@@ -81,6 +107,19 @@ fn prepare_ty(
     if !is_said {
         let at = program.def_location(def)
         program.report(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:))).drop()
+    }
+}
+
+fn prepare_operand(
+    program: &mut Program,
+    mir: &Mir,
+    operand: Operand,
+    def: DefId,
+    errors: usize,
+) -> Result<(), Reported> {
+    match operand.place() {
+        Some(place) => prepare_place(program, mir, place, def, errors),
+        None => Ok(()),
     }
 }
 

@@ -115,14 +115,18 @@ impl Liveness {
         // What is live where a continued block starts is live here, and is no one's list.
         if next == self.mir.blocks.len() || !continued.contains(BlockId.new(next)) {
             next_live.clear()
-            self.mir.successors(block, |next| for one in entry.entries(next.index()) {
-                next_live.insert(one.id, ())
-            })
+            for next in self.mir.successors(block) {
+                for one in entry.entries(next.index()) {
+                    next_live.insert(one.id, ())
+                }
+            }
             self.end_runs(|local| next_live.contains(local))
         }
-        self.mir.successors(block, |next| for one in entry.entries(next.index()) {
-            self.start_run(one.id, self.start)
-        })
+        for next in self.mir.successors(block) {
+            for one in entry.entries(next.index()) {
+                self.start_run(one.id, self.start)
+            }
+        }
     }
 
     /// Ends the runs of the locals that are not live before the point the walk came from last, all
@@ -225,12 +229,11 @@ impl Liveness {
             .Deinit(..) => return,
         }
         self.write(place)
-        self.mir.each_operand(value, |operand| self.read(operand))
-        match value {
-            .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => {
-                self.use_place(place)
-            },
-            _ => { },
+        for operand in self.mir.value_operands(value) {
+            self.read(operand)
+        }
+        if value.asked_place() is Some(asked) {
+            self.use_place(asked)
         }
     }
 

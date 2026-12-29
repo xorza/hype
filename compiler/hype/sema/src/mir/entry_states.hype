@@ -2,19 +2,16 @@
 
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
-use collections.slices.Slices
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
-use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use mir.{Block, BlockId, Case, ENTRY, Mir, Operand, Place, RESULT, Terminator}
-use program.layouts.NO_BOUNDS
-use syntax.node.NodeId
+use mir.{Block, BlockId, ENTRY, Mir}
+use mir.test_graph.graph
 
 /// What some rows of a table have where each block of a body starts, on the ways that lead there.
 /// A block that only the one before it leads to starts with what holds where that one ends, and
@@ -57,10 +54,10 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
             loop {
                 pass(block, state)
                 mut follower: Option<BlockId> = None
-                mir.successors(block, |next| {
+                for next in mir.successors(block) {
                     if continued.contains(next) {
                         follower = Some(next)
-                        return
+                        continue
                     }
                     let is_grown = if reached.contains(next) {
                         lists.join(next.index(), state, join)
@@ -73,59 +70,20 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
                         queued.insert(next)
                         from = min(from, next.index())
                     }
-                })
+                }
                 block = follower else { break }
             }
         }
         EntryStates(lists: lists.move(), continued: continued.move())
     }
 
-    /// Goes to each of the body's `block_count` blocks in turn with what holds where it starts, which
-    /// `pass` makes what holds where it ends.
-    pub fn visit(
-        self: &Self,
-        block_count: usize,
-        state: &mut SparseMap<T, V>,
-        mut pass: &mut fn(BlockId, &mut SparseMap<T, V>),
-    ) {
-        for nth in 0..block_count {
-            let block = BlockId.new(nth)
-            if !self.continued.contains(block) {
-                state.set(self.lists.entries(nth))
-            }
-            pass(block, state)
+    /// Has `state`, which is what holds where the block before `block` ends, be what holds where `block`
+    /// starts.
+    pub fn enter(self: &Self, block: BlockId, state: &mut SparseMap<T, V>) {
+        if !self.continued.contains(block) {
+            state.set(self.lists.entries(block.index()))
         }
     }
-}
-
-/// A body of nothing but blocks, each of which leads to those of `ways` at its position, two at most.
-@when(test)
-fn graph(heap: Heap, ways: &[&[usize]]) -> Mir {
-    mut mir = Mir(
-        blocks: Table.new(heap),
-        statements: Vec.new(heap),
-        nodes: Vec.new(heap),
-        locals: Table.new(heap),
-        projections: Slices.new(heap),
-        operands: Slices.new(heap),
-        cases: Slices.new(heap),
-        param_count: 0,
-        captured: Vec.new(heap),
-        env: NO_BOUNDS,
-    )
-    for to in ways {
-        let terminator = match to.len() {
-            0 => Terminator.Return,
-            1 => Terminator.Goto(BlockId.new(to[0])),
-            _ => Terminator.Switch(
-                value: Operand.Copy(Place.whole(RESULT)),
-                cases: mir.cases.push(&[Case(value: 0, target: BlockId.new(to[0]))]),
-                otherwise: BlockId.new(to[1]),
-            ),
-        }
-        mir.push_block(&[], terminator, NodeId.new(0)).drop()
-    }
-    mir
 }
 
 /// A body whose blocks give one row a value, and what the row has where each starts.
@@ -177,7 +135,7 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
     ]
     let row: Id<u8> = Id.new(0)
     for case in &cases {
-        let mir = graph(heap, case.ways)
+        let mir = graph(heap, case.ways, &[])
         mut pass = |block: BlockId, state: &mut SparseMap<u8, u8>| {
             if case.given[block.index()] is Some(value) {
                 state.insert(row, value)
@@ -198,11 +156,11 @@ test "a block starts with what the ways to it end with" fn(heap: Heap) {
         }
         mut starts: Vec<Option<u8>> = Vec.new(heap)
         state.clear()
-        states.visit(mir.blocks.len(), &mut state, |block, state| {
-            assert(block.index() == starts.len())
+        for block in mir.blocks.ids() {
+            states.enter(block, &mut state)
             starts.push(state.get(row))
-            pass(block, state)
-        })
+            pass(block, &mut state)
+        }
         assert(starts.as_slice() == case.starts)
     }
 }

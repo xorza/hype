@@ -313,11 +313,11 @@ impl Within {
 
     /// A value whose operands are read together, before it is written.
     fn value(self: &mut Self, program: &Program, mir: &Mir, value: Rvalue) {
-        match value {
-            .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => {
-                self.uses(program, mir, place)
-            },
-            _ => mir.each_operand(value, |operand| self.operand(program, mir, operand, None)),
+        if value.asked_place() is Some(place) {
+            self.uses(program, mir, place)
+        }
+        for operand in mir.value_operands(value) {
+            self.operand(program, mir, operand, None)
         }
     }
 
@@ -399,14 +399,14 @@ impl Within {
                 for word in 0..self.now.len() {
                     self.now[word] = self.now[word] & !ends[word] | adds[word]
                 }
-                mir.successors(block, |to| {
+                for to in mir.successors(block) {
                     let ins = self.ins.of_mut(to.index())
                     for word in 0..ins.len() {
                         let joined = ins[word] | self.now[word]
                         is_changed = is_changed || joined != ins[word]
                         ins[word] = joined
                     }
-                })
+                }
             }
             if !is_changed {
                 break

@@ -8,7 +8,7 @@ use core.vec.Vec
 use mir.{
     BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, callee_types,
 }
-use mir.move_paths.{Effect, MovePaths}
+use mir.move_paths.{Effect, effects_at}
 use program.Program
 use program.frame.WaitOf
 use types.frame.is_lent
@@ -39,7 +39,7 @@ impl Held {
         let heap = program.heap
         let count = mir.locals.len()
         let by_address = by_address(program, mir)
-        let flow = Flow(heap:, mir:, by_address: &by_address)
+        mut flow = Flow(heap:, mir:, by_address: &by_address, effects: Vec.new(heap))
         mut lent: BitSet<Local> = BitSet.new(heap, count)
         for statement in &mir.statements {
             match *statement {
@@ -100,6 +100,7 @@ impl Held {
                 HeldAt(block:, locals: locals.move(), named: named_at_end(program, mir, block)),
             )
         }
+        flow.drop()
         Held(
             waits: waits.move(),
             lent: lent.move(),
@@ -118,7 +119,7 @@ impl Held {
         among: &BitSet<Local>,
     ) -> Vec<BitSet<Local>> {
         let heap = program.heap
-        let flow = Flow(heap:, mir:, by_address: &self.by_address)
+        mut flow = Flow(heap:, mir:, by_address: &self.by_address, effects: Vec.new(heap))
         let count = mir.locals.len()
         mut found = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
         mut before: BitSet<Local> = BitSet.new(heap, count)
@@ -149,11 +150,15 @@ impl Held {
 fn named_at_end(program: &Program, mir: &Mir, block: BlockId) -> BitSet<Local> {
     mut named: BitSet<Local> = BitSet.new(program.heap, mir.locals.len())
     let at = Point(block:, statement: mir.blocks[block].statements.len())
-    MovePaths.effects(mir, at, |effect_def| match effect_def {
-        .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => {
-            named.insert(place.local)
-        },
-    })
+    mut effects = Vec.new(program.heap)
+    effects_at(mir, at, &mut effects)
+    for effect_def in &effects {
+        match *effect_def {
+            .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => {
+                named.insert(place.local)
+            },
+        }
+    }
     named
 }
 
@@ -174,7 +179,13 @@ fn by_address(program: &Program, mir: &Mir) -> BitSet<Local> {
 }
 
 /// What the statements of a body do to its locals.
-struct Flow { heap: Heap, mir: &Mir, by_address: &BitSet<Local> }
+struct Flow {
+    heap: Heap,
+    mir: &Mir,
+    by_address: &BitSet<Local>,
+    /// Those of the point that a walk is at.
+    effects: Vec<Effect>,
+}
 
 impl Flow {
     /// Whether a place is not in the frame: in what an address leads to.
@@ -187,7 +198,7 @@ impl Flow {
     }
 
     /// The locals that may hold a value where each block starts, by its index.
-    fn written_at_starts(self: &Self) -> Vec<BitSet<Local>> {
+    fn written_at_starts(self: &mut Self) -> Vec<BitSet<Local>> {
         mut found = self.nothing_at_starts()
         for nth in 0..self.mir.param_count {
             found[ENTRY.index()].insert(Mir.param(nth))
@@ -201,9 +212,11 @@ impl Flow {
                 for at in self.mir.points_of(block) {
                     self.step(at, &mut now, WithResult.Yes)
                 }
-                self.mir.successors(block, |next| if found[next.index()].union(&now) {
-                    is_grown = true
-                })
+                for next in self.mir.successors(block) {
+                    if found[next.index()].union(&now) {
+                        is_grown = true
+                    }
+                }
             }
             if !is_grown {
                 return found
@@ -212,10 +225,9 @@ impl Flow {
     }
 
     /// The locals something reads after each block starts, before they are written, by its index.
-    fn live_at_starts(self: &Self) -> Vec<BitSet<Local>> {
+    fn live_at_starts(self: &mut Self) -> Vec<BitSet<Local>> {
         mut found = self.nothing_at_starts()
         mut now: BitSet<Local> = BitSet.new(self.heap, self.mir.locals.len())
-        mut effects: Vec<Effect> = Vec.new(self.heap)
         let block_count = self.mir.blocks.len()
         // As above.
         loop {
@@ -223,11 +235,13 @@ impl Flow {
             for nth in (0..block_count).rev() {
                 let block = BlockId.new(nth)
                 now.clear()
-                self.mir.successors(block, |next| now.union(&found[next.index()]).drop())
+                for next in self.mir.successors(block) {
+                    now.union(&found[next.index()]).drop()
+                }
                 let statement_count = self.mir.blocks[block].statements.len()
                 for back in 0..=statement_count {
                     let at = Point(block:, statement: statement_count - back)
-                    self.unstep(at, &mut now, &mut effects)
+                    self.unstep(at, &mut now)
                 }
                 if found[block.index()].union(&now) {
                     is_grown = true
@@ -247,7 +261,7 @@ impl Flow {
     }
 
     /// What the statement or the block's end at a point does to which locals may hold a value.
-    fn step(self: &Self, at: Point, now: &mut BitSet<Local>, result: WithResult) {
+    fn step(self: &mut Self, at: Point, now: &mut BitSet<Local>, result: WithResult) {
         let is_end = at.statement == self.mir.blocks[at.block].statements.len()
         if !is_end {
             match self.mir.statements(at.block)[at.statement] {
@@ -263,17 +277,20 @@ impl Flow {
                 _ => { },
             }
         }
-        MovePaths.effects(self.mir, at, |effect_def| match effect_def {
-            .Move(place) | .Deinit(place) => if self.is_whole_local(place) {
-                now.remove(place.local)
-            },
-            .Write(place) => if !is_end || result is .Yes { self.write(place, now) },
-            .Read(..) | .Drop(..) => { },
-        })
+        effects_at(self.mir, at, &mut self.effects)
+        for effect_def in &self.effects {
+            match *effect_def {
+                .Move(place) | .Deinit(place) => if self.is_whole_local(place) {
+                    now.remove(place.local)
+                },
+                .Write(place) => if !is_end || result is .Yes { self.write(place, now) },
+                .Read(..) | .Drop(..) => { },
+            }
+        }
     }
 
     /// What was read after a point, as what is read after the one before it.
-    fn unstep(self: &Self, at: Point, now: &mut BitSet<Local>, effects: &mut Vec<Effect>) {
+    fn unstep(self: &mut Self, at: Point, now: &mut BitSet<Local>) {
         if at.statement == self.mir.blocks[at.block].statements.len() {
             if self.mir.blocks[at.block].terminator is .Return {
                 now.insert(RESULT)
@@ -288,10 +305,9 @@ impl Flow {
                 _ => { },
             }
         }
-        effects.clear()
-        MovePaths.effects(self.mir, at, |effect_def| effects.push(effect_def))
-        for back in (0..effects.len()).rev() {
-            match effects[back] {
+        effects_at(self.mir, at, &mut self.effects)
+        for back in (0..self.effects.len()).rev() {
+            match self.effects[back] {
                 .Read(place) | .Move(place) => now.insert(place.local),
                 .Write(place) => self.unwrite(place, now),
                 // Neither is code: what a value runs as it ends is written out.

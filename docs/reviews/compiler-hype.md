@@ -1729,15 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 27. Walks over a body
-
-Files: `sema/mir.hype`, `mir/{move_paths,dataflow,entry_states,elaborate,body_builder,prepare,held,lowered}.hype`, `borrowck/liveness.hype`, `ir/build/within.hype`.
-
-- [ ] `Successors`, `effects` into a list, and `Walk.step`, for closures that go through six layers and cannot stop. `Mir.places` becomes a loop in `prepare`. Held by the time of `hype check` of the compiler, which must not rise.
-- [ ] `Terminator.renumbered` for three copies.
-- [ ] `mover` (`dataflow.hype:378`) is quadratic in blocks for each error (read): a list of predecessors, made at the first error of a body.
-- [ ] Tests: a table of small graphs for `Dataflow`, with what holds of one path at each block.
-
 ## Batch 28. The register allocator's neighbours
 
 Files: `codegen/{moves,allocate,frame,select,check_plan,emit,lives,machine}.hype`, `codegen/{x86_64,aarch64}/assembler.hype`, `x86_64/shorten.hype`.
@@ -1851,6 +1842,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 20**: neither `LineCols` nor `PlaceWalk`: they count on from the place before, which a note between two errors is not, so such a line stayed square. `SourceFile` counts its characters by blocks of 1 KB once a place is far into a line, and `line_col`, `line_of` and `utf16_col` of any place then read 1 KB at most. The bootstrap stays as it is: it tells errors to the people who work on it alone.
 - Batch 22: a folder is shown by its whole real path where neither the short one nor the written one opens it, which Windows alone has. `CacheKind` and the ages stand in `cache.hype` and `made_store.hype`. The clock of the tests is a module, `packages/set_clock.hype`. `each_is_named` is a function, as a method stands beside its type.
 - **Batch 24, `TyPair`:** it holds a note in place of the enum `Apart`, which says in which part two types differ where both leave it out, as "`u16` stands where `u8` is asked for". An enum had one reader, which made this text of it.
+- **Batch 27**: `Walk.step` takes the body and gives the effect alone, as the elaborator writes to the body while it goes, and the walk itself says where it is (`at`, `state`, `before`); no `Seen`. `EntryStates.visit` is `enter`, with no closure. The search for the move behind an error is `MoveSearch`, in a file of its own. `pass` of `EntryStates.run` stays, as what a body does to the rows is what its two users differ in.
 
 ## Found
 

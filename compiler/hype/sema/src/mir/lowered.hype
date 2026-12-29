@@ -9,7 +9,7 @@ use core.panic.assert
 use core.vec.Vec
 use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection, Terminator}
 use mir.body_builder.BodyBuilder
-use mir.move_paths.MovePaths
+use mir.move_paths.effects_at
 use program.Program
 use program.def.DefId
 use program.ty.TyId
@@ -96,16 +96,20 @@ impl Lowered {
         program: &Program,
         found: &mut Vec<(node: NodeId, ty: TyId)>,
     ) {
+        mut effects = Vec.new(program.heap)
         for at in self.mir.points() {
-            MovePaths.effects(&self.mir, at, |effect_def| match effect_def {
-                .Move(place) => { self.moved_out(program, at, place, Taken.Moved, found) },
-                // One the body does not name is a `Box` made one of a `dyn`, whose parts
-                // the new one holds.
-                .Deinit(place) => if self.find_read(at, place) is Some(_) {
-                    self.moved_out(program, at, place, Taken.Apart, found)
-                } else { },
-                .Read(..) | .Write(..) | .Drop(..) => { },
-            })
+            effects_at(&self.mir, at, &mut effects)
+            for effect_def in &effects {
+                match *effect_def {
+                    .Move(place) => self.moved_out(program, at, place, Taken.Moved, found),
+                    // One the body does not name is a `Box` made one of a `dyn`, whose parts
+                    // the new one holds.
+                    .Deinit(place) => if self.find_read(at, place) is Some(_) {
+                        self.moved_out(program, at, place, Taken.Apart, found)
+                    },
+                    .Read(..) | .Write(..) | .Drop(..) => { },
+                }
+            }
         }
     }
 

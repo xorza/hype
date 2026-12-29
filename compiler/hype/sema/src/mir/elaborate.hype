@@ -9,11 +9,11 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{
-    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
-    Statement, Terminator,
+    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
+    Terminator,
 }
-use mir.dataflow.{Dataflow, State, may_hold, may_lack, step}
-use mir.move_paths.{Effect, MovePath, MovePathId, MovePaths}
+use mir.dataflow.{Dataflow, State, may_hold, may_lack}
+use mir.move_paths.{Effect, MovePath, MovePathId, effects_at}
 use program.Program
 use program.adt.{field_count, field_ty_in, is_enum}
 use program.ty.{TyId, TyKind}
@@ -122,27 +122,29 @@ impl Elaborator {
     /// Decides every `Drop`: its steps, and the paths whose flags they read. And numbers the
     /// blocks that stay.
     fn decide(self: &mut Self, heap: Heap) {
-        let flow = self.flow
-        flow.visit(heap, self.mir.blocks.len(), |block, state| {
-            let end = self.mir.end_of(block)
-            for statement in 0..end.statement {
-                step(&flow.paths, &self.mir, Point(block:, statement:), state, |_, _, _, _| { })
+        mut walk = self.flow.walk(heap, &self.mir)
+        while walk.step(&self.mir) is Some(effect_def) {
+            if effect_def is .Drop(place) {
+                self.decide_drop(walk.at.block, place, &walk.state)
             }
+        }
+        for block in self.mir.blocks.ids() {
             self.numbers.push(BlockId.new(self.kept_count))
-            if self.decide_end(block, state) {
+            let is_kept = match self.mir.blocks[block].terminator {
+                .Drop(next:, ..) => {
+                    assert(next.index() == block.index() + 1)
+                    !self.runs[block.index()].is_empty()
+                },
+                _ => true,
+            }
+            if is_kept {
                 self.kept_count += 1
             }
-            step(&flow.paths, &self.mir, end, state, |_, _, _, _| { })
-        })
+        }
     }
 
-    /// Decides the `Drop` a block may end in, where `state` holds, and says whether the block stays.
-    fn decide_end(self: &mut Self, block: BlockId, state: &State) -> bool {
-        let (place:, next:) = match self.mir.blocks[block].terminator {
-            .Drop(place:, next:) => (place:, next:),
-            _ => return true,
-        }
-        assert(next.index() == block.index() + 1)
+    /// Decides the `Drop` of `place` that `block` ends in, where `state` holds.
+    fn decide_drop(self: &mut Self, block: BlockId, place: Place, state: &State) {
         let start = self.steps.len()
         let found = self.flow.paths.find(&self.mir, place)
         if found.is_exact {
@@ -153,9 +155,7 @@ impl Elaborator {
             // wherever the place it is in is written to.
             self.steps.push(Step(place:, flag: None))
         }
-        let run = Run.new(start, self.steps.len())
-        self.runs[block.index()] = run
-        !run.is_empty()
+        self.runs[block.index()] = Run.new(start, self.steps.len())
     }
 
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
@@ -210,11 +210,6 @@ impl Elaborator {
 
     fn flag(self: &Self, path: MovePathId) -> Option<LocalId> {
         self.flags[path.index()]
-    }
-
-    /// The number a block of the body as lowered gets.
-    fn number(self: &Self, block: BlockId) -> BlockId {
-        self.numbers[block.index()]
     }
 
     /// Writes `value` to the flag of a path and of each path inside it that has one.
@@ -292,8 +287,7 @@ impl Elaborator {
                 self.follow(Effect.Write(dest), node)
             }
             for at in self.mir.points_of(id) {
-                effects.clear()
-                MovePaths.effects(&self.mir, at, |effect_def| effects.push(effect_def))
+                effects_at(&self.mir, at, &mut effects)
                 if at.statement == run.end() - run.start() {
                     // A call's arguments have left their places when it runs, and its result
                     // is there when it returns.
@@ -312,42 +306,21 @@ impl Elaborator {
                     self.follow(*effect_def, node)
                 }
             }
-            let terminator = match terminator {
-                .Goto(target) => Terminator.Goto(self.number(target)),
-                .Switch(value:, cases:, otherwise:) => {
-                    self.case_list.clear()
-                    for case in self.mir.cases(cases) {
-                        self.case_list.push(
-                            Case(value: case.value, target: self.numbers[case.target.index()]),
-                        )
-                    }
-                    Terminator.Switch(
-                        value:,
-                        cases: self.cases.push(self.case_list.as_slice()),
-                        otherwise: self.number(otherwise),
-                    )
-                },
-                .Call(callee:, args:, dest:, next:) => Terminator.Call(
-                    callee:,
-                    args:,
-                    dest:,
-                    next: self.number(next),
-                ),
-                .Drop(place:, next:) => {
-                    let steps = self.runs[slot]
-                    if steps.is_empty() {
-                        continue
-                    }
-                    let found = self.flow.paths.find(&self.mir, place)
-                    let path = found.is_exact.then(|| found.path)
-                    self.steps_to(steps, path, self.number(next), node)
-                },
-                .Assert(cond:, kind:, next:) => Terminator.Assert(
-                    cond:,
-                    kind:,
-                    next: self.number(next),
-                ),
-                .Return => Terminator.Return,
+            let terminator = if terminator is .Drop(place:, next:) {
+                let steps = self.runs[slot]
+                if steps.is_empty() {
+                    continue
+                }
+                let found = self.flow.paths.find(&self.mir, place)
+                let path = found.is_exact.then(|| found.path)
+                self.steps_to(steps, path, self.numbers[next.index()], node)
+            } else {
+                terminator.renumbered(
+                    self.numbers.as_slice(),
+                    &self.mir.cases,
+                    &mut self.cases,
+                    &mut self.case_list,
+                )
             }
             let end = self.statements.len()
             blocks.push(Block(statements: Run.new(start, end), terminator:, node:)).drop()
