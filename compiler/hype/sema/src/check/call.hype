@@ -26,7 +26,7 @@ use check.reflection.{
     Asked, field_by_name, get, holds_items, is_reflected, payload_field, reflected_len,
     variant_of_name,
 }
-use check.resolved.resolved
+use check.resolved.{behind_references, resolved}
 use check.traits.{
     has_bound_method, infer_stated, may_have_method, no_method, oblige, trait_call,
     trait_candidates, trait_method,
@@ -501,13 +501,8 @@ fn method_call(
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
     mut found: Option<(def: DefId, args: ArgsId)> = None
     loop {
-        mut ty = checker.ty(receiver)
-        loop {
-            match checker.kind(ty) {
-                .Ref(pointee:, ..) => { ty = pointee },
-                _ => break,
-            }
-        }
+        let ty = checker.ty(receiver)
+        let ty = behind_references(checker, ty)
         let ty = known_or_assoc(checker, ty, base)
         if value_function(checker, ty, checker.names.token_text(name)) is Some(function) {
             if takes_none(checker, method, args, node) is Some(error) {

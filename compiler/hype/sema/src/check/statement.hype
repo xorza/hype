@@ -7,7 +7,7 @@ use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
 use check.flow.LoopFrame
-use check.literal.{constant, marks, settle}
+use check.literal.{marks, settle, usize_constant}
 use check.matched.Matched
 use check.pattern.{
     Bound, BoundIn, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of,
@@ -30,13 +30,11 @@ use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
 use program.error.pattern_error.PatternError
 use program.error.resolve_error.ResolveError
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use resolve.lang.is_lang_variant
 use resolve.types
 use syntax.node.{Mutability, NodeId, NodeList}
-use syntax.number_type.IntType
 use syntax.token.{TokenId, TokenKind}
-use value.Value
 
 /// What the arms of a `match` give.
 @derive(Copy)
@@ -381,9 +379,8 @@ fn arm(
     let value = match run.values {
         .Written => checker.expr(value, run.given.expect),
         .Places => {
-            let place = u64.from(checker.walk.arms.len() - run.mark)
-            let ty = checker.names.intern(TyKind.Int(IntType.Usize))
-            constant(checker, Value.Int(ty: IntType.Usize, bits: place), ty, value)
+            let place = checker.walk.arms.len() - run.mark
+            usize_constant(checker, place, value)
         },
     }
     checker.names.scope.leave(scope)

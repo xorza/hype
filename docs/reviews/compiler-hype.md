@@ -1729,16 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 35. Small types of the checker
-
-Files: `sema/check/{definition,lowering,format,literal,reflection,statement,iteration,place,number,fallible}.hype`, `program/lang_shapes/`, `program/intrinsic_shapes.hype`. Needs batch 34. **C** for the message of `.2x`.
-
-- [ ] `BodyStart` for two counts handed through four functions.
-- [ ] `Format.style`: `.2x` is no form, and is told so.
-- [ ] `usize_constant` and `Checker.usize_ty` for seven sites in three ways. `convert` for `low_bits`, `IntType.unsigned()` for its copy (`format.hype:256`), `Parse` for `count_of` if it refuses the same, and `behind_references` for three loops.
-- [ ] `ShapeBuilder`, so a finished table is not added to.
-- [ ] Small: `x[mark..]` at `check/pattern.hype:1035` and `check/construct.hype:192`; `resolved` on what `checker.ty` gave (`scrutinee`, `conversion`); `Marks` (`check/literal.hype:189`) needs no `Show` and is `local`.
-
 ## Batch 36. Moves: `drive/`, `value/`
 
 - [ ] `drive/reach.hype`, `instantiate.hype` and `placing.hype`, and the exceptions of `layers.rs` with them. The test of `value/nan.hype` goes to `value/bin_op.hype`. `Returned`, `Unkept`, `BlockData`, `result` and `text_of` go to `machine/kept.hype`.

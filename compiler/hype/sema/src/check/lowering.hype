@@ -55,12 +55,11 @@ pub fn lower_body(
     def: DefId,
     root: ExprId,
     signature: Signature,
-    param_count: usize,
-    error_count: usize,
-    dyn_count: usize,
 ) -> Option<Mir> {
-    refuse_dyns(&mut checker.names, dyn_count)
+    let start = checker.body.start
+    refuse_dyns(&mut checker.names, start.dyn_count)
     let tables = replace(&mut checker.body.hir, HirTables.new(checker.heap))
+    let param_count = checker.names.program.types.lists[signature.params].len()
     let hir = Hir(tables: tables.move(), param_count:, root:)
     // Only a body with nothing wrong goes on: one with an error says less than was
     // written.
@@ -72,7 +71,7 @@ pub fn lower_body(
     }
     let is_bound_unread = is_bound_unread(program, def)
     let program = &*checker.names.program
-    if program.told.errors().len() != error_count ||
+    if program.told.errors().len() != start.error_count ||
             is_bound_unread ||
             !hir.is_whole(program, signature.ret, &env) {
         program.assert_reported().drop()

@@ -69,6 +69,7 @@ pub struct Checker {
     pub same: SameRegions,
     pub unit: TyId,
     pub bool_ty: TyId,
+    pub usize_ty: TyId,
     pub never: TyId,
     /// `&Str`, a string literal's.
     pub text_ref: TyId,
@@ -81,6 +82,7 @@ impl Checker {
         mut names = Resolver.new(program, module)
         let unit = names.intern(TyKind.Unit)
         let bool_ty = names.intern(TyKind.Bool)
+        let usize_ty = names.intern(TyKind.Int(IntType.Usize))
         let never = names.intern(TyKind.NeverTy)
         let text = names.intern(TyKind.StrTy)
         let text_ref = reference(&mut names, Mutability.Shared, text)
@@ -96,6 +98,7 @@ impl Checker {
             same: SameRegions.new(heap),
             unit:,
             bool_ty:,
+            usize_ty:,
             never:,
             text_ref:,
             error:,

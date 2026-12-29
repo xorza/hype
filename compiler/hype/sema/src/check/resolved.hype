@@ -10,6 +10,16 @@ use resolve.types.reference
 use types.closure.given_params_through
 use types.normalize.normalize
 
+/// What `ty`, a type that is [resolved], refers to through every reference it is behind.
+local fn behind_references(checker: &Checker, mut ty: TyId) -> TyId {
+    loop {
+        match checker.kind(ty) {
+            .Ref(pointee:, ..) => ty = pointee,
+            _ => return ty,
+        }
+    }
+}
+
 /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
 pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)

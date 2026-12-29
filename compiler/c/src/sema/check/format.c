@@ -59,8 +59,7 @@ static bool read_format(Text spec, Format *f) {
         if (!digits(spec, &at, &f->precision)) {
             return false;
         }
-    }
-    if (at < spec.length && spec.data[at] == 'x') {
+    } else if (at < spec.length && spec.data[at] == 'x') {
         f->hex = true;
         ++at;
     }

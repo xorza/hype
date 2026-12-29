@@ -25,6 +25,7 @@ fn forms(n: i32) {
     take("${n: 5}")
     take("${n:65536}")
     take("${n:0} ${n:005} ${n:0x}")
+    take("${n:.2x} ${n:8.2x}")
 }
 
 // A value with no text, one with no type, and one that is an error.

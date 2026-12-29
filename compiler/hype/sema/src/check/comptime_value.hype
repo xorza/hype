@@ -1,4 +1,5 @@
 use check.{Checker, impl_constant}
+use check.body_tables.BodyStart
 use check.branches.Branches
 use check.definition.end_body
 use check.expect.Expect
@@ -41,7 +42,7 @@ use program.reflected.Reflected
 use program.reported.Reported
 use program.run_place.run_place
 use program.signature.{Signature, signature_of_constant}
-use program.ty.{ArgsId, TyId, TyKind}
+use program.ty.{ArgsId, TyId}
 use program.types.NO_ARGS
 use resolve.{Resolver, types}
 use resolve.conditions.{known_in_arms, known_where}
@@ -52,7 +53,6 @@ use resolve.type_names.{head, is_wrong_type_name}
 use source.location.Location
 use std.lossy
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
-use syntax.number_type.IntType
 use types.ownership.is_copy
 use types.reflects.reflects
 use types.subst.subst
@@ -243,8 +243,7 @@ fn comptime_body(
         fail reported
     }
     let audience = audience_of_member(checker.names.program, def)
-    let error_count = checker.names.program.told.errors().len()
-    let dyn_count = checker.names.program.traits.dyns_written.len()
+    checker.body.start = BodyStart.of(checker.names.program)
     mut params: Vec<TyId> = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
@@ -263,10 +262,7 @@ fn comptime_body(
         .Comptime(inner) => {
             match checker.names.node(inner) {
                 .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
-                .Match(..) => {
-                    let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
-                    (value: inner, stated: Some(usize_ty))
-                },
+                .Match(..) => (value: inner, stated: Some(checker.usize_ty)),
                 _ => panic("it computes no comptime value"),
             }
         },
@@ -313,7 +309,7 @@ fn comptime_body(
     if !program.defs.generics[def].is_empty() && ty != checker.error {
         program.defs.signatures[def] = Lazy.Done(Ok(signature))
     }
-    let mir = lower_body(checker, def, root, signature, params.len(), error_count, dyn_count) else {
+    let mir = lower_body(checker, def, root, signature) else {
         fail checker.names.assert_reported()
     }
     Ok((mir: mir.move(), signature:))

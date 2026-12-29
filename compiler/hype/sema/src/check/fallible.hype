@@ -76,10 +76,7 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
         .ResultTy => FallibleKind.ResultTy,
         _ => { return None },
     }
-    let variants = (match enum_variants(&mut checker.names, def) {
-        Ok(value) => Some(value),
-        Err(_) => None,
-    })?
+    let variants = enum_variants(&mut checker.names, def) catch _ { return None }
     if variants.end() - variants.start() != 2 {
         return None
     }

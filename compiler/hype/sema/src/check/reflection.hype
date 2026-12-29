@@ -8,7 +8,7 @@ use check.construct.{field_position, field_visible_ty, struct_fields}
 use check.expect.{Expect, FieldName, FieldsOf, MethodName, WrittenArgs}
 use check.fit.known
 use check.flow.LoopFrame
-use check.literal.constant
+use check.literal.{constant, usize_constant}
 use check.place.{box_get, field_of, place, through_references}
 use core.marker.Copy
 use core.panic.panic
@@ -25,7 +25,7 @@ use program.ty.{TyId, TyKind}
 use resolve.{Resolver, reflection}
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use syntax.node.{NodeId, NodeList}
-use syntax.number_type.{IntType, U64}
+use syntax.number_type.U64
 use syntax.token.TokenId
 use types.reflects.sees_as_impl
 use value.{Value, int_value}
@@ -35,7 +35,7 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
     match reflected {
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
-        .Index(index) => counted(checker, index, node),
+        .Index(index) => usize_constant(checker, index, node),
         .Id(ty) => {
             let u64_ty = checker.names.intern(TyKind.Int(U64))
             let id = checker.names.program.type_ids.of(ty)
@@ -56,13 +56,6 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
     }
 }
 
-/// `count` as a `usize`, a constant written at `node`.
-fn counted(checker: &mut Checker, count: usize, node: NodeId) -> ExprId {
-    let ty = checker.names.intern(TyKind.Int(IntType.Usize))
-    let value = int_value(IntType.Usize, u64.from(count), false) else { panic("a count fits") }
-    constant(checker, value, ty, node)
-}
-
 /// `base.len()`, where `base` is the fields or the variants of a type: how many there are.
 local fn reflected_len(
     checker: &mut Checker,
@@ -79,7 +72,7 @@ local fn reflected_len(
         Err(reported) => Err(reported),
     }
     Some(match count {
-        Ok(count) => counted(checker, count, node),
+        Ok(count) => usize_constant(checker, count, node),
         Err(_) => checker.error_expr(node),
     })
 }

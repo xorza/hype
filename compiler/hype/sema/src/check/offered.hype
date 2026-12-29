@@ -7,7 +7,7 @@ use check.expect.{Expect, FieldsOf, StatedArgs}
 use check.generic_args.{declared, forget_args, item_args}
 use check.name.module_before_dot
 use check.place.{box_get, place}
-use check.resolved.resolved
+use check.resolved.{behind_references, resolved}
 use check.traits.{Sought, is_in_scope, traits_of}
 use core.cmp.Eq
 use core.iter.Iterator
@@ -125,16 +125,6 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
     )
     checker.names.program.offer(slot.move()).drop()
     checker.error_expr(node)
-}
-
-fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
-    mut ty = resolved(checker, ty)
-    loop {
-        match checker.kind(ty) {
-            .Ref(pointee:, ..) => ty = resolved(checker, pointee),
-            _ => return ty,
-        }
-    }
 }
 
 /// The constants that the blocks of a type or an effect hold.

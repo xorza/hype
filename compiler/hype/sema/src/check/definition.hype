@@ -2,7 +2,7 @@
 
 use borrowck.same_regions.Same
 use check.Checker
-use check.body_tables.BodyTables
+use check.body_tables.{BodyStart, BodyTables}
 use check.comptime_value.{comptime_of, constant_body}
 use check.effects.{InForce, InForceBy, enter_effect}
 use check.expect.Expect
@@ -156,21 +156,21 @@ fn function(checker: &mut Checker, def: DefId) {
     }
     checker.names.program.defs.bodies[def] = Lazy.Running
     checker.body.function = Some(def)
-    let dyn_count = checker.names.program.traits.dyns_written.len()
     let Def(kind:, node:, ..) = checker.names.program.defs[def]
     checker.names.scope = Scope.of_def(checker.names.program, def)
     // What is reported from here on is wrong with this function: a comptime value it
     // names, which fails, fails it too.
-    let error_count = checker.names.program.told.errors().len()
+    let start = BodyStart.of(checker.names.program)
+    checker.body.start = start
     let asked = checker.names.program.type_ids.asked()
     let use_count = checker.names.program.told.effect_use_count
     let checked = if kind == DefKind.Comptime {
         constant_body(checker, def)
     } else {
-        body(checker, def, kind, node, error_count, dyn_count)
+        body(checker, def, kind, node)
     }
     let closures = end_body(checker).closure_defs.move()
-    let body = if checker.names.program.told.errors().len() == error_count {
+    let body = if checker.names.program.told.errors().len() == start.error_count {
         checked
     } else {
         Err(checker.names.assert_reported())
@@ -190,18 +190,14 @@ fn function(checker: &mut Checker, def: DefId) {
     }
 }
 
-/// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
-/// `dyn` written that are not asked for their trait yet.
 pub fn body(
     checker: &mut Checker,
     def: DefId,
     kind: DefKind,
     node: NodeId,
-    error_count: usize,
-    dyn_count: usize,
 ) -> Result<BodyState, Reported> {
     let written = checker.names.function(node)
-    let signature = body_head(checker, def, kind, &written, dyn_count)?
+    let signature = body_head(checker, def, kind, &written)?
     checker.flow.ret = Some(signature.ret)
     body_params(checker, &written, signature)
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
@@ -217,8 +213,7 @@ pub fn body(
     match kind, written.body {
         .Fn, Some(body) => {
             let root = body_block(checker, def, node, body, signature)
-            let param_count = checker.names.program.types.lists[signature.params].len()
-            let mir = lower_body(checker, def, root, signature, param_count, error_count, dyn_count)
+            let mir = lower_body(checker, def, root, signature)
             let mir = mir.move() else { fail checker.names.assert_reported() }
             keep_lowered(checker, def, mir.move(), signature)
             Ok(BodyState.Kept)
@@ -246,7 +241,6 @@ fn body_head(
     def: DefId,
     kind: DefKind,
     written: &Function,
-    dyn_count: usize,
 ) -> Result<Signature, Reported> {
     let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
     if kind == DefKind.ExternFn && safety == Safety.Safe {
@@ -271,7 +265,7 @@ fn body_head(
     let is_required = checker.names.program.defs[def].parent is .Trait(..)
     // Read first: it finds whether the compiler supplies the function.
     let signature = signature(&mut checker.names, def)
-    refuse_dyns(&mut checker.names, dyn_count)
+    refuse_dyns(&mut checker.names, checker.body.start.dyn_count)
     if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
             checker.names.program.is_unsafe_refused(checker.names.scope.module) {
         let at = checker.names.at_token(name)

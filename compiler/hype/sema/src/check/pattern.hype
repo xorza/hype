@@ -146,7 +146,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
         .MutBind(name) => bind(checker, name, Mutability.Mutable, part, node),
         .Binary(op: .BitOr, ..) => or_pattern(checker, node, part),
         _ => {
-            let (part:, passed: layers) = behind_references(checker, part)
+            let (part:, passed: layers) = part_behind(checker, part)
             let pat = pattern_of_value(checker, node, part)
             through_layers(checker, pat, layers.as_slice(), node)
         },
@@ -155,10 +155,7 @@ fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
 
 /// What the references that `part` is behind lead to, and the types of those passed, the
 /// first one first.
-local fn behind_references(
-    checker: &mut Checker,
-    mut part: Part,
-) -> (part: Part, passed: Vec<TyId>) {
+fn part_behind(checker: &mut Checker, mut part: Part) -> (part: Part, passed: Vec<TyId>) {
     mut layers = Vec.new(checker.heap)
     loop {
         part.ty = resolved(checker, part.ty)

@@ -9,7 +9,7 @@ use check.Checker
 use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.{is_open_assoc, known_or_assoc, not_known}
-use check.literal.constant
+use check.literal.{constant, usize_constant}
 use check.matched.Matched
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
@@ -97,11 +97,9 @@ local fn range_index(
         return range_struct(checker, range, bound, &[start], node)
     }
     let end = end else { panic("a range in brackets has a start or an end") }
-    let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
-    let zero = int_value(IntType.Usize, 0, false) else { panic("a `usize` holds 0") }
-    let zero = constant(checker, zero, usize_ty, node)
-    let end = checker.expr(end, Expect.Ty(usize_ty))
-    range_struct(checker, range, usize_ty, &[zero, end], node)
+    let zero = usize_constant(checker, 0, node)
+    let end = checker.expr(end, Expect.Ty(checker.usize_ty))
+    range_struct(checker, range, checker.usize_ty, &[zero, end], node)
 }
 
 /// The library's range of an end within `limits`, or of none.
@@ -369,10 +367,9 @@ fn positions(
     node: NodeId,
 ) -> ExprId {
     let reference_ty = checker.ty(value)
-    let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
+    let usize_ty = checker.usize_ty
     let items = loop_binding(checker, value, Mutability.Shared, node)
-    let zero = int_value(IntType.Usize, 0, false) else { panic("a `usize` holds 0") }
-    let zero = constant(checker, zero, usize_ty, node)
+    let zero = usize_constant(checker, 0, node)
     let position = loop_binding(checker, zero, Mutability.Mutable, node)
     let pat = push_pat(checker, Pat.Binding(position), usize_ty, node)
     let start = checker.push(Expr.Let(pat:, value: zero), checker.unit, node)
@@ -396,8 +393,7 @@ fn positions(
     let item_ty = checker.ty(item)
     let item = let_apart(checker, pattern, item, item_ty, node)
     let place = checker.push(Expr.Binding(position), usize_ty, node)
-    let one = int_value(IntType.Usize, 1, false) else { panic("a `usize` holds 1") }
-    let one = constant(checker, one, usize_ty, node)
+    let one = usize_constant(checker, 1, node)
     let step = Expr.Assign(op: Some(BinOp.Add), place:, value: one)
     let step = checker.push(step, checker.unit, node)
     let (expr: body, ..) = loop_body(checker, body)

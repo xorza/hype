@@ -194,9 +194,7 @@ local fn tuple_value(
             Some(each) => Expect.Ty(each),
             None => Expect.Anything,
         })
-        if checker.walk.tuple_fields[tuple_mark..checker.walk.tuple_fields.as_slice().len()]
-            .iter()
-            .any(|field| field.name == symbol) {
+        if checker.walk.tuple_fields[tuple_mark..].iter().any(|field| field.name == symbol) {
             let at = checker.names.at_token(name)
             checker.names.error(SemaError.Check(CheckError.SetTwice(name: symbol, at:))).drop()
             is_whole = false

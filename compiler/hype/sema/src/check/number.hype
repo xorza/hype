@@ -19,7 +19,7 @@ use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind, VarKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, NodeList}
-use syntax.number_type.{IntType, NumberType, U32}
+use syntax.number_type.{NumberType, U32}
 use syntax.token.TokenId
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -154,18 +154,10 @@ fn checked(
     let target = convert_ty(checker, to)
     let at = checker.names.at(node)
     let option = lang_def(&mut checker.names, LangItem.OptionTy, LangUse.Checked, at)
-    let option = match match option {
-        Ok(value) => Some(value),
-        Err(_) => None,
-    } {
-        Some(def) => {
-            let args = checker.names.program.types.args.intern(&[Arg.Ty(to)])
-            let ty = checker.names.intern(TyKind.Adt(def:, args:))
-            fallible(checker, ty)
-        },
-        None => None,
-    }
-    let option = option else { return checker.error_expr(node) }
+    let def = option catch _ { return checker.error_expr(node) }
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(to)])
+    let ty = checker.names.intern(TyKind.Adt(def:, args:))
+    let option = fallible(checker, ty) else { return checker.error_expr(node) }
     let symbol = checker.names.symbol(name)
     let binding = checker.made_binding(name, symbol, from, Mutability.Shared)
     let pat = push_pat(checker, Pat.Binding(binding), from, node)
@@ -235,26 +227,30 @@ fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: Nod
         _ => panic("an integer has the function"),
     }
     let unsigned = int.unsigned()
-    let bits = low_bits(checker, value, int, unsigned, node)
+    let bits = convert(checker, Conversion.Wrapping, value, NumberType.Int(unsigned), node)
     let ty = checker.names.intern(TyKind.Int(unsigned))
     let count = checker.push(Expr.Unary(op:, operand: bits), ty, node)
-    low_bits(checker, count, unsigned, U32, node)
+    convert(checker, Conversion.Wrapping, count, NumberType.Int(U32), node)
 }
 
-/// The low bits of `value`, of the type `from`, as one of the type `to`.
-fn low_bits(
+/// `value` as a number of the type `to`, which it may be already.
+local fn convert(
     checker: &mut Checker,
+    conversion: Conversion,
     value: ExprId,
-    from: IntType,
-    to: IntType,
+    to: NumberType,
     node: NodeId,
 ) -> ExprId {
-    if from == to {
+    let ty = checker.names.intern(match to {
+        .Int(ty) => TyKind.Int(ty),
+        .Float(ty) => TyKind.Float(ty),
+    })
+    if checker.ty(value) == ty {
         return value
     }
-    let ty = checker.names.intern(TyKind.Int(to))
-    let target = ConvertTy.Number(NumberType.Int(to))
-    checker.push(Expr.Convert(conversion: Conversion.Wrapping, value:, to: target), ty, node)
+    let to = ConvertTy.Number(to)
+    let convert = Expr.Convert(conversion:, value:, to:)
+    checker.push(convert, ty, node)
 }
 
 /// The one argument of `args`, checked as `expect` says; `None` where it is not one, which is

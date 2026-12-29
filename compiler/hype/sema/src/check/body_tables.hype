@@ -6,12 +6,31 @@ use core.map.Map
 use core.marker.Copy
 use core.vec.Vec
 use hir.{ExprId, HirTables}
+use program.Program
 use program.def.DefId
+
+/// How much was told and written before a body, by which what is wrong with the body is told from the rest.
+@derive(Copy)
+pub struct BodyStart {
+    pub error_count: usize,
+    /// How many types of a `dyn` were written and not asked for their trait yet.
+    pub dyn_count: usize,
+}
+
+impl BodyStart {
+    pub fn of(program: &Program) -> BodyStart {
+        BodyStart(
+            error_count: program.told.errors().len(),
+            dyn_count: program.traits.dyns_written.len(),
+        )
+    }
+}
 
 /// What is known of the body being checked, which ends as it does.
 pub struct BodyTables {
     /// The function, or the comptime value, whose body is being checked.
     pub function: Option<DefId>,
+    pub start: BodyStart,
     pub hir: HirTables,
     /// How many patterns of a loop's variant, `v(a)`, the body has so far.
     pub loop_variants: usize,
@@ -30,6 +49,7 @@ impl BodyTables {
     pub fn new(heap: Heap) -> Self {
         BodyTables(
             function: None,
+            start: BodyStart(error_count: 0, dyn_count: 0),
             hir: HirTables.new(heap),
             loop_variants: 0,
             pending: Pending.new(heap),
