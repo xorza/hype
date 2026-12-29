@@ -6,6 +6,8 @@
 //! pattern is held to those alone that match a value it matches, and a `match` takes time by its
 //! length. Refused: the rows gone through for each pattern, as rustc does.
 
+use check.usefulness.cases.{Alternative, Cases, ChosenSide, in_place_of}
+use check.usefulness.witness.{Witness, write_arm, write_witness}
 use collections.id.{Id, Run, items_of}
 use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
@@ -22,11 +24,9 @@ use core.vec.Vec
 use hir.{Expr, Pat, PatId}
 use program.Program
 use program.adt.{
-    adt_fields, field_count, field_name, field_ty_in, variant_field_ty_in, variant_fields,
-    variant_name, variants_of,
+    adt_fields, field_count, field_ty_in, variant_field_ty_in, variant_fields, variants_of,
 }
 use program.def.{DefId, DefKind}
-use program.lang.LangItem
 use program.missing.MissingArms
 use program.package.PackageId
 use program.ty.{TyId, TyKind}
@@ -120,7 +120,7 @@ enum FlatKind {
 
 /// What makes a value of a type, one of a set the type's values are split by.
 @derive(Copy, Eq, Hash)
-enum Ctor {
+local enum Ctor {
     /// The one of a struct, a tuple or `()`.
     Single,
     Variant(value: usize),
@@ -133,57 +133,6 @@ enum Ctor {
     Float(value: u64),
 }
 
-/// One case of patterns side by side: a choice of a side of each `|` in them.
-struct Alternative {
-    /// What is left of each pattern.
-    flats: Vec<usize>,
-    /// The sides chosen, each before those inside of it.
-    sides: Vec<ChosenSide>,
-}
-
-/// A side of a `|` that a case takes.
-@derive(Copy)
-struct ChosenSide {
-    pat: PatId,
-    /// The `|` it is of.
-    of: PatId,
-    /// The side it stands inside of, which another may stand beside.
-    around: Option<PatId>,
-}
-
-impl Alternative {
-    fn has(self: &Self, side: PatId) -> bool {
-        self.sides.iter().any(|chosen| chosen.pat == side)
-    }
-}
-
-/// The side that `other` takes where `one`, a case of the same arm, takes `side`: of the same `|`, or of the
-/// nearest one around it that both have.
-fn in_place_of(side: PatId, one: &Alternative, other: &Alternative) -> PatId {
-    mut at = Some(side)
-    // From a side to the one around it.
-    while at is Some(side) {
-        let chosen = one.sides.iter().find(|chosen| chosen.pat == side) else {
-            panic("the case takes the side, and those around it")
-        }
-        if other.sides.iter().find(|taken| taken.of == chosen.of) is Some(taken) {
-            return taken.pat
-        }
-        at = chosen.around
-    }
-    panic("both take a side of a `|` that is in no other")
-}
-
-/// A value a pattern is useful for, column by column, the last column first.
-enum Witness {
-    Wild,
-    /// A number or a text that no pattern lists, or a value beside one.
-    Unlisted,
-    /// A variant that this enum may gain.
-    Later(value: DefId),
-    Ctor(ctor: Ctor, ty: TyId, fields: Vec<Witness>),
-}
-
 /// How a column's constructors split its type's values.
 enum Split {
     /// They are every one there is: these.
@@ -194,27 +143,6 @@ enum Split {
     Endless,
     /// They are every one there is yet of this enum.
     Growing(value: DefId),
-}
-
-/// Every case of the arms of one `match` or `let`.
-struct Cases {
-    alternatives: Vec<Alternative>,
-    /// Each arm's run of `alternatives`.
-    runs: Vec<Run>,
-}
-
-impl Cases {
-    /// The arm a case is of, by its position.
-    fn arm_of(self: &Self, case: usize) -> usize {
-        // It is in `from..to`.
-        mut from = 0_usize
-        mut to = self.runs.len()
-        while from < to {
-            let middle = (from + to) / 2
-            if self.runs[middle].end() <= case { from = middle + 1 } else { to = middle }
-        }
-        from
-    }
 }
 
 /// The rows that match a value of the constructors on the way to a node from the first, whose rows
@@ -472,7 +400,7 @@ impl Check {
                 if nth > 0 {
                     pattern.append(", ")
                 }
-                self.write_arm(&witness[nth], &mut pattern, &mut arms.named)?
+                write_arm(self.of, &witness[nth], &mut pattern, &mut arms.named)?
                 let flat = self.flat_of(&witness[nth], self.flats[wilds[nth]].ty)
                 self.cells.push(flat)
             }
@@ -497,87 +425,6 @@ impl Check {
                 self.flat(ty, FlatKind.Ctor(ctor: *ctor, fields:))
             },
         }
-    }
-
-    /// Writes the pattern of an arm that matches a value, and adds the structs it names to `named`. `None` of a number
-    /// or a text.
-    fn write_arm(
-        self: &Self,
-        witness: &Witness,
-        out: &mut String,
-        named: &mut Vec<DefId>,
-    ) -> Option<()> {
-        let program = self.of.program
-        let (ctor:, ty:, fields:) = match witness {
-            .Wild | .Later(_) => {
-                out.append('_')
-                return Some(())
-            },
-            .Unlisted | .Ctor(ctor: .Int(_), ..) => return None,
-            .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
-        }
-        mut is_of_another = false
-        match ctor, program.types[ty] {
-            .Truth(value), _ => {
-                out.append("${value}")
-                return Some(())
-            },
-            .Variant(variant), .Adt(def:, ..) => {
-                let name = variant_name(program, ty, variant)
-                // `Some` and its like are names alone.
-                if program.lang.get(LangItem.OptionTy) != Some(def) &&
-                        program.lang.get(LangItem.ResultTy) != Some(def) {
-                    out.append('.')
-                }
-                out.append(name)
-                if fields.is_empty() {
-                    return Some(())
-                }
-                if fields.len() == 1 {
-                    out.append('(')
-                    self.write_arm(&fields[0], out, named)?
-                    out.append(')')
-                    return Some(())
-                }
-            },
-            .Single, .Unit => {
-                out.append("()")
-                return Some(())
-            },
-            .Single, .Ref(..) => return self.write_arm(&fields[0], out, named),
-            .Single, .Adt(def:, ..) => {
-                is_of_another = program.package_of(def) != self.of.package
-                out.append(&program.symbols[program.defs[def].name])
-                if !named.contains(&def) {
-                    named.push(def)
-                }
-            },
-            .Single, .Tuple(..) => { },
-            _, _ => { panic("a value that is missing is of a type taken apart") },
-        }
-        out.append('(')
-        mut separator = ""
-        mut has_rest = is_of_another
-        for nth in 0..fields.len() {
-            if &fields[nth] is .Wild {
-                has_rest = true
-                continue
-            }
-            let name = match ctor {
-                .Variant(variant) => &program.symbols[
-                    variant_fields(program, ty, variant)[nth].name
-                ],
-                _ => field_name(program, ty, nth),
-            }
-            out.append("${separator}${name}: ")
-            self.write_arm(&fields[nth], out, named)?
-            separator = ", "
-        }
-        if has_rest {
-            out.append("${separator}..")
-        }
-        out.append(')')
-        Some(())
     }
 
     /// Finds each side of a `|` chosen in the case `nth` of the arm of the cases `run`, no
@@ -1075,93 +922,4 @@ fn canonical(ty: FloatType, bits: u64) -> u64 {
         .F64 => f64_of(bits) == 0.0,
     }
     if is_zero { 0 } else { bits }
-}
-
-/// A witness as a pattern is written, and the first enum in it that may gain a variant.
-fn write_witness(
-    program: &Program,
-    witness: &Witness,
-    out: &mut String,
-    grows: &mut Option<DefId>,
-) {
-    let (ctor:, ty:, fields:) = match witness {
-        .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
-        .Wild | .Unlisted => {
-            out.append('_')
-            return
-        },
-        .Later(def) => {
-            if grows is None {
-                *grows = Some(*def)
-            }
-            out.append('_')
-            return
-        },
-    }
-    let kind = program.types[ty]
-    match ctor {
-        .Truth(value) => {
-            out.append("${value}")
-            return
-        },
-        .Int(bits) => match kind {
-            .Int(int_ty) => {
-                out.append("${int.value(int_ty, bits)}")
-                return
-            },
-            _ => { panic("only an integer has an integer's constructor") },
-        },
-        .Variant(variant) => match kind {
-            .Adt(def:, ..) => {
-                let enum_name = &program.symbols[program.defs[def].name]
-                out.append("${enum_name}.${variant_name(program, ty, variant)}")
-                if fields.is_empty() {
-                    return
-                }
-            },
-            _ => { panic("only an enum has variants") },
-        },
-        .Single => match kind {
-            .Unit => {
-                out.append("()")
-                return
-            },
-            // It is matched by what it refers to.
-            .Ref(..) => {
-                write_witness(program, &fields[0], out, grows)
-                return
-            },
-            .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name]),
-            .Tuple(..) => { },
-            _ => { panic("no other type has one constructor") },
-        },
-        .Float(..) | .Char(..) | .Text(..) => {
-            panic("no witness names a float, a `char` or a text")
-        },
-    }
-    out.append('(')
-    mut has_rest = false
-    mut separator = ""
-    for nth in 0..fields.len() {
-        let name = match ctor {
-            .Variant(variant) => if fields.len() == 1 {
-                write_witness(program, &fields[0], out, grows)
-                break
-            } else {
-                &program.symbols[variant_fields(program, ty, variant)[nth].name]
-            },
-            _ => field_name(program, ty, nth),
-        }
-        if &fields[nth] is .Wild | .Unlisted {
-            has_rest = true
-        } else {
-            out.append("${separator}${name}: ")
-            write_witness(program, &fields[nth], out, grows)
-            separator = ", "
-        }
-    }
-    if has_rest {
-        out.append("${separator}..")
-    }
-    out.append(')')
 }

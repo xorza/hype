@@ -1,0 +1,70 @@
+//! The cases that the sides of `|` make of the arms of a `match`.
+
+use collections.id.Run
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use hir.PatId
+
+/// One case of patterns side by side: a choice of a side of each `|` in them.
+local struct Alternative {
+    /// What is left of each pattern.
+    local flats: Vec<usize>,
+    /// The sides chosen, each before those inside of it.
+    local sides: Vec<ChosenSide>,
+}
+
+/// A side of a `|` that a case takes.
+@derive(Copy)
+local struct ChosenSide {
+    local pat: PatId,
+    /// The `|` it is of.
+    local of: PatId,
+    /// The side it stands inside of, which another may stand beside.
+    local around: Option<PatId>,
+}
+
+impl Alternative {
+    local fn has(self: &Self, side: PatId) -> bool {
+        self.sides.iter().any(|chosen| chosen.pat == side)
+    }
+}
+
+/// The side that `other` takes where `one`, a case of the same arm, takes `side`: of the same `|`, or of the
+/// nearest one around it that both have.
+local fn in_place_of(side: PatId, one: &Alternative, other: &Alternative) -> PatId {
+    mut at = Some(side)
+    // From a side to the one around it.
+    while at is Some(side) {
+        let chosen = one.sides.iter().find(|chosen| chosen.pat == side) else {
+            panic("the case takes the side, and those around it")
+        }
+        if other.sides.iter().find(|taken| taken.of == chosen.of) is Some(taken) {
+            return taken.pat
+        }
+        at = chosen.around
+    }
+    panic("both take a side of a `|` that is in no other")
+}
+
+/// Every case of the arms of one `match` or `let`.
+local struct Cases {
+    local alternatives: Vec<Alternative>,
+    /// Each arm's run of `alternatives`.
+    local runs: Vec<Run>,
+}
+
+impl Cases {
+    /// The arm a case is of, by its position.
+    local fn arm_of(self: &Self, case: usize) -> usize {
+        // It is in `from..to`.
+        mut from = 0_usize
+        mut to = self.runs.len()
+        while from < to {
+            let middle = (from + to) / 2
+            if self.runs[middle].end() <= case { from = middle + 1 } else { to = middle }
+        }
+        from
+    }
+}

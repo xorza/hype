@@ -1729,12 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 7. Moves: `usefulness.hype`
-
-Needs batch 6, which changes what moves.
-
-- [ ] `check/usefulness/cases.hype` and `check/usefulness/witness.hype` as in [1.5](#15-module-layout).
-
 ## Batch 8. Moves: `closure.hype`, `call.hype`
 
 - [ ] `check/captures.hype`, `function_value.hype`, `call_fn.hype`, `generic_args.hype` and `before_dot.hype` as in [1.5](#15-module-layout).

@@ -1,0 +1,190 @@
+//! A value that no pattern matches, written for a reader and as the arm that would.
+
+use check.usefulness.{Ctor, Usefulness}
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.adt.{field_name, variant_fields, variant_name}
+use program.def.DefId
+use program.lang.LangItem
+use program.ty.TyId
+use value.int
+
+/// A value a pattern is useful for, column by column, the last column first.
+local enum Witness {
+    Wild,
+    /// A number or a text that no pattern lists, or a value beside one.
+    Unlisted,
+    /// A variant that this enum may gain.
+    Later(value: DefId),
+    Ctor(ctor: Ctor, ty: TyId, fields: Vec<Witness>),
+}
+
+/// Writes the pattern of an arm that matches a value, and adds the structs it names to `named`. `None` of a number
+/// or a text.
+local fn write_arm(
+    of: &Usefulness,
+    witness: &Witness,
+    out: &mut String,
+    named: &mut Vec<DefId>,
+) -> Option<()> {
+    let program = of.program
+    let (ctor:, ty:, fields:) = match witness {
+        .Wild | .Later(_) => {
+            out.append('_')
+            return Some(())
+        },
+        .Unlisted | .Ctor(ctor: .Int(_), ..) => return None,
+        .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
+    }
+    mut is_of_another = false
+    match ctor, program.types[ty] {
+        .Truth(value), _ => {
+            out.append("${value}")
+            return Some(())
+        },
+        .Variant(variant), .Adt(def:, ..) => {
+            let name = variant_name(program, ty, variant)
+            // `Some` and its like are names alone.
+            if program.lang.get(LangItem.OptionTy) != Some(def) &&
+                    program.lang.get(LangItem.ResultTy) != Some(def) {
+                out.append('.')
+            }
+            out.append(name)
+            if fields.is_empty() {
+                return Some(())
+            }
+            if fields.len() == 1 {
+                out.append('(')
+                write_arm(of, &fields[0], out, named)?
+                out.append(')')
+                return Some(())
+            }
+        },
+        .Single, .Unit => {
+            out.append("()")
+            return Some(())
+        },
+        .Single, .Ref(..) => return write_arm(of, &fields[0], out, named),
+        .Single, .Adt(def:, ..) => {
+            is_of_another = program.package_of(def) != of.package
+            out.append(&program.symbols[program.defs[def].name])
+            if !named.contains(&def) {
+                named.push(def)
+            }
+        },
+        .Single, .Tuple(..) => { },
+        _, _ => { panic("a value that is missing is of a type taken apart") },
+    }
+    out.append('(')
+    mut separator = ""
+    mut has_rest = is_of_another
+    for nth in 0..fields.len() {
+        if &fields[nth] is .Wild {
+            has_rest = true
+            continue
+        }
+        let name = match ctor {
+            .Variant(variant) => &program.symbols[variant_fields(program, ty, variant)[nth].name],
+            _ => field_name(program, ty, nth),
+        }
+        out.append("${separator}${name}: ")
+        write_arm(of, &fields[nth], out, named)?
+        separator = ", "
+    }
+    if has_rest {
+        out.append("${separator}..")
+    }
+    out.append(')')
+    Some(())
+}
+
+/// A witness as a pattern is written, and the first enum in it that may gain a variant.
+local fn write_witness(
+    program: &Program,
+    witness: &Witness,
+    out: &mut String,
+    grows: &mut Option<DefId>,
+) {
+    let (ctor:, ty:, fields:) = match witness {
+        .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
+        .Wild | .Unlisted => {
+            out.append('_')
+            return
+        },
+        .Later(def) => {
+            if grows is None {
+                *grows = Some(*def)
+            }
+            out.append('_')
+            return
+        },
+    }
+    let kind = program.types[ty]
+    match ctor {
+        .Truth(value) => {
+            out.append("${value}")
+            return
+        },
+        .Int(bits) => match kind {
+            .Int(int_ty) => {
+                out.append("${int.value(int_ty, bits)}")
+                return
+            },
+            _ => { panic("only an integer has an integer's constructor") },
+        },
+        .Variant(variant) => match kind {
+            .Adt(def:, ..) => {
+                let enum_name = &program.symbols[program.defs[def].name]
+                out.append("${enum_name}.${variant_name(program, ty, variant)}")
+                if fields.is_empty() {
+                    return
+                }
+            },
+            _ => { panic("only an enum has variants") },
+        },
+        .Single => match kind {
+            .Unit => {
+                out.append("()")
+                return
+            },
+            // It is matched by what it refers to.
+            .Ref(..) => {
+                write_witness(program, &fields[0], out, grows)
+                return
+            },
+            .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name]),
+            .Tuple(..) => { },
+            _ => { panic("no other type has one constructor") },
+        },
+        .Float(..) | .Char(..) | .Text(..) => {
+            panic("no witness names a float, a `char` or a text")
+        },
+    }
+    out.append('(')
+    mut has_rest = false
+    mut separator = ""
+    for nth in 0..fields.len() {
+        let name = match ctor {
+            .Variant(variant) => if fields.len() == 1 {
+                write_witness(program, &fields[0], out, grows)
+                break
+            } else {
+                &program.symbols[variant_fields(program, ty, variant)[nth].name]
+            },
+            _ => field_name(program, ty, nth),
+        }
+        if &fields[nth] is .Wild | .Unlisted {
+            has_rest = true
+        } else {
+            out.append("${separator}${name}: ")
+            write_witness(program, &fields[nth], out, grows)
+            separator = ", "
+        }
+    }
+    if has_rest {
+        out.append("${separator}..")
+    }
+    out.append(')')
+}
