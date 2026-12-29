@@ -144,6 +144,8 @@ What asks the system for something. `terminal` and `watch` are part of it and no
   `text.as_bytes()`. A console of Windows shows U+FFFD for what is no UTF-8. Refused: an operation for texts beside it, which each
   stand-in has to have too; an error of a console, as [Rust](https://doc.rust-lang.org/std/io/struct.Stdout.html) has, by which a
   program that prints a name of a file fails there alone.
+- **`lossy.shown` has one U+FFFD for as much of a character as is there, and one for each byte that none starts with**, which is how the [Encoding Standard](https://encoding.spec.whatwg.org/#utf-8-decoder) decodes, and so [Rust](https://doc.rust-lang.org/std/string/struct.String.html#method.from_utf8_lossy) and [Unicode's own advice](https://www.unicode.org/versions/latest/core-spec/chapter-3/#G66453).
+  The user's choice. Refused: one for each byte, which tells how many are wrong and is none of these.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
 - **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
   numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the

@@ -6,8 +6,8 @@ use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
 use source.page.Page
-use source.readable.readable
 use source.report.Report
+use std.lossy
 
 /// Why a release cannot be used.
 export enum ReleaseError {
@@ -107,7 +107,7 @@ test "each error says what is wrong with the release" fn(heap: Heap) {
 
 test "what a release is refused for is told below it" fn(heap: Heap) {
     // The words of `git` may be of any language. What would move the cursor is shown by its number.
-    let said = readable(heap, &[0xd3, 0x90, 0x1b, 0x5b, 0x41, 0xff, 0x0a, 0x0a, 0x62])
+    let said = lossy.shown(heap, &[0xd3, 0x90, 0x1b, 0x5b, 0x41, 0xff, 0x0a, 0x0a, 0x62])
     mut report = Report.nowhere(heap, String.from(heap, "wrong"))
     ReleaseError.Git(said.move()).remark(heap, &mut report)
     mut out = String.new(heap)

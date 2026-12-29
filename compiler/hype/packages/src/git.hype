@@ -19,9 +19,9 @@ use manifest.repository.Repository
 use manifest.version.Version
 use package_files.is_passed_over
 use release_error.ReleaseError
-use source.readable.readable
 use std.env.Env
 use std.fs.Fs
+use std.lossy
 use std.process.{Child, Command, Ended, Processes, Streams, Variable, find_program}
 
 /// The most bytes of files that are taken from a repository, and of what `git` lists of one.
@@ -399,7 +399,7 @@ fn output_of{Processes}(
         }
     }
     let ended = child.wait{Processes}() catch cause { fail not_run(cause) }
-    Ok(Given(ended:, output: output.move(), error: readable(heap, error.as_slice())))
+    Ok(Given(ended:, output: output.move(), error: lossy.shown(heap, error.as_slice())))
 }
 
 /// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
@@ -440,7 +440,7 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
             continue
         }
         let line = Str.from_bytes(line) else {
-            let line = readable(heap, line)
+            let line = lossy.shown(heap, line)
             let (after: path, ..) = line.as_str().split_once('\t') else { continue }
             fail ReleaseError.NameNotText(String.from(heap, path))
         }

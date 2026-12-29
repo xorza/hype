@@ -196,7 +196,7 @@ test "a console is given whole characters, and U+FFFD for what is none" fn(heap:
         // Two that go on none, half a pair, and more bytes than hold it.
         (
             bytes: &[0x80, 0x80, 0xed, 0xa0, 0x80, 0xc0, 0xaf].as_slice(),
-            units: &[0xfffd, 0xfffd, 0xfffd, 0xfffd].as_slice(),
+            units: &[0xfffd, 0xfffd, 0xfffd, 0xfffd, 0xfffd, 0xfffd, 0xfffd].as_slice(),
         ),
     ] {
         let found = given(**bytes)

@@ -4,7 +4,7 @@ use core.alloc.Heap
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use source.readable.readable
+use std.lossy
 use std.process.Ended
 
 /// The two statuses a program ends with by itself where something is wrong, as it says: that of a
@@ -91,7 +91,7 @@ impl Tail {
     }
 
     export fn text(self: &Self, heap: Heap) -> String {
-        readable(heap, self.kept(heap).as_slice())
+        lossy.shown(heap, self.kept(heap).as_slice())
     }
 
     /// The last bytes, `KEPT_MAX` at most.
@@ -146,7 +146,7 @@ test "the end of what a test wrote is kept" fn(heap: Heap) {
     tail.push(&[0xff, 0x0a, 0xc3, 0x61, 0x0a, 0xe2, 0x82])
     assert(
         shown(heap, &tail).as_str() ==
-            "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\u{fffd}\n",
+            "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\n",
     )
 
     // As many as are kept, then one more, and then twice as many and one.

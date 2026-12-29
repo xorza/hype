@@ -48,7 +48,7 @@ use resolve.reflection.{holds, reflected}
 use resolve.scope.Scope
 use resolve.type_names.{head, is_wrong_type_name}
 use source.location.Location
-use source.readable.readable
+use std.lossy
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
 use types.ownership.is_copy
@@ -132,7 +132,7 @@ pub fn compute(
         (
             outcome:,
             returned: returned.move(),
-            panic_text: readable(program.heap, machine.panic_text()),
+            panic_text: lossy.shown(program.heap, machine.panic_text()),
         )
     }
     let error = match outcome {

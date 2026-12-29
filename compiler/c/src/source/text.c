@@ -166,13 +166,34 @@ void hex_code(Buffer *out, uint32_t code) {
     }
 }
 
+// The bytes of the character that starts at `pos`, or of the part of one that is there: 1 of a byte
+// that none starts with. https://encoding.spec.whatwg.org/#utf-8-decoder
+static size_t character_size(Text text, size_t pos) {
+    const unsigned first = (unsigned char)text.data[pos];
+    const size_t most = first < 0xc2 || first > 0xf4 ? 1U : 1U + trailing((unsigned char)first);
+    // Past these a character is written longer than it needs, is half of a pair, or is past the
+    // last.
+    unsigned low = first == 0xe0 ? 0xa0 : first == 0xf0 ? 0x90 : 0x80;
+    unsigned high = first == 0xed ? 0x9f : first == 0xf4 ? 0x8f : 0xbf;
+    size_t size = 1;
+    while (size < most && size < text.length - pos) {
+        const unsigned next = (unsigned char)text.data[pos + size];
+        if (next < low || next > high) {
+            break;
+        }
+        ++size;
+        low = 0x80;
+        high = 0xbf;
+    }
+    return size;
+}
+
 void append_visible(Buffer *out, Text text, const char *tab) {
     for (size_t pos = 0; pos < text.length;) {
-        const size_t start = pos, size = 1U + trailing((unsigned char)text.data[pos]);
-        if (size > text.length - pos ||
-            !utf8_valid((Text){.data = text.data + pos, .length = size})) {
+        const size_t start = pos, size = character_size(text, pos);
+        if (!utf8_valid((Text){.data = text.data + pos, .length = size})) {
             write_scalar(out, 0xfffd);
-            ++pos;
+            pos += size;
             continue;
         }
         const uint32_t code = scalar(text.data, &pos);

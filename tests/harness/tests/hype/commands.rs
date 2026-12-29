@@ -463,6 +463,13 @@ fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
     for (nth, (name, is_folder, told)) in [
         (&b"a\xff.hype"[..], false, Some("src/a\u{fffd}.hype")),
         (b"\xffnotes.txt", false, Some("src/\u{fffd}notes.txt")),
+        // One for as much of a character as is there, and one for each byte that none starts with.
+        (b"\xe2\x82.hype", false, Some("src/\u{fffd}.hype")),
+        (
+            b"\xed\xa0\x80\xf0\x90\x80",
+            true,
+            Some("src/\u{fffd}\u{fffd}\u{fffd}\u{fffd}"),
+        ),
         (b"b\xff", true, Some("src/b\u{fffd}")),
         (b".a\xff.hype", false, None),
     ]

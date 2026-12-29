@@ -1729,21 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 22. Folders, fetches and the choice
-
-Files: `packages/{folder,package_graph,listing,cache,made_store,whole_file,git,releases,load_error}.hype`, `manifest/{choice,portable_name,release,content_hash,reader,written,root_rules}.hype`, `testing/bench_run.hype`. **C** for `..`.
-
-- [ ] A fetch that was killed stays for good and is told as fetched (read, `cache.hype:94, 207`). `sweep_scratch`, by an age of a day here and of an hour for `made/`, and `CacheKind`.
-- [ ] `..` behind a link leads to another folder on Windows (open: read, and not run on Windows). `Folder.reach` and `above`, and `Stated`. `Folder.at` goes. The test of a path through a link gets a junction there.
-- [ ] What `git` says is cut at its end, where the reason stands (read, `git.hype:387`): keep the last `ERROR_MAX` bytes from the start of a line.
-- [ ] A path from a repository may take a gigabyte before it is checked (read, `portable_name.hype:52`): `NAME_MAX`, `PATH_MAX`.
-- [ ] A question about history names the wrong manifest (read, `releases.hype:160`): `Choice` as declared, with `Releases.holds(later: Wanted, earlier: Wanted)`. `Unchosen<E>`, `settled` and `candidates.hype` go.
-- [ ] A commit and a hash are taken in capitals, which the error denies (read, `release.hype:55`, `content_hash.hype:19`): refuse them.
-- [ ] `WorkspaceFile`; `ReleaseError.NotRun`; `OlderBuildError`; `of_path` beside `LoadError`; `each_is_named` to `root_rules.hype`, `OfRoot` to `written.hype`; `ManifestState` and `OpenFolder` for the private ones of two equal names. One `member_paths(self: &Self, place: usize) -> Vec<String>`.
-- [ ] `std.lossy.shown` is exported, and the compiler's callers take it for `source/readable.hype`, which goes. `character_end` (`library/std/lossy.hype`) holds the byte after the first to what may follow it: `a0..=bf` after `e0`, `80..=9f` after `ed`, `90..=bf` after `f0`, `80..=8f` after `f4`; `c0`, `c1` and `f5` on start none.
-  `console_text.hype` reads by `shown_at`, and so changes with it. **C**: `compiler/c/src/source/text.c:174`, which puts one for each byte, follows the same rule. Tests in `lossy.hype`: `ed a0 80`, `e0 80 80` and `f0 90 80 57` give 3, 3 and 1 with a `W` behind, `f4 90 80 80` gives 4, `c0 80` gives 2, `e2 82` one.
-- [ ] Tests: a folder of two days in `scratch/` with a set clock, and the told size; names of 255 and 256 bytes, paths of 1,024 and 1,025; an `ssh` with 100 KB of banner; two manifests, a moved tag and the exact error; `TooManyNames`; a damaged file of `histories/`; a repository of SHA-256. The comment at `releases.rs:263` goes to the test it is of.
-
 ## Batch 23. Moves: `package_graph.hype`
 
 Needs batch 22, which takes much of it away.
@@ -1918,6 +1903,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 17**: the three actions ask `Code.is_whole()` of the whole body and no `unread_name`, as that alone says whether every name is known. `Form` asks nothing of `comptime`: `guards_alike` and `tested` refuse a test that was not checked, which is that of each `if` the compiler picks from. `Slot` has `Bound`, `Callee` (a field is called in parentheses) and `Prefixed(op)` for `Negated`, which the parser tells apart. `Motion.is_steady` stands beside `is_free`, as a value that is moved may still go to one place that runs once.
 - **Batch 19**: `Listed` holds the first item that was written too, as `parenthesized` judges that one whether it can be read or not: `((§))` has needless parentheses in both settings. The two settings are held to the same errors by an `assert` of `hype syntax`, which every case of `syntax` goes through, and not by a list of texts. The server takes its errors from `told` of `syntax_errors.hype`, which `render_errors` prints. The grammar of the editors still gives the marks to the `dyn`: its parser is made by the tree-sitter CLI, which is not installed here, so that is in `docs/ISSUES.md`.
 - **Batch 20**: neither `LineCols` nor `PlaceWalk`: they count on from the place before, which a note between two errors is not, so such a line stayed square. `SourceFile` counts its characters by blocks of 1 KB once a place is far into a line, and `line_col`, `line_of` and `utf16_col` of any place then read 1 KB at most. The bootstrap stays as it is: it tells errors to the people who work on it alone.
+- Batch 22: a folder is shown by its whole real path where neither the short one nor the written one opens it, which Windows alone has. `CacheKind` and the ages stand in `cache.hype` and `made_store.hype`. The clock of the tests is a module, `packages/set_clock.hype`. `each_is_named` is a function, as a method stands beside its type.
 
 ## Found
 
