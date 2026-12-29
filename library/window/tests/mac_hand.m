@@ -253,11 +253,24 @@ static BOOL choose(NSMenu *menu, NSString *title) {
     return NO;
 }
 
+// Another process shows the panel, and `URLs` is a copy of what is chosen there until it says how the panel ended, which
+// `endSheet` does not wait for. As a panel for a folder comes, the copy names one above its own for some milliseconds. One that
+// goes on so for all `tries` is accepted as it is, and the test tells which folder that gave.
+static void accept_sheet(NSWindow *of, NSSavePanel *panel, int tries) {
+    if (of.attachedSheet != panel) return;
+    BOOL is_for_folder = [panel isKindOfClass:NSOpenPanel.class] && ((NSOpenPanel *)panel).canChooseDirectories;
+    if (!is_for_folder || tries == 0 || [((NSOpenPanel *)panel).URLs.firstObject.path isEqual:panel.directoryURL.path]) {
+        [of endSheet:panel returnCode:NSModalResponseOK];
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ accept_sheet(of, panel, tries - 1); });
+}
+
 // The dialog for files that is before the window.
 static void sheet(NSWindow *of, NSString *does) {
     NSSavePanel *panel = (NSSavePanel *)of.attachedSheet;
     if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
-    else if ([does isEqual:@"ok"]) [of endSheet:panel returnCode:NSModalResponseOK];
+    else if ([does isEqual:@"ok"]) accept_sheet(of, panel, 200);
     else if ([does isEqual:@"cancel"]) [panel cancel:nil];
     else {
         printf("= sheet '%s' '%s' %s", panel.message.UTF8String, [panel isKindOfClass:NSOpenPanel.class] ? "" : panel.nameFieldStringValue.UTF8String,
