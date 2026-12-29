@@ -119,8 +119,8 @@ static bool compute_ref(Checker *c, ValueRef *ref) {
     Constant *constant = symbol->constant;
     const Expr *e = NULL;
     if (constant->kind == TYPE_NAME) {
-        settle_name(&inner, constant);
-        if (constant->type.kind == UNKNOWN) {
+        // It takes no type, so what it is told of elsewhere is told of there.
+        if (named_type(&inner, constant->item, constant->item->node).kind == UNKNOWN) {
             return false;
         }
     } else {

@@ -360,6 +360,11 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
                 : (Argument){.type = type};
     }
     if (value && type_name(value)) {
+        if (c->checked->named.collecting) {
+            // What is wrong with it is told of as values are computed.
+            *out = value_parameter(c, value->value.constant, n, type);
+            return c->collect != NULL;
+        }
         // What it names is nothing to where it stands, which takes no type.
         KeptNames names = {0}, *outer = c->kept;
         c->kept = &names;
@@ -367,11 +372,6 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         c->kept = outer;
         if (wrong) {
             return false;
-        }
-        if (c->checked->named.collecting && value->value.constant->references) {
-            // Whether it is wrong itself hangs on the values it names.
-            *out = value_parameter(c, value->value.constant, n, type);
-            return c->collect != NULL;
         }
     } else if (value && value->node->kind == N_COMPTIME_LET) {
         constant = value->value.constant;

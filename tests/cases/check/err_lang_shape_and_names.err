@@ -1,0 +1,6 @@
+src/main.hype:12:19: error: `absent` is not declared
+struct Lacks { a: absent }
+                  ^^^^^^
+src/main.hype:14:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
+fn next_case(cases: &u8) -> bool { false }
+   ^^^^^^^^^
