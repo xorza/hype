@@ -95,14 +95,37 @@ bool field_cycle(Checked *checked, Record *record) {
     note_circle(checked, circle);
     return true;
 }
-bool name_cycle(Checked *checked, const Constant *name) {
-    if (checked->computing == name->read_in) {
-        return false;
+void begin_type(Checked *checked, RunningType *type) {
+    type->read_in = checked->computing;
+    type->outer = checked->types_running;
+    checked->types_running = type;
+}
+void end_type(Checked *checked, const RunningType *type) {
+    assert(checked->types_running == type);
+    checked->types_running = type->outer;
+}
+void type_cycle(Checked *checked, const RunningType *type) {
+    // One that a value it names needs is told of by that value, wherever it is entered.
+    if (checked->computing != type->read_in) {
+        const Computing *v = computed_within(checked, type->read_in);
+        note_circle(checked, first_declared(checked, v, v->step));
+        return;
     }
-    const Computing *v = computed_within(checked, name->read_in);
-
-    note_circle(checked, first_declared(checked, v, v->step));
-    return true;
+    // Of those that need each other the first is told of, wherever one is entered.
+    const RunningType *first = type;
+    for (const RunningType *other = checked->types_running; other != type; other = other->outer) {
+        const bool before = other->module == first->module
+                                ? other->at.start < first->at.start
+                                : other->module->index < first->module->index;
+        if (before) {
+            first = other;
+        }
+    }
+    Syntax *syntax = first->module->syntax;
+    diagnose(syntax, (Problem){.span = first->at,
+                               .text = first->name ? combine(syntax->arena, "the type `",
+                                                             first->name, "` names needs itself")
+                                                   : "this default needs itself"});
 }
 void value_cycle(Checker *c, const Item *item, const Node *at) {
     Computing *v = c->checked->computing;

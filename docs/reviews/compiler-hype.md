@@ -1729,22 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 25. Circles, headers and values
-
-Files: `sema/resolve/{types,type_names,adts}.hype`, `resolve/traits/assoc.hype`, `program/{running_type,comptimes,defs}.hype`, `check/impl_constant.hype`. **C** for all.
-
-- [ ] A bound names `Self.Item` in an impl (run: with `type Item = I.Item` H tells of a right line and C of none; with `i32` both accept what `DESIGN.md:820` refuses). The rule stands once, in
-
-  ```
-  /// The associated type `name` of `base`, written at `node`. A header and a bound name none.
-  fn member_ty(resolver: &mut Resolver, base: NodeId, of: TyId, name: TokenId, node: NodeId) -> TyId
-  ```
-- [ ] Which error a circle of types gets hangs on where it is entered (run, both). `LazyTy`, one stack, `circle(resolver, of) -> TyId`.
-- [ ] A circle of constants of a generic impl may name one that is in none (read, `program/comptimes.hype:86`; C differs). `Waited`.
-- [ ] The value of a wrong parameter is compared by a call that marks the type as wrong (`resolve/types.hype:728`): one arm for each case of `param.kind`.
-- [ ] `is_self_name(self: &Self, token: TokenId) -> bool` of `Resolver` takes the place of ten spellings. `variable_signature` (`resolve/signatures.hype:65`) takes `attributes` out of a node and reads it nowhere, and `copy_impl` (`resolve/traits/conformance.hype:613`) matches one type twice: one `match` gives `(def:, args:)`.
-- [ ] Tests: both inputs in `err_header_types.hype`; both circles in `err_type_names_in_circles.hype`, with and without the struct that enters it elsewhere; `Comptimes` with the chain `X<A>, Z, X<B>, Y`.
-
 ## Batch 26. A closure that needs constant data
 
 Files: `sema/borrowck/{closure_facts,signature,gather}.hype`. **C** as well.

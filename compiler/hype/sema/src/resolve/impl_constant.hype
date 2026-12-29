@@ -160,14 +160,13 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
     if resolver.node(named) == Node.Name {
         let token = resolver.first_token(named)
         let name = resolver.symbol(token)
-        let builtin = Builtin.from_name(resolver.token_text(token))
-        if builtin == Some(Builtin.SelfType) {
+        if resolver.is_self_name(token) {
             return resolver.scope.self_of is Some(Ok(.Ty(_)))
         }
         if resolver.generic_named(name) is Some(_) {
             return false
         }
-        if builtin is None {
+        if Builtin.from_name(resolver.token_text(token)) is None {
             let def = resolver.item_known(name) else { return false }
             if resolver.program.defs[def].kind == DefKind.Trait {
                 return false

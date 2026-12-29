@@ -1,5 +1,6 @@
 #include "instance.h"
 #include "sema/borrowck/same_regions.h"
+#include "sema/check/circle.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"
 #include "sema/resolve/traits.h"
@@ -120,19 +121,21 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     }
     Module *m = impl->module;
     const Node *value = required(assoc->node, R_TY);
-    if (assoc->resolving) {
-        diagnose(m->syntax, (Problem){.span = token_of(assoc->node, R_NAME)->span,
-                                      .text = combine(m->syntax->arena, "the type `", assoc->name,
-                                                      "` names needs itself")});
+    Checked *checked = impl->header.trait->checked;
+    if (assoc->running) {
+        type_cycle(checked, assoc->running);
         return unknown_type();
     }
     arena_keep(m->syntax->arena);
-    assoc->resolving = true;
+    RunningType running = {
+        .name = assoc->name, .module = m, .at = token_of(assoc->node, R_NAME)->span};
+    begin_type(checked, &running);
+    assoc->running = &running;
     Function owner = {.owner = impl->header.args.args[0].type,
                       .implementation = impl,
                       .module = m,
                       .package = m->scope->package};
-    Checker c = {.checked = impl->header.trait->checked,
+    Checker c = {.checked = checked,
                  .arena = m->syntax->arena,
                  .module = m,
                  .syntax = m->syntax,
@@ -141,7 +144,8 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                  .exposure = exposure_of_args(
                      impl->header.args, tag_of(impl->header.trait->item->node, R_VISIBILITY))};
     assoc->type = type_expression(&c, value);
-    assoc->resolving = false;
+    assoc->running = NULL;
+    end_type(checked, &running);
     return assoc->type;
 }
 bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at) {
@@ -194,6 +198,17 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
         check_associated_regions(c, impl, assoc);
     }
 }
+// Whether `path`, an associated type, stands in a header or a bound, which name none.
+static bool refused_in_header(Checker *c, const Node *path) {
+    if (c->kept) {
+        c->kept->associated = path;
+    } else if (c->reading_header) {
+        check_error(c, path,
+                    "the header of an `impl` and a bound name no associated type, as they are "
+                    "read before what gives one");
+    }
+    return c->reading_header;
+}
 Type associated_type(Checker *c, Type base, const Node *path) {
     const Token *at = token_of(path, R_NAME);
     const char *name = token_text(c->syntax, at);
@@ -213,6 +228,9 @@ Type associated_type(Checker *c, Type base, const Node *path) {
         return substitute(c->arena, f->generics, pattern);
     }
     if (self && f && f->implementation) {
+        if (refused_in_header(c, path)) {
+            return unknown_type();
+        }
         const Implementation *impl = f->implementation;
         Association *a = binding(impl, name);
         if (a) {
@@ -222,14 +240,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             return unknown_type();
         }
     } else if (base.kind == TYPE_PARAM) {
-        if (c->kept) {
-            c->kept->associated = path;
-        } else if (c->reading_header) {
-            check_error(c, path,
-                        "the header of an `impl` and a bound name no associated type, as they are "
-                        "read before what gives one");
-        }
-        if (c->reading_header) {
+        if (refused_in_header(c, path)) {
             return unknown_type();
         }
         if (type_parameter(base)->invalid_bound) {

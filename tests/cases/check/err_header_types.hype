@@ -86,4 +86,27 @@ pub trait Unused {
 
 trait Hidden { }
 
+// `Self.Item` in the bound of a function of an `impl`, whatever the `impl` gives for it.
+trait Make {
+    type Item
+
+    fn make<P>(self: &Self, p: P)
+}
+
+struct Lent<I> { it: I }
+
+impl<I: Iterator> Make for Lent<I> {
+    type Item = I.Item
+
+    fn make<P: Put<Self.Item>>(self: &Self, p: P) { }
+}
+
+struct Known { }
+
+impl Make for Known {
+    type Item = i32
+
+    fn make<P: Put<Self.Item>>(self: &Self, p: P) { }
+}
+
 fn main() { }

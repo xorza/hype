@@ -1,0 +1,47 @@
+//! The types that are being read, each as something first named it.
+
+use core.cmp.{Eq, Ordering}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use program.def.DefId
+use source.location.Location
+
+/// What a type is written for that is read when it is first named.
+@derive(Copy, Eq)
+pub enum LazyTy {
+    /// What a `comptime` binding names.
+    Name(def: DefId),
+    /// The default of a parameter, by its place in `Defs.generic_params`.
+    Default(param: usize),
+    /// What an impl gives for an associated type.
+    Assoc(def: DefId),
+}
+
+@derive(Copy)
+pub struct RunningTy {
+    pub of: LazyTy,
+    /// Where it is declared, by which the first of a circle is chosen.
+    pub at: Location,
+    /// How many values were being computed as it was begun.
+    pub depth: usize,
+}
+
+/// Those from `of`, which is among them, to the last begun: all need each other where the last names it.
+pub fn circle_of(running: &[RunningTy], of: LazyTy) -> &[RunningTy] {
+    let entered = running.iter().position(|it| it.of == of) else {
+        panic("a type that is read is among those that are")
+    }
+    &running[entered..]
+}
+
+/// The first declared of a circle, which is told of wherever it is entered.
+pub fn first_declared(circle: &[RunningTy]) -> RunningTy {
+    mut first = circle[0]
+    for other in circle {
+        if other.at.order(first.at) == Ordering.Less {
+            first = *other
+        }
+    }
+    first
+}

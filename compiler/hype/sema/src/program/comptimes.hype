@@ -8,7 +8,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
-use program.comptime_value.Comptime
+use program.comptime_value.{Comptime, ComptimeOf}
 use program.def.DefId
 use program.instance.InstanceId
 use program.lazy.Lazy
@@ -31,7 +31,7 @@ pub struct Comptimes {
 
 /// A value that is being computed, and where what waits on it names it.
 @derive(Copy)
-pub struct Waited { pub def: DefId, pub at: Location }
+pub struct Waited { pub of: ComptimeOf, pub def: DefId, pub at: Location }
 
 /// A value that needs itself, named at `at`.
 @derive(Copy)
@@ -82,17 +82,16 @@ impl Comptimes {
         first else { panic("a circle has a value in it") }
     }
 
-    /// How many were being computed as `def`, which is, was begun.
-    pub fn depth_of(self: &Self, def: DefId) -> usize {
-        self.chain.iter().position(|waited| waited.def == def) else {
+    /// How many were being computed as `of`, which is, was begun.
+    pub fn depth_of(self: &Self, of: ComptimeOf) -> usize {
+        self.chain.iter().position(|waited| waited.of == of) else {
             panic("one that is being computed is in the chain")
         }
     }
 
-    /// Starts to compute `def`, named at `at`, whose tree has `height` levels, inside those being
-    /// computed.
-    pub fn enter(self: &mut Self, def: DefId, at: Location, height: usize) {
-        self.chain.push(Waited(def:, at:))
+    /// Starts to compute `waited`, whose tree has `height` levels, inside those being computed.
+    pub fn enter(self: &mut Self, waited: Waited, height: usize) {
+        self.chain.push(waited)
         self.levels += height
     }
 

@@ -24,4 +24,22 @@ comptime Several3 = Array<Held3, WIDE>
 comptime WIDE = 3_u8
 struct Held4 { a: Several4 }
 comptime Several4 = Array<Held4, missing>
+// With a default, entered at the name by a field, and in the other module at the default.
+struct Enters { f: Around }
+struct Of<T = Around> { a: T }
+comptime Around = Of
+// What an `impl` gives for `A` is in no circle.
+trait Three {
+    type A
+    type B
+    type C
+}
+impl Three for Uses {
+    type A = Self.C
+    type B = Self.C
+    type C = Self.B
+}
 fn main() { }
+//- src/alone.hype
+struct Of<T = Around> { a: T }
+comptime Around = Of

@@ -10,6 +10,7 @@ use drive.instances.instantiate
 use mir.{Mir, Rvalue, Statement}
 use program.Program
 use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
+use program.comptimes.Waited
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
@@ -45,12 +46,13 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result<Ty
 
 /// Checks the body of `def`, named at `at`, where it is not checked yet.
 fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result<(), Reported> {
+    let waited = Waited(of: ComptimeOf.Def(def), def:, at:)
     match program.defs.bodies[def] {
-        .Pending => program.nested(def, at, |program| {
+        .Pending => program.nested(waited, |program| {
             Checker.check_body(program, def)
             Ok(())
         }),
-        .Running => fail program.value_cycle(def, at),
+        .Running => fail program.value_cycle(waited),
         .Done(..) => Ok(()),
     }
 }

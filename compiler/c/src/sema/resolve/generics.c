@@ -1,5 +1,6 @@
 #include "condition.h"
 #include "marker_kind.h"
+#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
@@ -691,14 +692,18 @@ static Type read_fallback(Checker *c, const Item *item, Parameter *p) {
     // A default names the parameters before its own.
     inner.generics.count = p->index;
     const Node *def = required(p->node, R_DEFAULT);
-    if (p->default_state == DEFAULT_RUNNING) {
-        check_error(&inner, def, "this default needs itself");
+    if (p->default_running) {
+        type_cycle(c->checked, p->default_running);
         return unknown_type();
     }
-    p->default_state = DEFAULT_RUNNING;
+    RunningType running = {.module = item->module, .at = span_of(def)};
+    begin_type(c->checked, &running);
+    p->default_running = &running;
     NamesInType found = {0};
     const size_t before = inner.syntax->error_count;
     const Type type = right_whole(declared_as(&inner, def, read_type, &found));
+    p->default_running = NULL;
+    end_type(c->checked, &running);
     p->default_references = found.first;
     if (unread(&inner, before)) {
         p->default_state = DEFAULT_PENDING;

@@ -59,13 +59,8 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repor
 /// Of the variable `def` of a library: what gives its address.
 fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Reported> {
     let node = resolver.program.defs[def].node
-    let (attributes:, safety:, mutability:, written:) = match resolver.node(node) {
-        .ExternLet(attributes:, safety:, mutability:, ty: written, ..) => (
-            attributes:,
-            safety:,
-            mutability:,
-            written:,
-        ),
+    let (safety:, mutability:, written:) = match resolver.node(node) {
+        .ExternLet(safety:, mutability:, ty: written, ..) => (safety:, mutability:, written:),
         _ => { panic("a variable of a library is declared by itself") },
     }
     if safety == Safety.Safe {

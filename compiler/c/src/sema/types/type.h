@@ -233,7 +233,9 @@ struct Parameter {
     KeptNames default_names;
     // The values that the default names, until they are computed.
     struct ValueRef *default_references;
-    enum { DEFAULT_PENDING, DEFAULT_RUNNING, DEFAULT_READ } default_state;
+    enum { DEFAULT_PENDING, DEFAULT_READ } default_state;
+    // As long as the default is being read.
+    const struct RunningType *default_running;
     // `unread_bound`: one written for it is wrong. `invalid_bound`: that, or what one builds on is.
     bool unread_bound, invalid_bound;
     // `copyable`: a bound says so, or one that is wrong may have.

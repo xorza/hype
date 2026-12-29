@@ -1,5 +1,6 @@
 #include "named_values.h"
 #include "instance.h"
+#include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/traits.h"
@@ -296,14 +297,13 @@ void settle_name(Checker *c, Constant *name) {
         return;
     }
     assert(name->state == EVALUATED);
-    name->state = EVALUATING;
-    name->read_in = c->checked->computing;
-    name->previous = c->checked->naming;
-    c->checked->naming = name;
+    const Item *item = name->item;
+    RunningType running = {.name = item->name, .module = item->module, .at = item->at->span};
+    begin_type(c->checked, &running);
+    name->running = &running;
     Checker inner = {.checked = c->checked, .arena = c->arena, .kept = &name->names};
     name->type = with_values(&inner, name->references, name->type);
     name->substituted = true;
-    c->checked->naming = name->previous;
-    name->previous = NULL;
-    name->state = EVALUATED;
+    name->running = NULL;
+    end_type(c->checked, &running);
 }

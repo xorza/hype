@@ -305,8 +305,8 @@ struct Constant {
     // Whether it is told that it needs itself.
     bool circular_told;
     struct Circle *circle;
-    // Of a name for a type, the value that was being computed as it was begun to be read.
-    const struct Computing *read_in;
+    // Of a name for a type, as long as it is being read.
+    const struct RunningType *running;
     Type type;
     Expr *value;
     size_t offset;
@@ -388,8 +388,8 @@ typedef struct {
     // Circular uses discovered in declarations, one per value.
     struct Circle *circles;
     bool circles_refused;
-    // The names for types being read, the last first, each with the one before in `previous`.
-    Constant *naming;
+    // The types that are being read, the last first.
+    const struct RunningType *types_running;
     // What build conditions ask, by the hash of its words.
     struct Question **questions;
     Machine *machine;

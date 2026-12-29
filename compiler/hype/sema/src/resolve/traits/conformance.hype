@@ -1,7 +1,7 @@
 //! That each impl gives what its trait asks.
 
 use core.iter.Iterator
-use core.panic.{panic, unreachable}
+use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
@@ -600,8 +600,8 @@ fn must_close_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
-    let def = match resolver.program.types[self_ty] {
-        .Adt(def:, ..) => def,
+    let (def:, args:) = match resolver.program.types[self_ty] {
+        .Adt(def:, args:) => (def:, args:),
         _ => {
             resolver.error(SemaError.Trait(TraitError.CopyOfBuiltin(ty: self_ty, at:))).drop()
             return
@@ -610,10 +610,6 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     if is_must_close(resolver.program, self_ty) {
         resolver.error(SemaError.Trait(TraitError.CopyOfMustClose(ty: self_ty, at:))).drop()
         return
-    }
-    let args = match resolver.program.types[self_ty] {
-        .Adt(args:, ..) => args,
-        _ => unreachable(),
     }
     let fields = adt_fields(resolver.program, def) else { return }
     for nth in fields {

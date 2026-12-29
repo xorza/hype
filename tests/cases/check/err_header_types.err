@@ -70,3 +70,9 @@ src/main.hype:81:19: error: `Hidden` is private to its module, and what is `pub`
 src/main.hype:84:7: note: declared here
 trait Hidden { }
       ^^^^^^
+src/main.hype:98:20: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+    fn make<P: Put<Self.Item>>(self: &Self, p: P) { }
+                   ^^^^^^^^^
+src/main.hype:106:20: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+    fn make<P: Put<Self.Item>>(self: &Self, p: P) { }
+                   ^^^^^^^^^

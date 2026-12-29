@@ -143,3 +143,15 @@ impl<T> Unknown<T> {
 }
 
 impl Unknown { comptime LOST = Self.OTHER }
+//- src/circle.hype
+// The circle is of `Around.X` of a `Second` and of `CLOSES`, wherever it is entered: `LEADS` only leads to it.
+trait Sized { fn size() -> i32 }
+struct Around<T> { t: T }
+struct First { }
+struct Second { }
+comptime ENTERS: i32 = Around<First>.X
+comptime LEADS: i32 = Around<Second>.X
+impl Sized for First { fn size() -> i32 { LEADS } }
+impl Sized for Second { fn size() -> i32 { CLOSES } }
+impl<T: Sized> Around<T> { comptime X: i32 = T.size() }
+comptime CLOSES: i32 = Around<Second>.X

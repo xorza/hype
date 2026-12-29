@@ -525,19 +525,23 @@ impl Program {
         at: Location,
         compute: fn(&mut Self) -> Result<Comptime, Reported>,
     ) -> Result<Comptime, Reported> {
-        let def = match of {
-            .Def(def) => def,
-            .Instance(instance) => self.instances[instance].def,
-        }
+        let waited = Waited(
+            of:,
+            def: match of {
+                .Def(def) => def,
+                .Instance(instance) => self.instances[instance].def,
+            },
+            at:,
+        )
         match self.comptime_state(of) {
             .Done(done) => {
                 self.type_ids.names(of)
                 return done
             },
-            .Running => fail self.value_cycle(def, at),
+            .Running => fail self.value_cycle(waited),
             .Pending => { },
         }
-        let done = self.nested(def, at, move |program| {
+        let done = self.nested(waited, move |program| {
             program.set_comptime(of, Lazy.Running)
             let asked = program.type_ids.asked()
             let done = compute(program)
@@ -550,21 +554,21 @@ impl Program {
         done
     }
 
-    /// Does `work`, which `def`, named at `at`, waits on. One under more than
+    /// Does `work`, which `waited` waits on. One under more than
     /// [`COMPTIME_DEPTH_MAX`] others, or that nests deeper with them than
     /// [`COMPTIME_LEVELS_MAX`], is reported there.
     pub fn nested<T>(
         self: &mut Self,
-        def: DefId,
-        at: Location,
+        waited: Waited,
         work: fn(&mut Self) -> Result<T, Reported>,
     ) -> Result<T, Reported> {
+        let at = waited.at
         if self.comptimes.depth() > COMPTIME_DEPTH_MAX {
             fail self.report(
                 SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
             )
         }
-        let height = self.def_height(def)
+        let height = self.def_height(waited.def)
         if self.comptimes.levels() + height > COMPTIME_LEVELS_MAX {
             fail self.report(
                 SemaError.Comptime(
@@ -572,7 +576,7 @@ impl Program {
                 ),
             )
         }
-        self.comptimes.enter(def, at, height)
+        self.comptimes.enter(waited, height)
         let done = work(self)
         self.comptimes.leave(height)
         done
@@ -584,10 +588,10 @@ impl Program {
         self.sources.ast(self.sources.modules[module].file).height(node)
     }
 
-    /// Reports that `def`, which is being computed, is named at `at` by what it waits on.
-    pub fn value_cycle(self: &mut Self, def: DefId, at: Location) -> Reported {
-        let depth = self.comptimes.depth_of(def)
-        let first = self.comptimes.first_of_circle(depth + 1, Some(Waited(def:, at:)))
+    /// Reports that `closing`, which is being computed, is named by what it waits on.
+    pub fn value_cycle(self: &mut Self, closing: Waited) -> Reported {
+        let depth = self.comptimes.depth_of(closing.of)
+        let first = self.comptimes.first_of_circle(depth + 1, Some(closing))
         self.comptime_cycle(first.def, first.at)
     }
 

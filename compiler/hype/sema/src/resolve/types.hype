@@ -14,7 +14,7 @@ use program.error.comptime_error.ComptimeError
 use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
 use program.error.trait_error.TraitError
-use program.generic_param.{GenericKind, GenericParam, TyDefault}
+use program.generic_param.{GenericParam, TyDefault}
 use program.goal.Bounds
 use program.held_later.DynWritten
 use program.lang.LangItem
@@ -23,6 +23,7 @@ use program.named_values.{Misplaced, NamedType}
 use program.progress.Read
 use program.reflected.Reflected
 use program.reported.Reported
+use program.running_type.LazyTy
 use program.signature.FnTypes
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
@@ -38,8 +39,8 @@ use resolve.reflection.{reflected, reflected_ty}
 use resolve.scope.{Scope, SelfOf, TooEarly}
 use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, trait_written}
-use resolve.traits.assoc.{assoc_ty, own_assoc_ty}
-use resolve.type_names.named_ty
+use resolve.traits.assoc.member_ty
+use resolve.type_names.{circle, end_reading, named_ty, start_reading}
 use source.location.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
@@ -161,8 +162,7 @@ fn ty_of_any_size(
                 let ty = param_ty(resolver, nth, param, written, node)
                 return stands(resolver, ty, behind, node)
             }
-            if resolver.scope.self_of is Some(owner) &&
-                    Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
+            if resolver.scope.self_of is Some(owner) && resolver.is_self_name(token) {
                 return match owner, written {
                     Ok(of), None => {
                         let ty = resolver.self_of_ty(of)
@@ -180,13 +180,7 @@ fn ty_of_any_size(
                 return not_generic(resolver, node)
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
-            // By the name: the type an impl is for is another's to state, as `I` in `impl<I> X for I`.
-            let ty = if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
-                    is_self_written(resolver, base) {
-                own_assoc_ty(resolver, self_ty, name)
-            } else {
-                assoc_ty(resolver, of, name, node)
-            }
+            let ty = member_ty(resolver, base, of, name, node)
             return stands(resolver, ty, behind, node)
         } else {
             match resolver.module_at(base) {
@@ -484,8 +478,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
     let token = resolver.first_token(node)
     let symbol = resolver.symbol(token)
     resolver.generic_named(symbol) is Some(_) ||
-        resolver.scope.self_of is Some(_) &&
-            Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
+        resolver.scope.self_of is Some(_) && resolver.is_self_name(token)
 }
 
 /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
@@ -514,16 +507,9 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option<TyId> {
             _ => { },
         }
     }
-    let is_self = Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
-    (is_self && resolver.scope.self_of == Some(Ok(SelfOf.Trait))).then(
+    (resolver.is_self_name(token) && resolver.scope.self_of == Some(Ok(SelfOf.Trait))).then(
         || resolver.self_of_ty(SelfOf.Trait),
     )
-}
-
-/// Whether the type written at `node` is `Self`.
-fn is_self_written(resolver: &Resolver, node: NodeId) -> bool {
-    let text = resolver.token_text(resolver.first_token(node))
-    resolver.node(node) is .Name && Builtin.from_name(text) == Some(Builtin.SelfType)
 }
 
 /// Reports arguments written for what takes none, at `node`.
@@ -729,16 +715,16 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
                 None => { },
             }
             return match resolver.generic_named(symbol) {
-                Some((nth:, param:)) => if param.kind == GenericKind.Value(Ok(ty)) {
-                    resolver.note_node(token, param.node)
-                    match resolver.param_arg(nth)? {
-                        .Value(value) => Ok(value),
-                        .Ty(..) => panic("a value parameter is a value"),
-                    }
-                } else if param.kind == GenericKind.Value(Err(resolver.assert_reported())) {
-                    fail resolver.assert_reported()
-                } else {
-                    fail value_arg_error(resolver, node, ty)
+                Some((nth:, param:)) => match param.kind {
+                    .Value(Ok(of)) if of == ty => {
+                        resolver.note_node(token, param.node)
+                        match resolver.param_arg(nth)? {
+                            .Value(value) => Ok(value),
+                            .Ty(..) => panic("a value parameter is a value"),
+                        }
+                    },
+                    .Value(Err(reported)) => fail reported,
+                    .Value(Ok(_)) | .Ty(..) => fail value_arg_error(resolver, node, ty),
                 },
                 None => match resolver.name_of_item(token)? {
                     .Def(def) => comptime_arg(resolver, def, node, ty),
@@ -869,14 +855,12 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
             return Ok(ty)
         },
         .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
-        .Running => {
-            let at = resolver.program.node_location(resolver.program.def_file(def), node)
-            resolver.error(SemaError.Resolve(ResolveError.DefaultCycle(at))).drop()
-            return Ok(resolver.intern(TyKind.Error))
-        },
+        .Running => return Ok(circle(resolver, LazyTy.Default(slot))),
         .Pending => { },
     }
     keep_default(resolver, slot, Lazy.Running)
+    let at = resolver.program.node_location(resolver.program.def_file(def), node)
+    start_reading(resolver.program, LazyTy.Default(slot), at)
     mut scope = Scope.of_def(resolver.program, def)
     let start = scope.generic_scope.start()
     scope.generic_scope = Run.new(start, start + nth)
@@ -885,6 +869,7 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)
     })
+    end_reading(resolver.program, LazyTy.Default(slot))
     keep_default(resolver, slot, if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending })
     ty
 }

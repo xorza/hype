@@ -14,12 +14,14 @@ use program.goal.{Bounds, self_arg}
 use program.impl_block.ImplId
 use program.lazy.Lazy
 use program.progress.Read
+use program.running_type.LazyTy
 use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
 use resolve.{Behind, Resolver, Wanted}
 use resolve.scope.{Scope, TooEarly}
 use resolve.traits.bounds.{asked, bounds}
+use resolve.type_names.{circle, end_reading, start_reading}
 use resolve.types.{self_ty, ty, ty_behind}
 use source.location.Location
 use syntax.node.NodeId
@@ -52,12 +54,11 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
     }
     let read = match known {
         .Done(value) => value,
-        .Running => {
-            let at = resolver.program.def_location(def)
-            Err(resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))))
-        },
+        .Running => return circle(resolver, LazyTy.Assoc(def)),
         .Pending => {
             resolver.program.traits.assoc_values.insert(def, Lazy.Running).drop()
+            let at = resolver.program.def_location(def)
+            start_reading(resolver.program, LazyTy.Assoc(def), at)
             let audience = audience_of_impl(resolver.program, block, header)
             let scope = Scope.of_def(resolver.program, def)
             let value = resolver.away(scope.move(), |resolver| {
@@ -66,7 +67,6 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                     .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),
                     _ => { panic("an associated type's node is its declaration") },
                 }
-                let at = resolver.program.def_location(def)
                 // What it may be, the trait says.
                 if !attributes.is_empty() || bounds is Some(_) {
                     resolver.error(SemaError.Trait(TraitError.AssocBoundInImpl(at))).drop()
@@ -77,6 +77,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                     Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
                 }
             })
+            end_reading(resolver.program, LazyTy.Assoc(def))
             resolver.program.traits.assoc_values.insert(def, Lazy.Done(value)).drop()
             value
         },
@@ -169,8 +170,33 @@ fn is_of_trait(resolver: &Resolver, block: ImplId, name: Symbol) -> bool {
     resolver.program.defs[item].kind == DefKind.AssocType
 }
 
+/// The associated type `name` of the type `of`, which `base` names, written at `node`. A header and a bound name none.
+pub fn member_ty(
+    resolver: &mut Resolver,
+    base: NodeId,
+    of: TyId,
+    name: TokenId,
+    node: NodeId,
+) -> TyId {
+    // By the name: the type an impl is for is another's to state, as `I` in `impl<I> X for I`.
+    let is_self = resolver.node(base) is .Name && resolver.is_self_name(resolver.first_token(base))
+    let own = match resolver.scope.self_of {
+        Some(Ok(.Impl(self_ty))) if is_self => Some(self_ty),
+        _ => None,
+    }
+    let is_open = own is Some(_) || resolver.program.types[of] is .Param(..) | .Assoc(..)
+    if is_open && !resolver.program.has_read(Read.Bounds) {
+        let at = resolver.at(node)
+        return resolver.too_early(TooEarly.Assoc, ResolveError.AssocInHeader(at))
+    }
+    match own {
+        Some(self_ty) => own_assoc_ty(resolver, self_ty, name),
+        None => assoc_ty(resolver, of, name, node),
+    }
+}
+
 /// The associated type `name` that the impl being read states: `Self.Item`, in one for `self_ty`.
-pub fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
+fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
     let block = match resolver.current_parent() {
         Some(.Impl(block)) => block,
         _ => { panic("`Self` of an impl is read in an item of one") },
@@ -192,12 +218,8 @@ pub fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> Ty
 
 /// The associated type `name` of the type `base`, written at `node`: a parameter's, or an
 /// associated type's, of the trait that one of its bounds leads to.
-pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
+fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
     let bounds = match resolver.program.types[base] {
-        .Param(..) | .Assoc(..) if !resolver.program.has_read(Read.Bounds) => {
-            let at = resolver.at(node)
-            return resolver.too_early(TooEarly.Assoc, ResolveError.AssocInHeader(at))
-        },
         .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
         .Error => return base,
         _ => {

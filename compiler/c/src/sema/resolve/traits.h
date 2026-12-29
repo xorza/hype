@@ -19,7 +19,7 @@ struct Association {
     const char *name;
     const Node *node;
     Type type;
-    bool resolving;
+    const struct RunningType *running;
     const Bound *declared_bounds;
     Association *next;
 };

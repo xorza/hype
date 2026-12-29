@@ -1,3 +1,6 @@
+src/alone.hype:1:15: error: this default needs itself
+struct Of<T = Around> { a: T }
+              ^^^^^^
 src/main.hype:3:10: error: the type `First` names needs itself
 comptime First = Array<u8, Second>
          ^^^^^
@@ -28,3 +31,9 @@ comptime Several3 = Array<Held3, WIDE>
 src/main.hype:23:34: error: `missing` is not declared
 comptime Several4 = Array<Held4, missing>
                                  ^^^^^^^
+src/main.hype:26:15: error: this default needs itself
+struct Of<T = Around> { a: T }
+              ^^^^^^
+src/main.hype:36:10: error: the type `B` names needs itself
+    type B = Self.C
+         ^

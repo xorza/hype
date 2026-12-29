@@ -10,7 +10,6 @@ use program.Program
 use program.adt.{
     field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields, variant_symbol,
 }
-use program.builtin.Builtin
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.comptime_error.{ComptimeError, Reflecting}
@@ -67,8 +66,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option<Result<Reflect
                 ty
             } else {
                 match resolver.scope.self_of {
-                    Some(Ok(of)) if Builtin.from_name(resolver.token_text(token)) ==
-                            Some(Builtin.SelfType) => { resolver.self_of_ty(of) },
+                    Some(Ok(of)) if resolver.is_self_name(token) => { resolver.self_of_ty(of) },
                     _ => { return None },
                 }
             }
@@ -89,9 +87,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option<Result<Reflect
 
 /// Whether `node` is the `Self` of an `impl` block for a type that has blocks of its own.
 fn is_known_self(resolver: &mut Resolver, node: NodeId) -> bool {
-    if resolver.node(node) != Node.Name ||
-            Builtin.from_name(resolver.token_text(resolver.first_token(node))) !=
-                Some(Builtin.SelfType) {
+    if resolver.node(node) != Node.Name || !resolver.is_self_name(resolver.first_token(node)) {
         return false
     }
     match resolver.scope.self_of {

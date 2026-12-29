@@ -9,18 +9,19 @@ use program.Program
 use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
-use program.defs.RunningName
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.ModuleId
 use program.progress.Read
 use program.reported.Reported
+use program.running_type.{LazyTy, RunningTy, circle_of, first_declared}
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.scope.{Scope, TooEarly}
 use resolve.types.ty_behind
+use source.location.Location
 use syntax.node.NodeId
 use syntax.number_type.NumberType
 use syntax.token.TokenId
@@ -181,7 +182,7 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
                 return Ok(ty)
             }
             // One of the values may be written with the name itself.
-            start_reading(resolver.program, def)
+            start_name(resolver.program, def)
             let within = def_text(resolver.program, def)
             let ty = if is_wrong {
                 compute_within(resolver.program, within)
@@ -195,35 +196,14 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
             } else {
                 Ok(ty)
             }
-            end_reading(resolver.program, def, Lazy.Done(done))
+            end_name(resolver.program, def, Lazy.Done(done))
             return Ok(ty)
         },
         .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
-        .Running => {
-            // Of those that need each other the first is told of, wherever one is entered.
-            let running = resolver.program.defs.type_names_running.as_slice()
-            let entered = running.iter().position(|it| it.def == def) else {
-                panic("a name that is read is among those that are")
-            }
-            // One that a value it names needs is told of by that value, wherever it is entered.
-            let depth = running[entered].depth
-            if resolver.program.comptimes.has_begun_after(depth) {
-                resolver.program.cycle_since(depth).drop()
-                return Ok(resolver.intern(TyKind.Error))
-            }
-            mut first = def
-            for other in &running[entered..] {
-                if other.def.index() < first.index() {
-                    first = other.def
-                }
-            }
-            let at = resolver.program.def_location(first)
-            resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def: first, at:))).drop()
-            return Ok(resolver.intern(TyKind.Error))
-        },
+        .Running => return Ok(circle(resolver, LazyTy.Name(def))),
         .Pending => { },
     }
-    start_reading(resolver.program, def)
+    start_name(resolver.program, def)
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
     mut scope = Scope.of_def(resolver.program, def)
@@ -237,19 +217,46 @@ local fn named_ty(resolver: &mut Resolver, def: DefId) -> Result<TyId, TooEarly>
         ty_behind(resolver, value, audience, Behind.Mark)
     })
     let done = if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending }
-    end_reading(resolver.program, def, done)
+    end_name(resolver.program, def, done)
     ty
 }
 
-fn start_reading(program: &mut Program, def: DefId) {
-    program.defs.type_names[def] = Lazy.Running
-    let depth = program.comptimes.depth()
-    program.defs.type_names_running.push(RunningName(def:, depth:))
+/// Tells that the type of `of`, which is being read, is named by one that it needs, and gives the error. Of those that
+/// need each other the first is told of, wherever one is entered.
+local fn circle(resolver: &mut Resolver, of: LazyTy) -> TyId {
+    let circle = circle_of(resolver.program.defs.types_running.as_slice(), of)
+    let (depth:, first:) = (depth: circle[0].depth, first: first_declared(circle))
+    // One that a value it names needs is told of by that value.
+    if resolver.program.comptimes.has_begun_after(depth) {
+        resolver.program.cycle_since(depth).drop()
+    } else {
+        let error = match first.of {
+            .Name(def) | .Assoc(def) => ResolveError.TypeNameCycle(def:, at: first.at),
+            .Default(_) => ResolveError.DefaultCycle(first.at),
+        }
+        resolver.error(SemaError.Resolve(error)).drop()
+    }
+    resolver.intern(TyKind.Error)
 }
 
-fn end_reading(program: &mut Program, def: DefId, ty: Lazy<TyId>) {
-    let last = program.defs.type_names_running.pop()
-    assert(last.map(|it| it.def) == Some(def))
+/// Starts to read the type of `of`, declared at `at`.
+local fn start_reading(program: &mut Program, of: LazyTy, at: Location) {
+    let depth = program.comptimes.depth()
+    program.defs.types_running.push(RunningTy(of:, at:, depth:))
+}
+
+local fn end_reading(program: &mut Program, of: LazyTy) {
+    let last = program.defs.types_running.pop()
+    assert(last.map(|it| it.of) == Some(of))
+}
+
+fn start_name(program: &mut Program, def: DefId) {
+    program.defs.type_names[def] = Lazy.Running
+    start_reading(program, LazyTy.Name(def), program.def_location(def))
+}
+
+fn end_name(program: &mut Program, def: DefId, ty: Lazy<TyId>) {
+    end_reading(program, LazyTy.Name(def))
     program.defs.type_names[def] = ty
 }
 

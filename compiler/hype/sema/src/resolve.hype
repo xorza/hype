@@ -263,9 +263,14 @@ impl Resolver {
         }
     }
 
+    /// Whether `Self` stands at `token`.
+    pub fn is_self_name(self: &Self, token: TokenId) -> bool {
+        Builtin.from_name(self.token_text(token)) == Some(Builtin.SelfType)
+    }
+
     /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
     pub fn args_of_self(self: &mut Self, token: TokenId) -> Option<ArgsId> {
-        if Builtin.from_name(self.token_text(token)) != Some(Builtin.SelfType) {
+        if !self.is_self_name(token) {
             return None
         }
         let ty = self.self_of_ty(
@@ -680,7 +685,7 @@ impl Resolver {
         match named {
             .Def(def) => {
                 // `Self` is another name of what it is written in.
-                if Builtin.from_name(self.token_text(token)) == Some(Builtin.SelfType) {
+                if self.is_self_name(token) {
                     self.note_def(token, def)
                 } else {
                     self.used(def, at)

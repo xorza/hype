@@ -142,30 +142,17 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         }
         return unknown_type();
     }
-    if (name->state == EVALUATING) {
+    if (name->running) {
         if (c->collect) {
             see_alias(c, name);
         }
-        // One that a value it names needs is told of by that value, wherever it is entered.
-        if (name_cycle(c->checked, name)) {
-            return unknown_type();
-        }
-        // Of those that need each other the first is told of, wherever one is entered.
-        for (const Constant *other = c->checked->naming; other != name; other = other->previous) {
-            if (declared_before(other->item, item)) {
-                item = other->item;
-            }
-        }
-        diagnose(item->module->syntax, (Problem){.span = item->at->span,
-                                                 .text = combine(c->arena, "the type `", item->name,
-                                                                 "` names needs itself")});
+        type_cycle(c->checked, name->running);
         return unknown_type();
     }
     if (name->state == PENDING) {
-        name->state = EVALUATING;
-        name->read_in = c->checked->computing;
-        name->previous = c->checked->naming;
-        c->checked->naming = name;
+        RunningType running = {.name = item->name, .module = item->module, .at = item->at->span};
+        begin_type(c->checked, &running);
+        name->running = &running;
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
@@ -181,8 +168,8 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         name->type = right_whole(
             declared_as(&inner, required(item->node, R_VALUE), type_expression, &found));
         name->references = found.first;
-        c->checked->naming = name->previous;
-        name->previous = NULL;
+        name->running = NULL;
+        end_type(c->checked, &running);
         name->state = unread(&inner, before) ? PENDING : EVALUATED;
     }
     if (c->collect) {
