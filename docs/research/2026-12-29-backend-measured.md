@@ -70,6 +70,11 @@ unknown, so some 12,500 blocks of the compiler more have a variable now, and non
 SHA-256 of the executable and its debug file, 42 MB, and then the checksum of the debug file on one thread were 7% of the instructions of a build. With XXH64 for each MiB, and the checksum in pieces of a MiB
 on all threads, the stage that links takes 110 ms and not 199, and 0.80 s of processor time and not 1.25. The whole build takes 17.5 s of processor time and not 18.2, the least of three.
 
+### Lists that grow
+
+5,662 copies of 64 KiB and more move 1.65 GB in a build, most as a list doubles. The functions join the object on one thread, whose lists are now asked for once, by the sums of what the writers have: the stage
+that writes machine code takes 458 ms of wall time and not 512, and a build has 13.7 M loads that miss the last cache and not 15.4 M.
+
 ## What is known of numbers
 
 The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to

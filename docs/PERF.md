@@ -40,6 +40,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - how large what each operator gives is, by which checks go away; a division by a known number by a product; a comparison with a run of ones by a shift
 - bytes that are read one by one are one load: ChaCha20 11% faster, SHA-3 6%
 - the id of a build by XXH64, and the checksum of its debug file on all threads: 3.4% less processor time of a build
+- room for the object's lists asked for once: 50 ms less wall time of a build
 
 ## Refused
 

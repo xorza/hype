@@ -16,7 +16,7 @@ use error.CodegenError
 use ir.function.Function
 use ir.program.Functions
 use ir.verify.Verify
-use link.object.Object
+use link.object.{FunctionParts, Object}
 use machine.Machine
 use names.Item
 use sema.program.Program
@@ -86,6 +86,11 @@ fn object_of<M: Machine + Send>{Threads}(
         }
     }
     mut symbols = Symbols.new(heap, system)
+    mut parts = FunctionParts()
+    for writer in &writers {
+        writer.count(&mut parts)
+    }
+    symbols.reserve(parts)
     symbols.function(Item.Start).drop()
     // A function is named once, so this ends after the program's functions and the few of the runtime.
     while symbols.next() is Some(item) {

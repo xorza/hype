@@ -14,6 +14,7 @@ use ir.name.Name
 use ir.variable.Variable
 use ir.verify.{Stage, Verify, verify}
 use link.frame.{Caller, SavedReg}
+use link.object.FunctionParts
 use link.variable.ShownSpan
 use locate.{Known, Locator, NamedSpan}
 use machine.{BranchForm, Machine, Main, Start, Status, Then}
@@ -237,6 +238,20 @@ impl<M: Machine> Writer<M> {
                 returns: &self.returns[from.returns..to.returns],
             ),
         )
+    }
+
+    /// Adds what its functions have to `parts`.
+    pub fn count(self: &Self, parts: &mut FunctionParts) {
+        parts.functions += self.functions.len()
+        parts.code += self.code.len()
+        parts.relocations += self.links.len()
+        // One without a line has a row all the same.
+        parts.rows += self.lines.len() + self.functions.len()
+        parts.scopes += self.scopes.len()
+        parts.variables += self.variables.len()
+        parts.shown += self.spans.len()
+        parts.saved += self.saved.len()
+        parts.returns += self.returns.len()
     }
 
     /// Takes the function that the assembler holds, whose debug info is told, into the lists.

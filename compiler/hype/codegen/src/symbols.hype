@@ -6,7 +6,7 @@ use core.string.String
 use core.vec.Vec
 use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.{File, put_u32_at}
-use link.object.Object
+use link.object.{FunctionParts, Object}
 use link.parts.{DatumId, DatumKind, FUNCTION_ALIGN, FunctionId, ImportId}
 use link.relocation.{DataRelocation, DataTarget, Relocation, SymbolRef}
 use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
@@ -98,6 +98,11 @@ impl Symbols {
             text: String.new(heap),
             line: Vec.new(heap),
         )
+    }
+
+    /// Holds room for what functions have that are added.
+    pub fn reserve(self: &mut Self, parts: FunctionParts) {
+        self.object.reserve(parts)
     }
 
     /// The id a function has in the object, or will have when it is written.

@@ -24,6 +24,11 @@ impl<T> Table<T> {
         id
     }
 
+    /// Holds room for `more` rows past those it has.
+    export fn reserve(self: &mut Self, more: usize) {
+        self.rows.reserve(more)
+    }
+
     /// The rows, in the order of their ids.
     export fn into_rows(self: Self) -> Vec<T> {
         let Table(rows:) = self.move()

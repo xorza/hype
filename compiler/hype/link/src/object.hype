@@ -51,6 +51,20 @@ export struct Object {
     pub names: String,
 }
 
+/// How much of each kind some functions have together.
+@derive(Copy)
+export struct FunctionParts {
+    export functions: usize = 0,
+    export code: usize = 0,
+    export relocations: usize = 0,
+    export rows: usize = 0,
+    export scopes: usize = 0,
+    export variables: usize = 0,
+    export shown: usize = 0,
+    export saved: usize = 0,
+    export returns: usize = 0,
+}
+
 /// Each function of an object with the rows of its own, which has any.
 pub struct FunctionRows { object: &Object, function: usize, end: usize, row: usize }
 
@@ -153,6 +167,20 @@ impl Object {
         assert(self.sources.iter().all(|source| self.text(source.name) != path))
         let name = self.add_name(path)
         self.sources.push(Source(name:))
+    }
+
+    /// Holds room for what functions have that are added, so that no list is moved as they are. There is a sixteenth more for
+    /// those that nobody counted, as one value too many would have a list double.
+    export fn reserve(self: &mut Self, parts: FunctionParts) {
+        self.functions.reserve(with_spare(parts.functions))
+        self.code.reserve(with_spare(parts.code))
+        self.relocations.reserve(with_spare(parts.relocations))
+        self.rows.reserve(with_spare(parts.rows))
+        self.scopes.reserve(with_spare(parts.scopes))
+        self.variables.reserve(with_spare(parts.variables))
+        self.shown.reserve(with_spare(parts.shown))
+        self.saved.reserve(with_spare(parts.saved))
+        self.returns.reserve(with_spare(parts.returns))
     }
 
     /// Adds a row after the others: of the function added next, by where
@@ -349,8 +377,28 @@ impl Object {
     }
 }
 
+fn with_spare(count: usize) -> usize {
+    count + count / 16
+}
+
 fn appended<T: Copy>(buffer: &mut Vec<T>, bytes: &[T]) -> Run {
     let start = buffer.len()
     buffer.push_all(bytes)
     Run.new(start, buffer.len())
+}
+
+test "room for functions is asked for once" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.reserve(FunctionParts(functions: 40, code: 40 * 16, returns: 40))
+    let code = object.code.as_slice().as_ptr().address()
+    let returns = object.returns.as_slice().as_ptr().address()
+    let bytes: Array<u8, 16> = Array.filled(0)
+    // Two more than were counted.
+    for _ in 0..42_u32 {
+        object.add_return(15)
+        object.add_function("f", bytes.as_slice(), Caller.OfRecord).drop()
+    }
+    assert(object.code.len() == 42 * 16)
+    assert(object.code.as_slice().as_ptr().address() == code)
+    assert(object.returns.as_slice().as_ptr().address() == returns)
 }
