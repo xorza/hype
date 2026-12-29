@@ -2,3 +2,6 @@
 
 - **The folder picker once returned the parent of the folder shown.** In `play_dialogs` on the [Apple CI runner](https://github.com/xorza/hype/actions/runs/52459522089),
   the panel showed the test folder `files` and `FilesChosen` reported its parent when the test accepted it.
+
+- **The test of the triangle on a Mac asks a program for its state that has ended.** `play_triangle` of `library/window/tests/mac_desktop.py` fails with "the program ended with 0 before ('state',), and said []" on a Mac with Metal 4, in each of five runs, with the library before and after the last change of it.
+  Without the test the triangle runs on. CI leaves this test out, as its Macs have no such GPU.
