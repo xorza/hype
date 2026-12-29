@@ -16,7 +16,7 @@ src/main.hype:20:19: error: this package does not allow unsafe code: its manifes
 src/main.hype:23:12: error: `read` is already declared
     pub fn read(self: Self) -> T
            ^^^^
-src/main.hype:20:19: note: declared here
+src/main.hype:20:19: note: the first is here
     pub unsafe fn read(value: Self) -> T
                   ^^^^
 src/main.hype:23:12: error: the compiler supplies `read` as `unsafe fn read(self: Self) -> T`

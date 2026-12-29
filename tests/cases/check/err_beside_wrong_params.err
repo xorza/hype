@@ -13,7 +13,7 @@ src/main.hype:6:37: error: `f32` is the language's name, and a program cannot de
 src/main.hype:7:34: error: `x` is already declared
     fn four(self: &Self, x: i32, x: i32) -> bool
                                  ^
-src/main.hype:7:26: note: declared here
+src/main.hype:7:26: note: the first is here
     fn four(self: &Self, x: i32, x: i32) -> bool
                          ^
 src/main.hype:8:44: error: `missing` is not declared

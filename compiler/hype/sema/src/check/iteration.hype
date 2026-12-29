@@ -19,7 +19,7 @@ use core.panic.panic
 use hir.{BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
 use program.error.SemaError
-use program.error.check_error.CheckError
+use program.error.check_error.{CheckError, FallibleKind}
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
@@ -464,7 +464,7 @@ fn iterate(
     let call = lang_call(checker, next, &[Arg.Ty(iterator_ty)], &[reference], node)
     let call_ty = checker.ty(call)
     let option = match fallible(checker, call_ty) {
-        Some(option) => (option.item == LangItem.OptionTy).then(|| option),
+        Some(option) => (option.kind == FallibleKind.OptionTy).then(|| option),
         None => None,
     }
     let option = option else {

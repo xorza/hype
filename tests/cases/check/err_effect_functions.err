@@ -4,13 +4,13 @@ effect MissingReceiver { fn call(self: &Missing) }
 src/main.hype:13:8: error: `write` is already declared
     fn write(text: &Str) { }
        ^^^^^
-src/main.hype:8:8: note: declared here
+src/main.hype:8:8: note: the first is here
     fn write(self: &Self, text: &Str)
        ^^^^^
 src/main.hype:15:8: error: `once` is already declared
     fn once() { }
        ^^^^
-src/main.hype:14:8: note: declared here
+src/main.hype:14:8: note: the first is here
     fn once{Log}() { Log.flush() }
        ^^^^
 src/main.hype:16:22: error: an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares

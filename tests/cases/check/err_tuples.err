@@ -52,6 +52,6 @@ src/main.hype:27:5: note: moved here
 src/main.hype:32:19: error: `c` is already declared
     let (x: c, y: c) = (x: 1_u8, y: 2_u8)
                   ^
-src/main.hype:32:13: note: declared here
+src/main.hype:32:13: note: the first is here
     let (x: c, y: c) = (x: 1_u8, y: 2_u8)
             ^

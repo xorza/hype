@@ -81,10 +81,6 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         }
     }
     for error in program.told.errors() {
-        // It is the program that lists none for it, whatever is in the package.
-        if error is .Package(.EffectNotAllowed(..)) {
-            continue
-        }
         let file = match error.diagnostic(program).place {
             .Nowhere => continue,
             .File(file) => file,

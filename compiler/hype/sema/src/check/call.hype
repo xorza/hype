@@ -876,7 +876,11 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
             let at = checker.names.at(node)
             checker.names
                 .error(match reach {
-                    .Indexed => SemaError.Place(PlaceError.EndOfIndex(at)),
+                    .Indexed => SemaError.Place(match checker.kind(ty) {
+                        .Slice(..) => PlaceError.SliceValue(at),
+                        .StrTy => PlaceError.StrValue(at),
+                        _ => PlaceError.EndOfIndex(at),
+                    }),
                     .Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
                     .Guarded(binding) => taken_in_guard(checker, binding, at),
                     .Borrowed(through) => SemaError.Place(

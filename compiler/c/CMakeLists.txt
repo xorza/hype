@@ -143,6 +143,7 @@ add_library(compiler OBJECT
     src/sema/types/regions.c
     src/sema/types/solve.c
     src/sema/types/type.c
+    src/sema/types/type_pair.c
     src/sema/types/variance.c
     src/sema/value/decimal.c
     src/sema/value/float.c

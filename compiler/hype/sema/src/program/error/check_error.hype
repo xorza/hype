@@ -5,8 +5,8 @@ use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
-use program.lang.LangItem
-use program.names.{is_fmt, item_name, ty_name, ty_path, ty_phrase}
+use program.error.ty_pair.{TyPair, ty_pair}
+use program.names.{is_fmt, item_name, ty_name, ty_phrase}
 use program.ty.{TyId, TyKind}
 use source.diagnostic.Diagnostic
 use source.location.Location
@@ -84,9 +84,9 @@ pub enum CheckError {
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
     /// such a pattern.
     UnlabeledField(at: Location),
-    /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
-    /// `is_other` where it is the other of the two.
-    NotFallible(form: FallibleForm, is_other: bool, ty: TyId, at: Location),
+    /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes: `found` where it is the
+    /// other of the two.
+    NotFallible(form: FallibleForm, found: Option<FallibleKind>, ty: TyId, at: Location),
     /// The value a number type's `function` converts, of `ty`, which is no number.
     ConvertedNotNumber(function: NumberFunction, ty: TyId, at: Location),
     /// What `char`'s function is given, of `ty`, which is no integer.
@@ -99,8 +99,8 @@ pub enum CheckError {
     NotIterable(ty: TyId, at: Location),
     /// `fail` in a function or a closure that returns no `Result`.
     FailOutsideResult(at: Location),
-    /// `?` on a value of the library's `item`, in a function or a closure that returns none.
-    TryReturn(item: LangItem, at: Location),
+    /// `?` on a value of the kind `of`, in a function or a closure that returns none.
+    TryReturn(of: FallibleKind, at: Location),
     /// `catch _` on a `Result` whose error type, `ty`, is must-close.
     ErrorDropped(ty: TyId, at: Location),
     /// An `Err(…)` written as what a function or a closure returns.
@@ -224,16 +224,17 @@ impl CheckError {
             },
             .MethodOfOther(header:, ty:, at:, declared:) => {
                 notes = note(program, "declared here", declared)
-                let header = ty_name(program, header)
+                let TyPair(first:, second:, note: apart) = ty_pair(program, header, ty)
                 let message = String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is declared for `${header}`, not for `${ty_name(program, ty)}`",
+                    "`${text_at(program, at)}` is declared for ${first}, not for ${second}",
                 )
+                if apart.move() is Some(apart) {
+                    notes.push(apart.move())
+                }
                 (message: message.move(), location: at)
             },
             .Mismatch(expected:, found:, at:) => {
-                // Two types that read the same name types of one name: their modules tell
-                // them apart.
                 if program.types[expected] is .Closure(..) && program.types[found] is .Closure(..) {
                     let text = String.from(
                         program.heap,
@@ -242,20 +243,12 @@ impl CheckError {
                     return told(text.move(), at, Vec.new(program.heap))
                 }
                 let is_text = is_fmt(program, found)
-                let is_same = ty_phrase(program, expected) == ty_phrase(program, found)
-                let expected = mismatched(program, expected, is_same)
-                let found = mismatched(program, found, is_same)
-                let text = if expected == found {
-                    // What parts them is not written: whose the regions of a `fn`'s result and of
-                    // its parameters are.
-                    String.from(
-                        program.heap,
-                        "expected ${expected}, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
-                    )
-                } else {
-                    let made = if is_text { ", whose text `String.from` makes" } else { "" }
-                    String.from(program.heap, "expected ${expected}, found ${found}${made}")
+                let TyPair(first:, second:, note: apart) = ty_pair(program, expected, found)
+                if apart.move() is Some(apart) {
+                    notes.push(apart.move())
                 }
+                let made = if is_text { ", whose text `String.from` makes" } else { "" }
+                let text = String.from(program.heap, "expected ${first}, found ${second}${made}")
                 (message: text.move(), location: at)
             },
             .DestroyCalled(at) => (
@@ -440,16 +433,16 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .NotFallible(form:, is_other:, ty:, at:) => {
+            .NotFallible(form:, found:, ty:, at:) => {
                 let takes = match form {
                     .Try => "an `Option` or a `Result`",
                     .Else => "an `Option`",
                     .Catch => "a `Result`",
                 }
-                let instead = match form {
-                    .Else if is_other => ", which `catch _ { ... }` takes",
-                    .Catch if is_other => ", which `else` takes",
-                    _ => "",
+                let instead = match found {
+                    Some(.ResultTy) => ", which `catch _ { ... }` takes",
+                    Some(.OptionTy) => ", which `else` takes",
+                    None => "",
                 }
                 let message = String.from(
                     program.heap,
@@ -496,12 +489,12 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .TryReturn(item:, at:) => {
-                let message = match item {
+            .TryReturn(of:, at:) => {
+                let message = match of {
                     .ResultTy => {
                         "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
                     },
-                    _ => {
+                    .OptionTy => {
                         "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
                     },
                 }
@@ -723,6 +716,10 @@ impl NumberFunction {
 @derive(Copy, Eq)
 pub enum FallibleForm { Try, Else, Catch }
 
+/// The two types that a [`FallibleForm`](FallibleForm) takes apart.
+@derive(Copy, Eq)
+pub enum FallibleKind { OptionTy, ResultTy }
+
 impl FallibleForm {
     local fn text(self: Self) -> &Str {
         match self {
@@ -733,11 +730,11 @@ impl FallibleForm {
     }
 
     /// The one type it takes apart; `None` where it takes either.
-    pub fn takes(self: Self) -> Option<LangItem> {
+    pub fn takes(self: Self) -> Option<FallibleKind> {
         match self {
             .Try => None,
-            .Else => Some(LangItem.OptionTy),
-            .Catch => Some(LangItem.ResultTy),
+            .Else => Some(FallibleKind.OptionTy),
+            .Catch => Some(FallibleKind.ResultTy),
         }
     }
 }
@@ -747,15 +744,5 @@ fn await_callee(program: &Program, callee: AwaitCallee) -> String {
     match callee {
         .Function(def) => String.from(program.heap, "`${item_name(program, def)}`"),
         .Fn => String.from(program.heap, "this `fn`"),
-    }
-}
-
-/// What a mismatch calls one of its types: with each name in it by its module's path where
-/// `is_same`, as the other type reads the same.
-fn mismatched(program: &Program, ty: TyId, is_same: bool) -> String {
-    if is_same {
-        String.from(program.heap, "`${ty_path(program, ty)}`")
-    } else {
-        ty_phrase(program, ty)
     }
 }

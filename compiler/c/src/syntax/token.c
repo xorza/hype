@@ -227,6 +227,19 @@ void diagnose(Syntax *s, Problem problem) {
     s->problems[s->problem_count++] = problem;
 }
 
+Problem with_note(Arena *arena, Problem problem, const char *note) {
+    if (!note) {
+        return problem;
+    }
+    Note *notes = NEW(arena, Note, problem.note_count + 1);
+    if (problem.note_count) {
+        memcpy(notes, problem.more_notes, sizeof(Note) * problem.note_count);
+    }
+    notes[problem.note_count++] = (Note){.text = note};
+    problem.more_notes = notes;
+    return problem;
+}
+
 static void describe(Buffer *out, Kind kind) {
     static const char *const what[] = {
         [T_EOF] = "the end of the file",

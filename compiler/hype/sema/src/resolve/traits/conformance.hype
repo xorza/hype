@@ -241,20 +241,9 @@ pub fn unmet(
     if is_wrong || has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
         return resolver.assert_reported()
     }
-    let start = resolver.program.told.unmet_chains.len()
-    resolver.program.told.unmet_chains.push_all(unmet.chain.as_slice())
-    resolver.error(
-        SemaError.Trait(
-            TraitError.Unmet(
-                goal: unmet.goal,
-                at:,
-                bound_at:,
-                chain_start: start,
-                chain_end: resolver.program.told.unmet_chains.len(),
-                why: unmet.why,
-            ),
-        ),
-    )
+    let chain = resolver.program.told.keep_chain(unmet.chain.as_slice())
+    let error = TraitError.Unmet(goal: unmet.goal, at:, bound_at:, chain:, why: unmet.why)
+    resolver.error(SemaError.Trait(error))
 }
 
 /// Holds the items of the impl `block` to its trait's.

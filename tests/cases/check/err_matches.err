@@ -91,7 +91,7 @@ src/main.hype:53:15: error: `.Zero` leaves out the enum, as a pattern alone may:
 src/main.hype:59:21: error: `x` is already declared
     match a, b { x, x => { } }
                     ^
-src/main.hype:59:18: note: declared here
+src/main.hype:59:18: note: the first is here
     match a, b { x, x => { } }
                  ^
 src/main.hype:65:26: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds

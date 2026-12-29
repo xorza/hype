@@ -16,25 +16,25 @@ src/main.hype:10:13: error: `Self` is the language's name, and a program cannot 
 src/main.hype:17:8: error: `same` is already declared
     fn same(self: &Self)
        ^^^^
-src/main.hype:15:8: note: declared here
+src/main.hype:15:8: note: the first is here
     fn same(self: &Self)
        ^^^^
 src/main.hype:19:16: error: `Out` is already declared
     @cold type Out
                ^^^
-src/main.hype:18:10: note: declared here
+src/main.hype:18:10: note: the first is here
     type Out
          ^^^
 src/main.hype:23:19: error: `Out` is already declared
     @unsized type Out = i32
                   ^^^
-src/main.hype:22:10: note: declared here
+src/main.hype:22:10: note: the first is here
     type Out = i32
          ^^^
 src/main.hype:26:8: error: `same` is already declared
     fn same(self: &Self) { }
        ^^^^
-src/main.hype:24:8: note: declared here
+src/main.hype:24:8: note: the first is here
     fn same(self: &Self) { }
        ^^^^
 src/main.hype:29:5: error: an `impl` block of no trait holds functions and `comptime` values alone

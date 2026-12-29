@@ -58,3 +58,12 @@ fn no_type() {
     let other = [1.0, 2_i32]
     let fixed_later = [1, 1.0, 2_u8]
 }
+
+fn parts(text: &Str, slice: &mut [i32]) {
+    let part = text[0..1]
+    text[0..1].drop()
+    text[0..1].move()
+    slice[0..1].drop()
+    slice[0..1].move()
+    slice[0].drop()
+}

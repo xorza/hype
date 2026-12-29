@@ -4,7 +4,7 @@
 //! invariant. Refused: an error at such an impl, as `impl<K> KeyOf<K> for K` is one.
 
 use borrowck.regions.RegionId
-use collections.id.Run
+use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max, min}
 use core.hash.Hash
@@ -251,18 +251,8 @@ impl Same {
     /// The error of a bound that writes a reference and is met for one alone, asked at `at`.
     pub fn error(self: &Self, at: Location, bound_at: Option<Location>) -> Option<SemaError> {
         let goal = self.narrow?
-        Some(
-            SemaError.Trait(
-                TraitError.Unmet(
-                    goal:,
-                    at:,
-                    bound_at:,
-                    chain_start: 0,
-                    chain_end: 0,
-                    why: UnmetWhy.Narrow,
-                ),
-            ),
-        )
+        let error = TraitError.Unmet(goal:, at:, bound_at:, chain: NO_RUN, why: UnmetWhy.Narrow)
+        Some(SemaError.Trait(error))
     }
 }
 

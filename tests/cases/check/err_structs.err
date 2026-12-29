@@ -1,7 +1,7 @@
 src/main.hype:3:33: error: `a` is already declared
 struct Twice { a: i32, b: bool, a: u8 }
                                 ^
-src/main.hype:3:16: note: declared here
+src/main.hype:3:16: note: the first is here
 struct Twice { a: i32, b: bool, a: u8 }
                ^
 src/main.hype:11:7: error: `Point` has no field `z`

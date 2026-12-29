@@ -229,6 +229,8 @@ Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right);
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right);
 bool can_unsize(Arena *arena, Type want, Type found);
 bool array_place(const Expr *value);
+// Says that a value of `type`, a slice or a `Str`, is only lent.
+void lent_alone(Checker *c, const Node *n, Type type);
 Type type_expression(Checker *c, const Node *n);
 Type read_type(Checker *c, const Node *n);
 void collect_functions(Checker *c);

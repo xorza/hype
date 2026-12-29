@@ -23,7 +23,7 @@ use core.marker.Copy
 use core.panic.panic
 use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.SemaError
-use program.error.check_error.{CheckError, FallibleForm}
+use program.error.check_error.{CheckError, FallibleForm, FallibleKind}
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind}
@@ -42,7 +42,7 @@ local comptime ABSENT: usize = 1
 /// it.
 @derive(Copy)
 local struct Fallible {
-    pub item: LangItem,
+    pub kind: FallibleKind,
     pub ty: TyId,
     /// `T`, what `Some` and `Ok` hold.
     pub value: TyId,
@@ -71,9 +71,10 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
         .Adt(def:, ..) => def,
         _ => { return None },
     }
-    let item = checker.names.program.lang.item_of(def)?
-    if !(item is .OptionTy | .ResultTy) {
-        return None
+    let kind = match checker.names.program.lang.item_of(def)? {
+        .OptionTy => FallibleKind.OptionTy,
+        .ResultTy => FallibleKind.ResultTy,
+        _ => { return None },
     }
     let variants = (match enum_variants(&mut checker.names, def) {
         Ok(value) => Some(value),
@@ -83,11 +84,11 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
         return None
     }
     let value = positional_field(checker, FieldsOf.Variant(ty:, variant: PRESENT))?
-    let error = match item {
+    let error = match kind {
         .ResultTy => Some(positional_field(checker, FieldsOf.Variant(ty:, variant: ABSENT))?),
-        _ => if has_fields(checker, def, ABSENT) { return None } else { None },
+        .OptionTy => if has_fields(checker, def, ABSENT) { return None } else { None },
     }
-    Some(Fallible(item:, ty:, value:, error:))
+    Some(Fallible(kind:, ty:, value:, error:))
 }
 
 /// What the function or the closure being checked returns, as far as it is known.
@@ -151,7 +152,7 @@ local fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) ->
         variant == ABSENT &&
         returned(checker) == Some(expected) &&
         fallible(checker, expected) is Some(ret) &&
-        ret.item == LangItem.ResultTy &&
+        ret.kind == FallibleKind.ResultTy &&
         !is_of_named_variant(checker, expr)
 }
 
@@ -203,7 +204,7 @@ local fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let at = checker.names.at_token(token)
     let ret = exit_result(
         checker,
-        LangItem.ResultTy,
+        FallibleKind.ResultTy,
         SemaError.Check(CheckError.FailOutsideResult(at)),
         at,
     ) else {
@@ -224,25 +225,25 @@ local fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
         return checker.error_expr(node)
     }
     let at = checker.names.at_token(token)
-    let other = SemaError.Check(CheckError.TryReturn(item: held.item, at:))
-    let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
+    let other = SemaError.Check(CheckError.TryReturn(of: held.kind, at:))
+    let ret = exit_result(checker, held.kind, other, at) else { return checker.error_expr(node) }
     jump_from_defer(checker, Leaves.Function, token).drop()
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
 }
 
-/// What the function or the closure being checked returns, where it is one of the library's `item`,
+/// What the function or the closure being checked returns, where it is one of the `kind`,
 /// which an exit at `at` leaves it with. Else that is reported, as `other` where it is another type, and
 /// so is a closure's where nothing states it yet, or its error.
 fn exit_result(
     checker: &mut Checker,
-    item: LangItem,
+    kind: FallibleKind,
     other: SemaError,
     at: Location,
 ) -> Option<Fallible> {
     mut error = other.move()
     if returned(checker) is Some(ty) {
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
-        if fallible(checker, ty) is Some(ret) && ret.item == item {
+        if fallible(checker, ty) is Some(ret) && ret.kind == kind {
             let left_with = ret.error else { return ret }
             let left_with = resolved(checker, left_with)
             if !checker.names.program.types.facts(left_with).holds_infer {
@@ -316,17 +317,15 @@ fn taken_apart(
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
         Some(fallible), None => return Some((expr: scrutinee, fallible:)),
-        Some(fallible), Some(item) if item == fallible.item => {
+        Some(fallible), Some(kind) if kind == fallible.kind => {
             return Some((expr: scrutinee, fallible:))
         },
         _, _ => { },
     }
     if checker.kind(ty) != TyKind.Error {
-        let is_other = fallible is Some(_)
+        let found = fallible.map(|other| other.kind)
         let at = checker.names.at(value)
-        checker.names
-            .error(SemaError.Check(CheckError.NotFallible(form:, is_other:, ty:, at:)))
-            .drop()
+        checker.names.error(SemaError.Check(CheckError.NotFallible(form:, found:, ty:, at:))).drop()
     }
     None
 }

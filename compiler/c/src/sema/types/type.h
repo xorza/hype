@@ -387,9 +387,11 @@ bool may_destroy(Type type);
 bool unbound_number(Type type);
 bool integer(Type type);
 bool numeric(Type type);
+// Whether the name of `type` is left out where it is a part of another.
+bool unsaid(Type type);
 const char *nested_type_name(Type type);
 // Writes `type` as the result of a type of a function, by which one of a function stands in
-// parentheses.
+// parentheses, and an object with marks.
 void write_result(Buffer *out, Type type);
 bool same_type(Type a, Type b);
 // One for all types that `same_type` holds equal.

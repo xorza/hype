@@ -49,13 +49,13 @@ src/main.hype:50:1: error: the compiler has no marker `@order(destroy)`, and one
 src/main.hype:53:8: error: `value` is already declared
     fn value(self: &Self) -> i64
        ^^^^^
-src/main.hype:52:8: note: declared here
+src/main.hype:52:8: note: the first is here
     fn value(self: &Self) -> i64
        ^^^^^
 src/main.hype:58:8: error: `value` is already declared
     fn value(self: &Self) -> i64 { 2 }
        ^^^^^
-src/main.hype:57:8: note: declared here
+src/main.hype:57:8: note: the first is here
     fn value(self: &Self) -> i64 { 1 }
        ^^^^^
 src/main.hype:62:22: error: `Absent` is not declared
@@ -76,7 +76,7 @@ src/main.hype:68:28: error: `MissingEffect` is not declared
 src/main.hype:69:8: error: `of` is already declared
     fn of() {}
        ^^
-src/main.hype:68:8: note: declared here
+src/main.hype:68:8: note: the first is here
     fn of<T: MissingBound>{MissingEffect}(self: &Self) {}
        ^^
 src/main.hype:70:5: error: an impl of a trait holds the functions and the associated types of the trait
@@ -100,13 +100,13 @@ src/main.hype:76:5: error: an `impl` block of no trait holds functions and `comp
 src/main.hype:81:10: error: `Item` is already declared
     type Item = u16
          ^^^^
-src/main.hype:80:10: note: declared here
+src/main.hype:80:10: note: the first is here
     type Item = u8
          ^^^^
 src/main.hype:82:8: error: `Item` is already declared
     fn Item() { }
        ^^^^
-src/main.hype:80:10: note: declared here
+src/main.hype:80:10: note: the first is here
     type Item = u8
          ^^^^
 src/main.hype:89:9: error: this impl of `Mark` overlaps another: some type fits both

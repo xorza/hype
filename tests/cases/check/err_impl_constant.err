@@ -1,7 +1,7 @@
 src/main.hype:14:8: error: `SAME` is already declared
     fn SAME() { }
        ^^^^
-src/main.hype:12:14: note: declared here
+src/main.hype:12:14: note: the first is here
     comptime SAME = 1_i32
              ^^^^
 src/main.hype:16:14: error: `name` is the language's name, and a program cannot declare it
@@ -49,7 +49,7 @@ src/main.hype:36:9: error: `Self.WIDE` is known at compile time and never change
 src/main.hype:42:14: error: `On` is already declared
     comptime On = 1_u8
              ^^
-src/main.hype:7:13: note: declared here
+src/main.hype:7:13: note: the first is here
 enum Mode { On, Off }
             ^^
 src/main.hype:44:57: error: `Mode` has no variant `NONE`

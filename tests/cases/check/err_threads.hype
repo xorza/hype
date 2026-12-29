@@ -251,6 +251,11 @@ fn used_and_captured{Clock}(pointer: *mut u8) {
 fn given() {
     send<fn() -> &dyn Named + Send>()
 }
+// Those of what it gives stand in parentheses.
+fn of_given(all: &fn() -> &(dyn Named + Send), run: &fn() -> &dyn Named + Send) {
+    let all: &fn() -> &dyn Named + Send = all
+    let run: &fn() -> &(dyn Named + Send) = run
+}
 
 //- src/lib.hype
 @lang(send)

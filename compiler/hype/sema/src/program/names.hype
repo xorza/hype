@@ -20,7 +20,7 @@ use program.lang.LangItem
 use program.module.ModuleId
 use program.result_source.{NO_SOURCES, ResultOf, is_by_rule}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, NO_THREADS, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.location.Location
@@ -145,7 +145,7 @@ export fn ty_name(program: &Program, ty: TyId) -> TyName {
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
-/// of each struct, enum and trait in it: `ids.Id<world.Tile>`.
+/// of each struct, enum and trait in it: `ids.Id<world.Tile>`. An error names two types that differ by [`TyPair`](TyPair) alone.
 local fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path, tail: Tail.Open)
 }
@@ -490,10 +490,10 @@ impl Show for ArgsText {
 @derive(Copy)
 export struct TyName { local program: &Program, local ty: TyId, naming: Naming, tail: Tail }
 
-/// What stands after a type, by which a `fn` type at its end, `&fn() -> i32`, takes parentheses.
+/// What stands after a type, by which a `fn` type at its end, `&fn() -> i32`, takes parentheses, and a `dyn` with marks.
 @derive(Copy, Eq)
 enum Tail {
-    /// Nothing that could be the `fn`'s.
+    /// Nothing that could be the `fn`'s, and nothing that would take the marks of the `dyn`.
     Open,
     /// The rest of a `fn` whose result the type is, which may have a `from` and marks too.
     OfResult,
@@ -534,7 +534,7 @@ struct TyPart { name: TyName }
 impl Show for TyPart {
     fn show(self: &Self, out: &mut Writer) {
         let TyName(program:, ty:, naming:, ..) = &self.name
-        if *naming == Naming.Name && program.types.facts(*ty).node_count > SAID_MAX {
+        if *naming is .Name | .Path && program.types.facts(*ty).node_count > SAID_MAX {
             return out.put("…")
         }
         self.name.show(out)
@@ -564,15 +564,16 @@ impl Show for TyName {
                 out.write("*${word}${self.part_before(pointee, self.tail)}")
             },
             .Dyn(DynTy(def:, args:, stated:, threads:)) => {
-                out.put("dyn ")
+                // One of an effect is both with no mark.
+                let marks = if is_effect(self.program, def) { NO_THREADS } else { threads }
+                let is_apart = self.tail == Tail.OfResult && marks != NO_THREADS
+                out.put(if is_apart { "(dyn " } else { "dyn " })
                 self.def(def, out)
                 mut args = self.args(args)
                 args.stated = &self.program.types.items[stated]
                 args.show(out)
-                // One of an effect is both with no mark.
-                if !is_effect(self.program, def) {
-                    threads.show(out)
-                }
+                marks.show(out)
+                out.put(if is_apart { ")" } else { "" })
             },
             .Fn(
                 FnTy(

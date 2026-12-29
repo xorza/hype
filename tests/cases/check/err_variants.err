@@ -25,7 +25,7 @@ src/main.hype:65:5: note: found in the instance `bind<Mark>`
 src/main.hype:17:72: error: `c` is already declared
     match (a: e, b: e) { comptime for v in E.variants { (a: v(c), b: v(c)) => { } } }
                                                                        ^
-src/main.hype:17:63: note: declared here
+src/main.hype:17:63: note: the first is here
     match (a: e, b: e) { comptime for v in E.variants { (a: v(c), b: v(c)) => { } } }
                                                               ^
 src/main.hype:65:5: note: found in the instance `bind<Mark>`

@@ -271,6 +271,13 @@ static bool cannot_give_captured(Checker *c, const Expr *value) {
     const Binding *held = base_binding(value);
     return held && held->function != c->function && cannot_give(c, value->node, held);
 }
+void lent_alone(Checker *c, const Node *n, Type type) {
+    assert(type.kind == SLICE_TYPE || type.kind == STR_TYPE);
+    check_error(c, n,
+                type.kind == STR_TYPE
+                    ? "a `Str` is reached through a reference alone, as `&text[i..j]`"
+                    : "a slice is reached through a reference alone, as `&a[i..j]`");
+}
 Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     const Type type = resolve_type(c->arena, value->type);
     if (type.kind == MUT_REF && (is_place(value) || want.kind == SHARED_REF)) {
@@ -287,15 +294,12 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (copyable(type)) {
         return value;
     }
-    if (type.kind == SLICE_TYPE) {
-        check_error(c, value->node, "a slice is reached through a reference alone, as `&a[i..j]`");
+    if (type.kind == SLICE_TYPE || type.kind == STR_TYPE) {
+        lent_alone(c, value->node, type);
     } else if (array_place(value)) {
         check_error(
             c, value->node,
             "this is a value of an array, and what is not copyable is not moved out of one");
-    } else if (type.kind == STR_TYPE) {
-        check_error(c, value->node,
-                    "a `Str` is reached through a reference alone, as `&text[i..j]`");
     } else if (type.kind == DYN_TYPE) {
         dyn_value(c, value->node, type);
     } else if (behind_reference(value)) {

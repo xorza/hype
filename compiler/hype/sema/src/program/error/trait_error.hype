@@ -1,3 +1,4 @@
+use collections.id.Run
 use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.string.String
@@ -5,6 +6,7 @@ use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
+use program.error.ty_pair.{TyPair, ty_pair}
 use program.goal.{SOLVE_DEPTH_MAX, SUPERTRAITS_MAX, StatedPair, UnmetWhy, self_arg}
 use program.lang.LangItem
 use program.names.{def_path, step_note, trait_name, ty_name, ty_phrase}
@@ -112,16 +114,8 @@ pub enum TraitError {
     /// An associated type stated, at `at`, where neither a bound nor a `dyn` is written.
     StatedElsewhere(at: Location),
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
-    /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
-    /// outermost first.
-    Unmet(
-        goal: TraitRef,
-        at: Location,
-        bound_at: Option<Location>,
-        chain_start: usize,
-        chain_end: usize,
-        why: UnmetWhy,
-    ),
+    /// for, where one does, through the steps of `chain`, the outermost first.
+    Unmet(goal: TraitRef, at: Location, bound_at: Option<Location>, chain: Run, why: UnmetWhy),
     /// An `unsafe impl` of no `unsafe trait`. `at` is its trait, or the block of one of none.
     ImplUnsafe(at: Location),
     /// An impl of an `unsafe trait`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
@@ -449,10 +443,10 @@ impl TraitError {
                 )
                 (message: message.move(), location: at)
             },
-            .StatedOther(ty:, item:, found:, stated:, at:) => (
-                message: stated_other(program, ty, item, found, stated),
-                location: at,
-            ),
+            .StatedOther(ty:, item:, found:, stated:, at:) => {
+                let of = StatedPair(item:, found:, stated:)
+                (message: stated_other(program, ty, of, &mut notes), location: at)
+            },
             .StatedElsewhere(at) => (
                 message: String.from(
                     program.heap,
@@ -474,12 +468,12 @@ impl TraitError {
                 ),
                 location: at,
             ),
-            .Unmet(goal:, at:, bound_at:, chain_start:, chain_end:, why:) => {
+            .Unmet(goal:, at:, bound_at:, chain:, why:) => {
                 if bound_at is Some(bound_at) {
                     notes = note(program, "required by this bound", bound_at)
                 }
-                let told_end = min(chain_start + UNMET_CHAIN_TOLD, chain_end)
-                for step in &program.told.unmet_chains[chain_start..told_end] {
+                let steps = program.told.chain(chain)
+                for step in &steps[..min(UNMET_CHAIN_TOLD, steps.len())] {
                     notes.push(step_note(program, *step))
                 }
                 let self_ty = self_arg(program, goal)
@@ -510,13 +504,7 @@ impl TraitError {
                         program.heap,
                         "${ty} does not implement ${of}: a parameter of the impl is given a must-close type, and is not marked `@must_close`",
                     ),
-                    .States(StatedPair(item:, found:, stated:)) => stated_other(
-                        program,
-                        self_ty,
-                        item,
-                        found,
-                        stated,
-                    ),
+                    .States(of) => stated_other(program, self_ty, of, &mut notes),
                     .Absent => {
                         let is_thread = program.lang.item_of(goal.def)
                         let is_thread = (match is_thread {
@@ -699,7 +687,7 @@ impl TraitError {
                 location: at,
             ),
             .DerivedTwice(name:, at:, first:) => {
-                notes = note(program, "declared here", first)
+                notes = note(program, "the first is here", first)
                 (
                     message: String.from(
                         program.heap,
@@ -769,16 +757,21 @@ fn trait_word(program: &Program, def: DefId) -> &Str from static {
 
 /// That the associated type `item` of `ty` is `found` where `stated` is asked for: for a parameter whose
 /// bounds state none, itself.
-fn stated_other(program: &Program, ty: TyId, item: DefId, found: TyId, stated: TyId) -> String {
-    let (of:, stated:) = (of: ty_phrase(program, ty), stated: ty_phrase(program, stated))
+fn stated_other(program: &Program, ty: TyId, of: StatedPair, notes: &mut Vec<Note>) -> String {
+    let StatedPair(item:, found:, stated:) = of
+    let ty = ty_phrase(program, ty)
     if program.types[found] is .Assoc(assoc) && assoc.item == item {
         return String.from(
             program.heap,
-            "nothing says what `${program.name(item)}` of ${of} is, and ${stated} is stated",
+            "nothing says what `${program.name(item)}` of ${ty} is, and ${ty_phrase(program, stated)} is stated",
         )
+    }
+    let TyPair(first:, second:, note:) = ty_pair(program, stated, found)
+    if note.move() is Some(note) {
+        notes.push(note.move())
     }
     String.from(
         program.heap,
-        "`${program.name(item)}` of ${of} is ${ty_phrase(program, found)}, and ${stated} is stated",
+        "`${program.name(item)}` of ${ty} is ${second}, and ${first} is stated",
     )
 }

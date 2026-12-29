@@ -226,6 +226,8 @@ typedef struct {
 } Syntax;
 
 void diagnose(Syntax *s, Problem problem);
+// `problem` with `note`, which has no place, after its others, where there is one.
+Problem with_note(Arena *arena, Problem problem, const char *note);
 Text span_text(const Syntax *s, Span span);
 Text spelling(const Syntax *s, const Token *token);
 const char *token_text(const Syntax *s, const Token *token);

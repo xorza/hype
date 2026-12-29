@@ -1,13 +1,13 @@
 src/main.hype:13:21: error: `sum` is already declared
 impl Grid<u16> { fn sum(self: &Self) -> u32 { 2 } }
                     ^^^
-src/main.hype:7:8: note: declared here
+src/main.hype:7:8: note: the first is here
     fn sum(self: &Self) -> u32 { 1 }
        ^^^
 src/main.hype:15:22: error: `zero` is already declared
 impl<T> Grid<T> { fn zero() -> i32 { 0 } }
                      ^^^^
-src/main.hype:9:8: note: declared here
+src/main.hype:9:8: note: the first is here
     fn zero() -> Self { Self(cell: 0) }
        ^^^^
 src/main.hype:25:38: error: `Hidden` is private to its module, and what is `pub` names it

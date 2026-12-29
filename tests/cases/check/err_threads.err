@@ -391,3 +391,9 @@ src/main.hype:234:9: error: a closure that uses `Clock` does not implement `Send
 src/main.hype:238:9: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
     own(move || {
         ^^^^^^^^^
+src/main.hype:250:43: error: expected `&fn() -> &dyn Named + Send`, found `&fn() -> &(dyn Named + Send)`
+    let all: &fn() -> &dyn Named + Send = all
+                                          ^^^
+src/main.hype:251:45: error: expected `&fn() -> &(dyn Named + Send)`, found `&fn() -> &dyn Named + Send`
+    let run: &fn() -> &(dyn Named + Send) = run
+                                            ^^^

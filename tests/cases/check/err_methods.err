@@ -1,7 +1,7 @@
 src/main.hype:11:8: error: `new` is already declared
     fn new() -> Player { Player(hp: 2) }
        ^^^
-src/main.hype:8:8: note: declared here
+src/main.hype:8:8: note: the first is here
     fn new() -> Player { Player(hp: 1) }
        ^^^
 src/main.hype:12:8: error: `i32` is the language's name, and a program cannot declare it
@@ -28,7 +28,7 @@ src/main.hype:18:5: error: an `impl` block of no trait holds functions and `comp
 src/main.hype:22:8: error: `hp` is already declared
     fn hp(self: Self) -> i32 { 0 }
        ^^
-src/main.hype:9:8: note: declared here
+src/main.hype:9:8: note: the first is here
     fn hp(self: &Self) -> i32 { self.hp }
        ^^
 src/main.hype:25:6: error: `Missing` is not declared

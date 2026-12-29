@@ -133,7 +133,7 @@ impl G for S { fn map<T>(self: &Never, value: T) -> T { value } }
 src/twice.hype:3:7: error: `A` is already declared
  type A
       ^
-src/twice.hype:2:16: note: declared here
+src/twice.hype:2:16: note: the first is here
 trait P { type A
                ^
 src/twice.hype:6:10: error: `dyn P` does not say what its `B` is
@@ -145,7 +145,7 @@ src/twice.hype:4:7: note: declared here
 src/twice.hype:13:7: error: `A` is already declared
  type A = u8
       ^
-src/twice.hype:12:21: note: declared here
+src/twice.hype:12:21: note: the first is here
 impl P for Q { type A = u8
                     ^
 src/undeclared.hype:3:12: error: `Missing` is not declared
@@ -157,7 +157,7 @@ impl K for Missing { fn i32() { }
 src/undeclared.hype:5:5: error: `a` is already declared
  fn a() { }
     ^
-src/undeclared.hype:4:5: note: declared here
+src/undeclared.hype:4:5: note: the first is here
  fn a(self: &Self) { }
     ^
 src/undeclared.hype:6:2: error: an impl of a trait holds the functions and the associated types of the trait

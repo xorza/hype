@@ -1,6 +1,6 @@
 //! What a program is told to be wrong, and what is told beside it.
 
-use collections.id.Run
+use collections.id.{Run, items_of}
 use core.alloc.Heap
 use core.map.Map
 use core.panic.assert
@@ -24,9 +24,9 @@ pub struct Told {
     /// Whether a part of the program was left out for an error that was still to be told.
     owes_error: bool,
     /// What asked in turn for a trait not met, each error's a run.
-    pub unmet_chains: Vec<Step>,
+    unmet_chains: Vec<Step>,
     /// The runs of each ring of instances whose frames would hold themselves.
-    pub ring_steps: Vec<RingStep>,
+    ring_steps: Vec<RingStep>,
     /// Where each package first uses an effect of another, in the order of the files.
     pub effect_uses: Map<EffectUse, Location>,
     /// How often one of these was met.
@@ -80,6 +80,28 @@ impl Told {
 
     pub fn warnings(self: &Self) -> &[Warning] {
         self.warnings.as_slice()
+    }
+
+    /// Keeps what asked in turn for a trait not met, the outermost first.
+    pub fn keep_chain(self: &mut Self, steps: &[Step]) -> Run {
+        let start = self.unmet_chains.len()
+        self.unmet_chains.push_all(steps)
+        Run.new(start, self.unmet_chains.len())
+    }
+
+    pub fn chain(self: &Self, chain: Run) -> &[Step] {
+        items_of(self.unmet_chains.as_slice(), chain)
+    }
+
+    /// Keeps the runs of a ring of instances whose frames would hold themselves.
+    pub fn keep_ring(self: &mut Self, steps: &[RingStep]) -> Run {
+        let start = self.ring_steps.len()
+        self.ring_steps.push_all(steps)
+        Run.new(start, self.ring_steps.len())
+    }
+
+    pub fn ring(self: &Self, ring: Run) -> &[RingStep] {
+        items_of(self.ring_steps.as_slice(), ring)
     }
 
     /// Keeps the errors told since there were `start` of them as those of `instance`.

@@ -14,7 +14,7 @@ void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *o
                           .text = combine(s->arena, "`", name, "` is already declared"),
                           .note_file = &other->file,
                           .note_span = previous->span,
-                          .note = "declared here"});
+                          .note = "the first is here"});
 }
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
     redeclared_in(s, at, name, s, previous);

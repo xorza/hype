@@ -25,31 +25,31 @@ use world.map.deep.other
 src/main.hype:9:5: error: `player` is already declared
 use player
     ^^^^^^
-src/main.hype:8:5: note: declared here
+src/main.hype:8:5: note: the first is here
 use player
     ^^^^^^
 src/main.hype:10:12: error: `Player` is already declared
 use player.Player
            ^^^^^^
-src/main.hype:1:12: note: declared here
+src/main.hype:1:12: note: the first is here
 use player.Player
            ^^^^^^
 src/main.hype:11:11: error: `map` is already declared
 use world.map
           ^^^
-src/main.hype:22:8: note: declared here
+src/main.hype:22:8: note: the first is here
 struct map { }
        ^^^
 src/main.hype:12:15: error: `map` is already declared
 use world.map.map
               ^^^
-src/main.hype:22:8: note: declared here
+src/main.hype:22:8: note: the first is here
 struct map { }
        ^^^
 src/main.hype:13:10: error: `helper` is already declared
 use main.helper
          ^^^^^^
-src/main.hype:24:4: note: declared here
+src/main.hype:24:4: note: the first is here
 fn helper() { }
    ^^^^^^
 src/main.hype:14:5: error: `bool` is the language's name, and a program cannot declare it
@@ -61,7 +61,7 @@ use player.{leak, missing, secret, Player, helper}
 src/main.hype:15:19: error: `missing` is already declared
 use player.{leak, missing, secret, Player, helper}
                   ^^^^^^^
-src/main.hype:4:12: note: declared here
+src/main.hype:4:12: note: the first is here
 use player.missing
            ^^^^^^^
 src/main.hype:15:19: error: `missing` is not declared
@@ -70,7 +70,7 @@ use player.{leak, missing, secret, Player, helper}
 src/main.hype:15:28: error: `secret` is already declared
 use player.{leak, missing, secret, Player, helper}
                            ^^^^^^
-src/main.hype:2:12: note: declared here
+src/main.hype:2:12: note: the first is here
 use player.secret
            ^^^^^^
 src/main.hype:15:28: error: `secret` is private to its module
@@ -82,13 +82,13 @@ fn secret() { }
 src/main.hype:15:36: error: `Player` is already declared
 use player.{leak, missing, secret, Player, helper}
                                    ^^^^^^
-src/main.hype:1:12: note: declared here
+src/main.hype:1:12: note: the first is here
 use player.Player
            ^^^^^^
 src/main.hype:15:44: error: `helper` is already declared
 use player.{leak, missing, secret, Player, helper}
                                            ^^^^^^
-src/main.hype:24:4: note: declared here
+src/main.hype:24:4: note: the first is here
 fn helper() { }
    ^^^^^^
 src/main.hype:15:44: error: `helper` is not declared
@@ -103,7 +103,7 @@ use nowhere.{one, two}
 src/main.hype:17:16: error: `map` is already declared
 use world.map.{map, deep}
                ^^^
-src/main.hype:22:8: note: declared here
+src/main.hype:22:8: note: the first is here
 struct map { }
        ^^^
 src/main.hype:17:21: error: `deep` is not declared
@@ -121,7 +121,7 @@ use player.{u8, mode, mode}
 src/main.hype:18:23: error: `mode` is already declared
 use player.{u8, mode, mode}
                       ^^^^
-src/main.hype:18:17: note: declared here
+src/main.hype:18:17: note: the first is here
 use player.{u8, mode, mode}
                 ^^^^
 src/main.hype:19:11: error: `i8` is not declared

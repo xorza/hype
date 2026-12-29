@@ -7,13 +7,13 @@ struct Hidden { x: i32 }
 src/main.hype:6:28: error: `A` is already declared
 enum Twice { A, B(x: i32), A }
                            ^
-src/main.hype:6:14: note: declared here
+src/main.hype:6:14: note: the first is here
 enum Twice { A, B(x: i32), A }
              ^
 src/main.hype:11:8: error: `Go` is already declared
     fn Go() -> Methods { Methods.Go }
        ^^
-src/main.hype:8:16: note: declared here
+src/main.hype:8:16: note: the first is here
 enum Methods { Go }
                ^^
 src/main.hype:14:18: error: a variant's fields are seen wherever its enum is, and take no `pub`

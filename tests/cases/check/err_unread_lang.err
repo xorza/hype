@@ -16,7 +16,7 @@ impl Clock for Stopped { fn now(self: &Self) { } }
 src/main.hype:22:4: error: `Cell` is already declared
 fn Cell() { }
    ^^^^
-src/main.hype:10:8: note: declared here
+src/main.hype:10:8: note: the first is here
 struct Cell { value: i32 }
        ^^^^
 src/main.hype:22:4: error: the item `@lang(main_failed)` marks is named `main_failed`
@@ -28,7 +28,7 @@ trait Iterator {
 src/main.hype:36:10: error: `IntoIter` is already declared
     type IntoIter
          ^^^^^^^^
-src/main.hype:35:10: note: declared here
+src/main.hype:35:10: note: the first is here
     type IntoIter
          ^^^^^^^^
 src/main.hype:40:1: error: a test takes no marker but `@cases(100)`, how many times it runs

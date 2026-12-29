@@ -9,7 +9,7 @@ note: found in the instance `Net<Slotted>`
 src/main.hype:10:59: error: the field `dirty` is declared twice
 struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
                                                           ^^^^^^
-src/main.hype:10:17: note: declared here
+src/main.hype:10:17: note: the first is here
 struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
                 ^^^^^
 note: found in the instance `Net<(dirty: bool)>`

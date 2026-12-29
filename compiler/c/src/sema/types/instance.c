@@ -66,11 +66,15 @@ Nested argument_types(Generics g) {
     }
     return list;
 }
-// `type` as a part of the name of another, where that is written whole: no two types have one
-// symbol.
-static Type whole_part(Arena *arena, const Checked *checked, Type type, TypeNaming naming) {
-    type.name = qualified_type(arena, checked, type, naming);
-    type.nested = 0;
+// `type` as a part of the name of another. In a symbol it is whole, however large, as no two types
+// have one symbol.
+static Type qualified_part(Arena *arena, const Checked *checked, Type type, TypeNaming naming) {
+    if (naming == TYPE_SYMBOL || !unsaid(type)) {
+        type.name = qualified_type(arena, checked, type, naming);
+    }
+    if (naming == TYPE_SYMBOL) {
+        type.nested = 0;
+    }
     return type;
 }
 static const char *qualified_instance(Arena *arena, const Checked *checked, const char *name,
@@ -81,7 +85,7 @@ static const char *qualified_instance(Arena *arena, const Checked *checked, cons
     Generics g = fresh_arguments(arena, args);
     for (size_t i = 0; i < g.count; ++i) {
         g.args[i] = args.args[i];
-        g.args[i].type = whole_part(arena, checked, args.args[i].type, naming);
+        g.args[i].type = qualified_part(arena, checked, args.args[i].type, naming);
     }
     return instance_name(arena, name, g);
 }
@@ -115,7 +119,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         return type.name;
     }
     if (element_if_any(type)) {
-        const Type element = whole_part(arena, checked, *element_of(type), naming);
+        const Type element = qualified_part(arena, checked, *element_of(type), naming);
         if (type.kind == ARRAY_TYPE) {
             return array_of(
                        arena, element,
@@ -130,9 +134,9 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         f.params = NEW(arena, Binding, f.arity);
         for (size_t i = 0; i < f.arity; ++i) {
             f.params[i] = signature_of(type)->params[i];
-            f.params[i].type = whole_part(arena, checked, f.params[i].type, naming);
+            f.params[i].type = qualified_part(arena, checked, f.params[i].type, naming);
         }
-        f.result = whole_part(arena, checked, f.result, naming);
+        f.result = qualified_part(arena, checked, f.result, naming);
         const char *base =
             thread_type(arena, signature_type(arena, &f, checked), type.threads).name;
         if (naming != TYPE_SYMBOL || !f.given_count) {
@@ -161,7 +165,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
         Member *fields = NEW(arena, Member, tuple->count);
         for (size_t i = 0; i < tuple->count; ++i) {
             fields[i] = tuple->members[i];
-            fields[i].type = whole_part(arena, checked, fields[i].type, naming);
+            fields[i].type = qualified_part(arena, checked, fields[i].type, naming);
         }
         return tuple_type(arena, fields, tuple->count).name;
     }

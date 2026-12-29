@@ -118,7 +118,7 @@ fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
 src/main.hype:94:4: error: `both` is already declared
 fn both(a: &i64, b: &i64) -> &i64 from (a, b) { b }
    ^^^^
-src/main.hype:45:4: note: declared here
+src/main.hype:45:4: note: the first is here
 fn both(a: &Str, b: &Str) { }
    ^^^^
 src/main.hype:107:13: error: `other` is lent, and the loan is still used: this assigns to it

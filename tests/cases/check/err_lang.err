@@ -118,7 +118,7 @@ impl<comptime N: usize, T> Array<T, N> { fn turned() { } }
 src/other.hype:3:10: error: `Option` is already declared
 pub enum Option<T> { Some(value: T), None }
          ^^^^^^
-src/main.hype:3:10: note: declared here
+src/main.hype:3:10: note: the first is here
 pub enum Option<T> { Some(value: T), None }
          ^^^^^^
 src/other.hype:5:10: error: `@lang(result)` marks an item of another shape: `Result<T, E>` has the variants `Ok`, with one field of type `T`, and `Err`, with one field of type `E`

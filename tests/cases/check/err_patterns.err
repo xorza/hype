@@ -79,19 +79,19 @@ src/main.hype:82:40: error: the sides of `|` bind `x` as `mut` and not
 src/main.hype:89:19: error: `x` is already declared
     let (a: x, b: x) = pair
                   ^
-src/main.hype:89:13: note: declared here
+src/main.hype:89:13: note: the first is here
     let (a: x, b: x) = pair
             ^
 src/main.hype:90:21: error: `a` is already declared
     (mut a:, b: let a) = pair
                     ^
-src/main.hype:90:10: note: declared here
+src/main.hype:90:10: note: the first is here
     (mut a:, b: let a) = pair
          ^
 src/main.hype:91:21: error: `y` is already declared
     let Point(x: y, y:) = point
                     ^
-src/main.hype:91:18: note: declared here
+src/main.hype:91:18: note: the first is here
     let Point(x: y, y:) = point
                  ^
 src/main.hype:98:9: error: the field `y` is missing
@@ -307,7 +307,7 @@ src/main.hype:209:5: error: the field `b` is missing
 src/main.hype:209:18: error: `a` is already declared
     (let a:, mut a:) = value
                  ^
-src/main.hype:209:10: note: declared here
+src/main.hype:209:10: note: the first is here
     (let a:, mut a:) = value
          ^
 src/main.hype:209:18: error: the field `a` is written twice

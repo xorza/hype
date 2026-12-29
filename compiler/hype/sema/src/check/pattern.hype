@@ -4,8 +4,8 @@ use check.Checker
 use check.before_dot.owner_named
 use check.captures.{IsMove, push_move}
 use check.construct.{
-    field_position, field_symbol, field_visible_ty, fields_len, has_fields, is_one, positional_arg,
-    positional_field, struct_fields, variant_form,
+    field_position, field_symbol, field_visible_ty, fields_form, fields_len, has_fields, is_one,
+    positional_arg, positional_field, struct_fields,
 }
 use check.expect.{Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenArgs}
 use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
@@ -253,7 +253,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
             ),
             // A struct's value names its fields.
             Ok(.Struct(def:, ..)) => {
-                variant_form(checker, FieldsOwner.Def(def), node).drop()
+                fields_form(checker, FieldsOwner.Def(def), node).drop()
                 wrong_pat(checker, node)
             },
             Err(_) => wrong_pat(checker, node),
@@ -276,7 +276,7 @@ fn unit_variant_pattern(
     node: NodeId,
 ) -> PatId {
     if has_fields(checker, def, variant) {
-        variant_form(checker, FieldsOwner.Variant(def:, variant:), node).drop()
+        fields_form(checker, FieldsOwner.Variant(def:, variant:), node).drop()
         return wrong_pat(checker, node)
     }
     let (matched:, ..) = pattern_adt(checker, def, written, ty, node) catch _ {
@@ -306,7 +306,7 @@ fn call_pattern(
         },
         .Variant(def:, variant:, written:) => {
             if !has_fields(checker, def, variant) {
-                fail variant_form(checker, FieldsOwner.Variant(def:, variant:), node)
+                fail fields_form(checker, FieldsOwner.Variant(def:, variant:), node)
             }
             let field_count = variants(checker.names.program, def)[variant].fields.len()
             if field_count == 1 && !is_one(checker, args, node) {

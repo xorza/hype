@@ -177,7 +177,7 @@ impl ResolveError {
                 location: at,
             ),
             .Redeclared(at:, first:) => {
-                notes = note(program, "declared here", first)
+                notes = note(program, "the first is here", first)
                 (
                     message: String.from(
                         program.heap,
@@ -342,7 +342,7 @@ impl ResolveError {
             .ExternGeneric(at) => (
                 message: String.from(
                     program.heap,
-                    "a function that C calls has no type parameters: its address is that of one",
+                    "a function that C calls has no generic parameters: its address is that of one",
                 ),
                 location: at,
             ),

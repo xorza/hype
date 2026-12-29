@@ -265,7 +265,7 @@ comptime Val = no
 src/markers.hype:6:14: error: `n` is already declared
 @fn2.Lost fn n() { }
              ^
-src/markers.hype:4:10: note: declared here
+src/markers.hype:4:10: note: the first is here
 comptime n = 3_i32
          ^
 src/markers.hype:7:2: error: expected a type
@@ -274,7 +274,7 @@ src/markers.hype:7:2: error: expected a type
 src/markers.hype:9:19: error: `p` is already declared
 @Val.Lost.More fn p() { }
                   ^
-src/markers.hype:8:9: note: declared here
+src/markers.hype:8:9: note: the first is here
 @Val fn p() { }
         ^
 src/markers.hype:10:2: error: `Nope` is not declared

@@ -143,9 +143,10 @@ static size_t declare(Checker *c, Function *f) {
     const bool test = n->kind == N_TEST;
     if (callback) {
         if (child(n, R_GENERICS)) {
-            diagnose(c->syntax, (Problem){.span = span_of(required(n, R_GENERICS)),
-                                          .text = "a function that C calls has no type parameters: "
-                                                  "its address is that of one"});
+            diagnose(c->syntax,
+                     (Problem){.span = span_of(required(n, R_GENERICS)),
+                               .text = "a function that C calls has no generic parameters: "
+                                       "its address is that of one"});
         }
         if (token_of(n, R_LIBRARY)) {
             diagnose(c->syntax, (Problem){.span = span_of(required(n, R_BODY)),

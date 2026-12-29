@@ -25,13 +25,13 @@ struct Loop { next: (a: Loop, b: Array<Missing, 2>) }
 src/main.hype:21:24: error: `a` is already declared
 struct Twice { a: i32, a: i32 }
                        ^
-src/main.hype:21:16: note: declared here
+src/main.hype:21:16: note: the first is here
 struct Twice { a: i32, a: i32 }
                ^
 src/main.hype:22:27: error: `One` is already declared
 enum Again { One(a: i32), One(b: i32) }
                           ^^^
-src/main.hype:22:14: note: declared here
+src/main.hype:22:14: note: the first is here
 enum Again { One(a: i32), One(b: i32) }
              ^^^
 src/main.hype:31:27: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it

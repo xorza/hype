@@ -7,13 +7,13 @@ impl Hidden { bench "in an impl" { } }
 src/main.hype:16:8: error: `twice` is already declared
 bench "twice" fn(bench: Bench) { }
        ^^^^^
-src/main.hype:14:8: note: declared here
+src/main.hype:14:8: note: the first is here
 bench "twice" fn(bench: Bench) { }
        ^^^^^
 src/main.hype:20:8: error: `of a test` is already declared
 bench "of a test" fn(bench: Bench) { }
        ^^^^^^^^^
-src/main.hype:18:7: note: declared here
+src/main.hype:18:7: note: the first is here
 test "of a test" { }
       ^^^^^^^^^
 src/main.hype:22:1: error: a bench takes no marker

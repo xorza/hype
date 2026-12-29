@@ -34,13 +34,13 @@ fn local() -> &[i32] { &[1, 2 + 1] }
 src/main.hype:20:28: error: `a` is already declared
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                            ^
-src/main.hype:20:16: note: declared here
+src/main.hype:20:16: note: the first is here
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                ^
 src/main.hype:20:48: error: `b` is already declared
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                                                ^
-src/main.hype:20:40: note: declared here
+src/main.hype:20:40: note: the first is here
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                                        ^
 src/main.hype:23:21: error: computing `Divided.by` panicked: division by zero

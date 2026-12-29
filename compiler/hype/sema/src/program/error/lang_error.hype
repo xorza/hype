@@ -81,7 +81,7 @@ impl LangError {
                 location: at,
             ),
             .LangTwice(item:, at:, first:) => {
-                notes = note(program, "declared here", first)
+                notes = note(program, "the first is here", first)
                 (
                     message: String.from(
                         program.heap,

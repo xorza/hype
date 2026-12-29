@@ -1,7 +1,7 @@
 src/main.hype:15:24: error: `a` is already declared
 struct Twice { a: i32, a: i32 }
                        ^
-src/main.hype:15:16: note: declared here
+src/main.hype:15:16: note: the first is here
 struct Twice { a: i32, a: i32 }
                ^
 src/main.hype:22:18: error: expected a name
@@ -13,7 +13,7 @@ struct Invalid { x.move(): i32, u8: Absent }
 src/main.hype:31:16: error: `A` is already declared
 enum Same { A, A }
                ^
-src/main.hype:31:13: note: declared here
+src/main.hype:31:13: note: the first is here
 enum Same { A, A }
             ^
 src/main.hype:35:15: error: a variant's fields are seen wherever its enum is, and take no `pub`

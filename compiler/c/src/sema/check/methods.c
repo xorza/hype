@@ -6,6 +6,7 @@
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
+#include "sema/types/type_pair.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -40,14 +41,16 @@ bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, G
         return true;
     }
     const char *name = token_text(c->syntax, id);
-    const char *start = combine(c->arena, "`", name, "` is declared for `");
-    const char *middle = combine(c->arena, start, f->owner.name, "`, not for `");
-    diagnose(c->syntax,
-             (Problem){.span = id->span,
-                       .text = combine(c->arena, middle, resolve_type(c->arena, owner).name, "`"),
-                       .note_file = &f->module->syntax->file,
-                       .note_span = token_of(f->node, R_NAME)->span,
-                       .note = "declared here"});
+    const TypePair pair = type_pair(c->arena, c->checked, f->owner, resolve_type(c->arena, owner));
+    const char *start = combine(c->arena, "`", name, "` is declared for ");
+    const Problem problem = {
+        .span = id->span,
+        .text =
+            combine(c->arena, combine(c->arena, start, pair.first, ", not for "), pair.second, ""),
+        .note_file = &f->module->syntax->file,
+        .note_span = token_of(f->node, R_NAME)->span,
+        .note = "declared here"};
+    diagnose(c->syntax, with_note(c->arena, problem, pair.note));
     return false;
 }
 Function *method_named(const Checked *checked, Type type, const char *name) {

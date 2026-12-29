@@ -154,7 +154,7 @@ bool needs_drop(Type type) {
 // The most types that a part of one is written with: a reader needs no more, and one that doubles
 // each time a function calls itself is megabytes of text.
 enum { SAID_MAX = 256 };
-static bool unsaid(Type type) {
+bool unsaid(Type type) {
     return nested_count(type.nested) >= SAID_MAX;
 }
 const char *nested_type_name(Type type) {
@@ -173,8 +173,10 @@ void write_result(Buffer *out, Type type) {
         prefix += strlen(reference_prefix(type.kind));
         type = *element_of(type);
     }
-    // A `from` can belong to either function. Keep any reference outside the parentheses.
-    if (!elided && type.kind == FUNCTION_TYPE) {
+    // A `from` can belong to either function, and marks to the function or the object. Keep any
+    // reference outside the parentheses.
+    if (!elided &&
+        (type.kind == FUNCTION_TYPE || (type.kind == DYN_TYPE && type.threads != LOCAL_ONLY))) {
         append(out, (Text){.data = name, .length = prefix});
         repeat(out, '(', 1);
         write_string(out, name + prefix);

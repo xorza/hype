@@ -4,7 +4,7 @@ struct Lost { a: Missing }
 src/main.hype:4:25: error: `a` is already declared
 struct Twice { a: &Str, a: &Str }
                         ^
-src/main.hype:4:16: note: declared here
+src/main.hype:4:16: note: the first is here
 struct Twice { a: &Str, a: &Str }
                ^
 src/main.hype:14:46: error: the result may borrow from `s` or `t`: `from` after its type says which

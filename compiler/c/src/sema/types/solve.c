@@ -555,9 +555,11 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
                                    ? token_of(n, R_NAME)->span
                                    : span_of(n),
-                       .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
+                       .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`"),
+                       .more_notes = result.trace,
+                       .note_count = result.steps};
     if (result.reason == STATES_OTHER) {
-        problem.text = stated_other_text(c->arena, result.other);
+        problem = stating_other(c, problem, result.other);
     } else if (result.exclusive) {
         const char *start = combine(c->arena, "a closure that uses `", result.exclusive->item->name,
                                     "` does not implement `");
@@ -582,8 +584,6 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
         problem.text = combine(c->arena, problem.text, ", as it does not end with `+ ",
                                combine(c->arena, bound_name(c->arena, failed), "`", ""));
     }
-    problem.more_notes = result.trace;
-    problem.note_count = result.steps;
     if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
         problem.note_file = &bound->module->syntax->file;
         if (bound->at->kind == N_EFFECT) {

@@ -88,7 +88,7 @@ fn s4() { let x: i64 = give(q6) }
 src/main.hype:36:15: error: `a` is already declared
 fn q6(a: i32, a: i32) -> i32 { 1 }
               ^
-src/main.hype:36:7: note: declared here
+src/main.hype:36:7: note: the first is here
 fn q6(a: i32, a: i32) -> i32 { 1 }
       ^
 src/main.hype:38:10: error: `Missing` is not declared

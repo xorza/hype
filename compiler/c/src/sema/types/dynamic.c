@@ -285,7 +285,7 @@ bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
     }
     const StatedOther other = stated_other(c->arena, &need);
     if (other.name) {
-        check_error(c, n, stated_other_text(c->arena, &other));
+        diagnose(c->syntax, stating_other(c, (Problem){.span = span_of(n)}, &other));
         return false;
     }
     return check_threads(c, n, owner, target.threads);

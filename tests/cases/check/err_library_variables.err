@@ -16,7 +16,7 @@ src/main.hype:8:1: error: `@inline` hints how fast a function should be, and sta
 src/main.hype:9:31: error: `foo` is already declared
 unsafe extern "libfoo.so" let foo: i64
                               ^^^
-src/main.hype:3:31: note: declared here
+src/main.hype:3:31: note: the first is here
 unsafe extern "libfoo.so" let foo: i32
                               ^^^
 src/main.hype:12:5: error: an `impl` block of no trait holds functions and `comptime` values alone

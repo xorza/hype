@@ -74,12 +74,14 @@ src/main.hype:93:14: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:98:15: error: a `fn` held by value is called once, and is not lent: a `&fn` is called any number of times
     each_unit(&f)
               ^^
-src/main.hype:127:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:127:26: error: expected `&fn(&i32) -> &i32`, found `&fn(&i32) -> &i32`
     let a = apply(5_i32, f)
                          ^
-src/main.hype:129:22: error: expected `&fn() -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:129:22: error: expected `&fn() -> &i32`, found `&fn() -> &i32`
     let c = Later(f: g)
                      ^
+note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
 src/main.hype:132:52: error: `Later` has no method `name`
 fn of_written(l: &Later<&fn() -> &i32>) -> i32 { l.name() }
                                                    ^^^^
@@ -120,9 +122,10 @@ src/main.hype:154:41: error: `x` ends while a reference to it is still used
 src/main.hype:156:5: note: it ends here
     }
     ^
-src/main.hype:170:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:170:14: error: expected `&fn(&i32)`, found `&fn(&i32)`
     take_any(g)
              ^
+note: both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
 src/main.hype:186:30: error: the closure captures `player` by reference, and nothing is moved out of one: `move` captures it by value
     run(|| run(move || look(&player)))
                              ^^^^^^
@@ -144,7 +147,7 @@ src/main.hype:201:5: error: expected a function
 src/main.hype:208:26: error: `b` is already declared
     each_pair(|(a:, b:), b| { })
                          ^
-src/main.hype:208:21: note: declared here
+src/main.hype:208:21: note: the first is here
     each_pair(|(a:, b:), b| { })
                     ^
 src/main.hype:209:19: error: `i32` is no tuple, and this pattern matches one
@@ -153,13 +156,13 @@ src/main.hype:209:19: error: `i32` is no tuple, and this pattern matches one
 src/main.hype:209:24: error: `b` is already declared
     each_pair(|b, (a:, b:)| { })
                        ^
-src/main.hype:209:16: note: declared here
+src/main.hype:209:16: note: the first is here
     each_pair(|b, (a:, b:)| { })
                ^
 src/main.hype:210:23: error: `n` is already declared
     each_pair(|n, mut n| { })
                       ^
-src/main.hype:210:16: note: declared here
+src/main.hype:210:16: note: the first is here
     each_pair(|n, mut n| { })
                ^
 src/main.hype:211:15: error: the closure takes 3 parameters where its `fn` takes 2

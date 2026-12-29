@@ -19,7 +19,7 @@ struct Broken { a: Missing, b: S59 }
 src/main.hype:75:27: error: `a` is already declared
 struct Repeated { a: S59, a: S59 }
                           ^
-src/main.hype:75:19: note: declared here
+src/main.hype:75:19: note: the first is here
 struct Repeated { a: S59, a: S59 }
                   ^
 src/main.hype:83:8: error: `OfPair` is too large: a value has less than 2^63 bytes

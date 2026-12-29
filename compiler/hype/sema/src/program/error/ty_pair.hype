@@ -1,0 +1,138 @@
+//! Two types that differ, as an error names both.
+
+use core.marker.Copy
+use core.string.String
+use program.Program
+use program.names.{ty_path, ty_phrase}
+use program.ty.{ArgsId, TyId, TysId}
+use source.diagnostic.Note
+
+/// The names of two types, `first`, which is asked for, and `second`, which stands there.
+pub struct TyPair {
+    pub first: String,
+    pub second: String,
+    /// What tells the types apart, where the names do not.
+    pub note: Option<Note>,
+}
+
+/// Two types of a program that are not one.
+@derive(Copy)
+struct Differing { first: TyId, second: TyId }
+
+pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> TyPair {
+    let whole = Differing(first:, second:)
+    if told_apart(program, whole) is Some(names) {
+        return TyPair(first: names.first.move(), second: names.second.move(), note: None)
+    }
+    // A part that both leave out differs, or what is not written of a `fn`: whose the regions of its result and of its
+    // parameters are.
+    mut inner = whole
+    while part_apart(program, inner) is Some(part) {
+        inner = part
+    }
+    let message = match told_apart(program, inner) {
+        Some(names) => {
+            String.from(program.heap, "${names.second} stands where ${names.first} is asked for")
+        },
+        None => String.from(
+            program.heap,
+            "both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
+        ),
+    }
+    let (first: first_name, second: second_name) = paths(program, whole)
+    TyPair(
+        first: first_name.move(),
+        second: second_name.move(),
+        note: Some(Note(message: message.move(), location: None)),
+    )
+}
+
+/// The names of two types, with the modules of what they name where the last names are the same. `None` where the types read the
+/// same so too.
+fn told_apart(program: &Program, of: Differing) -> Option<(first: String, second: String)> {
+    let first = ty_phrase(program, of.first)
+    let second = ty_phrase(program, of.second)
+    if first != second {
+        return Some((first: first.move(), second: second.move()))
+    }
+    let (first:, second:) = paths(program, of)
+    if first == second { None } else { Some((first: first.move(), second: second.move())) }
+}
+
+fn paths(program: &Program, of: Differing) -> (first: String, second: String) {
+    (
+        first: String.from(program.heap, "`${ty_path(program, of.first)}`"),
+        second: String.from(program.heap, "`${ty_path(program, of.second)}`"),
+    )
+}
+
+/// The first parts of two types of one form that differ. `None` where the types themselves do, and no part.
+fn part_apart(program: &Program, of: Differing) -> Option<Differing> {
+    let types = &program.types
+    match types[of.first], types[of.second] {
+        .ArrayTy(elem: a, ..), .ArrayTy(elem: b, ..) => differing(a, b),
+        .Slice(a), .Slice(b) => differing(a, b),
+        .Ptr(pointee: a, ..), .Ptr(pointee: b, ..) => differing(a, b),
+        .Ref(pointee: a, ..), .Ref(pointee: b, ..) => differing(a, b),
+        .Adt(def: a, args: a_args), .Adt(def: b, args: b_args) if a == b => {
+            arg_apart(program, a_args, b_args)
+        },
+        .Closure(a), .Closure(b) if a.def == b.def => arg_apart(program, a.args, b.args),
+        .Assoc(a), .Assoc(b) if a.item == b.item => arg_apart(program, a.args, b.args),
+        .Dyn(a), .Dyn(b) if a.def == b.def && a.stated == b.stated => {
+            arg_apart(program, a.args, b.args)
+        },
+        .Fn(a), .Fn(b) => signature_apart(program, a.params, a.ret, b.params, b.ret),
+        .ExternFn(params: a_params, ret: a), .ExternFn(params: b_params, ret: b) => {
+            signature_apart(program, a_params, a, b_params, b)
+        },
+        .Tuple(a), .Tuple(b) => {
+            let (a:, b:) = (a: &types.tuples[a], b: &types.tuples[b])
+            if a.len() != b.len() {
+                return None
+            }
+            for nth in 0..a.len() {
+                if differing(a[nth].ty, b[nth].ty) is Some(part) {
+                    return Some(part)
+                }
+            }
+            None
+        },
+        _, _ => None,
+    }
+}
+
+fn differing(first: TyId, second: TyId) -> Option<Differing> {
+    (first != second).then(|| Differing(first:, second:))
+}
+
+fn signature_apart(
+    program: &Program,
+    a_params: TysId,
+    a_ret: TyId,
+    b_params: TysId,
+    b_ret: TyId,
+) -> Option<Differing> {
+    let (a:, b:) = (a: &program.types.lists[a_params], b: &program.types.lists[b_params])
+    if a.len() != b.len() {
+        return None
+    }
+    for nth in 0..a.len() {
+        if differing(a[nth], b[nth]) is Some(part) {
+            return Some(part)
+        }
+    }
+    differing(a_ret, b_ret)
+}
+
+/// The first type that two lists of arguments of one definition differ in.
+fn arg_apart(program: &Program, a: ArgsId, b: ArgsId) -> Option<Differing> {
+    let (a:, b:) = (a: &program.types.args[a], b: &program.types.args[b])
+    for nth in 0..a.len() {
+        match a[nth], b[nth] {
+            .Ty(a), .Ty(b) => if differing(a, b) is Some(part) { return Some(part) },
+            _, _ => { },
+        }
+    }
+    None
+}

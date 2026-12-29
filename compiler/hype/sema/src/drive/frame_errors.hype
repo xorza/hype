@@ -1,6 +1,6 @@
 //! What keeps the frames of a program from being laid out.
 
-use collections.id.Run
+use collections.id.{Run, items_of}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.set.Set
@@ -56,10 +56,8 @@ impl FrameErrors {
 
     /// Tells `program` of each.
     pub fn report(self: &Self, program: &mut Program) {
-        let first = program.told.ring_steps.len()
-        program.told.ring_steps.push_all(self.steps.as_slice())
         for ring in &self.rings {
-            let ring = Run.new(first + ring.start(), first + ring.end())
+            let ring = program.told.keep_ring(items_of(self.steps.as_slice(), *ring))
             program.report(SemaError.Instance(InstanceError.AsyncRing(ring))).drop()
         }
         for at in &self.too_large {

@@ -23,7 +23,8 @@ Type associated_of(Arena *arena, const Bound *need, const Bound *giving, const P
 // The first that `need` states, of the type that it asks its trait of. What is not known yet of
 // either becomes what the other says.
 StatedOther stated_other(Arena *arena, const Bound *need);
-const char *stated_other_text(Arena *arena, const StatedOther *other);
+// `problem` with the text that says so, and what tells the two types apart.
+Problem stating_other(Checker *c, Problem problem, const StatedOther *other);
 // The arguments of the trait alone, `Self` among them.
 Generics own_arguments(const Bound *bound);
 // `bound`, which has its own arguments alone, with those of the types that `object` states that are

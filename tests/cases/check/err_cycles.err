@@ -19,6 +19,6 @@ struct Unread { child: Child, a.move(): i32 }
 src/other.hype:8:29: error: `n` is already declared
 struct TwiceNamed { n: i32, n: i32, other: TwiceNamed }
                             ^
-src/other.hype:8:21: note: declared here
+src/other.hype:8:21: note: the first is here
 struct TwiceNamed { n: i32, n: i32, other: TwiceNamed }
                     ^

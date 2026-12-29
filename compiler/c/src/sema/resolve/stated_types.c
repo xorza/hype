@@ -2,6 +2,7 @@
 #include "sema/check/inference.h"
 #include "sema/types/instance.h"
 #include "sema/types/regions.h"
+#include "sema/types/type_pair.h"
 #include <assert.h>
 #include <string.h>
 
@@ -304,18 +305,22 @@ StatedOther stated_other(Arena *arena, const Bound *need) {
     }
     return (StatedOther){0};
 }
-const char *stated_other_text(Arena *arena, const StatedOther *other) {
+Problem stating_other(Checker *c, Problem problem, const StatedOther *other) {
     const Parameter *found = parameter_if_any(other->found);
+    const char *of = type_phrase(c->arena, other->owner);
     if (other->found.kind == TYPE_PARAM && found->projection &&
         !strcmp(projection_name(found), other->name)) {
-        const char *of = combine(arena, "nothing says what `", other->name, "` of `");
-        const char *stated = combine(arena, "` is, and `", other->stated.name, "` is stated");
-        return combine(arena, of, other->owner.name, stated);
+        const char *start = combine(c->arena, "nothing says what `", other->name, "` of ");
+        const char *stated =
+            combine(c->arena, " is, and ", type_phrase(c->arena, other->stated), " is stated");
+        problem.text = combine(c->arena, start, of, stated);
+        return problem;
     }
-    const char *start =
-        combine(arena, combine(arena, "`", other->name, "` of `"), other->owner.name, "` is `");
-    const char *stated = combine(arena, "`, and `", other->stated.name, "` is stated");
-    return combine(arena, start, other->found.name, stated);
+    const TypePair pair = type_pair(c->arena, c->checked, other->stated, other->found);
+    const char *start = combine(c->arena, combine(c->arena, "`", other->name, "` of "), of, " is ");
+    const char *stated = combine(c->arena, ", and ", pair.first, " is stated");
+    problem.text = combine(c->arena, start, pair.second, stated);
+    return with_note(c->arena, problem, pair.note);
 }
 void inherit_stated(Arena *arena, Bound *bound, const Bound *object) {
     const Generics from = object->args;
@@ -452,8 +457,8 @@ static void hold_bound(Checker *c, const Node *n, const Bound *bound, const Para
                                            .owner = bound->args.args[0].type,
                                            .stated = own->type,
                                            .found = found};
-                diagnose(c->syntax, (Problem){.span = token_of(arg, R_NAME)->span,
-                                              .text = stated_other_text(c->arena, &other)});
+                const Problem problem = {.span = token_of(arg, R_NAME)->span};
+                diagnose(c->syntax, stating_other(c, problem, &other));
             }
         }
     }

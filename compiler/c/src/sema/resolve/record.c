@@ -194,7 +194,7 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
                               .text = combine(c->arena, "the field `", name, "` is declared twice"),
                               .note_file = &c->syntax->file,
                               .note_span = span_of(required(old->declaration, R_NAME)),
-                              .note = "declared here"});
+                              .note = "the first is here"});
             } else {
                 redeclared(c->syntax, token, name, old->at);
             }

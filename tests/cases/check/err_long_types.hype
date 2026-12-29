@@ -1,6 +1,11 @@
 //- package.hon
 Package(name: "corpus.err_long_types")
 //- src/main.hype
+use a
+use b
+use core.iter.Iterator
+use core.marker.Copy
+
 // A part of a type is written where it is made of 256 types at most, and as `…` where of more.
 struct Of<T> { it: T }
 fn give(x: &fn(i32) -> i32) { }
@@ -34,4 +39,53 @@ fn grown() {
     t.missing
     t + t
 }
+// Two that read the same are told apart by the part in which they differ.
+fn numbers(at: u8, wide: u16) {
+    let t = twice(twice(twice(at)))
+    let u = twice(twice(twice(wide)))
+    mut place = Of(it: t)
+    place = Of(it: u)
+    mut place = [t]
+    place = [u]
+    mut place = &t
+    place = &u
+}
+fn modules(one: a.Tile, other: b.Tile) {
+    mut place = twice(twice(twice(one)))
+    place = twice(twice(twice(other)))
+}
+// Three of these make a type of 1023.
+fn twice<T: Copy>(it: T) -> (a: (a: (a: T, b: T), b: (a: T, b: T)), b: (a: (a: T, b: T), b: (a: T, b: T))) {
+    let it = (a: it, b: it)
+    let it = (a: it, b: it)
+    (a: it, b: it)
+}
+// Where only the modules differ, they are named.
+impl Of<a.Tile> { fn only(self: &Self) { } }
+fn tiles<I: Iterator<Item = a.Tile>>(i: I) { }
+fn paths(one: a.Tile, other: b.Tile, row: b.Row) {
+    mut place = one
+    place = other
+    Of(it: other).only()
+    tiles(row)
+}
 fn main() { }
+//- src/a.hype
+use core.marker.Copy
+
+@derive(Copy)
+pub struct Tile { }
+//- src/b.hype
+use core.iter.Iterator
+use core.marker.Copy
+
+@derive(Copy)
+pub struct Tile { }
+
+@derive(Copy)
+pub struct Row { }
+
+impl Iterator for Row {
+    type Item = Tile
+    fn next(self: &mut Self) -> Option<Tile> { None }
+}

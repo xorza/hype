@@ -1,9 +1,11 @@
 //! The functions of the library's traits that the compiler supplies for its own types.
 
+use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
+use core.vec.Vec
 use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
 use syntax.number_type.{FloatType, IntType}
@@ -183,10 +185,25 @@ impl LangOperator {
     }
 }
 
-test "an operator is found by its method" {
+@when(test)
+fn all_of<T>(heap: Heap) -> Vec<T> {
+    mut all: Vec<T> = Vec.new(heap)
+    comptime for v in T.variants {
+        all.push(v())
+    }
+    all
+}
+
+test "an operator is found by its method" fn(heap: Heap) {
+    for op in &all_of<BinOp>(heap) {
+        for operator in &[LangOperator.Binary(*op), LangOperator.Assign(*op)] {
+            if operator.method() is Some(method) {
+                assert(LangOperator.find(method.item, method.name) == Some(*operator))
+            }
+        }
+    }
     for operator in &LANG_OPERATORS {
-        let method = operator.method() else { continue }
-        assert(LangOperator.find(method.item, method.name) == Some(*operator))
+        assert(operator.method() is Some(_))
     }
     assert(LangOperator.find(LangItem.Eq, "add") is None)
     assert(LangOperator.find(LangItem.OptionTy, "add") is None)

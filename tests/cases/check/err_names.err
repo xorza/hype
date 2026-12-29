@@ -34,7 +34,7 @@ fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
 src/main.hype:11:28: error: `x` is already declared
 fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
                            ^
-src/main.hype:11:11: note: declared here
+src/main.hype:11:11: note: the first is here
 fn shadow(x: i32, u2: i32, x: i32, char: i32) -> u65 {
           ^
 src/main.hype:11:36: error: `char` is the language's name, and a program cannot declare it
@@ -64,13 +64,13 @@ src/main.hype:23:5: error: `missing` is not declared
 src/main.hype:27:4: error: `again` is already declared
 fn again() { }
    ^^^^^
-src/main.hype:26:4: note: declared here
+src/main.hype:26:4: note: the first is here
 fn again() { }
    ^^^^^
 src/main.hype:28:8: error: `again` is already declared
 struct again { }
        ^^^^^
-src/main.hype:26:4: note: declared here
+src/main.hype:26:4: note: the first is here
 fn again() { }
    ^^^^^
 src/main.hype:31:12: error: `Missing` is not declared

@@ -1,7 +1,7 @@
 src/main.hype:3:18: error: `a` is already declared
 fn a() { add(|a, a: i64| a) }
                  ^
-src/main.hype:3:15: note: declared here
+src/main.hype:3:15: note: the first is here
 fn a() { add(|a, a: i64| a) }
               ^
 src/main.hype:3:21: error: expected `i32`, found `i64`
@@ -10,7 +10,7 @@ fn a() { add(|a, a: i64| a) }
 src/main.hype:4:14: error: `a` is already declared
 fn b(a: i32, a: i64) -> i32 { a }
              ^
-src/main.hype:4:6: note: declared here
+src/main.hype:4:6: note: the first is here
 fn b(a: i32, a: i64) -> i32 { a }
      ^
 src/main.hype:4:31: error: expected `i32`, found `i64`
@@ -19,13 +19,13 @@ fn b(a: i32, a: i64) -> i32 { a }
 src/main.hype:5:14: error: `a` is already declared
 fn c(a: i32, a: i64) -> i64 { a }
              ^
-src/main.hype:5:6: note: declared here
+src/main.hype:5:6: note: the first is here
 fn c(a: i32, a: i64) -> i64 { a }
      ^
 src/main.hype:6:50: error: `x` is already declared
 fn d(p: (a: i32, b: i64)) -> i32 { let (a: x, b: x) = p
                                                  ^
-src/main.hype:6:44: note: declared here
+src/main.hype:6:44: note: the first is here
 fn d(p: (a: i32, b: i64)) -> i32 { let (a: x, b: x) = p
                                            ^
 src/main.hype:7:5: error: expected `i32`, found `i64`

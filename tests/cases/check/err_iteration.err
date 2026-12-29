@@ -4,7 +4,7 @@ use core.range.Range
 src/main.hype:1:16: error: `Range` is already declared
 use core.range.Range
                ^^^^^
-src/main.hype:9:8: note: declared here
+src/main.hype:9:8: note: the first is here
 struct Range<T> { start: T, end: T }
        ^^^^^
 src/main.hype:21:14: error: `for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is `Array<i32, 3>`

@@ -88,7 +88,7 @@ fn od() -> i32 { G.D }
 src/main.hype:51:8: error: `D` is already declared
 struct D<T> { it: Option<T>, n: usize = missing, m: Option<T> = missing }
        ^
-src/main.hype:24:10: note: declared here
+src/main.hype:24:10: note: the first is here
 comptime D: usize = true
          ^
 src/main.hype:53:11: error: computing `H.P` panicked: division by zero

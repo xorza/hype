@@ -618,6 +618,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                     c->arena, "`", value->type.name,
                     "` is must-close: it ends by being closed, and `.drop()` does not close it"));
             value->type = unknown_type();
+        } else if (array_place(value) &&
+                   (value->type.kind == SLICE_TYPE || value->type.kind == STR_TYPE)) {
+            lent_alone(c, value->node, value->type);
+            value->type = unknown_type();
         } else if (array_place(value)) {
             check_error(c, value->node, "a value of an array is not ended by itself: the array is");
             value->type = unknown_type();

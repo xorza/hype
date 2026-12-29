@@ -175,7 +175,7 @@ fn of_linux() { }
 src/main.hype:117:4: error: `twice` is already declared
 fn twice() { }
    ^^^^^
-src/main.hype:115:4: note: declared here
+src/main.hype:115:4: note: the first is here
 fn twice() { }
    ^^^^^
 src/main.hype:119:21: error: `Fake` is there only where `test` holds, which is not known here

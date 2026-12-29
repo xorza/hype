@@ -5,7 +5,7 @@
 #include "sema/resolve/condition.h"
 #include "sema/types/callable.h"
 #include "sema/types/dynamic.h"
-#include "sema/types/instance.h"
+#include "sema/types/type_pair.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,22 +82,12 @@ void type_mismatch(Checker *c, const Node *n, Type want, Type actual) {
                     "of its own: a place of the type `&fn` holds any");
         return;
     }
-    if (!strcmp(want.name, actual.name)) {
-        want.name = qualified_type(c->arena, c->checked, want, TYPE_DIAGNOSTIC);
-        actual.name = qualified_type(c->arena, c->checked, actual, TYPE_DIAGNOSTIC);
-        if (!strcmp(want.name, actual.name)) {
-            mismatch(c, n, want,
-                     "one that reads the same, of another `fn`: a reference that a `fn` type "
-                     "writes is of each call alone, and one that a type parameter stands for is "
-                     "the same at every call");
-            return;
-        }
-    }
-    const char *found = type_phrase(c->arena, actual);
-    if (is_lang(actual, LI_FMT)) {
-        found = combine(c->arena, found, ", whose text `String.from` makes", "");
-    }
-    mismatch(c, n, want, found);
+    const TypePair pair = type_pair(c->arena, c->checked, want, actual);
+    const char *made = is_lang(actual, LI_FMT) ? ", whose text `String.from` makes" : "";
+    const char *start = combine(c->arena, "expected ", pair.first, ", found ");
+    const Problem problem = {.span = span_of(n),
+                             .text = combine(c->arena, start, pair.second, made)};
+    diagnose(c->syntax, with_note(c->arena, problem, pair.note));
 }
 size_t node_count(const Node *nodes) {
     size_t total = 0;

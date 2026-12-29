@@ -1,4 +1,4 @@
-use collections.id.{Run, items_of}
+use collections.id.Run
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
@@ -62,7 +62,7 @@ pub enum InstanceError {
         /// The most instances the program may have.
         max: usize,
     ),
-    /// Instances that wait for each other in a ring, a run of `Program.ring_steps`.
+    /// Instances that wait for each other in a ring, a run of [`Told.ring`](Told.ring).
     AsyncRing(ring: Run),
     /// A function that holds more at a wait than a value has bytes. `at` is its name.
     FrameTooLarge(at: Location),
@@ -184,7 +184,7 @@ impl InstanceError {
                 location: at,
             ),
             .AsyncRing(ring) => {
-                let steps = items_of(program.told.ring_steps.as_slice(), ring)
+                let steps = program.told.ring(ring)
                 notes = Vec.new(program.heap)
                 for step in &steps[1..] {
                     let def = program.instances[step.instance].def

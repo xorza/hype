@@ -1735,18 +1735,6 @@ Needs batch 22, which takes much of it away.
 
 - [ ] `packages/programs.hype` and `packages/chosen_releases.hype`, with `choose` made of `used_folders`, the loop and `give_needs`.
 
-## Batch 24. Two types in one error
-
-Files: `sema/program/{names,told,package_proof}.hype`, `program/error/`, `check/{fit,fallible}.hype`, `resolve/traits/conformance.hype`. **C** for the first three.
-
-- [ ] **An error of 819 KB** (run, both: two types of 15 nested pairs). `ty_pair`. Where the texts agree, a note says "`u8` stands where `u16` is asked for".
-- [ ] Two errors name two types by one text (read, `error/trait_error.hype:780`, `error/check_error.hype:225`): both call `ty_pair`.
-- [ ] A part of a text is called a value of an array (run, both). `check/fit.hype:219` loses its guard, and in C `STR_TYPE` is asked before `array_place`.
-- [ ] Two types have one text (run, both: `fn() -> &dyn Shape + Send`). By the decision on them, a `dyn` with marks takes parentheses where `Tail` is `OfResult`. Needs batch 19.
-- [ ] `Unmet.chain: Run` with `keep_chain` and `keep_ring`; `FallibleKind`; `VariantForm` becomes `FieldsForm`. The four lines at `program/package_proof.hype:84` go, as nothing reaches them.
-- [ ] "generic parameters" and "the first is here" are the one wording of each (`error/resolve_error.hype:180, 345`, `error/lang_error.hype:84`, `error/trait_error.hype:702`).
-- [ ] Tests: `err_long_types.hype` with two types of 9 levels that differ in a number, and in a module; a `Tile` of two modules in both errors; `err_threads.hype`; `LANG_OPERATORS` against the variants of `BinOp`.
-
 ## Batch 25. Circles, headers and values
 
 Files: `sema/resolve/{types,type_names,adts}.hype`, `resolve/traits/assoc.hype`, `program/{running_type,comptimes,defs}.hype`, `check/impl_constant.hype`. **C** for all.
@@ -1904,6 +1892,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 19**: `Listed` holds the first item that was written too, as `parenthesized` judges that one whether it can be read or not: `((§))` has needless parentheses in both settings. The two settings are held to the same errors by an `assert` of `hype syntax`, which every case of `syntax` goes through, and not by a list of texts. The server takes its errors from `told` of `syntax_errors.hype`, which `render_errors` prints. The grammar of the editors still gives the marks to the `dyn`: its parser is made by the tree-sitter CLI, which is not installed here, so that is in `docs/ISSUES.md`.
 - **Batch 20**: neither `LineCols` nor `PlaceWalk`: they count on from the place before, which a note between two errors is not, so such a line stayed square. `SourceFile` counts its characters by blocks of 1 KB once a place is far into a line, and `line_col`, `line_of` and `utf16_col` of any place then read 1 KB at most. The bootstrap stays as it is: it tells errors to the people who work on it alone.
 - Batch 22: a folder is shown by its whole real path where neither the short one nor the written one opens it, which Windows alone has. `CacheKind` and the ages stand in `cache.hype` and `made_store.hype`. The clock of the tests is a module, `packages/set_clock.hype`. `each_is_named` is a function, as a method stands beside its type.
+- **Batch 24, `TyPair`:** it holds a note in place of the enum `Apart`, which says in which part two types differ where both leave it out, as "`u16` stands where `u8` is asked for". An enum had one reader, which made this text of it.
 
 ## Found
 

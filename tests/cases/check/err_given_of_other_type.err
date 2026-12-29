@@ -115,7 +115,7 @@ fn gg(held: Crate) -> i32 { held }
 src/main.hype:55:39: error: expected `i32`, found `Crate`
 fn hh(all: &Array<Crate, 2>) { number(all[0]) }
                                       ^^^^^^
-src/main.hype:56:28: error: this is a value of an array, and what is not copyable is not moved out of one
+src/main.hype:56:28: error: a `Str` is reached through a reference alone, as `&text[i..j]`
 fn ii(text: &Str) { number(text[0..1]) }
                            ^^^^^^^^^^
 src/main.hype:57:40: error: expected `i32`, found `Crate`

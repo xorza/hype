@@ -7,7 +7,7 @@ extern fn takes(point: Point, pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: 
 src/main.hype:12:58: error: an `extern` function takes and returns only numbers, `bool`, raw pointers, an `extern fn`, an `Option` of one and a `@layout(c)` struct
 extern fn takes(point: Point, pair: Pair, text: &Str) -> (a: i32, b: i32) { (a: pair.a, b: pair.b) }
                                                          ^^^^^^^^^^^^^^^^
-src/main.hype:13:19: error: a function that C calls has no type parameters: its address is that of one
+src/main.hype:13:19: error: a function that C calls has no generic parameters: its address is that of one
 extern fn generic<T>(x: i32) { }
                   ^
 src/main.hype:14:24: error: only a function of a library takes more arguments, past `...`

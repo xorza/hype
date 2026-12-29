@@ -33,7 +33,7 @@ pub enum PatternError {
     NoRest(def: DefId, at: Location),
     /// A variant or a struct written as its form is not: a variant with fields or a struct
     /// without `()`, or a variant with none with `()`. `at` is what is written.
-    VariantForm(of: FieldsOwner, at: Location),
+    FieldsForm(of: FieldsOwner, at: Location),
     /// `at` is the variant's name.
     NoVariant(def: DefId, at: Location),
     /// A part of a place that a pattern binds, of a type that is not copied: the place stays
@@ -125,7 +125,7 @@ impl PatternError {
                 ),
                 location: at,
             ),
-            .VariantForm(of:, at:) => {
+            .FieldsForm(of:, at:) => {
                 let form = match of {
                     .Ty(..) | .Def(..) => { "is a struct, written with its fields in `()`" },
                     .Variant(def:, variant:) => {
