@@ -1729,13 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 16. Moves: `driver`
-
-Needs batch 15.
-
-- [ ] `driver/made/records.hype`, with two `From` between `KeptRuns` and `TestRuns`, and `driver/made/known_proofs.hype`.
-- [ ] `PackageTexts` goes to `packages/package_texts.hype`. `known_by` stays, as `fn known_texts(heap: Heap, texts: PackageTexts, program: &mut Program) -> PackageTexts` in `driver/editor.hype`.
-
 ## Batch 17. What an editor rewrites
 
 Files: `ide/actions/{rewrite,put_value,take_function,put_body,fixes,slot,form}.hype`, `ide/{change,names,parameters,used_lines,errors,actions}.hype`, `sema/code.hype`, `sema/code/`, `sema/program/record.hype`.

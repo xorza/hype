@@ -11,8 +11,8 @@ use ir.verify.Verify
 use made.{Bodies, Made, Roots}
 use metrics.{Metrics, Stage}
 use package_key.PackageKeys
-use package_texts.PackageTexts
 use packages.package_graph.PackageGraph
+use packages.package_texts.PackageTexts
 use packages.streams.{page, tell, tell_report}
 use sema.drive
 use sema.drive.frame.lay_out_frames_of
@@ -59,7 +59,7 @@ impl ReadPackages {
         tests: Option<TestKind>,
         made: &Made,
     ) -> Option<ReadPackages> {
-        match PackageTexts.read(heap, graph) {
+        match PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph) {
             Ok(texts) => {
                 let keys = made.keys(graph, &texts, target, tests)
                 Some(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))

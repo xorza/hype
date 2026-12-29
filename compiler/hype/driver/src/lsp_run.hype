@@ -8,7 +8,8 @@ use editor
 use editor.{ReadProgram, Trusted}
 use lsp.framing.Frames
 use lsp.server.{Server, Work}
-use made.{KnownProofs, Made}
+use made.Made
+use made.known_proofs.KnownProofs
 use manifest.content_hash.ContentHash
 use package_key.PackageKeys
 use packages.cache.core_hash

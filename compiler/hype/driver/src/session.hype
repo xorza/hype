@@ -4,9 +4,9 @@ use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
 use package_loader
-use package_texts.PackageTexts
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
+use packages.package_texts.PackageTexts
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity

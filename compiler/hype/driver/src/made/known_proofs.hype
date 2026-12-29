@@ -1,0 +1,15 @@
+//! The packages that one server knows to be right.
+
+use core.alloc.Heap
+use core.map.Map
+use made.records.KeptProof
+use packages.made_key.Key
+
+/// The proofs that the last program of an editor was given, by the keys of the packages, with no bodies, as it takes none.
+pub struct KnownProofs { local of: Map<Key, KeptProof> }
+
+impl KnownProofs {
+    pub fn new(heap: Heap) -> KnownProofs {
+        KnownProofs(of: Map.new(heap))
+    }
+}

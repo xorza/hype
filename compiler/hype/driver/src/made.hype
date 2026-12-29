@@ -2,31 +2,31 @@
 //! that are built. A command that can keep nothing does all of its work.
 
 use build_id.of_this_compiler
-use built_program.{BuiltFiles, BuiltProgram}
+use built_program.BuiltProgram
 use collections.id.Id
 use core.alloc.Heap
+use core.convert.From
 use core.iter.{IntoIterator, Iterator}
-use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.set.Set
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
+use made.known_proofs.KnownProofs
+use made.records.{KeptEffect, KeptPassed, KeptProgram, KeptProof, KeptRoot, KeptRuns, KeptTest}
 use package_key.{BuildOf, PackageKeys, RootKeys}
-use package_texts.PackageTexts
 use packages.cache.Cache
 use packages.made_key.{Key, KeyWriter}
 use packages.made_store.{MadeKind, MadeStore}
 use packages.package_graph.PackageGraph
+use packages.package_texts.PackageTexts
 use sema.program.Program
 use sema.program.entry.TestRuns
 use sema.program.package.PackageId
 use sema.program.package_proof.{
     PackageProof, ProvenEffect, asked_proofs, leave_bodies, proofs, prove, start_proven,
 }
-use serial.decode.Decode
-use serial.encode.Encode
 use serial.lists.Lists
 use serial.packed
 use source.location.Location
@@ -56,44 +56,8 @@ pub enum Bodies {
     Checked,
 }
 
-/// The proofs that the last program of an editor was given, by the keys of the packages, with no bodies, as it takes none.
-pub struct KnownProofs { of: Map<Key, KeptProof> }
-
-impl KnownProofs {
-    pub fn new(heap: Heap) -> KnownProofs {
-        KnownProofs(of: Map.new(heap))
-    }
-}
-
 /// A dependency, and what is kept of it.
 struct Entry { package: PackageId, key: Key, proof: Option<KeptProof> }
-
-/// What is kept of a package that is right.
-@derive(Decode, Encode)
-struct KeptProof { effects: Vec<KeptEffect>, bodies: Vec<u8> }
-
-/// An effect that it uses, and where it does first: in which of its files, from its manifest on, and there from which byte
-/// to which.
-@derive(Decode, Encode)
-struct KeptEffect { name: String, file: u32, start: u32, end: u32 }
-
-/// What is kept of a program that is built.
-@derive(Decode, Encode)
-struct KeptProgram {
-    /// The key of the package it was built of.
-    of: Vec<u8>,
-    files: BuiltFiles,
-}
-
-/// What is kept of a package that is asked for, where a check found it right and had nothing to tell of it.
-@derive(Decode, Encode)
-struct KeptRoot {
-    effects: Vec<KeptEffect>,
-    /// What it is called.
-    name: Option<String>,
-    /// Those that are built, where they are.
-    tests: Vec<KeptTest>,
-}
 
 /// A package that is asked for and known to be right.
 pub struct KnownRoot { pub proof: RootProof, pub tests: DeclaredTests }
@@ -108,16 +72,6 @@ pub struct Roots {
     /// Those that an executable is asked of.
     pub started: Vec<usize>,
 }
-
-@derive(Decode, Encode)
-struct KeptTest { name: String, runs: KeptRuns, has_effects: bool }
-
-@derive(Decode, Encode)
-enum KeptRuns { Alike, Drawn, Cases(count: u32) }
-
-/// What is kept of the tests of a package that passed.
-@derive(Decode, Encode)
-struct KeptPassed { names: Vec<String> }
 
 impl Made {
     /// Takes and keeps nothing.
@@ -217,12 +171,7 @@ impl Made {
         let KeptRoot(effects:, name:, tests: kept) = kept.move()
         mut tests: Vec<DeclaredTest> = Vec.new(self.heap)
         for KeptTest(name:, runs:, has_effects:) in kept.move() {
-            let runs = match runs {
-                .Alike => TestRuns.Alike,
-                .Drawn => TestRuns.Drawn,
-                .Cases(count) => TestRuns.Cases(count),
-            }
-            tests.push(DeclaredTest(name: name.move(), runs:, has_effects:))
+            tests.push(DeclaredTest(name: name.move(), runs: TestRuns.from(runs), has_effects:))
         }
         let tests = DeclaredTests(package: name.move(), tests: tests.move())
         Some(KnownRoot(proof: RootProof(effects: effects.move()), tests: tests.move()))
@@ -245,15 +194,9 @@ impl Made {
             mut tests: Vec<KeptTest> = Vec.new(self.heap)
             if declared.get(nth) is Some(declared) {
                 for DeclaredTest(name:, runs:, has_effects:, ..) in &declared.tests {
-                    let runs = match runs {
-                        .Alike => KeptRuns.Alike,
-                        .Drawn => KeptRuns.Drawn,
-                        .Cases(count) => KeptRuns.Cases(*count),
-                    }
                     let name = String.from(self.heap, name.as_str())
-                    tests.push(
-                        KeptTest(name: name.move(), runs: runs.move(), has_effects: *has_effects),
-                    )
+                    let runs = KeptRuns.from(*runs)
+                    tests.push(KeptTest(name: name.move(), runs:, has_effects: *has_effects))
                 }
             }
             let kept = KeptRoot(

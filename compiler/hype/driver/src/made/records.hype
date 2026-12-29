@@ -1,0 +1,67 @@
+//! What is kept on the disk of what a command made.
+
+use built_program.BuiltFiles
+use core.convert.From
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use sema.program.entry.TestRuns
+use serial.decode.Decode
+use serial.encode.Encode
+
+/// What is kept of a package that is right.
+@derive(Decode, Encode)
+local struct KeptProof { local effects: Vec<KeptEffect>, local bodies: Vec<u8> }
+
+/// An effect that it uses, and where it does first: in which of its files, from its manifest on, and there from which byte
+/// to which.
+@derive(Decode, Encode)
+local struct KeptEffect { local name: String, local file: u32, local start: u32, local end: u32 }
+
+/// What is kept of a program that is built.
+@derive(Decode, Encode)
+local struct KeptProgram {
+    /// The key of the package it was built of.
+    local of: Vec<u8>,
+    local files: BuiltFiles,
+}
+
+/// What is kept of a package that is asked for, where a check found it right and had nothing to tell of it.
+@derive(Decode, Encode)
+local struct KeptRoot {
+    local effects: Vec<KeptEffect>,
+    /// What it is called.
+    local name: Option<String>,
+    /// Those that are built, where they are.
+    local tests: Vec<KeptTest>,
+}
+
+@derive(Decode, Encode)
+local struct KeptTest { local name: String, local runs: KeptRuns, local has_effects: bool }
+
+@derive(Copy, Decode, Encode)
+local enum KeptRuns { Alike, Drawn, Cases(count: u32) }
+
+/// What is kept of the tests of a package that passed.
+@derive(Decode, Encode)
+local struct KeptPassed { local names: Vec<String> }
+
+impl From<TestRuns> for KeptRuns {
+    fn from(runs: TestRuns) -> KeptRuns {
+        match runs {
+            .Alike => KeptRuns.Alike,
+            .Drawn => KeptRuns.Drawn,
+            .Cases(count) => KeptRuns.Cases(count),
+        }
+    }
+}
+
+impl From<KeptRuns> for TestRuns {
+    fn from(runs: KeptRuns) -> TestRuns {
+        match runs {
+            .Alike => TestRuns.Alike,
+            .Drawn => TestRuns.Drawn,
+            .Cases(count) => TestRuns.Cases(count),
+        }
+    }
+}

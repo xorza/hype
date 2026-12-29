@@ -5,21 +5,24 @@ use core.map.Map
 use core.path.{join, name, parent}
 use core.set.Set
 use core.string.String
+use core.vec.Vec
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
-use made.{KnownProofs, Made}
+use made.Made
+use made.known_proofs.KnownProofs
 use manifest.offered.ManifestFile
 use manifest.source_folder.FOLDER
 use package_key.PackageKeys
-use package_texts.PackageTexts
 use packages.folder.Folder
 use packages.load_error.LoadError
 use packages.package_files
 use packages.package_files.exists
 use packages.package_graph.PackageGraph
+use packages.package_texts.{ModuleText, PackageTexts}
 use packages.reader.Reader
 use sema.program.Program
+use sema.program.trees.KnownFile
 use session.Session
 use source.report.Report
 use source.uri
@@ -131,6 +134,18 @@ pub fn program{Clock, Env, Fs, Out, Processes, Threads}(
     }
 }
 
+/// Takes the file and the tree of each module whose text is the same from the program before `program`. A file that was
+/// hashed there still is.
+fn known_texts(heap: Heap, texts: PackageTexts, program: &mut Program) -> PackageTexts {
+    let PackageTexts(packages:, modules:, ..) = texts.move()
+    mut known: Vec<ModuleText> = Vec.new(heap)
+    for ModuleText(path:, file:, ..) in modules.move() {
+        let KnownFile(file:, ast:, ..) = program.known(file.move())
+        known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))
+    }
+    PackageTexts(packages: packages.move(), modules: known.move())
+}
+
 fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     heap: Heap,
     folder: &Str,
@@ -150,7 +165,11 @@ fn read_program{Clock, Env, Fs, Out, Processes, Threads}(
     }
     mut session = Session.for_editor(heap, host(), before.move())
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
-    let texts = PackageTexts.read(heap, &mut graph)?.known_by(heap, &mut session.program)
+    let texts = known_texts(
+        heap,
+        PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph)?,
+        &mut session.program,
+    )
     let made = match &trusted {
         .Made(made:, ..) | .Same(made:, ..) => *made,
     }

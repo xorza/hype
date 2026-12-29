@@ -12,10 +12,10 @@ use core.vec.Vec
 use link.identity.ID_LEN
 use manifest.package.CORE_PACKAGE
 use manifest.package_option.SetOptions
-use package_texts.PackageTexts
 use packages.listed_fs.ListedFs
 use packages.made_key.{Key, KeyWriter}
 use packages.package_graph.PackageGraph
+use packages.package_texts.PackageTexts
 use packages.reader.Reader
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -419,7 +419,9 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
             join(heap, folder, asked).as_str(),
             Reader.Command,
         ) catch _ { panic("each is read") }
-        let texts = PackageTexts.read(heap, &mut graph) catch _ { panic("each is read") }
+        let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, &mut graph) catch _ {
+            panic("each is read")
+        }
         let keys = PackageKeys.of(heap, &graph, &texts, build)
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let name = match package.node {

@@ -10,11 +10,11 @@ use core.vec.Vec
 use host.host
 use manifest.choice.Chooser
 use one_thread.OneThread
-use package_texts.{ModuleText, PackageText, PackageTexts}
 use packages.intrinsics.core_files
 use packages.listed_fs.ListedFs
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
+use packages.package_texts.{ModuleText, PackageText, PackageTexts}
 use packages.reader.Reader
 use sema.program.Program
 use sema.program.package.{PackageId, PackagePlace, Role}
@@ -42,7 +42,7 @@ pub fn load{Clock, Env, Fs, Out, Processes, Threads}(
     program: &mut Program,
     graph: &mut PackageGraph,
 ) -> Result<Vec<PackageId>, LoadError> {
-    let texts = PackageTexts.read(heap, graph)?
+    let texts = PackageTexts.read{Clock, Env, Fs, Out, Processes}(heap, graph)?
     Ok(give(heap, program, graph, texts.move()))
 }
 
@@ -98,13 +98,13 @@ fn declare{Fs}(
     graph: &PackageGraph,
     texts: PackageTexts,
 ) -> Vec<PackageId> {
-    let PackageTexts(packages:, modules:) = texts.move()
+    let PackageTexts(packages:, modules:, ..) = texts.move()
     // Of each node of the graph, once the program has it.
     mut ids: Vec<Option<PackageId>> = Vec.filled(heap, graph.nodes.len(), None)
     // Of each workspace, whose file the program gets with the first package it lists.
     mut workspaces: Vec<Option<FileId>> = Vec.filled(heap, graph.workspaces.len(), None)
     mut modules = modules.move().into_iter()
-    for PackageText(node:, manifest:, module_count:) in packages.move() {
+    for PackageText(node:, manifest:, module_count:, ..) in packages.move() {
         let place = match node {
             Some(node) => package_place(heap, program, graph, node, &mut workspaces),
             None => PackagePlace(
@@ -120,7 +120,7 @@ fn declare{Fs}(
         }
         for _ in 0..module_count {
             let module = modules.next() else { panic("it is counted") }
-            let ModuleText(path:, file:, ast:) = module.move()
+            let ModuleText(path:, file:, ast:, ..) = module.move()
             let ast = ast.move() else { panic("each is parsed") }
             mut names: Vec<&Str> = Vec.new(heap)
             for name in &path {
