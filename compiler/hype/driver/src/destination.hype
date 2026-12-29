@@ -24,18 +24,17 @@ pub fn of_program{Fs}(
 }
 
 /// Where the executable of a package's tests or benches goes, beside that of its program. It has the
-/// whole name of the package, which no other member has, and a `.`, which no program's has. For a package whose
-/// manifest has no error.
+/// whole name of the package, which no other member has, and a `.`, which no program's has. `None` where its manifest has
+/// an error, which a check tells.
 pub fn of_tests(
     heap: Heap,
     graph: &PackageGraph,
     node: usize,
     kind: TestKind,
     target: Target,
-) -> String {
-    let package = graph.nodes[node].name() else { panic("its manifest has no error") }
-    let name = String.from(heap, "${package}.${kind.word()}")
-    place(heap, graph.output_folder(node), name.as_str(), target)
+) -> Option<String> {
+    let name = String.from(heap, "${graph.nodes[node].name()?}.${kind.word()}")
+    Some(place(heap, graph.output_folder(node), name.as_str(), target))
 }
 
 /// Windows runs no file whose name does not end in `.exe`.

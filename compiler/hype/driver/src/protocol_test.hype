@@ -94,7 +94,9 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
         panic("${told}")
     }
     let tests = session.program.tests(roots[0]) else { panic("it has some") }
-    let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host())
+    let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host()) else {
+        panic("it has a name")
+    }
     mut forms = Forms.unshared(heap)
     let built = executable.write(
         heap,

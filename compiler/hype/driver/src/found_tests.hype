@@ -73,8 +73,8 @@ struct FoundPackage {
 /// What is kept of the tests of a package that is asked for.
 struct Kept { output: String, passed: Vec<String>, built: Option<BuiltProgram> }
 
-/// What is kept of each package that `graph` was asked for, `known` the tests of those that need no check, and of which of these an
-/// executable is asked.
+/// What is kept of each package that `graph` was asked for, `None` of one whose manifest has an error, `known` the tests of those that
+/// need no check, and of which of these an executable is asked.
 fn kept_tests{Clock, Fs}(
     heap: Heap,
     graph: &PackageGraph,
@@ -83,10 +83,14 @@ fn kept_tests{Clock, Fs}(
     keys: &Option<PackageKeys>,
     known: &[Option<DeclaredTests>],
     made: &Made,
-) -> (kept: Vec<Kept>, started: Vec<usize>) {
-    mut kept: Vec<Kept> = Vec.new(heap)
+) -> (kept: Vec<Option<Kept>>, started: Vec<usize>) {
+    mut kept: Vec<Option<Kept>> = Vec.new(heap)
     mut started: Vec<usize> = Vec.new(heap)
     for (at: root, item: node) in graph.roots.iter().enumerate() {
+        let output = destination.of_tests(heap, graph, *node, kind, host()) else {
+            kept.push(None)
+            continue
+        }
         let passed = match options {
             Some(options) => made.passed(keys, root, options),
             None => Vec.new(heap),
@@ -99,12 +103,11 @@ fn kept_tests{Clock, Fs}(
             Some(tests) => tests.iter().any(|test| !is_left_out(&test.name, &passed, options)),
             None => true,
         }
-        let output = destination.of_tests(heap, graph, *node, kind, host())
         let built = if has_some_to_run { made.program(keys, root, output.as_str()) } else { None }
         if tests is Some(_) && has_some_to_run && built is None {
             started.push(root)
         }
-        kept.push(Kept(output: output.move(), passed: passed.move(), built: built.move()))
+        kept.push(Some(Kept(output: output.move(), passed: passed.move(), built: built.move())))
     }
     (kept: kept.move(), started: started.move())
 }
@@ -183,7 +186,10 @@ impl FoundTests {
         mut left_out = 0_usize
         mut kept = kept.move().into_iter()
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
-            let Kept(output:, passed:, built:) = kept.next() else { panic("there is one of each") }
+            let kept = kept.next() else { panic("there is one of each") }
+            let Kept(output:, passed:, built:) = kept.move() else {
+                panic("a manifest with an error does not pass the check")
+            }
             let DeclaredTests(package: name, tests:, ..) = declared.move()
             mut listed: Vec<PackageTest> = Vec.new(heap)
             for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {

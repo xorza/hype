@@ -466,6 +466,33 @@ fn a_package_with_no_tests_passes() {
     assert!(!folder.join("build").exists());
 }
 
+/// A manifest with an error has no name to call the executable by, in a package alone and in one member of several.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_wrong_manifest_is_told_as_a_check_tells_it() {
+    let folder = SCRATCH.folder(
+        "wrong-manifest",
+        &[
+            (
+                "workspace.hon",
+                b"Workspace(members: (a: \"a\", b: \"b\"))\n",
+            ),
+            ("a/package.hon", b"Package(name: \"mona.a\")\n"),
+            ("a/src/a.hype", b"export fn one() -> i32 { 1 }\n"),
+            ("b/package.hon", b"Package(name: \"mona.b\", size: 1)\n"),
+            ("b/src/b.hype", b"export fn two() -> i32 { 2 }\n"),
+        ],
+    );
+    for (at, shown) in [(".", "b/package.hon"), ("b", "package.hon")] {
+        let told = format!(
+            "{shown}:1:25: error: there is no field of this name\nPackage(name: \"mona.b\", size: 1)\n                        ^^^^\n"
+        );
+        for command in ["check", "test", "bench"] {
+            assert_eq!(hype(&folder.join(at), &[command]), gave(1, "", &told));
+        }
+    }
+}
+
 /// `test` holds in what `hype test` builds, a dependency's code included, and in no other program. A
 /// test whose condition does not hold there is none.
 #[test]
