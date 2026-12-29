@@ -149,7 +149,7 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option<Var
         .Adt(def:, ..) => def,
         _ => return None,
     }
-    let is_open = program.adts.non_exhaustive.contains(def) && !code.is_of_package(def)
+    let is_open = program.adts.non_exhaustive.contains(&def) && !code.is_of_package(def)
     let variants = variants_of(program, ty)
     (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
 }

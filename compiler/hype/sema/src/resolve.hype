@@ -37,6 +37,7 @@ use program.types.NO_ARGS
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
+use resolve.borrowed_from.FnTypeWritten
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
 use resolve.scope.{Kept, Scope, SelfOf, TooEarly}
@@ -87,11 +88,17 @@ pub struct Declarations {
     pub marked_args: Vec<MarkedArg>,
     /// The parameters marked `@exact`.
     pub exact_params: Vec<ExactParam>,
+    /// The `fn` types of which something may be wrong that is known by the structs.
+    pub fn_types: Vec<FnTypeWritten>,
 }
 
 impl Declarations {
     pub fn new(heap: Heap) -> Self {
-        Declarations(marked_args: Vec.new(heap), exact_params: Vec.new(heap))
+        Declarations(
+            marked_args: Vec.new(heap),
+            exact_params: Vec.new(heap),
+            fn_types: Vec.new(heap),
+        )
     }
 }
 
@@ -759,15 +766,26 @@ impl Resolver {
         mut scope = scope.move()
         scope.kept = Some(Kept.Whole)
         let here = replace(&mut self.scope, scope.move())
+        let fn_count = match &self.declarations {
+            Some(declarations) => declarations.fn_types.len(),
+            None => 0,
+        }
         let ty = read(self)
         let own = replace(&mut self.scope, here.move())
-        match own.kept {
-            Some(.PutOff(what: .Assoc, ..)) => fail TooEarly.Assoc,
-            Some(.PutOff(what:, is_wrong: false)) => fail what,
-            Some(.PutOff(..)) => Ok(self.intern(TyKind.Error)),
-            _ if self.program.types.facts(ty).holds_error => Ok(self.intern(TyKind.Error)),
-            _ => Ok(ty),
+        let missing = match own.kept {
+            Some(.PutOff(what: .Assoc, ..)) => TooEarly.Assoc,
+            Some(.PutOff(what:, is_wrong: false)) => what,
+            Some(.PutOff(..)) => return Ok(self.intern(TyKind.Error)),
+            _ if self.program.types.facts(ty).holds_error => {
+                return Ok(self.intern(TyKind.Error))
+            },
+            _ => return Ok(ty),
         }
+        // What is wrong with a `fn` type in it is told as it is read again.
+        if self.declarations.as_mut() is Some(declarations) {
+            declarations.fn_types.truncate(fn_count)
+        }
+        fail missing
     }
 
     /// The error that `error` says: a header or a bound names `what` before it is read. Inside a type that

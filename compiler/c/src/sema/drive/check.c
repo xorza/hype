@@ -154,6 +154,7 @@ bool check_declarations(Checked *checked) {
     }
     each_item(checked, read_record);
     analyze_regions(program);
+    settle_sources(checked);
     const LayoutOrder order = order_layouts(c);
     // What is wrong with these is told of where a language item stops the check too.
     each_item(checked, read_defaults);

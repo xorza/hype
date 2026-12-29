@@ -27,8 +27,8 @@ use program.package.PackageId
 use program.result_source.ResultSource
 use program.signature.{Arity, Signature}
 use program.ty.{
-    Arg, AssocTy, Closing, ClosureTy, DynTy, FnHead, FnTy, InferVar, Marks, ParamTy, Sizing,
-    ThreadMarks, TupleField, TyId, TyKind, VarKind,
+    Arg, AssocTy, Closing, ClosureTy, DynTy, FnHead, FnSources, FnTy, InferVar, Marks, ParamTy,
+    Sizing, ThreadMarks, TupleField, TyId, TyKind, VarKind,
 }
 use program.used_effect.{Passing, UsedEffect}
 use source.span.Span
@@ -756,6 +756,7 @@ impl Kept for DynTy { }
 impl Kept for ThreadMarks { }
 impl Kept for FnTy { }
 impl Kept for FnHead { }
+impl Kept for FnSources { }
 impl Kept for ClosureTy { }
 impl Kept for ParamTy { }
 impl Kept for Marks { }

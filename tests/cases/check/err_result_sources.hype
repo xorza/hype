@@ -151,3 +151,32 @@ fn reflected(a: &i64) -> i64 {
     let empty: Maybe<i64> = Maybe.Empty
     *empty.item(a, 1_i64, a)
 }
+
+//- src/written.hype
+// What a declaration writes of a `fn` type is held to the structs it names wherever they stand, and is told
+// once wherever the type is named.
+comptime Wrong = &fn(a: &Str) -> i32 from a
+comptime Sized = &fn(a: &Array<u8, WIDE>) -> i32 from a
+comptime WIDE = 4_usize
+
+struct Rules<R = &fn(a: &Str) -> &Str from a> {
+    read: R,
+    wrong: Wrong,
+    again: Wrong,
+    sized: Sized,
+    known: &fn(a: &Str) -> View from a,
+    several: &fn(&Str, View) -> View,
+    neither: &fn(a: Count) -> View from a,
+    nothing: &fn(a: View) -> Count from a,
+    unknown: &fn(a: View) -> Count from b,
+    unread: &fn(a: View, b: Count) -> Count from a,
+    in_doubt: &fn(a: &Str) -> Doubt from a,
+}
+
+struct View { text: &Str }
+struct Count { n: i32 }
+struct Doubt { view: Missing }
+
+trait Takes<T> { }
+
+impl Takes<&fn(a: Count) -> View from a> for Count { }

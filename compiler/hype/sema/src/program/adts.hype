@@ -3,6 +3,8 @@
 use collections.bit_set.BitSet
 use core.alloc.Heap
 use core.map.Map
+use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use program.adt_region.AdtRegion
 use program.def.{Def, DefId}
@@ -25,26 +27,33 @@ pub struct Adts {
     pub field_indices: Map<MemberKey, usize>,
     /// Where each enum's variant of a name is in the enum.
     pub variant_indices: Map<MemberKey, usize>,
-    /// Each struct and enum that is must-close, found once every one's fields are read.
-    pub must_close: Map<DefId, MustClose>,
     /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
     /// they may gain.
-    pub non_exhaustive: BitSet<Def>,
-    /// The structs and the enums of which a field is not known, which is reported, or is of one that is
-    /// in doubt so.
-    pub in_doubt: BitSet<Def>,
-    /// The structs and enums whose value may run a destructor where it ends, for some
-    /// arguments at the least.
-    pub destroys: Map<DefId, Destroys>,
-    /// The region of each struct and enum that holds a reference, found once every one's
-    /// fields are read.
-    pub regions: Map<DefId, AdtRegion>,
+    pub non_exhaustive: Set<DefId>,
+    /// The structs and enums marked `@must_close`, noted as each is read.
+    pub marked_must_close: Set<DefId>,
     /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
     /// are those of every branch and of one turn of every loop, where a type a loop's field has
     /// stands as the parameter it is a field of: what any type of it may hold. Those of one type
     /// are its shape's.
-    pub derived: BitSet<Def>,
+    pub derived: Set<DefId>,
     pub shapes: Map<TyId, Shape>,
+    /// `None` until every one's fields are read.
+    facts: Option<AdtFacts>,
+    /// The structs and enums whose value may run a destructor where it ends, for some
+    /// arguments at the least: `None` until every impl of `Destroy` is looked for.
+    destroys: Option<Map<DefId, Destroys>>,
+}
+
+/// What the fields of all the structs and enums together tell of each.
+pub struct AdtFacts {
+    /// Each struct and enum that is must-close.
+    pub must_close: Map<DefId, MustClose>,
+    /// The region of each struct and enum that holds a reference.
+    pub regions: Map<DefId, AdtRegion>,
+    /// The structs and the enums of which a field is not known, which is reported, or is of one that is
+    /// in doubt so.
+    pub in_doubt: BitSet<Def>,
 }
 
 impl Adts {
@@ -54,13 +63,54 @@ impl Adts {
             variants: Vec.new(heap),
             field_indices: Map.new(heap),
             variant_indices: Map.new(heap),
-            must_close: Map.new(heap),
-            non_exhaustive: BitSet.new(heap, 0),
-            in_doubt: BitSet.new(heap, 0),
-            destroys: Map.new(heap),
-            regions: Map.new(heap),
-            derived: BitSet.new(heap, 0),
+            non_exhaustive: Set.new(heap),
+            marked_must_close: Set.new(heap),
+            derived: Set.new(heap),
             shapes: Map.new(heap),
+            facts: None,
+            destroys: None,
         )
+    }
+
+    pub fn facts(self: &Self) -> &AdtFacts {
+        self.facts.as_ref() else {
+            panic("no fact of a struct is known before the fields are read")
+        }
+    }
+
+    pub fn facts_mut(self: &mut Self) -> &mut AdtFacts {
+        self.facts.as_mut() else {
+            panic("the facts of the structs are started before one is found")
+        }
+    }
+
+    /// Starts to find the facts, for `def_count` definitions.
+    pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) {
+        mut must_close = Map.new(heap)
+        for def in &self.marked_must_close {
+            must_close.insert(*def, MustClose.Marked).drop()
+        }
+        self.facts = Some(
+            AdtFacts(
+                must_close: must_close.move(),
+                regions: Map.new(heap),
+                in_doubt: BitSet.new(heap, def_count),
+            ),
+        )
+    }
+
+    pub fn destroys(self: &Self) -> &Map<DefId, Destroys> {
+        self.destroys.as_ref() else {
+            panic("no destructor is known before the impls of `Destroy` are read")
+        }
+    }
+
+    pub fn destroys_mut(self: &mut Self) -> &mut Map<DefId, Destroys> {
+        self.destroys.as_mut() else { panic("the destructors are started before one is found") }
+    }
+
+    /// Starts to find the destructors.
+    pub fn start_destroys(self: &mut Self, heap: Heap) {
+        self.destroys = Some(Map.new(heap))
     }
 }

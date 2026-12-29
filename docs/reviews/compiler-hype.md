@@ -1729,18 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 5. `fn` types wait for the structs
-
-Files: `sema/program/{ty,types,adts}.hype`, `resolve.hype`, `resolve/{adts,types,borrowed_from,type_names,signatures}.hype`, `types/regions.hype`, `program/adt_region.hype`. **C** for the order of declarations.
-
-- [ ] **The compiler panics on a `fn` type with a struct in a header, a bound or an associated type** (run: `impl Takes<&fn(u8) -> Made> for Maker { }` stops at `collections/bit_set.hype:21`; C accepts it).
-- [ ] **A right program is refused for a `fn` type in a field** (run: `next: &fn(&Str) -> View` is taken to give what is `static`; C accepts it only where `View` stands before the struct that names it. `f: &fn(View) -> &Str` is refused by H alone). Both have the cause that
-  `declared_sources` (`resolve/borrowed_from.hype:62, 198`) asks before `find_adt_regions`. Write `FnSources.ByRule` or `Named` as the type is read, and settle them all by `settle_fn_sources` in `structs()`.
-- [ ] `named_sources` splits: an unknown name, one written twice and `static` beside another are told as they are read; `NoResult`, `NoReference`, `Known` and `SeveralSources` from `Declarations.fn_types`.
-- [ ] `AdtFacts` by `Adts.facts()`, `destroys` by `Adts.destroys()`, and `marked_must_close`. `non_exhaustive` and `derived` become a `Set`. The reads of both before they are found were searched for and none but those of `fn` types was seen: a panic of theirs in the gate names another.
-- [ ] `refuse_overlaps` after `structs`, out of `coherence`. Test: an impl for `fn(&Str) -> &Str` and one for the same type with its `from` written overlap.
-- [ ] Tests: a new `tests/cases/check/fn_type_sources.hype` with both programs, the structs in both orders, and one name for the type used by a field and a signature; `err_result_sources.hype` a `from` that says what the rule does, and two parameters that each hold a reference.
-
 ## Batch 6. What the arms and the patterns say
 
 Files: `sema/check/{pattern,matched,usefulness,statement,iteration,construct,fallible,comptime_value,number}.hype`, `resolve/scope.hype`. **C** for what is marked.
@@ -2096,6 +2084,11 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 1, a coerced `&mut` and a closure called by its name.** The borrow check makes a loan in two phases a `&mut` at the first use of what holds it, a statement as well as a call (`activate`, `borrowck/loans.hype`), which is rustc's own rule. So the checker keeps `lend` and has no `reserve`: one place holds for every maker of such a loan. The assertion of `pass_statement` would be wrong, as a call of an intrinsic is a statement that takes such a loan. The bootstrap refused the closure already.
 - **Batch 3, the alignment and the tests of `Kept`.** `.Ref` asks for the alignment too, as `from_parts` makes a reference that nothing held to it, and the bootstrap asks the same of a slice, a `dyn` and an address that is a number. What a kept reference leads to is a value each in `err_comptime_undefined.hype`, which holds both compilers, and not a table in a new `machine/kept/tests.hype`, which would hold one.
 - **Batch 4, what ends a run that has too much.** `word_of` gives no `Full`: an identity is of a datum or of a step's pointer, and comptime takes 100 million steps, so there are always more. A panic's text past `HEAP_BYTES_MAX` takes the steps that are left, in the bootstrap too, which had no bound either. A write over a part of a pointer leaves the rest a part of one, where the list forgot it.
+- **Batch 5, `fn` types wait for the structs**: a type is settled in its own row by `Types.settle_fns` (`Interner.replace`), so no table is walked, there is no `has_open_sources`, and the solver keeps what it has. `refuse_overlaps` was left out: a type by the rule and one with a `from` are equal only where that `from` is an error, so no right program has two impls that become one. C settles in the same two steps.
+
+## Found
+
+- **C refuses a function's name behind a `&`** where its result depends on less than each parameter with a reference: `takes(&first)` with `fn first(a: &i32, b: &Str) -> &i32 from a`, and with `fn constant(n: i32) -> &Str`. `check_closure` (`compiler/c/src/sema/check/closure.c`) gives a name with no `fn` expected the sources of a closure. H accepts both.
 
 ## Looked at, and not taken
 

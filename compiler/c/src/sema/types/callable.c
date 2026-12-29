@@ -3,6 +3,7 @@
 #include "regions.h"
 #include "sema/check/effects.h"
 #include "sema/resolve/traits.h"
+#include <assert.h>
 #include <string.h>
 
 static void label(Buffer *out, size_t i) {
@@ -57,8 +58,10 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
     }
     // One of C lends nothing.
     const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
-    const bool stated = !foreign && !(same && meant <= 1) && results &&
-                        (f->given_count < results || f->given[results - 1] >= results);
+    const bool stated = f->open_sources
+                            ? child(f->node, R_FROM) != NULL
+                            : !foreign && !(same && meant <= 1) && results &&
+                                  (f->given_count < results || f->given[results - 1] >= results);
     write_string(&name, foreign ? "extern fn" : f->waits ? "async fn" : "fn");
     for (size_t i = 0; i < f->effects.passed; i++) {
         write_string(&name, i ? ", dyn " : "{dyn ");
@@ -159,7 +162,17 @@ Type function_type(Checker *c, const Node *n) {
     read_effects(c, f);
     effect_parameters(c, f);
     ThreadMarks marks = LOCAL_ONLY;
-    if (!thread_marks(c, n, &marks) || !result_sources(c, f) || !valid || f->unread_signature) {
+    if (!thread_marks(c, n, &marks) || !named_sources(c, f)) {
+        return unknown_type();
+    }
+    if (c->checked->regions_ready) {
+        valid = held_sources(c, f) && valid;
+    } else {
+        f->open_sources = true;
+        f->next_open = c->checked->open_fns;
+        c->checked->open_fns = f;
+    }
+    if (!valid || f->unread_signature) {
         return unknown_type();
     }
     return thread_type(c->arena, signature_type(c->arena, f, NULL), marks);
@@ -185,6 +198,8 @@ bool accepts_regions(const Function *given, const Function *target) {
 }
 Type substitute_function(Arena *arena, Generics args, Type pattern) {
     const Function *old = signature_of(pattern);
+    // By the rule a type parameter counts for nothing, whatever is put in for it.
+    assert(!old->open_sources);
     Function *f = NEW(arena, Function, 1);
     *f = *old;
     f->result = substitute(arena, args, f->result);

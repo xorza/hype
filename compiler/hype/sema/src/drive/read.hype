@@ -124,8 +124,8 @@ fn read_declarations(program: &mut Program, first: ModuleId) -> Option<Vec<DefId
     bounds(&mut resolver)
     assoc_values(&mut resolver)
     coherence(&mut resolver)
-    drop_in_place(&mut resolver)
     let nested = structs(&mut resolver)
+    drop_in_place(&mut resolver)
     if lang_shapes(&mut resolver) is Err(_) {
         return None
     }

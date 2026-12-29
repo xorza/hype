@@ -85,3 +85,42 @@ src/main.hype:143:9: error: the result refers to `c`, and a trait's associated t
 src/main.hype:149:6: note: found in the instance `<Maybe<X> as Pick<&X, i64>>.item<i64>`
     *empty.item(a, 1_i64, a)
      ^^^^^^^^^^^^^^^^^^^^^^^
+src/written.hype:3:43: error: the type of the result writes no reference, so it borrows from nothing
+comptime Wrong = &fn(a: &Str) -> i32 from a
+                                          ^
+src/written.hype:4:55: error: the type of the result writes no reference, so it borrows from nothing
+comptime Sized = &fn(a: &Array<u8, WIDE>) -> i32 from a
+                                                      ^
+src/written.hype:7:44: error: a result with no `from` borrows from the same, so none is written
+struct Rules<R = &fn(a: &Str) -> &Str from a> {
+                                           ^
+src/written.hype:12:38: error: a result with no `from` borrows from the same, so none is written
+    known: &fn(a: &Str) -> View from a,
+                                     ^
+src/written.hype:13:33: error: the result may borrow from `&Str` or `View`: `from` after its type says which
+    several: &fn(&Str, View) -> View,
+                                ^^^^
+src/written.hype:13:18: note: one that it may borrow from
+    several: &fn(&Str, View) -> View,
+                 ^^^^
+src/written.hype:13:24: note: one that it may borrow from
+    several: &fn(&Str, View) -> View,
+                       ^^^^
+src/written.hype:14:41: error: `Count` holds no reference for the result to borrow from
+    neither: &fn(a: Count) -> View from a,
+                                        ^
+src/written.hype:15:41: error: the type of the result writes no reference, so it borrows from nothing
+    nothing: &fn(a: View) -> Count from a,
+                                        ^
+src/written.hype:16:41: error: the function has no parameter `b`
+    unknown: &fn(a: View) -> Count from b,
+                                        ^
+src/written.hype:17:26: error: a parameter of a `fn` type has a name only for `from` to name it
+    unread: &fn(a: View, b: Count) -> Count from a,
+                         ^
+src/written.hype:23:22: error: `Missing` is not declared
+struct Doubt { view: Missing }
+                     ^^^^^^^
+src/written.hype:27:39: error: `Count` holds no reference for the result to borrow from
+impl Takes<&fn(a: Count) -> View from a> for Count { }
+                                      ^

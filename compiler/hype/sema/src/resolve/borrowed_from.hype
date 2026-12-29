@@ -6,16 +6,20 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
+use program.Program
 use program.adt_region.{is_in_doubt, region_count, surely_refers}
 use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{BorrowError, FromWhy}
 use program.error.resolve_error.ResolveError
+use program.module.ModuleId
 use program.reported.Reported
-use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
-use program.ty.{TyId, TysId}
-use program.used_effect.is_shared_effect
+use program.result_source.{NO_SOURCES, ResultOf, ResultSource, is_by_rule, sources_meant}
+use program.signature.FnTypes
+use program.ty.{FnSources, FnTy, TyId, TysId}
+use program.used_effect.{fn_written_count, is_shared_effect}
 use resolve.Resolver
+use resolve.scope.Scope
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use types.regions.params_in
@@ -48,28 +52,69 @@ local enum FromOf {
     Operation,
 }
 
-/// What `from` names for a result of the type `ret`, in the order of the parameters, none of them
-/// for `static`: `None` where nothing is written.
+/// What `from` names, in the order of the parameters: none of them for `static`.
+local struct NamedSources {
+    pub sources: Id<[ResultSource]>,
+    /// Where each is written.
+    nodes: Vec<NodeId>,
+}
+
+/// The types that a declaration writes, by which what `from` names is held.
+@derive(Copy)
+local struct DeclaredTypes {
+    /// Of each parameter, with none passed for an effect.
+    pub params: &[TyId],
+    pub ret: TyId,
+    pub of: ResultOf,
+    pub self_of: FromOf,
+}
+
+impl DeclaredTypes {
+    /// Of a `fn` type.
+    fn of_fn(params: &[TyId], ret: TyId) -> Self {
+        DeclaredTypes(params:, ret:, of: ResultOf.Function, self_of: FromOf.Function)
+    }
+}
+
+/// A `fn` type that a declaration writes, which is held to the structs and the enums it names once all of them
+/// are read.
+pub struct FnTypeWritten {
+    types: FnTypes,
+    params: NodeList,
+    returned: Returned,
+    named: Option<NamedSources>,
+    module: ModuleId,
+}
+
+/// What is wrong with what `from` names, by the types.
+enum FromFault {
+    /// The result refers to nothing.
+    NoResult,
+    /// The one at `nth` of those named holds no reference, a value of the type `ty`.
+    NoReference(nth: usize, ty: TyId),
+    /// The rule says the same.
+    Known,
+}
+
+/// What `from` names, `None` where nothing is written. What is wrong with it by its types is told by
+/// [`held_sources`].
 local fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
-    ret: TyId,
-) -> Result<Option<Id<[ResultSource]>>, Reported> {
+) -> Result<Option<NamedSources>, Reported> {
     if from.is_empty() {
         return Ok(None)
     }
-    if !is_in_doubt(resolver.program, ret) && region_count(resolver.program, ret) == 0 {
-        let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
-        fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoResult, at:)))
-    }
-    mut sources: Vec<ResultSource> = Vec.new(resolver.program.heap)
-    mut nodes: Vec<NodeId> = Vec.new(resolver.program.heap)
+    mut named: Vec<(source: ResultSource, node: NodeId)> = Vec.new(resolver.program.heap)
     for nth in 0..from.len() {
         let written = resolver.nth(from, nth)
         let at = resolver.at(written)
         let (node:, names_inner:) = match resolver.node(written) {
-            .Static if from.len() == 1 => { return Ok(Some(NO_SOURCES)) },
+            .Static if from.len() == 1 => {
+                let nodes = Vec.new(resolver.program.heap)
+                return Ok(Some(NamedSources(sources: NO_SOURCES, nodes: nodes.move())))
+            },
             .Static => {
                 fail resolver.error(
                     SemaError.Borrow(BorrowError.From(why: FromWhy.StaticBeside, at:)),
@@ -89,20 +134,25 @@ local fn named_sources(
             resolver.note_binding(declared, declared)
             resolver.note_binding(token, declared)
         }
-        if sources.iter().position(|source| source.param() == position) is Some(first) {
-            let first = resolver.at(nodes[first])
+        if named.iter().find(|each| each.source.param() == position) is Some(first) {
+            let first = resolver.at(first.node)
             fail resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)))
         }
         if refused(resolver, params, node, names_inner, position) is Some(why) {
             fail resolver.error(SemaError.Borrow(BorrowError.From(why:, at:)))
         }
-        sources.push(
-            if names_inner { ResultSource.Inner(position) } else { ResultSource.Param(position) },
-        )
-        nodes.push(written)
+        let source = if names_inner {
+            ResultSource.Inner(position)
+        } else {
+            ResultSource.Param(position)
+        }
+        named.push((source:, node: written))
     }
-    sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
-    Ok(Some(resolver.program.types.result_sources.intern(sources.as_slice())))
+    named.as_mut_slice().sort_by(|a, b| a.source.param().cmp(&b.source.param()))
+    let sources = named.iter().map(|each| each.source).collect(resolver.program.heap)
+    let nodes = named.iter().map(|each| each.node).collect(resolver.program.heap)
+    let sources = resolver.program.types.result_sources.intern(sources.as_slice())
+    Ok(Some(NamedSources(sources:, nodes: nodes.move())))
 }
 
 /// The parameter or the effect of the name at `node`, by its position.
@@ -129,7 +179,7 @@ fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option<
 }
 
 /// Why no result borrows from the parameter at `position`, named at `node`, by `inner` where
-/// `names_inner`, where one does not.
+/// `names_inner`, where one does not whatever the structs and the enums hold.
 fn refused(
     resolver: &mut Resolver,
     params: FromParams,
@@ -151,61 +201,75 @@ fn refused(
     if is_self && params.of == FromOf.Operation {
         return Some(FromWhy.Implementation)
     }
-    let is_of_trait = is_self && params.of == FromOf.Trait
-    let ty = params.tys[position]
-    match resolver.program.types[ty] {
-        .Error => None,
-        .Ref(..) if !names_inner => None,
-        .Ref(pointee:, ..) => {
-            if is_of_trait ||
-                    is_in_doubt(resolver.program, pointee) ||
-                    may_refer(resolver, pointee) {
-                None
-            } else {
-                Some(FromWhy.NoReference(pointee))
-            }
-        },
-        _ if names_inner => {
-            Some(FromWhy.InnerByValue(resolver.symbol(resolver.first_token(node))))
-        },
-        _ => if is_of_trait || is_in_doubt(resolver.program, ty) || may_refer(resolver, ty) {
-            None
-        } else {
-            Some(FromWhy.NoReference(ty))
-        },
+    match resolver.program.types[params.tys[position]] {
+        .Ref(..) | .Error => None,
+        _ => names_inner.then(|| FromWhy.InnerByValue(resolver.symbol(resolver.first_token(node)))),
     }
 }
 
 /// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
-/// parameter, which may be one.
-fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
-    mut may = region_count(resolver.program, ty) > 0
-    params_in(resolver.program, ty, |param| may = true)
+/// parameter, which may be one, or something wrong with it leaves that unknown.
+fn may_refer(program: &Program, ty: TyId) -> bool {
+    mut may = is_in_doubt(program, ty) || region_count(program, ty) > 0
+    params_in(program, ty, |_| may = true)
     may
 }
 
-/// What the result of the type `ret` of a declaration depends on, which writes parameters of the
-/// types `written`: `named`, what `from` names, and the parameters that may be meant where none is
-/// written. One that says what the rule of `DESIGN.md` for `of` does is an error.
-local fn declared_sources(
+/// What is wrong with `sources`, what `from` names for a declaration of `types`.
+fn fault_of(
+    program: &Program,
+    sources: &[ResultSource],
+    types: DeclaredTypes,
+) -> Option<FromFault> {
+    let DeclaredTypes(params:, ret:, of:, self_of:) = types
+    let is_ret_in_doubt = is_in_doubt(program, ret)
+    if !is_ret_in_doubt && region_count(program, ret) == 0 {
+        return Some(FromFault.NoResult)
+    }
+    for nth in 0..sources.len() {
+        let param = sources[nth].param()
+        // What is passed for an effect is a reference, and what a trait's `self` holds is its impl's.
+        let is_of_trait = param == 0 && self_of == FromOf.Trait && of == ResultOf.Method
+        if param >= params.len() || is_of_trait {
+            continue
+        }
+        let ty = match sources[nth], program.types[params[param]] {
+            .Inner(_), .Ref(pointee:, ..) => pointee,
+            _, _ => params[param],
+        }
+        if !may_refer(program, ty) {
+            return Some(FromFault.NoReference(nth:, ty:))
+        }
+    }
+    let is_known = !is_ret_in_doubt &&
+        !params.iter().any(|ty| is_in_doubt(program, *ty)) &&
+        is_by_rule(program, sources, params, ret, of)
+    is_known.then(|| FromFault.Known)
+}
+
+/// What the result of a declaration of `types` depends on: what `from` names, `named`, and where nothing is
+/// written the parameters that may be meant.
+local fn held_sources(
     resolver: &mut Resolver,
     from: NodeList,
-    named: Option<Id<[ResultSource]>>,
-    written: &[TyId],
-    ret: TyId,
-    of: ResultOf,
+    named: Option<NamedSources>,
+    types: DeclaredTypes,
 ) -> Result<Id<[ResultSource]>, Reported> {
-    let meant = sources_meant(resolver.program, written, ret, of)
-    let is_known = meant.len() <= 1 &&
-        !is_in_doubt(resolver.program, ret) &&
-        !written.iter().any(|ty| is_in_doubt(resolver.program, *ty))
-    let meant = resolver.program.types.result_sources.intern(meant.as_slice())
-    let named = named else { return Ok(meant) }
-    if !(is_known && named == meant) {
-        return Ok(named)
+    let program = &mut *resolver.program
+    let NamedSources(sources:, nodes:) = named.move() else {
+        let meant = sources_meant(program, types.params, types.ret, types.of)
+        return Ok(program.types.result_sources.intern(meant.as_slice()))
     }
-    let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
-    fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Known, at:)))
+    let fault = fault_of(program, &program.types.result_sources[sources], types) else {
+        return Ok(sources)
+    }
+    let whole = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
+    let (why:, at:) = match fault {
+        .NoResult => (why: FromWhy.NoResult, at: whole),
+        .NoReference(nth:, ty:) => (why: FromWhy.NoReference(ty), at: resolver.at(nodes[nth])),
+        .Known => (why: FromWhy.Known, at: whole),
+    }
+    fail resolver.error(SemaError.Borrow(BorrowError.From(why:, at:)))
 }
 
 /// Reports a declaration of the parameters `params`, of the types `tys`, and the result `returned`, which
@@ -240,26 +304,83 @@ local fn reports_several(
     true
 }
 
-/// What the result of a `fn` type depends on, of the parameters `names`, the effects `effects`,
-/// the types `tys` of both and the result `ret`: each parameter that has a name is one `from`
-/// names.
+/// What the result of a `fn` type depends on, whose parameters `params` have the types `tys`, with that of what
+/// is passed for each effect: each parameter that has a name is one that `from` names. What the structs and the
+/// enums are asked for waits while the declarations are read.
 local fn fn_from(
     resolver: &mut Resolver,
-    from: NodeList,
-    names: &[Option<TokenId>],
-    effects: &[DefId],
-    tys: &[TyId],
-    ret: TyId,
-) -> Result<Id<[ResultSource]>, Reported> {
-    let params = FromParams(names:, effects:, tys:, of: FromOf.Function)
-    let named = named_sources(resolver, from, params, ret)?
+    params: NodeList,
+    returned: Returned,
+    named_as: FromParams,
+    types: FnTypes,
+) -> Result<FnSources, Reported> {
+    let FromParams(names:, tys:, ..) = named_as
+    let named = named_sources(resolver, returned.from, named_as)?
+    let sources = match &named {
+        Some(named) => named.sources,
+        None => NO_SOURCES,
+    }
     for nth in 0..names.len() {
         let name = names[nth] else { continue }
-        let sources = &resolver.program.types.result_sources[named else { NO_SOURCES }]
+        let sources = &resolver.program.types.result_sources[sources]
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
             fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Unnamed, at:)))
         }
     }
-    declared_sources(resolver, from, named, &tys[..names.len()], ret, ResultOf.Function)
+    let module = resolver.scope.module
+    if resolver.declarations.as_mut() is Some(declarations) {
+        let open = if named is None { FnSources.ByRule } else { FnSources.Named(sources) }
+        // Nothing is wrong with the rule where there are not several to choose from.
+        if named is Some(_) || names.len() > 1 {
+            declarations.fn_types.push(
+                FnTypeWritten(types:, params:, returned:, named: named.move(), module:),
+            )
+        }
+        return Ok(open)
+    }
+    let written = DeclaredTypes.of_fn(&tys[..names.len()], types.ret)
+    let sources = held_sources(resolver, returned.from, named.move(), written)?
+    reports_several(resolver, params, types.params, returned, sources).drop()
+    Ok(FnSources.Settled(sources))
+}
+
+/// Tells what is wrong with the `fn` types that the declarations write, `written`, and settles what the result of
+/// each one read depends on: by the rule where what `from` names is wrong.
+pub fn settle_fn_sources(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
+    for each in written.move() {
+        let FnTypeWritten(types:, params:, returned:, named:, module:) = each.move()
+        resolver.scope = Scope.of_module(resolver.program, module)
+        let tys = Vec.from_slice(
+            resolver.program.heap,
+            &resolver.program.types.lists[types.params][..params.len()],
+        )
+        let written = DeclaredTypes.of_fn(tys.as_slice(), types.ret)
+        if held_sources(resolver, returned.from, named.move(), written) is Ok(sources) {
+            reports_several(resolver, params, types.params, returned, sources).drop()
+        }
+    }
+    let program = &mut *resolver.program
+    mut settled = program.types.open_fns(program.heap)
+    for each in &mut settled {
+        let FnTy(head:, params:, ret:, ..) = each.fn_ty
+        let count = fn_written_count(program, params)
+        let types = DeclaredTypes.of_fn(&program.types.lists[params][..count], ret)
+        let named = match head.result_from {
+            .Named(named) => {
+                let sources = &program.types.result_sources[named]
+                if fault_of(program, sources, types) is None { Some(named) } else { None }
+            },
+            _ => None,
+        }
+        let sources = match named {
+            Some(sources) => sources,
+            None => {
+                let meant = sources_meant(program, types.params, ret, ResultOf.Function)
+                program.types.result_sources.intern(meant.as_slice())
+            },
+        }
+        each.fn_ty.head.result_from = FnSources.Settled(sources)
+    }
+    program.types.settle_fns(program.heap, settled.as_slice())
 }

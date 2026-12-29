@@ -106,14 +106,6 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
                         "` is given by value, and lends what it refers to with no `inner`"));
             return false;
         }
-        const Type ty = inner ? without_reference(b->type) : b->type;
-        if (!in_doubt(ty) && !region_count(ty) && !depends_on_arguments(ty) &&
-            !((f->trait || f->implementation) && self)) {
-            check_error(c, source,
-                        combine(c->arena, "`", ty.name,
-                                "` holds no reference for the result to borrow from"));
-            return false;
-        }
         b->source = inner ? BORROW_INNER : BORROW_PARAM;
         b->from = source;
         return true;
@@ -137,14 +129,8 @@ static void from_error(Checker *c, const Node *from, const char *text) {
     diagnose(c->syntax, (Problem){.span = span, .text = text});
 }
 
-bool result_sources(Checker *c, Function *f) {
+bool named_sources(Checker *c, Function *f) {
     const Node *from = child(f->node, R_FROM);
-    const bool result = region_count(f->result) != 0;
-    if (from && !result && !in_doubt(f->result)) {
-        from_error(c, from,
-                   "the type of the result writes no reference, so it borrows from nothing");
-        return false;
-    }
     for (const Node *source = from; source; source = source->next) {
         if (source->kind == N_STATIC) {
             if (from->next) {
@@ -169,6 +155,38 @@ bool result_sources(Checker *c, Function *f) {
                             "a parameter of a `fn` type has a name only for `from` to name it"});
                 return false;
             }
+        }
+    }
+    return true;
+}
+
+static bool lends(Checker *c, const Function *f, const Binding *b) {
+    if (!b->from) {
+        return true;
+    }
+    const Type ty = b->source == BORROW_INNER ? without_reference(b->type) : b->type;
+    // What a trait's `self` holds is its impl's.
+    const bool open = (f->trait || f->implementation) && b == f->params && has_receiver(f);
+    if (open || in_doubt(ty) || region_count(ty) || depends_on_arguments(ty)) {
+        return true;
+    }
+    check_error(
+        c, b->from,
+        combine(c->arena, "`", ty.name, "` holds no reference for the result to borrow from"));
+    return false;
+}
+
+bool held_sources(Checker *c, Function *f) {
+    const Node *from = child(f->node, R_FROM);
+    const bool result = region_count(f->result) != 0;
+    if (from && !result && !in_doubt(f->result)) {
+        from_error(c, from,
+                   "the type of the result writes no reference, so it borrows from nothing");
+        return false;
+    }
+    for (size_t i = 0; i < f->arity; ++i) {
+        if (!lends(c, f, &f->params[i])) {
+            return false;
         }
     }
     if (!result && !from) {
@@ -198,4 +216,24 @@ bool result_sources(Checker *c, Function *f) {
         (void)several_sources(c, f);
     }
     return true;
+}
+
+void settle_sources(Checked *checked) {
+    checked->regions_ready = true;
+    for (Function *f = checked->open_fns; f; f = f->next_open) {
+        Checker state = {.checked = checked,
+                         .arena = checked->program->arena,
+                         .module = f->module,
+                         .syntax = f->module->syntax};
+        f->open_sources = false;
+        if (held_sources(&state, f)) {
+            continue;
+        }
+        // What is wrong is told: the rule stands in its place.
+        for (size_t i = 0; i < f->arity; ++i) {
+            Binding *b = &f->params[i];
+            const bool holds = !b->effect && region_count(f->result) && region_count(b->type);
+            b->source = holds ? BORROW_PARAM : NO_BORROW;
+        }
+    }
 }

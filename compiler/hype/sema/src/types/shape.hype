@@ -113,5 +113,5 @@ pub fn waits_for_args(program: &Program, ty: TyId) -> bool {
 
 /// Whether the members of the struct `def` say which fields it has by its arguments.
 pub fn is_derived(program: &Program, def: DefId) -> bool {
-    program.adts.derived.contains(def)
+    program.adts.derived.contains(&def)
 }

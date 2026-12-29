@@ -218,6 +218,27 @@ impl Types {
         ty
     }
 
+    /// The `fn` types whose sources are not settled yet.
+    pub fn open_fns(self: &Self, heap: Heap) -> Vec<(ty: TyId, fn_ty: FnTy)> {
+        mut open = Vec.new(heap)
+        for ty in self.facts.ids() {
+            if self.kinds[ty] is .Fn(fn_ty) && !(fn_ty.head.result_from is .Settled(_)) {
+                open.push((ty:, fn_ty:))
+            }
+        }
+        open
+    }
+
+    /// Puts each `fn` type in the place of the one that is not settled. No fact of a type tells what a result
+    /// depends on.
+    pub fn settle_fns(self: &mut Self, heap: Heap, settled: &[(ty: TyId, fn_ty: FnTy)]) {
+        mut kinds: Vec<(id: TyId, value: TyKind)> = Vec.new(heap)
+        for (ty:, fn_ty:) in settled {
+            kinds.push((id: *ty, value: TyKind.Fn(*fn_ty)))
+        }
+        self.kinds.replace(kinds.move())
+    }
+
     pub fn facts(self: &Self, ty: TyId) -> TyFacts {
         self.facts[ty]
     }

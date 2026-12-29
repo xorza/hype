@@ -110,7 +110,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
         },
         .Closure(..) => regions_of_type(program, captures(program, ty), outer, each),
         .Adt(def:, args:) => {
-            if program.adts.regions.get(&def) is Some(region) {
+            if program.adts.facts().regions.get(&def) is Some(region) {
                 each(TypeRegion(variance: outer.or(region.variance), of: ty))
             }
             let start = program.defs.generics[def].start()
@@ -180,7 +180,7 @@ pub fn is_in_doubt(program: &Program, ty: TyId) -> bool {
         .Slice(inner) => is_in_doubt(program, inner),
         .Tuple(..) => program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
         .Adt(def:, ..) => {
-            program.adts.in_doubt.contains(def) ||
+            program.adts.facts().in_doubt.contains(def) ||
                 program.types.any_part(ty, |part| is_part_in_doubt(program, part))
         },
         _ => false,
@@ -199,7 +199,8 @@ pub fn surely_refers(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(..) | .Fn(..) | .Dyn(..) => true,
         .Adt(def:, ..) => {
-            program.adts.regions.contains(&def) && !program.adts.in_doubt.contains(def) ||
+            program.adts.facts().regions.contains(&def) &&
+                !program.adts.facts().in_doubt.contains(def) ||
                 program.types.any_part(ty, |part| part_surely_refers(program, part))
         },
         .Ptr(..) | .ArrayTy(..) | .Slice(_) | .Tuple(..) => {

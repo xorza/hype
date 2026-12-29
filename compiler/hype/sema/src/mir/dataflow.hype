@@ -277,7 +277,7 @@ impl Dataflow {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
             .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
-                match program.adts.must_close.get(&def) {
+                match program.adts.facts().must_close.get(&def) {
                     Some(found) => *found != MustClose.Marked,
                     None => true,
                 },

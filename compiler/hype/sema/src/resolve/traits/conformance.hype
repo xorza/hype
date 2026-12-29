@@ -64,6 +64,7 @@ pub fn trait_signatures(resolver: &mut Resolver) {
 /// parameters by holds of the impl's arguments; and an impl of `Copy` is of a struct or an
 /// enum whose every field is copied.
 pub fn trait_impls(resolver: &mut Resolver) {
+    resolver.program.adts.start_destroys(resolver.program.heap)
     impl_effects(resolver)
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
@@ -154,7 +155,7 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         resolver.error(SemaError.Trait(TraitError.DestroyOfMustClose(ty: self_ty, at:))).drop()
         return
     }
-    resolver.program.adts.destroys.insert(def, Destroys.Own).drop()
+    resolver.program.adts.destroys_mut().insert(def, Destroys.Own).drop()
     destroys_every(resolver, block, def, args)
 }
 

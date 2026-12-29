@@ -3,6 +3,7 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
+use core.panic.panic
 use program.def.DefId
 use program.result_source.ResultSource
 use syntax.node.{Asyncness, Mutability}
@@ -120,9 +121,32 @@ impl DynTy {
 @derive(Copy, Eq, Hash, Show)
 export struct FnHead {
     pub asyncness: Asyncness,
-    /// The parameters the result lives no longer than, as a `Signature` has them.
-    pub result_from: Id<[ResultSource]>,
+    pub result_from: FnSources,
     pub threads: ThreadMarks,
+}
+
+impl FnHead {
+    /// The parameters the result lives no longer than, as a `Signature` has them. Nothing asks before
+    /// the fields of every struct and enum are read.
+    pub fn sources(self: Self) -> Id<[ResultSource]> {
+        match self.result_from {
+            .Settled(sources) => sources,
+            .ByRule | .Named(_) => panic(
+                "what a `fn` borrows from is asked for once structs are read",
+            ),
+        }
+    }
+}
+
+/// What the result of a `fn` type depends on. A type that a declaration writes is read before it is known which
+/// structs and enums hold a reference, and is settled once it is.
+@derive(Copy, Eq, Hash, Show)
+pub enum FnSources {
+    Settled(sources: Id<[ResultSource]>),
+    /// What the rule of `DESIGN.md` says, as no `from` is written.
+    ByRule,
+    /// What `from` names, which is not held to the types yet.
+    Named(sources: Id<[ResultSource]>),
 }
 
 /// What a `fn` type takes and returns.

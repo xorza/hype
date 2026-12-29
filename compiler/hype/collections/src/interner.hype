@@ -142,6 +142,21 @@ impl<T: Hash + Eq> Interner<T> {
         self.index.insert(self.heap, hash, id.index())
         id
     }
+
+    /// Puts each of `values` in the place of the one its id has, and finds every value anew: of two that are
+    /// equal then, whose ids stay two, the first.
+    export fn replace(self: &mut Self, values: Vec<(id: Id<T>, value: T)>) {
+        for (id:, value:) in values.move() {
+            self.rows[id] = value.move()
+        }
+        self.index = IdTable.new(self.heap)
+        for id in self.rows.ids() {
+            let hash = hash_of(&self.rows[id])
+            if self.find_hashed(hash, &self.rows[id]) is None {
+                self.index.insert(self.heap, hash, id.index())
+            }
+        }
+    }
 }
 
 impl<T: Hash + Eq> Index<Id<T>> for Interner<T> {
@@ -241,6 +256,19 @@ impl Index<Id<Str>> for StrInterner {
     fn index(self: &Self, id: Id<Str>) -> &Str {
         self.row(id.index())
     }
+}
+
+test "a value put in the place of another is found by its id" fn(heap: Heap) {
+    mut interner = Interner.new(heap)
+    let ids = [interner.intern(10_u32), interner.intern(20_u32), interner.intern(30_u32)]
+    // The first is another value, and the last one is then equal to the second.
+    interner.replace(Vec.from(heap, [(id: ids[0], value: 40_u32), (id: ids[2], value: 20_u32)]))
+    assert(interner.find(&10) is None)
+    assert(interner.find(&30) is None)
+    assert(interner.find(&40) == Some(ids[0]))
+    assert(interner.find(&20) == Some(ids[1]))
+    assert(interner[ids[2]] == 20)
+    assert(interner.intern(50) == Id<u32>.new(3))
 }
 
 test "a table finds each row where all start at its last slot" fn(heap: Heap) {

@@ -346,7 +346,7 @@ fn relate_fields(
     }
     if made_by(program, statement) is Some(Instance(def:, args:)) {
         // The type's own region stands before those of its arguments.
-        let own = if program.adts.regions.contains(&def) { 1_usize } else { 0 }
+        let own = if program.adts.facts().regions.contains(&def) { 1_usize } else { 0 }
         mut regions = Vec.new(heap)
         for nth in own..dest.len() {
             regions.push(gatherer.to.regions.nth(dest, nth))
@@ -567,7 +567,7 @@ fn constrain_call(
                 first: 1,
                 declared: fn_ty.params,
                 ret: fn_ty.ret,
-                sources: fn_ty.head.result_from,
+                sources: fn_ty.head.sources(),
                 given: fn_ty.given,
             )
         },

@@ -19,7 +19,7 @@ use program.used_effect.{operation_of, passed_effects}
 use resolve.Resolver
 use resolve.adts.is_c_field
 use resolve.borrowed_from.{
-    FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
+    DeclaredTypes, FromOf, FromParams, Returned, held_sources, named_sources, reports_several,
 }
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.intrinsics.intrinsic
@@ -217,9 +217,9 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
             _, _ => FromOf.Function,
         },
     )
-    let named = named_sources(resolver, from, params_named, ret)?
-    let written = &tys[..names.len()]
-    signature.result_from = declared_sources(resolver, from, named, written, ret, of)?
+    let named = named_sources(resolver, from, params_named)?
+    let written = DeclaredTypes(params: &tys[..names.len()], ret:, of:, self_of: params_named.of)
+    signature.result_from = held_sources(resolver, from, named.move(), written)?
     // An impl's function is held to its trait's, which says whether it needs a word, and an `extern`
     // one takes no reference.
     if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {

@@ -1,0 +1,66 @@
+//- package.hon
+Package(name: "corpus.fn_type_sources")
+//- src/main.hype
+// What the result of a `fn` type depends on goes by what the structs hold, wherever they stand and whatever
+// reads the type before their fields.
+struct Before { text: &Str }
+
+struct Lexer {
+    before: &fn(&Str) -> Before,
+    after: Reads,
+    made: Holder<Count>,
+    named: &fn(a: After, &Str) -> After from a,
+    back: &fn(After) -> &Str,
+    none: &fn(Count) -> After,
+}
+
+struct Holder<T> { read: &fn(T) -> After, plain: &fn(T) -> &Str }
+
+comptime Reads = &fn(&Str) -> After
+
+struct Defaulted<T, R = &fn(After) -> Before> { value: T, read: R }
+
+struct After { text: &Str }
+
+struct Count { n: i32 }
+
+trait Takes<T> {
+    type Made
+    fn made(self: &Self) -> Self.Made
+}
+
+struct Maker { }
+
+impl Takes<&fn(u8) -> After> for Maker {
+    type Made = &fn(After) -> After
+    fn made(self: &Self) -> &fn(After) -> After { same }
+}
+
+fn holds<T: Takes<&fn(u8) -> After>>(value: &T) { }
+
+fn same(view: After) -> After { view }
+fn read_before(text: &Str) -> Before { Before(text:) }
+fn read_after(text: &Str) -> After { After(text:) }
+fn text_of(view: After) -> &Str { view.text }
+fn renamed(view: After) -> Before { Before(text: view.text) }
+fn first(a: After, b: &Str) -> After from a { a }
+fn constant(count: Count) -> After { After(text: "") }
+fn no_text(count: Count) -> &Str { "" }
+
+fn main() {
+    let made = Holder(read: constant, plain: no_text)
+    let lexer = Lexer(
+        before: read_before,
+        after: read_after,
+        made: made.move(),
+        named: first,
+        back: text_of,
+        none: constant,
+    )
+    let reads: Reads = lexer.after
+    let view = reads("word")
+    let text: &Str = (lexer.back)(view.move())
+    let read: &fn(After) -> Before = renamed
+    let defaulted: Defaulted<i32> = Defaulted(value: 1, read:)
+    holds(&Maker())
+}

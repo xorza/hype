@@ -18,7 +18,7 @@ use program.impl_block.{Owner, OwnerRef}
 use program.instance.{Instance, specialized}
 use program.lang.LangItem
 use program.module.ModuleId
-use program.result_source.{ResultOf, is_by_rule}
+use program.result_source.{NO_SOURCES, ResultOf, is_by_rule}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
@@ -589,12 +589,19 @@ impl Show for TyName {
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
-                let sources = &program.types.result_sources[result_from]
+                let sources = &program.types.result_sources[match result_from {
+                    .Settled(sources) | .Named(sources) => sources,
+                    .ByRule => NO_SOURCES,
+                }]
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
-                let is_given = region_count(program, ret) == program.types.positions[given].len()
-                let is_unsaid = is_given ||
-                    is_by_rule(program, sources, params, ret, ResultOf.Function)
+                let is_unsaid = match result_from {
+                    .ByRule => true,
+                    .Named(_) => false,
+                    .Settled(_) => region_count(program, ret) ==
+                        program.types.positions[given].len() ||
+                        is_by_rule(program, sources, params, ret, ResultOf.Function),
+                }
                 let from = if is_unsaid { &sources[..0] } else { sources }
                 let is_apart = self.tail == Tail.OfResult
                 out.put(if is_apart { "(" } else { "" })

@@ -1,0 +1,120 @@
+main.<Maker as Takes<&fn(u8) -> After>>.made(self: &Maker) -> &fn(After) -> After
+  Block: &fn(After) -> After
+    value: Unsize: &fn(After) -> After
+      Ref: &main.<Maker as Takes<&fn(u8) -> After>>.made.{closure#0}
+        Closure: main.<Maker as Takes<&fn(u8) -> After>>.made.{closure#0}
+main.<Maker as Takes<&fn(u8) -> After>>.made.{closure#0}(view: After) -> After
+  Call same: After
+    Binding view: After
+main.constant(count: Count) -> After
+  Block: After
+    value: Struct: After
+      text: Literal "": &Str
+main.first(a: After, b: &Str) -> After
+  Block: After
+    value: Move: After
+      Binding a: After
+main.holds(value: &T) -> ()
+  Block: ()
+main.main() -> ()
+  Block: ()
+    Let made: Holder<Count>
+      Struct: Holder<Count>
+        read: Unsize: &fn(Count) -> After
+          Ref: &main.main.{closure#0}
+            Closure: main.main.{closure#0}
+        plain: Unsize: &fn(Count) -> &Str
+          Ref: &main.main.{closure#1}
+            Closure: main.main.{closure#1}
+    Let lexer: Lexer
+      Struct: Lexer
+        before: Unsize: &fn(&Str) -> Before
+          Ref: &main.main.{closure#2}
+            Closure: main.main.{closure#2}
+        after: Unsize: &fn(&Str) -> After
+          Ref: &main.main.{closure#3}
+            Closure: main.main.{closure#3}
+        made: Move: Holder<Count>
+          Binding made: Holder<Count>
+        named: Unsize: &fn(p0: After, &Str) -> After from p0
+          Ref: &main.main.{closure#4}
+            Closure: main.main.{closure#4}
+        back: Unsize: &fn(After) -> &Str
+          Ref: &main.main.{closure#5}
+            Closure: main.main.{closure#5}
+        none: Unsize: &fn(Count) -> After
+          Ref: &main.main.{closure#6}
+            Closure: main.main.{closure#6}
+    Let reads: &fn(&Str) -> After
+      Field after: &fn(&Str) -> After
+        Binding lexer: Lexer
+    Let view#1: After
+      CallFn: After
+        Literal "word": &Str
+        Binding reads: &fn(&Str) -> After
+    Let text#2: &Str
+      CallFn: &Str
+        Move: After
+          Binding view#1: After
+        Field back: &fn(After) -> &Str
+          Binding lexer: Lexer
+    Let read: &fn(After) -> Before
+      Unsize: &fn(After) -> Before
+        Ref: &main.main.{closure#7}
+          Closure: main.main.{closure#7}
+    Let defaulted: Defaulted<i32, &fn(After) -> Before>
+      Struct: Defaulted<i32, &fn(After) -> Before>
+        value: Literal 1: i32
+        read: Binding read: &fn(After) -> Before
+    value: Call holds<Maker>: ()
+      Ref: &Maker
+        Struct: Maker
+main.main.{closure#0}(count: Count) -> After
+  Call constant: After
+    Binding count: Count
+main.main.{closure#1}(count#1: Count) -> &Str
+  Call no_text: &Str
+    Binding count#1: Count
+main.main.{closure#2}(text: &Str) -> Before
+  Call read_before: Before
+    Binding text: &Str
+main.main.{closure#3}(text#1: &Str) -> After
+  Call read_after: After
+    Binding text#1: &Str
+main.main.{closure#4}(a: After, b: &Str) -> After
+  Call first: After
+    Binding a: After
+    Binding b: &Str
+main.main.{closure#5}(view: After) -> &Str
+  Call text_of: &Str
+    Binding view: After
+main.main.{closure#6}(count#2: Count) -> After
+  Call constant: After
+    Binding count#2: Count
+main.main.{closure#7}(view#2: After) -> Before
+  Call renamed: Before
+    Binding view#2: After
+main.no_text(count: Count) -> &Str
+  Block: &Str
+    value: Literal "": &Str
+main.read_after(text: &Str) -> After
+  Block: After
+    value: Struct: After
+      text: Binding text: &Str
+main.read_before(text: &Str) -> Before
+  Block: Before
+    value: Struct: Before
+      text: Binding text: &Str
+main.renamed(view: After) -> Before
+  Block: Before
+    value: Struct: Before
+      text: Field text: &Str
+        Binding view: After
+main.same(view: After) -> After
+  Block: After
+    value: Move: After
+      Binding view: After
+main.text_of(view: After) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Binding view: After

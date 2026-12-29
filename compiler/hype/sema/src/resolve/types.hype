@@ -22,6 +22,7 @@ use program.named_values.{Misplaced, NamedType}
 use program.progress.Read
 use program.reflected.Reflected
 use program.reported.Reported
+use program.signature.FnTypes
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
@@ -29,7 +30,7 @@ use program.ty.{
 use program.types.{NO_ARGS, NO_POSITIONS, READ_DEPTH_MAX}
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, types}
-use resolve.borrowed_from.{Returned, fn_from, reports_several}
+use resolve.borrowed_from.{FromOf, FromParams, Returned, fn_from}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.{reflected, reflected_ty}
@@ -927,6 +928,7 @@ fn fn_ty(
         None => resolver.intern(TyKind.Unit),
     }
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, audience)
+    let threads = thread_marks(resolver, marks, audience)
     let result_from = match effects.move() {
         Ok(read) => {
             mut defs = read.iter().map(|read| read.used.def).collect(resolver.program.heap)
@@ -935,15 +937,18 @@ fn fn_ty(
                 let item = effect_pair(resolver.program, *def)
                 tys.push(item)
             }
-            fn_from(resolver, returned.from, names.as_slice(), defs.as_slice(), tys.as_slice(), ret)
+            let named_as = FromParams(
+                names: names.as_slice(),
+                effects: defs.as_slice(),
+                tys: tys.as_slice(),
+                of: FromOf.Function,
+            )
+            let types = FnTypes(params: resolver.program.types.lists.intern(tys.as_slice()), ret:)
+            fn_from(resolver, params, returned, named_as, types)
         },
         Err(reported) => Err(reported),
     }
-    let threads = thread_marks(resolver, marks, audience)
     let listed = resolver.program.types.lists.intern(tys.as_slice())
-    if threads is Ok(_) && result_from is Ok(sources) {
-        reports_several(resolver, params, listed, returned, sources).drop()
-    }
     let (threads:, result_from:) = match threads,
             result_from,
             is_known && resolver.program.types[ret] != TyKind.Error {

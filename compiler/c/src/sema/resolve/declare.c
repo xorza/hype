@@ -240,7 +240,7 @@ static size_t declare(Checker *c, Function *f) {
         check_entry(c, f, at);
     }
     effect_parameters(c, f);
-    if (!external && !f->unread_signature && !result_sources(c, f)) {
+    if (!external && !f->unread_signature && !(named_sources(c, f) && held_sources(c, f))) {
         f->unread_signature = true;
         f->result = unknown_type();
     }

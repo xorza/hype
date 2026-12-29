@@ -238,7 +238,11 @@ Function *associated_item(const Checked *checked, Type type, const char *name);
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g);
 Function *method_named(const Checked *checked, Type type, const char *name);
 bool has_receiver(const Function *f);
-bool result_sources(Checker *c, Function *f);
+// What the result of `f` depends on: what `from` names, held to the types by `held_sources`, which
+// asks the structs whether they hold a reference.
+bool named_sources(Checker *c, Function *f);
+bool held_sources(Checker *c, Function *f);
+void settle_sources(Checked *checked);
 bool several_sources(Checker *c, const Function *f);
 void check_receiver(Checker *c, Function *f, const Node *param, size_t index);
 bool behind_reference(const Expr *value);

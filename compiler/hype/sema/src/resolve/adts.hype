@@ -1,6 +1,5 @@
 //! The fields and the variants of every struct and enum.
 
-use collections.bit_set.BitSet
 use collections.id.Run
 use core.iter.Iterator
 use core.mem.replace
@@ -21,11 +20,11 @@ use program.lang.LangItem
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers, is_c_layout}
 use program.member_key.MemberKey
-use program.must_close.MustClose
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use program.variant.Variant
 use resolve.{Declarations, Resolver, Visit}
+use resolve.borrowed_from.settle_fn_sources
 use resolve.derived.declared_members
 use resolve.markers.own_marker
 use resolve.scope.Scope
@@ -40,10 +39,6 @@ use types.regions.{find_adt_regions, find_held_params}
 /// holds itself; then finds which are must-close and which hold a reference. Gives the
 /// structs and the enums of no parameters whose fields are read, each after those it holds.
 pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
-    resolver.program.adts.derived = BitSet.new(resolver.program.heap, resolver.program.defs.len())
-    let count = resolver.program.defs.len()
-    resolver.program.adts.non_exhaustive = BitSet.new(resolver.program.heap, count)
-    resolver.program.adts.in_doubt = BitSet.new(resolver.program.heap, count)
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def].kind {
             .Struct => {
@@ -55,11 +50,17 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
             _ => { },
         }
     }
-    let declarations = resolver.declarations.as_ref() else { panic("the structs are declarations") }
-    find_held_params(resolver.program, declarations.exact_params.as_slice())
+    let Declarations(marked_args:, exact_params:, fn_types:) = replace(
+        &mut resolver.declarations,
+        None,
+    ) else { panic("the structs are read once") }
+    let (heap:, count:) = (heap: resolver.program.heap, count: resolver.program.defs.len())
+    resolver.program.adts.start_facts(heap, count)
+    find_held_params(resolver.program, exact_params.as_slice())
     let nested = nest(resolver)
     find_must_close(resolver.program)
     find_adt_regions(resolver.program)
+    settle_fn_sources(resolver, fn_types.move())
     // A default no type takes is read all the same, for what is wrong with it.
     for def in resolver.program.defs.ids() {
         let start = resolver.program.defs.generics[def].start()
@@ -70,9 +71,6 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
                 _ => { },
             }
         }
-    }
-    let Declarations(marked_args:, ..) = replace(&mut resolver.declarations, None) else {
-        panic("the arguments wait until here, once")
     }
     for arg in marked_args.move() {
         marked_arg(resolver, arg)
@@ -148,8 +146,8 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, attribute) {
-            .MustClose => resolver.program.adts.must_close.insert(def, MustClose.Marked).drop(),
-            .NonExhaustive => resolver.program.adts.non_exhaustive.insert(def),
+            .MustClose => resolver.program.adts.marked_must_close.insert(def).drop(),
+            .NonExhaustive => resolver.program.adts.non_exhaustive.insert(def).drop(),
             .Layout if resolver.program.defs[def].kind == DefKind.Struct => {
                 let ast = resolver.program.sources.ast(file)
                 if !is_c_layout(ast, resolver.program.sources.files()[file].text(), attribute) {
@@ -189,7 +187,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reported> {
             let at = resolver.at(member)
             fail resolver.error(SemaError.Trait(TraitError.DerivedOfNothing(at)))
         }
-        resolver.program.adts.derived.insert(def)
+        resolver.program.adts.derived.insert(def).drop()
         declared_members(resolver, def, members)
     } else {
         each_member(resolver, members, |resolver, member| own_field(resolver, def, member))

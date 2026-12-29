@@ -37,16 +37,16 @@ pub fn find_adt_regions(program: &mut Program) {
             if !(kind is .Struct | .Enum) {
                 continue
             }
-            let was_in_doubt = program.adts.in_doubt.contains(def)
+            let was_in_doubt = program.adts.facts().in_doubt.contains(def)
             // One whose fields are an error holds what is reported.
             let fields = adt_fields(program, def) else {
-                program.adts.in_doubt.insert(def)
+                program.adts.facts_mut().in_doubt.insert(def)
                 is_changed = is_changed || !was_in_doubt
                 continue
             }
             if !was_in_doubt &&
                     adt.fields(program, fields).iter().any(|field| is_in_doubt(program, field.ty)) {
-                program.adts.in_doubt.insert(def)
+                program.adts.facts_mut().in_doubt.insert(def)
                 is_changed = true
             }
             mut found: Option<AdtRegion> = None
@@ -57,8 +57,8 @@ pub fn find_adt_regions(program: &mut Program) {
                     None => region,
                 })
             }
-            if found is Some(found) && program.adts.regions.get(&def) != Some(&found) {
-                program.adts.regions.insert(def, found).drop()
+            if found is Some(found) && program.adts.facts().regions.get(&def) != Some(&found) {
+                program.adts.facts_mut().regions.insert(def, found).drop()
                 is_changed = true
             }
         }
@@ -357,7 +357,7 @@ fn hides(program: &Program, ty: TyId) -> bool {
         .Fn(..) | .Dyn(..) => true,
         .Closure(..) => hides(program, captures(program, ty)),
         .Adt(def:, args:) => {
-            (match program.adts.regions.get(&def) {
+            (match program.adts.facts().regions.get(&def) {
                 Some(region) => region.hides,
                 None => false,
             }) ||
@@ -408,7 +408,7 @@ pub fn declared_regions(
         },
         .Slice(outer), .Slice(inner) => { declared_regions(program, outer, inner, each) },
         .Adt(def:, args: outer), .Adt(args:, ..) => {
-            if program.adts.regions.get(&def) is Some(region) {
+            if program.adts.facts().regions.get(&def) is Some(region) {
                 each(DeclaredRegion.Written(region.hides), 1)
             }
             for nth in 0..program.types.args[outer].len() {
@@ -681,7 +681,7 @@ pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> usize {
         }
         sum
     }
-    (if program.adts.regions.contains(&def) { 1 } else { 0 }) + before
+    (if program.adts.facts().regions.contains(&def) { 1 } else { 0 }) + before
 }
 
 /// Each pair of regions of a type, by their positions from `first` on, of which the second
@@ -704,7 +704,7 @@ pub fn nested_regions(
         },
         .Closure(..) => nested_regions(program, captures(program, ty), first, each),
         .Adt(def:, args:) => {
-            let has_own = program.adts.regions.contains(&def)
+            let has_own = program.adts.facts().regions.contains(&def)
             let start = program.defs.generics[def].start()
             mut next = first + (if has_own { 1 } else { 0 })
             for nth in 0..program.types.args[args].len() {
