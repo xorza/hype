@@ -17,9 +17,10 @@ use manifest.release.{At, Origin}
 use manifest.repository.Repository
 use manifest.version.Version
 use packages.edit_error.EditError
-use packages.listing.{Listing, Stating}
+use packages.listing.Listing
 use packages.load_error.LoadError
 use packages.package_files.read_text
+use packages.package_graph.Stated
 use packages.reader.Reader
 use packages.releases.Releases
 use packages.streams.{Printed, print_all, tell}
@@ -161,7 +162,7 @@ fn write_all{Clock, Fs, Out}(heap: Heap, edited: &[Edited]) -> Result<(), LoadEr
 fn candidates(
     heap: Heap,
     listing: &Listing,
-    file: Stating,
+    file: Stated,
     labels: &[&Str],
     stays: &mut String,
 ) -> Vec<Candidate> {

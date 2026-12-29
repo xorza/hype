@@ -18,10 +18,10 @@ use manifest.repository.Repository
 use manifest.workspace.WORKSPACE_FILE
 use packages.edit_error.EditError
 use packages.kept.Kept
-use packages.listing.{Listing, Stating}
+use packages.listing.Listing
 use packages.load_error.LoadError
 use packages.package_files.replace
-use packages.package_graph.PackageGraph
+use packages.package_graph.{PackageGraph, Stated}
 use packages.reader.Reader
 use packages.releases.Releases
 use packages.streams.print_all
@@ -236,7 +236,7 @@ fn free(heap: Heap, listing: &Listing, label: &Str, by: &Str) -> Result<(), Load
 fn label_of{Fs}(
     heap: Heap,
     listing: &mut Listing,
-    of: Stating,
+    of: Stated,
     name: &Str,
 ) -> Result<Option<String>, LoadError> {
     for nth in 0..listing.dependencies(of).len() {

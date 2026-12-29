@@ -194,8 +194,7 @@ of_both! {
     what_was_checked_is_counted,
     #[cfg(target_os = "linux")]
     what_cannot_be_told_is_a_failure,
-    #[cfg(unix)]
-    a_path_through_a_link_is_shown_as_it_is_written,
+    a_path_through_a_link_leads_past_what_it_leads_to,
     packages_that_depend_on_each_other_are_not_loaded,
     a_library_among_the_members_is_no_program,
     a_command_in_a_workspace_takes_its_members,
@@ -851,9 +850,22 @@ fn what_cannot_be_told_is_a_failure(asked: Compiler) {
     assert_eq!(run.end, End::Status(1));
 }
 
-/// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere.
-#[cfg(unix)]
-fn a_path_through_a_link_is_shown_as_it_is_written(asked: Compiler) {
+/// Has `link` lead to the folder `to`, both under `root`.
+fn link_folder(root: &Path, to: &str, link: &str) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(root.join(to), root.join(link)).unwrap();
+    // A junction, as a link proper asks for a right that few accounts have.
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("cmd");
+        command.args(["/c", "mklink", "/J", link, &to.replace('/', "\\")]);
+        assert_eq!(ended(&mut command, root).end, End::Status(0));
+    }
+}
+
+/// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere. Windows leaves it out of every path it
+/// opens, so there what lies past one is shown by its whole path.
+fn a_path_through_a_link_leads_past_what_it_leads_to(asked: Compiler) {
     let wrong: &[u8] = b"fn f() { a b }";
     let root = SCRATCH.folder(
         &asked.place("links"),
@@ -869,19 +881,33 @@ fn a_path_through_a_link_is_shown_as_it_is_written(asked: Compiler) {
             ("app/src/main.hype", b"fn main() { }"),
             ("text/package.hon", b"Package(name: \"mona.other\")"),
             ("text/src/words.hype", b""),
+            (
+                "far/workspace.hon",
+                b"Workspace(members: (lib: \"lib\", 1))",
+            ),
             ("far/lib/package.hon", b"Package(name: \"mona.lib\")"),
             ("far/text/package.hon", b"Package(name: \"mona.text\")"),
             ("far/text/src/words.hype", wrong),
         ],
     );
-    let link = root.join("link");
-    std::os::unix::fs::symlink("far/lib", &link).unwrap();
+    link_folder(&root, "far/lib", "link");
     let run = asked.run(&root, &["check", "app"]);
     let stray = asked.run(&root, &["check"]);
-    fs::remove_file(link).unwrap();
+    let far = if cfg!(windows) {
+        let far = fs::canonicalize(root.join("far")).unwrap();
+        far.to_str().unwrap().replace('\\', "/")
+    } else {
+        "app/../link/..".to_owned()
+    };
+    let far = far.trim_start_matches("//?/");
+    let above = if cfg!(windows) { "" } else { "text/../" };
+    let told = run.stderr.replace('\\', "/");
     assert!(
-        run.stderr
-            .starts_with("app/../link/../text/src/words.hype:1:12: error: "),
+        told.starts_with(&format!("{far}/{above}workspace.hon:1:33: error: ")),
+        "{run:?}"
+    );
+    assert!(
+        told.contains(&format!("\n{far}/text/src/words.hype:1:12: error: ")),
         "{run:?}"
     );
     let error = "workspace.hon: error: the member `link` is behind a link, or in a workspace of \

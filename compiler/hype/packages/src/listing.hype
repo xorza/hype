@@ -1,9 +1,6 @@
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.panic
-use core.path.join
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -16,7 +13,7 @@ use manifest.repository.Repository
 use manifest.root_rules.RootRules
 use manifest.workspace.WORKSPACE_FILE
 use package_files.exists
-use package_graph.PackageGraph
+use package_graph.{PackageGraph, Stated}
 use reader.Reader
 use releases.Releases
 use std.clock.Clock
@@ -30,20 +27,16 @@ use std.process.Processes
 export struct Listing {
     export graph: PackageGraph,
     /// The one in the folder that is asked for: the workspace's where there are two.
-    export here: Stating,
-    export files: Vec<Stating>,
+    export here: Stated,
+    export files: Vec<Stated>,
 }
-
-/// A file that states dependencies, by its place in the graph.
-@derive(Copy, Eq)
-export enum Stating { Package(node: usize), Workspace(place: usize) }
 
 impl Listing {
     /// Reads those of the package or the workspace in `folder`.
     export fn read{Fs}(heap: Heap, folder: &Str) -> Result<Listing, LoadError> {
         mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
         let (here:, workspace:) = match graph.asked_workspace {
-            Some(place) => (here: Stating.Workspace(place), workspace: Some(place)),
+            Some(place) => (here: Stated.Workspace(place), workspace: Some(place)),
             None => {
                 let node = graph.roots[0]
                 let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
@@ -51,22 +44,22 @@ impl Listing {
                     fail LoadError.Edit(path: shown.move(), cause: EditError.NoManifest)
                 }
                 graph.require(node)?
-                (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
+                (here: Stated.Package(node), workspace: graph.nodes[node].workspace)
             },
         }
-        mut files: Vec<Stating> = Vec.new(heap)
+        mut files: Vec<Stated> = Vec.new(heap)
         if workspace is Some(workspace) {
-            files.push(Stating.Workspace(workspace))
+            files.push(Stated.Workspace(workspace))
         }
         for member in &graph.members(workspace)? {
             graph.require(*member)?
-            files.push(Stating.Package(*member))
+            files.push(Stated.Package(*member))
         }
         Ok(Listing(graph: graph.move(), here:, files: files.move()))
     }
 
     /// The path of a file, as it is told to a reader and read from the current folder.
-    export fn path(self: &Self, heap: Heap, of: Stating) -> String {
+    export fn path(self: &Self, heap: Heap, of: Stated) -> String {
         match of {
             .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE).shown.move(),
             .Workspace(place) => {
@@ -75,14 +68,14 @@ impl Listing {
         }
     }
 
-    export fn text(self: &Self, of: Stating) -> &Str {
+    export fn text(self: &Self, of: Stated) -> &Str {
         match of {
             .Package(node) => self.graph.nodes[node].text(),
             .Workspace(place) => self.graph.workspaces[place].source.text(),
         }
     }
 
-    export fn dependencies(self: &Self, of: Stating) -> &[Dependency] {
+    export fn dependencies(self: &Self, of: Stated) -> &[Dependency] {
         match of {
             .Package(node) => self.graph.whole_manifest(node).dependencies(),
             .Workspace(place) => self.graph.whole_workspace(place).dependencies(),
@@ -90,14 +83,14 @@ impl Listing {
     }
 
     /// What a file states for the whole build: `None` for a member of a workspace.
-    export fn rules(self: &Self, of: Stating) -> Option<&RootRules> {
+    export fn rules(self: &Self, of: Stated) -> Option<&RootRules> {
         match of {
             .Package(node) => self.graph.whole_manifest(node).rules(),
             .Workspace(place) => Some(self.graph.whole_workspace(place).rules()),
         }
     }
 
-    export fn has_label(self: &Self, of: Stating, label: &Str) -> bool {
+    export fn has_label(self: &Self, of: Stated, label: &Str) -> bool {
         self.dependencies(of).iter().any(|one| self.graph.label(one) == label)
     }
 
@@ -146,24 +139,19 @@ impl Listing {
     export fn package_name{Fs}(
         self: &mut Self,
         heap: Heap,
-        of: Stating,
+        of: Stated,
         nth: usize,
     ) -> Result<String, LoadError> {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {
             .Repository(release) => { return Ok(String.from(heap, release.name.text.as_str())) },
-            .Folder(path) => {
-                let above = match of {
-                    .Workspace(place) => &self.graph.workspaces[place].folder,
-                    .Package(node) => match dependency.stated_by, self.graph.nodes[node].workspace {
-                        .Workspace, Some(place) => &self.graph.workspaces[place].folder,
-                        _, _ => &self.graph.nodes[node].folder,
-                    },
-                }
-                join(heap, above.shown.as_str(), path.as_str())
-            },
+            .Folder(path) => String.from(heap, path.as_str()),
         }
-        let node = self.graph.reach_path(path.move())
+        let from = match of {
+            .Workspace(_) => of,
+            .Package(node) => self.graph.base_of(node, dependency),
+        }
+        let node = self.graph.reach_from(from, path.as_str())
         self.graph.require(node)?
         Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str()))
     }

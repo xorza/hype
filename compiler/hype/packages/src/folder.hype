@@ -45,20 +45,49 @@ impl Folder {
         Ok(Folder.local(heap, folder_of(folder), real.move()))
     }
 
-    /// The folder at `at`, shown by the shortest path that a reader can tell from it: `a/../b` is `b`,
-    /// but where a link makes that another folder.
-    pub fn at{Fs}(heap: Heap, at: &Str, reader: Reader) -> Result<Folder, LoadError> {
-        let real = of_path(heap, at, real_path(heap, at))?
-        if reader is .Editor(..) {
-            return Ok(Folder.of_real(heap, real.move()))
+    /// The folder that the path `to`, written in a file of this one, leads to. A `..` after a name is the folder above what that
+    /// name leads to, on every system: Windows would take both away.
+    pub fn reach{Fs}(
+        self: &Self,
+        heap: Heap,
+        to: &Str,
+        reader: Reader,
+    ) -> Result<Folder, LoadError> {
+        let written = path.join(heap, self.shown.as_str(), to)
+        let real = real_path(heap, self.real.as_str(), to)
+        let real = of_path(heap, written.as_str(), real.move())?
+        Ok(Folder.shown_as(heap, written.move(), real.move(), reader))
+    }
+
+    /// The folder `up_count` above this one, whose real path is `real`.
+    pub fn above{Fs}(
+        self: &Self,
+        heap: Heap,
+        real: &Str,
+        up_count: usize,
+        reader: Reader,
+    ) -> Folder {
+        mut written = String.from(heap, self.shown.as_str())
+        for _ in 0..up_count {
+            written = path.join(heap, written.as_str(), "..")
         }
-        let short = folded(heap, at)
-        let is_same = match real_path(heap, short.as_str()) {
-            Ok(other) => other == real,
-            Err(_) => false,
+        Folder.shown_as(heap, written.move(), String.from(heap, real), reader)
+    }
+
+    /// The folder at `real`, shown by the shortest path that a reader can tell from the one that is written, `a/../b` as `b`: what
+    /// is shown can be opened, so by its real path where a link has the others lead elsewhere.
+    fn shown_as{Fs}(heap: Heap, written: String, real: String, reader: Reader) -> Folder {
+        if !(reader is .Editor(..)) {
+            let short = folded(heap, written.as_str())
+            for shown in &[short.as_str(), written.as_str()] {
+                // The current folder is the empty path.
+                let found = Fs.real_path(heap, path.join(heap, ".", *shown).as_str())
+                if found == Ok(String.from(heap, real.as_str())) {
+                    return Folder.local(heap, *shown, real.move())
+                }
+            }
         }
-        let shown = if is_same { short.move() } else { String.from(heap, at) }
-        Ok(Folder.local(heap, shown.as_str(), real.move()))
+        Folder.of_real(heap, real.move())
     }
 
     /// What stands for the folder of a path that leads to nothing.
@@ -76,32 +105,61 @@ impl Folder {
     }
 }
 
-/// The real path of what is at `at`, where the current folder is the empty path.
-fn real_path{Fs}(heap: Heap, at: &Str) -> Result<String, IoError> {
-    Fs.real_path(heap, path.join(heap, ".", at).as_str())
+/// The parts of a path: what it starts with that no folder is above, and its names, a `..` among them and no `.`.
+struct Parts { root: &Str, names: Vec<&Str> }
+
+impl Parts {
+    fn of(heap: Heap, whole: &Str) -> Parts {
+        mut rest = whole
+        mut names: Vec<&Str> = Vec.new(heap)
+        loop {
+            let above = path.parent(rest) else { break }
+            match path.name(rest) {
+                Some(name) => names.push(name),
+                // What ends the path is a `.` or a `..`.
+                None => if (&rest[above.len()..]).contains("..") { names.push("..") },
+            }
+            rest = above
+        }
+        names.as_mut_slice().reverse()
+        Parts(root: rest, names: names.move())
+    }
+}
+
+/// The real path of what `written`, read from the folder whose real path is `folder`, leads to.
+fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoError> {
+    let Parts(root:, names:) = Parts.of(heap, written)
+    mut at = if root.is_empty() { String.from(heap, folder) } else { path.join(heap, folder, root) }
+    mut is_real = root.is_empty()
+    for name in &names {
+        if *name != ".." {
+            at = path.join(heap, at.as_str(), *name)
+            is_real = false
+            continue
+        }
+        if !is_real {
+            at = Fs.real_path(heap, at.as_str())?
+        }
+        // Above the root is the root.
+        at = String.from(heap, path.parent(at.as_str()) else at.as_str())
+        is_real = true
+    }
+    if is_real { at } else { Fs.real_path(heap, at.as_str())? }
 }
 
 /// A path without its `.` parts, nor a name and the `..` after it.
 pub fn folded(heap: Heap, whole: &Str) -> String {
-    // From the last part to the first: a `..` takes away the next name.
-    mut rest = whole
-    mut up_count = 0_usize
-    mut names: Vec<&Str> = Vec.new(heap)
-    loop {
-        let above = path.parent(rest) else { break }
-        match path.name(rest) {
-            Some(name) => if up_count > 0 { up_count -= 1 } else { names.push(name) },
-            // What ends the path is a `.` or a `..`.
-            None => if (&rest[above.len()..]).contains("..") { up_count += 1 },
-        }
-        rest = above
-    }
-    mut short = String.from(heap, rest)
-    for _ in 0..up_count {
-        short = path.join(heap, short.as_str(), "..")
-    }
-    names.as_mut_slice().reverse()
+    let Parts(root:, names:) = Parts.of(heap, whole)
+    mut kept: Vec<&Str> = Vec.new(heap)
     for name in &names {
+        if *name == ".." && kept.last() is Some(last) && *last != ".." {
+            kept.pop().drop()
+        } else {
+            kept.push(*name)
+        }
+    }
+    mut short = String.from(heap, root)
+    for name in &kept {
         short = path.join(heap, short.as_str(), *name)
     }
     short
