@@ -1498,9 +1498,17 @@ fn builds_at_once_fetch_a_release_side_by_side() {
         ("app/package.hon", &app(&a, "")),
         ("app/src/main.hype", MAIN),
     ]);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
     thread::scope(|scope| {
         for _ in 0..8 {
-            scope.spawn(|| assert_eq!(remotes.hype(&["check", "app"]).end, End::Status(0)));
+            scope.spawn(|| {
+                let run = remotes.hype(&["check", "app"]);
+                // One that starts late finds what another fetched.
+                assert!(
+                    run == gave(0, "", fetching) || run == printed(""),
+                    "{run:?}"
+                );
+            });
         }
     });
     assert_eq!(remotes.cached("repositories").len(), 1);
