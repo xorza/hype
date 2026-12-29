@@ -102,6 +102,11 @@ impl TyFacts {
         self.node_count > NODES_MAX || self.depth > DEPTH_MAX
     }
 
+    /// Whether arguments put in for parameters may make another of it.
+    pub fn takes_args(self: Self) -> bool {
+        self.holds_param || self.holds_assoc || self.names_value
+    }
+
     /// Whether it holds no parameter and nothing unknown.
     pub fn is_concrete(self: Self) -> bool {
         !(self.holds_param ||

@@ -2,6 +2,7 @@
 //! which regions of a `fn`'s result and of its parameters are given.
 
 use collections.id.Run
+use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
@@ -26,8 +27,14 @@ local fn fill_closure(program: &mut Program, closure: TyId) {
 
 /// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
 pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option<&Run>) -> TysId {
+    let types = &program.types
+    if !types.lists[tys].iter().any(|ty| types.facts(*ty).takes_args()) {
+        return tys
+    }
+    let count = types.lists[tys].len()
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.types.lists[tys].len() {
+    substituted.reserve(count)
+    for nth in 0..count {
         substituted.push(subst_in(program, program.types.lists[tys][nth], args, env))
     }
     program.types.lists.intern(substituted.as_slice())

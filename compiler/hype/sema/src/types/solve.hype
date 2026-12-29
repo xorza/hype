@@ -621,8 +621,13 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.defs.generics[trait_def].len()
-    let trait_args: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
-    let trait_args = program.types.args.intern(trait_args.as_slice())
+    // Most items have no parameter of their own.
+    let trait_args = if program.types.args[args].len() == count {
+        args
+    } else {
+        let start: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
+        program.types.args.intern(start.as_slice())
+    }
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, NO_BOUNDS)
     match found {

@@ -37,8 +37,7 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
 /// What [`subst`] gives, with each associated type of a parameter in it as [`normalize_in`] gives
 /// it where the bounds `env` hold.
 pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option<&Run>) -> TyId {
-    let facts = program.types.facts(ty)
-    if !(facts.holds_param || facts.holds_assoc || facts.names_value) {
+    if !program.types.facts(ty).takes_args() {
         return ty
     }
     match program.types[ty] {
@@ -133,11 +132,13 @@ pub fn subst_args_in(
     args: ArgsId,
     env: Option<&Run>,
 ) -> ArgsId {
-    if program.types.args[inner].is_empty() {
+    if !program.types.args_facts(inner).takes_args() {
         return inner
     }
+    let count = program.types.args[inner].len()
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.types.args[inner].len() {
+    substituted.reserve(count)
+    for nth in 0..count {
         substituted.push(match program.types.args[inner][nth] {
             .Ty(ty) => Arg.Ty(subst_in(program, ty, args, env)),
             .Value(value) => Arg.Value(subst_value(program, value, args)),
