@@ -1,14 +1,34 @@
 //! What the check of a closure's body found for the body it is written in, which is checked after it.
 
-use borrowck.withs.Asked
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.Copy
 use core.vec.Vec
+use program.def.DefId
+use syntax.node.NodeId
+use value.symbol.Symbol
 
 pub struct ClosureFacts {
     /// What it asks of what it did not make.
     local asked: Vec<Asked>,
     local ties: Vec<ClosureTie>,
+}
+
+/// A call of a closure's that may ask an implementation of the effect which the closure did not
+/// make, written at `node`.
+@derive(Copy, Eq)
+local struct Asked { pub effect_def: DefId, pub of: AskedOf, pub node: NodeId }
+
+/// Where a value that a body did not make comes from.
+@derive(Copy, Eq)
+local enum AskedOf {
+    /// A closure captured it: the position of its region among those of the closure's type.
+    Captured(position: usize),
+    /// A parameter of this name: the position among the regions of all of them, of a closure those a
+    /// call writes.
+    Given(position: usize, name: Symbol),
+    /// It is of a type parameter's type, so it is a caller's, wherever the body found it.
+    Param,
 }
 
 /// That the region `long` outlives `short` in the body.

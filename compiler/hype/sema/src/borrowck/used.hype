@@ -1,0 +1,40 @@
+//! What a point of a body does with a place, which a loan may forbid.
+
+use borrowck.constraints.LoanId
+use core.cmp.Eq
+use core.marker.Copy
+use mir.Place
+use syntax.node.Mutability
+
+/// What a point does with a place.
+@derive(Copy, Eq)
+local struct Use { pub place: Place, pub depth: Depth, pub kind: UseKind }
+
+/// How far into a place a use reaches.
+@derive(Copy, Eq)
+local enum Depth {
+    /// The place and what it holds, but not what its references refer to: an assignment and
+    /// an end leave that where it is.
+    Shallow,
+    /// What its references refer to too.
+    Deep,
+    /// What a destructor in the place may change through a `&mut` it holds, and no more: the
+    /// end or the write that follows the drop reaches the rest.
+    Drop,
+}
+
+@derive(Copy, Eq)
+local enum UseKind {
+    Read,
+    Lend(value: Mutability),
+    /// A `&mut` lent in two phases, which reads the place until its call.
+    Reserve,
+    /// The call a `&mut` is lent in two phases to, where its loan is a `&mut`.
+    Activate(value: LoanId),
+    Assign,
+    Move,
+    /// Its storage ends, or the function returns with it.
+    End,
+    /// Its value ends, which runs a destructor.
+    Destroy,
+}

@@ -2,8 +2,8 @@
 
 use borrowck.Borrowck
 use borrowck.constraints.{Loan, LoanId}
-use borrowck.loans.Use
 use borrowck.regions.{CONSTANT, RegionId}
+use borrowck.used.Use
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator

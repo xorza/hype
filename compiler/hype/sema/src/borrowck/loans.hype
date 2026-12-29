@@ -3,6 +3,7 @@
 use borrowck.Borrowck
 use borrowck.blame.{end_location, ended_while_lent, lent_of, node_of_use}
 use borrowck.constraints.{Loan, LoanId}
+use borrowck.used.{Depth, Use, UseKind}
 use collections.bit_set.BitSet
 use collections.sparse_map.SparseMap
 use core.alloc.Heap
@@ -18,39 +19,6 @@ use program.error.SemaError
 use program.error.borrow_error.{Access, BorrowError}
 use syntax.node.{Mutability, NodeId}
 use types.ownership.has_destructor
-
-/// What a point does with a place.
-@derive(Copy, Eq)
-local struct Use { pub place: Place, depth: Depth, pub kind: UseKind }
-
-/// How far into a place a use reaches.
-@derive(Copy, Eq)
-enum Depth {
-    /// The place and what it holds, but not what its references refer to: an assignment and
-    /// an end leave that where it is.
-    Shallow,
-    /// What its references refer to too.
-    Deep,
-    /// What a destructor in the place may change through a `&mut` it holds, and no more: the
-    /// end or the write that follows the drop reaches the rest.
-    Drop,
-}
-
-@derive(Copy, Eq)
-local enum UseKind {
-    Read,
-    Lend(value: Mutability),
-    /// A `&mut` lent in two phases, which reads the place until its call.
-    Reserve,
-    /// The call a `&mut` is lent in two phases to, where its loan is a `&mut`.
-    Activate(value: LoanId),
-    Assign,
-    Move,
-    /// Its storage ends, or the function returns with it.
-    End,
-    /// Its value ends, which runs a destructor.
-    Destroy,
-}
 
 /// The loans that may be in use at a point, on some way to it.
 comptime LoanState = SparseMap<Loan, Phase>
