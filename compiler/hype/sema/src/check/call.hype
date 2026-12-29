@@ -314,7 +314,8 @@ fn call_on_type(
                     Err(checker.names.assert_reported())
                 } else {
                     // In an instance its parameter stands for what is given for it.
-                    let of = FieldsOwner.Ty(checker.names.in_instance(ty))
+                    let given = checker.names.in_instance(ty)
+                    let of = FieldsOwner.of_ty(checker.names.program, given)
                     Err(no_method(checker, ty, of, name))
                 }
             }

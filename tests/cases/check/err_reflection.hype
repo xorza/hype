@@ -195,3 +195,24 @@ fn walk<T>(of: &T) {
 }
 
 fn walked(many: &Many) { walk(many) }
+
+// `get` is asked of a value, and a type has no function of the name.
+struct Twin<A> { a: A, b: A }
+trait Tall { fn high(self: &Self) -> i32 }
+struct Dot { at: i32 }
+comptime Same = Dot
+
+fn read_types<T, U>(x: &T, u: &U) {
+    comptime for f in T.fields {
+        let a = Dot.get<f>()
+        let b = T.get<f>()
+        let c = U.get<f>()
+        let d = Twin<i32>.get<f>()
+        let e = Tall.get<f>()
+        let g = Same.get<f>()
+        let h = i32.get<f>()
+        let i = f.type.get<f>()
+    }
+}
+
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }

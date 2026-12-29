@@ -587,7 +587,7 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
                         : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
-    if (!field) {
+    if (!field || starts_type(c, base)) {
         return NULL;
     }
     if (!known_right(c, n, callee)) {

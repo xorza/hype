@@ -448,3 +448,51 @@ src/private.hype:47:31: error: the `comptime for` loops of one body take more th
 src/private.hype:52:26: note: found in the instance `walk<Many>`
 fn walked(many: &Many) { walk(many) }
                          ^^^^^^^^^^
+src/private.hype:62:21: error: `Dot` has no method `get`
+        let a = Dot.get<f>()
+                    ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:63:19: error: `(one: i32)` has no method `get`
+        let b = T.get<f>()
+                  ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:64:19: error: `Twin` has no method `get`
+        let c = U.get<f>()
+                  ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:65:27: error: `Twin` has no method `get`
+        let d = Twin<i32>.get<f>()
+                          ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:66:22: error: `Tall` has no method `get`
+        let e = Tall.get<f>()
+                     ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:67:22: error: `Dot` has no method `get`
+        let g = Same.get<f>()
+                     ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:68:21: error: `i32` has no method `get`
+        let h = i32.get<f>()
+                    ^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/private.hype:69:17: error: expected a value
+        let i = f.type.get<f>()
+                ^^^^^^
+src/private.hype:73:31: note: found in the instance `read_types<(one: i32), Twin<&(one: i32)>>`
+fn of_types(x: &(one: i32)) { read_types(x, &Twin(a: x, b: x)) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
