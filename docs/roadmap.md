@@ -16,9 +16,10 @@ Refused: what breaks first, by which each of those steps is built at today's pac
    gold has it as [`--icf`](https://research.google/pubs/safe-icf-pointer-safe-and-unwinding-aware-identical-code-folding-in-gold/). Cost: a frame of `Vec.grow<A>` may be shown as `Vec.grow<B>`, with its variables as that one's.
 3. **Moves and borrows are checked on several threads**, the rest of the check on one, which [the architecture](../compiler/hype/ARCHITECTURE.md) refuses until it lands. The user's choice. They only read the program, so it takes no `unsafe`, and the check is [at most 1.36 times as fast](research/2026-12-28-check-on-threads.md), or
    1.08 times where the walk over the instances still checks a body as it meets it, so that walk is to hand them on first. It gets a proposal. Refused: all of the check, at most 5.7 times as fast on 8 threads, where what is missed is wrong quietly.
+4. **[The language and its tools are simplified](proposals/simplify.md)**, all of which is decided. It breaks most programs there are, and its first batch makes the gate quicker.
 6. **[Files embedded in a program](proposals/embed.md)**, which change the hash of a package that has them.
 7. **[A `Date` is a day, and a `DateTime` a day and a clock time](proposals/time-zones.md)**, batch 1 there, by which `time.date()` becomes `time.in_utc()`.
-8. **A command that makes a new package**, whose manifest a person writes by hand now, the line that allows `std` its `unsafe` code among it.
+8. **A command that makes a new package**, whose manifest a person writes by hand now.
 9. **An earlier `hype` builds the next one too**, and what that builds is held to what the bootstrap leads to, byte for byte. It is a way that no C compiler
    has a part in, by [diverse double compiling](https://dwheeler.com/trusting-trust/). Until then the ways are the C compilers that CI has: TinyCC, GCC, Clang and Visual Studio's.
 10. **[Time zones](proposals/time-zones.md)**, from batch 2 on, so a program shows a person the hour of their own clock.

@@ -5,17 +5,21 @@ language: what it states is decided, and its "Not decided yet" list waits for th
 semantic question the document does not answer goes to the user, never into code as a guess.
 
 A compiler is one executable with its own backend and no LLVM. It holds the text of
-`core`, which every program has, and no other library: `std` is fetched like any other package.
+`core` and `std`, which every program has, and no other library. That of `std` is decided and
+[not built](docs/proposals/simplify.md): until it is, a manifest lists `std` as any other package.
+
+Where the code and `DESIGN.md` differ, look in the [roadmap](docs/roadmap.md) first: what is decided and not
+built is there, and is written in the code as it is today until its item is taken.
 
 ## Layout
 
 - **`compiler/hype/`** — the compiler in Hype, `hype`, a package for each stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`compiler/c/`** — the C compiler, [`bootstrap-c`](compiler/c/AGENTS.md), supports only **`build` and `check`**.
   It builds the first `hype` from source and independently checks the [language](docs/DESIGN.md#implementation) on every target.
-  Change shared behavior in both compilers and cover it in the shared tests. Keep syntax inspection and interpretation in test-only tools.
-- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window`, `gpu`
+  It takes the whole language, for good, and tells the same errors. Change shared behavior in both compilers and cover it in the shared tests. Keep syntax inspection and interpretation in test-only tools.
+- **`library/`** — the standard library: `core` and `std`, whose text is the compilers', and `crypto`, `tls`, `http`, `platform`, `window`, `gpu`,
   `linear`, `args`, `serial`, `compress`, `archive` and `image`,
-  ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
+  ordinary packages that a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, in `cases/`, with an
   [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.
 - **`examples/`** — packages to try the language on.
@@ -78,6 +82,5 @@ of the second TinyCC on Linux and Windows, and on Linux on x86-64 the builds and
   dated facts and measurements a decision cites, `roadmap.md` what is not built, in the order it is taken in, with what is
   decided of it, `todo.md` ideas
   nobody has decided, and `proposals/<name>.md` one piece of work: its plan and the reasons for what it
-  decides. A review of code goes to `reviews/<scope>.md`, and is deleted with its last item as well. As the work lands, a language rule goes to
-  `DESIGN.md` and a rule of a compiler to its `AGENTS.md` or a doc comment; the proposal is deleted with
+  decides. `DESIGN.md` has a language rule once it is decided. A review of code goes to `reviews/<scope>.md`, and is deleted with its last item as well. As the work lands, a rule of a compiler goes to its `AGENTS.md` or a doc comment; the proposal is deleted with
   its last item.

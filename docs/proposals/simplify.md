@@ -1,7 +1,7 @@
 # Simplify the language and its tools
 
 An audit of 2026-12-29 of every decision of [`DESIGN.md`](../DESIGN.md) and the `AGENTS.md` files, held to the code at `87c34493`: 354,000 lines in Hype. Counts are by search and near, not exact.
-What was tried with the compiler says so. Every item is decided: by the user where it says so, and else for the reason it gives. An item leaves this file when it lands, and its rule goes to the document it governs. A number that is missing is of an item that was refused.
+What was tried with the compiler says so. Every item is decided: by the user where it says so, and else for the reason it gives. [`DESIGN.md`](../DESIGN.md) states the rules of the language as they are decided here, and this file says what is to be done for them. An item leaves it when it lands. A number that is missing is of an item that was refused or is done.
 
 ## Large
 
@@ -12,7 +12,7 @@ What was tried with the compiler says so. Every item is decided: by the user whe
    Refused: a package whose commit `hype add` finds by itself, by which the entry, the grant and the network stay and each new compiler asks for a change of every manifest; as it is, three steps by hand before a first program.
    Goes: "A program with neither `std` nor another package in its place", as there is none, and that `std` "is fetched like any other package" of the root's `AGENTS.md`.
 2. **What allocates shows it, and who runs the program chooses the allocator.** Two principles of the user: a signature shows that a function may allocate, and `main` or a test says with what, the heap, one that counts or an arena. *Decided*: an allocator stays an argument.
-   The first holds today, though `DESIGN.md` does not say so: a function allocates only by an allocator it is given, or by one that a value it is given holds, as `names.push(x)` by that of `names`. `Heap` cannot be made by a program, and `heap_alloc` is called in `unsafe` code of `std` alone, at eight places. *Decided*: the rule is written down so.
+   The first holds today, though `DESIGN.md` did not say so: a function allocates only by an allocator it is given, or by one that a value it is given holds, as `names.push(x)` by that of `names`. `Heap` cannot be made by a program, and `heap_alloc` is called in `unsafe` code of `std` alone, at eight places.
    The second does not hold: some 2,000 parameters are of the type `Heap` and 83 functions take an `A: Alloc`. Refused: `Vec.new()` with no allocator, as Rust, by which nothing shows; an effect `{Heap}`, which `with` could not replace, as a `Vec` would be freed by another heap than made it, and which either leaves out `push` or stands on a third of all functions.
    *Decided* by the user: an `export fn` of the library that allocates takes `<A: Alloc>(alloc: A)`, and a type that holds memory has `A: Alloc = Heap` last, as `Vec` has, so who uses the heap writes what is written today. A program's own code, the compiler among it, may name the allocator it chose, `Heap`, as
    [Zig advises](https://ziglang.org/documentation/master/#Choosing-an-Allocator) of a library and a program. What is shared between threads asks `A: Alloc + Send + Sync`. Cost: some 1,000 signatures of `library/` and the types they fill. Refused: generic in programs too, where nobody passes another; `&dyn Alloc`, as C++'s
@@ -23,15 +23,11 @@ What was tried with the compiler says so. Every item is decided: by the user whe
    *Decided* by the user: a module names a set of two effects or more, `effect Web = {Clock, Net, Random, Tasks}`, and `{Web}` stands wherever they would: in a signature, a `fn` type, an `impl`, a test and a call, beside others too, `{Web, Fs}`, and `{dyn Web}` is each with `dyn`. It counts as its effects written out, so a call is held to each, one that it does
    not use is the warning that it is today, and an error, the editor and a `--dump` tell the effects. It holds effects and no other set, is `local` or `pub` and never exported, and is no value, no name for `with` or `from`, and none for a manifest. 246 of 1,123 signatures and 76 of 561 calls name three effects or more, and those four alone stand at 165 places. Refused: a set that a
    library exports, which grows with no word to who names it; `effect Web: Clock, Net { }`, which reads as `trait Ord: Eq` does, a new one built on others; `comptime Web = {Clock, Net}`, which only its commas tell from a block; none, as Flix and Effekt. [Koka](https://github.com/koka-lang/koka/blob/master/lib/std/core/types.kk) has `alias st<h> = <read<h>, write<h>, alloc<h>>`.
-4. **The C compiler takes the whole language, always.** *Decided* by the user, as it is today: any version is built from C source, and each rule is checked twice. Refused: frozen at the first release, as [Go from 1.4](https://go.dev/doc/install/source), by which later features have one checker and a build from nothing has a step more with each release; frozen now.
-   Cost: each change of this file is made twice.
 
 ## The language says one thing in one way
 
 5. **A success value is wrapped by hand: `Ok(x)`, `Some(x)`, `Ok(())`.** *Decided* by the user. Nothing is wrapped by itself any more, in a function or a closure, so a line that returns shows what it returns, and `return Ok(())` is what leaves early. An error goes on to be `fail e`, and `Err(e)` at a return an error. A bare value there is an error that shows
    it wrapped. By the ends of functions counted, some 2,100 change, 480 of them to `Ok(())`, and 830 are so today. As [Rust](https://doc.rust-lang.org/std/result/index.html). Refused: the bare value alone, as `DESIGN.md` has it with no `Ok` refused, by which the signature alone tells; both, as today. Cost: an `Ok(())` at the end of what gives nothing.
-6. **An error is dropped by `catch _`, by `.drop()` or by `let _ =`.** *Decided* by the user, as the compilers have it. "Errors" of `DESIGN.md` says that "an error is dropped only where `catch _` says so" and is corrected to "Syntax", which allows the three. Refused: `catch _` alone, by which one search finds every error that a program ignores; `.drop()` refused and `let _ =` kept.
-   Cost: an error that is ignored reads as a value that is.
 7. **The type of a name is known where it is declared, and no later line has a say.** *Decided* by the user. A number has that rule already, `mut n = 0_usize`, and a closure, whose parameters state their types; `mut names = Vec.new(heap)`, whose element a later `push` stated, becomes `mut names: Vec<String> = Vec.new(heap)`, and `mut found = None` states its `Option`. What a
    statement holds may settle it from any side within that statement. Some 510 lines change, against 830 that state it today. Goes: "is inferred from the rest of the function" of "Syntax", what "is asked again at the body's end" in `sema` and its like in the C compiler. The error shows the annotation, with the type where a later line tells it. Refused: a number from a later line too, by
    which a reader looks below for the width of what may overflow; both rules, as today, with no reason for the difference.
@@ -47,17 +43,17 @@ What was tried with the compiler says so. Every item is decided: by the user whe
 11. **`let .Trait(at) = parent else { return None }`.** *Decided* by the user. A `let` takes a variant apart, and its `else`, which has to leave, is run for any other. Tried: the error sends to a `match`, and 353 of those have one arm that only leaves. The pattern alone tells whose the `else` is: of a pattern that may not match it is the pattern's, and of one that always does
    it stays an error that shows the parentheses, as today. `Some` and `Ok` take none, as `else` and `catch` serve them. As [Rust](https://doc.rust-lang.org/reference/statements.html#let-statements). Refused: `match` alone. Cost: a second use of `else`.
 12. **A place is given away only where `.move()` stands**, by a method too: `b.move().open()`. *Decided* by the user. Tried: `p.end()` and `p.move().end()` both pass, and the first is now an error that shows the second. A chain has the word once at most, at its head and where that is a variable or a field, as what a call gives is in no place and takes none, by the rule there is. A
-   receiver that is copied takes none, `n.abs()`. And a must-close value is taken apart with it, `let File(fd:) = self.move()`, as any other. Refused: none on a receiver, as [Rust](https://doc.rust-lang.org/book/ch05-03-method-syntax.html) and [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0377-parameter-ownership-modifiers.md), where `b.open()` reads as `b.len()` does; a dot
+   receiver that is copied takes none, `n.abs()`. A must-close value is taken apart with it, `let File(fd:) = self.move()`, and given to a test with it, `file.move() is Some(f)`, as any other. A call of a closure by its name, `job()`, has no receiver and takes none. Refused: none on a receiver, as [Rust](https://doc.rust-lang.org/book/ch05-03-method-syntax.html) and [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0377-parameter-ownership-modifiers.md), where `b.open()` reads as `b.len()` does; a dot
    that consumes, `b.>open()`, a second way to say it; `p>open()`, which compares; `b^.open()` in place of each `.move()`, as [Mojo's](https://mojolang.org/docs/manual/values/ownership) mark, which is xor here.
    *Decided* by the user beside it: a `&mut` that a call gives may be left unused, so a builder that changes itself, `fn size(self: &mut Self, …) -> &mut Self`, is written `if wide { b.size(800, 600) }` with no `.drop()`. It is lent and nothing is lost with it, whatever the function. As Rust's [guidelines](https://rust-lang.github.io/api-guidelines/type-safety.html) prefer such builders. Refused: the
    error there too. Cost: a `&mut` that somebody forgot to write to is told by nobody.
 13. **A block of one expression has one spelling, and the other is an error that shows it.** *Decided* by the user: after `=>` bare, `.Red => return None`; after the `else` of an `Option` a value bare, `else 0`, and what leaves in braces, `else { return None }`; after `catch` braces, `catch _ { 0 }`. Tried: `=> { return None }` and `else { 0 }` pass too, and `hype fmt`
-   leaves them. Some 325 places change. The branches of an `if` keep their braces, as does what holds a statement or a comment. Refused: `hype fmt` rewrites it, which changes no more than the space between words; both. Cost: a second line in an arm brings its braces.
+   leaves them. Some 325 places change. The branches of an `if` keep their braces, as does an arm that holds more than one expression or assignment, or a comment. Refused: `hype fmt` rewrites it, which changes no more than the space between words; both. Cost: a second line in an arm brings its braces.
 
 ## Less in the language
 
 15. **Every operation of an effect takes `self: &Self`, and any other is an error where the effect is declared.** *Decided* by the user. One of 19 effects has another, `Desktop`. So there is one kind of effect, whose implementations are `Sync`, and the rules on closures that reach one that changes go from `DESIGN.md`, with some 430 lines of checks in both compilers; 32 of 84 of their cases are
-   written again. `Desktop.connect` panics off the first thread, on every system alike, as that is a mistake of the program and no failure of the system. Refused: both kinds, by which that is an error of the compiler. Cost: such a window is found as the program runs, and an implementation with a state has an `Atomic` or a `Mutex`.
+   written again. `Desktop.connect` panics in all but the task of `main` on the first thread, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do, as another task may be on it by chance and go on on another: `tasks/task.hype` knows which one stays. Refused: both kinds, by which that is an error of the compiler. Cost: such a window is found as the program runs, and an implementation with a state has an `Atomic` or a `Mutex`.
 16. **`has_unsafe: true` stays, and is an error where the package has no `unsafe` code.** *Decided* by the user. Tried: such a package passes, and who depends on it has to allow it for nothing. It goes by the whole source, what a condition leaves out too, so it is one answer on every target. For a member of a workspace it is the only word on it, so `unsafe` enters no
    package unnoticed. Refused: read off the code, as effects are, by which it does; as today. Cost: a line in six packages of the library.
 17. **Options of packages stay, and `set_options` takes the name `std`**, in every manifest that may set any, as by item 1 no `dependencies` has it. *Decided*. `counts_heap` is the one option there is, and this workspace sets it: without options it needs a way of its own, a flag or a name that the compiler knows, which is worse than the 335 lines they take. Refused: options go until a
@@ -103,8 +99,8 @@ The gate takes 212 s and 2,900 s of processor time. Items 27 to 29 should bring 
 
 Each batch changes both compilers, the shared cases, `hype fmt`, the grammars of `editors/` and `DESIGN.md` where it touches them, and leaves the gate green. A rule that refuses what was right before lands in one batch by three steps: the compilers take the new form, the code is written again, and the old form becomes an error, as the bootstrap has to build the compiler at each.
 
-1. **The gate**: 27, 28, 29, 31, while 4 changes nothing. All that follows runs it, and the grammars are checked by CI before they change. Measured before and after.
-2. **What is wrong today**, below, 6, and 33 but for the parts of `DESIGN.md` that go with their sections.
+1. **The gate**: 27, 28, 29, 31. All that follows runs it, and the grammars are checked by CI before they change. Measured before and after.
+2. **What is wrong today**, below, and 33 but for the parts of `DESIGN.md` that go with their sections.
 3. **Packages**: 1, then 17, 16 and 25.
 4. **Names**: 9, then 23, whose note leaves out the names of the list.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
@@ -115,7 +111,6 @@ Each batch changes both compilers, the shared cases, `hype fmt`, the grammars of
 
 ## Wrong today, whatever is decided
 
-- "Attributes" says that a marker does not change the code, and `@must_close`, `@layout` and others do.
 - "Destructors" says that a file has none, and `window/src/linux/pipe.hype` has one that closes.
 - `http/README.md` names `Packing.Gzip`, which is not there. `platform/AGENTS.md` says that no program uses its modules, and two examples do.
 - `compiler/c/AGENTS.md` asks for CTest in one place and refuses it in another. `tests/harness/AGENTS.md` says that CI runs the same lanes, and on Linux it tests another build.
@@ -123,10 +118,8 @@ Each batch changes both compilers, the shared cases, `hype fmt`, the grammars of
 
 ## Looked at, and to stay
 
-- **`.await()`**: no rule needs it, but it alone shows where a task may stop. `DESIGN.md` is to say so.
+- **`.await()`**: no rule needs it, but it alone shows where a task may stop.
 - **`.move()` by hand, checked numbers, no default type, effects beside values, threads apart from tasks, `Destroy` beside `@must_close`, `else` beside `catch`, `is`, named tuples, `from`, one lifetime for each struct**: each has its use in the code.
 - **The own linker and debug files, the forms of a program, what is kept between runs, no lock file, one build mode, a process for each test, the harness in Rust.**
-- **The two compilers tell the same errors of a wrong program, in the same words**, by the user's choice. Refused: the same verdict and the place of the first error alone, or its words too, by which a wrong error that no case has is seen by nobody. Cost: each wording is written twice, some 28 commits in three days.
-- **An integer has any width from 1 to 64 bits**, by the user's choice: a type tells its range, and a `u4` past 15 panics. Refused: 8, 16, 32 and 64 alone, as Rust, Go and Swift, as `u3` and `u7` are used once each outside of the tests of the compiler. Cost: each backend and both compilers carry the other 120.
 - **Two commits of one package are compared by history**. *Decided*. That is one question to git, in `hype` alone, and without it each program whose packages name two commits of a third needs a pin. Refused: an error that asks for a pin.
 - **Not taken**: a type for the seven channels of one that serve as turns to read or write, as no path was found that keeps a turn, and a stopped task gives it back without a wait today; `&self`, `Circle(f32)`, `==` refused for variants, patterns after `let` beyond item 11, a separate program for the hidden options. Each changes much for little.
