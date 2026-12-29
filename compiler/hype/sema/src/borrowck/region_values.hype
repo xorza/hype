@@ -9,7 +9,6 @@ use core.cmp.{Ord, max}
 use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
-use mir.{ENTRY, Point}
 
 /// What each region of a body holds, as runs of its elements, with an element between each two that
 /// it does not hold: as rustc's
@@ -200,8 +199,7 @@ fn own(region: usize, start: usize, end: usize) -> Own {
 }
 
 fn outlives(long: usize, short: usize) -> Outlives {
-    let at = Point(block: ENTRY, statement: 0)
-    Outlives(long: RegionId.new(long), short: RegionId.new(short), at:)
+    Outlives(long: RegionId.new(long), short: RegionId.new(short), at: None)
 }
 
 fn solved(heap: Heap, count: usize, own: &[Own], constraints: &[Outlives]) -> RegionValues {

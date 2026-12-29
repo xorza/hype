@@ -14,6 +14,14 @@ static bool add_fact(bool *fact, bool value) {
     return true;
 }
 
+static size_t held_parameters(Generics owner, Type type, Held path);
+static size_t held_arguments(Generics owner, Generics args, Held path) {
+    size_t added = 0;
+    for (size_t j = 0; j < args.count; ++j) {
+        added += held_parameters(owner, args.args[j].type, path);
+    }
+    return added;
+}
 static size_t held_parameters(Generics owner, Type type, Held path) {
     while (element_if_any(type)) {
         path.lent = path.lent || reference(type);
@@ -22,7 +30,13 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
         type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        const Parameter *p = parameter_if_any(type);
+        const Parameter *p = type_parameter(type);
+        if (p->projection) {
+            // What an impl makes of an argument of its trait is not known here.
+            path.by_value = false;
+            path.invariant = true;
+            return held_arguments(owner, projection_goal(p)->args, path);
+        }
         if (p->reflected) {
             p = p->reflected->owner;
         }
@@ -48,10 +62,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
     } else if (type.kind == DYN_TYPE) {
         path.by_value = false;
         path.invariant = true;
-        const Generics args = trait_arguments(object_bound(type));
-        for (size_t j = 0; j < args.count; ++j) {
-            added += held_parameters(owner, args.args[j].type, path);
-        }
+        added += held_arguments(owner, trait_arguments(object_bound(type)), path);
     } else if (type.kind == TUPLE_TYPE) {
         for (size_t j = 0; j < named_record(type)->count; ++j) {
             added += held_parameters(owner, named_record(type)->members[j].type, path);
@@ -165,12 +176,8 @@ static size_t inspect_record(Record *r) {
 static size_t bounded_parameters(Generics owner, const Parameter *param) {
     size_t added = 0;
     for (const Bound *bound = param->bounds; bound; bound = bound->next) {
-        for (size_t i = 0; i < bound->args.count; ++i) {
-            added += held_parameters(owner, bound->args.args[i].type, (Held){.invariant = true});
-        }
-        for (size_t i = 0; i < bound->stated.count; ++i) {
-            added += held_parameters(owner, bound->stated.args[i].type, (Held){.invariant = true});
-        }
+        added += held_arguments(owner, bound->args, (Held){.invariant = true});
+        added += held_arguments(owner, bound->stated, (Held){.invariant = true});
     }
     return added;
 }

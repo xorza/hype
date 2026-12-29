@@ -19,6 +19,10 @@ Instruction *emit(Builder *b, Instruction value) {
     if (value.at) {
         assert(value.at->node);
     }
+    // A reference that is used past a value is told of where the value ends.
+    if (value.kind == DEAD) {
+        assert(value.at);
+    }
     if (value.dest == SIZE_MAX && value.kind >= COPY && value.kind <= INVOKE) {
         assert(value.at);
         value.dest = local(b, value.at->type, NULL);

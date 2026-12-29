@@ -16,7 +16,7 @@ use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}
 use program.shape.OfRegion
 use program.ty.TyId
 use syntax.node.Mutability
-use types.regions.field_regions
+use types.regions.{field_regions, nested_regions}
 
 pub comptime LoanId = Id<Loan>
 
@@ -44,8 +44,8 @@ pub struct Loan {
 pub struct Outlives {
     pub long: RegionId,
     pub short: RegionId,
-    /// What gives the value to the place.
-    pub at: Point,
+    /// What gives the value to the place, or `None` for what holds of any value of a type.
+    pub at: Option<Point>,
 }
 
 /// The type of a place, and its regions.
@@ -72,14 +72,25 @@ local struct Constraints {
 }
 
 impl Constraints {
-    /// The regions of the locals' types, with no constraint.
+    /// The regions of the locals' types, and what holds of any value of each: that is asked of the
+    /// body, as one it calls may go by it.
     local fn new(of: CheckedBody) -> Self {
         let heap = of.program.heap
         let regions = Regions.new(of.program, of.mir)
+        mut all = Vec.new(heap)
+        for local in of.mir.locals.ids() {
+            let own = regions.of_local(local)
+            if own.len() > 1 {
+                nested_regions(of.program, of.mir.locals[local].ty, 0, |outer, inner| {
+                    let long = regions.nth(own, inner)
+                    all.push(Outlives(long:, short: regions.nth(own, outer), at: None))
+                }).drop()
+            }
+        }
         Constraints(
             region_count: regions.of_locals_count(),
             regions: regions.move(),
-            all: Vec.new(heap),
+            all: all.move(),
             loans: Table.new(heap),
             params: Vec.new(heap),
             parts: Map.new(heap),
@@ -95,7 +106,7 @@ impl Constraints {
 
     local fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
         if long != short && long != CONSTANT {
-            self.all.push(Outlives(long:, short:, at:))
+            self.all.push(Outlives(long:, short:, at: Some(at)))
         }
     }
 

@@ -335,10 +335,12 @@ impl Assumed {
         self.shorts.count()
     }
 
-    /// Has `known` hold what `long` is stated to outlive, and what that is, with itself. Constant data
+    /// Has `known` hold too what `long` is stated to outlive, and what that is, with itself. Constant data
     /// outlives every region.
-    local fn outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
-        known.clear()
+    local fn add_outlived_by(self: &mut Self, long: RegionId, known: &mut BitSet<Region>) {
+        if known.contains(long) {
+            return
+        }
         known.insert(long)
         self.queue.push(long)
         loop {
@@ -442,15 +444,19 @@ test "what is assumed is followed to its end" fn(heap: Heap) {
         .collect(heap)
     mut assumed = Assumed.new(heap, stated.as_slice(), 6)
     mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
-    // A ring, one of constant data, which outlives all, and one with nothing stated.
-    let expected = [
-        (long: 1_usize, outlived: "123"),
-        (long: 3, outlived: "123"),
-        (long: 4, outlived: "012345"),
-        (long: 5, outlived: "5"),
+    // A ring, one of constant data, which outlives all, one with nothing stated, and two at once.
+    let expected: &[(longs: &[usize], outlived: &Str)] = &[
+        (longs: &[1], outlived: "123"),
+        (longs: &[3], outlived: "123"),
+        (longs: &[4], outlived: "012345"),
+        (longs: &[5], outlived: "5"),
+        (longs: &[5, 2], outlived: "1235"),
     ]
-    for (long:, outlived:) in &expected {
-        assumed.outlived_by(RegionId.new(*long), &mut known)
+    for (longs:, outlived:) in expected {
+        known.clear()
+        for long in *longs {
+            assumed.add_outlived_by(RegionId.new(*long), &mut known)
+        }
         mut found = String.new(heap)
         for region in &known {
             found.append(region.index())

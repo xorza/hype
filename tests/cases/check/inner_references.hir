@@ -1,0 +1,65 @@
+main.<Refs<T> as Iterator>.next(self: &mut Refs<T>) -> Option<i32>
+  Block: Option<i32>
+    value: Variant None: Option<i32>
+main.forgotten() -> i64
+  Block: i64
+    Let a: i64
+      Literal 1: i64
+    Let lent: &i64
+      Ref: &i64
+        Binding a: i64
+    Call forget<Own>: ()
+      Struct: Own
+        a: Literal 1: i32
+    value: Deref: i64
+      Binding lent: &i64
+main.keep(s: &mut Last<Refs<&i64>>) -> ()
+  Block: ()
+    value: Assign: ()
+      Field kept: &i64
+        Deref: Last<Refs<&i64>>
+          Binding s: &mut Last<Refs<&i64>>
+      Field of: &i64
+        Field of: Refs<&i64>
+          Deref: Last<Refs<&i64>>
+            Binding s: &mut Last<Refs<&i64>>
+main.main() -> ()
+  Block: ()
+main.pick(items: I, other: J) -> I.IntoIter
+  Block: I.IntoIter
+    value: Call IntoIterator.into_iter<I>: I.IntoIter
+      Move: I
+        Binding items: I
+main.picked(far: &i64) -> ()
+  Block: ()
+    Let items: Refs<&i64>
+      Block: Refs<&i64>
+        Let near: i64
+          Literal 2: i64
+        value: Call pick<Refs<&i64>, &i64>: Refs<&i64>
+          Struct: Refs<&i64>
+            of: Binding far: &i64
+          Ref: &i64
+            Binding near: i64
+    value: Match: ()
+      Arm: ()
+        Binding mut for: Refs<&i64>
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option<i32>
+                value: Binding item: i32
+              Block: ()
+                Let: i32
+                  Wild: i32
+                  Add: i32
+                    Binding item: i32
+                    Literal 1: i32
+            Arm: Never
+              Variant None: Option<i32>
+              Break: Never
+            Call Iterator.next<Refs<&i64>>: Option<i32>
+              Ref mut: &mut Refs<&i64>
+                Binding for: Refs<&i64>
+      Move: Refs<&i64>
+        Binding items: Refs<&i64>

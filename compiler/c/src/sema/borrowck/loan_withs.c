@@ -208,7 +208,7 @@ static void closure(Withs *w, const Instruction *i) {
     }
     Loans *loans = w->loans;
     const Function *f = named_record(type)->closure;
-    for (const ClosureUse *use = f->asks; use; use = use->next) {
+    for (const ClosureUse *use = closure_facts(f)->asks; use; use = use->next) {
         Call call = {.at = use->at};
         loans->at = i;
         if (use->kind == ASK_PARAMETER) {

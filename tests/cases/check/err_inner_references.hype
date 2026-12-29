@@ -1,0 +1,70 @@
+//- package.hon
+Package(name: "corpus.err_inner_references")
+//- src/main.hype
+// What a reference refers to outlives the reference, in every value of a type that has a place for
+// one: a body goes by it, so what calls the body is held to it.
+use core.iter.Iterator
+
+struct Linked<T> { kept: &i64, link: Option<&T>, held: T }
+fn store(s: &mut Linked<&i64>) { s.kept = s.held }
+fn stored() -> i64 {
+    let far = 1_i64
+    let kept = {
+        let near = 2_i64
+        mut s = Linked<&i64>(kept: &far, link: None, held: &near)
+        store(&mut s)
+        s.kept
+    }
+    *kept
+}
+
+// Through a type that holds one, and by a type of its parameter.
+struct Around<T> { kept: &i64, of: Option<Linked<T>>, held: T }
+fn store_around(s: &mut Around<&i64>) { s.kept = s.held }
+fn around() -> i64 {
+    let far = 1_i64
+    let kept = {
+        let near = 2_i64
+        mut s = Around<&i64>(kept: &far, of: None, held: &near)
+        store_around(&mut s)
+        s.kept
+    }
+    *kept
+}
+
+struct Refs<T> { of: T }
+impl<T> Iterator for Refs<T> {
+    type Item = i32
+    fn next(self: &mut Self) -> Option<i32> { None }
+}
+struct Last<I: Iterator> { kept: &i64, last: Option<&I.Item>, of: I }
+fn keep(s: &mut Last<Refs<&i64>>) { s.kept = s.of.of }
+fn last() -> i64 {
+    let far = 1_i64
+    let kept = {
+        let near = 2_i64
+        mut s = Last<Refs<&i64>>(kept: &far, last: None, of: Refs(of: &near))
+        keep(&mut s)
+        s.kept
+    }
+    *kept
+}
+
+// With no place for one, nothing says so.
+struct Apart<T> { kept: &i64, held: T }
+fn store_apart(s: &mut Apart<&i64>) { s.kept = s.held }
+
+// What a closure in a function that a `comptime` value calls does is known where it is made.
+fn run(f: fn()) { f() }
+fn escaped() -> i64 {
+    let far = 1_i64
+    mut kept = &far
+    {
+        let near = 2_i64
+        run(|| kept = &near)
+    }
+    *kept
+}
+comptime ESCAPED: i64 = escaped()
+
+fn main() { }

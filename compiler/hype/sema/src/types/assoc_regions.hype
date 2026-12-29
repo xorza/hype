@@ -57,13 +57,14 @@ pub fn through(
 }
 
 /// How many impls an associated type is found through, each one's given by the next: past
-/// it, a region is of everything it could be.
+/// it, a region is of each that the type names.
 comptime DEPTH_MAX: usize = 32
 
 /// What each region of `ty`, the type this one is for the arguments `env` of the parameters
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
-/// where the impl writes a reference, or of none where the header writes none.
+/// where the impl writes a reference, or of none where the header writes none. An iterator is
+/// made one by itself, with no impl, so its `IntoIter` has its own.
 pub fn regions<R: Copy>(
     assocty: AssocTy,
     program: &Program,
@@ -118,8 +119,18 @@ fn regions_at<R: Copy>(
         }
     }
     mut every: Vec<R> = Vec.new(program.heap)
-    for arg in env {
-        every.push_all(arg.regions.as_slice())
+    let args = &program.types.args[assocty.args]
+    for nth in 0..args.len() {
+        let param = param_index(program, args[nth]) else { continue }
+        let regions = &env[param].regions
+        if nth == 0 && env[param].arg == Arg.Ty(ty) {
+            assert(regions.len() == count)
+            for at in 0..count {
+                found.push(OfRegion(position: first + at, region: Some(regions[at])))
+            }
+            return
+        }
+        every.push_all(regions.as_slice())
     }
     of_each(first..first + count, every.as_slice(), found)
 }

@@ -10,7 +10,7 @@ use borrowck.regions.{CONSTANT, PlaceRegions, Region, RegionId}
 use borrowck.same_regions.{Same, erased_by, made_by}
 use collections.bit_set.BitSet
 use core.alloc.Heap
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
@@ -81,12 +81,11 @@ fn check_narrow(borrowck: &Borrowck, same: &Same, node: NodeId, errors: &mut Vec
 local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaError>) {
     let program = borrowck.of.program
     let mir = borrowck.of.mir
-    let universal_count = borrowck.solved.regions.universal_count()
+    let shorts = from_inside(borrowck, heap)
     mut assumed = assumed_of(borrowck, heap)
     mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
     mut reported: Vec<Told> = Vec.new(heap)
     let is_unheld = program.traits.unheld_fns.contains(&borrowck.of.body.def)
-    // How these are related, and which has to be of constant data, is held to where the closure is made.
     mut of_closure: BitSet<Region> = BitSet.new(heap, assumed.region_count())
     if borrowck.of.closure_env() is Some(_) {
         of_closure.insert(CONSTANT)
@@ -97,15 +96,17 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
     for nth in 1..=mir.param_count {
         let local = LocalId.new(nth)
         for long in borrowck.solved.regions.listed(borrowck.solved.regions.of_local(local)) {
-            assumed.outlived_by(*long, &mut known)
-            for each in 0..universal_count {
-                let short = RegionId.new(each)
+            known.clear()
+            assumed.add_outlived_by(*long, &mut known)
+            if of_closure.contains(*long) {
+                know_of_closure(borrowck, *long, &of_closure, &mut assumed, &mut known)
+            }
+            for short in &shorts {
+                let short = *short
                 if known.contains(short) || !borrowck.solved.reaches_end(*long, short) {
                     continue
                 }
-                if of_closure.contains(*long) && of_closure.contains(short) {
-                    continue
-                }
+                assumed.add_outlived_by(short, &mut known)
                 if short == CONSTANT {
                     let from = holder_name(borrowck, holder_of(borrowck, *long, short))
                     not_constant(borrowck, heap, *long, from, errors)
@@ -150,8 +151,50 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
         }
     }
 
-    check_params(borrowck, heap, &of_closure, errors)
-    check_result(borrowck, heap, &mut assumed, &of_closure, reported.as_slice(), errors)
+    check_params(borrowck, heap, shorts.as_slice(), &mut assumed, &of_closure, errors)
+    check_result(
+        borrowck,
+        heap,
+        shorts.as_slice(),
+        &mut assumed,
+        &of_closure,
+        reported.as_slice(),
+        errors,
+    )
+}
+
+/// The universal regions, those of one local from the inside: what outlives a region outlives those
+/// around it, which says nothing more.
+fn from_inside(borrowck: &Borrowck, heap: Heap) -> Vec<RegionId> {
+    mut regions = Vec.new(heap)
+    regions.push(CONSTANT)
+    for nth in 0..=borrowck.of.mir.param_count {
+        let own = borrowck.solved.regions.of_local(LocalId.new(nth))
+        for position in (0..own.len()).rev() {
+            regions.push(borrowck.solved.regions.nth(own, position))
+        }
+    }
+    regions
+}
+
+/// Has `known` hold those of `of_closure` that `long` outlives, and what these are stated to: how they
+/// are related, and which has to be of constant data, is held to where the closure is made.
+fn know_of_closure(
+    borrowck: &Borrowck,
+    long: RegionId,
+    of_closure: &BitSet<Region>,
+    assumed: &mut Assumed,
+    known: &mut BitSet<Region>,
+) {
+    for short in of_closure {
+        if borrowck.solved.reaches_end(long, short) {
+            if short == CONSTANT {
+                known.insert(short)
+            } else {
+                assumed.add_outlived_by(short, known)
+            }
+        }
+    }
 }
 
 /// Holds each region of the result that the signature writes to what it states: through one that
@@ -159,6 +202,7 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
 fn check_result(
     borrowck: &Borrowck,
     heap: Heap,
+    shorts: &[RegionId],
     assumed: &mut Assumed,
     of_closure: &BitSet<Region>,
     told: &[Told],
@@ -172,15 +216,17 @@ fn check_result(
             continue
         }
         let long = borrowck.solved.regions.nth(results, position)
-        assumed.outlived_by(long, &mut known)
-        for nth in 0..borrowck.solved.regions.universal_count() {
-            let short = RegionId.new(nth)
+        known.clear()
+        assumed.add_outlived_by(long, &mut known)
+        if of_closure.contains(long) {
+            know_of_closure(borrowck, long, of_closure, assumed, &mut known)
+        }
+        for short in shorts {
+            let short = *short
             if known.contains(short) || !borrowck.solved.reaches_end(long, short) {
                 continue
             }
-            if of_closure.contains(long) && of_closure.contains(short) {
-                continue
-            }
+            assumed.add_outlived_by(short, &mut known)
             let reached = if short == CONSTANT {
                 Reached.Constant
             } else if borrowck.solved.regions.local_of(short) == RESULT {
@@ -210,6 +256,8 @@ fn check_result(
 fn check_params(
     borrowck: &Borrowck,
     heap: Heap,
+    shorts: &[RegionId],
+    assumed: &mut Assumed,
     of_closure: &BitSet<Region>,
     errors: &mut Vec<SemaError>,
 ) {
@@ -217,19 +265,26 @@ fn check_params(
         return
     }
     let handed = handed_over(borrowck, heap)
+    mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
     for (param:, region: long) in &borrowck.solved.params {
-        for each in 0..borrowck.solved.regions.universal_count() {
-            let short = RegionId.new(each)
-            if of_closure.contains(short) || !borrowck.solved.reaches_end(*long, short) {
+        known.clear()
+        know_of_closure(borrowck, *long, of_closure, assumed, &mut known)
+        for short in shorts {
+            if *short != CONSTANT &&
+                    borrowck.solved.reaches_end(*long, *short) &&
+                    may_hold(borrowck, *short, *param, handed.contains(param)) {
+                assumed.add_outlived_by(*short, &mut known)
+            }
+        }
+        for short in shorts {
+            let short = *short
+            if known.contains(short) || !borrowck.solved.reaches_end(*long, short) {
                 continue
             }
             let from = param_name(borrowck, *param)
             if short == CONSTANT {
                 not_constant(borrowck, heap, *long, from, errors)
                 break
-            }
-            if may_hold(borrowck, short, *param, handed.contains(param)) {
-                continue
             }
             let at = borrowck.of.location(
                 borrowck.of.mir.node_of(blame(borrowck, heap, *long, short).last),

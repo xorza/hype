@@ -14,11 +14,10 @@ Each bug says how it is known:
 The parser, the layouts, the calling conventions and the Arm64 emitter are sound: nothing was found in them that makes a wrong program. The checker is where the C
 compiler fails at its task, to be a second opinion on Hype.
 
-**It accepts twelve programs that Hype refuses with reason**: one keeps a dangling reference, one ends a value twice, two get past privacy. **It compiles right programs
-wrongly**: a value is never ended, the size of a struct is 0, and a struct over 4 GiB is read and copied at the wrong bytes. Five inputs crash it. And both compilers accept
-one program that keeps a dangling reference.
+**It accepts eleven programs that Hype refuses with reason**: one ends a value twice, two get past privacy. **It compiles right programs
+wrongly**: a value is never ended, the size of a struct is 0, and a struct over 4 GiB is read and copied at the wrong bytes. Four inputs crash it.
 
-Behind these are ten causes, each with a structure that removes it. In most of them Hype has the structure already, so the target is its shape, written in C.
+Behind these are nine causes, each with a structure that removes it. In most of them Hype has the structure already, so the target is its shape, written in C.
 
 What changes, in short: how far the program is read becomes one value that is asserted. Each question gets one function that answers it. An instruction of MIR says itself
 what it does. Folders of `sema` get Hype's order, held by a test.
@@ -33,7 +32,6 @@ A type, a layout or the facts of a closure are often asked for before they are t
 | `size_of<S>()` in an impl's associated type | no struct has a layout | `N` is 0 for the whole program, where 8 is right |
 | is what a pattern binds copyable | its type is stated a line later | the value is copied, and ended **three times where two exist** |
 | does a captured value need an end | the same | it is never ended |
-| what a closure ties together | its borrows are not checked | a dangling reference is accepted |
 | the variants of an enum | the type grew past its limit, so it has none | the compiler reads a `NULL` |
 
 Five booleans hold how far the declarations are read (`supers_ready`, `regions_ready`, `holdings_ready`, `named.collecting`, `headers_ready`). They only ever turn on in
@@ -44,31 +42,14 @@ before                                              after
 supers_ready ── set in traits.c                     check_declarations ── the only one that calls
 regions_ready ─ set in sources.c                    └─ reached(checked, NAMES_READ)   asserts the step before
 …three more, read at some 20 places                 compute_item ── asserts has_read(checked, NAMES_READ)
-closure->ties == NULL: none, or not checked         closure->facts == NULL: not checked, and a reader asserts it
 ```
 
 With one ordered `Progress`, a question that comes too early stops the compiler, in place of an answer nobody can see is wrong.
 
-Rows two, three and five need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
+Rows two, three and four need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
 again at a body's end.
 
 An expression that is wrong has the same trouble: 114 places make one by hand, and nothing holds that an error was told. `wrong_expr` makes it, and asserts that.
-
-## 1.2 A body assumes what no caller is held to
-
-`x: Option<&T>` in a struct lets every body assume that what `T` refers to outlives the struct. No caller is asked to make it so. Where `x` is `None`, nothing does:
-
-```
-struct Linked<T> { kept: &i64, link: Option<&T>, held: T }
-
-fn store(s: &mut Linked<&i64>) { s.kept = s.held }    // allowed, by the assumption
-
-mut s = Linked(kept: &far, link: None, held: &near)   // nothing relates `near` to `s`
-store(&mut s)                                         // `s.kept` refers to `near`, which ends first
-```
-
-**Both compilers accept it.** In C `loan_signature.c` is the only reader of `RegionInfo.outer`. The relation has to hold wherever a value of the type is, so a caller gets the
-same edges, for each region of each local. Some programs that pass today are then refused.
 
 ## 1.3 One question is answered in several places, and the answers have parted
 
@@ -210,15 +191,10 @@ typedef struct {
     enum { KEPT_UNREAD, KEPT_READ, KEPT_SETTLED } state;
 } KeptType;
 
-// program/function.h: NULL until the borrows of the closure are checked. A reader asserts it.
-typedef struct { const ClosureUse *asks; const ClosureTie *ties; } ClosureFacts;
-
 // types/type.h: the types written in one, in one order. No callback, so a caller stays a loop.
 size_t part_count(Type type);
 Type type_part(Type type, size_t index);
 ```
-
-`Parameter` gets a `kind`: a type, a value, a named value, an associated type or a reflected one. Today it is told by which field is set.
 
 ### Reading and checking: `resolve/`, `check/`
 
@@ -428,21 +404,6 @@ The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of 
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 1: the borrow checker's holes
-
-`borrowck/`, `mir/moves.c`, `mir/primitives.c`, `types/regions.c`, `types/variance.c`, `types/associated_regions.c`
-
-- [ ] **run** `check/comptime.c:173`, `mir/moves.c:500`: a function that a comptime value uses is checked before its closures, so `run(|| kept = &near)` hides that `near` ends. Without the
-  `comptime` line C refuses it. `ClosureFacts` with asserts in `loans.c:236` and `loan_withs.c:211`; `finalize_mir` takes the closures of every body first; the loop at `drive/specialize.c:436` goes.
-- [ ] **run** `types/regions.c:378`, `borrowck/loan_signature.c:58`: the hole of 1.2, in both compilers. `prepare` relates each region with an `outer` for every local. `DESIGN.md` gets the rule under "What a type holds": a `T` outlives the struct
-  that holds a `&T`, wherever a value of it stands, whatever its fields are at the time. Then check
-  `library/` and `compiler/hype` by both, as code that is right today may be refused.
-- [ ] **run** `mir/primitives.c:281`: `core.mem.forget` while any reference is alive crashes the compiler, as its `DEAD` has no place and `access.c:258` reads one. Give it one, and assert it in `emit`.
-- [ ] **run** `types/associated_regions.c:25`: the result of `I.IntoIter` is tied to every argument, so a right program is refused, by both. Only those that the goal names.
-- [ ] **run** `types/variance.c:24`: `&I.Item` in a struct does not mark `I` as lent, so C refuses a store that Hype takes. A `kind` for `Parameter`, and the case of an associated type. After the second item.
-- [ ] **run** `types/held_params.hype:227` of Hype: `@exact` is refused on `T` where a field is `extern fn() -> *T`. The result goes as that of a `fn`.
-- [ ] **run** `borrowck/liveness.c:5`: 1,000 references alive over 1,000 blocks take 4 s, and twice as many seven times that. A row of bits for each block, by the solver that `mir/held.c` has.
-
 ## Batch 2: what `check/` lets through
 
 `check/{pattern,fallible,closure,match,choose,statement,call,construct,format,coverage,place}.c`, `check/inference.c`
@@ -480,7 +441,7 @@ What needs a type that a later line states is left to item 7 of `simplify.md`.
 
 ## Batch 4: one walk for what is reached
 
-`check/comptime.c`, `drive/specialize.c`, `types/instance.c`. After batch 1.
+`check/comptime.c`, `drive/specialize.c`, `types/instance.c`.
 
 - [ ] Design `reach`: what a value's walk checks before it lowers, and what the program's does not.
 - [ ] **run** `comptime.c:128`: a comptime value makes 2^k instances at depth k, and takes all memory. The count of 262,144 is the program's, and `reach` alone tells of a limit.
@@ -533,7 +494,7 @@ What needs a type that a later line states is left to item 7 of `simplify.md`.
 
 ## Batch 8: the harness holds C
 
-`tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 1 to 7, and before the language changes, so the texts that this adds in C are held too.
+`tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 2 to 7, and before the language changes, so the texts that this adds in C are held too.
 
 - [ ] `messages.rs` reads the texts of the C sources by the rule it has for Hype's. What no test can print is listed with why.
 - [ ] `check/format.c:316`, `check/iteration.c:27`, `resolve/declare.c:231`: three errors that the check of the language's items makes unreachable. Trace `read_defaults`, then delete them.
@@ -565,7 +526,7 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 
 ## Batch 11: scratch arenas
 
-`base/arena.*`, `borrowck/`, `mir/{moves,lower}.c`, `check/{coverage,inference}.c`, `driver/`. After 1.
+`base/arena.*`, `borrowck/`, `mir/{moves,lower}.c`, `check/{coverage,inference}.c`, `driver/`.
 
 - [ ] `Checked.scratch`, and each of the marks on it: `moves.c:462`, `lower.c:1195`, `inference.c:472`, `coverage.c:130`, `loans.c:385`, then `driver/program.c` and `driver/windows.c`.
 - [ ] `match_projection` asks the solver. `known_solution` goes, 3% of a check.
@@ -626,3 +587,12 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 - [ ] `Sites`: the format converts an address once. `code_delta`, `ImageData.delta` and the test of which pointer it is go.
 - [ ] `Code`, and in it each rule that stands in both: how an argument is passed, when a check only counts, the text of a trap, what makes a callback.
 - [ ] `x86_ops.c`, `reach.c` and `imports.c` as files of their own. Moves only.
+
+## Changed
+
+- **Where a reference is live is found by each local**, from the blocks that read it back to those that write it, and not by a row of bits for each block: the rows took memory by the square of a long function, which `the_check_of_a_long_function_takes_memory_by_its_length` refuses.
+- **The loop that schedules a function's closures before it stays**, as an `async` body that waits for itself is told of from the closure on, in both compilers alike. The borrows of a closure are checked before those of the body around it wherever that is.
+
+## Declined
+
+- **A `kind` for `Parameter`**: that one is an associated type or a reflected one is told by the pointer that holds what it is of, and a kind beside it would have to agree with it.

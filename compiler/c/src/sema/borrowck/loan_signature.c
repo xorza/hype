@@ -54,10 +54,6 @@ static void promised(Signature s) {
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {
             Lifetime *longer = &local->regions[j];
-            const RegionInfo info = region_info(local->local->type, j);
-            if (info.outer != SIZE_MAX) {
-                add_constraint(loans, longer, &local->regions[info.outer], NULL);
-            }
             if (i) {
                 for (size_t pos = 0; pos < out->count; ++pos) {
                     const Tie tie = permitted(s, i, j, pos);
@@ -70,8 +66,11 @@ static void promised(Signature s) {
     }
 }
 
-static size_t follow_guarantees(Loans *loans, Lifetime *start) {
-    const size_t search = ++loans->searches;
+// Adds what `start` is promised to outlive, and itself, to what the search `search` knows.
+static void know(size_t search, Lifetime *start) {
+    if (start->known == search) {
+        return;
+    }
     Lifetime *tail = start;
     start->known = search;
     start->next = NULL;
@@ -86,6 +85,10 @@ static size_t follow_guarantees(Loans *loans, Lifetime *start) {
             }
         }
     }
+}
+static size_t follow_guarantees(Loans *loans, Lifetime *start) {
+    const size_t search = ++loans->searches;
+    know(search, start);
     return search;
 }
 
@@ -197,6 +200,23 @@ static const char *name_of(Loans *loans, const Binding *b) {
     return b->name;
 }
 
+// What gives the value to the place on the last step of the way found to `shorter`: a step by what
+// holds of any value of a type gives nothing.
+static const Instruction *last_step(const Lifetime *shorter) {
+    while (!shorter->blame) {
+        shorter = shorter->via;
+    }
+    return shorter->blame;
+}
+static const Instruction *first_step(const Lifetime *shorter) {
+    const Instruction *first = NULL;
+    for (const Lifetime *p = shorter; p; p = p->via) {
+        first = p->blame ? p->blame : first;
+    }
+    assert(first);
+    return first;
+}
+
 typedef struct Violation Violation;
 struct Violation {
     const Binding *from, *owner;
@@ -212,7 +232,7 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
     const bool constant = shorter == &loans->constant;
     const Binding *from = hidden ? NULL : holder(loans, longer, shorter);
     const Binding *owner = constant ? NULL : holder(loans, shorter, shorter);
-    const Instruction *at = shorter->blame;
+    const Instruction *at = last_step(shorter);
     const Node *node = at->at ? at->at->node : loans->function->body->node;
     for (const Violation *p = *prior; p; p = p->next) {
         if (p->constant == constant &&
@@ -332,24 +352,49 @@ static bool of_closure(Signature s, const Lifetime *region, ClosureRegion *of) {
     return given_region(signature_of(f->callable), position);
 }
 
+// How the regions of a closure that the body it is written in knows are related is held to where
+// the closure is made: that the last search, `found`, met one is known, and what follows from it.
+static void know_of_closure(Signature s, size_t known, size_t found) {
+    Loans *loans = s.loans;
+    for (size_t i = 0; i <= loans->function->arity; ++i) {
+        const LocalInfo *local = &loans->locals[i];
+        for (size_t j = 0; j < local->count; ++j) {
+            ClosureRegion of = {.position = SIZE_MAX};
+            if (local->regions[j].visited == found && of_closure(s, &local->regions[j], &of)) {
+                know(known, &local->regions[j]);
+            }
+        }
+    }
+}
+
 static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
     if (!p.region->first) {
         return;
     }
     Loans *loans = s.loans;
     const size_t found = reach(loans, p.region, NULL);
-    // What a closure hides there is told of where the closure is made.
+    // What a closure hides is told of where the closure is made.
     if (loans->constant.visited == found && !loans->function->enclosing) {
         violation(s, prior, p.region, &loans->constant, p.parameter);
         return;
     }
+    const size_t known = ++loans->searches;
     for (size_t i = 0; i <= loans->function->arity; ++i) {
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {
-            const Lifetime *region = &local->regions[j];
+            Lifetime *region = &local->regions[j];
             ClosureRegion of = {.position = SIZE_MAX};
-            if (region->visited == found && !of_closure(s, region, &of) &&
-                !caller_holds(s, region, p.parameter)) {
+            if (region->visited == found &&
+                (of_closure(s, region, &of) || caller_holds(s, region, p.parameter))) {
+                know(known, region);
+            }
+        }
+    }
+    for (size_t i = 0; i <= loans->function->arity; ++i) {
+        const LocalInfo *local = &loans->locals[i];
+        for (size_t j = local->count; j-- > 0;) {
+            const Lifetime *region = &local->regions[j];
+            if (region->visited == found && region->known != known) {
                 violation(s, prior, p.region, region, p.parameter);
                 return;
             }
@@ -419,7 +464,7 @@ struct Reached {
 // Tells of a region of the result through which a caller could store a shorter reference in what it
 // reaches.
 static void result_reaches(Signature s, const Violation *told, const Reached **prior,
-                           const Lifetime *longer, const Lifetime *shorter) {
+                           const Lifetime *shorter) {
     Loans *loans = s.loans;
     const bool constant = shorter == &loans->constant;
     const Binding *owner = constant ? NULL : holder(loans, shorter, shorter);
@@ -449,11 +494,8 @@ static void result_reaches(Signature s, const Violation *told, const Reached **p
                     "` holds, through which a caller could store a shorter reference there, and no "
                     "signature can show that");
     }
-    const Lifetime *first = shorter;
-    while (first->via != longer) {
-        first = first->via;
-    }
-    const Node *node = first->blame->at ? first->blame->at->node : loans->function->body->node;
+    const Instruction *first = first_step(shorter);
+    const Node *node = first->at ? first->at->node : loans->function->body->node;
     diagnose(loans->syntax, (Problem){.span = span_of(node), .text = text});
 }
 
@@ -472,17 +514,18 @@ static void check_result(Signature s, const Violation *told) {
             continue;
         }
         const size_t found = reach(loans, longer, NULL);
-        if (loans->constant.visited == found && origin != BY_CAPTURE) {
-            result_reaches(s, told, &prior, longer, &loans->constant);
+        if (origin == BY_CAPTURE) {
+            know_of_closure(s, known, found);
+        } else if (loans->constant.visited == found) {
+            result_reaches(s, told, &prior, &loans->constant);
         }
         for (size_t k = 0; k <= loans->function->arity; ++k) {
             const LocalInfo *local = &loans->locals[k];
-            for (size_t pos = 0; pos < local->count; ++pos) {
-                const Lifetime *shorter = &local->regions[pos];
-                const bool stated = shorter->visited != found || shorter->known == known;
-                ClosureRegion of = {.position = SIZE_MAX};
-                if (!stated && !(origin == BY_CAPTURE && of_closure(s, shorter, &of))) {
-                    result_reaches(s, told, &prior, longer, shorter);
+            for (size_t pos = local->count; pos-- > 0;) {
+                Lifetime *shorter = &local->regions[pos];
+                if (shorter->visited == found && shorter->known != known) {
+                    result_reaches(s, told, &prior, shorter);
+                    know(known, shorter);
                 }
             }
         }
@@ -506,20 +549,20 @@ void check_signature(Loans *loans) {
                 continue;
             }
             const size_t found = reach(loans, longer, NULL);
-            // How these are related, and which has to be of constant data, is held to where the
-            // closure is made.
             ClosureRegion of = {.position = SIZE_MAX};
-            const bool known_outside = of_closure(s, longer, &of);
-            if (loans->constant.visited == found && !known_outside) {
+            if (of_closure(s, longer, &of)) {
+                know_of_closure(s, known, found);
+            } else if (loans->constant.visited == found) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }
             for (size_t k = f->unheld ? 1 : 0; k <= f->arity; ++k) {
                 const LocalInfo *local = &loans->locals[k];
-                for (size_t pos = 0; pos < local->count; ++pos) {
-                    const Lifetime *shorter = &local->regions[pos];
-                    if (shorter->visited == found && shorter->known != known &&
-                        !(known_outside && of_closure(s, shorter, &of))) {
+                // From the inside, as what outlives a region outlives those around it.
+                for (size_t pos = local->count; pos-- > 0;) {
+                    Lifetime *shorter = &local->regions[pos];
+                    if (shorter->visited == found && shorter->known != known) {
                         violation(s, &prior, longer, shorter, NULL);
+                        know(known, shorter);
                     }
                 }
             }

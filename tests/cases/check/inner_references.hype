@@ -1,0 +1,40 @@
+//- package.hon
+Package(name: "corpus.inner_references")
+//- src/main.hype
+// What a value refers to where a type says it, and what it does not.
+use core.iter.{IntoIterator, Iterator}
+use core.mem.forget
+
+struct Refs<T> { of: T }
+impl<T> Iterator for Refs<T> {
+    type Item = i32
+    fn next(self: &mut Self) -> Option<i32> { None }
+}
+
+// An iterator is its own `IntoIter`, which is of nothing beside it.
+fn pick<I: IntoIterator, J>(items: I, other: J) -> I.IntoIter { items.into_iter() }
+fn picked(far: &i64) {
+    let items = {
+        let near = 2_i64
+        pick(Refs(of: far), &near)
+    }
+    for item in items.move() { let _ = item + 1 }
+}
+
+// `I` outlives the struct, which has a place for a reference to a part of it.
+struct Last<I: Iterator> { kept: &i64, last: Option<&I.Item>, of: I }
+fn keep(s: &mut Last<Refs<&i64>>) { s.kept = s.of.of }
+
+// A function of C gives a `T` as a closure does.
+struct Calls<@exact T> { f: extern fn() -> *T }
+
+// A value is forgotten while another is lent.
+struct Own { a: i32 }
+fn forgotten() -> i64 {
+    let a = 1_i64
+    let lent = &a
+    forget(Own(a: 1))
+    *lent
+}
+
+fn main() { }

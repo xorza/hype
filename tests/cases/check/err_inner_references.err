@@ -1,0 +1,27 @@
+src/main.hype:11:60: error: `near` ends while a reference to it is still used
+        mut s = Linked<&i64>(kept: &far, link: None, held: &near)
+                                                           ^^^^^
+src/main.hype:14:5: note: it ends here
+    }
+    ^
+src/main.hype:25:58: error: `near` ends while a reference to it is still used
+        mut s = Around<&i64>(kept: &far, of: None, held: &near)
+                                                         ^^^^^
+src/main.hype:28:5: note: it ends here
+    }
+    ^
+src/main.hype:43:71: error: `near` ends while a reference to it is still used
+        mut s = Last<Refs<&i64>>(kept: &far, last: None, of: Refs(of: &near))
+                                                                      ^^^^^
+src/main.hype:46:5: note: it ends here
+    }
+    ^
+src/main.hype:52:39: error: a reference from `s` is stored in what `s` reaches, which no signature can show: the function returns a new value instead
+fn store_apart(s: &mut Apart<&i64>) { s.kept = s.held }
+                                      ^^^^^^^^^^^^^^^
+src/main.hype:61:24: error: `near` ends while a reference to it is still used
+        run(|| kept = &near)
+                       ^^^^
+src/main.hype:62:5: note: it ends here
+    }
+    ^

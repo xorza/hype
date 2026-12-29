@@ -606,6 +606,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->generics = args;
     f->body = NULL;
     f->first_closure = f->last_closure = f->next_closure = NULL;
+    f->facts = NULL;
     f->closure_count = 0;
     f->variables = NULL;
     f->matched = NULL;

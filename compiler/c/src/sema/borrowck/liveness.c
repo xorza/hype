@@ -2,17 +2,41 @@
 #include <assert.h>
 #include <string.h>
 
-static Live *local(Arena *scratch, Region *region, size_t slot) {
-    for (Live *item = region->locals; item; item = item->next) {
-        if (item->slot == slot) {
-            return item;
-        }
-    }
-    Live *item = NEW(scratch, Live, 1);
-    *item = (Live){.slot = slot, .next = region->locals};
-    region->locals = item;
-    return item;
+// A part of a list, of blocks for one local or of locals for one block.
+typedef struct Link Link;
+struct Link {
+    size_t of;
+    const Link *next;
+};
+static void add(Arena *scratch, const Link **list, size_t of) {
+    Link *link = NEW(scratch, Link, 1);
+    *link = (Link){.of = of, .next = *list};
+    *list = link;
 }
+static size_t *marks(Arena *scratch, size_t count) {
+    size_t *values = NEW(scratch, size_t, count);
+    for (size_t i = 0; i < count; ++i) {
+        values[i] = SIZE_MAX;
+    }
+    return values;
+}
+static const Link **lists(Arena *scratch, size_t count) {
+    const Link **values = (const Link **)NEW(scratch, const Link *, count);
+    for (size_t i = 0; i < count; ++i) {
+        values[i] = NULL;
+    }
+    return values;
+}
+
+// A local is followed from each block that reads it back to those that write it whole, so the work
+// and the memory are by where it is live, and not by the locals and the blocks there are.
+typedef struct {
+    Arena scratch;
+    // Of each local, the blocks that read it before they write it whole, and those that write it.
+    const Link **read_in, **written_in;
+    // Of each block, those before it, and the locals that are live as it starts and as it ends.
+    const Link **before, **first, **last;
+} Following;
 
 // The last use of a loan may be an implicit destructor. A drop after a move
 // only reads the place on paths where some part of it still has a value.
@@ -46,13 +70,16 @@ static size_t read_slot(const Instruction *i, size_t index) {
     }
     return i->args[index].slot;
 }
+// The regions of the parameters and of the result live as long as the body.
 static bool tracked(const Loans *loans, size_t slot) {
     return slot > loans->function->arity && slot != SIZE_MAX && loans->locals[slot].count;
 }
-static bool writes(const Loans *loans, const Instruction *i) {
-    return i->kind >= COPY && i->kind <= INVOKE && tracked(loans, i->dest);
+static bool writes_whole(const Loans *loans, const Instruction *i) {
+    return i->kind >= COPY && i->kind <= INVOKE && !i->field && tracked(loans, i->dest);
 }
-static void uses(Loans *loans, Region *region, const BasicBlock *b, Arena *scratch) {
+// `read` and `written` have the last block that each local was read and written in.
+static void uses(Loans *loans, Region *region, const BasicBlock *b, Following *f, size_t *read,
+                 size_t *written) {
     for (const Instruction *i = b->first; i; i = i->next) {
         if (i->kind == LIVE) {
             continue;
@@ -60,15 +87,14 @@ static void uses(Loans *loans, Region *region, const BasicBlock *b, Arena *scrat
         region->count++;
         for (size_t j = 0; j < inputs(region, i); j++) {
             const size_t slot = read_slot(i, j);
-            if (tracked(loans, slot)) {
-                Live *item = local(scratch, region, slot);
-                if (!item->defined) {
-                    item->incoming = true;
-                }
+            if (tracked(loans, slot) && written[slot] != b->id && read[slot] != b->id) {
+                read[slot] = b->id;
+                add(&f->scratch, &f->read_in[slot], b->id);
             }
         }
-        if (writes(loans, i) && !i->field) {
-            local(scratch, region, i->dest)->defined = true;
+        if (writes_whole(loans, i) && written[i->dest] != b->id) {
+            written[i->dest] = b->id;
+            add(&f->scratch, &f->written_in[i->dest], b->id);
         }
     }
     region->points = NEW(loans->arena, Point, region->count);
@@ -81,22 +107,43 @@ static void uses(Loans *loans, Region *region, const BasicBlock *b, Arena *scrat
             (Point){.instruction = i, .destroying = region->destroying && i->kind == DESTROY};
     }
 }
-static bool inherit(Loans *loans, Region *region, const BasicBlock *next, Arena *scratch) {
-    bool changed = false;
+static void lead_to(Following *f, const BasicBlock *next, size_t block) {
     if (next) {
-        for (Live *item = loans->regions[next->id].locals; item; item = item->next) {
-            if (!item->incoming) {
-                continue;
-            }
-            Live *here = local(scratch, region, item->slot);
-            here->outgoing = true;
-            if (!here->defined && !here->incoming) {
-                here->incoming = true;
-                changed = true;
+        add(&f->scratch, &f->before[next->id], block);
+    }
+}
+// Finds where each local is live as a block starts or ends.
+static void follow(const Loans *loans, Following *f) {
+    const Mir *mir = loans->function->mir;
+    // The last local that was found live as each block starts and as it ends, and that it writes.
+    size_t *starts = marks(&f->scratch, mir->block_count);
+    size_t *ends = marks(&f->scratch, mir->block_count);
+    size_t *writes = marks(&f->scratch, mir->block_count);
+    size_t *queue = NEW(&f->scratch, size_t, mir->block_count);
+    for (size_t slot = 0; slot < mir->count; ++slot) {
+        for (const Link *b = f->written_in[slot]; b; b = b->next) {
+            writes[b->of] = slot;
+        }
+        size_t count = 0;
+        for (const Link *b = f->read_in[slot]; b; b = b->next) {
+            starts[b->of] = slot;
+            queue[count++] = b->of;
+        }
+        for (size_t next = 0; next < count; ++next) {
+            add(&f->scratch, &f->first[queue[next]], slot);
+            for (const Link *b = f->before[queue[next]]; b; b = b->next) {
+                if (ends[b->of] != slot) {
+                    ends[b->of] = slot;
+                    add(&f->scratch, &f->last[b->of], slot);
+                }
+                if (writes[b->of] != slot && starts[b->of] != slot) {
+                    starts[b->of] = slot;
+                    assert(count < mir->block_count);
+                    queue[count++] = b->of;
+                }
             }
         }
     }
-    return changed;
 }
 static void keep(Loans *loans, size_t slot, Point *begin, Point *end) {
     if (begin < end) {
@@ -106,14 +153,16 @@ static void keep(Loans *loans, size_t slot, Point *begin, Point *end) {
         local->live = range;
     }
 }
-static void ranges(Loans *loans, Region *region, Point **ends) {
-    for (const Live *item = region->locals; item; item = item->next) {
-        ends[item->slot] = item->outgoing ? region->points + region->count : NULL;
+// `ends` has none as it is called, nor as it returns.
+static void ranges(Loans *loans, size_t id, const Following *f, Point **ends) {
+    const Region *region = &loans->regions[id];
+    for (const Link *local = f->last[id]; local; local = local->next) {
+        ends[local->of] = region->points + region->count;
     }
     for (size_t j = region->count; j; --j) {
         Point *point = &region->points[j - 1];
         const Instruction *i = point->instruction;
-        if (writes(loans, i) && !i->field && ends[i->dest]) {
+        if (writes_whole(loans, i) && ends[i->dest]) {
             keep(loans, i->dest, point + 1, ends[i->dest]);
             ends[i->dest] = NULL;
         }
@@ -124,47 +173,44 @@ static void ranges(Loans *loans, Region *region, Point **ends) {
             }
         }
     }
-    for (const Live *item = region->locals; item; item = item->next) {
-        if (ends[item->slot]) {
-            keep(loans, item->slot, region->points, ends[item->slot]);
-        }
+    // What has an end still is live as the block starts.
+    for (const Link *local = f->first[id]; local; local = local->next) {
+        assert(ends[local->of]);
+        keep(loans, local->of, region->points, ends[local->of]);
+        ends[local->of] = NULL;
     }
 }
+
 void liveness(Loans *loans, const Drop *drops) {
     const Mir *mir = loans->function->mir;
     loans->regions = NEW(loans->arena, Region, mir->block_count);
     memset(loans->regions, 0, mir->block_count * sizeof(Region));
-    Arena scratch = {.memory = loans->arena->memory};
-    const BasicBlock **blocks =
-        (const BasicBlock **)NEW(&scratch, const BasicBlock *, mir->block_count);
+    Following f = {.scratch = {.memory = loans->arena->memory}};
+    f.read_in = lists(&f.scratch, mir->count);
+    f.written_in = lists(&f.scratch, mir->count);
+    f.before = lists(&f.scratch, mir->block_count);
+    f.first = lists(&f.scratch, mir->block_count);
+    f.last = lists(&f.scratch, mir->block_count);
+    size_t *read = marks(&f.scratch, mir->count);
+    size_t *written = marks(&f.scratch, mir->count);
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
-        blocks[b->id] = b;
         Region *region = &loans->regions[b->id];
         region->destroying = b->last->kind == DESTROY && may_destroy(b->last->args[0].type) &&
                              destroying(&drops[b->id]);
-        uses(loans, region, b, &scratch);
-    }
-    // A simple path to a read crosses at most block_count - 1 edges.
-    for (size_t round = 0; round <= mir->block_count; round++) {
-        bool changed = false;
-        for (size_t id = mir->block_count; id; id--) {
-            const Instruction *end = blocks[id - 1]->last;
-            Region *r = &loans->regions[id - 1];
-            changed |= inherit(loans, r, end->target, &scratch);
-            changed |= inherit(loans, r, other_target(end), &scratch);
-            for (const SwitchCase *arm = more_cases(end); arm; arm = arm->next) {
-                changed |= inherit(loans, r, arm->target, &scratch);
-            }
+        uses(loans, region, b, &f, read, written);
+        lead_to(&f, b->last->target, b->id);
+        lead_to(&f, other_target(b->last), b->id);
+        for (const SwitchCase *arm = more_cases(b->last); arm; arm = arm->next) {
+            lead_to(&f, arm->target, b->id);
         }
-        if (!changed) {
-            break;
-        }
-        assert(round < mir->block_count);
     }
-    Point **ends = (Point **)NEW(&scratch, Point *, mir->count);
-    for (size_t id = 0; id < mir->block_count; id++) {
-        ranges(loans, &loans->regions[id], ends);
-        loans->regions[id].locals = NULL;
+    follow(loans, &f);
+    Point **ends = (Point **)NEW(&f.scratch, Point *, mir->count);
+    for (size_t slot = 0; slot < mir->count; ++slot) {
+        ends[slot] = NULL;
     }
-    arena_clear(&scratch);
+    for (size_t id = 0; id < mir->block_count; ++id) {
+        ranges(loans, id, &f, ends);
+    }
+    arena_clear(&f.scratch);
 }

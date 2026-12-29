@@ -8,7 +8,6 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
-use mir.{ENTRY, Point}
 
 /// The constraints of a body: the regions that outlive each.
 local struct Sources { longs: Groups<RegionId> }
@@ -55,11 +54,10 @@ test "a value comes through each region that outlives, and through none that is 
     heap: Heap,
 ) {
     let region = |nth: usize| RegionId.new(nth)
-    let at = Point(block: ENTRY, statement: 0)
     let outlives = |long: usize, short: usize| Outlives(
         long: region(long),
         short: region(short),
-        at:,
+        at: None,
     )
     let (a:, b:, c:, d:, e:) = (a: 0_usize, b: 1_usize, c: 2_usize, d: 3_usize, e: 4_usize)
     // `a: b`, `b: c` and `d: c`, with one of them said twice, and `c: e`, by which nothing comes to `c`.

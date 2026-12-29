@@ -12,23 +12,29 @@ Lifetime *new_lifetimes(Loans *loans, size_t count) {
     return values;
 }
 
-void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Instruction *at) {
-    if (longer == shorter || longer == &loans->constant || !longer || !shorter) {
-        return;
-    }
+static void append_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter,
+                              const Instruction *at) {
     Constraint *edge = NEW(loans->arena, Constraint, 1);
     *edge = (Constraint){.shorter = shorter, .at = at};
-    if (!at) {
-        edge->next = longer->guarantees;
-        longer->guarantees = edge;
-        return;
-    }
     if (longer->last) {
         longer->last->next = edge;
     } else {
         longer->first = edge;
     }
     longer->last = edge;
+}
+
+void add_constraint(Loans *loans, Lifetime *longer, Lifetime *shorter, const Instruction *at) {
+    if (longer == shorter || longer == &loans->constant || !longer || !shorter) {
+        return;
+    }
+    if (at) {
+        append_constraint(loans, longer, shorter, at);
+        return;
+    }
+    Constraint *promise = NEW(loans->arena, Constraint, 1);
+    *promise = (Constraint){.shorter = shorter, .next = longer->guarantees};
+    longer->guarantees = promise;
 }
 
 void relate(Loans *loans, Lifetime *from, Lifetime *into, bool invariant, const Instruction *at) {
@@ -230,10 +236,18 @@ static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegio
     }
     return dest(loans, i, given + nth);
 }
+static const ClosureFacts NO_FACTS = {0};
+const ClosureFacts *closure_facts(const Function *closure) {
+    if (closure->invalid) {
+        return &NO_FACTS;
+    }
+    assert(closure->facts);
+    return closure->facts;
+}
 // Relates what the `fn` that `closure` is taken as gives at each call as the closure's body does.
 static void tie_given(Loans *loans, const Instruction *i, const Function *closure, size_t captured,
                       size_t given) {
-    for (const ClosureTie *tie = closure->ties; tie; tie = tie->next) {
+    for (const ClosureTie *tie = closure_facts(closure)->ties; tie; tie = tie->next) {
         add_constraint(loans, closure_region(loans, i, tie->longer, captured, given),
                        closure_region(loans, i, tie->shorter, captured, given), i);
     }
@@ -354,6 +368,12 @@ static void prepare(Loans *loans) {
             info->regions = new_lifetimes(loans, count);
             for (size_t j = 0; j < count; ++j) {
                 info->regions[j].slot = l->slot;
+                const size_t outer = region_info(l->type, j).outer;
+                // A body is held to it as well as promised it: one it calls may go by it.
+                if (outer != SIZE_MAX) {
+                    append_constraint(loans, &info->regions[j], &info->regions[outer], NULL);
+                    add_constraint(loans, &info->regions[j], &info->regions[outer], NULL);
+                }
             }
         }
     }
@@ -373,7 +393,11 @@ static void prepare(Loans *loans) {
 void check_loans(const Flow *paths) {
     Function *f = paths->function;
     Arena *arena = paths->arena;
-    if (!f->body || (f->origin && !f->origin->reflecting) || !uses_references(f->mir)) {
+    if (!f->body || (f->origin && !f->origin->reflecting)) {
+        return;
+    }
+    if (!uses_references(f->mir)) {
+        f->facts = &NO_FACTS;
         return;
     }
     Loans loans = {
@@ -408,19 +432,20 @@ void check_loans(const Flow *paths) {
         }
     } else {
         arena_rewind(arena, mark);
-        f->asks = NULL;
+        ClosureFacts *facts = NEW(arena, ClosureFacts, 1);
+        *facts = (ClosureFacts){0};
         for (const ClosureUse *use = uses; use; use = use->next) {
             ClosureUse *kept = NEW(arena, ClosureUse, 1);
             *kept = *use;
-            kept->next = f->asks;
-            f->asks = kept;
+            kept->next = facts->asks;
+            facts->asks = kept;
         }
-        f->ties = NULL;
         for (const ClosureTie *tie = ties; tie; tie = tie->next) {
             ClosureTie *kept = NEW(arena, ClosureTie, 1);
             *kept = *tie;
-            kept->next = f->ties;
-            f->ties = kept;
+            kept->next = facts->ties;
+            facts->ties = kept;
         }
+        f->facts = facts;
     }
 }

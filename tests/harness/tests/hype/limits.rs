@@ -291,6 +291,16 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
         "    sum\n}\n\nfn hold(job: &mut async fn()) { }\n\n\
          fn main() { hold(async || { long().await().drop() }) }\n",
     );
+    // Each reference is live over the blocks of the calls after it: where a block had a list of those live in it, which was
+    // gone through for each, it took the bootstrap 6 seconds.
+    let mut lent = String::from("fn at(a: &i32) -> bool { *a == 3 }\n\nfn main() {\n");
+    for nth in 0..1000 {
+        writeln!(lent, "    let a{nth} = {nth}_i32\n    let r{nth} = &a{nth}").unwrap();
+    }
+    for nth in 0..1000 {
+        writeln!(lent, "    let _ = at(r{nth})").unwrap();
+    }
+    lent.push_str("}\n");
     for (name, text, told) in [
         (
             "moved_far",
@@ -298,6 +308,7 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
             Some("`of` was moved, and holds no value here"),
         ),
         ("held_long", &held, None),
+        ("lent_long", &lent, None),
     ] {
         let program = Program::new("self/long", name, text);
         for compiler in Compiler::BOTH {

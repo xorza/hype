@@ -278,7 +278,7 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         emit(b, (Instruction){.kind = LIVE, .dest = slot});
         emit(b,
              (Instruction){.kind = COPY, .args = (Operand[1]){args[0]}, .dest = slot, .at = expr});
-        emit(b, (Instruction){.kind = DEAD, .dest = slot});
+        emit(b, (Instruction){.kind = DEAD, .dest = slot, .at = expr});
         return true;
     }
     case PANIC: {

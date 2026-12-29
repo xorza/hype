@@ -114,25 +114,29 @@ local fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: RegionId)
     let constraints = &borrowck.solved.constraints
     mut is_seen = Vec.filled(heap, borrowck.solved.region_count, false)
     is_seen[long.index()] = true
-    mut queue: Vec<(region: RegionId, first: Option<Point>)> = Vec.new(heap)
-    queue.push((region: long, first: None))
+    mut queue: Vec<(region: RegionId, way: Option<Way>)> = Vec.new(heap)
+    queue.push((region: long, way: None))
     mut next = 0_usize
     loop {
         if next == queue.len() {
             break
         }
-        let (region:, first:) = queue[next]
+        let (region:, way:) = queue[next]
         next += 1
         for constraint in constraints {
             if constraint.long == region {
-                let first = first else { constraint.at }
+                let way = match constraint.at, way {
+                    Some(at), Some(way) => Some(Way(first: way.first, last: at)),
+                    Some(at), None => Some(Way(first: at, last: at)),
+                    None, way => way,
+                }
                 if constraint.short == short {
-                    return Way(first:, last: constraint.at)
+                    return way else { panic("what holds of any value is stated") }
                 }
                 let slot = constraint.short.index()
                 if !is_seen[slot] {
                     is_seen[slot] = true
-                    queue.push((region: constraint.short, first: Some(first)))
+                    queue.push((region: constraint.short, way:))
                 }
             }
         }

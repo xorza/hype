@@ -22,12 +22,23 @@ static void include_region(Sources *set, const Parameter *p, size_t position) {
     *set->last = (SourceRegion){.parameter = p, .position = position};
 }
 
-static SourceRegion every_region(Arena *arena, Generics args) {
+// The region of what no impl gives. An iterator is made one by itself, so its `IntoIter` has its
+// own; any other may be of each that the goal names.
+static SourceRegion without_impl(Arena *arena, SourceRegion source, Generics args) {
     Sources set = {.arena = arena, .first = {.position = SIZE_MAX}};
-    for (size_t i = 0; i < args.count; ++i) {
-        const size_t count = region_count(args.args[i].type);
+    const Generics goal = projection_goal(source.parameter)->args;
+    for (size_t i = 0; i < goal.count; ++i) {
+        const Parameter *p = parameter_if_any(goal.args[i].type);
+        const Argument *arg = p ? argument_for(args, p) : NULL;
+        if (!arg) {
+            continue;
+        }
+        if (!i && same_type(arg->type, source.associated)) {
+            return (SourceRegion){.parameter = p, .position = source.position};
+        }
+        const size_t count = region_count(arg->type);
         for (size_t j = 0; j < count; ++j) {
-            include_region(&set, args.params[i], j);
+            include_region(&set, p, j);
         }
     }
     return set.first;
@@ -130,11 +141,11 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     enum { PROJECTIONS_MAX = 32 };
     Selection match = {0};
     if (depth == PROJECTIONS_MAX || !match_projection(arena, param, args, &match)) {
-        return every_region(arena, args);
+        return without_impl(arena, source, args);
     }
     const Association *binding = projection_binding(param, match.impl);
     if (!binding) {
-        return every_region(arena, args);
+        return without_impl(arena, source, args);
     }
     const SourceRegion part = declared_region(binding->type, source.associated, source.position);
     const SourceRegion value = map_at(arena, part, match.args, depth + 1);

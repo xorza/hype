@@ -209,8 +209,8 @@ struct Function {
     Function *enclosing, *first_closure, *last_closure, *next_closure;
     size_t closure_count;
     Type callable;
-    const struct ClosureUse *asks;
-    const struct ClosureTie *ties;
+    // NULL until its borrows are checked, which those of the body around it wait for.
+    const struct ClosureFacts *facts;
     // Where the body moves a part out of a value with a destructor, the last first.
     const DestroyedMove *destroyed_moves;
     // Positions introduced by type arguments, counting the result before the parameters.

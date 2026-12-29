@@ -11,6 +11,7 @@ typedef struct Conflict Conflict;
 
 struct Constraint {
     Lifetime *shorter;
+    // What gives the value to the place, or NULL for what holds of any value of a type.
     const Instruction *at;
     Constraint *next;
 };
@@ -39,14 +40,7 @@ struct LiveRange {
     LiveRange *next;
 };
 
-typedef struct Live Live;
-struct Live {
-    size_t slot;
-    bool defined, incoming, outgoing;
-    Live *next;
-};
 typedef struct {
-    Live *locals;
     Point *points;
     size_t count;
     bool destroying;
@@ -136,6 +130,12 @@ struct ClosureTie {
     ClosureRegion longer, shorter;
     const ClosureTie *next;
 };
+// What the check of a closure's borrows finds, for the body it is written in.
+typedef struct ClosureFacts {
+    const ClosureUse *asks;
+    const ClosureTie *ties;
+} ClosureFacts;
+const ClosureFacts *closure_facts(const Function *closure);
 const ClosureTie *given_ties(Loans *loans, Arena *scratch);
 const Function *function_inside(Type type);
 const ClosureUse *check_withs(Loans *loans, Arena *scratch);

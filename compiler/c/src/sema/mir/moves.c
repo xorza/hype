@@ -495,10 +495,11 @@ void finalize_mir(Checked *checked, Function *f, Arena *storage) {
         return;
     }
     Arena *arena = checked->program->arena;
-    // Generic bodies are outside the specialization queue. Their closures must
-    // say which effects they ask of the enclosing function before it is checked.
-    if (f->generics.count && !f->origin) {
-        for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+    // What the borrows of a body are held to hangs on what each closure in it asks and ties
+    // together.
+    for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {
+        if (!inner->facts) {
+            lower_body(checked, inner, arena);
             finalize_mir(checked, inner, arena);
         }
     }
