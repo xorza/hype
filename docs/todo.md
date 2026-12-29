@@ -52,3 +52,4 @@ Later:
 - failed `assert` out of loops
 - `Simd.le_each` without inversions
 - if .Variant == .. else 0; - conflicts with is?
+- all extern always unsafe?
