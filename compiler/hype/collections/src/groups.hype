@@ -8,40 +8,47 @@ use core.vec.Vec
 /// The items of each key below a count, in one buffer, those of one key in the order they came in.
 export struct Groups<T> {
     items: Vec<T>,
-    /// Where in the items those of each key start, and after them where the last end, twice.
+    /// Where in the items those of each key start, and after them where the last end.
     starts: Vec<u32>,
+    /// Where the next item of each key goes, while they are placed.
+    next: Vec<u32>,
 }
 
 impl<T: Copy> Groups<T> {
     export fn new(heap: Heap) -> Groups<T> {
-        Groups(items: Vec.new(heap), starts: Vec.new(heap))
+        Groups(items: Vec.new(heap), starts: Vec.new(heap), next: Vec.new(heap))
     }
 
     /// Takes the items in place of those it has, for the keys below `count`. `each` gives every item with
     /// its key to what it is called with, and is called twice: to count them, and to place them. `blank`
     /// is any item.
     export fn fill(self: &mut Self, count: usize, blank: T, mut each: &mut fn(&mut fn(usize, T))) {
-        // How many each key has, two places on, so that the sums are where they start, a place on.
         let starts = &mut self.starts
-        starts.refill(count + 2, 0)
-        each(|key, _| starts[key + 2] += 1)
-        for nth in 2..count + 2 {
-            let before = starts[nth - 1]
-            starts[nth] += before
+        starts.refill(count + 1, 0)
+        each(|key, _| starts[key + 1] += 1)
+        for nth in 0..count {
+            let before = starts[nth]
+            starts[nth + 1] += before
         }
         let items = &mut self.items
-        items.resize(usize.from(starts[count + 1]), blank)
-        // Each start is moved to the end of its own, where the next one's is.
+        items.resize(usize.from(starts[count]), blank)
+        let next = &mut self.next
+        next.clear()
+        next.push_all(&starts[..count])
         each(|key, item| {
-            let at = starts[key + 1]
+            let at = next[key]
             items[usize.from(at)] = item
-            starts[key + 1] = at + 1
+            next[key] = at + 1
         })
+        // Both calls gave the same.
+        for key in 0..count {
+            assert(next[key] == starts[key + 1])
+        }
     }
 
     /// How many keys there are.
     export fn count(self: &Self) -> usize {
-        if self.starts.is_empty() { 0 } else { self.starts.len() - 2 }
+        if self.starts.is_empty() { 0 } else { self.starts.len() - 1 }
     }
 
     export fn of(self: &Self, key: usize) -> &[T] {
