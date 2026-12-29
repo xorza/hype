@@ -1,0 +1,46 @@
+//- package.hon
+Package(name: "corpus.err_hidden_names")
+//- src/main.hype
+// A name of the body, of its generics or of a `comptime for` hides the module and the item that have it, but
+// where a type is written.
+use shapes
+struct Local { a: i32 }
+fn hides(shapes: Local, Local: i32) {
+    let a = shapes.a
+    let b = shapes.open<i32>
+    let c = Local<i32>
+    let d = Local[1]
+    shapes.open()
+    shapes.open<i32>(1)
+    match 1_i32 { shapes.LIMIT => { }, Local.x => { }, Local(a: 1) => { }, _ => { } }
+}
+fn params<shapes, Local>(a: shapes.Seen, b: Local) {
+    let c = shapes.open
+    let d = Local.a
+    let e = Local<i32>
+    shapes.open(1)
+    let f = Local(a: 1)
+    match 1_i32 { shapes.LIMIT => { }, Local(a: 1) => { }, _ => { } }
+}
+fn values<comptime N: usize>() {
+    N.foo()
+    let a = N<i32>
+    let b = N[1]
+    let c: Array<i32, N.foo> = 1
+}
+impl Local {
+    fn turns(self: &Self) {
+        comptime for shapes in Self.fields {
+            let a = shapes.open
+            shapes.open(1)
+            let b = shapes<i32>
+            let c = shapes[1]
+            match 1_i32 { shapes.name => { }, _ => { } }
+        }
+    }
+}
+fn main() { }
+//- src/shapes.hype
+pub fn open<T>(t: T) { }
+pub comptime LIMIT: i32 = 3
+pub struct Seen { }

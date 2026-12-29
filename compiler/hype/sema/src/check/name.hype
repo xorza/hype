@@ -134,7 +134,7 @@ pub fn generic_value(
     checker.error_expr(node)
 }
 
-/// The module a name before a dot stands for, where no binding has the name.
+/// The module a name before a dot stands for, where no binding and no parameter has the name.
 pub fn module_before_dot(checker: &mut Checker, base: NodeId) -> Option<ModuleId> {
     match checker.names.node(base) {
         .Name => { },
@@ -142,7 +142,7 @@ pub fn module_before_dot(checker: &mut Checker, base: NodeId) -> Option<ModuleId
     }
     let token = checker.names.first_token(base)
     let name = checker.names.symbol(token)
-    if checker.names.scope.local(name) is Some(_) {
+    if checker.names.scope.local(name) is Some(_) || checker.names.param_named(name) is Some(_) {
         return None
     }
     let module = imported_module(&checker.names, name)?
