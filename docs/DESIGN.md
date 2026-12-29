@@ -228,7 +228,7 @@ let home = Env.var("DATA_FOLDER")? else "data"     // None where it is not set
 ```
 
 - `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none.
-- Child processes and the standard input are in [the library's own document](../library/std/AGENTS.md#child-processes-and-the-standard-input).
+- Child processes and the standard input are in [the library's own document](../library/std/src/process/AGENTS.md).
 
 ### Allocators
 

@@ -22,7 +22,7 @@ digest.write("a".as_bytes())
 digest.write("bc".as_bytes())
 ```
 
-Its keys come from `Random`, so a program that names it says `allow_effects = (Random: ["hype.crypto"])`.
+Its keys come from `Random`, so a program that names it says `allow_effects: (Random: ["hype.crypto"])`.
 
 | Module | |
 | --- | --- |

@@ -1,0 +1,27 @@
+# macOS
+
+- **The loop is this library's, by [`nextEventMatchingMask:`](https://developer.apple.com/documentation/appkit/nsapplication/nextevent(matching:until:inmode:dequeue:)) and `sendEvent:`**, as [SDL](https://github.com/libsdl-org/SDL/blob/main/src/video/cocoa/SDL_cocoaevents.m) has it, so `Session.run` comes back and may run again.
+  - Refused: `[NSApp run]`, which ends once for a program, and ends the program with it where the person chooses Quit.
+- **The program is told from within AppKit's own loops too**, of an edge that is held as of a menu that is open, by an observer of the run loop that is called before the thread waits, in the common modes. A program that ends its loop there has the person let go of the edge or the menu, as those loops wait on otherwise.
+- **No reference to the session is held over a call that may have AppKit call the view**, as on Windows. The session is behind a pointer for that.
+- **A new size is drawn as AppKit asks for it, by `updateLayer`, and its picture is presented [with the transaction](https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction) that resizes the window**, so the two are seen together. Any other picture is presented by itself, as the transaction costs a wait for the GPU.
+- **The pace is a [`CADisplayLink` of the view](https://developer.apple.com/documentation/appkit/nsview/displaylink(target:selector:))**, which follows the window from screen to screen, and is paused while nobody waits to draw. On a screen that is off it never ticks, and nothing is drawn.
+- **A window is ordered to the front with its first picture**, so it is never seen empty, and the first one brings the program before the others.
+- **Fullscreen is the system's own, on a space of its own**, which takes it a moment. What the program asks of the window meanwhile is done once it is there. A window that is fullscreen already stays on its monitor.
+- **A window is asked to be minimized until AppKit says that it will be, every 50 ms for 3 s at most**, as AppKit passes over it in silence for a moment after it was fullscreen, and says some 12 ms after the call that it takes it.
+- **Quit, in the menu and in the Dock, and the end of the person's session are the close of each window**, which is up to the program. So a person who logs out is told by the system that the program goes on, until it ends.
+- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of. It stays as it is beside those of the program.
+- **`macos/menu_bar.hype` shows a program's own menus, on macOS alone**, and a program calls it within `comptime if target.os == Os.Macos`. The user's choice. Elsewhere to name it is an error, as `DESIGN.md` has it of [what a condition holds](../../../../docs/DESIGN.md#code-under-a-condition). `Event.MenuChosen` is there everywhere, as a variant takes no condition.
+  - Refused: a call that does nothing on the others, with a `Feature`, by which a program seems to have a menu there.
+- **A key that a menu shows is told as a key and never as a choice**, so a program has one place for its shortcuts. Where it has no window that has the keys, it is the choice.
+- **Each other key is the program's, by `performKeyEquivalent:`**, which AppKit asks first. macOS 26 keeps Control and Tab to itself where only `keyDown:` is there, and 27 does not.
+- **Keys go to a method of input only while there is a text area**, and a password goes to none. Elsewhere the library turns them into characters by [`UCKeyTranslate`](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate), so a held key repeats, and offers no accents, in a game. A key that a method of input took is not told.
+- **Option chooses characters, and types them**, and is told as Alt all the same.
+- **An `NSTextInputClient` is asked for the text around the caret**, so there is `DeleteAround` here, by which the accents of a held key take the place of its letter.
+- **Reading the clipboard may have the system ask the person**, where another program wrote it. The program stands still until they answer, and is told None where they refuse.
+- **A cursor that a Mac lacks is the arrow.**
+- **Files are dropped by the view's own [`NSDraggingDestination`](https://developer.apple.com/documentation/appkit/nsdraggingdestination)**, and AppKit tells no view of them that did not ask.
+- **Gamepads come by [`GCController`](https://developer.apple.com/documentation/gamecontroller/gccontroller)**, which calls on the first thread. It says nothing to a program that is not at the front, so each is read anew as a window gets the keys.
+- **A dialog is a sheet before its window**, by [`beginSheetModalForWindow:`](https://developer.apple.com/documentation/appkit/nssavepanel/beginsheetmodal(for:completionhandler:)), so the loop goes on as ever. It has no title, so what is asked for stands in it as a message, and no place to pick a filter, so it takes the files of all of them.
+- **There is no touch**, as no Mac has a screen that is touched.
+- **`tests/mac_desktop.py` gives the program its events from inside**, by `mac_hand.m`, a library that is loaded into it, as macOS lets nobody post them from outside without the person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented. It needs no screen where `--without screen` says so, and on a lit one, as those of CI have, it counts the ticks of the pace too. In CI it has no triangle either.

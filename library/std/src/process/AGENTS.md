@@ -1,0 +1,40 @@
+# Child processes and the standard input
+
+- A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig, so one may serve in the background.
+  - Cost: several children at once are read by a thread each.
+- A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile, where Rust's runs on. One that may not be killed, as a program that runs for another user, comes back in the error of `stop`, so it is still waited for.
+  - Cost: a program that panics leaves its children running.
+- `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another. `wait` drops what is left, so a child whose output nobody asked for ends too, where Rust's `wait` may last for ever.
+  - Refused: a file for each output, where reading one to its end leaves the other's pipe full.
+- The outputs end when the child does, after all the child itself wrote.
+  - Refused: once each pipe is closed, as in Go and Rust, where a program the child left behind [holds the reader for ever](https://go.dev/issue/23019).
+  - Cost: what such a program writes later is not heard.
+- `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read.
+  - Refused: a `Duration`, which starts again with each piece.
+- `Streams` is `Shared` or `Read(input)`: this program's three streams, or an input of the bytes given and both outputs read.
+  - Refused: each stream chosen by itself, and writing to a child's input as it runs, until a program needs one.
+- An input has 65,536 bytes at most, what a pipe holds on macOS and Windows, and more is an `InvalidArgument`. So all of it is there before the child starts, and neither `start` nor `read` waits for the child to take it. On Linux it is a file in memory, as [a new pipe of a person with many is small](https://man7.org/linux/man-pages/man7/pipe.7.html).
+- **A program has its three standard streams from its start on each system**: one it was started without has nothing and keeps nothing, by `/dev/null` or `NUL`. So no file it opens has a stream's number, and a service of Windows may print.
+- **A stream that another program set not to wait is waited for**, as a program that shares it with this one does so for both.
+- A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
+- `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands: Windows adds no `.exe`. `find_program(heap, name)` looks through `PATH`, whose folders may stand in quotes on Windows, and adds the `.exe`, and passes over a folder that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
+  - Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the current folder first.
+- The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and one of more than 258 units is an `InvalidPath`.
+  - Cost: `hype test` runs no test of a package in such a folder.
+- A child has this program's environment, and `vars` adds to it or takes the place of a variable there, or takes one away by no value.
+  - Refused: an environment written whole, by which who sets one variable forgets another, as Windows starts little without `SystemRoot`.
+- `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's ends ignored, `wait` and `stop` do.
+- A `.bat` or a `.cmd` is an `InvalidPath`: `cmd.exe` splits arguments by [rules no quoting meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/).
+  - Refused: quoting that is right most of the time.
+- The standard input is an effect of its own, `In`: `read`, `is_ready`, which says whether a read would wait for who writes it, and `read_text(heap)` over the first, which reads to the end. A program that has work to do while nobody asks it anything, as a server of an editor, asks the second between two pieces of it.
+- A `read` of the input is given room for 4 bytes or more, and less is a panic on each system: a Windows console gives characters, and what did not fit would have to be kept with no owner.
+- **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. An implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
+- **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the parent holds, where a copy takes 4.6 ms at 400 MB ([measured](../../../../docs/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.
+  - Cost: the thread that starts a child stops until its program has begun.
+- **Linux 5.9 is the oldest a child is started on**, which has [`close_range`](https://man7.org/linux/man-pages/man2/close_range.2.html): it closes the files this program was itself started with.
+  - Refused: leaving those open with no word, as Rust and Go do.
+- **macOS starts a child by `posix_spawn`, and a `kqueue` says that it ended**, asked by `poll` beside the two pipes, so it is one wait with Linux's. A child that ended before it was asked for is not found, and the queue is then made readable by hand.
+- **Windows starts a child by `CreateProcessW`, with named pipes**, as an anonymous one has no wait. It waits for both by a read of no bytes from each, which takes nothing, so no state lives between two calls. What is there is asked of [`PeekNamedPipe`](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe) before and after, as a program may write no bytes, which ends such a read too.
+  - Refused: `NtCreateNamedPipeFile`, by which Rust needs no name, of a second library.
+- **What is left of a child's outputs is counted as it ends**, and no more is read, so a program it left behind that never stops writing holds nobody.
+- **The interpreter starts no child**, and says so. What holds the code is `tests/cases/packages/children`, a program that starts itself, and the tests here.

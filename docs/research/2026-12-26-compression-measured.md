@@ -1,6 +1,6 @@
 # zstd in Hype, measured
 
-2026-12-26. For [`hype.compress`](../../library/compress/AGENTS.md#zstd). On x86-64 Linux, on a high-end laptop processor, on one core.
+2026-12-26. For [`hype.compress`](../../library/compress/src/zstd/AGENTS.md). On x86-64 Linux, on a high-end laptop processor, on one core.
 
 ## Unpacking
 

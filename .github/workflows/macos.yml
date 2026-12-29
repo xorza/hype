@@ -2,7 +2,7 @@ name: macOS
 run-name: macOS, for run ${{ inputs.run }}
 
 # The job `macos` of `ci.yml` starts it by the token of its run, and so nobody is told where GitHub has no Mac for it:
-# `AGENTS.md`, "macOS has a workflow of its own".
+# `.github/AGENTS.md`, "macOS has a workflow of its own".
 on:
   workflow_dispatch:
     inputs:

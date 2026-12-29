@@ -1,6 +1,6 @@
 # Unicode's rules for text
 
-`hype.unicode`: where a text may be cut, when two texts are the same, and in which order one is drawn that runs from right to left. Nothing is built yet. It needs no package but `core`. The facts are [here](../research/2026-12-27-time-zones-and-unicode-text.md#unicodes-rules-for-text). [Fonts and text layout](../todo.md) stand on it.
+`hype.unicode`: where a text may be cut, when two texts are the same, and in which order one is drawn that runs from right to left. It needs no package but `core`. The facts are [here](../research/2026-12-27-time-zones-and-unicode-text.md#unicodes-rules-for-text). [Fonts and text layout](../todo.md) stand on it.
 
 ## Why
 
@@ -64,45 +64,46 @@ impl Bidi {
 export struct Run { export range: Range<usize>, export direction: Direction }
 ```
 
-Each module has its iterator with it, and `tables.hype` finds a character in the files of `assets/`, for all of them. `UNICODE_VERSION` is exported as `core`'s is.
+Each module has its iterator with it, and `tables.hype` finds a character in the files of `assets/`, for all of them.
 
 ## Decided
 
 **Where a text is cut**
 
 - **What is cut is given as parts of the text, each a `&Str`**, as the crate `unicode-segmentation` does, and not as places, as ICU does. Lines are the exception, as a break has a kind, and a line is made of many.
-- **There is no type for a cursor.** `graphemes(&text[at..])` goes on from a place and `graphemes(&text[..at]).rev()` goes back, as a cut at a boundary [moves no other](../research/2026-12-27-time-zones-and-unicode-text.md#tried), for words too. Refused: a second set of functions with a place in the whole text, as `GraphemeCursor`. Cost: `at` has to be a
-  boundary, which one that came from these functions is.
-- **Graphemes are the extended ones alone**, as the standard advises for all general use. Refused: the older ones behind a `bool`, as `unicode-segmentation` has.
-- **`word_parts` gives what stands between words too**, as a double click on a space selects it. `is_word` picks the words. Refused: a second function that gives words alone.
-- **The rules are the standard's own, with nothing changed for a language.** Another, as looser breaking of lines for Japanese, waits for a program.
-- **No dictionary**, as those of ICU4X are megabytes, so a line of Thai, Lao, Khmer or Burmese breaks at spaces alone, and their words, as those of Chinese and most of Japanese, are cut at each grapheme. Cost: a double click there selects one letter, and a line of Thai that is too long breaks between two graphemes, which layout sees to.
-  It can be a package of its own later.
+- **There is no type for a cursor.** `graphemes(&text[at..])` goes on from a place and `graphemes(&text[..at]).rev()` goes back, as a cut at a boundary [moves no other](../research/2026-12-27-time-zones-and-unicode-text.md#tried), for words too.
+  - Cost: `at` has to be a boundary, which one that came from these functions is.
+- **Graphemes are the extended ones alone**, as the standard advises for all general use.
+- **`word_parts` gives what stands between words too**, as a double click on a space selects it. `is_word` picks the words.
+- **The rules are the standard's own, with nothing changed for a language.**
+- **No dictionary**, as those of ICU4X are megabytes, so a line of Thai, Lao, Khmer or Burmese breaks at spaces alone, and their words, as those of Chinese and most of Japanese, are cut at each grapheme.
+  - Cost: a double click there selects one letter, and a line of Thai that is too long breaks between two graphemes, which layout sees to.
 - **`std.terminal.cells` stays as it is**, by [its own reason](../../library/std/AGENTS.md): a terminal counts characters.
 
 **When two texts are the same**
 
-- **`==` compares bytes, as ever, and a program that wants more brings both to one form.** Refused: `==` by meaning, as Swift has it, by which a comparison goes through tables and two equal texts have other lengths.
-- **A function for each form**, so a program with `nfc` has none of the tables of `nfkc`. Refused: a value that names the form, as Go's `norm.NFC`, by which it has all.
+- **`==` compares bytes, as ever, and a program that wants more brings both to one form.**
+  - Refused: `==` by meaning, as Swift has it, by which a comparison goes through tables and two equal texts have other lengths.
+- **A function for each form**, so a program with `nfc` has none of the tables of `nfkc`.
 - **The documentation says NFC for what is kept and compared, and warns of NFKC**, which makes `x²` into `x2`.
-- **Marks are put in order with no memory**, by going over a row of them once for each class that is in it, 55 at the most. So a text of a million marks takes a time that grows with its length, and `nfd_chars` allocates nothing. Refused: a limit of 30 marks, as the standard's stream-safe form, which changes the text.
+- **Marks are put in order with no memory**, by going over a row of them once for each class that is in it, 55 at the most. So a text of a million marks takes a time that grows with its length, and `nfd_chars` allocates nothing.
 
 **Direction**
 
-- **`Bidi` takes a paragraph first, and then each line of it**, as the standard has it: levels are of the paragraph, and the order is of the line, which is not known before the text is broken. A paragraph is read once however often the window changes its width.
+- **`Bidi` takes a paragraph first, and then each line of it**, as the standard has it: levels are of the paragraph, and the order is of the line, which is not known before the text is broken.
 - **The direction of the paragraph is asked for and has no default**, as it is a decision of the program: `first_strong` finds it from the text, and what a text of digits alone has is up to the person's language.
 - **A run says its direction and no level**, as that is what a shaper takes, and the runs come in the order they are seen.
-- **`Bidi` keeps its lists, and `runs` fills the caller's**, so a frame allocates nothing. Refused: new lists at each call, as `unicode-bidi`. A paragraph with nothing from right to left in it is found in one pass and is one run.
+- **`Bidi` keeps its lists, and `runs` fills the caller's**, so a frame allocates nothing. A paragraph with nothing from right to left in it is found in one pass and is one run.
 
 **The package**
 
-- **Graphemes stand here with the rest, and not in `core`**, as Rust and Go have them outside of their libraries. Refused: `text.graphemes()` in `core`, as in Swift, which has no `assets/`, as the compilers hold its text, so some 60 KB of numbers in source would be read for every program. Cost: a program that edits text names a package, and who does not know of it cuts by `chars`.
+- **Graphemes stand here with the rest, and not in `core`**, as Rust and Go have them outside of their libraries.
+  - Refused: `text.graphemes()` in `core`, as in Swift, which has no `assets/`, as the compilers hold its text, so some 60 KB of numbers in source would be read for every program.
 - **Functions, and no methods of a `Str`**, as [no package but `core` adds one](../DESIGN.md) to a built-in type.
-- **A table for each module**, in two steps, 12 to 21 KB, so a program pays for what it calls. Refused: one for all, 34 KB in place of 65 where all are used, which a program that counts graphemes would have whole.
-- **They lie as bytes in `library/unicode/assets/`, by [`embed_bytes`](embed.md)**, written by `library/scripts/unicode.py` with those of `core` and `std`, so all are of one version, to which a test holds them. So the package comes after embedded files. Refused: numbers in Hype source, as `core` has its own, some 330 KB for the four that cut a text and
-  tell its direction, which is parsed in each build of each program that names the package. Cost: a changed table is not read in a diff, which the standard's cases are for.
-- **Each iterator goes forward and back in a time that grows with the text**, also over a million flags, where a search back from each for the first of its row would not. So what one has counted stays in it.
-- **It is written from the standard's rules and held to all of the standard's cases.** Refused: a translation of a crate, as the cases say more than a source to compare with.
+- **A table for each module**, in two steps, 12 to 21 KB, so a program pays for what it calls.
+- **They lie as bytes in `library/unicode/assets/`, by [`embed_bytes`](embed.md)**, written by `library/scripts/unicode.py` with those of `core` and `std`, so all are of one version, to which a test holds them. So the package comes after embedded files.
+- **Each iterator goes forward and back in a time that grows with the text**, also over a million flags, where a search back from each for the first of its row would not.
+- **It is written from the standard's rules and held to all of the standard's cases.**
 
 **Left out until a program needs one**: sentences; the order in which a country sorts names, whose table is larger than all of these together; scripts, which come with [fonts](../todo.md), and into this package; hyphens that a dictionary knows.
 
