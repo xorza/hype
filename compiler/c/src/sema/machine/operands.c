@@ -76,11 +76,7 @@ Word address_of(const Stack *stack, const Mir *mir, const Operand *of) {
         location.address = borrow_local(s, &stack->frame->locals, of->slot,
                                         local_cells(stack, mir, of->slot), mir->layouts[of->slot]);
     }
-    Word result = shifted(s, location);
-    if (!unsized(of->type)) {
-        (void)access_memory(s, result, layout_of(of->type), OBSERVE);
-    }
-    return result;
+    return shifted(s, location);
 }
 size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
     if (of->type.kind == ARRAY_TYPE) {
@@ -114,13 +110,16 @@ Word operand_word(const Mir *mir, const Stack *stack, const Operand *op) {
     const Cells at = source_of(mir, stack, op, laid_out(8, 8));
     return get_word(stack->storage, at);
 }
-static uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size) {
-    const uint64_t bits = get_number(s, at, size);
-    if ((type.kind == BOOLEAN && bits > 1) ||
-        (type.kind == CHARACTER && (bits > 0x10ffff || (bits >= 0xd800 && bits <= 0xdfff)))) {
+uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size) {
+    const uint64_t raw = get_number(s, at, size), bits = raw & mask_of(type);
+    // The bits of its bytes past the type's own say its sign alone.
+    const unsigned above = 64U - 8U * (unsigned)size;
+    if ((size && raw != (stored_bits(type, bits) << above) >> above) ||
+        (type.kind == BOOLEAN && raw > 1) ||
+        (type.kind == CHARACTER && (raw > 0x10ffff || (raw >= 0xd800 && raw <= 0xdfff)))) {
         storage_error(s, BAD_VALUE);
     }
-    return bits & mask_of(type);
+    return bits;
 }
 uint64_t read_value(const Mir *mir, const Stack *stack, const Operand *op) {
     if (op->slot == SIZE_MAX && op->kind != TEXT_OPERAND) {

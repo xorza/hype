@@ -306,6 +306,10 @@ Cells access_memory(Storage *s, Word address, Layout layout, AccessMode mode) {
         return (Cells){0};
     }
     if (!address.address && !layout.size) {
+        if (layout.alignment > 1 && address.bits % layout.alignment) {
+            storage_error(s, MISALIGNED);
+            return (Cells){0};
+        }
         return s->constants;
     }
     const Allocation *a = block_at(s, address);

@@ -1,9 +1,10 @@
 use core.cmp.Eq
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, U32}
-use value.Value
+use value.{Value, int}
 use value.bin_op.bit
+use value.int.extend
 use value.layout.{BOOL, CHAR, Layout, POINTER}
 
 /// What the bits of a value that fits a register stand for.
@@ -58,6 +59,31 @@ impl Scalar {
         }
     }
 
+    /// The bits as a register holds them of those in memory, `raw`, or `None` where they are no value of it.
+    pub fn read(self: Self, raw: u64) -> Option<u64> {
+        let bits = match self {
+            .Bool => if raw <= 1 { raw } else { return None },
+            .Char => if char_of(raw) is Some(_) { raw } else { return None },
+            .Int(ty) => {
+                let bits = extend(ty, raw)
+                // The bits of its bytes past the type's own say its sign alone.
+                let stored = bits << 64 - 8 * self.size() >> 64 - 8 * self.size()
+                if stored == raw { bits } else { return None }
+            },
+            .Float(..) | .Pointer | .Unit => raw,
+        }
+        Some(bits)
+    }
+
+    /// Whether each number that its bytes hold is a value of it.
+    pub fn takes_all(self: Self) -> bool {
+        match self {
+            .Bool | .Char => false,
+            .Int(ty) => ty.bits() == 8 * self.size(),
+            .Float(..) | .Pointer | .Unit => true,
+        }
+    }
+
     /// The value the bits are. An address is no value: where it points is the machine's.
     pub fn value(self: Self, bits: u64) -> Value {
         match self {
@@ -97,5 +123,39 @@ export fn bits_of(value: Value) -> u64 {
         .Param(..) | .Named(..) | .Infer(..) => {
             panic("a parameter is a value of an instance alone")
         },
+    }
+}
+
+test "what lies in memory is a value of its type or none" {
+    let of = |name: &Str| Scalar.Int(int.named(name))
+    let cases = [
+        (scalar: Scalar.Bool, raw: 1_u64, bits: Some(1_u64), takes_all: false),
+        (scalar: Scalar.Bool, raw: 2, bits: None, takes_all: false),
+        (scalar: Scalar.Char, raw: 0x10_ffff, bits: Some(0x10_ffff), takes_all: false),
+        (scalar: Scalar.Char, raw: 0xd800, bits: None, takes_all: false),
+        (scalar: of("u3"), raw: 7, bits: Some(7), takes_all: false),
+        (scalar: of("u3"), raw: 8, bits: None, takes_all: false),
+        // Below zero the byte has the sign in each bit above the type's.
+        (scalar: of("i3"), raw: 0xff, bits: Some(0xffff_ffff_ffff_ffff), takes_all: false),
+        (scalar: of("i3"), raw: 0x07, bits: None, takes_all: false),
+        (scalar: of("i3"), raw: 4, bits: None, takes_all: false),
+        (scalar: of("i32"), raw: 0x8000_0000, bits: Some(0xffff_ffff_8000_0000), takes_all: true),
+        (scalar: of("u33"), raw: 0x2_0000_0000, bits: None, takes_all: false),
+        (
+            scalar: of("i64"),
+            raw: 0x8000_0000_0000_0000,
+            bits: Some(0x8000_0000_0000_0000),
+            takes_all: true,
+        ),
+        (
+            scalar: Scalar.Float(FloatType.F32),
+            raw: 0xffff_ffff,
+            bits: Some(0xffff_ffff),
+            takes_all: true,
+        ),
+    ]
+    for (scalar:, raw:, bits:, takes_all:) in &cases {
+        assert(scalar.read(*raw) == *bits)
+        assert(scalar.takes_all() == *takes_all)
     }
 }

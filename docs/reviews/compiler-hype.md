@@ -1729,20 +1729,9 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 3. What a reference of a comptime value refers to
-
-Files: `sema/machine.hype`, `machine/{memory,kept}.hype`, `value/scalar.hype`. **C** for the length of a slice, and for the values of a kept struct.
-
-- [ ] **Safe code faults at run time** (run: a `&u32` to 4096 is kept, and `*X` ends the program by a segmentation fault; C refuses it as it is made). `.Ref`, `machine.hype:844`, checks nothing. After the place is found it asks `memory.check(at, size)`, with the length of a slice
-  counted. The question for the alignment stays.
-- [ ] **A slice longer than its data is kept** (run, both compilers: 1,000 values of a table of 2 print what lies behind it). `machine/kept.hype:203-222` returns before it checks. Compute the size first, and for a `.Ref` check it and the alignment before either return.
-- [ ] A `bool`, a `char` or a `u3` in a kept struct is not held to its type (read). `Kept.reach` reads those one by one by `Scalar.read`, which `Machine.scalar` and `Machine.result` use too.
-- [ ] A block that was asked for with an alignment of 16 is refused as if it held a `fn` (read, `kept.hype:127`). `BlockData.align` is the largest of what the block is kept for, and `ALIGN_MAX` goes.
-- [ ] Tests: one value for each in `tests/cases/check/err_comptime_undefined.hype`; a table over what a kept reference leads to in a new `machine/kept/tests.hype`; a table over `Scalar.read`.
-
 ## Batch 4. The memory of a run
 
-Files: `sema/machine/{allocation,memory,pointer,stack}.hype`, `machine.hype`, `machine/memory/tests.hype`, `sema/AGENTS.md`. Needs batch 3. C is right already.
+Files: `sema/machine/{allocation,memory,pointer,stack}.hype`, `machine.hype`, `machine/memory/tests.hype`, `sema/AGENTS.md`.. C is right already.
 
 - [ ] **The leftover bytes of a pointer are read as a number** (run: H computes, C refuses). A byte has a `Mark`, a pointer's word its identity and offset. A copy out of data writes the bytes of its links so.
 - [ ] **Pointers written out of order take quadratic time that no fuel counts** (run: 25,000 in 0.51 s, 50,000 in 1.8, 100,000 in 6.8, 200,000 in 29.7; C 0.21). The list goes, with `Written`, `replace_pointers`, `forget`, `LIST_KEPT_BYTES` and `each_pointer`. With it goes a freed block that kept its list
@@ -2116,6 +2105,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 ## Changed
 
 - **Batch 1, a coerced `&mut` and a closure called by its name.** The borrow check makes a loan in two phases a `&mut` at the first use of what holds it, a statement as well as a call (`activate`, `borrowck/loans.hype`), which is rustc's own rule. So the checker keeps `lend` and has no `reserve`: one place holds for every maker of such a loan. The assertion of `pass_statement` would be wrong, as a call of an intrinsic is a statement that takes such a loan. The bootstrap refused the closure already.
+- **Batch 3, the alignment and the tests of `Kept`.** `.Ref` asks for the alignment too, as `from_parts` makes a reference that nothing held to it, and the bootstrap asks the same of a slice, a `dyn` and an address that is a number. What a kept reference leads to is a value each in `err_comptime_undefined.hype`, which holds both compilers, and not a table in a new `machine/kept/tests.hype`, which would hold one.
 
 ## Looked at, and not taken
 

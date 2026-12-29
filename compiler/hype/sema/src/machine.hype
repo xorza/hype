@@ -32,10 +32,9 @@ use types.vtable.vtable
 use value.Value
 use value.bin_op.BinOp
 use value.conversion.ConvertTy
-use value.int.extend
 use value.layout.Layout
 use value.panic_kind.PanicKind
-use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, char_of, scalar_of}
+use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use value.symbol.Symbol
 use value.un_op.{UnOp, mul_add}
 use value.undefined.Undefined
@@ -605,19 +604,7 @@ impl Machine {
             _ => { panic("an operand that is computed with fits a register") },
         }
         let raw = self.memory.read(at, scalar.size())?
-        let is_valid = match scalar {
-            .Bool => raw <= 1,
-            .Char => char_of(raw) is Some(_),
-            .Int(..) | .Float(..) | .Pointer | .Unit => true,
-        }
-        if !is_valid {
-            fail Undefined.Invalid
-        }
-        // Held extended to its bytes, which a narrower read cuts off.
-        let bits = match scalar {
-            .Int(ty) => extend(ty, raw),
-            _ => raw,
-        }
+        let bits = scalar.read(raw) else { fail Undefined.Invalid }
         Ok((scalar:, bits:))
     }
 
@@ -732,11 +719,8 @@ impl Machine {
                 if self.memory.has_pointers(at, size) {
                     fail Unkept.Address
                 }
-                let bits = self.memory.read(at, scalar.size())?
-                let bits = match scalar {
-                    .Int(ty) => extend(ty, bits),
-                    _ => bits,
-                }
+                let raw = self.memory.read(at, scalar.size())?
+                let bits = scalar.read(raw) else { fail Unkept.Undefined(Undefined.Invalid) }
                 return Ok(Returned.Value(scalar.value(bits)))
             },
         }
@@ -843,6 +827,10 @@ impl Machine {
             // To a slice, with its number of values after where it is.
             .Ref(place:, ..) => {
                 let lent = self.place(body, place)?
+                // It refers to a whole value where one may be, whoever reads that through it.
+                let layout = Machine.measured(program, lent.ty, lent.len)?
+                self.memory.check(lent.at, layout.size)?
+                self.memory.aligned(lent.at, layout.align)?
                 self.memory.write_pointer(to, lent.at)?
                 if lent.len is Some(len) {
                     self.write_second(to, len)?

@@ -406,22 +406,61 @@ static void offset_pointer(const Stack *stack, const Mir *mir, const Instruction
         put_word(dest, result);
     }
 }
-static const VTable *dynamic_table(const Checked *checked, const Stack *stack, const Mir *mir,
-                                   const Operand *obj) {
-    const Cells at = place_cells(stack, mir, obj->slot, obj->field, laid_out(16, 8), OBSERVE);
-    const uint64_t address = get_number(stack->storage, cells_at(at, 8), 8);
+// The table at an address, which is one of the type `object`.
+static const VTable *table_of(const Checked *checked, Storage *s, uint64_t address, Type object) {
     const VTable *table = table_at(checked, address);
-    Type object = reference(obj->type) || pointer(obj->type) ? *element_of(obj->type) : obj->type;
-    if (!table || stack->storage->fault) {
-        storage_error(stack->storage, BAD_VALUE);
+    if (!table || s->fault) {
+        storage_error(s, BAD_VALUE);
         return NULL;
     }
     object.threads = table->object.threads;
     if (!written_alike(table->object, object)) {
-        storage_error(stack->storage, BAD_VALUE);
+        storage_error(s, BAD_VALUE);
         return NULL;
     }
     return table;
+}
+static const VTable *dynamic_table(const Checked *checked, const Stack *stack, const Mir *mir,
+                                   const Operand *obj) {
+    const Cells at = place_cells(stack, mir, obj->slot, obj->field, laid_out(16, 8), OBSERVE);
+    const uint64_t address = get_number(stack->storage, cells_at(at, 8), 8);
+    const Type object =
+        reference(obj->type) || pointer(obj->type) ? *element_of(obj->type) : obj->type;
+    return table_of(checked, stack->storage, address, object);
+}
+static uint64_t table_word(const Checked *checked, const VTable *table, size_t index) {
+    return read_bits((const unsigned char *)checked->constants.data + table->offset + index * 8, 8);
+}
+// The address of what the operand is, which is a whole value there: `second` is the word after the
+// address of one whose type states no size.
+static Word lent_address(const Checked *checked, const Stack *stack, const Mir *mir,
+                         const Operand *of, uint64_t second) {
+    Storage *s = stack->storage;
+    const Word at = address_of(stack, mir, of);
+    Layout layout = laid_out(0, 1);
+    if (!unsized(of->type)) {
+        layout = layout_of(of->type);
+    } else if (of->type.kind == SLICE_TYPE || of->type.kind == STR_TYPE) {
+        if (of->type.kind == SLICE_TYPE) {
+            layout = layout_of(*element_of(of->type));
+        } else {
+            layout.size = 1;
+        }
+        if (layout.size && second > SIZE_MAX / layout.size) {
+            storage_error(s, PAST_END);
+            return (Word){0};
+        }
+        layout.size *= (size_t)second;
+    } else {
+        const VTable *table = table_of(checked, s, second, of->type);
+        if (!table) {
+            return (Word){0};
+        }
+        layout = laid_out((size_t)table_word(checked, table, TABLE_SIZE),
+                          (size_t)table_word(checked, table, TABLE_ALIGNMENT));
+    }
+    (void)access_memory(s, at, layout, OBSERVE);
+    return at;
 }
 static const Function *dynamic_callee(const Checked *checked, const Stack *stack, const Mir *mir,
                                       const Instruction *i) {
@@ -619,8 +658,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                     if (!table) {
                         return;
                     }
-                    const unsigned char *data = (const unsigned char *)checked->constants.data;
-                    bytes = read_bits(data + table->offset + i->data.constant * 8, 8);
+                    bytes = (size_t)table_word(checked, table, i->data.constant);
                 } else if (query.kind == SLICE_SIZE) {
                     const Cells descriptor = place_cells(
                         stack, mir, i->args[0].slot, i->args[0].field, laid_out(16, 8), OBSERVE);
@@ -669,8 +707,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 return;
             }
             if (dest.bytes) {
-                const Word ptr = i->at->kind == OWN ? address_of(stack, mir, &i->args[0])
-                                                    : operand_word(mir, stack, &i->args[0]);
+                const Word ptr = i->at->kind == OWN
+                                     ? lent_address(checked, stack, mir, &i->args[0], 0)
+                                     : operand_word(mir, stack, &i->args[0]);
                 put_word(dest, ptr);
                 put_number(cells_at(dest, 8), 8, i->data.table->offset);
             }
@@ -684,16 +723,17 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         case ADDRESS:
             if (dest.bytes) {
                 const Operand *of = &i->args[0];
+                const uint64_t second = unsized(of->type) ? sequence_length(stack, mir, of) : 0;
                 Word ptr = {0};
                 if (of->slot == SIZE_MAX) {
                     const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
                     ptr = borrow_data(s, i->data.constant, layout_of(of->type),
                                       (DataSource){.kind = GLOBAL_BYTES, .expr = value});
                 } else {
-                    ptr = address_of(stack, mir, of);
+                    ptr = lent_address(checked, stack, mir, of, second);
                 }
                 if (unsized(of->type)) {
-                    put_number(cells_at(dest, 8), 8, sequence_length(stack, mir, of));
+                    put_number(cells_at(dest, 8), 8, second);
                 }
                 put_word(dest, ptr);
             }

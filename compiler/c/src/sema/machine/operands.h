@@ -19,6 +19,8 @@ Cells place_cells(const Stack *stack, const Mir *mir, size_t slot, const Project
 Word address_of(const Stack *stack, const Mir *mir, const Operand *of);
 size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of);
 Word operand_word(const Mir *mir, const Stack *stack, const Operand *op);
+// The bits of a value of the type that lies there, or a fault where they are none of it.
+uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size);
 uint64_t read_value(const Mir *mir, const Stack *stack, const Operand *op);
 Text text_value(const Mir *mir, const Stack *stack, const Operand *op);
 void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *value);

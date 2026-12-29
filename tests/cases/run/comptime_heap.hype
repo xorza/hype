@@ -1,17 +1,19 @@
 //- package.hon
 Package(
     name: "corpus.comptime_heap",
+    has_unsafe: true,
     allow_unsafe: ["hype.std"],
     dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
 // which is the program's data.
-use core.alloc.Heap
+use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.map.Map
 use core.marker.Copy
 use core.mem.size_of
+use core.slice.from_parts
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
@@ -166,6 +168,17 @@ struct Outer { inner: Option<&Gen<u8>>, n: i32 }
 impl Copy for Outer { }
 comptime OUTER = fn(heap: Heap) -> &Outer { Box.new(heap, Outer(inner: None, n: 1)).leak() }
 
+// A block that was asked for with a wider alignment than its values have.
+comptime WIDE = fn(heap: Heap) -> &[u16] {
+    let bytes = heap.alloc(4, 16)
+    let p: *mut u16 = bytes.cast()
+    unsafe {
+        *p = 258
+        *p.add(1) = 772
+        from_parts(p, 2)
+    }
+}
+
 fn main{Out}(heap: Heap) {
     print_leaked(heap)
     comptime DISTINCT = fn(heap: Heap) -> usize {
@@ -183,6 +196,7 @@ fn main{Out}(heap: Heap) {
     Out.print(
         "${PRIME_COUNT} ${size_of<Array<u8, PRIME_COUNT>>()} ${DISTINCT} ${DIGITS[0]} ${DIGITS[3]}",
     )
+    Out.print("${WIDE.len()} ${WIDE[0]} ${WIDE[1]}")
     Out.print("${*REFS.a} ${*REFS.b} ${NO_ATOMIC is None} ${OUTER.n}")
     match PARSED {
         Ok(longest) => Out.print(longest),

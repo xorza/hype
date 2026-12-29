@@ -2,6 +2,7 @@
 #include "lower.h"
 #include "sema/check/comptime.h"
 #include "sema/machine/interpret.h"
+#include "sema/machine/operands.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -203,7 +204,19 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     }
     const Cells at = cells_at(block->cells, offset);
     const Word word = get_word(s, at);
-    if (!word.address) {
+    const Type elem = of.kind == STR_TYPE     ? primitive("u8")
+                      : of.kind == SLICE_TYPE ? *element_of(of)
+                                              : of;
+    const Layout part = layout_of(elem);
+    const size_t count = unsized(of) ? (size_t)get_number(s, cells_at(at, 8), 8) : 1;
+    if (part.size && count > SIZE_MAX / part.size) {
+        storage_error(s, PAST_END);
+    }
+    // A pointer may lead anywhere, and a reference leads to a whole value, whatever made it.
+    if (reference(type)) {
+        (void)access_memory(s, word, laid_out(count * part.size, part.alignment), OBSERVE);
+    }
+    if (!word.address || s->fault) {
         return;
     }
     const StoredBlock to = stored_block(s, word);
@@ -226,47 +239,44 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
                        "gives what lives on";
         return;
     }
-    const Type elem = of.kind == STR_TYPE     ? primitive("u8")
-                      : of.kind == SLICE_TYPE ? *element_of(of)
-                                              : of;
     if (!copyable(elem)) {
         keep->reason = combine(
             s->arena, "` refers to `", elem.name,
             "` that comptime code made, which is no data of the program, as it is not `Copy`");
         return;
     }
-    const size_t stride = layout_of(elem).size;
-    const size_t count = unsized(of) ? (size_t)get_number(s, cells_at(at, 8), 8) : 1;
-    if (to.offset > to.layout.size || (stride && count > (to.layout.size - to.offset) / stride)) {
-        storage_error(s, PAST_END);
-        return;
-    }
     KeptBlock *saved = *to.saved;
     if (!saved) {
-        if (to.layout.alignment > 8) {
-            keep->reason =
-                "` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does";
-            return;
-        }
         saved = NEW(s->arena, KeptBlock, 1);
-        *saved = (KeptBlock){
-            .cells = to.cells, .layout = laid_out(0, to.layout.alignment), .next = keep->blocks};
+        *saved = (KeptBlock){.cells = to.cells, .layout = laid_out(0, 1), .next = keep->blocks};
         *to.saved = saved;
         keep->blocks = saved;
     }
     link->block = saved;
     saved->incoming++;
-    const size_t end = to.offset + count * stride;
+    const size_t end = to.offset + count * part.size;
     if (saved->layout.size < end) {
         saved->layout.size = end;
     }
+    // The widest of its values', which the block may have been asked for with more than.
+    if (saved->layout.alignment < part.alignment) {
+        saved->layout.alignment = part.alignment;
+    }
     reach(keep, saved, to.offset, elem, count);
 }
-static void retain_numbers(Retention *keep, Cells at, size_t size) {
+static void retain_numbers(Retention *keep, Cells at, Type type, size_t count) {
     Storage *s = keep->storage;
-    if (!check_bytes(s, at, size) && s->fault == POINTER_AS_NUMBER) {
+    const size_t size = layout_of(type).size;
+    if (!check_bytes(s, at, count * size) && s->fault == POINTER_AS_NUMBER) {
         s->fault = NO_FAULT;
         keep->reason = "` holds the address of a pointer, which is known as the program runs";
+        return;
+    }
+    // Of some types not all that the bytes hold is a value.
+    if (type.kind == BOOLEAN || type.kind == CHARACTER || type.bits != 8 * size) {
+        for (size_t i = 0; i < count && !s->fault; i++) {
+            (void)typed_bits(s, cells_at(at, i * size), type, size);
+        }
     }
 }
 static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type type) {
@@ -308,7 +318,7 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         // A zero-sized closure still has a type a constant may not retain.
         const size_t count = stride ? item->count : 1;
         if (is_number(item->element)) {
-            retain_numbers(keep, cells_at(item->block->cells, item->offset), count * stride);
+            retain_numbers(keep, cells_at(item->block->cells, item->offset), item->element, count);
         }
         for (size_t i = 0; i < count && !is_number(item->element) && !refused(keep); i++) {
             retain_item(keep, item->block, item->offset + i * stride, item->element);
@@ -375,7 +385,7 @@ static Expr *keep_value(Checker *c, Storage *s) {
     KeptBlock root = {.cells = s->root, .layout = layout};
     Retention keep = {.storage = s, .blocks = &root};
     if (is_number(type) || type.kind == UNIT) {
-        retain_numbers(&keep, s->root, layout.size);
+        retain_numbers(&keep, s->root, type, 1);
         if (refused(&keep)) {
             return refuse_value(c, &keep);
         }

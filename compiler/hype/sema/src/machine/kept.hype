@@ -1,6 +1,6 @@
 //! What a result refers to, as comptime keeps it.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.{Eq, Ord, max}
 use core.hash.Hash
 use core.map.Map
 use core.marker.Copy
@@ -9,19 +9,17 @@ use core.set.Set
 use core.vec.Vec
 use machine.{BlockData, Unkept}
 use machine.memory.Memory
-use machine.pointer.Pointer
+use machine.pointer.{Pointer, product}
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.ty.TyId
 use syntax.node.Mutability
 use syntax.number_type.IntType
-use types.layouts.{array_len, elem, field_slot, known_layout, variant_field_slot}
+use types.layouts.{array_len, elem, field_slot, known_layout, repr, variant_field_slot}
+use value.layout.Layout
 use value.scalar.{PAIR_SECOND, Scalar}
 use value.undefined.Undefined
-
-/// The widest alignment of a value.
-comptime ALIGN_MAX = 8_u64
 
 /// The result of a run and each block of the heap that it refers to, through however many others: as
 /// much of one as the references to it say.
@@ -45,6 +43,8 @@ local struct Kept {
 struct Part {
     start: Pointer,
     size: u64,
+    /// The widest alignment of the values that it is kept for, which the block may have been asked for with more than.
+    align: u64,
     /// The references that the result reaches in it, each at its offset.
     links: Vec<Link>,
 }
@@ -70,8 +70,8 @@ impl Kept {
         ty: TyId,
     ) -> Result<Kept, Unkept> from (memory, program) {
         let heap = program.heap
-        let size = known_layout(program, ty).size
-        let result = Part(start: at.start(), size:, links: Vec.new(heap))
+        let Layout(size:, align:) = known_layout(program, ty)
+        let result = Part(start: at.start(), size:, align:, links: Vec.new(heap))
         mut kept = Kept(
             memory:,
             program:,
@@ -124,15 +124,11 @@ impl Kept {
         mut blocks = Vec.new(self.program.heap)
         for place in &self.order {
             let part = &self.parts[*place]
-            let align = self.memory.align(part.start)
-            if align > ALIGN_MAX {
-                fail Unkept.Reference
-            }
             mut data = self.constant(part)?
-            while u64.from(data.bytes.len()) % align != 0 {
+            while u64.from(data.bytes.len()) % part.align != 0 {
                 data.bytes.push(0)
             }
-            blocks.push(BlockData(align:, data: data.move()))
+            blocks.push(BlockData(align: part.align, data: data.move()))
         }
         Ok(blocks.move())
     }
@@ -152,7 +148,8 @@ impl Kept {
         if size == 0 {
             return Ok(None)
         }
-        let (is_shared:, pointee:) = match program.types[ty] {
+        // Of a pointer there is no `reference`.
+        let (reference:, pointee:) = match program.types[ty] {
             .ArrayTy(elem:, ..) => {
                 let len = array_len(program, ty) else { panic("a type of a run states a length") }
                 open.push(Reached(of:, at:, ty: elem, count: len * count))
@@ -181,14 +178,29 @@ impl Kept {
                 }
                 return Ok(None)
             },
-            .Ref(mutability:, pointee:) => (is_shared: mutability == Mutability.Shared, pointee:),
-            .Ptr(pointee:, ..) => (is_shared: false, pointee:),
+            .Ref(mutability:, pointee:) => (reference: Some(mutability), pointee:),
+            .Ptr(pointee:, ..) => (reference: None, pointee:),
             .Fn(..) | .ExternFn(..) => { fail Unkept.Reference },
-            // A number is its bytes, each of which the run wrote.
-            _ => return match memory.bytes(at, count * size) {
-                Ok(_) => Ok(None),
-                Err(.PointerRead) => fail Unkept.Address,
-                Err(what) => fail Unkept.Undefined(what),
+            // A number is its bytes, each of which the run wrote, and those of some types are not all a value.
+            _ => {
+                match memory.bytes(at, count * size) {
+                    Ok(_) => { },
+                    Err(.PointerRead) => fail Unkept.Address,
+                    Err(what) => fail Unkept.Undefined(what),
+                }
+                let scalar = match repr(program, ty) {
+                    .Scalar(scalar) => scalar,
+                    _ => panic("a number fits a register"),
+                }
+                if !scalar.takes_all() {
+                    for nth in 0..count {
+                        let raw = memory.read(at.along(nth, size)?, size)?
+                        if scalar.read(raw) is None {
+                            fail Unkept.Undefined(Undefined.Invalid)
+                        }
+                    }
+                }
+                return Ok(None)
             },
         }
         let (elem:, count:) = match program.types[pointee] {
@@ -201,6 +213,13 @@ impl Kept {
             _ => (elem: pointee, count: 1_u64),
         }
         let to = memory.read_pointer(at)?
+        let Layout(size:, align:) = known_layout(program, elem)
+        let size = product(size, count) else { fail Unkept.Undefined(Undefined.OutOfBounds) }
+        // A pointer may lead anywhere, and a reference leads to a whole value, whatever made it.
+        if reference is Some(_) {
+            memory.check(to, size)?
+            memory.aligned(to, align)?
+        }
         if to.is_number() {
             return Ok(None)
         }
@@ -208,23 +227,16 @@ impl Kept {
         if memory.data_at(to)? is Some(_) {
             return Ok(None)
         }
-        if !is_shared {
+        if reference != Some(Mutability.Shared) {
             fail Unkept.Held
         }
         if !self.types.contains(&elem) {
             self.types.push(elem)
         }
-        let size = known_layout(program, elem).size
-        if size > 0 && count > !0_u64 / size {
-            fail Unkept.Undefined(Undefined.OutOfBounds)
-        }
-        let size = size * count
-        memory.check(to, size)?
         let of = self.place(to.start())
         let block = &mut self.parts[of]
-        if block.size < to.offset() + size {
-            block.size = to.offset() + size
-        }
+        block.size = max(block.size, to.offset() + size)
+        block.align = max(block.align, align)
         Ok(Some(Reached(of:, at: to, ty: elem, count:)))
     }
 
@@ -234,7 +246,7 @@ impl Kept {
             return *place
         }
         let place = self.parts.len()
-        self.parts.push(Part(start:, size: 0, links: Vec.new(self.program.heap)))
+        self.parts.push(Part(start:, size: 0, align: 1, links: Vec.new(self.program.heap)))
         self.places.insert(start, place).drop()
         place
     }
