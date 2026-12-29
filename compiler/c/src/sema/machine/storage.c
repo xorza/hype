@@ -6,14 +6,7 @@
 
 // A pointer carries a fresh allocation identity above the offset. Its bytes retain their
 // positions in the word, so a partial copy cannot turn the bits of a number into a pointer.
-enum {
-    BUCKETS = 16384,
-    HEADER_SIZE = 16,
-    MAX_ALIGNMENT = 4096,
-    UNSET_MARK = 0,
-    NUMBER_MARK = 1,
-    POINTER_MARK = 2
-};
+enum { BUCKETS = 16384, MAX_ALIGNMENT = 4096, UNSET_MARK = 0, NUMBER_MARK = 1, POINTER_MARK = 2 };
 struct Allocation {
     enum { STACK_STORAGE, HEAP_STORAGE, DATA_STORAGE } kind;
     Layout layout;
