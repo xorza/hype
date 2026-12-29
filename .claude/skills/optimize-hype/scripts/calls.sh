@@ -6,13 +6,15 @@ perf script -i "$T/p" -F brstacksym 2>/dev/null >"$T/s"
 python3 -I - "$T/s" "$2" "${3:-30}" <<'P'
 import collections, re, sys
 path, of, n = sys.argv[1], re.compile(sys.argv[2]), int(sys.argv[3])
-call = re.compile(r"(\S.*?)\+0x[0-9a-f]+/(.*?)\+0x[0-9a-f]+/[A-Z-]/\S*?/CALL/-\s*")
 callers, count = collections.Counter(), 0
 for line in open(path):
-    for m in call.finditer(line):
-        count += 1
-        if of.search(m[2]):
-            callers[m[1]] += 1
+    # Each is `from+0x1/to+0x2/P/-/-/9/CALL/-`, and a name may have a space or a `/`.
+    for one in line.split("/CALL/-")[:-1]:
+        way = re.split(r"\+0x[0-9a-f]+/", one)
+        if len(way) == 3:
+            count += 1
+            if of.search(way[1]):
+                callers[way[0].strip()] += 1
 found = sum(callers.values())
 if not found:
     sys.exit(f"none of {count} calls is of one")
