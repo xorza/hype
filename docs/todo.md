@@ -51,3 +51,4 @@ Later:
 - `Array.filled(0)` as one fill
 - failed `assert` out of loops
 - `Simd.le_each` without inversions
+- if .Variant == .. else 0; - conflicts with is?
