@@ -228,10 +228,9 @@ impl Allocating {
         }
         self.now = self.block_end + 1
         let needs = self.selected.ends[id.index()]
-        let operands = self.selected.own(block.end.operands(), needs)
         match block.end {
             .Branch(..) | .Return(..) => {
-                let reads = self.read(operands.own(), needs)
+                let reads = self.read(self.selected.of_end(self.function, id).own(), needs)
                 self.plan.ends[id.index()] = reads
             },
             .Jump(..) | .Stop => { },

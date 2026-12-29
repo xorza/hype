@@ -4,11 +4,18 @@
 
 use collections.id.Id
 use core.alloc.Heap
+use core.panic.panic
 use ir.function.{BlockId, End, Function, Origin}
 use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
+use machine.Machine
+use registers.Registers
+use select
+use select.Selected
+use sema.program.Program
 use sema.value.bin_op.BinOp
-use syntax.node.NodeId
+use syntax.node.{Linkage, NodeId}
 use syntax.number_type.IntType
+use target.platform.Target
 
 /// A function as it is written, a value at a time.
 pub struct Draft { pub function: Function, origin: Id<Origin> }
@@ -70,4 +77,19 @@ impl Draft {
         let args = self.function.push_list(args)
         self.give(Class.Nothing, Op.Call(callee: Callee.Function(Id.new(0)), args:))
     }
+}
+
+/// What the instructions of a function are taken as, with which registers.
+pub struct Chosen { pub registers: Registers, pub selected: Selected }
+
+/// Selects the instructions of a function of the program's own, which may be in `registers`. The program is any:
+/// it is asked of what C passes alone.
+pub fn chosen<M: Machine>(heap: Heap, function: &Function, registers: Registers) -> Chosen {
+    let program = Program.new(heap, Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    })
+    mut selected = Selected.new(heap)
+    let target = select.Target(program: &program, registers: &registers, linkage: Linkage.Own)
+    selected.select(&M.new(heap), target, function)
+    Chosen(registers: registers.move(), selected: selected.move())
 }

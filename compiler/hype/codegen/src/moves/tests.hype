@@ -102,9 +102,18 @@ fn moves_of_eight(heap: Heap) -> Moves {
 
 /// Holds that the steps of moves of values of a class leave each where its move goes, and gives how many they are.
 fn steps_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)]) -> usize {
-    mut list = moves_of_eight(heap)
+    mut of_class = Vec.new(heap)
     for (to:, from:) in moves {
-        to.add(&mut list, *from, class)
+        of_class.push((to: *to, from: *from, class:))
+    }
+    steps_of_each(heap, of_class.as_slice())
+}
+
+/// The same of values each of its own class.
+fn steps_of_each(heap: Heap, moves: &[(to: Goal, from: From, class: Class)]) -> usize {
+    mut list = moves_of_eight(heap)
+    for (to:, from:, class:) in moves {
+        to.add(&mut list, *from, *class)
     }
     mut actions = Vec.new(heap)
     list.write(Scratch(general: r(11), float: f(15)), &mut actions)
@@ -113,7 +122,7 @@ fn steps_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)]) -> usize
     for action in &actions {
         after.step(*action)
     }
-    for (to:, from:) in moves {
+    for (to:, from:, ..) in moves {
         let there = match *to {
             .To(.Reg(reg)) => after.regs[reg.index()],
             .To(.Memory(value)) => after.memory[value.index()],
@@ -246,6 +255,37 @@ test "a vector goes through no general register" fn(heap: Heap) {
             }
             assert(reg.is_float())
         }
+    }
+}
+
+test "a ring of vectors and one of words leave each other's place alone" fn(heap: Heap) {
+    let vectors = [
+        (to: float(1), from: From.Reg(f(2)), class: Class.V256),
+        (to: float(2), from: From.Reg(f(1)), class: Class.V256),
+    ]
+    let words = [
+        (to: memory(1), from: in_memory(2), class: Class.Word),
+        (to: memory(2), from: in_memory(1), class: Class.Word),
+    ]
+    let row = [(to: memory(4), from: in_memory(3), class: Class.Word)]
+    let (vectors:, words:, row:) = (
+        vectors: vectors.as_slice(),
+        words: words.as_slice(),
+        row: row.as_slice(),
+    )
+    let orders: Array<Array<&[(to: Goal, from: From, class: Class)], 3>, 4> = [
+        [vectors, words, row],
+        [words, vectors, row],
+        [row, vectors, words],
+        [row, words, vectors],
+    ]
+    for order in &orders {
+        mut moves = Vec.new(heap)
+        for part in order {
+            moves.push_all(*part)
+        }
+        // 3 for the vectors, 4 for the words and 2 for the one word.
+        assert(steps_of_each(heap, moves.as_slice()) == 9)
     }
 }
 

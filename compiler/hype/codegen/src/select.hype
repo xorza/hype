@@ -97,9 +97,14 @@ impl Selected {
         self.counts[value.index()] > 0
     }
 
-    /// The values of its own that an instruction reads, or a block's end, of the `operands` it has: a load that it does
+    /// The values that a block's end reads by itself, as [`Instruction.inputs`] are an instruction's.
+    pub fn of_end(self: &Self, function: &Function, block: BlockId) -> Operands {
+        self.own(function.blocks[block].end.operands(), self.ends[block.index()])
+    }
+
+    /// Those that an instruction or a block's end reads by itself, of the `operands` it has: a load that it does
     /// itself is read as its address, after the others.
-    pub fn own(self: &Self, operands: Operands, needs: Needs) -> Operands {
+    fn own(self: &Self, operands: Operands, needs: Needs) -> Operands {
         let Loaded(load:, is_first:) = needs.loaded else { return operands }
         mut own = Operands.one(operands.own()[if is_first { 1_usize } else { 0 }])
         for value in self.insts[load.index()].inputs.own() {
@@ -191,7 +196,11 @@ impl Selected {
                 let insts = function.blocks[block].insts
                 self.pair(machine, function, Op.Compare(test), insts.start(), insts.end())
             },
-            .Return(values) => self.passing(|to| to.results(target.registers, function, values)),
+            .Return(values) => {
+                let start = self.passes.len()
+                self.results(target.registers, function, values)
+                self.passed_from(start)
+            },
             .Jump(args:, ..) => {
                 for value in function.list(args) {
                     self.counts[value.index()] += 1
@@ -201,13 +210,11 @@ impl Selected {
             .Stop => return,
         }
         self.ends[block.index()] = needs
-        self.read(self.own(end.operands(), needs).own(), needs)
+        self.read(self.of_end(function, block).own(), needs)
     }
 
-    /// What passes the values that `pass` adds to those passed.
-    fn passing(self: &mut Self, pass: &fn(&mut Self)) -> Needs {
-        let start = self.passes.len()
-        pass(self)
+    /// What passes the values from `start` on of those passed, which it counts.
+    fn passed_from(self: &mut Self, start: usize) -> Needs {
         mut needs = Needs.any()
         needs.passed = Run.new(start, self.passes.len())
         for nth in needs.passed {
@@ -266,7 +273,9 @@ impl Selected {
                 return
             },
             .Call(callee:, args:) => {
-                mut needs = self.passing(|to| to.arguments(target, function, callee, args))
+                let start = self.passes.len()
+                self.arguments(target, function, callee, args)
+                mut needs = self.passed_from(start)
                 if callee is .Slot(..) | .Pointer(..) {
                     needs.operands[0] = Need.In(registers.table)
                 }
@@ -279,13 +288,13 @@ impl Selected {
                 needs
             },
             .Syscall(args:, ..) => {
-                mut needs = self.passing(|to| {
-                    let args = function.list(args)
-                    for nth in 0..args.len() {
-                        let to_reg = ArgLoc.Reg(registers.syscall[nth])
-                        to.passes.push(Pass(value: args[nth], to: to_reg))
-                    }
-                })
+                let start = self.passes.len()
+                let args = function.list(args)
+                for nth in 0..args.len() {
+                    let to = ArgLoc.Reg(registers.syscall[nth])
+                    self.passes.push(Pass(value: args[nth], to:))
+                }
+                mut needs = self.passed_from(start)
                 needs.lost = registers.syscall_lost
                 needs.result = Some(registers.results[0])
                 needs

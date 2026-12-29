@@ -14,9 +14,9 @@ use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Address, Class, Op, SwapWidth, Test, TurnWidth}
 use ir.lanes.{Lanes, VectorOp}
-use machine.{BranchStep, Machine, MemoryOperand, Place, Step}
+use machine.{BranchStep, Machine, MemoryOperand, Next, Place, Step}
 use needs.Need
-use reg.Reg
+use reg.{FpReg, Reg}
 use reg_set.{NO_REGS, RegSet}
 use sema.value.bin_op.BinOp
 use sema.value.int
@@ -26,6 +26,7 @@ use x86_64.assembler.{FP_TEMP, TEMP, X64Assembler}
 use x86_64.encoding.Size
 use x86_64.inst.{BinaryOp, Block, Cond, Inst, ShiftOp, UnaryOp}
 use x86_64.reg.{R12, RAX, RBP, RBX, RCX, RDX, RSP, XMM14}
+use x86_64.vector.second
 
 test "a comparison without a sign takes a second register" fn(heap: Heap) {
     let asm = X64Assembler.new(heap)
@@ -107,7 +108,7 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
         places: [Place.Reg(AnyReg.general(of)), Place.Const(0), Place.Const(0)],
         memory: None,
     )
-    asm.branch_by(step, yes, no, false)
+    asm.branch_by(step, yes, no, Next.No)
     asm.code.here() - start
 }
 
@@ -608,4 +609,69 @@ test "a place of the frame is named in the fewest bytes" fn(heap: Heap) {
     let at = asm.nearest(address.Address(base: RSP, index:, offset: 16))
     assert(at == address.Address(base: RBP, index:, offset: -16))
     assert(asm.nearest(address.Address.past(RAX, 8)) == address.Address.past(RAX, 8))
+}
+
+test "a loop begins at a multiple of 16" fn(heap: Heap) {
+    for before in 0_usize..33 {
+        mut asm = X64Assembler.new(heap)
+        asm.code.bytes.resize(before, 0)
+        asm.align_loop()
+        assert(asm.code.here() == (before + 15) / 16 * 16)
+    }
+}
+
+test "a fused product takes the form that its result's register is an operand of" fn(heap: Heap) {
+    let function = Function.new(heap)
+    let (a:, b:, c:) = (a: Id.new(0), b: Id.new(1), c: Id.new(2))
+    let reg = |number: u8| FpReg(number:)
+    // `a * b + c` of `xmm1`, `xmm2` and `xmm3`: `vfmadd213` is `rd = rn * rd + rm`, `vfmadd231` is `rd += rn * rm`.
+    for (op:, class:, size:, block:, last:) in &[
+        (
+            op: Op.MulAdd(a:, b:, c:),
+            class: Class.F32,
+            size: Size.Least,
+            block: Block.B16,
+            last: 1_u8,
+        ),
+        (op: Op.MulAdd(a:, b:, c:), class: Class.F64, size: Size.Wide, block: Block.B16, last: 1),
+        (
+            op: Op.VectorMulAdd(lanes: Lanes.F32, a:, b:, c:),
+            class: Class.V128,
+            size: Size.Least,
+            block: Block.B16,
+            last: 0,
+        ),
+        (
+            op: Op.VectorMulAdd(lanes: Lanes.F64, a:, b:, c:),
+            class: Class.V256,
+            size: Size.LongWide,
+            block: Block.B32,
+            last: 0,
+        ),
+    ] {
+        let fused = |form: u8, rd: u8, rn: u8, rm: u8| Inst.Packed(
+            of: second(form | *last),
+            size: *size,
+            rd: reg(rd),
+            rn: reg(rn),
+            rm: reg(rm),
+        )
+        let moved = Inst.MovFp(block: *block, rd: reg(4), rn: reg(1))
+        let is_step = |result: u8, insts: &[Inst]| {
+            let place = |number: u8| Place.Reg(AnyReg.float(reg(number)))
+            let step = Step(
+                function: &function,
+                op: *op,
+                class: *class,
+                result: Some(AnyReg.float(reg(result))),
+                places: [place(1), place(2), place(3)],
+                memory: None,
+            )
+            assert(is_written(heap, insts, &[], |asm, site| asm.write(step, site.move())))
+        }
+        is_step(1, &[fused(0xa8, 1, 2, 3)])
+        is_step(2, &[fused(0xa8, 2, 1, 3)])
+        is_step(3, &[fused(0xb8, 3, 1, 2)])
+        is_step(4, &[moved, fused(0xa8, 4, 2, 3)])
+    }
 }

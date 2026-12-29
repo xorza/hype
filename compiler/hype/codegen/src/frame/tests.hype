@@ -1,0 +1,157 @@
+//! Where a frame keeps what it holds, over functions and plans by hand.
+
+@when(test) module
+
+use any_reg.AnyReg
+use collections.id.Id
+use core.alloc.Heap
+use core.panic.assert
+use draft.{Chosen, Draft, chosen}
+use frame.{Frame, SIZE_MAX, bounded}
+use ir.function.{End, Function, Slot}
+use ir.inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use machine.Machine
+use plan.{Action, Plan}
+use reg.{FpReg, Reg}
+use select.Selected
+use sema.value.panic_kind.PanicKind
+use size.SIZE_PAST_ALL
+use target.platform.Os
+use x86_64.assembler.X64Assembler
+
+test "a frame is a multiple of 16 bytes up to its bound" {
+    assert(bounded(0, 0, 0) == Some(0))
+    assert(bounded(1, 0, 0) == Some(16))
+    assert(bounded(16, 0, 0) == Some(16))
+    assert(bounded(17, 0, 0) == Some(32))
+    // With one register above it, both are 16 bytes, then 32.
+    assert(bounded(0, 8, 0) == Some(8))
+    assert(bounded(8, 8, 0) == Some(8))
+    assert(bounded(9, 8, 0) == Some(24))
+    // 2^24 - 32, so 16 bytes above a frame are still below 2^24.
+    assert(SIZE_MAX == 16_777_184)
+    assert(bounded(16_777_169, 0, 0) == Some(16_777_184))
+    assert(bounded(16_777_184, 0, 0) == Some(16_777_184))
+    assert(bounded(16_777_185, 0, 0) == None)
+    assert(bounded(16_777_184, 8, 0) == None)
+    // The caller's bytes are above the frame.
+    assert(bounded(16_777_168, 0, 16) == Some(16_777_168))
+    assert(bounded(16_777_168, 0, 17) == None)
+    // A sum of sizes that saturated.
+    assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
+}
+
+test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut plan = Plan.new(heap)
+    let origin = Id.new(0)
+    for class in &[Class.Word, Class.V256, Class.F32, Class.V128, Class.Word] {
+        plan.spilled.push(function.insts.push(Inst(op: Op.Param, class: *class, origin:)))
+    }
+    let last = plan.spilled[4]
+    plan.spilled.truncate(4)
+    plan.came_on_stack.push((value: last, offset: 40))
+    mut selected = Selected.new(heap)
+    selected.passed_size = 8
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &selected, &plan))
+    // Each is named once, so the smaller ones are nearer to the end, the first of a size last. From the 8 bytes passed
+    // on: the vector of 32 bytes at a multiple of 16, that of 16, the float in 8, and the word.
+    let at = [72_u64, 16, 64, 48]
+    for nth in 0..4_usize {
+        assert(frame.spill(plan.spilled[nth]) == at[nth])
+    }
+    assert(frame.size == 80)
+    // Past the frame, and the two words above it.
+    assert(frame.spill(last) == 80 + 16 + 40)
+}
+
+/// The address of a new slot.
+fn slot(draft: &mut Draft, size: u64) -> ValueId {
+    let slot = draft.function.slots.push(Slot(size:, align: 8))
+    draft.give(Class.Word, Op.Slot(slot))
+}
+
+fn load(draft: &mut Draft, base: ValueId) -> ValueId {
+    let from = Address(base:, index: None, offset: 0)
+    draft.give(Class.Word, Op.Load(access: Access.Word, from:))
+}
+
+/// The frame of a function for x86-64, by a plan.
+fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Frame {
+    let registers = X64Assembler.registers(heap, Os.Linux)
+    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(function, &selected, plan))
+    frame
+}
+
+test "what is named most for its size is near the ends of a frame" fn(heap: Heap) {
+    mut draft = Draft.new(heap)
+    draft.block(&[]).drop()
+    mut plan = Plan.new(heap)
+    // The size of each slot, and how often it is named: 1/200 a byte, 1/2, 1/8 and 1/8.
+    for (size:, uses:) in &[
+        (size: 400_u64, uses: 2_usize),
+        (size: 120, uses: 60),
+        (size: 8, uses: 1),
+        (size: 8, uses: 1),
+    ] {
+        let base = slot(&mut draft, *size)
+        for _ in 0..*uses {
+            plan.actions.push(Action.Inst(load(&mut draft, base)))
+        }
+    }
+    draft.end(End.Stop)
+    let frame = laid_out(heap, &draft.function, &plan)
+    // The 128 bytes that the frame pointer reaches by a byte are those of the second and the third: 544 - 120 and
+    // 544 - 128. The fourth is by the stack pointer, the first after it up to 408, and then the 8 bytes that round 536 up.
+    assert(frame.size == 544)
+    assert(frame.slot(Id.new(1)) == 424)
+    assert(frame.slot(Id.new(2)) == 416)
+    assert(frame.slot(Id.new(3)) == 0)
+    assert(frame.slot(Id.new(0)) == 8)
+}
+
+test "a load that a check or a branch does itself names its slot" fn(heap: Heap) {
+    mut draft = Draft.new(heap)
+    let param = ValueId.new(draft.block(&[Class.Word]))
+    mut plan = Plan.new(heap)
+    let by_loads = slot(&mut draft, 120)
+    let by_others = slot(&mut draft, 120)
+    for _ in 0..4_u32 {
+        plan.actions.push(Action.Inst(load(&mut draft, by_loads)))
+        let test = Test(cond: Cond.Below, lhs: param, rhs: load(&mut draft, by_others))
+        let check = Op.Check(test:, kind: PanicKind.IndexOutOfBounds)
+        plan.actions.push(Action.Inst(draft.give(Class.Nothing, check)))
+    }
+    let last = load(&mut draft, by_others)
+    draft.branch(Cond.Below, param, last, (yes: 1, no: 2))
+    for _ in 0..2_u32 {
+        draft.block(&[]).drop()
+        draft.end(End.Stop)
+    }
+    let frame = laid_out(heap, &draft.function, &plan)
+    // Four times and five: the second is the one of the 128 bytes that the frame pointer reaches by a byte.
+    assert(frame.size == 240)
+    assert(frame.slot(Id.new(0)) == 0)
+    assert(frame.slot(Id.new(1)) == 120)
+}
+
+test "a register of floats is saved whole, below the general ones" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    function.slots.push(Slot(size: 24, align: 8)).drop()
+    mut plan = Plan.new(heap)
+    plan.saved.push(AnyReg.general(Reg(number: 3)))
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 6)))
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 7)))
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &Selected.new(heap), &plan))
+    // The slot is at 0 up to 24, the two of 16 bytes at 32 and 48, and the general one at 72 up to the
+    // caller's frame pointer at 80, a multiple of 16.
+    assert(frame.size == 72)
+    assert(frame.saved_float(0) == 32)
+    assert(frame.saved_float(1) == 48)
+    assert(frame.saved_float_below(0) == 80 - 32)
+    assert(frame.saved_float_below(1) == 80 - 48)
+}

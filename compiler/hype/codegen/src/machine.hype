@@ -16,6 +16,10 @@ use reg.{FpReg, Reg}
 use registers.Registers
 use target.platform.Os
 
+/// Which label of a branch is written right after it.
+@derive(Copy, Eq)
+pub enum Next { Yes, No }
+
 /// An architecture: what its instructions take, and their bytes. A folder of its own implements it.
 pub trait Machine {
     fn new(heap: Heap) -> Self
@@ -68,8 +72,8 @@ pub trait Machine {
     fn write(self: &mut Self, step: Step, site: Site)
 
     /// Goes on at `yes` where a test holds and at `no` where not, one of which is what is written
-    /// next: `yes` where `is_yes_next`.
-    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool)
+    /// next: that which `next` names.
+    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, next: Next)
 
     fn branch(self: &mut Self, to: Label)
 

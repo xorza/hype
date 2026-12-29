@@ -17,9 +17,10 @@ use extension.Extension
 use ir.function.Function
 use ir.inst
 use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth}
+use ir.lanes.Lanes
 use machine.{BranchForm, Machine, Mem, Place, Places, Step}
 use needs.Need
-use reg.Reg
+use reg.{FpReg, Reg}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use width.Width
@@ -527,4 +528,46 @@ test "the processor is told that all data takes the same time" fn(heap: Heap) {
     let places = [general(X0), Place.Const(0), Place.Const(0)]
     assert(is_step(heap, &asked, op(EvenTiming.Asked), Some(X0), places))
     assert(is_step(heap, &with_barrier, op(EvenTiming.WithBarrier), Some(X0), places))
+}
+
+test "a fused product and a choice take the form that their result's register is an operand of" fn(
+    heap: Heap,
+) {
+    let function = Function.new(heap)
+    let (a:, b:, c:) = (a: Id.new(0), b: Id.new(1), c: Id.new(2))
+    let reg = |number: u8| FpReg(number:)
+    // The words `llvm-mc` gives: `fmla` of `.4s` and of `.2d`, `bit`, `bif`, `bsl` and `mov`.
+    let (single:, double:) = (single: 0x4e20_cc00_u64, double: 0x4e60_cc00_u64)
+    let (bit:, bif:, bsl:) = (bit: 0x6ea0_1c00_u64, bif: 0x6ee0_1c00_u64, bsl: 0x6e60_1c00_u64)
+    let parts = |word: u64, rd: u8, rn: u8, rm: u8| {
+        Inst.Parts(word:, rd: reg(rd), rn: reg(rn), rm: reg(rm))
+    }
+    let mov = |rd: u8, rn: u8| parts(0x4ea0_1c00, rd, rn, rn)
+    let temp = FP_TEMP.number
+    let is_step = |op: Op, result: u8, insts: &[Inst]| {
+        let place = |number: u8| Place.Reg(AnyReg.float(reg(number)))
+        let step = Step(
+            function: &function,
+            op:,
+            class: Class.V128,
+            result: Some(AnyReg.float(reg(result))),
+            places: [place(1), place(2), place(3)],
+            memory: None,
+        )
+        assert(is_written(heap, insts, |asm, site| asm.write(step, site.move())))
+    }
+    for (lanes:, word:) in &[(lanes: Lanes.F32, word: single), (lanes: Lanes.F64, word: double)] {
+        let op = Op.VectorMulAdd(lanes: *lanes, a:, b:, c:)
+        // It adds to `rd`, so a result over a factor is made beside.
+        is_step(op, 1, &[mov(temp, 3), parts(*word, temp, 1, 2), mov(1, temp)])
+        is_step(op, 2, &[mov(temp, 3), parts(*word, temp, 1, 2), mov(2, temp)])
+        is_step(op, 3, &[parts(*word, 3, 1, 2)])
+        is_step(op, 4, &[mov(4, 3), parts(*word, 4, 1, 2)])
+    }
+    // The mask is in `v1`, and what is taken where it is ones in `v2`.
+    let op = Op.Select(mask: a, yes: b, no: c)
+    is_step(op, 1, &[parts(bsl, 1, 2, 3)])
+    is_step(op, 2, &[parts(bif, 2, 3, 1)])
+    is_step(op, 3, &[parts(bit, 3, 2, 1)])
+    is_step(op, 4, &[mov(4, 1), parts(bsl, 4, 2, 3)])
 }

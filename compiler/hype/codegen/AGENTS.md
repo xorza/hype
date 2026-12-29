@@ -67,7 +67,7 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **Functions and loops begin at multiples of 16 bytes on x86-64**, as
   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), or a change here
   makes a loop there slower by a third. On aarch64 functions alone, as no such processor was measured.
-- **A program asks the processor before all else**, `cpuid` for AES and each part of x86-64-v3, or Linux for AES, the atomics
+- **A program asks the processor before any code written in Hype runs**, `cpuid` for AES and each part of x86-64-v3, or Linux for AES, the atomics
   of ARMv8.1 and the arithmetic of 16-bit floats, and says what is lacking, by instructions every processor of the kind has.
   macOS is asked nothing, as every Mac that runs the program has them.
 - **A program for Linux that loads a library goes through

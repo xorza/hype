@@ -4,7 +4,7 @@ use aarch64.assembler.A64Assembler
 use allocate.Allocator
 use any_reg.AnyReg
 use check_plan.{Fault, check}
-use collections.id.Run
+use collections.id.{Run, items_of}
 use core.alloc.Heap
 use core.cmp.max
 use core.iter.Iterator
@@ -12,8 +12,8 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use draft.Draft
-use ir.function.{ENTRY, End, Function}
+use draft.{Chosen, Draft, chosen}
+use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Class, Cond, Op, ValueId}
 use ir.lanes.{Lanes, VectorOp}
 use ir.verify.{Stage, verify}
@@ -22,12 +22,10 @@ use needs.Need
 use plan.{Action, Held, Plan}
 use reg.{FpReg, Reg}
 use registers.Registers
-use select.{Selected, Target}
-use sema.program.Program
+use select.Selected
 use sema.value.bin_op.BinOp
 use syntax.node.Linkage
 use syntax.number_type.IntType
-use target.platform
 use target.platform.{Arch, Os}
 use x86_64.assembler.X64Assembler
 
@@ -140,18 +138,11 @@ struct Planned { registers: Registers, selected: Selected, plan: Plan }
 /// Plans the function with the first registers of each kind alone, or with all where there are fewer,
 /// and holds that each value is where it is read.
 fn planned<M: Machine>(heap: Heap, function: &Function, by: Setting) -> Planned {
-    let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    })
     mut registers = M.registers(heap, by.system)
     registers.general.truncate(by.count)
     registers.floats.truncate(by.count)
-    mut selected = Selected.new(heap)
-    selected.select(
-        &M.new(heap),
-        Target(program: &program, registers: &registers, linkage: Linkage.Own),
-        function,
-    )
+    let Chosen(registers:, selected: of) = chosen<M>(heap, function, registers.move())
+    mut selected = of.move()
     // No signature says what C passes it, so it takes what a function of the program does.
     selected.linkage = by.linkage
     mut plan = Plan.new(heap)
@@ -319,4 +310,105 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
     )
     let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, called(Os.Linux))
     assert(plan.saved.is_empty())
+}
+
+/// `f(a, b, vector)`: `sum = a + b`, and `if a < sum { return sum } else { return b }`. The vector is
+/// read by the second block that returns.
+test "a plan is refused for the first step that brings something else" fn(heap: Heap) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word, Class.V128]).drop()
+    let (a:, b:, vector:) = (a: ValueId.new(0), b: ValueId.new(1), vector: ValueId.new(2))
+    let sum = draft.int(BinOp.Add, a, b)
+    draft.branch(Cond.Lt, a, sum, (yes: 1, no: 2))
+    draft.block(&[]).drop()
+    let values = draft.function.push_list(&[sum])
+    draft.end(End.Return(values))
+    draft.block(&[]).drop()
+    let values = draft.function.push_list(&[b, vector])
+    draft.end(End.Return(values))
+    let by = Setting(system: Os.Linux, linkage: Linkage.Own, count: MANY)
+    let Planned(registers:, selected:, plan: of) = planned<X64Assembler>(heap, &draft.function, by)
+    mut plan = of.move()
+    let is_refused = |plan: &Plan, fault: Fault| {
+        assert(check(heap, &draft.function, &selected, &registers, plan) == Err(fault))
+    }
+    let other = AnyReg.of(NEVER_WRITTEN)
+
+    let from = plan.ends[0][0]
+    plan.ends[0][0] = Some(other)
+    is_refused(&plan, Fault.MisreadAtEnd(block: BlockId.new(0), value: a))
+    plan.ends[0][0] = from
+
+    let given = plan.given[sum.index()]
+    plan.given[sum.index()] = None
+    is_refused(&plan, Fault.NoRegister(sum))
+    plan.given[sum.index()] = given
+
+    let nth = plan.starts[1].start()
+    let held = plan.held[nth]
+    assert(held.value == sum)
+    plan.held[nth] = Held(reg: other, value: sum)
+    is_refused(&plan, Fault.WrongWay(from: BlockId.new(0), to: BlockId.new(1), value: sum))
+    plan.held[nth] = held
+
+    // In the place of the sum, a step for each of those left.
+    let nth = nth_of(&plan, sum)
+    let to = registers.general[0]
+    plan.actions[nth] = Action.Load(to:, value: a)
+    is_refused(&plan, Fault.NotInMemory(a))
+    let reg_of = |plan: &Plan, value: ValueId| {
+        for held in items_of(plan.held.as_slice(), plan.starts[0]) {
+            if held.value == value {
+                return held.reg
+            }
+        }
+        panic("the function begins with it in a register")
+    }
+    plan.actions[nth] = Action.Move(to:, from: reg_of(&plan, a), class: Class.V128)
+    is_refused(&plan, Fault.WrongClass(a))
+    plan.actions[nth] = Action.Move(to:, from: reg_of(&plan, vector), class: Class.V128)
+    is_refused(&plan, Fault.WrongClass(vector))
+}
+
+/// Holds which values are in a register as the loop of a function begins, by the numbers of the registers, planned with
+/// so many of them:
+///
+/// ```text
+/// b0(v0, v1, v2):  jump b1
+/// b1:              if `has_call`: f()
+///                  branch v0 < v0
+/// b2:              jump b1
+/// b3:              return v1, v2
+/// ```
+fn enters(heap: Heap, has_call: bool, count: usize, expected: &[usize]) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word, Class.Word]).drop()
+    draft.jump(1, &[])
+    draft.block(&[]).drop()
+    if has_call {
+        draft.call(&[]).drop()
+    }
+    draft.branch(Cond.Lt, ValueId.new(0), ValueId.new(0), (yes: 2, no: 3))
+    draft.block(&[]).drop()
+    draft.jump(1, &[])
+    draft.block(&[]).drop()
+    let values = draft.function.push_list(&[ValueId.new(1), ValueId.new(2)])
+    draft.end(End.Return(values))
+    let by = Setting(system: Os.Linux, linkage: Linkage.Own, count:)
+    let Planned(registers:, plan:, ..) = planned<X64Assembler>(heap, &draft.function, by)
+    let held = items_of(plan.held.as_slice(), plan.starts[1])
+    assert(held.len() == expected.len())
+    for nth in 0..held.len() {
+        assert(held[nth].value.index() == expected[nth])
+        assert(!has_call || registers.kept.has(held[nth].reg))
+    }
+}
+
+test "a loop begins with what it reads in a register that its calls keep" fn(heap: Heap) {
+    // Of the first 9 registers one is kept over a call, and of the first 11 three are.
+    enters(heap, true, 9, &[0])
+    enters(heap, true, 11, &[0, 1, 2])
+    // Three values and the two to spare are as many as there are registers, or more.
+    enters(heap, false, 5, &[2, 1, 0])
+    enters(heap, false, 4, &[0])
 }

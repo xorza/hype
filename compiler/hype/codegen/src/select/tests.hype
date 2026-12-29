@@ -7,19 +7,15 @@ use collections.id.NO_RUN
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
-use core.panic.{assert, panic}
-use draft.Draft
+use core.panic.assert
+use draft.{Chosen, Draft, chosen}
 use ir.function.End
 use ir.inst.{Access, Address, Class, Cond, Op, Scaled, Test, ValueId}
 use machine.Machine
 use reg_set.NO_REGS
-use select.{Selected, Target}
-use sema.program.Program
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
-use syntax.node.Linkage
 use syntax.number_type.IntType
-use target.platform
 use target.platform.Os
 use x86_64.assembler.X64Assembler
 
@@ -47,14 +43,7 @@ fn selects<M: Machine>(heap: Heap, shift: u64, offset: u64, is_shared: bool, exp
     let values = draft.function.push_list(&[load])
     draft.end(End.Return(values))
 
-    let target = platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    }
-    let program = Program.new(heap, target)
-    let registers = M.registers(heap, Os.Linux)
-    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
-    mut selected = Selected.new(heap)
-    selected.select(&M.new(heap), target, &draft.function)
+    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, Os.Linux))
     assert(selected.insts[load.index()].op == Op.Load(access: Access.Word, from: expected))
     let inputs = selected.insts[load.index()].inputs.own()
     if expected.index is Some(scaled) {
@@ -92,13 +81,11 @@ fn calls_lose<M: Machine>(heap: Heap, is_stopped: bool) {
     let first = draft.call(&[ValueId.new(0)])
     let last = draft.call(&[ValueId.new(0)])
     draft.end(if is_stopped { End.Stop } else { End.Return(NO_RUN) })
-    let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    })
-    let registers = M.registers(heap, Os.Linux)
-    mut selected = Selected.new(heap)
-    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
-    selected.select(&M.new(heap), target, &draft.function)
+    let Chosen(registers:, selected:) = chosen<M>(
+        heap,
+        &draft.function,
+        M.registers(heap, Os.Linux),
+    )
     assert(selected.needs[first.index()].lost == registers.lost)
     let lost = if is_stopped { NO_REGS } else { registers.lost }
     assert(selected.needs[last.index()].lost == lost)
@@ -151,14 +138,7 @@ fn loads<M: Machine>(heap: Heap, use_of: Use, between: Between, access: Access) 
     }
     draft.end(End.Return(NO_RUN))
 
-    let target = platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    }
-    let program = Program.new(heap, target)
-    let registers = M.registers(heap, Os.Linux)
-    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
-    mut selected = Selected.new(heap)
-    selected.select(&M.new(heap), target, &draft.function)
+    let Chosen(selected:, ..) = chosen<M>(heap, &draft.function, M.registers(heap, Os.Linux))
     let needs = selected.needs[check.index()]
     let own = selected.insts[check.index()].inputs
     let is_loaded = needs.loaded is Some(_)

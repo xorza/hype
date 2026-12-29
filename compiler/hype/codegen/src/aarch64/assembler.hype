@@ -29,7 +29,9 @@ use link.file.put_u32_at
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchForm, BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{
+    BranchForm, BranchStep, Machine, Mem, Next, Place, Places, Start, Step, fp, given, given_fp,
+}
 use names.{Named, Names}
 use needs.{Need, Needs}
 use reg.{FpReg, Reg}
@@ -261,7 +263,7 @@ impl Machine for A64Assembler {
     /// No loop was measured on a processor of this kind, so it begins where it does.
     fn align_loop(self: &mut Self) { }
 
-    /// The next function starts at a multiple of [`FUNCTION_ALIGN`](link.object.FUNCTION_ALIGN).
+    /// The next function starts at a multiple of [`FUNCTION_ALIGN`](link.parts.FUNCTION_ALIGN).
     fn finish(self: &mut Self) -> bool {
         while self.code.here() % FUNCTION_ALIGN != 0 {
             self.push(Inst.Udf)
@@ -464,9 +466,12 @@ impl Machine for A64Assembler {
         }
     }
 
-    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool) {
+    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, next: Next) {
         let when = self.when(step.function, step.test, step.places)
-        if is_yes_next { self.branch_when(when.negated(), no) } else { self.branch_when(when, yes) }
+        match next {
+            .Yes => self.branch_when(when.negated(), no),
+            .No => self.branch_when(when, yes),
+        }
     }
 
     fn branch(self: &mut Self, to: Label) {

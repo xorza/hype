@@ -21,8 +21,8 @@ use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{
-    BranchForm, BranchStep, Machine, Mem, MemoryOperand, Place, Places, Start, Step, fp, given,
-    given_fp,
+    BranchForm, BranchStep, Machine, Mem, MemoryOperand, Next, Place, Places, Start, Step, fp,
+    given, given_fp,
 }
 use names.{Named, Names}
 use needs.{Need, Needs}
@@ -353,7 +353,7 @@ impl Machine for X64Assembler {
 
     /// A function ends in an instruction that is not run, so that where a call at its end returns to is
     /// still in it: Windows finds by that address how a function is unwound. The next one starts at a
-    /// multiple of [`FUNCTION_ALIGN`](link.object.FUNCTION_ALIGN).
+    /// multiple of [`FUNCTION_ALIGN`](link.parts.FUNCTION_ALIGN).
     fn finish(self: &mut Self) -> bool {
         self.push(Inst.Int3)
         let fits = self.stretches.shorten(&mut self.code)
@@ -619,24 +619,24 @@ impl Machine for X64Assembler {
         }
     }
 
-    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool) {
+    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, next: Next) {
         let holds = self.flags(step.function, step.test, step.places, step.memory)
-        match holds, is_yes_next {
-            .When(cond), false => self.branch_if(cond, yes),
-            .When(cond), true => self.branch_if(cond.negated(), no),
-            .WhenBoth(first:, second:), true => {
+        match holds, next {
+            .When(cond), .No => self.branch_if(cond, yes),
+            .When(cond), .Yes => self.branch_if(cond.negated(), no),
+            .WhenBoth(first:, second:), .Yes => {
                 self.branch_if(first.negated(), no)
                 self.branch_if(second.negated(), no)
             },
-            .WhenBoth(first:, second:), false => {
+            .WhenBoth(first:, second:), .No => {
                 self.branch_if(first.negated(), no)
                 self.branch_if(second, yes)
             },
-            .WhenEither(first:, second:), false => {
+            .WhenEither(first:, second:), .No => {
                 self.branch_if(first, yes)
                 self.branch_if(second, yes)
             },
-            .WhenEither(first:, second:), true => {
+            .WhenEither(first:, second:), .Yes => {
                 self.branch_if(first, yes)
                 self.branch_if(second.negated(), no)
             },
@@ -1194,7 +1194,7 @@ impl X64Assembler {
         self.code.bind(done)
     }
 
-    /// `rd = lhs op rhs`, a count in `rcx` or a constant inside the type's width.
+    /// `rd = lhs op rhs`, a count in a register or a constant inside the type's width.
     fn shift(self: &mut Self, op: ShiftOp, rd: Reg, lhs: Reg, rhs: Place) {
         if rhs is .Const(by) {
             self.mov(rd, lhs)
@@ -1446,13 +1446,4 @@ impl X64Assembler {
 fn further(from: address.Address, offset: u64) -> address.Address {
     let offset = from.offset + i64.from(offset)
     address.Address(base: from.base, index: from.index, offset:)
-}
-
-test "a loop begins at a multiple of 16" fn(heap: Heap) {
-    for before in 0_usize..33 {
-        mut asm = X64Assembler.new(heap)
-        asm.code.bytes.resize(before, 0)
-        asm.align_loop()
-        assert(asm.code.here() == (before + 15) / 16 * 16)
-    }
 }

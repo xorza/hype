@@ -18,9 +18,7 @@ use sema.program.adt.{
 use sema.program.cpp_names.ty_cpp
 use sema.program.names.ty_symbol
 use sema.program.ty.{TyId, TyKind}
-use sema.types.layouts.{
-    array_len, field_slot, int_ty, layout, layout_in_program, tag, variant_field_slot,
-}
+use sema.types.layouts.{array_len, field_slot, int_ty, layout_in_program, tag, variant_field_slot}
 use sema.types.ownership.is_unsized
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
@@ -229,11 +227,6 @@ fn number_of(scalar: Scalar) -> IntType {
         .Pointer => IntType.Usize,
         .Float(..) | .Unit => panic("no tag is one"),
     }
-}
-
-fn size_of(program: &Program, ty: TyId) -> usize {
-    let layout = layout(program, ty) else { panic("the type is laid out") }
-    usize.from(layout.size)
 }
 
 /// Whether a type is a `&Str`.

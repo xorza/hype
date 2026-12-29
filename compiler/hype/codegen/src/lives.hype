@@ -142,8 +142,8 @@ fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u3
             },
             _ => {
                 let needs = selected.ends[id.index()]
-                let operands = selected.own(block.end.operands(), needs)
-                each_of(selected, operands.own(), needs, |value| { read(value, at, id) })
+                let own = selected.of_end(function, id)
+                each_of(selected, own.own(), needs, |value| { read(value, at, id) })
             },
         }
     }

@@ -9,7 +9,7 @@ use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
-use machine.{BranchStep, Machine, MemoryOperand, Place, Places, Step}
+use machine.{BranchStep, Machine, MemoryOperand, Next, Place, Places, Step}
 use names.{Item, Named, Names}
 use needs.{Loaded, Need, Needs}
 use plan.{Action, Plan, Reads}
@@ -392,7 +392,7 @@ impl<M: Machine> Emitter<M> {
                     function: self.function,
                     test:,
                     places: self.places(
-                        self.selected.own(block.end.operands(), needs).own(),
+                        self.selected.of_end(self.function, id).own(),
                         needs,
                         reads,
                     ),
@@ -404,9 +404,9 @@ impl<M: Machine> Emitter<M> {
                     let fall = self.label(if is_yes_next { no } else { yes })
                     let direct = self.label(to)
                     if is_yes_next {
-                        self.asm.branch_by(step, direct, fall, false)
+                        self.asm.branch_by(step, direct, fall, Next.No)
                     } else {
-                        self.asm.branch_by(step, fall, direct, true)
+                        self.asm.branch_by(step, fall, direct, Next.Yes)
                     }
                     self.block(if is_yes_next { yes } else { no })
                     return next + 1
@@ -414,10 +414,10 @@ impl<M: Machine> Emitter<M> {
                 let here = self.asm.code_mut().label()
                 if is_yes_next {
                     let no = self.way_aside(id, 1, no)
-                    self.asm.branch_by(step, here, no, true)
+                    self.asm.branch_by(step, here, no, Next.Yes)
                 } else {
                     let yes = self.way_aside(id, 0, yes)
-                    self.asm.branch_by(step, yes, here, false)
+                    self.asm.branch_by(step, yes, here, Next.No)
                 }
                 self.asm.code_mut().bind(here)
                 if is_yes_next { self.go(id, 0, yes) } else { self.go(id, 1, no) }

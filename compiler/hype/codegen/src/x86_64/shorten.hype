@@ -69,18 +69,20 @@ impl Stretches {
 
     /// Writes a branch to a label, or one where the condition holds, whose distance is not known yet.
     local fn branch(self: &mut Self, code: &mut Code, cond: Option<Cond>, to: Label) {
-        self.push(code, Kind.Branch(cond:, to:), |bytes| long_branch(cond).encode(bytes))
+        let start = code.here()
+        long_branch(cond).encode(&mut code.bytes)
+        self.push(code, Kind.Branch(cond:, to:), start)
     }
 
     /// Fills the code up to where a loop may start.
     pub fn align_loop(self: &mut Self, code: &mut Code) {
-        let len = filling(code.here())
-        self.push(code, Kind.Filling, |bytes| fill(bytes, len))
+        let start = code.here()
+        fill(&mut code.bytes, filling(start))
+        self.push(code, Kind.Filling, start)
     }
 
-    fn push(self: &mut Self, code: &mut Code, kind: Kind, write: &mut fn(&mut Vec<u8>)) {
-        let start = code.here()
-        write(&mut code.bytes)
+    /// Adds what was written from `start` on.
+    fn push(self: &mut Self, code: &Code, kind: Kind, start: usize) {
         let written = code.here() - start
         self.list.push(Stretch(kind:, start:, written:, len: written, gone: 0))
     }

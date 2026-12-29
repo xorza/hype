@@ -72,11 +72,6 @@ impl Names {
         Names(list: Vec.new(heap), text: String.new(heap))
     }
 
-    pub fn clear(self: &mut Self) {
-        self.list.clear()
-        self.text.clear()
-    }
-
     /// The text of a name that is a part of it.
     pub fn text_of(self: &Self, part: Span) -> &Str {
         &self.text.as_str()[part.start()..part.end()]

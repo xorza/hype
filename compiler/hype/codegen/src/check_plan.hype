@@ -40,6 +40,8 @@ pub enum Fault {
     WrongStart(value: ValueId),
     /// A register that the function gives back is written, and not saved.
     NotSaved(reg: AnyReg),
+    /// A value is moved as one of another class, or a vector to a register that does not hold it all.
+    WrongClass(value: ValueId),
 }
 
 comptime NOTHING: Option<ValueId> = None
@@ -133,7 +135,7 @@ impl Running {
         let ends = self.selected.ends[id.index()]
         match end {
             .Branch(..) | .Return(..) => {
-                let own = self.selected.own(end.operands(), ends)
+                let own = self.selected.of_end(self.function, id)
                 let misread = self.misread(own.own(), ends, self.plan.ends[id.index()])
                 if misread is Some(value) {
                     fail Fault.MisreadAtEnd(block: id, value:)
@@ -195,7 +197,13 @@ impl Running {
     fn step(self: &mut Self, action: Action) -> Result<(), Fault> {
         match action {
             .Inst(value) => self.inst(value),
-            .Move(to:, from:, ..) => self.set(to, self.regs[from.index()]),
+            .Move(to:, from:, class:) => {
+                let there = self.regs[from.index()]
+                if there is Some(value) && self.function.insts[value].class != class {
+                    fail Fault.WrongClass(value)
+                }
+                self.set(to, there)
+            },
             .Load(to:, value:) => {
                 let there = self.in_memory(value)?
                 self.set(to, there)
@@ -242,6 +250,9 @@ impl Running {
         if !self.is_free(reg) {
             fail Fault.NotSaved(reg)
         }
+        if value is Some(value) && self.function.insts[value].class.is_vector() && !reg.is_float() {
+            fail Fault.WrongClass(value)
+        }
         self.regs[reg.index()] = value
         Ok(())
     }
@@ -257,8 +268,7 @@ impl Running {
         let op = self.selected.insts[value.index()].op
         let reads = self.plan.reads[value.index()]
         if !(op is .Given(..)) {
-            let operands = self.selected.own(op.operands(), needs)
-            let own = operands.own()
+            let own = self.selected.insts[value.index()].inputs.own()
             for nth in 0..own.len() {
                 if needs.operands[nth] == Need.Any &&
                         reads[nth] is Some(reg) &&

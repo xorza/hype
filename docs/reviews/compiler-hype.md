@@ -1729,17 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 28. The register allocator's neighbours
-
-Files: `codegen/{moves,allocate,frame,select,check_plan,emit,lives,machine}.hype`, `codegen/{x86_64,aarch64}/assembler.hype`, `x86_64/shorten.hype`.
-
-- [ ] **Moves between places in memory are superlinear** (run: 2,000 locals that shift 0.30 s, 8,000 take 7.56 and C 0.31). `Moves` by readers. If the usual list of 2 to 6 gets slower, a list of at most `REGS_MAX` keeps the scan.
-- [ ] A frame does not count the loads that a test or a sum does itself (read, `frame.hype:151`): `count_loaded`. The code of AArch64 must not change.
-- [ ] `Selected.of_end`, `passed_from(self: &mut Self, start: usize) -> Needs`, `Next`, and `Stretches.push(self: &mut Self, code: &Code, kind: Kind, start: usize)`.
-- [ ] `types.size_of` and `Names.clear` go, which nobody calls. The comments at `x86_64/reg.hype:8`, `assembler.hype:369, 1207`, `aarch64/assembler.hype:273` and `codegen/AGENTS.md:70` are false.
-- [ ] Tests: one `chosen<M: Machine>(heap: Heap, function: &Function, registers: Registers) -> Chosen` in `draft.hype` for five copies; `Fault.WrongClass(value: ValueId)`, and a case for each of `MisreadAtEnd`, `WrongWay`, `NotInMemory` and `NoRegister`; rings of two classes; what `enter_loop` keeps; the length of `Checks.list`; for each machine a table of the result's
-  register against the form of `mul_add` and `select`. The test at `x86_64/assembler.hype:1461` goes to `assembler/tests.hype`.
-
 ## Batch 29. Moves: `codegen`
 
 - [ ] `codegen/written.hype`.

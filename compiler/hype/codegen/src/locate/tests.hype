@@ -242,7 +242,7 @@ impl Case {
             self.function.blocks[BlockId.new(nth)].marks = Run.new(start, next)
         }
         mut frame = Frame.new(self.heap)
-        assert(frame.lay_out(&self.function, &self.plan, 0))
+        assert(frame.lay_out(&self.function, &self.selected, &self.plan))
         let registers = X64Assembler.registers(self.heap, Os.Linux)
         let scopes = Scopes.of_names(
             self.heap,

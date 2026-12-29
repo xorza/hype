@@ -5,7 +5,7 @@ use reg.{FpReg, Reg}
 /// The first result, which a product and a quotient are made in.
 local comptime RAX: Reg = Reg(number: 0)
 
-/// The fourth argument, and the count of a shift.
+/// The fourth argument.
 local comptime RCX: Reg = Reg(number: 1)
 
 /// The third argument, the second result, and the high half of a product or a remainder.

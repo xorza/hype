@@ -3,18 +3,14 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.panic.{assert, panic}
-use draft.Draft
+use core.panic.assert
+use draft.{Chosen, Draft, chosen}
 use ir.function.{BlockId, End}
 use ir.inst.{Class, Cond, ValueId}
 use ir.preds.Preds
 use lives.Lives
 use machine.Machine
-use select.{Selected, Target}
-use sema.program.Program
 use sema.value.bin_op.BinOp
-use syntax.node.Linkage
-use target.platform
 use target.platform.Os
 use x86_64.assembler.X64Assembler
 
@@ -55,18 +51,8 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     draft.end(End.Return(values))
     let function = draft.function.move()
 
-    let target = platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    }
-    let program = Program.new(heap, target)
     let registers = X64Assembler.registers(heap, Os.Linux)
-    mut selected = Selected.new(heap)
-    let machine = X64Assembler.new(heap)
-    selected.select(
-        &machine,
-        Target(program: &program, registers: &registers, linkage: Linkage.Own),
-        &function,
-    )
+    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, &function, registers.move())
     mut preds = Preds.new(heap)
     preds.find(&function)
     mut found = Lives.new(heap)

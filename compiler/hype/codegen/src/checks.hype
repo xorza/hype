@@ -2,7 +2,7 @@ use code.{Code, Label}
 use collections.id.Id
 use core.alloc.Heap
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.Origin
 use ir.inst.ValueId
@@ -55,4 +55,22 @@ impl Site {
         )
         label
     }
+}
+
+test "checks of one kind in a row share the code that panics" fn(heap: Heap) {
+    mut checks = Checks.new(heap)
+    mut code = Code.new(heap)
+    let origin = Id.new(0)
+    let (overflow:, index:) = (overflow: PanicKind.Overflow, index: PanicKind.IndexOutOfBounds)
+    let first = checks.at(ValueId.new(1), origin).label(&mut code, overflow)
+    assert(checks.at(ValueId.new(2), origin).label(&mut code, overflow) == first)
+    assert(checks.list.len() == 1)
+    assert(checks.list[0].first == ValueId.new(1))
+    assert(checks.list[0].last == ValueId.new(2))
+    // Of another kind, of the first again past that one, and of another place.
+    checks.at(ValueId.new(3), origin).label(&mut code, index).drop()
+    assert(checks.at(ValueId.new(4), origin).label(&mut code, overflow) != first)
+    assert(checks.list.len() == 3)
+    checks.at(ValueId.new(5), Id.new(1)).label(&mut code, overflow).drop()
+    assert(checks.list.len() == 4)
 }

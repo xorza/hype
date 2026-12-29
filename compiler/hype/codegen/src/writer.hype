@@ -409,7 +409,7 @@ impl<M: Machine> Writer<M> {
                 panic("the registers of `${path}` are wrong: ${fault}")
             }
         }
-        if !self.frame.lay_out(function, &self.plan, self.selected.passed_size) {
+        if !self.frame.lay_out(function, &self.selected, &self.plan) {
             fail CodegenError.FrameTooLarge(instance)
         }
         mut emitter = Emitter(
