@@ -8,6 +8,7 @@ use core.panic.assert
 use core.vec.Vec
 use error.LinkError
 use file.File
+use fixture.add
 use frame.{Caller, RegKind, SavedReg}
 use object.Object
 use parts.Function
@@ -247,13 +248,13 @@ test "a function's entry says where its caller's registers are" fn(
     heap: Heap,
 ) -> Result<(), LinkError> {
     mut object = Object.new(heap)
-    object.add_function("start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
-    object.add_function("handled", &[0, 0, 0, 0], Caller.Interrupted).drop()
+    add(&mut object, "start", &[0, 0, 0, 0, 0, 0, 0, 0], Caller.Nobody).drop()
+    add(&mut object, "handled", &[0, 0, 0, 0], Caller.Interrupted).drop()
     object.add_saved(saved(8, RegKind.General, 7, 8))
     object.add_saved(saved(12, RegKind.General, 12, 16))
     object.add_saved(saved(268, RegKind.Float, 8, 32))
     object.add_return(272)
-    object.add_function("last", &[0, 0, 0, 0], Caller.OfRecord).drop()
+    add(&mut object, "last", &[0, 0, 0, 0], Caller.OfRecord).drop()
 
     let x64 = section(heap, &object, Arch.X86_64, 0x1000)?
     let expected = [

@@ -8,12 +8,11 @@ use core.panic.{assert, panic}
 use elf.section.PT_NOTE
 use executable.{Output, link}
 use file.{put_u32_at, u32_at}
+use fixture.started
 use frame.Caller
 use identity.ID_LEN
 use macho.commands.LC_UUID
-use object.Object
 use pe
-use row.Row
 use std.threads.Threads
 use target.platform.Target
 
@@ -120,9 +119,7 @@ test "the id of an executable is read from its start" fn{Threads}(heap: Heap) {
         let target = Target.from_name(*name) else { panic("it is a target") }
         mut found = [BuildId.Unknown, BuildId.Unknown]
         for nth in 0..2_usize {
-            mut object = Object.new(heap)
-            object.add_row(Row(offset: 0, place: None, scope: None))
-            object.add_function("start", &code[..code.len() - nth], Caller.OfRecord).drop()
+            mut object = started(heap, &code[..code.len() - nth], Caller.OfRecord)
             let output = Output(target:, name: "a.exe", is_windowed: false, macos: None)
             let linked = link(heap, &object, &output) catch error { panic("${error}") }
             let file = linked.executable.as_slice()

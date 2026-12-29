@@ -239,8 +239,8 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
         Vec.new(heap)
     mut counts: Vec<usize> = Vec.new(heap)
     mut wholes: Vec<bool> = Vec.new(heap)
-    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
-        scopes.fill(&object, function, rows)
+    for function in &object.functions {
+        scopes.fill(&object, function)
         for scope in &[None, Some(block)] {
             let runs = (*scope).map(|scope| scopes.runs_of(function, scope))
             for variable in object.variables_of(function, *scope) {

@@ -2,6 +2,7 @@
 //! a part of the functions each.
 
 use collections.id.{Id, Run}
+use collections.table.Ids
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
@@ -19,7 +20,7 @@ use error.LinkError
 use file.{File, joined_len, put_u32_at, u32_at}
 use parts.Function
 use placed.Placed
-use row.{Row, Scope}
+use row.Scope
 use scopes.ScopeTree
 use std.threads.Threads
 
@@ -108,15 +109,15 @@ local fn put{Threads}(
             variables: Variables.new(heap),
             written: &mut part.written,
         )
-        for (function:, rows:) in placed.object.functions_with_rows(part.functions) {
-            writer.function(function, rows)
+        for id in Ids.of(part.functions) {
+            writer.function(&placed.object.functions[id])
         }
     })
-    fit_joined(heap, unit, parts.as_slice(), |written| written.entries.len())?
-    fit_joined(heap, unit, parts.as_slice(), |written| written.ranges.len())?
-    fit_joined(heap, unit, parts.as_slice(), |written| written.places.len())?
     for part in &parts {
         let written = &part.written
+        joined_len(&[unit.entries.len(), written.entries.len()])?.drop()
+        joined_len(&[unit.ranges.len(), written.ranges.len()])?.drop()
+        joined_len(&[unit.places.len(), written.places.len()])?.drop()
         let entries = unit.entries.len()
         unit.entries.put_bytes(written.entries.bytes.as_slice())
         for link in &written.links {
@@ -134,22 +135,6 @@ local fn put{Threads}(
     Ok(())
 }
 
-/// Whether what `unit` and the parts have of a section, `len_of` each, fits an offset once it is joined.
-fn fit_joined(
-    heap: Heap,
-    unit: &Written,
-    parts: &[Part],
-    len_of: &fn(&Written) -> usize,
-) -> Result<(), LinkError> {
-    mut lens = Vec.new(heap)
-    lens.push(len_of(unit))
-    for part in parts {
-        lens.push(len_of(&part.written))
-    }
-    joined_len(lens.as_slice())?.drop()
-    Ok(())
-}
-
 struct Writer {
     placed: Placed,
     named: Named,
@@ -159,12 +144,12 @@ struct Writer {
 }
 
 impl Writer {
-    fn function(self: &mut Self, function: &Function, rows: &[Row]) {
+    fn function(self: &mut Self, function: &Function) {
         let object = self.placed.object
-        self.scopes.fill(object, function, rows)
+        self.scopes.fill(object, function)
         let is_open = !self.scopes.steps.is_empty() ||
             !object.variables_of(function, None).is_empty()
-        let declared = rows[0].place
+        let declared = object.rows_of(function)[0].place
         let file = &mut self.written.entries
         file.put_uleb(
             if declared is None {
@@ -190,9 +175,9 @@ impl Writer {
         self.put_variables(function, None)
         for nth in 0..self.scopes.steps.len() {
             match self.scopes.steps[nth] {
-                .Open(scope:, has_inside:) => self.open(function, scope, has_inside),
-                .Close(scope:, has_inside:) => {
-                    if object.is_open(function, scope, has_inside) {
+                .Open(scope) => self.open(function, scope),
+                .Close(scope) => {
+                    if self.is_open(function, scope) {
                         self.written.entries.put_uleb(0)
                     }
                 },
@@ -203,11 +188,11 @@ impl Writer {
         }
     }
 
-    fn open(self: &mut Self, function: &Function, scope: Id<Scope>, has_inside: bool) {
+    fn open(self: &mut Self, function: &Function, scope: Id<Scope>) {
         let object = self.placed.object
         let call = object.scopes[scope].call()
         if call is Some(call) {
-            let is_open = object.is_open(function, scope, has_inside)
+            let is_open = self.is_open(function, scope)
             self.written.entries.put_uleb(if is_open { OPEN_CALL } else { CALL })
             self.written.entries.put_u32(self.named.inlinees[call.function.index()])
         } else {
@@ -228,6 +213,14 @@ impl Writer {
         }
         ranges.put_u8(DW_RLE_END_OF_LIST)
         self.put_variables(function, Some(scope))
+    }
+
+    /// Whether anything is inside a scope of a function.
+    fn is_open(self: &Self, function: &Function, scope: Id<Scope>) -> bool {
+        let object = self.placed.object
+        self.scopes.has_inside(function, scope) ||
+            object.scopes[scope].call() is None ||
+            !object.variables_of(function, Some(scope)).is_empty()
     }
 
     fn put_variables(self: &mut Self, function: &Function, scope: Option<Id<Scope>>) {

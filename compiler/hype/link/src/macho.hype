@@ -23,12 +23,12 @@
 
 use core.alloc.Heap
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, u32_at}
+use fixture.started
 use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
@@ -44,7 +44,6 @@ use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN}
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use relocation.{DataRelocation, DataTarget}
-use row.Row
 use std.threads.Threads
 use target.platform.{Arch, LIB_SYSTEM}
 
@@ -81,8 +80,7 @@ comptime S_NON_LAZY_SYMBOL_POINTERS: usize = 0x6
 
 comptime DYLD: &Str = "/usr/lib/dyld"
 
-/// Where everything of one file is.
-@derive(Copy)
+/// Where everything of one file is, and the tables whose sizes say where what follows them is.
 struct Layout {
     text: Part,
     read_only: Part,
@@ -100,11 +98,17 @@ struct Layout {
     indirect: Part,
     names: Part,
     signature: Part,
+    /// Where the eight bytes of each import are in memory.
+    slot_addrs: Vec<usize>,
+    /// The places of `__DATA_CONST` that the loader fills.
+    filled: Vec<usize>,
+    fixups_file: File,
+    symbols_files: Symbols,
 }
 
 impl Layout {
     /// One with nothing anywhere.
-    fn empty() -> Self {
+    fn empty(heap: Heap) -> Self {
         let none = Part(offset: 0, size: 0)
         Layout(
             text: none,
@@ -119,6 +123,110 @@ impl Layout {
             indirect: none,
             names: none,
             signature: none,
+            slot_addrs: Vec.new(heap),
+            filled: Vec.new(heap),
+            fixups_file: File.new(heap),
+            symbols_files: Symbols(table: File.new(heap), names: File.new(heap)),
+        )
+    }
+
+    fn new(
+        heap: Heap,
+        object: &Object,
+        libraries: &Libraries,
+        data: &DataLayout,
+        macos: Option<u16>,
+    ) -> Result<Self, LinkError> {
+        let import_count = object.imports.len()
+        let slots_size = SLOT_LEN * import_count
+        let addresses_size = data.addresses.bytes.len()
+        let addresses_start = next_multiple(slots_size, data.addresses.align)
+        // With neither an import nor an address there is no segment, and no size.
+        let data_const_size = if addresses_size > 0 {
+            addresses_start + addresses_size
+        } else {
+            slots_size
+        }
+        // The pages of the segment are counted in 16 bits.
+        if next_multiple(data_const_size, PAGE_SIZE) / PAGE_SIZE > 0xffff {
+            fail LinkError.TooLarge
+        }
+
+        let paths = libraries.paths.as_slice()
+        // How long the commands are and which segments there are does not depend on where anything is.
+        let empty = Self.empty(heap)
+        let commands_len = empty.commands(heap, object, paths, data, macos).file.len()
+        let text = Part(
+            offset: next_multiple(HEADER_LEN + commands_len, FUNCTION_ALIGN),
+            size: object.code_len(),
+        )
+        let read_only = Part(
+            offset: next_multiple(text.end(), data.read_only.align),
+            size: data.read_only.bytes.len(),
+        )
+        let text_segment_size = next_multiple(read_only.end(), PAGE_SIZE)
+        let data_const = Part(offset: text_segment_size, size: data_const_size)
+        let slots = Part(offset: data_const.offset, size: slots_size)
+        let addresses = Part(offset: data_const.offset + addresses_start, size: addresses_size)
+        let writable = Part(
+            offset: data_const.offset + data_const.pages(),
+            size: data.writable.bytes.len(),
+        )
+        let places = data.address_places.as_slice()
+        let filled = filled_places(heap, import_count, addresses_start, places)
+        let fixups_file = fixups(
+            heap,
+            object,
+            libraries,
+            empty.segments(heap, import_count, data).as_slice(),
+            data_const,
+            filled.as_slice(),
+        )
+        let fixups = Part(offset: writable.offset + writable.pages(), size: fixups_file.len())
+        let symbols_files = Symbols.of_imports(heap, object, libraries)
+        let symbols = Part(offset: fixups.end(), size: symbols_files.table.len())
+        let indirect = Part(offset: symbols.end(), size: 4 * import_count)
+        // The names reach to the signature, which starts on a multiple of 16.
+        let names_end = next_multiple(indirect.end() + symbols_files.names.len(), 16)
+        let names = Part(offset: indirect.end(), size: names_end - indirect.end())
+        let signature = Part(offset: names_end, size: signature_len(names_end))
+        // The format holds an offset in the file in 32 bits.
+        if signature.end() >> 32 != 0 {
+            fail LinkError.TooLarge
+        }
+        let slot_addrs = (0..import_count)
+            .map(|nth| BASE + slots.offset + SLOT_LEN * nth)
+            .collect(heap)
+        Ok(
+            Layout(
+                text:,
+                read_only:,
+                text_segment_size:,
+                data_const:,
+                slots:,
+                addresses:,
+                data: writable,
+                fixups:,
+                symbols:,
+                indirect:,
+                names:,
+                signature:,
+                slot_addrs: slot_addrs.move(),
+                filled: filled.move(),
+                fixups_file: fixups_file.move(),
+                symbols_files: symbols_files.move(),
+            ),
+        )
+    }
+
+    fn addrs(self: &Self) -> Addresses {
+        Addresses(
+            text: BASE + self.text.offset,
+            read_only: BASE + self.read_only.offset,
+            addresses: BASE + self.addresses.offset,
+            writable: BASE + self.data.offset,
+            slots: self.slot_addrs.as_slice(),
+            moved: None,
         )
     }
 
@@ -186,11 +294,12 @@ impl Layout {
     fn commands(
         self: &Self,
         heap: Heap,
-        import_count: usize,
+        object: &Object,
         libraries: &[&Str],
         data: &DataLayout,
         macos: Option<u16>,
     ) -> Commands {
+        let import_count = object.imports.len()
         mut commands = Commands.new(heap)
         for loaded in &self.segments(heap, import_count, data) {
             commands.segment(loaded.segment, loaded.sections.as_slice())
@@ -230,8 +339,8 @@ impl Layout {
         commands.named(LC_LOAD_DYLINKER, &[12], DYLD)
         commands.uuid()
         commands.build_version(macos)
-        // The first function, and the stack the system gives by itself, 8 bytes each.
-        commands.numbers(LC_MAIN, &[self.text.offset, 0, 0, 0])
+        // Where the program starts, and the stack the system gives by itself, 8 bytes each.
+        commands.numbers(LC_MAIN, &[self.text.offset + object.entry(), 0, 0, 0])
         // The name starts after the command's six numbers; no date and no version of
         // the library is asked for, as Go's linker asks for none.
         for library in libraries {
@@ -260,129 +369,53 @@ pub fn link{Threads}(
         fail LinkError.TooLarge
     }
     let libraries = Libraries.new(heap, object)?
-    let paths = libraries.paths.as_slice()
     mut data = lay_out_data(heap, object)
-    let import_count = object.imports.len()
-    let slots_size = SLOT_LEN * import_count
-    let addresses_size = data.addresses.bytes.len()
-    let addresses_start = next_multiple(slots_size, data.addresses.align)
-    // With neither an import nor an address there is no segment, and no size.
-    let data_const_size = if addresses_size > 0 {
-        addresses_start + addresses_size
-    } else {
-        slots_size
-    }
-    // The pages of the segment are counted in 16 bits.
-    if next_multiple(data_const_size, PAGE_SIZE) / PAGE_SIZE > 0xffff {
-        fail LinkError.TooLarge
-    }
-
-    let commands_len = Layout.empty().commands(heap, import_count, paths, &data, macos).file.len()
-    let text = Part(
-        offset: next_multiple(HEADER_LEN + commands_len, FUNCTION_ALIGN),
-        size: object.code_len(),
-    )
-    let read_only = Part(
-        offset: next_multiple(text.end(), data.read_only.align),
-        size: data.read_only.bytes.len(),
-    )
-    let text_segment_size = next_multiple(read_only.end(), PAGE_SIZE)
-    let data_const = Part(offset: text_segment_size, size: data_const_size)
-    let slots = Part(offset: data_const.offset, size: slots_size)
-    let addresses = Part(offset: data_const.offset + addresses_start, size: addresses_size)
-    let writable = Part(
-        offset: data_const.offset + data_const.pages(),
-        size: data.writable.bytes.len(),
-    )
-    let places = data.address_places.as_slice()
-    let filled = filled_places(heap, import_count, addresses_start, places)
-    let fixups_file = fixups(
-        heap,
-        object,
-        &libraries,
-        // Which there are does not depend on where anything is.
-        Layout.empty().segments(heap, import_count, &data).as_slice(),
-        data_const,
-        filled.as_slice(),
-    )
-    let fixups = Part(offset: writable.offset + writable.pages(), size: fixups_file.len())
-    let symbols_files = Symbols.of_imports(heap, object, &libraries)
-    let symbols = Part(offset: fixups.end(), size: symbols_files.table.len())
-    let indirect = Part(offset: symbols.end(), size: 4 * import_count)
-    // The names reach to the signature, which starts on a multiple of 16.
-    let names_end = next_multiple(indirect.end() + symbols_files.names.len(), 16)
-    let names = Part(offset: indirect.end(), size: names_end - indirect.end())
-    let signature = Part(offset: names_end, size: signature_len(names_end))
-    // The format holds an offset in the file in 32 bits.
-    if signature.end() >> 32 != 0 {
-        fail LinkError.TooLarge
-    }
-    let layout = Layout(
-        text:,
-        read_only:,
-        text_segment_size:,
-        data_const:,
-        slots:,
-        addresses:,
-        data: writable,
-        fixups:,
-        symbols:,
-        indirect:,
-        names:,
-        signature:,
-    )
-
-    let slot_addrs = (0..import_count).map(|nth| BASE + slots.offset + SLOT_LEN * nth).collect(heap)
-    let addrs = Addresses(
-        text: BASE + text.offset,
-        read_only: BASE + read_only.offset,
-        addresses: BASE + addresses.offset,
-        writable: BASE + writable.offset,
-        slots: slot_addrs.as_slice(),
-        moved: None,
-    )
+    let layout = Layout.new(heap, object, &libraries, &data, macos)?
+    let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: Arch.Aarch64, data: &data, addrs:)
 
-    let commands = layout.commands(heap, import_count, paths, &data, macos)
-    assert(commands.file.len() == commands_len)
-    mut file = File.with_room(heap, signature.end())
+    let import_count = object.imports.len()
+    let paths = libraries.paths.as_slice()
+    let commands = layout.commands(heap, object, paths, &data, macos)
+    mut file = File.with_room(heap, layout.signature.end())
     put_header(&mut file, MH_EXECUTE, MH_FLAGS, &commands)
-    file.pad_to(text.offset)
+    assert(next_multiple(file.len(), FUNCTION_ALIGN) == layout.text.offset)
+    file.pad_to(layout.text.offset)
     placed.put_code(&mut file)?
-    file.pad_to(read_only.offset)
+    file.pad_to(layout.read_only.offset)
     file.put_bytes(data.read_only.bytes.as_slice())
-    file.pad_to(data_const.offset)
-    if data_const.size > 0 {
+    file.pad_to(layout.data_const.offset)
+    if layout.data_const.size > 0 {
         put_data_const(
             &mut file,
             import_count,
             data.addresses.bytes.as_slice(),
-            addresses_start,
-            filled.as_slice(),
+            layout.addresses.offset - layout.data_const.offset,
+            layout.filled.as_slice(),
         )
     }
-    file.pad_to(writable.offset)
+    file.pad_to(layout.data.offset)
     file.put_bytes(data.writable.bytes.as_slice())
-    file.pad_to(fixups.offset)
-    file.put_bytes(fixups_file.bytes.as_slice())
-    file.put_bytes(symbols_files.table.bytes.as_slice())
+    file.pad_to(layout.fixups.offset)
+    file.put_bytes(layout.fixups_file.bytes.as_slice())
+    file.put_bytes(layout.symbols_files.table.bytes.as_slice())
     // The symbol of each import, in the imports' order.
     for nth in 0..import_count {
         file.put_u32(nth)
     }
-    file.put_bytes(symbols_files.names.bytes.as_slice())
-    file.pad_to(signature.offset)
+    file.put_bytes(layout.symbols_files.names.bytes.as_slice())
+    file.pad_to(layout.signature.offset)
 
     let segments = layout.segments(heap, import_count, &data)
     // The debug file has a `__LINKEDIT` of its own, where that of the executable would be.
     let of_program = &segments[..segments.len() - 1]
-    let end = BASE + fixups.offset
+    let end = BASE + layout.fixups.offset
     mut debug = debug_file.write(heap, placed, of_program, end, macos)?
     identify(heap, file.bytes.as_mut_slice(), HEADER_LEN + commands.uuid_at, &mut debug)
 
-    sign(heap, &mut file, text_segment_size)
-    assert(file.len() == signature.end())
+    sign(heap, &mut file, layout.text_segment_size)
+    assert(file.len() == layout.signature.end())
     let DebugFile(bytes:, ..) = debug.move()
     let debug_path = String.from(heap, "${name}.dSYM/Contents/Resources/DWARF/${name}")
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move()))
@@ -398,9 +431,7 @@ test "the names of the imports fit the bits an import has for them" fn{Threads}(
         (len: (1_usize << 23) - 3, is_linked: true),
         (len: (1 << 23) - 2, is_linked: false),
     ] {
-        mut object = Object.new(heap)
-        object.add_row(Row(offset: 0, place: None, scope: None))
-        object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
+        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
         object.add_import(&text.as_str()[..*len], LIB_SYSTEM).drop()
         assert((link(heap, &object, "a", None) is Ok(_)) == *is_linked)
     }
@@ -430,9 +461,7 @@ test "the loader is told of as many segments as there are commands of one" fn{Th
         (has_import: true, has_address: false, count: 5),
         (has_import: false, has_address: true, count: 5),
     ] {
-        mut object = Object.new(heap)
-        object.add_row(Row(offset: 0, place: None, scope: None))
-        object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
+        mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
         let datum = object.add_datum(&[1], 1, DatumKind.Writable)
         if *has_import {
             object.add_import("f", LIB_SYSTEM).drop()

@@ -71,9 +71,8 @@ comptime ENTRY_COUNT: usize = 11
 /// found before theirs.
 comptime C_LIBRARIES: Array<&Str, 2> = ["libpthread.so.0", "libc.so.6"]
 
-/// The tables, and where those are that are only read.
+/// What the tables hold that do not depend on where anything is.
 local struct Dynamic {
-    local tables: Tables,
     arch: Arch,
     /// The loader's path.
     loader: &Str,
@@ -103,9 +102,7 @@ local struct Written { local entries: Part, local slots: Part }
 
 impl Dynamic {
     /// Of an object with an import, each of which names its library.
-    /// The tables that are only read start at `offset` in the file, a
-    /// multiple of 8.
-    local fn new(heap: Heap, object: &Object, target: Target, offset: usize) -> Self {
+    local fn new(heap: Heap, object: &Object, target: Target) -> Self {
         let import_count = object.imports.len()
         mut names = File.new(heap)
         names.put_u8(0)
@@ -150,23 +147,10 @@ impl Dynamic {
         hash.put_u32(1)
         hash.put_u32(1 + import_count)
         hash.pad_to(4 * (3 + 1 + import_count))
-        let relocations = Part(offset:, addr: offset, size: RELOCATION_LEN * import_count, align: 8)
-        let symbols_at = relocations.followed_by(symbols.len(), 8)
-        let hash_at = symbols_at.followed_by(hash.len(), 4)
-        let names_at = hash_at.followed_by(names.len(), 1)
-        let loader_path = target.loader() else { panic("an ELF file is for Linux") }
-        let loader = names_at.followed_by(loader_path.len() + 1, 1)
-        let tables = Tables(
-            relocations:,
-            symbols: symbols_at,
-            hash: hash_at,
-            names: names_at,
-            loader:,
-        )
+        let loader = target.loader() else { panic("an ELF file is for Linux") }
         Dynamic(
-            tables:,
             arch: target.arch,
-            loader: loader_path,
+            loader:,
             import_count:,
             symbols: symbols.move(),
             hash: hash.move(),
@@ -174,6 +158,18 @@ impl Dynamic {
             libraries: libraries.move(),
             folders:,
         )
+    }
+
+    /// Where the tables are that are only read, from `offset` in the file on, a multiple of 8.
+    local fn tables(self: &Self, offset: usize) -> Tables {
+        assert(offset % 8 == 0)
+        let size = RELOCATION_LEN * self.import_count
+        let relocations = Part(offset:, addr: offset, size:, align: 8)
+        let symbols = relocations.followed_by(self.symbols.len(), 8)
+        let hash = symbols.followed_by(self.hash.len(), 4)
+        let names = hash.followed_by(self.names.len(), 1)
+        let loader = names.followed_by(self.loader.len() + 1, 1)
+        Tables(relocations:, symbols:, hash:, names:, loader:)
     }
 
     /// How many bytes the loader writes to.
@@ -196,8 +192,8 @@ impl Dynamic {
     }
 
     /// Puts the tables that are only read. `slots` is where the eight bytes of each import are.
-    local fn put_tables(self: &Self, file: &mut File, slots: &[usize]) {
-        file.pad_to(self.tables.relocations.offset)
+    local fn put_tables(self: &Self, file: &mut File, tables: Tables, slots: &[usize]) {
+        file.pad_to(tables.relocations.offset)
         let kind = match self.arch {
             // R_AARCH64_GLOB_DAT and R_X86_64_GLOB_DAT: the address of a symbol.
             .Aarch64 => 1025_usize,
@@ -213,11 +209,11 @@ impl Dynamic {
         file.put_bytes(self.hash.bytes.as_slice())
         file.put_bytes(self.names.bytes.as_slice())
         file.put_text(self.loader)
-        assert(file.len() == self.tables.loader.end())
+        assert(file.len() == tables.loader.end())
     }
 
     /// Puts what the loader writes to, as the file has it.
-    local fn put_written(self: &Self, file: &mut File, written: Written) {
+    local fn put_written(self: &Self, file: &mut File, tables: Tables, written: Written) {
         file.pad_to(written.entries.offset)
         for library in &self.libraries {
             file.put_u64(DT_NEEDED)
@@ -227,7 +223,7 @@ impl Dynamic {
             file.put_u64(DT_RUNPATH)
             file.put_u64(folders)
         }
-        for (tag:, value:) in &self.tables.entries() {
+        for (tag:, value:) in &tables.entries() {
             file.put_u64(*tag)
             file.put_u64(*value)
         }
@@ -311,14 +307,14 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
     for (name:, library:) in &imports {
         object.add_import(*name, *library).drop()
     }
-    let dynamic = Dynamic.new(heap, &object, linux("x86_64-linux"), 0x200)
+    let dynamic = Dynamic.new(heap, &object, linux("x86_64-linux"))
     let names = "\0main\0f\0create\0g\0h\0libb.so\0liba.so\0libpthread.so.0\0libc.so.6\0"
     assert(dynamic.names.bytes.as_slice() == names.as_bytes())
     // 1 + 5 + 2 + 7 + 2 + 2 = 19, then each name and its zero: 8, 8 and 16.
     assert(dynamic.libraries.as_slice() == &[19, 27, 35, 51])
     // Five relocations of 24 bytes, six symbols of 24, nine numbers of 4, then the names, 61 bytes, and
     // the path, 27 and a zero.
-    let tables = dynamic.tables
+    let tables = dynamic.tables(0x200)
     assert(tables.relocations.addr == 0x200)
     assert(tables.symbols.offset == 0x200 + 120)
     assert(tables.hash.offset == tables.symbols.offset + 144)
@@ -334,7 +330,7 @@ test "musl looks for a library in its folder" fn(heap: Heap) {
     for library in &["\$ORIGIN/liba.so", "\$ORIGIN/b/libb.so", "\$ORIGIN/libc.so", "/opt/libd.so"] {
         object.add_import(*library, *library).drop()
     }
-    let dynamic = Dynamic.new(heap, &object, linux("aarch64-linux-musl"), 0)
+    let dynamic = Dynamic.new(heap, &object, linux("aarch64-linux-musl"))
     let names = dynamic.names.bytes.as_slice()
     let end = "\0liba.so\0libb.so\0libc.so\0/opt/libd.so\0\$ORIGIN:\$ORIGIN/b\0"
     assert(names.ends_with(end.as_bytes()))
@@ -355,9 +351,9 @@ test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
         mut object = Object.new(heap)
         object.add_import("f", "liba.so").drop()
         object.add_import("g", "liba.so").drop()
-        let dynamic = Dynamic.new(heap, &object, linux(*name), 0)
+        let dynamic = Dynamic.new(heap, &object, linux(*name))
         mut file = File.new(heap)
-        dynamic.put_tables(&mut file, &[0x50_0000, 0x50_0008])
+        dynamic.put_tables(&mut file, dynamic.tables(0), &[0x50_0000, 0x50_0008])
         // The relocations.
         mut expected = File.new(heap)
         for number in &[0x50_0000_usize, 1 << 32 | *kind, 0, 0x50_0008, 2 << 32 | *kind, 0] {

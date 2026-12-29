@@ -89,7 +89,7 @@ comptime LINE_BASE: i64 = -5
 
 comptime LINE_RANGE: i64 = 14
 
-/// The debug info of the object, whose code and data, laid out as `data`, are at `addrs`.
+/// The debug info of an object that has its place.
 pub fn sections{Threads}(
     heap: Heap,
     placed: Placed,
@@ -275,7 +275,8 @@ fn line_program(object: &Object, text: usize, file: &mut File) {
     mut source = 1_usize
     mut line = 1_usize
     mut col = 0_usize
-    for (rows:, ..) in object.functions_with_rows(object.all_functions()) {
+    for function in &object.functions {
+        let rows = object.rows_of(function)
         let body = body_row(rows)
         for row in rows {
             // Code of no file has the line 0, and any file there is.

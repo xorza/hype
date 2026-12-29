@@ -9,6 +9,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use file.{File, put_u16_at}
+use fixture.add
 use frame.{Caller, RegKind}
 use object.Object
 use parts.{DatumKind, Function}
@@ -344,7 +345,7 @@ fn put_constant(encoding: Encoding, size: usize, bits: u64, file: &mut File) {
 
 test "a variable is told of by each place of each part" fn(heap: Heap) {
     mut object = Object.new(heap)
-    object.add_function("main.main", &[0, 0], Caller.OfRecord).drop()
+    add(&mut object, "main.main", &[0, 0], Caller.OfRecord).drop()
     let datum = object.add_datum(&[0], 1, DatumKind.ReadOnly)
     let general = |number: u8| Place.Reg(kind: RegKind.General, number:)
     let at = |base: Base, offset: i64, load_count: u8| {
@@ -482,7 +483,7 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
     object.add_variable(name, ty, local, None, shown_end + 1)
     object.add_return(32)
     let code = Vec.filled(heap, 0xf020, 0_u8)
-    let function = object.add_function("main.other", code.as_slice(), Caller.OfRecord)
+    let function = add(&mut object, "main.other", code.as_slice(), Caller.OfRecord)
     let function = &object.functions[function]
 
     mut variables = Variables.new(heap)

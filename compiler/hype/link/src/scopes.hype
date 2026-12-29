@@ -1,6 +1,6 @@
 //! The scopes of a function's code, as the tree that debug info has them in, whatever its form.
 
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.DoubleEndedIterator
@@ -29,10 +29,7 @@ pub struct ScopeTree {
 }
 
 @derive(Copy, Eq)
-pub enum Step {
-    Open(scope: Id<Scope>, has_inside: bool),
-    Close(scope: Id<Scope>, has_inside: bool),
-}
+pub enum Step { Open(scope: Id<Scope>), Close(scope: Id<Scope>) }
 
 /// Code that runs for a scope, that of the scopes inside it too.
 @derive(Copy)
@@ -40,7 +37,7 @@ pub struct ScopeRun {
     /// Its place among the function's scopes.
     scope: usize,
     /// The rows of the function whose code it is.
-    pub rows: (from: usize, to: usize),
+    pub rows: Run,
     /// In the object's code.
     pub start: usize,
     pub end: usize,
@@ -60,7 +57,8 @@ impl ScopeTree {
     }
 
     /// Of a function by its rows. A scope with no code left is in none of it.
-    pub fn fill(self: &mut Self, object: &Object, function: &Function, rows: &[Row]) {
+    pub fn fill(self: &mut Self, object: &Object, function: &Function) {
+        let rows = object.rows_of(function)
         let count = function.scopes.len()
         let first = function.scopes.start()
         self.runs.clear()
@@ -96,10 +94,10 @@ impl ScopeTree {
     fn extend(self: &mut Self, scope: usize, row: usize, start: usize, end: usize) {
         if self.lasts[scope] is Some(last) && self.runs[last].end == start {
             self.runs[last].end = end
-            self.runs[last].rows.to = row + 1
+            self.runs[last].rows = Run.new(self.runs[last].rows.start(), row + 1)
         } else {
             self.lasts[scope] = Some(self.runs.len())
-            self.runs.push(ScopeRun(scope:, rows: (from: row, to: row + 1), start:, end:))
+            self.runs.push(ScopeRun(scope:, rows: Run.new(row, row + 1), start:, end:))
         }
     }
 
@@ -128,24 +126,21 @@ impl ScopeTree {
         // Each scope is opened once and closed once.
         loop {
             if at is Some(scope) {
-                let inside = self.inside[scope]
-                self.steps.push(
-                    Step.Open(scope: Id<Scope>.new(first + scope), has_inside: inside is Some(_)),
-                )
+                self.steps.push(Step.Open(Id.new(first + scope)))
                 self.open.push(scope)
-                at = inside
+                at = self.inside[scope]
             } else if self.open.pop() is Some(scope) {
-                self.steps.push(
-                    Step.Close(
-                        scope: Id<Scope>.new(first + scope),
-                        has_inside: self.inside[scope] is Some(_),
-                    ),
-                )
+                self.steps.push(Step.Close(Id.new(first + scope)))
                 at = self.next[scope]
             } else {
                 break
             }
         }
+    }
+
+    /// Whether a scope with code is inside this one.
+    pub fn has_inside(self: &Self, function: &Function, scope: Id<Scope>) -> bool {
+        self.inside[scope.index() - function.scopes.start()] is Some(_)
     }
 
     /// The code of a scope of the function, in order.
@@ -188,27 +183,31 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     object.add_function("second", &code, Caller.OfRecord).drop()
 
     mut tree = ScopeTree.new(heap)
-    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
-        tree.fill(&object, function, rows)
+    for function in &object.functions {
+        let rows = object.rows_of(function)
+        tree.fill(&object, function)
         if function.code.start() == 0 {
             assert(tree.steps.len() == 2)
             assert(tree.runs_of(function, other).len() == 1)
             continue
         }
         let steps = [
-            Step.Open(scope: a, has_inside: true),
-            Step.Open(scope: b, has_inside: false),
-            Step.Close(scope: b, has_inside: false),
-            Step.Close(scope: a, has_inside: true),
-            Step.Open(scope: d, has_inside: false),
-            Step.Close(scope: d, has_inside: false),
+            Step.Open(a),
+            Step.Open(b),
+            Step.Close(b),
+            Step.Close(a),
+            Step.Open(d),
+            Step.Close(d),
         ]
+        // `c`, which is in `b` alone, has no code.
+        assert(tree.has_inside(function, a))
+        assert(!tree.has_inside(function, b))
         assert(tree.steps.as_slice() == steps.as_slice())
         // The rows 1 to 3 and 6, of two bytes each, from 2 on.
         let of_a = tree.runs_of(function, a)
         assert(of_a.len() == 2)
         assert(of_a[0].start == 4 && of_a[0].end == 10)
-        assert(of_a[0].rows.from == 1 && of_a[0].rows.to == 4)
+        assert(of_a[0].rows == Run.new(1, 4))
         assert(of_a[1].start == 14 && of_a[1].end == 16)
         let of_b = tree.runs_of(function, b)
         assert(of_b.len() == 2)

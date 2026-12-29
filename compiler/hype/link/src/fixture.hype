@@ -1,0 +1,22 @@
+//! Objects of a function or two, as a test needs one.
+
+@when(test) module
+
+use core.alloc.Heap
+use frame.Caller
+use object.Object
+use parts.FunctionId
+use row.Row
+
+/// An object of one function, `start`, which no file has.
+pub fn started(heap: Heap, code: &[u8], caller: Caller) -> Object {
+    mut object = Object.new(heap)
+    add(&mut object, "start", code, caller).drop()
+    object
+}
+
+/// Adds a function that no file has.
+pub fn add(object: &mut Object, name: &Str, code: &[u8], caller: Caller) -> FunctionId {
+    object.add_row(Row(offset: object.code_len(), place: None, scope: None))
+    object.add_function(name, code, caller)
+}

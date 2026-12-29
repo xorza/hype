@@ -85,6 +85,9 @@ comptime LINE_HIDDEN: usize = 0xfe_efee
 /// Marks a line as a place to stop.
 comptime LINE_IS_STATEMENT: usize = 1 << 31
 
+/// The most bytes that the streams have of nothing in the program: the heads of the tables, and the rules of references.
+comptime OF_NO_PART_MAX: usize = 1 << 13
+
 /// What the module's stream holds, and where in it each function's symbol starts.
 struct Module { symbols: File, lines: File, functions: Vec<usize> }
 
@@ -101,6 +104,11 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<Debu
     if object.sources.len() > 0xffff {
         fail LinkError.TooLarge
     }
+    // A size has 32 bits, of which the module's symbols, asked as they are written, take less than half.
+    let size_max = size_max(object)
+    if size_max >> 31 != 0 {
+        fail LinkError.TooLarge
+    }
     mut names = object.sources
         .iter()
         .map(|source| object.text(source.name).as_bytes())
@@ -113,6 +121,7 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<Debu
     let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
     let source_count = object.sources.len()
     let program = program_stream(heap, object, &module, &names[..source_count], section_headers)
+    let symbols_len = module.symbols.len()
     mut module_stream = module.symbols.move()
     module_stream.put_bytes(module.lines.bytes.as_slice())
     // No references to global symbols.
@@ -139,6 +148,11 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result<Debu
     streams.push(types.records.hash_stream())
     streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name).bytes.move())
     streams.push(Vec.from_slice(heap, rules.as_str().as_bytes()))
+    mut size = 0_usize
+    for stream in &streams {
+        size += stream.len()
+    }
+    assert(size - symbols_len <= size_max)
     let Streams(bytes:, starts:) = msf.write(heap, streams.as_slice())?
     Ok(DebugFile(bytes: bytes.move(), id_at: starts[1] + ID_AT))
 }
@@ -321,7 +335,8 @@ impl Module {
         mut functions = Vec.new(heap)
         mut scopes = ScopeTree.new(heap)
         mut of_function = Symbols.new(heap, object, types)
-        for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
+        for function in &object.functions {
+            let rows = object.rows_of(function)
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
             let body = match body_row(rows) {
@@ -343,8 +358,8 @@ impl Module {
             symbols.put_u16(TEXT)
             symbols.put_u8(0)
             end_record(&mut symbols, start, object.text(function.name).as_bytes())
-            scopes.fill(object, function, rows)
-            of_function.put(function, rows, &scopes, start, &mut symbols)
+            scopes.fill(object, function)
+            of_function.put(function, &scopes, start, &mut symbols)
             end_symbol(&mut symbols, start, S_END)
             // Where a symbol is has 32 bits, of which one function takes less than half.
             if symbols.len() >> 31 != 0 {
@@ -398,7 +413,8 @@ fn lines(heap: Heap, object: &Object, names: &[usize]) -> File {
         file.put_u32(declared.line)
     }
     end_part(&mut file, start)
-    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
+    for function in &object.functions {
+        let rows = object.rows_of(function)
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
         let start = begin_part(&mut file, DEBUG_S_LINES)
@@ -649,32 +665,22 @@ fn files(heap: Heap, names: &[&[u8]]) -> File {
     file
 }
 
-/// Whether what an executable's debug info has beside the symbols fits the 32 bits a PDB has for a size, before one
-/// is written: what a function, a row, a call, a type and a part of one take at most, a row once more in each
-/// call it is in, and each name, which stands eight times, that of an enum in each of its variants.
-pub fn fits(object: &Object) -> bool {
+/// The most bytes that the streams have together, but for the module's symbols, where the calls and the variables are:
+/// what a function, a row, a type and a part of one take at most, and each name, which stands eight times, that of an
+/// enum in each of its variants.
+fn size_max(object: &Object) -> usize {
     let functions = 256 * object.functions.len()
     let sources = 64 * object.sources.len()
     let rows = 8 * object.rows.len()
-    let calls = 64 * (object.scopes.len() + object.inlinees.len())
-    mut rows_of_calls = 0_usize
-    for row in &object.rows {
-        mut at = row.scope
-        // A scope is added after the one it is in, so this ends.
-        while at is Some(scope) {
-            // Three numbers and what each is.
-            rows_of_calls += 15
-            at = object.scopes[scope].above
-        }
-    }
+    let inlinees = 64 * object.inlinees.len()
     let parts = 64 * object.fields.len() + 512 * object.variants.len()
     mut types = 0_usize
     for ty in &object.types {
         let count = if ty.kind is .Enum(variants:, ..) { 1 + variants.len() } else { 1 }
         types += count * (256 + 8 * ty.name.len())
     }
-    functions + sources + rows + calls + rows_of_calls + parts + types + 8 * object.names.len() <
-        1 << 31
+    let names = 8 * object.names.len()
+    OF_NO_PART_MAX + functions + sources + rows + inlinees + parts + types + names
 }
 
 test "a line past what the format counts is of no source" {

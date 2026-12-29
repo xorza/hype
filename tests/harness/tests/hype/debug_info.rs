@@ -219,7 +219,13 @@ fn rules(pdb: &Pdb) -> Vec<(String, String)> {
     let text = str::from_utf8(pdb.added_file("hype.natvis")).unwrap();
     let rules = text.lines().filter_map(|line| {
         let (name, rule) = line.strip_prefix("<Type Name=\"")?.split_once("\">")?;
+        assert!(!name.contains('"'), "{line}");
+        for (at, _) in name.match_indices('&') {
+            let entities = ["&lt;", "&gt;", "&amp;", "&quot;"];
+            assert!(entities.iter().any(|it| name[at..].starts_with(it)), "{line}");
+        }
         let name = name.replace("&lt;", "<").replace("&gt;", ">");
+        let name = name.replace("&quot;", "\"").replace("&amp;", "&");
         Some((name, String::from(rule.strip_suffix("</Type>").unwrap())))
     });
     rules.collect()
@@ -653,6 +659,15 @@ fn main() {
     let ways = [Some(Way.Up), None, Some(Way.Down)]
     let of = register(shape: Shape.Empty, only: Only.One(1), next: None, ways: ways.move())
     all(&of, &[(name: \"a\", ends: true)], &mut ['a']).drop()
+    shown<\"a&b\">(2).drop()
+}
+
+@cold fn shown<comptime T: &Str>(n: i32) -> i32 {
+    let add = Some(|x: i32| x + n)
+    match add.move() {
+        Some(add) => add(1),
+        None => 0,
+    }
 }
 ";
 
@@ -751,6 +766,10 @@ struct ref_mut$<slice$<char> >: 16
     8 length: u64
 ";
     assert_eq!(text, expected);
+    // The first 8 bytes of the SHA-256 of `a&b`.
+    let of_text = "main::shown::closure$0<CONST$4e012385d7caf841>";
+    let option = format!("hype::core::option::Option<{of_text} >");
+    assert!(rules.contains_key(&option));
 }
 
 /// Writes the variables of a function or a call, and the calls in it.

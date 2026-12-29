@@ -6,6 +6,7 @@ use core.panic.assert
 use core.vec.Vec
 use dwarf.frames.number
 use file.File
+use fixture.add
 use frame.{Caller, RegKind}
 use object.Object
 use parts.DatumKind
@@ -171,8 +172,8 @@ local fn put_list(
 
 test "a place is an expression" fn(heap: Heap) {
     mut object = Object.new(heap)
-    object.add_function("main.main", &[0, 0], Caller.OfRecord).drop()
-    let function = object.add_function("main.other", &[0, 0], Caller.OfRecord)
+    add(&mut object, "main.main", &[0, 0], Caller.OfRecord).drop()
+    let function = add(&mut object, "main.other", &[0, 0], Caller.OfRecord)
     let datum = object.add_datum(&[1, 2, 3, 4], 4, DatumKind.ReadOnly)
     let data = lay_out_data(heap, &object)
     let addrs = Addresses(

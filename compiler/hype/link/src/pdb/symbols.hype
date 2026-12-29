@@ -12,7 +12,7 @@ use parts.Function
 use pdb.numbers.{S_END, TEXT}
 use pdb.records.{FIRST_TYPE, RECORD_LEN_MAX, begin_record, end_record}
 use pdb.variables.Variables
-use row.{InlinedCall, Inlinee, Row, Scope}
+use row.{InlinedCall, Inlinee, Scope}
 use scopes.{ScopeRun, ScopeTree}
 
 comptime S_BLOCK32: usize = 0x1103
@@ -80,7 +80,6 @@ impl Symbols {
     local fn put(
         self: &mut Self,
         function: &Function,
-        rows: &[Row],
         scopes: &ScopeTree,
         outside: usize,
         file: &mut File,
@@ -91,20 +90,13 @@ impl Symbols {
         self.put_blocks(function, scopes, outside, file)
         for step in &scopes.steps {
             match *step {
-                .Open(scope: call, ..) if object.scopes[call].call() is Some(inlined) => {
+                .Open(call) if object.scopes[call].call() is Some(inlined) => {
                     let start = begin_record(file, S_INLINESITE)
                     file.put_u32(*(self.open.last() else { &outside }))
                     // Where it ends, filled in below.
                     file.put_u32(0)
                     file.put_u32(id_of(inlined.function))
-                    put_code_of_call(
-                        object,
-                        function,
-                        rows,
-                        scopes,
-                        (scope: call, call: inlined),
-                        file,
-                    )
+                    put_code_of_call(object, function, scopes, (scope: call, call: inlined), file)
                     // The record ends in zeros, where one is no annotation.
                     end_record(file, start, &[])
                     self.open.push(start)
@@ -118,7 +110,7 @@ impl Symbols {
                         self.put_variables(function, Some(scope), Some(runs), file)
                     }
                 },
-                .Close(scope: call, ..) if object.scopes[call].call() is Some(_) => {
+                .Close(call) if object.scopes[call].call() is Some(_) => {
                     let start = self.open.pop() else { panic("a call is open") }
                     end_symbol(file, start, S_INLINESITE_END)
                 },
@@ -241,11 +233,11 @@ local fn id_of(function: Id<Inlinee>) -> usize {
 fn put_code_of_call(
     object: &Object,
     function: &Function,
-    rows: &[Row],
     scopes: &ScopeTree,
     of: (scope: Id<Scope>, call: InlinedCall),
     symbols: &mut File,
 ) {
+    let rows = object.rows_of(function)
     let start = symbols.len()
     mut offset = function.code.start()
     mut line = i64.from(object.inlinees[of.call.function].declared.line)
@@ -254,12 +246,12 @@ fn put_code_of_call(
         if symbols.len() - start > RECORD_LEN_MAX / 2 {
             break
         }
-        for nth in run.rows.from..run.rows.to {
+        for nth in run.rows {
             let place = object.place_in(rows[nth], Some(of.scope)) else {
                 panic("a call has a file")
             }
             let lines = i64.from(place.line) - line
-            if nth != run.rows.from && lines == 0 {
+            if nth != run.rows.start() && lines == 0 {
                 continue
             }
             if symbols.len() - start > RECORD_LEN_MAX / 2 {

@@ -1,4 +1,4 @@
-use collections.id.{Id, Run}
+use collections.id.{Id, Run, items_of}
 use collections.table.Table
 use core.alloc.Heap
 use core.iter.Iterator
@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use fixture.add
 use frame.{Caller, SavedReg}
 use parts.{
     ALIGN_MAX, Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Library,
@@ -65,28 +66,6 @@ export struct FunctionParts {
     export returns: usize = 0,
 }
 
-/// Each function of an object with the rows of its own, which has any.
-pub struct FunctionRows { object: &Object, function: usize, end: usize, row: usize }
-
-impl Iterator for FunctionRows {
-    type Item = (function: &Function, rows: &[Row])
-
-    fn next(self: &mut Self) -> Option<(function: &Function, rows: &[Row])> {
-        if self.function == self.end {
-            return None
-        }
-        let function = &self.object.functions[FunctionId.new(self.function)]
-        let rows = self.object.rows.as_slice()
-        let start = self.row
-        assert(rows[start].offset == function.code.start())
-        self.function += 1
-        while self.row < rows.len() && rows[self.row].offset < function.code.end() {
-            self.row += 1
-        }
-        Some((function:, rows: &rows[start..self.row]))
-    }
-}
-
 impl Object {
     export fn new(heap: Heap) -> Self {
         Object(
@@ -113,17 +92,18 @@ impl Object {
         )
     }
 
-    /// Adds a function after the others; the first added is where the program starts. A
-    /// relocation may name one before it is added, by the id it will have: they count from 0
-    /// in the order added.
+    /// Adds a function after the others, with the rows, the scopes and the like added since the last one; the first
+    /// added is where the program starts. A relocation may name one before it is added, by the id it will have: they
+    /// count from 0 in the order added.
     export fn add_function(self: &mut Self, name: &Str, code: &[u8], caller: Caller) -> FunctionId {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
         let before = match self.functions.len() {
-            0 => (scopes: 0, variables: 0, saved: 0, returns: 0),
+            0 => (rows: 0, scopes: 0, variables: 0, saved: 0, returns: 0),
             count => {
                 let last = &self.functions[FunctionId.new(count - 1)]
                 (
+                    rows: last.rows.end(),
                     scopes: last.scopes.end(),
                     variables: last.variables.end(),
                     saved: last.saved.end(),
@@ -131,11 +111,16 @@ impl Object {
                 )
             },
         }
+        let rows = Run.new(before.rows, self.rows.len())
+        assert(!rows.is_empty())
+        assert(self.rows[rows.start()].offset == code.start())
         let scopes = Run.new(before.scopes, self.scopes.len())
         let variables = Run.new(before.variables, self.variables.len())
         let saved = Run.new(before.saved, self.saved.len())
         let returns = Run.new(before.returns, self.returns.len())
-        self.functions.push(Function(code:, name:, scopes:, variables:, caller:, saved:, returns:))
+        self.functions.push(
+            Function(code:, name:, rows:, scopes:, variables:, caller:, saved:, returns:),
+        )
     }
 
     /// Adds a function of a library by the name C has it under: one no import of that library added
@@ -349,31 +334,18 @@ impl Object {
         &variables[from..to]
     }
 
-    /// Whether anything is inside a scope of a function, `has_inside` where another scope is.
-    pub fn is_open(self: &Self, function: &Function, scope: Id<Scope>, has_inside: bool) -> bool {
-        has_inside ||
-            self.scopes[scope].call() is None ||
-            !self.variables_of(function, Some(scope)).is_empty()
+    pub fn rows_of(self: &Self, function: &Function) -> &[Row] {
+        items_of(self.rows.as_slice(), function.rows)
+    }
+
+    /// Where the program starts, in the code.
+    pub fn entry(self: &Self) -> usize {
+        self.functions[FunctionId.new(0)].code.start()
     }
 
     /// How many bytes of code the functions added so far have: where the next one starts.
     export fn code_len(self: &Self) -> usize {
         self.code.len()
-    }
-
-    pub fn all_functions(self: &Self) -> Run {
-        Run.new(0, self.functions.len())
-    }
-
-    /// Each of some functions with its rows.
-    pub fn functions_with_rows(self: &Self, functions: Run) -> FunctionRows {
-        let start = if functions.start() < self.functions.len() {
-            self.functions[FunctionId.new(functions.start())].code.start()
-        } else {
-            self.code.len()
-        }
-        let row = self.rows.as_slice().count_before(|row| row.offset < start)
-        FunctionRows(object: self, function: functions.start(), end: functions.end(), row:)
     }
 }
 
@@ -396,7 +368,7 @@ test "room for functions is asked for once" fn(heap: Heap) {
     // Two more than were counted.
     for _ in 0..42_u32 {
         object.add_return(15)
-        object.add_function("f", bytes.as_slice(), Caller.OfRecord).drop()
+        add(&mut object, "f", bytes.as_slice(), Caller.OfRecord).drop()
     }
     assert(object.code.len() == 42 * 16)
     assert(object.code.as_slice().as_ptr().address() == code)

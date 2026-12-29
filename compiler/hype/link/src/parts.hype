@@ -15,6 +15,8 @@ export comptime ImportId = Id<Import>
 export struct Function {
     pub code: Run,
     pub name: Run,
+    /// One at least, the first where the code starts.
+    pub rows: Run,
     pub scopes: Run,
     pub variables: Run,
     pub caller: Caller,

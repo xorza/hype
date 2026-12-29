@@ -25,16 +25,16 @@ use core.string.String
 use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
+use fixture.started
 use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use object.Object
-use parts.{ALIGN_MAX, FunctionId, ImportId}
+use parts.{ALIGN_MAX, ImportId}
 use pdb
 use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, SECTION_HEADER_LEN}
 use pe.unwind.Unwind
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
-use row.Row
 use std.threads.Threads
 use target.platform.Arch
 
@@ -605,9 +605,6 @@ pub fn link{Threads}(
     name: &Str,
     is_windowed: bool,
 ) -> Result<Linked, LinkError> {
-    if !pdb.fits(object) {
-        fail LinkError.TooLarge
-    }
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     mut data = lay_out_data(heap, object)
     let layout = Layout.new(heap, object, &data, pdb_name.as_str(), is_windowed)?
@@ -616,8 +613,7 @@ pub fn link{Threads}(
     let placed = Placed(object:, arch: Arch.X86_64, data: &data, addrs:)
 
     let sections = layout.sections(heap, object, &data)
-    let entry = object.functions[FunctionId.new(0)].code.start()
-    mut file = layout.headers(heap, sections.as_slice(), entry)
+    mut file = layout.headers(heap, sections.as_slice(), object.entry())
     let headers_len = file.len()
     end_section(&mut file)
     mut size = file.len()
@@ -677,9 +673,7 @@ test "a program with windows holds what the system reads of it, and another has 
     assert(u32_at(bytes, 76) == 4)
     assert(&bytes[88..] == "<a/>".as_bytes())
 
-    mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, scope: None))
-    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
+    let object = started(heap, &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord)
     for is_windowed in &[false, true] {
         let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }
         let file = linked.executable.as_slice()

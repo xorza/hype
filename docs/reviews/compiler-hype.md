@@ -1729,14 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 31. What a file says of its functions
-
-Files: `link/{parts,object,scopes,macho,elf,pdb}.hype`, `link/dwarf/`, `link/elf/dynamic.hype`, `link/pdb/rules.hype`, `sema/program/cpp_names.hype`.
-
-- [ ] **A text as a type argument breaks the debugger's rules of the whole program** (run: `Name="…closure$0&lt;"a&b"&gt; &gt;"`). `put_attribute`; and in `cpp_names.hype:75` a text among the arguments gets a form that C++ has for one, which is to be looked up in the debugger's own grammar first.
-- [ ] `Function.rows`, `ScopeTree.has_inside`, `size_max` with its assertion, `Object.entry`, `macho.Layout` with a `new`, `Dynamic.tables`. `FunctionRows`, `functions_with_rows`, `all_functions`, `is_open`, `fits` and `fit_joined` go. The comment at `dwarf.hype:92` is of other parameters.
-- [ ] Tests: `rules` in `debug_info.rs:218` holds that a name has no bare `"` or `&`, with an `Option` of such a closure in `HELD`; `fixture.hype` with `pub fn started(heap: Heap, code: &[u8], caller: Caller) -> Object` for six copies.
-
 ## Batch 32. Moves: `pdb.hype`, `pe.hype`
 
 - [ ] The files of [1.5](#15-module-layout). `pdb.write` then takes `sections: &[Section]` and parses no header back.
@@ -1820,6 +1812,11 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - Batch 22: a folder is shown by its whole real path where neither the short one nor the written one opens it, which Windows alone has. `CacheKind` and the ages stand in `cache.hype` and `made_store.hype`. The clock of the tests is a module, `packages/set_clock.hype`. `each_is_named` is a function, as a method stands beside its type.
 - **Batch 24, `TyPair`:** it holds a note in place of the enum `Apart`, which says in which part two types differ where both leave it out, as "`u16` stands where `u8` is asked for". An enum had one reader, which made this text of it.
 - **Batch 27**: `Walk.step` takes the body and gives the effect alone, as the elaborator writes to the body while it goes, and the walk itself says where it is (`at`, `state`, `before`); no `Seen`. `EntryStates.visit` is `enter`, with no closure. The search for the move behind an error is `MoveSearch`, in a file of its own. `pass` of `EntryStates.run` stays, as what a body does to the rows is what its two users differ in.
+- **31, `size_max`**: it counts no rows of calls, as these go to the module's symbols, which it leaves out.
+
+## Decisions
+
+- **A text among a type's arguments is `CONST$` and 8 bytes of its SHA-256 in what Microsoft's debuggers read**, as [rustc has it](https://github.com/rust-lang/rust/blob/master/compiler/rustc_codegen_ssa/src/debuginfo/type_names.rs), since the debugger reads a `"` as the start of a string. Refused: the text escaped, by which the rule is read and still finds no type.
 
 ## Found
 

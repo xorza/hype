@@ -18,7 +18,7 @@ use core.string.String
 use core.vec.Vec
 use crc32
 use elf.debug_file
-use elf.dynamic.{Dynamic, Written}
+use elf.dynamic.{Dynamic, Tables, Written}
 use elf.moved.{Moved, Protected, relr, table_at}
 use elf.section.{
     HEADER_LEN, Header, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, PT_LOAD, PT_NOTE, PT_PHDR, Part,
@@ -27,14 +27,14 @@ use elf.section.{
 }
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
+use fixture.started
 use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
-use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
+use parts.{DatumKind, FUNCTION_ALIGN}
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use relocation.{DataRelocation, DataTarget}
-use row.Row
 use std.threads.Threads
 use target.platform.Target
 
@@ -102,30 +102,29 @@ struct Layout {
 
 impl Layout {
     fn new(heap: Heap, object: &Object, target: Target, data: &DataLayout) -> Self from object {
-        // How many segments there are does not depend on where anything is.
-        let segment_count = Self.behind(heap, object, target, data, 0).segments(heap).len()
-        Self.behind(heap, object, target, data, segment_count)
+        let dynamic = (object.imports.len() > 0).then(|| Dynamic.new(heap, object, target))
+        // How many words and how many segments there are does not depend on where anything is.
+        let word_count = relr(heap, data.address_places.as_slice()).len()
+        let first = Self.behind(heap, object, dynamic.move(), word_count, data, 0)
+        let segment_count = first.segments(heap).len()
+        Self.behind(heap, object, first.dynamic.move(), word_count, data, segment_count)
     }
 
     /// The layout behind the headers of `segment_count` segments.
     fn behind(
         heap: Heap,
         object: &Object,
-        target: Target,
+        dynamic: Option<Dynamic>,
+        word_count: usize,
         data: &DataLayout,
         segment_count: usize,
-    ) -> Self from object {
+    ) -> Self from (object, dynamic) {
         let import_count = object.imports.len()
         let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
         // In the first page, which a dump of the program's memory has.
         let note = Part(offset: headers_len, addr: headers_len, size: NOTE_LEN, align: 4)
-        let dynamic = (import_count > 0).then(|| Dynamic.new(heap, object, target, note.end()))
-        let read_end = match &dynamic {
-            Some(dynamic) => dynamic.tables.loader.end(),
-            None => note.end(),
-        }
-        // How many words there are does not depend on where the data is.
-        let word_count = relr(heap, data.address_places.as_slice()).len()
+        let tables = dynamic.as_ref().map(|dynamic| dynamic.tables(note.end()))
+        let read_end = tables.map(|tables| tables.loader.end()) else note.end()
         let moved = table_at(next_multiple(read_end, 8), word_count)
         let text_offset = next_multiple(moved.part.end(), FUNCTION_ALIGN)
         let text = Part(
@@ -182,6 +181,11 @@ impl Layout {
         )
     }
 
+    /// Where the loader's tables are that are only read: after the note.
+    fn tables(self: &Self) -> Option<Tables> {
+        self.dynamic.as_ref().map(|dynamic| dynamic.tables(self.note.end()))
+    }
+
     fn addrs(self: &Self) -> Addresses {
         Addresses(
             text: self.text.addr,
@@ -200,7 +204,7 @@ impl Layout {
 
     fn segments(self: &Self, heap: Heap) -> Vec<Segment> {
         mut segments = Vec.new(heap)
-        if self.dynamic.as_ref() is Some(dynamic) {
+        if self.tables() is Some(tables) {
             // Before every other segment, as the format has it.
             let headers = Part(
                 offset: HEADER_LEN,
@@ -209,7 +213,7 @@ impl Layout {
                 align: 8,
             )
             segments.push(Segment.new(PT_PHDR, PF_R, headers))
-            segments.push(Segment.new(PT_INTERP, PF_R, dynamic.tables.loader))
+            segments.push(Segment.new(PT_INTERP, PF_R, tables.loader))
         }
         // The code's segment starts at the file's first byte, so the headers and the tables are in it.
         let first = Part(offset: 0, addr: 0, size: self.text.end(), align: 1)
@@ -241,8 +245,8 @@ impl Layout {
         mut note = self.note.section(add_name(&mut names, "", ".note.gnu.build-id"), SHF_ALLOC)
         note.kind = SHT_NOTE
         mut sections = Vec.from(heap, [null, note])
-        if self.dynamic.as_ref() is Some(dynamic) {
-            dynamic.tables.add_sections(&mut sections, &mut names)
+        if self.tables() is Some(tables) {
+            tables.add_sections(&mut sections, &mut names)
         }
         self.moved.add_section(&mut sections, &mut names)
         let code_section = sections.len()
@@ -300,8 +304,9 @@ impl Executable {
         }
         assert(file.len() == layout.headers_len)
         let id_at = put_note(&mut file)
-        if layout.dynamic.as_ref() is Some(dynamic) {
-            dynamic.put_tables(&mut file, layout.slots.as_slice())
+        let tables = layout.tables()
+        if layout.dynamic.as_ref() is Some(dynamic) && tables is Some(tables) {
+            dynamic.put_tables(&mut file, tables, layout.slots.as_slice())
         }
         let Placed(data:, addrs:, ..) = placed
         let places = data.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
@@ -312,8 +317,9 @@ impl Executable {
             file.pad_to(part.part.offset)
             match part.held {
                 .Data(kind) => file.put_bytes(data.data(kind).bytes.as_slice()),
-                .Written(written) => if layout.dynamic.as_ref() is Some(dynamic) {
-                    dynamic.put_written(&mut file, written)
+                .Written(written) => if layout.dynamic.as_ref() is Some(dynamic) &&
+                        tables is Some(tables) {
+                    dynamic.put_written(&mut file, tables, written)
                 },
             }
         }
@@ -339,8 +345,7 @@ pub fn link{Threads}(
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: target.arch, data: &data, addrs:)
 
-    let entry = object.functions[FunctionId.new(0)]
-    let header = Header(arch: target.arch, entry: addrs.text + entry.code.start())
+    let header = Header(arch: target.arch, entry: addrs.text + object.entry())
     let headers = layout.headers(heap, header)
     mut debug = debug_file.write(heap, placed, &headers)?
     let debug_name = String.from(heap, "${name}.debug")
@@ -387,9 +392,7 @@ fn said_of(heap: Heap, executable: &[u8]) -> Vec<Said> {
 test "a kind of data has a segment of its own where there is any" fn{Threads}(heap: Heap) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     let stack = Said(kind: PT_GNU_STACK, flags: PF_R | PF_W, offset: 0, addr: 0, size: 0)
-    mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, scope: None))
-    object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
+    mut object = started(heap, &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody)
 
     // 64 bytes and three headers of 56, the id of 32, a table of no address of 32, and the code at a multiple of 16.
     let bare = link(heap, &object, target, "a") catch _ { panic("it is linked") }
