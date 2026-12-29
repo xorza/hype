@@ -326,7 +326,13 @@ impl Locator {
                 here = self.arrive_below(cell, only, to)
             } else {
                 if is_home || from < to {
-                    self.spread(function, cell, from, to, if is_home { State.Home } else { State.Gone })
+                    self.spread(
+                        function,
+                        cell,
+                        from,
+                        to,
+                        if is_home { State.Home } else { State.Gone },
+                    )
                 }
                 for block in from..to + 1 {
                     let state = self.at_start[block] else State.Gone
