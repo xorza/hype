@@ -67,6 +67,15 @@ struct Named { rows: Rows<Array<u8, WIDE>> }
 
 fn named(rows: Rows<Array<u8, WIDE>>) { }
 
+// Of a type that names a value which is wrong nothing more is told.
+comptime OVER = 2_usize - 3
+
+comptime SIGNED = 2_i32
+
+fn over(rows: Rows<Array<u8, OVER>>) { }
+
+fn signed(rows: Rows<Array<u8, SIGNED>>) { }
+
 fn body() {
     let value: Option<Peek<u16>> = None
     let made = Peek(iter: 1_i64, held: None)

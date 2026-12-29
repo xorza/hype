@@ -19,11 +19,11 @@ use program.named_values.{Misplaced, ValuePlace}
 use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
-use program.ty.{Arg, TyId, TyKind}
+use program.ty.{Arg, ArgsId, TyId, TyKind}
 use program.types.NO_ARGS
 use source.location.Location
 use types.named_type.hold_named
-use types.subst.subst
+use types.subst.{subst, subst_args}
 use value.{NamedId, Value, ValueId, ValueTy}
 
 /// The value of the `comptime` binding `def`, named at `at` as an argument of the type `ty`.
@@ -159,6 +159,24 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     }
     hold_named(program, named.as_slice())
     subst(program, ty, NO_ARGS, Bounds.Open)
+}
+
+/// `args`, each of whose values is computed, with each in its name's place: the error for a type that names one
+/// which could not be.
+pub fn args_with_values(program: &mut Program, args: ArgsId) -> ArgsId {
+    mut settled = Vec.from_slice(program.heap, &program.types.args[args])
+    mut named = Vec.new(program.heap)
+    for arg in &mut settled {
+        if arg is .Ty(_) {
+            named.clear()
+            program.types.values_named(*arg, &mut named)
+            if !named.iter().all(|value| is_computed(program, *value)) {
+                *arg = Arg.Ty(program.types.intern(TyKind.Error))
+            }
+        }
+    }
+    let settled = program.types.args.intern(settled.as_slice())
+    subst_args(program, settled, NO_ARGS, Bounds.Open)
 }
 
 /// Tells of a type that does not stand where it is written: once the values it names are known, where

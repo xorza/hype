@@ -2,12 +2,10 @@ use core.iter.Iterator
 use core.mem.replace
 use core.vec.Vec
 use program.Program
-use program.goal.Bounds
 use program.named_values.NamedType
-use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.types.hold_elsewhere
-use types.subst.subst_args
+use types.named_values.args_with_values
 use value.ValueId
 
 /// Holds the types named before one of the values their arguments name could be computed, each
@@ -28,7 +26,7 @@ pub fn hold_named(program: &mut Program, known: &[ValueId]) {
     }
     program.named_values.types = kept.move()
     for NamedType(def:, args:, of:, at:) in held.move() {
-        let args = subst_args(program, args, NO_ARGS, Bounds.Open)
+        let args = args_with_values(program, args)
         let module = program.defs[def].module
         hold_elsewhere(&mut Resolver.new(program, module), NamedType(def:, args:, of:, at:))
     }
