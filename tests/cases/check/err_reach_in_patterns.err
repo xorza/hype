@@ -1,0 +1,63 @@
+src/main.hype:18:56: error: this is behind a pointer, and what is not copyable is not moved out of one
+unsafe fn of_pointer(p: *mut Pair) { unsafe { let Pair(a:, b:) = *p } }
+                                                       ^
+src/main.hype:18:60: error: this is behind a pointer, and what is not copyable is not moved out of one
+unsafe fn of_pointer(p: *mut Pair) { unsafe { let Pair(a:, b:) = *p } }
+                                                           ^
+src/main.hype:20:38: error: this is behind a reference, and what is not copyable is not moved out of one
+fn of_reference(p: &Pair) { let Pair(a:, b:) = *p }
+                                     ^
+src/main.hype:20:42: error: this is behind a reference, and what is not copyable is not moved out of one
+fn of_reference(p: &Pair) { let Pair(a:, b:) = *p }
+                                         ^
+src/main.hype:22:38: error: this is a value of an array, and what is not copyable is not moved out of one
+fn of_array(all: &[Pair]) { let Pair(a:, b:) = all[0] }
+                                     ^
+src/main.hype:22:42: error: this is a value of an array, and what is not copyable is not moved out of one
+fn of_array(all: &[Pair]) { let Pair(a:, b:) = all[0] }
+                                         ^
+src/main.hype:24:31: error: `Q` is not copyable, and is taken out only of a value given with `.move()`
+fn of_own(p: Pair) { let Pair(a:, ..) = p }
+                              ^
+src/main.hype:27:27: error: `Q` is not copyable, and is taken out only of a value given with `.move()`
+    let f = || { let Pair(a:, ..) = p }
+                          ^
+src/main.hype:33:30: error: a guard reads what its arm binds, and `p` is taken here: it is the arm's once the guard holds
+        Some(p) if p is Pair(a:, b: Q(n: 1)) => { },
+                             ^
+src/main.hype:34:24: error: a guard reads what its arm binds, and `p` is taken here: it is the arm's once the guard holds
+        Some(p) if eat(p.a.move()) => { },
+                       ^^^
+src/main.hype:41:17: error: this is behind a reference, and what is not copyable is not moved out of one
+    let a = (*o)?
+                ^
+src/main.hype:42:19: error: this is a value of an array, and what is not copyable is not moved out of one
+    let b = all[0]?
+                  ^
+src/main.hype:43:13: error: `Q` is not copyable, and is taken out only of a value given with `.move()`
+    Some(own?)
+            ^
+src/main.hype:47:20: error: this is behind a reference, and what is not copyable is not moved out of one
+    let q = kept.o else { panic("none") }
+                   ^^^^
+src/main.hype:48:18: error: this is behind a reference, and what is not copyable is not moved out of one
+    kept.r catch q { q.n }
+                 ^
+src/main.hype:53:25: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+        match *p { Some(x) => { *x = 1 }, None => { } }
+                        ^
+src/main.hype:60:27: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    match items[0] { Some(x) => { *x = 1 }, None => { } }
+                          ^
+src/main.hype:65:22: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    match h.o { Some(x) => { *x = 1 }, None => { } }
+                     ^
+src/main.hype:67:20: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    if h.o is Some(x) { *x = 1 }
+                   ^
+src/main.hype:72:10: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    let (a:, b:) = *o
+         ^
+src/main.hype:75:22: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    match h.o { Some(x) if *x == 1 => { *x = 1 }, Some(x) => { *x = 2 }, None => { } }
+                     ^

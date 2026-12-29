@@ -25,3 +25,6 @@ src/main.hype:20:11: error: `absent` is not declared
 src/main.hype:20:20: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
     defer absent(2)?
                    ^
+src/main.hype:27:26: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
+    defer fetch().await()?
+                         ^

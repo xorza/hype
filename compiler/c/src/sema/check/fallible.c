@@ -67,7 +67,7 @@ static bool missing_result(Checker *c, Lang lang, const Token *site) {
 Expr *fail_expr(Checker *c, const Node *n) {
     const Type result = result_type(c);
     Expr *value = NULL;
-    if (c->deferred) {
+    if (in_deferred(c)) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
     }
@@ -162,14 +162,9 @@ static Expr *field_pattern(Checker *c, const Node *n, const Expr *source, const 
         }
         return make_expr(c, n, WILD, type, NULL);
     }
-    if (is_place(source) && !copyable(type)) {
-        diagnose(
-            c->syntax,
-            (Problem){
-                .span = at->span,
-                .text = combine(
-                    c->arena, "`", type.name,
-                    "` is not copyable, and is taken out only of a value given with `.move()`")});
+    const PlaceReach reach = reach_of(c, source);
+    if (reach.kind != NO_PLACE && !copyable(type)) {
+        refuse_bound(c, at->span, type, reach);
     }
     Expr *field = make_expr(c, n, BOUND, type, NULL);
     field->value.binding = bind_name(c, at, type);
@@ -268,7 +263,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
                                                 "leaves returns no `Result`"});
             return make_expr(c, n, BLOCK, unknown_type(), source);
         }
-        if (c->deferred) {
+        if (in_deferred(c)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span, .text = "`?` cannot leave a deferred call"});
         }

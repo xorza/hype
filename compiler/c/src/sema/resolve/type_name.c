@@ -1,3 +1,4 @@
+#include "path.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/reflection.h"
@@ -11,7 +12,7 @@ typedef struct {
 } Head;
 
 static Head name_head(const Item *item) {
-    if (!item || !item->node) {
+    if (!item) {
         return (Head){.is_type = true};
     }
     NodeKind kind = item->node->kind;
@@ -61,9 +62,8 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
             if (n->kind == N_FIELD && required(n, R_BASE)->kind != N_NAME) {
                 return (Head){0};
             }
-            const Text id = spelling(s, n->first);
-            const char *name = copy_text(s->arena, id);
             if (scope) {
+                const char *name = token_text(s, n->first);
                 const Turn *turn = turn_named(scope, n);
                 if (turn) {
                     return (Head){.is_type = turn->value.kind == REFLECT_TYPE ||
@@ -79,16 +79,12 @@ static Head head(Module *module, const Node *n, const Checker *scope) {
                     return (Head){.is_type = p->node->kind == N_TYPE_PARAM && n->kind == N_NAME};
                 }
             }
-            const Item *item = item_named(module, name);
-            if (n->kind == N_FIELD) {
-                if (!item || !item->node || item->node->kind != N_FILE) {
-                    return (Head){0};
-                }
-                item = item_named(item->module, token_text(s, token_of(n, R_NAME)));
-            } else if (implicit_variant(id) != LI_NONE) {
+            const ItemPath path = read_module_path(module, n);
+            if (n->kind == N_FIELD ? !path.module
+                                   : implicit_variant(spelling(s, n->first)) != LI_NONE) {
                 return (Head){0};
             }
-            return name_head(item);
+            return name_head(path.item);
         }
         default:
             return (Head){0};

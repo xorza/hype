@@ -1,0 +1,75 @@
+//- package.hon
+Package(name: "corpus.err_unseen_paths")
+//- src/main.hype
+// What a module keeps to itself is told of wherever a path names it: with types after it, before an index, before a dot, as
+// a marker, in a pattern and in a type. So is what a module does not have.
+use shapes
+@shapes.Hidden
+fn marked() { }
+@shapes.Seen
+fn seen() { }
+@shapes.Missing
+fn missing() { }
+@Missing
+fn missing2() { }
+@shapes.hidden
+fn fnmark() { }
+@shapes
+fn modmark() { }
+struct Local { }
+@Local.Hidden
+fn typemark() { }
+fn values() {
+    let a = shapes.hidden<i32>
+    let b = shapes.hidden
+    let c = shapes.LIMIT
+    let d = shapes.Alias
+    let e = shapes.missing<i32>
+    let f = shapes.missing[1]
+    let g = shapes.hidden[1]
+    let h = shapes.HiddenType[1]
+    let i = shapes[1]
+    let j = shapes<i32>
+}
+fn calls() {
+    shapes.hidden<i32>(1)
+    shapes.hidden(1_i32)
+    shapes.hidden.foo()
+    shapes.missing(1)
+    shapes.missing.foo()
+    shapes.HiddenType()
+    shapes.HiddenType.make()
+    shapes.HiddenTrait.name(&1_i32)
+    shapes.HiddenEnum.One
+    shapes.HiddenEnum.One.foo()
+    shapes.HiddenEffect.now()
+    shapes.LIMIT.foo()
+    shapes(1)
+    shapes.foo.bar()
+    shapes.Alias.make()
+    shapes.Alias()
+}
+fn patterns(n: i32, e: shapes.SeenEnum) {
+    match n { shapes.LIMIT => { }, shapes.HiddenType() => { }, shapes.HiddenEnum.One => { }, shapes.Missing(x) => { }, _ => { } }
+    match e { shapes.SeenEnum.One => { }, shapes.HiddenEnum.One => { }, shapes.SeenEnum.Two => { } }
+}
+fn types(a: shapes.HiddenType, b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, shapes.missing>, i: Array<i32, shapes>) { }
+fn bounds<T: shapes.HiddenTrait, U: shapes.missing, V: shapes, W: shapes.HiddenType>() { }
+fn effects{shapes.HiddenEffect}() { }
+fn with_effect() { with shapes.HiddenEffect = 1 { } }
+impl shapes.HiddenTrait for Local { }
+comptime A = shapes.HiddenType
+comptime B = shapes.LIMIT + 1
+fn main() { }
+//- src/shapes.hype
+fn hidden<T>(t: T) { }
+comptime LIMIT: usize = 3
+struct HiddenType { }
+impl HiddenType { pub fn make() { } }
+enum HiddenEnum { One }
+pub enum SeenEnum { One, Two }
+trait HiddenTrait { fn name(self: &Self) { } }
+effect HiddenEffect { fn now(self: &Self) -> i32 }
+comptime Alias = HiddenType
+struct Hidden { }
+pub struct Seen { }

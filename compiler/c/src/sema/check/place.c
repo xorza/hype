@@ -1,28 +1,28 @@
+#include "place.h"
 #include "inference.h"
-#include "sema/drive/check.h"
 #include "sema/types/callable.h"
 #include "sema/types/instance.h"
 #include <assert.h>
 
-bool array_place(const Expr *value) {
-    while (value->kind == PROJECT) {
-        value = value->first;
+PlaceReach reach_of(const Checker *c, const Expr *place) {
+    const Expr *base = place;
+    while (base->kind == PROJECT) {
+        base = base->first;
     }
-    return value->kind == INDEX || value->kind == SLICE;
-}
-bool behind_reference(const Expr *value) {
-    while (value->kind == PROJECT || value->kind == INDEX || value->kind == SLICE) {
-        value = value->first;
+    if (base->kind == INDEX || base->kind == SLICE) {
+        return (PlaceReach){.kind = INDEXED};
     }
-    return value->kind == DEREF;
-}
-// Whether what a reference or a pointer leads to, which `value` is or is in, is behind a pointer.
-bool behind_pointer(const Expr *value) {
-    assert(behind_reference(value));
-    while (value->kind != DEREF) {
-        value = value->first;
+    if (base->kind == DEREF) {
+        return (PlaceReach){.kind = pointer(base->first->type) ? BEHIND_POINTER : BEHIND_REFERENCE};
     }
-    return pointer(value->first->type);
+    if (base->kind != BINDING) {
+        return (PlaceReach){.kind = base == place ? NO_PLACE : OWNED};
+    }
+    const Binding *b = base->value.binding;
+    if (b->function != c->function && !owns_captured(c->function)) {
+        return (PlaceReach){.kind = CAPTURED, .binding = b};
+    }
+    return (PlaceReach){.kind = b->guarded ? GUARDED : OWNED, .binding = b};
 }
 
 void moved_part(Checker *c, const Node *site, Type owner) {
@@ -39,7 +39,19 @@ const Binding *base_binding(const Expr *place) {
     }
     return place->kind == BINDING ? place->value.binding : NULL;
 }
-bool cannot_take(Checker *c, const Expr *place) {
+static const char *const OUT_OF_ARRAY =
+    "this is a value of an array, and what is not copyable is not moved out of one";
+static const char *const OUT_OF_POINTER =
+    "this is behind a pointer, and what is not copyable is not moved out of one";
+static const char *const OUT_OF_REFERENCE =
+    "this is behind a reference, and what is not copyable is not moved out of one";
+static void taken_in_guard(Checker *c, Span at, const Binding *b) {
+    diagnose(c->syntax,
+             (Problem){.span = at,
+                       .text = combine(c->arena, "a guard reads what its arm binds, and `", b->name,
+                                       "` is taken here: it is the arm's once the guard holds")});
+}
+bool cannot_take(Checker *c, const Expr *place, PlaceReach reach) {
     const Expr *base = place, *destroyed = NULL;
     while (base->kind == PROJECT) {
         base = base->first;
@@ -50,14 +62,28 @@ bool cannot_take(Checker *c, const Expr *place) {
     if (destroyed) {
         moved_part(c, place->node, destroyed->type);
     }
-    if (base->kind != BINDING || !base->value.binding->guarded) {
-        return false;
+    if (reach.kind == GUARDED) {
+        taken_in_guard(c, span_of(place->node), reach.binding);
+    } else if (reach.kind == CAPTURED) {
+        cannot_give(c, place->node, reach.binding);
     }
-    check_error(c, place->node,
-                combine(c->arena, "a guard reads what its arm binds, and `",
-                        base->value.binding->name,
-                        "` is taken here: it is the arm's once the guard holds"));
-    return true;
+    return reach.kind == GUARDED || reach.kind == CAPTURED;
+}
+void refuse_bound(Checker *c, Span at, Type type, PlaceReach reach) {
+    if (reach.kind == GUARDED) {
+        taken_in_guard(c, at, reach.binding);
+        return;
+    }
+    diagnose(c->syntax,
+             (Problem){.span = at,
+                       .text = reach.kind == INDEXED            ? OUT_OF_ARRAY
+                               : reach.kind == BEHIND_POINTER   ? OUT_OF_POINTER
+                               : reach.kind == BEHIND_REFERENCE ? OUT_OF_REFERENCE
+                                                                : combine(c->arena, "`", type.name,
+                                                                          "` is not copyable, and "
+                                                                          "is taken out only of a "
+                                                                          "value given with "
+                                                                          "`.move()`")});
 }
 static Function *box_access(Checker *c, const Item *access, Expr *lent) {
     Function *f = access->value.function;
@@ -97,9 +123,10 @@ static bool changed_by_none(ExprKind kind) {
     return kind == CALL || kind == TUPLE || kind == ARRAY || kind == BORROW || kind == BINARY ||
            kind == UNARY || kind == BINDING;
 }
-void changeable(Checker *c, Expr *place, Change change) {
+// Of `place`, told of at `at`. Past a `&mut`, `indirect`, only that reference is read, so what
+// holds it needs no `mut` and is no place.
+static void change_from(Checker *c, Expr *place, Change change, bool indirect, const Node *at) {
     Expr *base = place;
-    bool indirect = false;
     while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
            base->kind == SLICE) {
         if (base->kind == PROJECT && !base->value.member) {
@@ -136,7 +163,7 @@ void changeable(Checker *c, Expr *place, Change change) {
                                        .note_span = token_of(variable->node, R_NAME)->span});
                 } else if (base->first->type.kind == RAW_PTR) {
                     check_error(
-                        c, place->node,
+                        c, at,
                         "this is behind a `*T`, and only a `*mut T` changes what it points to");
                 }
                 return;
@@ -151,7 +178,7 @@ void changeable(Checker *c, Expr *place, Change change) {
             }
             if (base->first->type.kind == SHARED_REF) {
                 check_error(
-                    c, place->node,
+                    c, at,
                     change == RUN_CLOSURE
                         ? "an `async` closure runs one call at a time, so it is called by value, "
                           "through a `&mut` or in a `Box`, and never through a `&`"
@@ -163,7 +190,7 @@ void changeable(Checker *c, Expr *place, Change change) {
         base = base->first;
     }
     if (base->kind == BINDING && base->value.binding->guarded) {
-        check_error(c, place->node,
+        check_error(c, at,
                     combine(c->arena, "a guard reads what its arm binds, and `",
                             base->value.binding->name, "` is changed here"));
         return;
@@ -180,19 +207,25 @@ void changeable(Checker *c, Expr *place, Change change) {
     }
     if (base->kind != BINDING) {
         if (change == ASSIGN_VALUE) {
-            check_error(c, place->node, "this cannot be assigned to");
+            check_error(c, at, "this cannot be assigned to");
         }
         return;
     }
     const Binding *b = base->value.binding;
     if (!b->mutable && change != RUN_CLOSURE) {
         diagnose(c->syntax,
-                 (Problem){.span = span_of(place->node),
+                 (Problem){.span = span_of(at),
                            .text = combine(c->arena, "`", b->name, "` is not declared `mut`"),
                            .note_file = &c->syntax->file,
                            .note_span = b->at->span,
                            .note = "declared here"});
     }
+}
+void changeable(Checker *c, Expr *place, Change change) {
+    change_from(c, place, change, false, place->node);
+}
+void lent_through(Checker *c, Expr *holder, const Node *at) {
+    change_from(c, holder, BORROW_VALUE, true, at);
 }
 void dyn_value(Checker *c, const Node *at, Type object) {
     check_error(c, at,
@@ -265,12 +298,6 @@ Expr *through_boxes(Checker *c, Expr *value) {
     }
     return value;
 }
-// Whether `value`, a place of the body, is of what the closure being checked captures and may not
-// give away, which is told.
-static bool cannot_give_captured(Checker *c, const Expr *value) {
-    const Binding *held = base_binding(value);
-    return held && held->function != c->function && cannot_give(c, value->node, held);
-}
 void lent_alone(Checker *c, const Node *n, Type type) {
     assert(type.kind == SLICE_TYPE || type.kind == STR_TYPE);
     check_error(c, n,
@@ -284,7 +311,8 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         Expr *place = deref(c, value->node, value);
         return borrow(c, value->node, place, want.kind == SHARED_REF ? SHARED_REF : MUT_REF);
     }
-    if (!is_place(value)) {
+    const PlaceReach reach = reach_of(c, value);
+    if (reach.kind == NO_PLACE) {
         return value;
     }
     if (type.open && !never_copied(type)) {
@@ -296,19 +324,15 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     }
     if (type.kind == SLICE_TYPE || type.kind == STR_TYPE) {
         lent_alone(c, value->node, type);
-    } else if (array_place(value)) {
-        check_error(
-            c, value->node,
-            "this is a value of an array, and what is not copyable is not moved out of one");
+    } else if (reach.kind == INDEXED) {
+        check_error(c, value->node, OUT_OF_ARRAY);
     } else if (type.kind == DYN_TYPE) {
         dyn_value(c, value->node, type);
-    } else if (behind_reference(value)) {
-        check_error(
-            c, value->node,
-            behind_pointer(value)
-                ? "this is behind a pointer, and what is not copyable is not moved out of one"
-                : "this is behind a reference, and what is not copyable is not moved out of one");
-    } else if (cannot_take(c, value) || cannot_give_captured(c, value)) {
+    } else if (reach.kind == BEHIND_POINTER) {
+        check_error(c, value->node, OUT_OF_POINTER);
+    } else if (reach.kind == BEHIND_REFERENCE) {
+        check_error(c, value->node, OUT_OF_REFERENCE);
+    } else if (cannot_take(c, value, reach)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;
     } else if (expect == RETURNED) {

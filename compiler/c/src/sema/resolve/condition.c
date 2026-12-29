@@ -1,4 +1,5 @@
 #include "condition.h"
+#include "path.h"
 #include "sema/check/reflection.h"
 #include <assert.h>
 #include <string.h>
@@ -256,31 +257,9 @@ static const BuildCondition *platform(Module *m, Selection selection, unsigned i
 const BuildCondition *test_condition(Module *m, Tag kind) {
     return platform(m, BUILT_FOR, kind == V_TEST ? TESTED : BENCHED);
 }
-static const Item *named_token(const Module *from, const Module *m, const Token *at) {
-    return item_named(m, copy_text(from->syntax->arena, spelling(from->syntax, at)));
-}
-const Item *path_item(const Module *m, const Node *n) {
-    if (!n || (n->kind != N_NAME && (n->kind != N_FIELD || required(n, R_BASE)->kind != N_NAME))) {
-        return NULL;
-    }
-    const Item *item = named_token(m, m, n->first);
-    if (n->kind == N_FIELD) {
-        if (!item || item->node != item->module->root) {
-            return NULL;
-        }
-        item = named_token(m, item->module, n->last);
-    }
-    return item && item->node ? item : NULL;
-}
-
-// Whether `n`, a name, is one that the body or its generics declare, which no other place has.
-static bool of_body(const Checker *c, const Node *n) {
-    const char *name = token_text(c->syntax, n->first);
-    return local_binding(c, name) || turn_named(c, n) || parameter_named(c->generics, name);
-}
 static bool names_body(const Checker *c, const Node *n) {
     if (n->kind == N_NAME) {
-        return of_body(c, n);
+        return read_path(c, n).kind == PATH_BODY;
     }
     for (size_t i = 0; i < n->count; ++i) {
         const Field *field = &n->fields[i];
@@ -293,10 +272,6 @@ static bool names_body(const Checker *c, const Node *n) {
         }
     }
     return false;
-}
-static const Item *item_at(const Checker *c, const Node *n) {
-    const Node *head = n->kind == N_FIELD ? required(n, R_BASE) : n;
-    return head->kind == N_NAME && !of_body(c, head) ? path_item(c->module, n) : NULL;
 }
 static Checker in_module(const Checker *c, Module *m) {
     return (Checker){.module = m, .syntax = m->syntax, .arena = c->arena};
@@ -351,11 +326,11 @@ static BuildFacts asked(const Checker *c, const Node *n) {
             continue;
         }
         const Item *item = t->kind == T_IDENT && (t == n->first || t[-1].kind != T_DOT)
-                               ? named_token(m, m, t)
+                               ? item_named(m, token_text(s, t))
                                : NULL;
         if (item && item->node == item->module->root && n->last - t >= 2 && t[1].kind == T_DOT &&
             t[2].kind == T_IDENT) {
-            item = named_token(m, item->module, t + 2);
+            item = item_named(item->module, token_text(s, t + 2));
             if (item) {
                 t += 2;
             }
@@ -387,8 +362,8 @@ static Lang target(const Checker *from, const Node *n, size_t names) {
             n = required(n, R_INNER);
         }
         if (n->kind == N_CALL) {
-            const Item *f = item_at(&c, required(n, R_CALLEE));
-            if (f && f->node && f->node->kind == N_FN) {
+            const Item *f = read_path(&c, required(n, R_CALLEE)).item;
+            if (f && f->node->kind == N_FN) {
                 const Lang which = !strcmp(f->name, "target_os")     ? LI_OS
                                    : !strcmp(f->name, "target_arch") ? LI_ARCH
                                                                      : LI_NONE;
@@ -399,7 +374,7 @@ static Lang target(const Checker *from, const Node *n, size_t names) {
             }
             break;
         }
-        const Item *item = item_at(&c, n);
+        const Item *item = read_path(&c, n).item;
         if (!item || item->node->kind != N_COMPTIME_LET) {
             break;
         }
@@ -415,7 +390,7 @@ static BuildFacts variant(const Checker *c, Lang which, const Node *n) {
         return nothing;
     }
     if (n->kind == N_FIELD) {
-        const Item *base = item_at(c, required(n, R_BASE));
+        const Item *base = read_path(c, required(n, R_BASE)).item;
         const Item *item = m->scope->lang->items[which];
         if (!base || !item || base->node != item->node) {
             return nothing;
@@ -523,7 +498,7 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
         return (BuildFacts){.taken = told.taken ? told.taken : itself.taken,
                             .missed = told.missed ? told.missed : itself.missed};
     }
-    const Item *item = item_at(c, n);
+    const Item *item = read_path(c, n).item;
     if (item && item->node->kind == N_COMPTIME_LET && names < FOLLOWED_MAX) {
         const Package *p = item->module->scope->package;
         if (p->manifest.options && item->module == p->modules) {

@@ -13,7 +13,7 @@ typedef struct {
 // Whether the branches that are not chosen are left unchecked, as they may hold for no type but
 // theirs: in a turn, and in a function that reflects with the closures and the constants in it.
 static bool is_chosen_alone(const Checker *c) {
-    return c->turn || (c->function && function_around(c->function)->reflecting);
+    return in_turn(c) || (c->function && function_around(c->function)->reflecting);
 }
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
     if (is_chosen_alone(c)) {
@@ -83,8 +83,7 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         remaining = both(m, remaining, facts.missed);
         cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
-        if (at && cases.picked < cases.count && is_chosen_alone(c)) {
-            cases.has_else = true;
+        if (cases.picked < cases.count && is_chosen_alone(c)) {
             return cases;
         }
     }
@@ -134,14 +133,18 @@ Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect) {
 typedef struct {
     Role role;
     size_t count;
+    bool after_loop;
     Expansion **tail;
 } ListBuilder;
 static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool selected) {
     for (const Node *n = nodes; n; n = n->next) {
         if (n->kind != N_COMPTIME) {
             Expansion *e = NEW(c->arena, Expansion, 1);
-            *e = (Expansion){
-                .node = n, .turn = c->turn, .selected = selected, .prefix = list->count};
+            *e = (Expansion){.node = n,
+                             .turn = c->turn,
+                             .selected = selected,
+                             .after_loop = list->after_loop,
+                             .prefix = list->count};
             if (selected) {
                 ++list->count;
             }
@@ -174,6 +177,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
                 expand(c, list, child(required(inner, R_BODY), list->role), selected);
             }
             c->turn = outer;
+            list->after_loop = list->after_loop || selected;
         }
     }
 }

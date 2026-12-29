@@ -204,6 +204,14 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         value->type = unknown_type();
         return n->kind == N_CALL ? failed_call(c, n) : value;
     }
+    // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
+    const Node *written = n->kind == N_GENERIC ? NULL : child(n, R_ARGS);
+    for (const Node *arg = written; arg; arg = arg->next) {
+        // How many fields a block writes is not known where it stands, so it names each.
+        if (arg->kind == N_COMPTIME) {
+            ctor.fields = REFLECTED_FIELDS;
+        }
+    }
     if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1 && !arguments(c, n, 1)) {
         return failed_call(c, n);
     }
@@ -229,8 +237,6 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             return value;
         }
     }
-    // A marker with no fields may still state the arguments of its type, `@Of<u8>`.
-    const Node *written = n->kind == N_GENERIC ? NULL : child(n, R_ARGS);
     if (!known_fields_of(record) && !variant) {
         for (const Node *arg = written; arg; arg = arg->next) {
             if (arg->kind != N_COMPTIME && arg->kind != N_LABELED && arg->kind != N_FIELD_VALUE &&
@@ -245,9 +251,6 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const Turn *saved = c->turn;
     const size_t before_fields = c->syntax->error_count;
     const Expansion fields = expand_list(c, written, R_FIELDS);
-    if (variant && fields.turn != saved) {
-        ctor.fields = REFLECTED_FIELDS;
-    }
     if (!c->function || c->invalid_hint) {
         infer(g, type, want);
     }
@@ -267,10 +270,10 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     Expr **tail = &value->first;
     bool unmet = false;
     bool named = before_fields == c->syntax->error_count;
-    Loop *outer = c->loop;
+    LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
     for (Expansion it = fields; it.node; advance(&it)) {
         c->turn = it.turn;
-        c->loop = it.turn == saved ? outer : NULL;
+        c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *arg = it.node;
         const NamedField written_field = named_field(c, ctor, arg);
         const Member *field = written_field.field;
@@ -309,7 +312,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         tail = &(*tail)->next;
     }
     c->turn = saved;
-    c->loop = outer;
+    c->frame = unrolled.outer;
     bool lacks = false;
     if (named) {
         for (size_t i = 0; i < length; i++) {

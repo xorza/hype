@@ -2,10 +2,7 @@
 #include "sema/resolve/scope.h"
 
 typedef struct BlockNames BlockNames;
-typedef struct Loop Loop;
-struct Loop {
-    bool breaks;
-};
+typedef struct LoopFrame LoopFrame;
 // A call whose arguments are being checked: what its function gives, with the arguments that its
 // parameters stand for, and what the place that it is written in takes.
 typedef struct {
@@ -33,7 +30,7 @@ typedef struct {
     Syntax *syntax;
     Binding *bindings, *history;
     const BlockNames *names;
-    Loop *loop;
+    LoopFrame *frame;
     Module *module;
     const Turn *turn;
     size_t type_depth, variant_patterns;
@@ -57,7 +54,6 @@ typedef struct {
     KeptNames *kept;
     struct NamesInType *collect;
     bool in_unsafe;
-    bool deferred;
 } Checker;
 
 // The last three are of a place whose type is told of as wrong, or that is not known: nothing holds
@@ -75,7 +71,6 @@ static inline bool invalid_place(Expect expect) {
     return expect >= INVALID_HINT;
 }
 
-typedef enum { ASSIGN_VALUE, BORROW_VALUE, RUN_CLOSURE } Change;
 bool c_field(Type type);
 void external_type(Checker *c, const Node *at, Type type);
 typedef enum { WRITTEN_FIELD, IMPLICIT_FIELD } FieldAccess;
@@ -93,9 +88,11 @@ bool destructures(Checker *c, const Node *pattern);
 Expr *pattern_subject(Checker *c, Expr *value);
 // `NULL` for the name of a constant, which is told and binds nothing.
 Binding *pattern_binding(Checker *c, const Node *n, Type type);
-Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer);
+Expr *check_pattern(Checker *c, const Node *pat, Type type, const Binding *outer);
 // Tells of each part of `value` that `pattern` binds and that is not copied out of a place.
 void check_parts(Checker *c, const Expr *pattern, const Expr *value);
+// Whether `pattern` lends a part of `value` as `&mut`, which is told of where a `&` leads to it.
+bool lends_part(Checker *c, const Expr *pattern, Expr *value);
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
 Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value);
 Expr *check_string(Checker *c, const Node *n, Type want);
@@ -228,7 +225,6 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left);
 Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right);
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right);
 bool can_unsize(Arena *arena, Type want, Type found);
-bool array_place(const Expr *value);
 // Says that a value of `type`, a slice or a `Str`, is only lent.
 void lent_alone(Checker *c, const Node *n, Type type);
 Type type_expression(Checker *c, const Node *n);
@@ -247,13 +243,6 @@ bool held_sources(Checker *c, Function *f);
 void settle_sources(Checked *checked);
 bool several_sources(Checker *c, const Function *f);
 void check_receiver(Checker *c, Function *f, const Node *param, size_t index);
-bool behind_reference(const Expr *value);
-bool behind_pointer(const Expr *value);
-void moved_part(Checker *c, const Node *site, Type owner);
-bool cannot_take(Checker *c, const Expr *place);
-// The binding that `place` is, or is a part of.
-const Binding *base_binding(const Expr *place);
-void changeable(Checker *c, Expr *place, Change change);
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
 // Tells that the `dyn` that `object` is has no value of its own to give away at `at`.
 void dyn_value(Checker *c, const Node *at, Type object);

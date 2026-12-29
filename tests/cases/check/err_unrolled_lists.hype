@@ -1,0 +1,89 @@
+//- package.hon
+Package(name: "corpus.err_unrolled_lists")
+//- src/main.hype
+// What a `comptime` block of a list writes is checked as in a block of statements: no jump leaves its turn,
+// and a branch that is not picked is checked but where it may hold for one turn alone.
+struct Sides { a: i32, b: bool }
+
+enum Shape { Dot, Line }
+
+enum Held { Zero, One(a: i32), Two(a: i32, b: i32) }
+
+fn close(n: i32) { }
+
+impl Shape {
+    fn arms(self: &Self) {
+        loop {
+            match self {
+                comptime for v in Self.variants { v(_) => { break } }
+            }
+        }
+        loop {
+            match self {
+                .Dot => break,
+                comptime if true { .Line => break }
+            }
+        }
+    }
+
+    // An arm after a loop may be one that the loop has written, and one in the first is not.
+    fn covered(self: &Self, n: i32) -> i32 {
+        let first = match self {
+            comptime for v in Self.variants { v(_) => 1_i32 }
+            comptime for w in Self.variants { w(_) => 2 }
+            .Dot => 3,
+        }
+        match n {
+            comptime for v in Self.variants { 1 => 1 }
+            comptime for w in Self.variants { 1 => 2 }
+            _ => 4,
+        }
+    }
+}
+
+impl Sides {
+    // A name for a type is no turn: it takes nothing from what is around it.
+    fn named() {
+        comptime sides = Self.fields
+        comptime if false { missing } else { }
+        let held = Held.Two(comptime if false { a: missing }, a: 1, b: 2)
+        break
+    }
+
+    fn fields() {
+        loop {
+            Sides(comptime for f in Self.fields { f.name: { break } }).drop()
+        }
+    }
+
+    fn deferred() {
+        comptime for f in Self.fields {
+            defer close({ break })
+            defer close({ return })
+        }
+    }
+
+    // With no last `else` there is no value, whichever branch holds.
+    fn chained() {
+        comptime for f in Self.fields {
+            let x: i32 = comptime if f.type.is_number { 5_i32 } else if f.type.is_copy { 6_i32 }
+            let y: i32 = comptime if f.type.is_number { 5 } else if f.type.is_copy { 6 } else { 7 }
+        }
+    }
+
+    // A variant of one field names it in a block, as how many one writes is not known.
+    fn variants() {
+        comptime for f in Self.fields {
+            Held.One(comptime if f.type.is_number { a: 1 } else { a: 2 }).drop()
+            Held.One(comptime if f.type.is_number { a: 1 }, comptime if f.type.is_copy { a: 2 }).drop()
+        }
+    }
+}
+
+fn one() {
+    Held.One(comptime if false { a: 1 }, comptime if true { a: 2 }).drop()
+    Held.One(comptime if true { a: 1 }, comptime if true { a: 2 }).drop()
+    Held.One(comptime if false { a: 1 }).drop()
+}
+
+fn main() { }

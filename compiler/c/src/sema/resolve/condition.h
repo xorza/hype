@@ -5,7 +5,6 @@ bool condition_operand(const Node *site, const Node *name);
 const BuildCondition *test_condition(Module *m, Tag kind);
 const char *os_variant(Os os);
 const char *arch_variant(Arch arch);
-const Item *path_item(const Module *m, const Node *n);
 BuildFacts condition(const Checker *c, const Node *n);
 BuildFacts arm_facts(const Checker *c, const Node *values, const Node *patterns);
 const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCondition *right);

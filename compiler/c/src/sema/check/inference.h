@@ -1,5 +1,8 @@
 #pragma once
+#include "loop_frame.h"
+#include "place.h"
 #include "sema/drive/check.h"
+#include "sema/resolve/path.h"
 
 Type number_variable(Checker *c, const Node *n, Type type);
 bool infer_missing(Checker *c, const Node *n, Generics args);

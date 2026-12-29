@@ -119,7 +119,9 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
             return make_expr(c, n, BORROW, unknown_type(), place);
         }
-        if (place->type.kind == FUNCTION_TYPE && !behind_reference(place)) {
+        const PlaceReach reach = reach_of(c, place);
+        if (place->type.kind == FUNCTION_TYPE && reach.kind != BEHIND_REFERENCE &&
+            reach.kind != BEHIND_POINTER) {
             check_error(c, n,
                         "a `fn` held by value is called once, and is not lent: a `&fn` is "
                         "called any number of times");

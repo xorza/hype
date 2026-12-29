@@ -527,7 +527,9 @@ local fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_lef
 
 /// A `break` or a `continue`.
 local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
-    let is_told = jump_from_defer(checker, Leaves.Loop, checker.names.first_token(node))
+    if jump_from_defer(checker, Leaves.Loop, checker.names.first_token(node)) {
+        return checker.push(jump, checker.never, node)
+    }
     let innermost = checker.flow.loops.last().map(|frame| *frame)
     match innermost {
         Some(.Runs(has_break)) => {
@@ -538,7 +540,7 @@ local fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Comptime(ComptimeError.LeaveUnrolled(at))).drop()
         },
-        None => if !is_told {
+        None => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Check(CheckError.OutsideLoop(at))).drop()
         },

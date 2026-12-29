@@ -74,10 +74,7 @@ static bool variant_pattern(Checker *c, const Node *pat) {
         pat = required(pat, R_CALLEE);
     }
     if (pat->kind == N_FIELD) {
-        const Node *base = required(pat, R_BASE);
-        const Item *item =
-            base->kind == N_NAME ? item_named(c->module, token_text(c->syntax, base->first)) : NULL;
-        return !item || !item->node || item->node->kind != N_FILE;
+        return read_path(c, required(pat, R_BASE)).kind != PATH_MODULE;
     }
     return pat->kind == N_VARIANT_NAME ||
            (pat->kind == N_NAME && implicit_variant(spelling(c->syntax, pat->first)) != LI_NONE);
@@ -95,13 +92,14 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         // A value of another type than the stated one is reported, and the pattern is of that one.
         Expr stated = *value;
         stated.type = type;
-        Expr *shape = check_pattern(c, pat, &stated, c->bindings);
+        Expr *shape = check_pattern(c, pat, type, c->bindings);
         shape->next = value;
         Expr *stmt = make_expr(c, n, UNPACK, type, shape);
         if (shape->type.kind != UNKNOWN && before == c->syntax->error_count) {
             record_match(c, stmt);
         }
         check_parts(c, shape, &stated);
+        (void)lends_part(c, shape, value);
         return stmt;
     }
     Binding *b = NULL;
@@ -178,43 +176,42 @@ Expr *if_expr(Checker *c, const Node *n, Type want, Expect expect) {
 Expr *while_loop(Checker *c, const Node *n) {
     Binding *before = c->bindings;
     Expr *cond = n->kind == N_WHILE ? check_condition(c, required(n, R_CONDITION), true) : NULL;
-    Loop *outer = c->loop;
-    Loop loop = {0};
-    c->loop = &loop;
+    LoopFrame frame = {.kind = RUNS, .outer = c->frame};
+    c->frame = &frame;
     Expr *body = check_as(c, required(n, R_BODY), unit_type(), DISCARD);
-    c->loop = outer;
+    c->frame = frame.outer;
     c->bindings = before;
     if (cond) {
         cond->next = body;
     }
     Expr *first = cond ? cond : body;
     return make_expr(c, n, cond ? WHILE : LOOP,
-                     cond || loop.breaks ? unit_type() : primitive("Never"), first);
+                     cond || frame.breaks ? unit_type() : primitive("Never"), first);
+}
+bool in_deferred(const Checker *c) {
+    const LoopFrame *frame = c->frame;
+    while (frame && frame->kind != DEFERRED) {
+        frame = frame->outer;
+    }
+    return frame;
 }
 Expr *leave_loop(Checker *c, const Node *n) {
-    if (!c->loop && c->turn) {
+    LoopFrame *frame = c->frame;
+    if (!frame) {
+        name_error(c, n->first, "` is outside a loop");
+    } else if (frame->kind == UNROLLED) {
         name_error(
             c, n->first,
             "` does not leave a `comptime for`, which is unrolled as the program is compiled");
-        return make_expr(c, n, BREAK, primitive("Never"), NULL);
-    }
-    if (!c->loop && c->deferred) {
+    } else if (frame->kind == DEFERRED) {
         name_error(c, n->first, "` cannot leave a deferred call");
-        return make_expr(c, n, BREAK, primitive("Never"), NULL);
-    }
-    if (!c->loop) {
-        check_error(c, n,
-                    n->kind == N_BREAK ? "`break` is outside a loop"
-                                       : "`continue` is outside a loop");
-        return make_expr(c, n, BREAK, primitive("Never"), NULL);
-    }
-    if (n->kind == N_BREAK) {
-        c->loop->breaks = true;
+    } else {
+        frame->breaks = frame->breaks || n->kind == N_BREAK;
     }
     return make_expr(c, n, n->kind == N_BREAK ? BREAK : CONTINUE, primitive("Never"), NULL);
 }
 Expr *return_expr(Checker *c, const Node *n) {
-    if (c->deferred) {
+    if (in_deferred(c)) {
         diagnose(c->syntax, (Problem){.span = n->first->span,
                                       .text = "`return` cannot leave a deferred call"});
     }
@@ -249,26 +246,24 @@ Expr *return_expr(Checker *c, const Node *n) {
 }
 Expr *defer_call(Checker *c, const Node *n) {
     const Node *call_node = required(n, R_VALUE);
-    if (call_node->kind == N_TRY && required(call_node, R_VALUE)->kind == N_CALL) {
+    const Node *tried = call_node->kind == N_TRY ? required(call_node, R_VALUE) : NULL;
+    if (tried && (tried->kind == N_CALL || tried->kind == N_AWAIT)) {
         diagnose(c->syntax,
                  (Problem){.span = call_node->last->span,
                            .text = "`?` cannot leave a deferred call, which runs as its block "
                                    "ends: a call whose error is returned is made before"});
-        (void)check_expr(c, required(call_node, R_VALUE), unknown_type());
+        (void)check_expr(c, tried, unknown_type());
         return make_expr(c, n, DEFER, unit_type(), NULL);
     }
     const bool call = call_node->kind == N_CALL || call_node->kind == N_AWAIT;
     if (!call) {
         check_error(c, call_node, "`defer` takes a call");
     }
-    Loop *outer = c->loop;
-    const bool deferred = c->deferred;
-    c->loop = NULL;
-    c->deferred = true;
+    LoopFrame frame = {.kind = DEFERRED, .outer = c->frame};
+    c->frame = &frame;
     const Expect usage = call ? DISCARD : INVALID_HINT;
     Expr *value = check_as(c, call_node, call ? unit_type() : unknown_type(), usage);
-    c->deferred = deferred;
-    c->loop = outer;
+    c->frame = frame.outer;
     return make_expr(c, n, DEFER, unit_type(), value);
 }
 Expr *attribute_value(Checker *c, const Node *n, Type want) {
@@ -292,12 +287,15 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
         if (ctor.base) {
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
-        const Item *item = path_item(c->module, head);
-        if (!item && head->kind == N_FIELD) {
-            const char *name = token_text(c->syntax, root->first);
-            const Item *of = item_named(c->module, name);
-            if (of ? of->node && of->node->kind != N_FILE : reserved_name(name)) {
-                const Node *base = required(head, R_BASE);
+        const ItemPath path = read_module_path(c->module, head);
+        const Item *item = path.item ? item_at_path(c->module, head, path) : NULL;
+        if (path.item && !item) {
+            return failed_call(c, n);
+        }
+        if (!item && head->kind == N_FIELD && !path.module) {
+            const Node *base = required(head, R_BASE);
+            const Item *of = read_module_path(c->module, base).item;
+            if (of || reserved_name(token_text(c->syntax, root->first))) {
                 if (!type_name(of) || named_owner(c, of, base).kind != UNKNOWN) {
                     check_error(c, base, "expected a type");
                 }
@@ -313,11 +311,11 @@ Expr *attribute_value(Checker *c, const Node *n, Type want) {
                 return failed_call(c, n);
             }
         }
-        if (item && item->node && item->node->kind == N_STRUCT) {
+        if (item && item->node->kind == N_STRUCT) {
             const Type owner = declared_type(c, item);
             return construct(c, n, (Constructor){.type = owner, .base = written}, want);
         }
-        if (item && item->node && !type_name(item)) {
+        if (item && !type_name(item)) {
             check_error(c, written, "expected a type");
             return failed_call(c, n);
         }

@@ -14,10 +14,10 @@ Each bug says how it is known:
 The parser, the layouts, the calling conventions and the Arm64 emitter are sound: nothing was found in them that makes a wrong program. The checker is where the C
 compiler fails at its task, to be a second opinion on Hype.
 
-**It accepts eleven programs that Hype refuses with reason**: one ends a value twice, two get past privacy. **It compiles right programs
+**It accepts programs that Hype refuses with reason**: one ends a value twice. **It compiles right programs
 wrongly**: a value is never ended, the size of a struct is 0, and a struct over 4 GiB is read and copied at the wrong bytes. Four inputs crash it.
 
-Behind these are nine causes, each with a structure that removes it. In most of them Hype has the structure already, so the target is its shape, written in C.
+Behind these are a few causes, each with a structure that removes it. In most of them Hype has the structure already, so the target is its shape, written in C.
 
 What changes, in short: how far the program is read becomes one value that is asserted. Each question gets one function that answers it. An instruction of MIR says itself
 what it does. Folders of `sema` get Hype's order, held by a test.
@@ -55,21 +55,10 @@ An expression that is wrong has the same trouble: 114 places make one by hand, a
 
 | Question | Answered by | Where they differ |
 |---|---|---|
-| what a written path names | `lookup_item`, `path_item`, and some 20 places by hand | `shapes.hidden<i32>` and `@other.Hidden` get past privacy |
-| how a place is reached | `changeable`, `bound` in `pattern.c`, four more | a `&mut` is bound through a `*T`, and right programs are refused |
-| what a `break` leaves | `loop`, `deferred` and `turn` together | an arm of a `comptime for` leaves the loop around it |
-| is this a turn of a `comptime for` | `c->turn`, which an alias of `Self.fields` sets too | the branch not picked is never checked |
 | which functions are reached | `prepare_reachable` and `specialize` | the first has no count, so a comptime value takes all memory |
 | how a kept type is read | three state machines | the third computes values at once: the size of 0 above |
 
-```
-before                                              after
-base_of ─────────┐                                  base_of, attribute_value, method_call, …
-attribute_value ─┼─> path_item: tells nothing       └─> read_path ──> Path: PATH_ITEM | PATH_UNSEEN | PATH_UNDECLARED | …
-method_call ─────┴─> lookup_item: checks and tells      └─> item_at_path tells of it
-```
-
-One function answers each, and gives every way to fail as a value. So a caller cannot take a private item for one it may use.
+One function answers each, and gives every way to fail as a value.
 
 The same stands for walks over a type. Some 25 functions go through element, parameters, members and arguments by hand. `part_count` and `type_part` go through them once.
 
@@ -199,13 +188,6 @@ Type type_part(Type type, size_t index);
 ### Reading and checking: `resolve/`, `check/`
 
 ```c
-// resolve/path.h: says what a path is, and tells nothing.
-typedef enum { PATH_NOTHING, PATH_BODY, PATH_MODULE, PATH_ITEM, PATH_LANG, PATH_UNDECLARED, PATH_UNSEEN } PathKind;
-typedef struct { PathKind kind; const Item *item; Module *module; const Token *at; } Path;
-Path read_path(const Checker *c, const Node *n);
-Path read_module_path(const Module *m, const Node *n);        // where there is no body
-const Item *item_at_path(Checker *c, const Node *n, Path p);  // tells, notes the use, asks for the condition
-
 typedef enum { IN_BODY, IN_DECLARATION, IN_HEADER } Reading;  // a header names no value and no associated type
 typedef struct { Tag exposure; Reading reading; bool indirect; } HeaderKind;
 // resolve/context.h: the one way to a context for a header, so who sees it cannot be left out.
@@ -216,17 +198,6 @@ typedef enum { GIVEN, PLACE, RETURNED, DISCARD } Use;
 typedef struct { Type want; Use use; bool misplaced; const Called *call; bool unstated; Type boxed_fn; } Expect;
 Expr *check_as(Checker *c, const Node *n, Expect expect);
 Expr *wrong_expr(Checker *c, const Node *n, Expr *parts);     // asserts that an error was told
-
-// check/place.h
-typedef struct {
-    enum { NO_PLACE, OWNED, GUARDED, CAPTURED, BEHIND_REFERENCE, BEHIND_POINTER, INDEXED } kind;
-    const Binding *binding;                                   // of GUARDED and CAPTURED
-} PlaceReach;
-PlaceReach reach_of(const Checker *c, const Expr *place);
-
-// check/loop_frame.h: what a `break`, a `return` or a `?` would leave.
-typedef struct LoopFrame { enum { RUNS, UNROLLED, DEFERRED } kind; const struct LoopFrame *outer; } LoopFrame;
-bool in_turn(const Checker *c);                               // of a field or a variant; an alias is no turn
 
 // drive/instantiate.h: the one walk over what is reached, with the one count. Each limit is told here.
 typedef enum { RUN_BY_COMPILER, RUN_BY_EXECUTABLE } RunBy;
@@ -404,24 +375,6 @@ The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of 
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 2: what `check/` lets through
-
-`check/{pattern,fallible,closure,match,choose,statement,call,construct,format,coverage,place}.c`, `check/inference.c`
-
-What needs a type that a later line states is left to item 7 of `simplify.md`.
-
-- [ ] Design `PlaceReach`, `LoopFrame` and `Path`. Items 9 and 23 of `simplify.md` go into `read_path` next.
-- [ ] **run** `expr.c:126`, `statement.c:295`: a private function as `shapes.hidden<i32>` and a private marker as `@other.Hidden` are taken. `read_path` and `item_at_path`, and the 20 places by hand after them.
-- [ ] **run** `pattern.c:102`: a `&mut` is bound through a `*T`, and refused through `items[0]` and a `*mut T`, where it is right. `changeable` gets a fourth way, `LEND_THROUGH`, and the second walk goes.
-- [ ] **run** `match.c:145`: `break` in an arm of a `comptime for` leaves the loop around the `match`. The list of items sets the `LoopFrame`.
-- [ ] **run** `choose.c:16`: after `comptime FS = Self.fields` a branch that is not picked is not checked. `in_turn`. The same at `choose.c:86`, `:160`.
-- [ ] **run** `comptime if A { 5 } else if B { 6 }` in a turn of a `comptime for` is a number or a `()` by what holds, in both compilers. With no last `else` it is a `()`.
-- [ ] Assert in `lower.c` that no type is unknown.
-- [ ] **run** `call.c:149`, `:290`: the arguments of a call on a wrong type are checked twice at each level. `owner_arguments` leaves the failure to its caller.
-- [ ] **run** `coverage.c:8`: a pattern of a struct with 1,024 fields has "too many cases". The depth counts columns. Go to the next column by a loop, and drop `MAX_DEPTH`.
-- [ ] **run** Texts that differ from Hype's, or an error too many: a part taken out of `*p` and of `all[0]` (`pattern.c:656`); a guard that takes what its arm binds; `break` outside of a loop after an
-  alias (`statement.c:195`); `defer fetch().await()?` (`statement.c:252`); the arms of two `comptime for` with one value (`match.c:177`); a variant's fields in two `comptime if` (`construct.c:248`).
-
 ## Batch 3: declarations
 
 `resolve/`, `drive/check.c`, `types/{associated,named_values,solve}.c`
@@ -591,6 +544,8 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 ## Changed
 
 - **Where a reference is live is found by each local**, from the blocks that read it back to those that write it, and not by a row of bits for each block: the rows took memory by the square of a long function, which `the_check_of_a_long_function_takes_memory_by_its_length` refuses.
+- **What a path names is an `ItemPath`**, as `Path` is a part of a local in the MIR. It has the module that its last name is looked for in as well, by which a caller tells `shapes.missing` from `missing.shapes`, and a `PATH_WRONG` for the name of a `use` that is told of already.
+- **The reach of a place has no fourth way of changing it**: what a pattern lends as `&mut` starts the one walk past a `&mut`, by `lent_through`, as Hype does.
 - **The loop that schedules a function's closures before it stays**, as an `async` body that waits for itself is told of from the closure on, in both compilers alike. The borrows of a closure are checked before those of the body around it wherever that is.
 
 ## Declined

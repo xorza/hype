@@ -4,8 +4,9 @@
 #include <string.h>
 
 // Maranget's usefulness test. Bound each query independently
-// so the exponential case cannot consume the rest of the checker's budget.
-enum { MAX_STEPS = 65536, MAX_DEPTH = 1024 };
+// so the exponential case cannot consume the rest of the checker's budget. A step goes one deeper
+// at most, for which the stack has room.
+enum { MAX_STEPS = 65536 };
 typedef struct {
     const Type *type;
     const Shape *pattern;
@@ -36,7 +37,7 @@ struct Witness {
 };
 typedef struct {
     Checker *c;
-    size_t steps, depth, covered;
+    size_t steps, covered;
     // Whether an enum of another package may gain a variant.
     bool growing;
 } Query;
@@ -132,14 +133,16 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
     const Type *ty = first.type;
     const size_t count = head ? field_total(ty, *head) : 0;
     const size_t rest = m.width - 1;
-    Matrix inner = {.rows = NEW(a, Row, m.height), .width = count + rest};
-    inner.columns = NEW(a, Column, inner.width);
-    for (size_t i = 0; i < count; ++i) {
-        const Type *field = reference(*ty) ? element_of(*ty) : &members(ty, head->bits)[i].type;
-        inner.columns[i] = (Column){
-            .type = field, .pattern = wild(first.pattern) ? NULL : &first.pattern->fields[i]};
+    Matrix inner = {.rows = NEW(a, Row, m.height), .columns = m.columns + 1, .width = count + rest};
+    if (count) {
+        inner.columns = NEW(a, Column, inner.width);
+        for (size_t i = 0; i < count; ++i) {
+            const Type *field = reference(*ty) ? element_of(*ty) : &members(ty, head->bits)[i].type;
+            inner.columns[i] = (Column){
+                .type = field, .pattern = wild(first.pattern) ? NULL : &first.pattern->fields[i]};
+        }
+        memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
     }
-    memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
     for (size_t i = 0; i < m.height; ++i) {
         const Row row = m.rows[i];
         const Shape *p = row.cells[0];
@@ -158,14 +161,17 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
         }
         inner.rows[inner.height++] = (Row){.source = row.source, .cells = cells};
     }
-    Witness *parts = out ? NEW(a, Witness, inner.width) : NULL;
-    ++q->depth;
+    Witness *parts = out ? out + 1 : NULL;
+    if (out && count) {
+        parts = NEW(a, Witness, inner.width);
+    }
     const Outcome answer = useful(q, inner, parts);
-    --q->depth;
     if (out && answer == REACHED) {
-        memcpy(out + 1, parts + count, rest * sizeof(Witness));
+        if (count) {
+            memcpy(out + 1, parts + count, rest * sizeof(Witness));
+        }
         if (head) {
-            *out = (Witness){.type = ty, .bits = head->bits, .fields = parts};
+            *out = (Witness){.type = ty, .bits = head->bits, .fields = count ? parts : NULL};
         }
     } else {
         arena_rewind(a, mark);
@@ -174,7 +180,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
 }
 
 static Outcome useful(Query *q, Matrix m, Witness *out) {
-    if (++q->steps > MAX_STEPS || q->depth > MAX_DEPTH) {
+    if (++q->steps > MAX_STEPS) {
         return TOO_COMPLEX;
     }
     if (!m.width) {

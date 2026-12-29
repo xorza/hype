@@ -122,6 +122,7 @@ add_library(compiler OBJECT
     src/sema/resolve/marker_kind.c
     src/sema/resolve/options.c
     src/sema/resolve/packages.c
+    src/sema/resolve/path.c
     src/sema/resolve/record.c
     src/sema/resolve/scope.c
     src/sema/resolve/sources.c

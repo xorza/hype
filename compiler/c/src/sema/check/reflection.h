@@ -40,7 +40,8 @@ typedef struct Expansion Expansion;
 struct Expansion {
     const Node *node;
     const Turn *turn;
-    bool selected, original;
+    // `after_loop` where a `comptime for` of the list ends before it.
+    bool selected, original, after_loop;
     size_t prefix;
     Expansion *next;
 };

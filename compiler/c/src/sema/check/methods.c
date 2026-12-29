@@ -126,7 +126,8 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     read_bounds(c, c->generics, 0);
     c->reading_header = true;
     c->indirect = true;
-    const Item *target = path_item(c->module, ty->kind == N_GENERIC ? required(ty, R_BASE) : ty);
+    const Node *base = ty->kind == N_GENERIC ? required(ty, R_BASE) : ty;
+    const Item *target = read_module_path(c->module, base).item;
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
     const bool own = target && target->module == c->module &&
                      (target->node->kind == N_STRUCT || target->node->kind == N_ENUM);

@@ -301,6 +301,27 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
         writeln!(lent, "    let _ = at(r{nth})").unwrap();
     }
     lent.push_str("}\n");
+    // A pattern has a column for each field, however many: the bootstrap took one more step into its stack for each, and
+    // called a thousand too many cases.
+    let mut wide = String::from("struct Wide {");
+    let mut fields = String::new();
+    for nth in 0..2000 {
+        write!(wide, " at{nth}: i32,").unwrap();
+        write!(fields, "at{nth}: 0, ").unwrap();
+    }
+    write!(
+        wide,
+        " }}\n\nfn at(of: &Wide) -> i32 {{\n    match of {{ Wide({fields}..) => 1, Wide(..) => 0 }}\n}}\n\nfn main() {{ }}\n"
+    )
+    .unwrap();
+    // The arguments of a call that is wrong are checked once: twice, at each level, took the bootstrap 2 to the 24th.
+    let mut deep = String::from("nope");
+    for _ in 0..24 {
+        deep = format!("Of<Missing>.a({deep})");
+    }
+    let deep = format!(
+        "struct Of<T> {{ t: T }}\n\nimpl<T> Of<T> {{ fn a(t: T) -> Of<T> {{ Of(t:) }} }}\n\nfn main() {{ {deep} }}\n"
+    );
     for (name, text, told) in [
         (
             "moved_far",
@@ -309,6 +330,8 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
         ),
         ("held_long", &held, None),
         ("lent_long", &lent, None),
+        ("wide_pattern", &wide, None),
+        ("deep_calls", &deep, Some("`nope` is not declared")),
     ] {
         let program = Program::new("self/long", name, text);
         for compiler in Compiler::BOTH {

@@ -1,5 +1,6 @@
 #include "condition.h"
 #include "marker_kind.h"
+#include "path.h"
 #include "sema/check/comptime.h"
 
 struct Guard {
@@ -104,11 +105,14 @@ static const BuildCondition *header(Module *m, const Node *n) {
     if (!n) {
         return NULL;
     }
-    const Item *item = path_item(m, n);
-    if (item) {
-        // A module is no trait and no type, which the check of the block tells.
-        const Token *at = item->node->kind == N_FILE ? NULL : token_of(item->node, R_NAME);
-        return at ? known_at(item->module, at) : NULL;
+    const ItemPath path = read_module_path(m, n);
+    if (path.kind == PATH_MODULE) {
+        // It is no trait and no type, which the check of the block tells.
+        return NULL;
+    }
+    if (path.item) {
+        const Token *at = token_of(path.item->node, R_NAME);
+        return at ? known_at(path.item->module, at) : NULL;
     }
     const BuildCondition *needs = NULL;
     for (size_t i = 0; i < n->count; ++i) {

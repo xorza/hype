@@ -1,0 +1,45 @@
+src/main.hype:15:61: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
+                comptime for v in Self.variants { v(_) => { break } }
+                                                            ^^^^^
+src/main.hype:34:47: error: no value reaches this pattern
+            comptime for v in Self.variants { 1 => 1 }
+                                              ^
+src/main.hype:34:47: note: every value it matches is matched here
+            comptime for v in Self.variants { 1 => 1 }
+                                              ^
+src/main.hype:45:29: error: `missing` is not declared
+        comptime if false { missing } else { }
+                            ^^^^^^^
+src/main.hype:46:52: error: `missing` is not declared
+        let held = Held.Two(comptime if false { a: missing }, a: 1, b: 2)
+                                                   ^^^^^^^
+src/main.hype:47:9: error: `break` is outside a loop
+        break
+        ^^^^^
+src/main.hype:52:61: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
+            Sides(comptime for f in Self.fields { f.name: { break } }).drop()
+                                                            ^^^^^
+src/main.hype:58:27: error: `break` cannot leave a deferred call
+            defer close({ break })
+                          ^^^^^
+src/main.hype:59:27: error: `return` cannot leave a deferred call
+            defer close({ return })
+                          ^^^^^^
+src/main.hype:66:26: error: expected `i32`, found `()`
+            let x: i32 = comptime if f.type.is_number { 5_i32 } else if f.type.is_copy { 6_i32 }
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:66:57: error: this value is not used: `.drop()` discards it
+            let x: i32 = comptime if f.type.is_number { 5_i32 } else if f.type.is_copy { 6_i32 }
+                                                        ^^^^^
+src/main.hype:66:90: error: this value is not used: `.drop()` discards it
+            let x: i32 = comptime if f.type.is_number { 5_i32 } else if f.type.is_copy { 6_i32 }
+                                                                                         ^^^^^
+src/main.hype:75:90: error: the field `a` is written twice
+            Held.One(comptime if f.type.is_number { a: 1 }, comptime if f.type.is_copy { a: 2 }).drop()
+                                                                                         ^
+src/main.hype:82:60: error: the field `a` is written twice
+    Held.One(comptime if true { a: 1 }, comptime if true { a: 2 }).drop()
+                                                           ^
+src/main.hype:83:5: error: the field `a` is missing
+    Held.One(comptime if false { a: 1 }).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

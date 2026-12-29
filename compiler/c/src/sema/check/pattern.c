@@ -12,7 +12,6 @@ typedef struct {
     // The names that the first side of `|` binds, in a later one.
     const Binding *first_side;
     TypeKind via;
-    const Expr *source;
     enum { NO_ALTERNATIVE, FIRST_SIDE, LATER_SIDE } side;
     bool never;
     Expr *payload;
@@ -98,15 +97,6 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
         redeclared(c->syntax, earlier ? b->at : old->at, b->name, earlier ? old->at : b->at);
     } else if (p.payload) {
         check_binding_name(c->syntax, b);
-    }
-    if (p.via == MUT_REF && behind_reference(p.source)) {
-        for (const Expr *base = p.source; base; base = base->first) {
-            if (base->kind == DEREF && base->first->type.kind == SHARED_REF) {
-                check_error(c, n,
-                            "this is behind a `&`, and only a `&mut` changes what it refers to");
-                break;
-            }
-        }
     }
     if (p.via != UNKNOWN && b->mutable && type.kind != UNKNOWN) {
         diagnose(
@@ -208,21 +198,22 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
 }
 static const Item *pattern_item(Pattern p, const Node *id) {
     Checker *c = p.c;
-    const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
+    const bool is_field = id->kind == N_FIELD;
+    const Node *base = is_field ? required(id, R_BASE) : id;
     const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
     const char *name = token_text(c->syntax, head->first);
-    if (id->kind == N_FIELD &&
-        (local_binding(c, name) || (p.first_side && find(p.first_side, p.outer, name)))) {
+    // A value that the body declares hides no type, but what stands before a dot.
+    if (is_field && (read_path(c, head).kind == PATH_BODY ||
+                     (p.first_side && find(p.first_side, p.outer, name)))) {
         check_error(c, base, "expected a type");
         return NULL;
     }
-    const Item *item = item_named(c->module, name);
-    if (head->kind == N_NAME && id->kind == N_FIELD && item && item->node &&
-        item->node->kind == N_FILE) {
-        return lookup_item(c->module, id);
+    const ItemPath path = read_module_path(c->module, id);
+    if (path.module) {
+        return item_at_path(c->module, id, path);
     }
-    if (head->kind != N_NAME &&
-        (head->kind != N_FIELD || !item || !item->node || item->node->kind != N_FILE)) {
+    const ItemPath of = read_module_path(c->module, head);
+    if (head->kind != N_NAME && !of.module) {
         check_error(c, base, "expected a type");
         return NULL;
     }
@@ -234,8 +225,8 @@ static const Item *pattern_item(Pattern p, const Node *id) {
         }
         return NULL;
     }
-    const Item *declared = lookup_item(c->module, head);
-    if (id->kind != N_FIELD || !declared || !declared->node) {
+    const Item *declared = item_at_path(c->module, head, of);
+    if (!is_field || !declared) {
         return declared;
     }
     if (!type_name(declared) || named_owner(c, declared, base).kind != UNKNOWN) {
@@ -567,7 +558,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                 }
                 const Item *item = pattern_item(p, id);
                 const bool renamed = type_name(item);
-                if (renamed || (item && item->node && item->node->kind == N_STRUCT)) {
+                if (renamed || (item && item->node->kind == N_STRUCT)) {
                     const Type named =
                         renamed ? named_owner(c, item, callee) : declared_type(c, item);
                     if (named.kind != STRUCT_TYPE) {
@@ -582,7 +573,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                         return named_pattern(p, n, type,
                                              (Constructor){.type = named, .base = callee});
                     }
-                } else if (item && item->node) {
+                } else if (item) {
                     check_error(c, callee, "expected a type");
                 }
             }
@@ -631,14 +622,13 @@ Expr *pattern_subject(Checker *c, Expr *value) {
     if (!is_place(value) && has_destructor(value->type)) {
         moved_part(c, value->node, value->type);
     }
-    if (is_place(value) && must_close(value->type) && !behind_reference(value)) {
+    if (reach_of(c, value).kind == OWNED && must_close(value->type)) {
         return given(c, value, value->type, RETURNED);
     }
     return value;
 }
-Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Binding *outer) {
-    Pattern p = {.c = c, .outer = outer, .source = value};
-    return read_pattern(p, pat, value->type);
+Expr *check_pattern(Checker *c, const Node *pat, Type type, const Binding *outer) {
+    return read_pattern((Pattern){.c = c, .outer = outer}, pat, type);
 }
 void check_parts(Checker *c, const Expr *pattern, const Expr *value) {
     // What one of another type binds is no part of the value, and what is behind a reference is
@@ -651,19 +641,33 @@ void check_parts(Checker *c, const Expr *pattern, const Expr *value) {
                                                                 : pattern->node->first;
             // A later side of `|` binds the name of the first.
             if (b->at == at && !copyable(pattern->type)) {
-                check_error(c, pattern->node,
-                            behind_reference(value)
-                                ? "this is behind a reference, and what is not copyable is not "
-                                  "moved out of one"
-                                : combine(c->arena, "`", pattern->type.name,
-                                          "` is not copyable, and is taken out only of a value "
-                                          "given with `.move()`"));
+                refuse_bound(c, span_of(pattern->node), pattern->type, reach_of(c, value));
             }
         }
         for (const Expr *part = pattern->first; part; part = part->next) {
             check_parts(c, part, value);
         }
     }
+}
+static const Expr *lent_mut(const Expr *pattern) {
+    if (pattern->kind == BOUND) {
+        const bool lends = binds_loan(pattern) && pattern->value.binding->type.kind == MUT_REF;
+        return lends ? pattern : NULL;
+    }
+    for (const Expr *part = pattern->first; part; part = part->next) {
+        const Expr *found = lent_mut(part);
+        if (found) {
+            return found;
+        }
+    }
+    return NULL;
+}
+bool lends_part(Checker *c, const Expr *pattern, Expr *value) {
+    const Expr *lent = pattern->type.kind == UNKNOWN ? NULL : lent_mut(pattern);
+    if (lent) {
+        lent_through(c, value, lent->node);
+    }
+    return lent;
 }
 enum { ALTERNATIVES_MAX = 1024 };
 static size_t combinations(const Expr *p) {

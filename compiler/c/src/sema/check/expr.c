@@ -124,32 +124,29 @@ typedef struct {
     const Item *item;
 } Base;
 static Base base_of(Checker *c, const Node *base) {
-    const Item *item = path_item(c->module, base);
+    const ItemPath path = read_path(c, base);
+    const Item *item = path.item;
     const char *name = token_text(c->syntax, base->first);
-    if ((base->kind != N_NAME && !item) || stands_for_value(c, base)) {
+    if (path.kind == PATH_BODY || (base->kind != N_NAME && !item)) {
         return (Base){.kind = VALUE_BASE};
     }
     if (item ? item->node->kind == N_EXTERN_LET ||
                    (item->node->kind == N_COMPTIME_LET && !type_name(item))
-             : implicit_variant(spelling(c->syntax, base->first)) != LI_NONE ||
-                   turn_named(c, base)) {
+             : implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {
         return (Base){.kind = VALUE_BASE};
     }
     if (!item && !strcmp(name, "Self")) {
         if (type_expression(c, base).kind == UNKNOWN) {
             return (Base){0};
         }
-    } else if (!item && primitive(name).kind == UNKNOWN && strcmp(name, "Array") != 0) {
-        item = lookup_item(c->module, base);
-        if (!item || !item->node) {
+    } else if (item || (primitive(name).kind == UNKNOWN && strcmp(name, "Array") != 0)) {
+        item = item_at_path(c->module, base, path);
+        if (!item) {
             return (Base){0};
         }
     }
     if (item && type_name(item) && named_type(c, item, base).kind == UNKNOWN) {
         return (Base){0};
-    }
-    if (item) {
-        check_available(c->module, base->last, item->module, item->node);
     }
     return (Base){.kind = ITEM_BASE, .item = item};
 }
@@ -190,34 +187,39 @@ static Expr *library_variable(Checker *c, const Node *n, Function *address) {
     return make_expr(c, n, DEREF, *element_of(address->result), call);
 }
 
+// What `item`, which `n` names, is as a value.
+static Expr *item_value(Checker *c, const Node *n, const Item *item, Type want) {
+    const NodeKind kind = item->node->kind;
+    if (kind == N_COMPTIME_LET && !type_name(item)) {
+        return computed(c, item->value.constant, n);
+    }
+    if (kind == N_EXTERN_LET) {
+        return library_variable(c, n, item->value.function);
+    }
+    if (kind == N_FN) {
+        return check_closure(c, n, want, item->value.function);
+    }
+    if (kind == N_EFFECT) {
+        return effect_value(c, n, item->value.trait);
+    }
+    if (!type_name(item) || named_type(c, item, n).kind != UNKNOWN) {
+        check_error(c, n, "expected a value");
+    }
+    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+}
 static Expr *field_value(Checker *c, const Node *n, Type want) {
-    if (required(n, R_BASE)->kind == N_NAME && !local_binding(c, token_text(c->syntax, n->first))) {
-        const Item *module = item_named(c->module, token_text(c->syntax, n->first));
-        if (module && module->node && module->node->kind == N_FILE) {
-            const Item *member = lookup_item(c->module, n);
-            if (member && member->node && member->node->kind == N_COMPTIME_LET &&
-                !type_name(member)) {
-                return computed(c, member->value.constant, n);
-            }
-            if (member && member->node && member->node->kind == N_EXTERN_LET) {
-                return library_variable(c, n, member->value.function);
-            }
-            if (member && member->node && member->node->kind == N_FN) {
-                return check_closure(c, n, want, member->value.function);
-            }
-            if (member) {
-                check_error(c, n, "expected a value");
-            }
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
+    const ItemPath path = read_path(c, n);
+    if (path.module) {
+        const Item *item = item_at_path(c->module, n, path);
+        return item ? item_value(c, n, item, want) : make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     if (n->last->kind == T_MOVE || n->last->kind == T_DROP) {
-        const char *path = copy_text(c->arena, span_text(c->syntax, span_of(n)));
+        const char *written = copy_text(c->arena, span_text(c->syntax, span_of(n)));
         check_error(
             c, n,
             combine(c->arena,
-                    combine(c->arena, "`", token_text(c->syntax, n->last), "` is called: `"), path,
-                    "()`"));
+                    combine(c->arena, "`", token_text(c->syntax, n->last), "` is called: `"),
+                    written, "()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *constant = associated_value(c, n, AS_VALUE);
@@ -227,9 +229,8 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
     const Node *of = required(n, R_BASE);
     if (of->kind == N_GENERIC) {
         const Node *head = required(of, R_BASE);
-        const Item *item = path_item(c->module, head);
-        if (item && item->node->kind == N_FN &&
-            !local_binding(c, token_text(c->syntax, head->first))) {
+        const Item *item = read_path(c, head).item;
+        if (item && item->node->kind == N_FN) {
             of = head;
         }
     }
@@ -285,37 +286,13 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
             }
             return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
-        const Item *resolved = item_named(c->module, name);
-        if (!resolved && !param && implicit_type(name) != LI_NONE) {
-            resolved = lookup_item(c->module, n);
-            if (!resolved) {
-                return make_expr(c, n, LITERAL, unknown_type(), NULL);
-            }
+        const ItemPath path = read_path(c, n);
+        if (path.item || path.kind == PATH_LANG || path.kind == PATH_WRONG) {
+            const Item *item = item_at_path(c->module, n, path);
+            return item ? item_value(c, n, item, want)
+                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
-        if (!param && resolved) {
-            if (!resolved->node) {
-                return make_expr(c, n, LITERAL, unknown_type(), NULL);
-            }
-            check_available(c->module, n->first, resolved->module, resolved->node);
-            if (resolved->node->kind == N_EXTERN_LET) {
-                return library_variable(c, n, resolved->value.function);
-            }
-            if (resolved->node->kind == N_FN) {
-                return check_closure(c, n, want, resolved->value.function);
-            }
-            if (resolved->node->kind == N_EFFECT) {
-                return effect_value(c, n, resolved->value.trait);
-            }
-        }
-        const Item *constant = constant_item(c, n);
-        if (!param && constant) {
-            return computed(c, constant->value.constant, n);
-        }
-        if (type_name(resolved) && named_type(c, resolved, n).kind == UNKNOWN) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
-        if (param || resolved || turn_named(c, n) || !strcmp(name, "Array") ||
-            primitive(name).kind != UNKNOWN) {
+        if (path.kind == PATH_BODY || !strcmp(name, "Array") || primitive(name).kind != UNKNOWN) {
             check_error(c, n, "expected a value");
         } else {
             name_error(c, n->first, "` is not declared");
@@ -345,7 +322,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
 }
 static const char *wait_refusal(Checker *c) {
     const Function *f = c->function;
-    if (c->deferred) {
+    if (in_deferred(c)) {
         return "what is deferred does not wait";
     }
     if (f->enclosing) {

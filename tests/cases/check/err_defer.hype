@@ -23,3 +23,10 @@ fn forms(n: i32) -> i32 {
     defer absent(2)?
     0
 }
+
+async fn fetch() -> Result<i32, i32> { Ok(1) }
+
+async fn waits() -> Result<(), i32> {
+    defer fetch().await()?
+    Ok(())
+}

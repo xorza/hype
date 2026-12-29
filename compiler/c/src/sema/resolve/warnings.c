@@ -1,5 +1,6 @@
 #include "condition.h"
 #include "marker_kind.h"
+#include "path.h"
 #include "traits.h"
 #include <string.h>
 
@@ -144,7 +145,8 @@ void deprecated_blocks(Module *m) {
             continue;
         }
         const Node *ty = required(n, R_TY);
-        const Item *item = path_item(m, ty->kind == N_GENERIC ? required(ty, R_BASE) : ty);
+        const Node *head = ty->kind == N_GENERIC ? required(ty, R_BASE) : ty;
+        const Item *item = read_module_path(m, head).item;
         if (item &&
             (item->node->kind == N_STRUCT || item->node->kind == N_ENUM ||
              item->node->kind == N_EFFECT) &&

@@ -331,23 +331,17 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
                 return false;
             }
         } else if (!reserved_name(name)) {
-            value = lookup_item(c->module, n);
-            if (!value || !value->node) {
+            value = item_at_path(c->module, n, read_module_path(c->module, n));
+            if (!value) {
                 return false;
             }
         }
-    } else if (n->kind == N_FIELD && required(n, R_BASE)->kind == N_NAME) {
-        const char *name = token_text(c->syntax, n->first);
-        const Item *base = item_named(c->module, name);
-        if (base) {
-            if (!base->node) {
+    } else {
+        const ItemPath path = read_path(c, n);
+        if (path.module || path.kind == PATH_WRONG) {
+            value = item_at_path(c->module, n, path);
+            if (!value) {
                 return false;
-            }
-            if (base->node->kind == N_FILE) {
-                value = lookup_item(c->module, n);
-                if (!value || !value->node) {
-                    return false;
-                }
             }
         }
     }
@@ -383,7 +377,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             return false;
         }
         if (base->kind == N_NAME && !is_declared(c, token_text(c->syntax, base->first))) {
-            (void)lookup_item(c->module, base);
+            (void)item_at_path(c->module, base, read_module_path(c->module, base));
             return false;
         }
         if (n->kind == N_FIELD && base->kind == N_NAME && !may_own(c, base)) {
@@ -394,9 +388,8 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             return false;
         }
         const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
-        const Item *owner = constant ? NULL : path_item(c->module, head);
-        if (owner && owner->node &&
-            (owner->node->kind == N_STRUCT || owner->node->kind == N_ENUM) &&
+        const Item *owner = constant ? NULL : read_path(c, head).item;
+        if (owner && (owner->node->kind == N_STRUCT || owner->node->kind == N_ENUM) &&
             !all_stated(c, owner, base)) {
             return false;
         }
@@ -427,7 +420,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
         const char *name = head->kind == N_NAME ? token_text(c->syntax, head->first) : "";
         if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") ||
-            (base->kind == N_NAME && type_name(item_named(c->module, name)))) {
+            (base->kind == N_NAME && type_name(read_path(c, base).item))) {
             const Type owner = read_type(c, base);
             if (owner.kind != UNKNOWN) {
                 no_member_constant(c, n, owner.name);
@@ -440,7 +433,7 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             no_module(c->syntax, base);
             return false;
         }
-        if (!lookup_item(c->module, n)) {
+        if (!item_at_path(c->module, n, read_module_path(c->module, n))) {
             return false;
         }
     }

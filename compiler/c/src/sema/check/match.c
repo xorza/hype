@@ -50,8 +50,9 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
         value = pattern_subject(c, value);
     }
     const size_t variants = c->variant_patterns;
-    Expr *pat = check_pattern(c, required(n, R_PATTERN), value, outer);
+    Expr *pat = check_pattern(c, required(n, R_PATTERN), value->type, outer);
     check_parts(c, pat, value);
+    (void)lends_part(c, pat, value);
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
     e->value.arm->looped = c->variant_patterns != variants;
@@ -134,15 +135,22 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
         }
     }
+    // Which of the values an arm has lent a part of, as what is wrong with one is told of once.
+    bool *lent = NEW(c->arena, bool, arity);
+    for (size_t i = 0; i < arity; i++) {
+        lent[i] = false;
+    }
     BranchType given = {.type = primitive("Never"), .want = want};
     Expr *e = make_expr(c, n, MATCH, given.type, NULL);
     e->value.arity = arity;
     tail = &e->first;
     Binding *outer = c->bindings;
     bool looped = false;
+    LoopFrame unrolled = {.kind = UNROLLED, .outer = c->frame};
     for (Expansion it = items; it.node; advance(&it)) {
         const Node *arm = it.node;
         c->turn = it.turn;
+        c->frame = it.turn == saved ? unrolled.outer : &unrolled;
         const Node *patterns = required(arm, R_PATTERNS);
         const bool aligned = node_count(patterns) == arity;
         if (!aligned) {
@@ -150,7 +158,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             complete = false;
         }
         Expr *branch = make_expr(c, arm, ARM, unknown_type(), NULL);
-        branch->value.arm->looped = looped;
+        branch->value.arm->looped = looped || it.after_loop;
         const size_t variants = c->variant_patterns;
         if (it.selected) {
             *tail = branch;
@@ -163,7 +171,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             const Expr *subject =
                 aligned ? value : make_expr(c, pat, LITERAL, unknown_type(), NULL);
             assert(subject);
-            *parts = check_pattern(c, pat, subject, outer);
+            *parts = check_pattern(c, pat, subject->type, outer);
             assert(*parts);
             if ((*parts)->type.kind == UNKNOWN) {
                 complete = false;
@@ -173,10 +181,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
                 value = value->next;
             }
         }
-        if (it.selected && (c->variant_patterns != variants ||
-                            (it.turn != saved && (!it.next || it.next->turn == saved)))) {
-            looped = true;
-        }
+        looped = looped || (it.selected && c->variant_patterns != variants);
         if (before != c->syntax->error_count) {
             for (const Expr *p = branch->first; p; p = p->next) {
                 if (p->kind != ALTERNATIVE || p->type.kind == UNKNOWN ||
@@ -187,10 +192,13 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
         }
         if (aligned) {
-            const Expr *subject = values;
+            Expr *subject = values;
+            size_t column = 0;
             for (const Expr *p = branch->first; p; p = p->next, subject = subject->next) {
                 assert(subject);
                 check_parts(c, p, subject);
+                lent[column] = lent[column] || lends_part(c, p, subject);
+                ++column;
             }
         }
         if (picking) {
@@ -234,6 +242,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
     }
     e->type = given.type;
     c->turn = saved;
+    c->frame = unrolled.outer;
     *tail = values;
     if (complete) {
         record_match(c, e);

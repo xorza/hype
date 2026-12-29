@@ -1,3 +1,4 @@
+#include "path.h"
 #include "sema/check/comptime.h"
 #include "sema/check/reflection.h"
 #include "sema/types/callable.h"
@@ -173,8 +174,8 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                     n->kind == N_GENERIC ? "this takes no generic arguments" : "expected a type");
         return unknown_type();
     }
-    const Item *item = lookup_item(c->module, base);
-    if (!item || !item->node) {
+    const Item *item = item_at_path(c->module, base, read_module_path(c->module, base));
+    if (!item) {
         return unknown_type();
     }
     if (type_name(item)) {

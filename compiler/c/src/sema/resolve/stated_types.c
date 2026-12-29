@@ -44,22 +44,9 @@ static void reach_written(Arena *arena, Reached *list, const Module *m, const No
         return;
     }
     const Node *path = bound->kind == N_GENERIC ? required(bound, R_BASE) : bound;
-    const Token *name = path->first;
-    if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME) {
-        const Item *in = item_named(m, copy_text(arena, spelling(m->syntax, name)));
-        if (!in || !in->node || in->node->kind != N_FILE) {
-            return;
-        }
-        name = token_of(path, R_NAME);
-        const Item *found = item_named(in->module, copy_text(arena, spelling(m->syntax, name)));
-        if (found && found->node && found->node->kind == N_TRAIT) {
-            reach(arena, list, found->value.trait);
-        }
-    } else if (path->kind == N_NAME) {
-        const Item *found = item_named(m, copy_text(arena, spelling(m->syntax, name)));
-        if (found && found->node && found->node->kind == N_TRAIT) {
-            reach(arena, list, found->value.trait);
-        }
+    const Item *found = read_module_path(m, path).item;
+    if (found && found->node->kind == N_TRAIT) {
+        reach(arena, list, found->value.trait);
     }
 }
 

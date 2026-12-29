@@ -1,0 +1,273 @@
+src/main.hype:4:9: error: `Hidden` is private to its module
+@shapes.Hidden
+        ^^^^^^
+src/shapes.hype:10:8: note: declared here
+struct Hidden { }
+       ^^^^^^
+src/main.hype:8:9: error: `Missing` is not declared
+@shapes.Missing
+        ^^^^^^^
+src/main.hype:10:2: error: `Missing` is not declared
+@Missing
+ ^^^^^^^
+src/main.hype:12:1: error: the compiler has no marker `@shapes.hidden`, and one of the program's own is a struct, named with a capital
+@shapes.hidden
+^^^^^^^^^^^^^^
+src/main.hype:14:1: error: the compiler has no marker `@shapes`, and one of the program's own is a struct, named with a capital
+@shapes
+^^^^^^^
+src/main.hype:17:2: error: expected a type
+@Local.Hidden
+ ^^^^^
+src/main.hype:20:20: error: `hidden` is private to its module
+    let a = shapes.hidden<i32>
+                   ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:21:20: error: `hidden` is private to its module
+    let b = shapes.hidden
+                   ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:22:20: error: `LIMIT` is private to its module
+    let c = shapes.LIMIT
+                   ^^^^^
+src/shapes.hype:2:10: note: declared here
+comptime LIMIT: usize = 3
+         ^^^^^
+src/main.hype:23:20: error: `Alias` is private to its module
+    let d = shapes.Alias
+                   ^^^^^
+src/shapes.hype:9:10: note: declared here
+comptime Alias = HiddenType
+         ^^^^^
+src/main.hype:24:20: error: `missing` is not declared
+    let e = shapes.missing<i32>
+                   ^^^^^^^
+src/main.hype:25:20: error: `missing` is not declared
+    let f = shapes.missing[1]
+                   ^^^^^^^
+src/main.hype:26:20: error: `hidden` is private to its module
+    let g = shapes.hidden[1]
+                   ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:27:20: error: `HiddenType` is private to its module
+    let h = shapes.HiddenType[1]
+                   ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:28:13: error: types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index
+    let i = shapes[1]
+            ^^^^^^^^^
+src/main.hype:29:13: error: expected a value
+    let j = shapes<i32>
+            ^^^^^^^^^^^
+src/main.hype:32:12: error: `hidden` is private to its module
+    shapes.hidden<i32>(1)
+           ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:33:12: error: `hidden` is private to its module
+    shapes.hidden(1_i32)
+           ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:34:12: error: `hidden` is private to its module
+    shapes.hidden.foo()
+           ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:35:12: error: `missing` is not declared
+    shapes.missing(1)
+           ^^^^^^^
+src/main.hype:36:12: error: `missing` is not declared
+    shapes.missing.foo()
+           ^^^^^^^
+src/main.hype:37:12: error: `HiddenType` is private to its module
+    shapes.HiddenType()
+           ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:38:12: error: `HiddenType` is private to its module
+    shapes.HiddenType.make()
+           ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:39:12: error: `HiddenTrait` is private to its module
+    shapes.HiddenTrait.name(&1_i32)
+           ^^^^^^^^^^^
+src/shapes.hype:7:7: note: declared here
+trait HiddenTrait { fn name(self: &Self) { } }
+      ^^^^^^^^^^^
+src/main.hype:40:12: error: `HiddenEnum` is private to its module
+    shapes.HiddenEnum.One
+           ^^^^^^^^^^
+src/shapes.hype:5:6: note: declared here
+enum HiddenEnum { One }
+     ^^^^^^^^^^
+src/main.hype:41:12: error: `HiddenEnum` is private to its module
+    shapes.HiddenEnum.One.foo()
+           ^^^^^^^^^^
+src/shapes.hype:5:6: note: declared here
+enum HiddenEnum { One }
+     ^^^^^^^^^^
+src/main.hype:42:12: error: `HiddenEffect` is private to its module
+    shapes.HiddenEffect.now()
+           ^^^^^^^^^^^^
+src/shapes.hype:8:8: note: declared here
+effect HiddenEffect { fn now(self: &Self) -> i32 }
+       ^^^^^^^^^^^^
+src/main.hype:43:12: error: `LIMIT` is private to its module
+    shapes.LIMIT.foo()
+           ^^^^^
+src/shapes.hype:2:10: note: declared here
+comptime LIMIT: usize = 3
+         ^^^^^
+src/main.hype:44:5: error: expected a function
+    shapes(1)
+    ^^^^^^
+src/main.hype:45:12: error: `foo` is not declared
+    shapes.foo.bar()
+           ^^^
+src/main.hype:46:12: error: `Alias` is private to its module
+    shapes.Alias.make()
+           ^^^^^
+src/shapes.hype:9:10: note: declared here
+comptime Alias = HiddenType
+         ^^^^^
+src/main.hype:47:12: error: `Alias` is private to its module
+    shapes.Alias()
+           ^^^^^
+src/shapes.hype:9:10: note: declared here
+comptime Alias = HiddenType
+         ^^^^^
+src/main.hype:50:15: error: `shapes.LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == shapes.LIMIT` does, or give what is bound another name
+    match n { shapes.LIMIT => { }, shapes.HiddenType() => { }, shapes.HiddenEnum.One => { }, shapes.Missing(x) => { }, _ => { } }
+              ^^^^^^^^^^^^
+src/shapes.hype:2:10: note: declared here
+comptime LIMIT: usize = 3
+         ^^^^^
+src/main.hype:50:43: error: `HiddenType` is private to its module
+    match n { shapes.LIMIT => { }, shapes.HiddenType() => { }, shapes.HiddenEnum.One => { }, shapes.Missing(x) => { }, _ => { } }
+                                          ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:50:71: error: `HiddenEnum` is private to its module
+    match n { shapes.LIMIT => { }, shapes.HiddenType() => { }, shapes.HiddenEnum.One => { }, shapes.Missing(x) => { }, _ => { } }
+                                                                      ^^^^^^^^^^
+src/shapes.hype:5:6: note: declared here
+enum HiddenEnum { One }
+     ^^^^^^^^^^
+src/main.hype:50:101: error: `Missing` is not declared
+    match n { shapes.LIMIT => { }, shapes.HiddenType() => { }, shapes.HiddenEnum.One => { }, shapes.Missing(x) => { }, _ => { } }
+                                                                                                    ^^^^^^^
+src/main.hype:51:50: error: `HiddenEnum` is private to its module
+    match e { shapes.SeenEnum.One => { }, shapes.HiddenEnum.One => { }, shapes.SeenEnum.Two => { } }
+                                                 ^^^^^^^^^^
+src/shapes.hype:5:6: note: declared here
+enum HiddenEnum { One }
+     ^^^^^^^^^^
+src/main.hype:53:20: error: `HiddenType` is private to its module
+fn types(a: shapes.HiddenType, b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, sh...
+                   ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:53:42: error: `HiddenEnum` is private to its module
+fn types(a: shapes.HiddenType, b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, sh...
+                                         ^^^^^^^^^^
+src/shapes.hype:5:6: note: declared here
+enum HiddenEnum { One }
+     ^^^^^^^^^^
+src/main.hype:53:64: error: `Missing` is not declared
+fn types(a: shapes.HiddenType, b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, sh...
+                                                               ^^^^^^^
+src/main.hype:53:76: error: expected a type
+... shapes.HiddenType, b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>...
+                                                                   ^^^^^^
+src/main.hype:53:94: error: `hidden` is private to its module
+..., b: shapes.HiddenEnum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, sh...
+                                                                   ^^^^^^
+src/shapes.hype:1:4: note: declared here
+fn hidden<T>(t: T) { }
+   ^^^^^^
+src/main.hype:53:112: error: `Alias` is private to its module
+...Enum, c: shapes.Missing, d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, shapes.missing>, i: ...
+                                                                   ^^^^^
+src/shapes.hype:9:10: note: declared here
+comptime Alias = HiddenType
+         ^^^^^
+src/main.hype:53:140: error: `LIMIT` is private to its module
+..., d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, shapes.missing>, i: Array<i32, shapes>) { }
+                                                                        ^^^^^
+src/shapes.hype:2:10: note: declared here
+comptime LIMIT: usize = 3
+         ^^^^^
+src/main.hype:53:169: error: `missing` is not declared
+..., d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, shapes.missing>, i: Array<i32, shapes>) { }
+                                                                                                     ^^^^^^^
+src/main.hype:53:193: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+..., d: shapes, e: shapes.hidden, f: shapes.Alias, g: Array<i32, shapes.LIMIT>, h: Array<i32, shapes.missing>, i: Array<i32, shapes>) { }
+                                                                                                                             ^^^^^^
+src/main.hype:54:21: error: `HiddenTrait` is private to its module
+fn bounds<T: shapes.HiddenTrait, U: shapes.missing, V: shapes, W: shapes.HiddenType>() { }
+                    ^^^^^^^^^^^
+src/shapes.hype:7:7: note: declared here
+trait HiddenTrait { fn name(self: &Self) { } }
+      ^^^^^^^^^^^
+src/main.hype:54:44: error: `missing` is not declared
+fn bounds<T: shapes.HiddenTrait, U: shapes.missing, V: shapes, W: shapes.HiddenType>() { }
+                                           ^^^^^^^
+src/main.hype:54:56: error: expected a trait
+fn bounds<T: shapes.HiddenTrait, U: shapes.missing, V: shapes, W: shapes.HiddenType>() { }
+                                                       ^^^^^^
+src/main.hype:54:74: error: `HiddenType` is private to its module
+fn bounds<T: shapes.HiddenTrait, U: shapes.missing, V: shapes, W: shapes.HiddenType>() { }
+                                                                         ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:55:19: error: `HiddenEffect` is private to its module
+fn effects{shapes.HiddenEffect}() { }
+                  ^^^^^^^^^^^^
+src/shapes.hype:8:8: note: declared here
+effect HiddenEffect { fn now(self: &Self) -> i32 }
+       ^^^^^^^^^^^^
+src/main.hype:56:32: error: `HiddenEffect` is private to its module
+fn with_effect() { with shapes.HiddenEffect = 1 { } }
+                               ^^^^^^^^^^^^
+src/shapes.hype:8:8: note: declared here
+effect HiddenEffect { fn now(self: &Self) -> i32 }
+       ^^^^^^^^^^^^
+src/main.hype:56:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn with_effect() { with shapes.HiddenEffect = 1 { } }
+                                              ^
+src/main.hype:57:13: error: `HiddenTrait` is private to its module
+impl shapes.HiddenTrait for Local { }
+            ^^^^^^^^^^^
+src/shapes.hype:7:7: note: declared here
+trait HiddenTrait { fn name(self: &Self) { } }
+      ^^^^^^^^^^^
+src/main.hype:58:21: error: `HiddenType` is private to its module
+comptime A = shapes.HiddenType
+                    ^^^^^^^^^^
+src/shapes.hype:3:8: note: declared here
+struct HiddenType { }
+       ^^^^^^^^^^
+src/main.hype:59:21: error: `LIMIT` is private to its module
+comptime B = shapes.LIMIT + 1
+                    ^^^^^
+src/shapes.hype:2:10: note: declared here
+comptime LIMIT: usize = 3
+         ^^^^^

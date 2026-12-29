@@ -569,6 +569,7 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
             break
         }
         if holds && is_chosen_alone(checker) {
+            has_else = ends_in_else(checker, otherwise)
             break
         }
         at = otherwise
@@ -579,6 +580,14 @@ local fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect:
     }
     checker.names.scope.known = around
     chosen_of(checker, branches.as_slice(), chosen, has_else, node, expect)
+}
+
+/// Whether an `else` is the last of the branches from `node`, after one, on.
+fn ends_in_else(checker: &Checker, mut node: NodeId) -> bool {
+    while checker.names.node(node) is .If(otherwise:, ..) {
+        node = otherwise else { return false }
+    }
+    true
 }
 
 /// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.

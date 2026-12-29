@@ -240,9 +240,7 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
         named(s, at, name, "` is not declared");
         return NULL;
     }
-    const size_t before = s->error_count;
-    check_visibility(from, at, module, item->node, item->at);
-    return before == s->error_count ? item : NULL;
+    return check_visibility(from, at, module, item->node, item->at) ? item : NULL;
 }
 void no_module(Syntax *s, const Node *base) {
     const Span span = span_of(base);
@@ -252,38 +250,6 @@ void no_module(Syntax *s, const Node *base) {
                        .text = combine(s->arena, "`", prefix,
                                        "` is no module: a type, a trait or a value is named after "
                                        "one here, and an associated type after a type parameter")});
-}
-const Item *lookup_item(Module *here, const Node *path) {
-    Syntax *s = here->syntax;
-    const char *name = token_text(s, path->first);
-    const Item *item = item_named(here, name);
-    if (!item && implicit_type(name) != LI_NONE) {
-        return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
-                            "this names");
-    }
-    if (!item &&
-        (path->kind != N_FIELD || (path->first->kind == T_IDENT && !reserved_name(name)))) {
-        if (reserved_name(name)) {
-            diagnose(s, (Problem){.span = path->first->span, .text = "expected a type"});
-        } else {
-            named(s, path->first, name, "` is not declared");
-        }
-        return NULL;
-    }
-    if (item && (path->kind == N_NAME || !item->node)) {
-        check_available(here, path->last, item->module, item->node);
-        return item;
-    }
-    if (item && path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
-        item->node->kind == N_FILE) {
-        const Item *member = item_of(here, item->module, token_of(path, R_NAME));
-        if (member) {
-            check_available(here, path->last, member->module, member->node);
-        }
-        return member;
-    }
-    no_module(s, path->kind == N_FIELD ? required(path, R_BASE) : path);
-    return NULL;
 }
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
     Syntax *s = m->syntax;

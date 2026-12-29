@@ -178,19 +178,17 @@ static void moved_once(Checker *c, const Node *at, const Binding *b) {
         combine(c->arena, "the closure moves `", b->name,
                 "` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`"));
 }
-bool cannot_give(Checker *c, const Node *at, const Binding *b) {
-    const Function *f = c->function;
-    if (!by_value(f)) {
-        moved_capture(c, at, b);
-        return true;
-    }
+bool owns_captured(const Function *f) {
     // Known once its body is checked: one still open is what it gives away says.
-    const Type env = f->params[0].type;
-    if (env.name && reference(env) && !f->open_env) {
+    return by_value(f) && (!f->params[0].type.name || !reference(f->params[0].type) || f->open_env);
+}
+void cannot_give(Checker *c, const Node *at, const Binding *b) {
+    assert(!owns_captured(c->function));
+    if (by_value(c->function)) {
         moved_once(c, at, b);
-        return true;
+    } else {
+        moved_capture(c, at, b);
     }
-    return false;
 }
 
 Expr *capture_value(Checker *c, Expr *value) {
@@ -199,8 +197,9 @@ Expr *capture_value(Checker *c, Expr *value) {
     const Binding *b = value->value.binding;
     const Function *f = c->function;
     // After inference the outer closure has already collected its captures.
-    if (f->enclosing && f->params[0].type.name && b->function != f && !copyable(value->type)) {
-        (void)cannot_give(c, at, b);
+    if (f->enclosing && f->params[0].type.name && b->function != f && !copyable(value->type) &&
+        !owns_captured(f)) {
+        cannot_give(c, at, b);
     }
     if (must_close(value->type)) {
         check_error(c, at,
@@ -208,7 +207,8 @@ Expr *capture_value(Checker *c, Expr *value) {
                             "` is must-close, and a closure that takes it may never be called: it "
                             "is lent to the closure, or given as an argument of its call"));
     }
-    if (!copyable(value->type) && !cannot_take(c, value)) {
+    const PlaceReach reach = reach_of(c, value);
+    if (!copyable(value->type) && !(reach.kind == GUARDED && cannot_take(c, value, reach))) {
         value = make_expr(c, at, TAKE, value->type, value);
     }
     return value;
@@ -926,8 +926,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                     .misread_result = misplaced || (target && states_nothing(c, target->result))};
     Checker inner = *c;
     inner.function = f;
-    inner.deferred = false;
-    inner.loop = NULL;
+    inner.frame = NULL;
     Expr *prefix = NULL, **tail = &prefix;
     // Constrain the written parameters of a named function independently of
     // the effects it captures at the conversion site.

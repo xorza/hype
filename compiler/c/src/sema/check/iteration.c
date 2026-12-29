@@ -180,10 +180,9 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
     Expr *next = make_expr(c, n, CALL, option, receiver);
     next->value.callee = method;
     const Type item = record_of(option)->members[0].type;
-    Expr subject = {.kind = CALL, .node = n, .type = item};
     const Node *pattern = required(n, R_PATTERN);
     const size_t before = c->syntax->error_count;
-    Expr *pat = check_pattern(c, pattern, &subject, c->bindings);
+    Expr *pat = check_pattern(c, pattern, item, c->bindings);
     if (c->syntax->error_count == before && item.kind != UNKNOWN) {
         Expr *unpack = make_expr(c, n, UNPACK, item, pat);
         record_match(c, unpack);
@@ -202,13 +201,12 @@ static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) 
 // for what else is wrong.
 static Expr *unlooped(Checker *c, const Node *n) {
     Binding *outer = c->bindings;
-    Loop *enclosing = c->loop;
-    Loop loop = {0};
-    c->loop = &loop;
+    LoopFrame frame = {.kind = RUNS, .outer = c->frame};
+    c->frame = &frame;
     Expr *item = make_expr(c, n, LITERAL, unknown_type(), NULL);
     (void)let_pattern(c, n, required(n, R_PATTERN), item, item->type);
     (void)check_as(c, required(n, R_BODY), unit_type(), DISCARD);
-    c->loop = enclosing;
+    c->frame = frame.outer;
     c->bindings = outer;
     return make_expr(c, n, LOOP, unknown_type(), NULL);
 }
@@ -240,9 +238,8 @@ Expr *for_loop(Checker *c, const Node *n) {
         }
     }
     Binding *outer = c->bindings;
-    Loop *enclosing = c->loop;
-    Loop loop = {0};
-    c->loop = &loop;
+    LoopFrame frame = {.kind = RUNS, .outer = c->frame};
+    c->frame = &frame;
     Binding *var = bind_name(c, n->first, type);
     Expr *each = NULL;
     const bool range = (is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
@@ -285,7 +282,7 @@ Expr *for_loop(Checker *c, const Node *n) {
                         type_phrase(c->arena, type), ""));
         }
     }
-    c->loop = enclosing;
+    c->frame = frame.outer;
     c->bindings = outer;
     if (!each) {
         return unlooped(c, n);

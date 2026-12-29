@@ -1,5 +1,6 @@
 #include "traits.h"
 #include "marker_kind.h"
+#include "path.h"
 #include "sema/check/effects.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
@@ -60,8 +61,8 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     const Item *item = NULL;
     if (name->kind == N_FIELD ||
         (name->kind == N_NAME && !reserved_name(name_at(c, name->first)))) {
-        item = lookup_item(c->module, name);
-        if (!item || !item->node) {
+        item = item_at_path(c->module, name, read_module_path(c->module, name));
+        if (!item) {
             return (Bound){0};
         }
     }

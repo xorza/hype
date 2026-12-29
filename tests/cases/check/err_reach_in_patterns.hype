@@ -1,0 +1,81 @@
+//- package.hon
+Package(name: "corpus.err_reach_in_patterns", has_unsafe: true)
+//- src/main.hype
+// What a pattern binds of a place is refused by how the place is reached: what is not copied where it
+// is taken, and what is lent as `&mut` where a `&` or a `*T` leads to it.
+use core.ops.Destroy
+use core.panic.panic
+
+struct Q { n: i32 }
+
+impl Destroy for Q { fn destroy(self: &mut Self) { } }
+
+struct Pair { a: Q, b: Q }
+
+struct Kept { o: Option<Q>, r: Result<i32, Q> }
+
+struct Holder { o: &mut Option<i32> }
+
+fn eat(q: Q) -> bool { q.n == 1 }
+
+unsafe fn of_pointer(p: *mut Pair) { unsafe { let Pair(a:, b:) = *p } }
+
+fn of_reference(p: &Pair) { let Pair(a:, b:) = *p }
+
+fn of_array(all: &[Pair]) { let Pair(a:, b:) = all[0] }
+
+fn of_own(p: Pair) { let Pair(a:, ..) = p }
+
+fn of_captured(p: Pair) {
+    let f = || { let Pair(a:, ..) = p }
+    f()
+}
+
+fn in_a_guard(o: Option<Pair>) {
+    match o.move() {
+        Some(p) if p is Pair(a:, b: Q(n: 1)) => { },
+        Some(p) if eat(p.a.move()) => { },
+        _ => { },
+    }
+}
+
+// `?`, `else` and `catch` take the value out by the same rule.
+fn tried(o: &Option<Q>, all: &[Option<Q>], own: Option<Q>) -> Option<Q> {
+    let a = (*o)?
+    let b = all[0]?
+    Some(own?)
+}
+
+fn left(kept: &Kept) -> i32 {
+    let q = kept.o else { panic("none") }
+    kept.r catch q { q.n }
+}
+
+unsafe fn lent_by_pointers(p: *&mut Option<i32>, q: *mut &mut Option<i32>) {
+    unsafe {
+        match *p { Some(x) => { *x = 1 }, None => { } }
+        // A `*mut` lends all that it leads to.
+        match *q { Some(x) => { *x = 1 }, None => { } }
+    }
+}
+
+fn lent_by_arrays(items: &[&mut Option<i32>], mine: &mut [&mut Option<i32>]) {
+    match items[0] { Some(x) => { *x = 1 }, None => { } }
+    match mine[0] { Some(x) => { *x = 1 }, None => { } }
+}
+
+fn lent_by_fields(h: &Holder, mine: Holder) {
+    match h.o { Some(x) => { *x = 1 }, None => { } }
+    match mine.o { Some(x) => { *x = 1 }, None => { } }
+    if h.o is Some(x) { *x = 1 }
+}
+
+// One place is told of once, whatever is bound of it.
+fn lent_once(o: &&mut (a: i32, b: i32), h: &Holder) {
+    let (a:, b:) = *o
+    *a = 1
+    *b = 1
+    match h.o { Some(x) if *x == 1 => { *x = 1 }, Some(x) => { *x = 2 }, None => { } }
+}
+
+fn main() { }

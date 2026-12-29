@@ -50,6 +50,7 @@ void cleanup(Builder *b, const Local *storage, const Expr *defer) {
     b->cleanup = action;
 }
 size_t local(Builder *b, Type type, const char *name) {
+    assert(type.kind != UNKNOWN);
     const size_t slot = add_local(b->arena, b->mir, type, name);
     if (b->block) {
         emit(b, (Instruction){.kind = LIVE, .dest = slot});
@@ -239,6 +240,7 @@ static Operand named_operand(Builder *b, const Expr *e) {
     }
 }
 Operand operand(Builder *b, const Expr *e) {
+    assert(e->type.kind != UNKNOWN);
     if (late_place(e)) {
         const LatePlace late = put_off(b, e);
         return reach_place(b, &late, MUT_REF, false);
@@ -1055,6 +1057,8 @@ Operand lend_place(Builder *b, const Expr *borrow, Operand of) {
     return (Operand){.type = borrow->type, .slot = slot, .moving = !copyable(borrow->type)};
 }
 void into(Builder *b, const Expr *expr, size_t dest) {
+    // What is wrong was told of, and its body is not lowered.
+    assert(expr->type.kind != UNKNOWN);
     if (!b->block) {
         return;
     }

@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "sema/resolve/path.h"
 #include <string.h>
 
 static Type owner_of(Checker *c, const Node *base) {
@@ -7,30 +8,15 @@ static Type owner_of(Checker *c, const Node *base) {
     if (id->kind == N_NAME && !strcmp(name, "Self") && c->function) {
         return c->function->owner;
     }
-    if (id->kind != N_NAME && id->kind != N_FIELD) {
+    const ItemPath path = read_path(c, id);
+    if (!path.item || (path.item->node->kind != N_ENUM && !type_name(path.item))) {
         return unknown_type();
     }
-    if (local_binding(c, name)) {
+    const Item *item = item_at_path(c->module, id, path);
+    if (!item) {
         return unknown_type();
     }
-    const Item *item = item_named(c->module, name);
-    if (item && item->node && item->node->kind == N_FILE && id->kind == N_FIELD &&
-        required(id, R_BASE)->kind == N_NAME) {
-        const char *member = token_text(c->syntax, id->last);
-        const Item *other = item_named(item->module, member);
-        if (other && other->node && (other->node->kind == N_ENUM || type_name(other))) {
-            item = lookup_item(c->module, id);
-        } else {
-            return unknown_type();
-        }
-    } else if (id->kind != N_NAME) {
-        return unknown_type();
-    }
-    if (type_name(item)) {
-        return named_type(c, item, base);
-    }
-    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item)
-                                                            : unknown_type();
+    return type_name(item) ? named_type(c, item, base) : declared_type(c, item);
 }
 bool names_variant(Checker *c, const Node *id) {
     if (id->kind == N_NAME) {

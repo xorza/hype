@@ -14,20 +14,9 @@
 // The trees of the values that wait on one another are checked on one stack: two may be as deep as
 // a text nests.
 
-const Item *constant_item(Checker *c, const Node *n) {
-    if (n->kind != N_NAME && (n->kind != N_FIELD || required(n, R_BASE)->kind != N_NAME)) {
-        return NULL;
-    }
-    const char *name = token_text(c->syntax, n->first);
-    const Item *item = item_named(c->module, name);
-    if (n->kind == N_FIELD) {
-        if (!item || !item->node || item->node->kind != N_FILE) {
-            return NULL;
-        }
-        item = lookup_item(c->module, n);
-    }
-    return item && item->node && item->node->kind == N_COMPTIME_LET && !type_name(item) ? item
-                                                                                        : NULL;
+const Item *constant_item(const Checker *c, const Node *n) {
+    const Item *item = read_path(c, n).item;
+    return item && item->node->kind == N_COMPTIME_LET && !type_name(item) ? item : NULL;
 }
 void collect_constant(Checked *checked, const Item *item) {
     Constant *value = item->value.constant;
@@ -851,25 +840,19 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
     if (head->kind != N_NAME && head->kind != N_FIELD) {
         return (MemberConstant){0};
     }
-    const char *name = token_text(c->syntax, head->first);
-    if (local_binding(c, name)) {
+    const ItemPath path = read_path(c, head);
+    if (path.kind == PATH_BODY) {
         return (MemberConstant){0};
     }
+    const char *name = token_text(c->syntax, head->first);
     Type owner = primitive(name);
     if (head->kind == N_NAME && !strcmp(name, "Self") && c->function) {
         owner = c->function->owner;
     } else if (owner.kind == UNKNOWN) {
-        const Item *item = item_named(c->module, name);
-        if (head->kind == N_FIELD) {
-            if (!item || !item->node || item->node->kind != N_FILE ||
-                required(head, R_BASE)->kind != N_NAME) {
-                return (MemberConstant){0};
-            }
-            item = item_named(item->module, token_text(c->syntax, head->last));
-        }
-        if (!item || !item->node) {
+        if (path.kind != PATH_ITEM) {
             return (MemberConstant){0};
         }
+        const Item *item = item_at_path(c->module, head, path);
         if (item->node->kind == N_EFFECT) {
             const Token *id = token_of(n, R_NAME);
             Function *value = named_method(item->value.trait->functions, token_text(c->syntax, id));

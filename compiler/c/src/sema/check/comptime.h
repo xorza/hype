@@ -22,7 +22,8 @@ Type named_type(Checker *c, const Item *item, const Node *at);
 // As `named_type`, where its variants, its functions or a value of it are named by it: another type
 // is reported.
 Type named_owner(Checker *c, const Item *item, const Node *at);
-const Item *constant_item(Checker *c, const Node *n);
+// The constant that `n` names, also one that the module may not. Tells nothing.
+const Item *constant_item(const Checker *c, const Node *n);
 Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name);
 Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g);
 void declare_defaults(Checker *c, Record *record);

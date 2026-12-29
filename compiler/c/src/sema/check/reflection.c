@@ -1,5 +1,6 @@
 #include "reflection.h"
 #include "comptime.h"
+#include "loop_frame.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
 #include <assert.h>
@@ -119,6 +120,13 @@ bool reflects(Checker *c, const Node *node) {
         }
     }
     return false;
+}
+bool in_turn(const Checker *c) {
+    const Turn *turn = c->turn;
+    while (turn && !turn->loop) {
+        turn = turn->outer;
+    }
+    return turn;
 }
 const Turn *turn_named(const Checker *c, const Node *n) {
     for (const Turn *turn = c->turn; turn; turn = turn->outer) {
@@ -387,8 +395,8 @@ Turns turns(Checker *c, const Node *loop) {
 }
 Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
     const Turn *outer = c->turn;
-    Loop *saved = c->loop;
-    c->loop = NULL;
+    LoopFrame frame = {.kind = UNROLLED, .outer = c->frame};
+    c->frame = &frame;
     const Turns list = turns(c, loop);
     Expr *block = statements(c, n, NULL);
     Expr **tail = &block->first;
@@ -398,7 +406,7 @@ Expr *turns_block(Checker *c, const Node *n, const Node *loop) {
         tail = &(*tail)->next;
     }
     c->turn = outer;
-    c->loop = saved;
+    c->frame = frame.outer;
     return block;
 }
 const char *reflected_name(Checker *c, const Node *n) {
