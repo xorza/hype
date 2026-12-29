@@ -5,3 +5,5 @@
 
 - **The test of the triangle on a Mac asks a program for its state that has ended.** `play_triangle` of `library/window/tests/mac_desktop.py` fails with "the program ended with 0 before ('state',), and said []" on a Mac with Metal 4, in each of five runs, with the library before and after the last change of it.
   Without the test the triangle runs on. CI leaves this test out, as its Macs have no such GPU.
+
+- **`hype test` panics where the manifest gives the package a wrong name.** With `Package(name: "counted")`, which has no owner, it ends with "src/destination.hype:36:51: panic: its manifest has no error", from `of_tests`. `hype check` and `hype build` show the error of the name.
