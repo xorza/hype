@@ -15,6 +15,7 @@ by 0.3% in cycles and 0.1% in instructions. The size is that of the compiler's o
 | places of the frame from the frame pointer | 29.23 G | 13.90 G | 136.5 M | 75.9 M | 9,467,032 |
 | a frame by how often its parts are named | 29.23 G | 13.92 G | 136.8 M | 76.2 M | 9,322,608 |
 | locals made where they go | 29.13 G | 13.78 G | 136.1 M | 74.8 M | 9,250,624 |
+| what is known of numbers goes through every operator | 29.11 G | 13.77 G | 134.9 M | 74.8 M | 9,180,520 |
 
 Loads that missed the last cache went from 2.6 M to 3.3 M as bytes were copied by vectors, while the cycles went down. Why is not
 known: wide loads may ask for memory before the processor has fetched it ahead.
@@ -45,3 +46,10 @@ A build of the compiler's driver by all performance cores, from an empty cache, 
 Of a variable all of whose marks are in one block, which are nine in ten of the blocks gone through, what it is elsewhere follows from the tree of
 dominators. The step before went through each block and those that lead to it, twice where there is a loop. It took what comes from outside of a scope for
 unknown, so some 12,500 blocks of the compiler more have a variable now, and none has one less.
+
+## What is known of numbers
+
+The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to
+the left, `|` and `^` too, and the check of a shift, a quotient and a product by a known number is an instruction of its own, which they take away.
+
+- the ten loops of `tests/kernels`: no more than where a function lies moves them. `fib`, whose instructions are the same, takes 15% less time 32 bytes further on

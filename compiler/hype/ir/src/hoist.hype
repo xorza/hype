@@ -222,7 +222,11 @@ impl Hoister {
 fn is_costly(function: &Function, op: Op) -> bool {
     match op {
         .Int(op: .MulWrapping, lhs:, rhs:, ..) => is_product(function, lhs, rhs),
-        .Int(op: .Div | .Rem, ..) => !has_effect(function, op),
+        // Before the loop nothing has checked that the divisor is none that the processor traps at.
+        .Int(op: .Div | .Rem, rhs:, ..) => match function.insts[rhs].op {
+            .Const(bits) => bits != 0 && !has_effect(function, op),
+            _ => false,
+        },
         .MulHigh(..) | .Float(..) | .FloatUnary(..) | .MulAdd(..) => true,
         _ => false,
     }

@@ -21,6 +21,7 @@ use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
+use simplify.needed
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use target.platform.{Arch, Target}
@@ -242,7 +243,18 @@ fn random_turn(
             1 => values.push(builder.load(slot)),
             2 => values.push(builder.call(2, &[lhs])),
             3 | 4 => {
-                let op = [BinOp.Sub, BinOp.Rem, BinOp.Mul, BinOp.Mul][random.below(4)]
+                let op = match random.below(10) {
+                    0 | 1 => BinOp.Sub,
+                    2 => BinOp.Rem,
+                    3 => BinOp.Div,
+                    4 => BinOp.Shl,
+                    5 => BinOp.Shr,
+                    _ => BinOp.Mul,
+                }
+                if needed(op, ty) is Some((cond:, number:, kind:)) {
+                    let test = Test(cond:, lhs: rhs, rhs: builder.constant(number))
+                    builder.push(Op.Check(test:, kind:), Class.Nothing).drop()
+                }
                 values.push(builder.word(Op.Int(op:, ty:, lhs:, rhs:)))
             },
             5 => {

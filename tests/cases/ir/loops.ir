@@ -54,18 +54,20 @@ b3:
     v13: word = Mul[i64](v2, v3)
     v14: word = BitXor[usize](v12, v13)
     ; sum = v14
-    v15: word = Div[usize](v0, v1)
-    v16: word = BitXor[usize](v14, v15)
-    ; sum = v16
-    v18: word = Mul[usize](v0, 24)
-    v19: word = BitXor[usize](v16, v18)
-    ; sum = v19
-    v20: word = BitXor[usize](v0, v1)
-    v21: word = BitXor[usize](v19, v20)
-    ; sum = v21
-    v22: word = BitXor[usize](v21, v6)
+    Check(v1 != 0, "division by zero")
+    v16: word = Div[usize](v0, v1)
+    v17: word = BitXor[usize](v14, v16)
+    ; sum = v17
+    Check(v0 <=u 768614336404564650, "integer overflow")
+    v21: word = MulWrapping[usize](v0, 24)
+    v22: word = BitXor[usize](v17, v21)
     ; sum = v22
-    jump b1(v10, v22)
+    v23: word = BitXor[usize](v0, v1)
+    v24: word = BitXor[usize](v22, v23)
+    ; sum = v24
+    v25: word = BitXor[usize](v24, v6)
+    ; sum = v25
+    jump b1(v10, v25)
 main.on_one_way
 b0(v0: word, v1: word, v2: word):
     ; a = v0

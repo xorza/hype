@@ -283,6 +283,14 @@ impl Writer {
             }
         }
         match op {
+            // Its check is one by itself, as what is known may say that it holds, and the product is a shift by some numbers.
+            .Int(op: .Mul, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => {
+                if simplify.constant(&self.out, rhs) is Some(by) && by > 0 {
+                    let last = self.constant(simplify.largest_word(ty) / by, Class.Word)
+                    self.check(Test(cond: Cond.BelowEq, lhs:, rhs: last), PanicKind.Overflow)
+                    return self.push(Op.Int(op: BinOp.MulWrapping, ty:, lhs:, rhs:), class)
+                }
+            },
             .Const(..) |
             .Undefined |
             .Name(..) |
@@ -426,15 +434,24 @@ impl Writer {
         if simpler != Simpler.Same {
             return simpler
         }
-        // A check for an overflow goes where what is known says that there is none.
         let (op:, ty:, lhs:, rhs:) = match op {
             .Int(op:, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => (op:, ty:, lhs:, rhs:),
+            .Extend(ty:, value:) if self.bounds.of(&self.out, value).most <=
+                    simplify.largest_positive(ty) => { return Simpler.Value(value) },
             _ => return simpler,
         }
+        // A check for an overflow goes where what is known says that there is none.
         let unchecked = match op {
             .Add if self.bounds.sum_fits(&self.out, ty, lhs, rhs) => BinOp.AddWrapping,
             .Sub if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(false) => {
                 BinOp.SubWrapping
+            },
+            .Mul if self.bounds.product_fits(&self.out, ty, lhs, rhs) => BinOp.MulWrapping,
+            .Div if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) => {
+                return Simpler.Const(0)
+            },
+            .Rem if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) => {
+                return Simpler.Value(lhs)
             },
             _ => return simpler,
         }
@@ -621,6 +638,16 @@ fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64
     [left, right, twice, itself, back, op.eval_int(ty, number, number)?]
 }
 
+/// An operator, and before it the check of what is needed for it.
+@when(test)
+fn operate(writer: &mut Writer, op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId) -> ValueId {
+    if simplify.needed(op, ty) is Some((cond:, number:, kind:)) {
+        let number = writer.constant(number, Class.Word)
+        writer.check(Test(cond:, lhs: rhs, rhs: number), kind)
+    }
+    writer.push(Op.Int(op:, ty:, lhs:, rhs:), Class.Word)
+}
+
 test "an operator gives what the interpreter says" fn(heap: Heap) {
     let ops = [
         BinOp.Mul,
@@ -645,20 +672,16 @@ test "an operator gives what the interpreter says" fn(heap: Heap) {
                 let word = started(&mut writer)
                 let word = writer.push(Op.Extend(ty:, value: word), Class.Word)
                 let number_value = writer.constant(*number, Class.Word)
-                let left = Op.Int(op: *op, ty:, lhs: number_value, rhs: word)
-                let left = writer.push(left, Class.Word)
-                let right = Op.Int(op: *op, ty:, lhs: word, rhs: number_value)
-                let right = writer.push(right, Class.Word)
-                let twice = Op.Int(op: *op, ty:, lhs: right, rhs: number_value)
-                let twice = writer.push(twice, Class.Word)
-                let itself = Op.Int(op: *op, ty:, lhs: word, rhs: word)
-                let itself = writer.push(itself, Class.Word)
+                let left = operate(&mut writer, *op, ty, number_value, word)
+                let right = operate(&mut writer, *op, ty, word, number_value)
+                let twice = operate(&mut writer, *op, ty, right, number_value)
+                let itself = operate(&mut writer, *op, ty, word, word)
                 let back = Op.Int(op: BinOp.SubWrapping, ty:, lhs: right, rhs: word)
                 let back = writer.push(back, Class.Word)
-                let known = Op.Int(op: *op, ty:, lhs: number_value, rhs: number_value)
-                let known = writer.push(known, Class.Word)
-                let is_known = writer.out.insts[known].op is .Const(_)
-                assert(is_known == (op.eval_int(ty, *number, *number) is Ok(_)))
+                let known = operate(&mut writer, *op, ty, number_value, number_value)
+                if op.eval_int(ty, *number, *number) is Ok(bits) {
+                    assert(writer.out.insts[known].op == Op.Const(bits))
+                }
                 give(&mut writer, &[left, right, twice, itself, back, known])
                 for given in &edges(ty) {
                     // Nothing runs after a panic, and what stands there takes that for true.

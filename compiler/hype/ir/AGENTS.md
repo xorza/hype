@@ -30,6 +30,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   as nothing runs after one. As Cranelift's
   [`trapz`](https://docs.rs/cranelift-codegen/latest/cranelift_codegen/ir/trait.InstBuilder.html#method.trapz). Refused: a
   branch to a block that panics, two more blocks for each `a + b`, which every step walks.
+- **What a shift asks of its count, a quotient of its divisor and a product by a known number of the other is a `Check` before it**, so what is known of numbers takes it away as any other, and the product is a shift where it can be one. So no step moves a quotient to
+  where its check has not been. Refused: a check inside the operator, which only a known count or divisor takes away.
 - **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
   form have one result each. Refused: a run of results for each instruction, an index more to every use.
 - **The product of two words in 128 bits is one instruction on x86-64, `MulWide`, whose halves are `Given` too, and two on aarch64**, as
@@ -158,9 +160,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   [switches](https://github.com/golang/go/blob/master/src/cmd/compile/internal/walk/switch.go) are searches too. Refused: a
   table of jumps, a jump whose way a processor guesses worse and a kind of data more, until a program measures a need.
 - **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
-- **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. Of numbers
-  without a sign alone. Refused, as each [made nothing faster](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) and the compiler's code less than 1% smaller: how two numbers are related, but for `a >= b` before `a - b`, which Go's
-  [`prove`](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/prove.go) follows; ranges through a product, a quotient or a shift by a number not known. Numbers with a sign: both differences of `fib` unchecked made it 2% faster.
+- **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. They go through every operator, and take away a conversion that changes nothing too: the compiler is [0.8% smaller](../../../docs/research/2026-12-29-backend-measured.md#what-is-known-of-numbers) by a product, a quotient and
+  a shift. Of numbers without a sign alone. Refused, as each [made nothing faster](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) and the compiler's code less than 1% smaller: how two numbers are related, but for `a >= b` before `a - b`, which Go's
+  [`prove`](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/prove.go) follows. Numbers with a sign: both differences of `fib` unchecked made it 2% faster.
 - **Two shifts that turn a number are a rotation**, `x << 5 | x >> 27` of a `u32`, joined by `|`, `^` or `+`, as [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/generic.rules) has it: the hash of `tests/kernels` is 23% faster by it, and SHA-256, SHA-512, SHA-3 and
   ChaCha20 [25 to 30%](../../../docs/research/2026-12-26-optimizer-measured.md#the-steps-as-they-landed). Of 32 and 64 bits without a sign, which both processors rotate in a register. Refused: a function of `core` for it, as no code of the repository rotates by a count that is known only as the program runs, and it would be a second way to write what
   the compiler sees.

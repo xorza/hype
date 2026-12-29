@@ -34,11 +34,13 @@ use sema.types.layouts.{
 use sema.types.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
 use sema.value.int
+use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
 use signature.add_params
+use simplify.needed
 use syntax.node.{Linkage, NodeId}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use variable.{Bytes, Shown, Variable}
@@ -441,8 +443,8 @@ impl Building {
             },
             .Assert(cond:, kind:, next:) => {
                 let cond = self.scalar(cond).value
-                let test = Test(cond: Cond.Ne, lhs: cond, rhs: self.word(0))
-                self.push(Op.Check(test:, kind:), Class.Nothing).drop()
+                let zero = self.word(0)
+                self.check(Test(cond: Cond.Ne, lhs: cond, rhs: zero), kind)
                 self.goto(next)
             },
             .Return => self.returned(),
@@ -1137,8 +1139,16 @@ impl Building {
         if Cond.of(op, ty.signedness()) is Some(cond) {
             return Read(value: self.compare(cond, lhs.value, rhs), scalar: Scalar.Bool)
         }
+        if needed(op, ty) is Some((cond:, number:, kind:)) {
+            let number = self.word(number)
+            self.check(Test(cond:, lhs: rhs, rhs: number), kind)
+        }
         let value = self.push(Op.Int(op:, ty:, lhs: lhs.value, rhs:), Class.Word)
         Read(value:, scalar: lhs.scalar)
+    }
+
+    fn check(self: &mut Self, test: Test, kind: PanicKind) {
+        self.push(Op.Check(test:, kind:), Class.Nothing).drop()
     }
 
     fn unary(self: &mut Self, op: UnOp, operand: Read) -> ValueId {

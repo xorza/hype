@@ -15,7 +15,7 @@ use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
-use ir.simplify.{constant, may_panic}
+use ir.simplify.constant
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
@@ -26,7 +26,6 @@ use reg.{FpReg, Reg}
 use reg_set.{NO_REGS, RegSet}
 use registers.Registers
 use sema.value.bin_op.BinOp
-use sema.value.int
 use sema.value.panic_kind.PanicKind
 use syntax.number_type.{IntType, Signedness}
 use target.platform.Os
@@ -204,7 +203,7 @@ impl Machine for X64Assembler {
                 let rhs = held(function, rhs)
                 match op {
                     // `mul` takes `rax` and gives both halves in it and `rdx`.
-                    .Mul if is_wide(ty) && !(rhs is Some(rhs) && rhs > 0) => {
+                    .Mul if is_wide(ty) => {
                         needs.operands[0] = Need.In(AnyReg.general(RAX))
                         needs.result = Some(AnyReg.general(RAX))
                         needs.lost.add(AnyReg.general(RDX))
@@ -283,9 +282,10 @@ impl Machine for X64Assembler {
 
     fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
         mut needs = Needs.any()
-        if kind_of(function.insts[test.rhs].class) == RegKind.General &&
-                held(function, test.rhs) is Some(_) {
-            needs.operands[1] = Need.Inside
+        if kind_of(function.insts[test.rhs].class) == RegKind.General {
+            if held(function, test.rhs) is Some(_) {
+                needs.operands[1] = Need.Inside
+            }
         }
         needs
     }
@@ -353,11 +353,6 @@ impl Machine for X64Assembler {
         match op {
             .Int(op:, ty:, rhs:, ..) => {
                 let rd = given(result)
-                if op is .Shl | .Shr && may_panic(function, op, ty, rhs) {
-                    // A count below zero is, read without its sign, past every width.
-                    self.arith_imm(BinaryOp.Cmp, word(places[1]), i64.from(ty.bits()))
-                    self.check(Cond.Ae, PanicKind.Overflow, &mut site)
-                }
                 let rhs = constant(function, rhs)
                 self.int(op, ty, rd, places, rhs, &mut site)
             },
@@ -1086,23 +1081,12 @@ impl X64Assembler {
             }
             return
         }
-        match rhs {
-            // By a constant: past the last number whose product fits.
-            .Const(by) => {
-                self.mov_imm(TEMP, int.extend(ty, 0xffff_ffff_ffff_ffff) / by)
-                self.arith(BinaryOp.Cmp, word(lhs), TEMP)
-                self.check(Cond.A, PanicKind.Overflow, site)
-                self.product(rd, word(lhs), rhs)
-            },
-            _ => {
-                assert(rd == RAX)
-                self.push(Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(rhs)))
-                // Where the high half is not zero.
-                self.check(Cond.B, PanicKind.Overflow, site)
-                if ty.bits() < 64 {
-                    self.check_fits(rd, ty, site)
-                }
-            },
+        assert(rd == RAX)
+        self.push(Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(rhs)))
+        // Where the high half is not zero.
+        self.check(Cond.B, PanicKind.Overflow, site)
+        if ty.bits() < 64 {
+            self.check_fits(rd, ty, site)
         }
     }
 
@@ -1117,10 +1101,6 @@ impl X64Assembler {
         known: Option<u64>,
         site: &mut Site,
     ) {
-        if known is None | Some(0) {
-            self.push(Inst.Test(rd: rhs, rn: rhs))
-            self.check(Cond.E, PanicKind.DivisionByZero, site)
-        }
         // Processors before Ice Lake and Zen 2 take several times as long for 64 bits.
         let width = if ty.bits() <= 32 { Width.W } else { Width.X }
         if !is_signed(ty) {
@@ -1178,7 +1158,7 @@ impl X64Assembler {
             match places[1] {
                 .Const(0) if is_masked && test.cond is .Eq | .Ne => { },
                 .Const(0) => self.push(Inst.Test(rd: lhs, rn: lhs)),
-                .Const(bits) => self.arith_imm(BinaryOp.Cmp, lhs, i64.wrapping_from(bits)),
+                .Const(bits) => { self.arith_imm(BinaryOp.Cmp, lhs, i64.wrapping_from(bits)) },
                 rhs => self.arith(BinaryOp.Cmp, lhs, word(rhs)),
             }
             return Holds.When(Cond.of(test.cond))

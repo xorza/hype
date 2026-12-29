@@ -324,9 +324,7 @@ test "a product is held to its type, by its high half where 64 bits do not hold 
 
 test "a division asks for what the instruction does not tell" fn(heap: Heap) {
     let signed = binary(BinaryOp.Sdiv, X0, X1, X2)
-    let is_zero = |offset: i64| Inst.Cbz(is_zero: true, rt: X2, offset:)
     let insts = [
-        is_zero(5),
         // Whether the divisor is -1 and the other the least number.
         Inst.Imm(op: ImmOp.Adds, rd: ZR, rn: X2, imm: 1),
         Inst.Ccmp(rn: X1, imm: 1, nzcv: 0, cond: Cond.Eq),
@@ -335,12 +333,12 @@ test "a division asks for what the instruction does not tell" fn(heap: Heap) {
     ]
     assert(is_operated(heap, operator(BinOp.Div, "i64"), &insts))
     let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
-    let insts = [is_zero(4), signed, is_i32, past(Cond.Ne)]
+    let insts = [signed, is_i32, past(Cond.Ne)]
     assert(is_operated(heap, operator(BinOp.Div, "i32"), &insts))
     let unsigned = |rd: Reg| binary(BinaryOp.Udiv, rd, X1, X2)
-    assert(is_operated(heap, operator(BinOp.Div, "u64"), &[is_zero(2), unsigned(X0)]))
+    assert(is_operated(heap, operator(BinOp.Div, "u64"), &[unsigned(X0)]))
     let rest = Inst.MulAdd(op: MulAddOp.Msub, rd: X0, rn: TEMP, rm: X2, ra: X1)
-    assert(is_operated(heap, operator(BinOp.Rem, "u64"), &[is_zero(3), unsigned(TEMP), rest]))
+    assert(is_operated(heap, operator(BinOp.Rem, "u64"), &[unsigned(TEMP), rest]))
     let known = Operator(op: BinOp.Div, ty: "i64", known: Some(7_u64))
     assert(is_operated(heap, known, &[signed]))
 }
@@ -369,12 +367,7 @@ test "a shift by a known number is one instruction" fn(heap: Heap) {
     let signed = Operator(op: BinOp.Shr, ty: "i8", known: Some(7_u64))
     let insts = [Inst.Bitfield(extension: Extension.Sign, rd: X0, rn: X1, immr: 7, imms: 63)]
     assert(is_operated(heap, signed, &insts))
-    let insts = [
-        Inst.Imm(op: ImmOp.Subs, rd: ZR, rn: X2, imm: 8),
-        Inst.BCond(cond: Cond.Hs, offset: 3),
-        binary(BinaryOp.Lsl, X0, X1, X2),
-        extend(Extension.Zero, X0, X0, 8),
-    ]
+    let insts = [binary(BinaryOp.Lsl, X0, X1, X2), extend(Extension.Zero, X0, X0, 8)]
     assert(is_operated(heap, operator(BinOp.Shl, "u8"), &insts))
 }
 

@@ -163,6 +163,39 @@ impl KnownBounds {
                 )
             },
             .BitAnd => self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most))),
+            // It has no bit above the highest of either, and all that each has.
+            .BitOr => self.narrow(
+                function,
+                value,
+                Bounds(least: max(a.least, b.least), most: ones_over(a.most | b.most)),
+            ),
+            .BitXor => {
+                self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most)))
+            },
+            .Mul | .MulWrapping if op == BinOp.Mul || product_fits(a.most, b.most, most) => {
+                // Where no run comes, a word may be known to be more than its type holds.
+                if product_fits(a.least, b.least, most) {
+                    let a_most = if b.least > 0 { min(a.most, most / b.least) } else { a.most }
+                    let is_known = product_fits(a_most, b.most, most)
+                    let to = if is_known { a_most * b.most } else { most }
+                    self.narrow(function, value, Bounds(least: a.least * b.least, most: to))
+                    self.narrow(function, lhs, Bounds(least: 0, most: a_most))
+                }
+            },
+            .Shl if b.least == b.most && b.most < 64 && a.most <= most >> b.most => {
+                self.narrow(
+                    function,
+                    value,
+                    Bounds(least: a.least << b.most, most: a.most << b.most),
+                )
+            },
+            .Div if b.most > 0 => {
+                let most = a.most / max(b.least, 1)
+                self.narrow(function, value, Bounds(least: a.least / b.most, most:))
+            },
+            .Rem if b.most > 0 => {
+                self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1)))
+            },
             _ => { },
         }
     }
@@ -191,6 +224,17 @@ impl KnownBounds {
     ) -> bool {
         fits(self.of(function, lhs).most, self.of(function, rhs).most, largest_word(ty))
     }
+
+    /// The same of their product.
+    pub fn product_fits(
+        self: &Self,
+        function: &Function,
+        ty: IntType,
+        lhs: ValueId,
+        rhs: ValueId,
+    ) -> bool {
+        product_fits(self.of(function, lhs).most, self.of(function, rhs).most, largest_word(ty))
+    }
 }
 
 /// Whether what `a` bounds is below what `b` does, where it always or never is.
@@ -205,6 +249,15 @@ fn not(holds: Option<bool>) -> Option<bool> {
 /// Whether a sum is no more than `most`.
 fn fits(a: u64, b: u64, most: u64) -> bool {
     a <= most && b <= most - a
+}
+
+fn product_fits(a: u64, b: u64, most: u64) -> bool {
+    b == 0 || a <= most / b
+}
+
+/// The least number of ones alone that is no less than a word.
+fn ones_over(word: u64) -> u64 {
+    if word == 0 { 0 } else { ALL.most >> u64.from(word.leading_zeros()) }
 }
 
 fn sum_up_to(a: u64, b: u64, most: u64) -> u64 {
@@ -298,7 +351,21 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
     mut tried = Tried.new(heap)
     let byte = tried.byte
     let ty = int.named("u8")
-    let ops = [BinOp.Add, BinOp.AddWrapping, BinOp.Sub, BinOp.SubWrapping, BinOp.Shr, BinOp.BitAnd]
+    let ops = [
+        BinOp.Add,
+        BinOp.AddWrapping,
+        BinOp.Sub,
+        BinOp.SubWrapping,
+        BinOp.Mul,
+        BinOp.MulWrapping,
+        BinOp.Div,
+        BinOp.Rem,
+        BinOp.Shl,
+        BinOp.Shr,
+        BinOp.BitAnd,
+        BinOp.BitOr,
+        BinOp.BitXor,
+    ]
     let given = [
         BYTES,
         Bounds(least: 0, most: 9),
@@ -309,7 +376,7 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
     for given in &given {
         for op in &ops {
             for number in &[0_u64, 1, 7, 10, 55, 250, 255] {
-                let is_shift = *op == BinOp.Shr
+                let is_shift = *op is .Shl | .Shr
                 if is_shift && *number > 7 {
                     continue
                 }
@@ -321,6 +388,7 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                 let fits = match *op {
                     .Add => tried.known.sum_fits(&tried.function, ty, byte, rhs),
                     .Sub => tried.known.holds(&tried.function, is_below) == Some(false),
+                    .Mul => tried.known.product_fits(&tried.function, ty, byte, rhs),
                     _ => false,
                 }
                 let value = tried.push(Op.Int(op: *op, ty:, lhs: byte, rhs:))
@@ -333,7 +401,7 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     (op.eval_int(ty, byte, *number) is Ok(_)).then(|| byte)
                 })
                 let found = tried.of(value)
-                let is_checked = *op is .Add | .Sub
+                let is_checked = *op is .Add | .Sub | .Mul
                 if words is Some(words) {
                     assert(found.least <= words.least)
                     assert(words.most <= found.most)

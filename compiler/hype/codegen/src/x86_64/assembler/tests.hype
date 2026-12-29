@@ -208,18 +208,14 @@ test "a number is divided at its width" fn(heap: Heap) {
         (ty: "u64", width: Width.X),
     ] {
         let insts = [
-            Inst.Test(rd: RCX, rn: RCX),
-            Inst.Jcc(Cond.E),
             Inst.MovImm(rd: RDX, imm: 0),
             Inst.Unary(op: UnaryOp.Div, width: *width, rd: RCX),
         ]
         let of = (op: BinOp.Div, ty: *ty, known: None, result: RAX)
-        assert(is_operated(heap, &insts, &[Lead(from: 1, to: 4)], of))
+        assert(is_operated(heap, &insts, &[], of))
     }
     // By -1 there is no division, and the least number has no quotient.
     let signed = [
-        Inst.Test(rd: RCX, rn: RCX),
-        Inst.Jcc(Cond.E),
         Inst.Imm(op: BinaryOp.Cmp, rd: RCX, imm: -1),
         Inst.Jcc(Cond.Ne),
         Inst.Unary(op: UnaryOp.Neg, width: Width.X, rd: RAX),
@@ -228,12 +224,7 @@ test "a number is divided at its width" fn(heap: Heap) {
         Inst.SpreadSign(Width.X),
         Inst.Unary(op: UnaryOp.Idiv, width: Width.X, rd: RCX),
     ]
-    let leads = [
-        Lead(from: 1, to: 9),
-        Lead(from: 3, to: 7),
-        Lead(from: 5, to: 9),
-        Lead(from: 6, to: 9),
-    ]
+    let leads = [Lead(from: 1, to: 5), Lead(from: 3, to: 7), Lead(from: 4, to: 7)]
     let of = (op: BinOp.Div, ty: "i64", known: None, result: RAX)
     assert(is_operated(heap, &signed, &leads, of))
     // A result of 32 bits is spread over its register. By a known number nothing is asked.

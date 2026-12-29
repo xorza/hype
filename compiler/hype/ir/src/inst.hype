@@ -59,7 +59,8 @@ export enum Op {
     Name(name: Name),
     /// The address of a slot.
     Slot(slot: Id<Slot>),
-    /// An operator of two integers of the type, but a comparison. It panics as the language's does.
+    /// An operator of two integers of the type, but a comparison. It panics as the language's does, but for what is `needed` of the second:
+    /// a `Check` before it panics then, and it is not reached.
     Int(op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId),
     /// An operator of two floats of the class, but a comparison.
     Float(op: BinOp, lhs: ValueId, rhs: ValueId),

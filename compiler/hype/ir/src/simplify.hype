@@ -10,6 +10,7 @@ use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
 use sema.value.nan.is_nan
+use sema.value.panic_kind.PanicKind
 use sema.value.un_op.mul_add
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U64}
 
@@ -96,15 +97,17 @@ fn signed_bits(function: &Function, value: ValueId) -> Option<u64> {
     (ty.signedness() == Signedness.Signed).then(|| ty.bits())
 }
 
+/// The largest number of the type.
+pub fn largest_positive(ty: IntType) -> u64 {
+    match ty.signedness() {
+        .Signed => (1_u64 << (ty.bits() - 1)) - 1,
+        .Unsigned => int.extend(ty, ONES),
+    }
+}
+
 /// Whether a word is a number of the type already, extended as it is.
 fn is_extended(function: &Function, ty: IntType, value: ValueId) -> bool {
-    let most = int.extend(ty, ONES)
-    let positive = if ty.signedness() == Signedness.Signed {
-        (1_u64 << (ty.bits() - 1)) - 1
-    } else {
-        most
-    }
-    if bound(function, value) <= positive {
+    if bound(function, value) <= largest_positive(ty) {
         return true
     }
     if ty.signedness() == Signedness.Unsigned {
@@ -134,19 +137,25 @@ fn is_symmetric(op: BinOp) -> bool {
     }
 }
 
-/// Whether an operator of two integers may panic.
+/// What a `Check` holds the second operand of an operator to before it: a test with a number, and the panic where it does not hold.
+pub fn needed(op: BinOp, ty: IntType) -> Option<(cond: Cond, number: u64, kind: PanicKind)> {
+    match op {
+        // A count below zero is, read without its sign, past every width.
+        .Shl | .Shr => Some((cond: Cond.Below, number: ty.bits(), kind: PanicKind.Overflow)),
+        .Div | .Rem => Some((cond: Cond.Ne, number: 0, kind: PanicKind.DivisionByZero)),
+        _ => None,
+    }
+}
+
+/// Whether an operator of two integers may panic, what is `needed` of it apart.
 export fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> bool {
-    let count = bound(function, rhs)
-    let rhs = constant(function, rhs)
     match op {
         .Add | .Sub | .Mul => true,
-        .Rem => rhs is None | Some(0),
         // The least number by -1 has no quotient.
-        .Div => match rhs {
-            None | Some(0) => true,
-            Some(rhs) => rhs == ONES && ty.signedness() == Signedness.Signed,
+        .Div => ty.signedness() == Signedness.Signed && match constant(function, rhs) {
+            Some(rhs) => rhs == ONES,
+            None => true,
         },
-        .Shl | .Shr => count >= ty.bits(),
         _ => false,
     }
 }

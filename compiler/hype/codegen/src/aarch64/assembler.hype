@@ -2,7 +2,7 @@
 
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END,
-    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, mov, reaches, sign_of,
+    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, ZR}
 use aarch64.runtime.{Runtime, linux}
@@ -23,7 +23,7 @@ use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
-use ir.simplify.{constant, may_panic}
+use ir.simplify.constant
 use link.file.put_u32_at
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
@@ -236,8 +236,10 @@ impl Machine for A64Assembler {
     fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
         mut needs = Needs.any()
         if kind_of(function.insts[test.rhs].class) == RegKind.General {
-            if constant(function, test.rhs) is Some(rhs) && is_imm_either(rhs) {
-                needs.operands[1] = Need.Inside
+            if constant(function, test.rhs) is Some(rhs) {
+                if is_imm_either(rhs) {
+                    needs.operands[1] = Need.Inside
+                }
             }
         }
         needs
@@ -314,11 +316,6 @@ impl Machine for A64Assembler {
         let Step(function:, op:, class:, result:, places:) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
-                if op is .Shl | .Shr && may_panic(function, op, ty, rhs) {
-                    // A count below zero is, read without its sign, past every width.
-                    self.push(cmp_imm(word(places[1]), ty.bits()))
-                    self.check_if(Cond.Hs, PanicKind.Overflow, &mut site)
-                }
                 let known = constant(function, rhs)
                 self.int(op, ty, given(result), places, known, &mut site)
             },
@@ -1125,9 +1122,6 @@ impl A64Assembler {
         known: Option<u64>,
         site: &mut Site,
     ) {
-        if known is None | Some(0) {
-            self.check(When.Zero(is_zero: true, reg: rhs), PanicKind.DivisionByZero, site)
-        }
         let is_signed = is_signed(ty)
         let divide = if is_signed { BinaryOp.Sdiv } else { BinaryOp.Udiv }
         if op == BinOp.Rem {

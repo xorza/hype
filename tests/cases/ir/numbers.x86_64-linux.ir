@@ -40,10 +40,11 @@ main.shifts
 b0(v0: word, v1: word):
     ; a = v0
     ; by = v1
-    v2: word = Shl[u64](v0, v1)
-    v4: word = Shr[u64](v0, 3)
-    v5: word = BitOr[u64](v2, v4)
-    return v5
+    Check(v1 <u 64, "integer overflow")
+    v6: word = Shl[u64](v0, v1)
+    v8: word = Shr[u64](v0, 3)
+    v9: word = BitOr[u64](v6, v8)
+    return v9
 main.turned
 b0(v0: word):
     ; a = v0

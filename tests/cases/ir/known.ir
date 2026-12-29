@@ -364,9 +364,10 @@ b0(v0: word, v1: word):
     v3: word = BitAnd[u32](v1, 7)
     v4: word = Shr[u32](v0, v3)
     v6: word = BitAnd[u32](v1, 63)
-    v7: word = Shr[u32](v0, v6)
-    v8: word = BitXor[u32](v4, v7)
-    return v8
+    Check(v6 <u 32, "integer overflow")
+    v11: word = Shr[u32](v0, v6)
+    v12: word = BitXor[u32](v4, v11)
+    return v12
 main.undone
 b0(v0: word, v1: word):
     ; a = v0

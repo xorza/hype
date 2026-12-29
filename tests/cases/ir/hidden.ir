@@ -24,12 +24,13 @@ main.for_nothing
     ; value of hidden in s0
 b0(v0: word):
     ; n = v0
-    v2: word = Mul[u32](v0, 3)
-    ; value of hidden = v2
-    Store[u32](s0, v2)
+    Check(v0 <=u 1431655765, "integer overflow")
+    v6: word = MulWrapping[u32](v0, 3)
+    ; value of hidden = v6
+    Store[u32](s0, v6)
     ; at of hidden = s0 + 0
-    v5: word = Hidden(s0)
-    ; at of hidden = v5
+    v9: word = Hidden(s0)
+    ; at of hidden = v9
     ; given of hidden = gone
     return
 main.known
