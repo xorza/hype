@@ -43,6 +43,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - room for the object's lists asked for once: 50 ms less wall time of a build
 - pages of the heap from chunks of 4 MiB, on Linux: 7% less wall time of a build, 0.8 s less of the kernel's, 24% more memory at its peak
 - a load of the program's own data at a known place is what is there: 2% less code, 4% fewer misses of both first caches
+- the room of a list is doubled in the function that all lists share: 0.4% less code
 
 ## Refused
 
@@ -52,9 +53,12 @@ fewer files are read and written, and is told with the change. The user's choice
 - **Four sizes of a larger block for each power of two**: 185 MB less at the peak on Linux, nothing on macOS but 5% more of the system's time.
 - **More bytes kept in each pool**: with chunks, nothing.
 
+## Open with the user
+
+Slots that share memory, functions that are the same written once, and the check on threads: `ISSUES.md`, "Decide".
+
 ## Open
 
-- **Slots that share memory**, on the branch `spike-share`: 13% fewer misses of the first data cache, 1.5% of the size, no cycles; 2% more processor time and 3% more memory in a build, of which the memory no longer counts against it. To be measured again, as locals made where they go leave it less.
 - Loads that wait for narrower stores before them, some 150 M in a check.
 - Jump tables; the registers a function saves, saved only on the ways that need it.
 - Instances of `Map.insert`, `sort.merge`, `Vec.truncate` and `Drain`: some 430 KB.
