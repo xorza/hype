@@ -107,6 +107,10 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option<usize>) {
 
 /// The pattern `pat`, of a `let` or a loop, matches every value of its type.
 fn settle_total(checker: &mut Checker, pat: PatId) {
+    // Most are a name, which matches all there is.
+    if checker.body.hir.pats[pat] is .Wild | .Binding(..) | .Lent(..) {
+        return
+    }
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
         return

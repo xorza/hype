@@ -706,11 +706,12 @@ impl Check {
 
     /// The cases of patterns side by side: each one's, crossed with every other's.
     fn expand_all(self: &mut Self, pats: &[PatId]) -> Result<Vec<Alternative>, TooComplex> {
-        mut partial: Vec<Alternative> = Vec.from(
-            self.heap,
-            [Alternative(flats: Vec.new(self.heap), sides: Vec.new(self.heap))],
-        )
-        for pat in pats {
+        if pats.is_empty() {
+            let none = Alternative(flats: Vec.new(self.heap), sides: Vec.new(self.heap))
+            return Ok(Vec.from(self.heap, [none.move()]))
+        }
+        mut partial = self.expand(pats[0])?
+        for pat in &pats[1..] {
             let cases = self.expand(*pat)?
             if partial.len() * cases.len() > ALTERNATIVES_MAX {
                 fail TooComplex()
