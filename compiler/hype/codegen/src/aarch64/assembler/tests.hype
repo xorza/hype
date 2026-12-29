@@ -72,13 +72,13 @@ test "an offset takes an instruction for each half" fn(heap: Heap) {
         asm.address(X16, Mem(base: SP, offset: *offset))
     }
     let expected = [
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 0),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 4095),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: X16, imm: 1),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 0xff_f000),
-        Inst.Imm(op: ImmOp.Add, rd: X16, rn: X16, imm: 0xfff),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 0),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4095),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 4096),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: X16, imm: 1),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: SP, imm: 0xff_f000),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: X16, rn: X16, imm: 0xfff),
     ]
     holds(&asm, &expected)
 }
@@ -92,9 +92,9 @@ test "an address is any distance from its base" fn(heap: Heap) {
     asm.address(X9, Mem(base: X0, offset: -past))
     asm.address(X9, Mem(base: SP, offset: past))
     let expected = [
-        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X0, imm: 8),
-        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X0, imm: 0xff_f000),
-        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X9, imm: 0xfff),
+        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X0, imm: 8),
+        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X0, imm: 0xff_f000),
+        Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: X9, rn: X9, imm: 0xfff),
         Inst.MovZ(rd: X17, imm: 0x100, word: 1),
         Inst.AddToBase(rd: X9, rn: X0, rm: X17),
         // -2^24, a run of 40 ones.
@@ -177,7 +177,7 @@ fn is_step(heap: Heap, insts: &[Inst], op: Op, result: Option<Reg>, places: Plac
     let function = Function.new(heap)
     let class = if result is Some(_) { Class.Word } else { Class.Nothing }
     let result = result.map(|reg| AnyReg.general(reg))
-    let step = Step(function: &function, op:, class:, result:, places:, compared: None)
+    let step = Step(function: &function, op:, class:, result:, places:, memory: None)
     is_written(heap, insts, |asm, site| asm.write(step, site.move()))
 }
 
@@ -207,7 +207,7 @@ fn is_operated(heap: Heap, of: Operator, insts: &[Inst]) -> bool {
         class: Class.Word,
         result: Some(AnyReg.general(X0)),
         places: [general(X1), right, Place.Const(0)],
-        compared: None,
+        memory: None,
     )
     is_written(heap, insts, |asm, site| asm.write(step, site.move()))
 }
@@ -217,7 +217,7 @@ fn general(reg: Reg) -> Place {
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(op:, rd:, rn:, rm:)
+    Inst.Binary(width: Width.X, op:, rd:, rn:, rm:)
 }
 
 fn past(cond: Cond) -> Inst {
@@ -226,8 +226,8 @@ fn past(cond: Cond) -> Inst {
 
 test "a frame writes to each page it takes" fn(heap: Heap) {
     let record = Inst.StpPre(rt: FP, rt2: LR, base: SP, offset: -16)
-    let frame = Inst.Imm(op: ImmOp.Add, rd: FP, rn: SP, imm: 0)
-    let down = |by: u64| Inst.Imm(op: ImmOp.Sub, rd: SP, rn: SP, imm: by)
+    let frame = Inst.Imm(width: Width.X, op: ImmOp.Add, rd: FP, rn: SP, imm: 0)
+    let down = |by: u64| Inst.Imm(width: Width.X, op: ImmOp.Sub, rd: SP, rn: SP, imm: by)
     let touch = Inst.Store(width: Width.X, rt: ZR, base: SP, offset: 0)
     // Below the two registers saved it is one page.
     let insts = [record, frame, down(4080)]
@@ -238,7 +238,7 @@ test "a frame writes to each page it takes" fn(heap: Heap) {
         Inst.MovZ(rd: TEMP, imm: 1, word: 0),
         down(4096),
         touch,
-        Inst.Imm(op: ImmOp.Subs, rd: TEMP, rn: TEMP, imm: 1),
+        Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: TEMP, rn: TEMP, imm: 1),
         Inst.BCond(cond: Cond.Ne, offset: -3),
         down(16),
         touch,
@@ -295,16 +295,28 @@ test "a sum and a difference are held to their type" fn(heap: Heap) {
     assert(is_operated(heap, operator(BinOp.Sub, "u8"), &[difference, past(Cond.Lo)]))
     assert(is_operated(heap, operator(BinOp.Sub, "i64"), &[difference, past(Cond.Vs)]))
     assert(is_operated(heap, operator(BinOp.Sub, "i8"), &[difference, is_i8, ne]))
+    let of = |op: BinaryOp| Inst.Binary(width: Width.W, op:, rd: X0, rn: X1, rm: X2)
+    assert(is_operated(heap, operator(BinOp.Add, "u32"), &[of(BinaryOp.Adds), past(Cond.Hs)]))
+    assert(is_operated(heap, operator(BinOp.Sub, "u32"), &[of(BinaryOp.Subs), past(Cond.Lo)]))
+    assert(is_operated(heap, operator(BinOp.AddWrapping, "u32"), &[of(BinaryOp.Add)]))
+    assert(is_operated(heap, operator(BinOp.SubWrapping, "u32"), &[of(BinaryOp.Sub)]))
+    let of = Operator(op: BinOp.Add, ty: "u32", known: Some(4096))
+    let imm = Inst.Imm(width: Width.W, op: ImmOp.Adds, rd: X0, rn: X1, imm: 4096)
+    assert(is_operated(heap, of, &[imm, past(Cond.Hs)]))
+    let signed = [sum, Inst.CmpSigned(width: Width.W, reg: X0), ne]
+    assert(is_operated(heap, operator(BinOp.Add, "i32"), &signed))
     // One less than zero is taken away.
     let less = Operator(op: BinOp.Add, ty: "i64", known: Some(0xffff_ffff_ffff_ffff))
-    let insts = [Inst.Imm(op: ImmOp.Subs, rd: X0, rn: X1, imm: 1), past(Cond.Vs)]
+    let insts = [Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: X0, rn: X1, imm: 1), past(Cond.Vs)]
     assert(is_operated(heap, less, &insts))
     let insts = [binary(BinaryOp.Add, X0, X1, X2), extend(Extension.Zero, X0, X0, 8)]
     assert(is_operated(heap, operator(BinOp.AddWrapping, "u8"), &insts))
 }
 
 test "a product is held to its type, by its high half where 64 bits do not hold it" fn(heap: Heap) {
-    let product = Inst.MulAdd(op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
+    let low = Inst.MulAdd(width: Width.W, op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
+    assert(is_operated(heap, operator(BinOp.MulWrapping, "u32"), &[low]))
+    let product = Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd: X0, rn: X1, rm: X2, ra: ZR)
     let is_i32 = Inst.CmpSigned(width: Width.W, reg: X0)
     assert(is_operated(heap, operator(BinOp.Mul, "i32"), &[product, is_i32, past(Cond.Ne)]))
     let signed = [
@@ -327,7 +339,7 @@ test "a division asks for what the instruction does not tell" fn(heap: Heap) {
     let signed = binary(BinaryOp.Sdiv, X0, X1, X2)
     let insts = [
         // Whether the divisor is -1 and the other the least number.
-        Inst.Imm(op: ImmOp.Adds, rd: ZR, rn: X2, imm: 1),
+        Inst.Imm(width: Width.X, op: ImmOp.Adds, rd: ZR, rn: X2, imm: 1),
         Inst.Ccmp(rn: X1, imm: 1, nzcv: 0, cond: Cond.Eq),
         Inst.BCond(cond: Cond.Vs, offset: 2),
         signed,
@@ -338,7 +350,7 @@ test "a division asks for what the instruction does not tell" fn(heap: Heap) {
     assert(is_operated(heap, operator(BinOp.Div, "i32"), &insts))
     let unsigned = |rd: Reg| binary(BinaryOp.Udiv, rd, X1, X2)
     assert(is_operated(heap, operator(BinOp.Div, "u64"), &[unsigned(X0)]))
-    let rest = Inst.MulAdd(op: MulAddOp.Msub, rd: X0, rn: TEMP, rm: X2, ra: X1)
+    let rest = Inst.MulAdd(width: Width.X, op: MulAddOp.Msub, rd: X0, rn: TEMP, rm: X2, ra: X1)
     assert(is_operated(heap, operator(BinOp.Rem, "u64"), &[unsigned(TEMP), rest]))
     let known = Operator(op: BinOp.Div, ty: "i64", known: Some(7_u64))
     assert(is_operated(heap, known, &[signed]))
@@ -427,7 +439,7 @@ test "a long copy counts down, and its last chunk is one" fn(heap: Heap) {
     ] {
         let insts = [
             Inst.MovZ(rd: LR, imm: 128, word: 0),
-            Inst.Imm(op: ImmOp.Subs, rd: LR, rn: LR, imm: 16),
+            Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: LR, rn: LR, imm: 16),
             load(FpWidth.Q),
             store(FpWidth.Q),
             Inst.BCond(cond: Cond.Ne, offset: -3),
@@ -452,7 +464,7 @@ test "a copy of the frame has its address where a chunk is out of reach" fn(heap
         Inst.StoreFpUnscaled(width:, rt:, base: SP, offset: 255),
     ]
     let far = [
-        Inst.Imm(op: ImmOp.Add, rd: TEMP, rn: SP, imm: 256),
+        Inst.Imm(width: Width.X, op: ImmOp.Add, rd: TEMP, rn: SP, imm: 256),
         near[0],
         Inst.StoreFp(width:, rt:, base: TEMP, offset: 0),
         near[2],

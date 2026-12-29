@@ -1,0 +1,55 @@
+@when(test) module
+
+use any_reg.AnyReg
+use collections.id.{NO_RUN, Run}
+use core.alloc.Heap
+use core.panic.assert
+use draft.Draft
+use ir.function.{BlockId, ENTRY, End}
+use ir.inst.{Class, Cond, ValueId}
+use plan.{Action, Plan}
+
+test "a branch falls through past a jump only if the way does nothing else" fn(heap: Heap) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    draft.branch(Cond.Eq, ValueId.new(0), ValueId.new(1), (yes: 1, no: 2))
+    draft.block(&[]).drop()
+    draft.jump(3, &[])
+    for value in 0..2_usize {
+        draft.block(&[]).drop()
+        let args = draft.function.push_list(&[ValueId.new(value)])
+        draft.end(End.Return(args))
+    }
+
+    mut plan = Plan.new(heap)
+    let function = &mut draft.function
+    plan.start(function)
+    let first = BlockId.new(1)
+    let second = BlockId.new(2)
+    let done = BlockId.new(3)
+    assert(plan.over(function, ENTRY, first, second) == Some(done))
+    assert(plan.over(function, ENTRY, second, first) == Some(done))
+    assert(plan.over(function, ENTRY, first, done) is None)
+    assert(plan.over(function, ENTRY, second, done) is None)
+
+    plan.actions.push(Action.Move(to: AnyReg.of(0), from: AnyReg.of(1), class: Class.Word))
+    let moved = Run.new(0, 1)
+    for nth in 0..3_usize {
+        plan.ways[nth] = moved
+        assert(plan.over(function, ENTRY, first, second) is None)
+        plan.ways[nth] = NO_RUN
+    }
+    plan.blocks[1] = moved
+    assert(plan.over(function, ENTRY, first, second) is None)
+    plan.blocks[1] = NO_RUN
+
+    let jump = function.blocks[first].end
+    function.blocks[first].end = End.Jump(to: second, args: NO_RUN)
+    assert(plan.over(function, ENTRY, first, second) is None)
+    function.blocks[first].end = function.blocks[second].end
+    assert(plan.over(function, ENTRY, first, second) is None)
+    function.blocks[first].end = jump
+    function.blocks[second].end = End.Jump(to: first, args: NO_RUN)
+    plan.preds.find(function)
+    assert(plan.over(function, ENTRY, first, second) is None)
+}

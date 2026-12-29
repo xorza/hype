@@ -10,6 +10,7 @@ use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use joined_load.JoinedLoad
+use known
 use known.KnownValues
 use memory.{Memory, Part, Written}
 use name.Name
@@ -61,7 +62,7 @@ pub struct Lost { pub block: BlockId, pub mark: usize }
 
 /// How much is known at a place.
 @derive(Copy)
-pub struct Mark { values: usize, bounds: usize }
+pub struct Mark { values: known.Mark, bounds: usize }
 
 /// What a test is known to be.
 @derive(Copy)
@@ -110,7 +111,7 @@ impl Writer {
 
     /// How much is known now.
     pub fn known(self: &Self) -> Mark {
-        Mark(values: self.known.len(), bounds: self.bounds.len())
+        Mark(values: self.known.mark(), bounds: self.bounds.len())
     }
 
     /// Forgets what is known since.
@@ -166,7 +167,7 @@ impl Writer {
         for block in &mut self.blocks {
             block.end = resolve(block.end)
         }
-        self.stands.refill(count, ENTRY)
+        self.stands.resize(count, ENTRY)
         for nth in (0..count).rev() {
             let on = self.leads_on(nth)
             let stand = match on {
@@ -252,17 +253,19 @@ impl Writer {
     }
 
     pub fn constant(self: &mut Self, bits: u64, class: Class) -> ValueId {
-        let op = Op.Const(bits)
-        if self.known.get(op, class) is Some(value) {
-            return value
-        }
-        let value = self.append(op, class)
-        self.known.add(op, class, value)
-        value
+        self.intern(Op.Const(bits), class)
+    }
+
+    fn intern(self: &mut Self, op: Op, class: Class) -> ValueId {
+        self.known.intern(&mut self.out, Inst(op:, class:, origin: self.origin))
     }
 
     /// The value of an instruction, which is added where none before gives it.
     pub fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+        if op.is_remade() { self.intern(op, class) } else { self.simplified(op, class) }
+    }
+
+    fn simplified(self: &mut Self, op: Op, class: Class) -> ValueId {
         mut op = op
         for _ in 0..STEPS_MAX {
             let simpler = match op {
@@ -314,10 +317,6 @@ impl Writer {
                     return self.divided(lhs, by, op)
                 }
             },
-            .Const(..) |
-            .Undefined |
-            .Name(..) |
-            .Slot(..) |
             // One that panics did so before.
             .Int(..) |
             .Float(..) |
@@ -347,15 +346,18 @@ impl Writer {
                 let place = self.address(Address.of(from))
                 let written = Written(to: self.address(Address.of(to)), size:)
                 let params = self.blocks[ENTRY.index()].params.end()
-                if self.take_apart(params, to, written, place) {
+                if place == written.to || self.take_apart(params, to, written, place) {
                     return to
                 }
                 let source = self.memory.origin(&self.out, params, place, written)
-                // One that is not of a value by itself is left as it is.
-                let from = if source.index is None && source.offset == 0 {
-                    source.base
-                } else {
+                if source == written.to {
+                    return to
+                }
+                let from = if source == place {
                     from
+                } else {
+                    assert(source.index is None)
+                    self.past(source.base, source.offset)
                 }
                 let copy = self.append(Op.Copy(to:, from:, size:), class)
                 self.memory.learn_copy(written.to, source, size)
@@ -396,12 +398,11 @@ impl Writer {
             },
             _ => return self.append(op, class),
         }
-        if self.known.get(op, class) is Some(value) {
-            return value
+        let before = self.out.insts.len()
+        let value = self.intern(op, class)
+        if value.index() == before && op is .Int(..) {
+            self.bounds.learn_int(&self.out, value)
         }
-        let value = self.append(op, class)
-        self.known.add(op, class, value)
-        self.bounds.learn_int(&self.out, value)
         value
     }
 
@@ -593,7 +594,7 @@ impl Writer {
                 },
             }
         }
-        if self.known.get(Op.Compare(test), Class.Word) is Some(value) {
+        if self.known.compared(&self.out, test) is Some(value) {
             if simplify.constant(&self.out, value) is Some(bits) {
                 return Decided.Always(bits != 0)
             }
@@ -649,10 +650,10 @@ impl Writer {
     /// What is known where a test held.
     pub fn learn(self: &mut Self, test: Test) {
         let one = self.constant(1, Class.Word)
-        self.known.add(Op.Compare(test), Class.Word, one)
+        self.known.learn(test, one)
         if self.out.insts[test.lhs].class == Class.Word {
             let zero = self.constant(0, Class.Word)
-            self.known.add(Op.Compare(test.negated()), Class.Word, zero)
+            self.known.learn(test.negated(), zero)
             self.bounds.learn(&self.out, test)
         }
     }

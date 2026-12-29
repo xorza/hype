@@ -128,10 +128,27 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   simplifies, and finds an equal one computed before it, so every step simplifies what it makes. Two buffers a thread, no
   allocation once they are large. My own choice, for flat tables. Refused: edits in place, which need links between
   instructions and leave holes. Cost: a copy a step.
+- **Repeat the dominator walk only when the parent of a block already visited changes.** A later block sees its new parent
+  before passing it on, so a confirmation pass would just [meet the same predecessors again](../../../docs/research/2026-12-29-compiler-passes.md#dominator-passes).
+  Our stopping rule for the iteration of [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf).
+- **Keep each block's parent, depth and interval together**, as in [LLVM](https://llvm.org/doxygen/GenericDomTree_8h_source.html).
+  Count the later siblings' subtrees on the way up to keep sibling order without a separate cursor.
+  [One fill](../../../docs/research/2026-12-29-compiler-passes.md#dominator-storage) costs less than growing a list for each field or appending each block.
 - **One walk down the tree of dominators does it all**: the pieces, the constants, an equal value found before, and what a
   branch or a check says of the blocks under it, in a table that forgets as the walk leaves a block. As LLVM's
   [EarlyCSE](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/EarlyCSE.cpp). Refused: a step for
   each, each a copy of the function.
+- **Index the output instructions by hash and value id.** The instruction itself supplies the key, as in
+  [EarlyCSE](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/EarlyCSE.cpp), avoiding a [second copy and hash](../../../docs/research/2026-12-29-compiler-passes.md#available-values).
+  Keep a test explicitly only when a branch established it without writing that comparison.
+- **Index word zero and one directly**, as [LLVM](https://llvm.org/doxygen/LLVMContextImpl_8h_source.html#l01772) does for integer constants. Restoring both at a scope exit preserves their original definitions and [avoids hashing them](../../../docs/research/2026-12-29-compiler-passes.md#word-constants-in-a-scope) on every branch.
+- **Borrow an instruction to list its operands**, as [rustc](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/visit/trait.Visitor.html#method.visit_rvalue) visits an rvalue.
+  A [local copy before the call](../../../docs/research/2026-12-29-compiler-passes.md#reading-operands-in-place) still moves every field, even when the instruction has no operands.
+- **Match fieldless variants directly when inspecting instructions.** [Comparing whole instructions](../../../docs/research/2026-12-29-compiler-passes.md#empty-variants) calls the same equality function needed for a store or a call, even when a tag answers the question.
+- **Intern a value that is already in its simplest form directly.** Entering the [general simplifier](../../../docs/research/2026-12-29-compiler-passes.md#values-that-are-already-simple) for such a value set up its entire stack frame without changing the instruction.
+- **Remake constants and addresses in operand order as the instruction is mapped**, as [LLVM](https://llvm.org/doxygen/ValueMapper_8cpp_source.html#l00979) maps operands in place.
+  A stateful mapping keeps the order of values and marks without [walking the operands twice](../../../docs/research/2026-12-29-compiler-passes.md#operand-order).
+- **Save the old facts only if the walk continues beyond the current subtree.** [Restoring every scope after the last block](../../../docs/research/2026-12-29-compiler-passes.md#scopes-at-the-end-of-a-walk) costs a walk over facts that the next function clears anyway.
 - **A block that only a later one leads to is written by the walk, and the function put in order and walked again.** Refused: the ways
   of every block found before the walk, a second copy of what folds a branch; no constant tests in a function that waits.
 - **Every local starts in a slot, and the walk makes values of the slots whose address goes nowhere**, piece by piece, until
@@ -145,6 +162,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   says so. A copy is known as one, so a load from it reads where it came from, unless the copy may have written there: a value
   moved through a local may go to where it overlaps its old place, as the result of a run does. Refused: a graph of memory's versions, as
   LLVM's `MemorySSA`, for what a list of 24 does.
+- **A copy to its own source needs no write**, including when the source is known through a [still valid copy](../../../docs/research/2026-12-29-copies.md#the-same-bytes).
+  With only partial overlap the intervening copy stays, as writing the first bytes might destroy the last ones before they are read.
+- **A copy may read a [subrange of the original source](../../../docs/research/2026-12-29-copies.md#returning-a-subrange)** where it is still intact and apart from the destination.
+  Requiring the original base alone kept the entire temporary for a single field after the first.
 - **What a local holds as it begins is of no use, and the form says so**, by an `Op.Fresh` that writes no code, as LLVM's
   [`lifetime.start`](https://llvm.org/docs/LangRef.html#llvm-lifetime-start-intrinsic). So it is known of the bytes that a variant leaves out that nothing is in them, and a copy whose
   bytes are all known is written as the values in them, 8 at the most. An enum that was made to be moved is then made where it goes, and no wide load
@@ -158,9 +179,14 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
   LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),
   whose limit is 6 too. A block that a loop begins with is not copied, or the loop is entered in two places.
+- **Find readers for jump threading only at the first possible copy or idle loop.** Until then only targets and marks change, so the saved ends still give all uses.
+  [Walking every operand up front](../../../docs/research/2026-12-29-compiler-passes.md#jump-threading) pays even for a branch that no incoming path decides.
 - **A chain of 6 tests or more of one value is a binary search**, made last, as a chain says more to the other steps. Go's
   [switches](https://github.com/golang/go/blob/master/src/cmd/compile/internal/walk/switch.go) are searches too. Refused: a
   table of jumps, a jump whose way a processor guesses worse and a kind of data more, until a program measures a need.
+- **Look for two successive tests of the same value before finding predecessors for chains.** No single test can be joined or searched.
+  [Finding predecessors in every function](../../../docs/research/2026-12-29-compiler-passes.md#chains-of-tests) grows buffers for them even when there is no chain.
+- **Keep each case's locations until the search takes it.** [Discarding them while considering a merge](../../../docs/research/2026-12-29-compiler-passes.md#locations-on-branches) lost values even when the original tests remained.
 - **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
 - **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. They go through every operator, and take away a conversion that changes nothing too: the compiler is [0.8% smaller](../../../docs/research/2026-12-29-backend-measured.md#what-is-known-of-numbers) by a product, a quotient and
   a shift. Of numbers without a sign alone. Refused, as each [made nothing faster](../../../docs/research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) and the compiler's code less than 1% smaller: how two numbers are related, but for `a >= b` before `a - b`, which Go's

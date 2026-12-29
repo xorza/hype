@@ -21,12 +21,12 @@ use ir.dominators.Dominators
 use ir.function.{Block, BlockId, ENTRY, End, Function}
 use ir.inst.{Class, ValueId}
 use ir.name.Name
-use ir.preds.Preds
 use ir.variable.{Bytes, Home, Mark, Reach, Variable}
 use link.variable
 use link.variable.ShownSpan
 use place.{Address, Base, Place}
 use plan.{Action, Plan}
+use reg_set.{NO_REGS, RegSet}
 use registers.Registers
 use scopes.{Scopes, Shown}
 use select.Selected
@@ -56,7 +56,6 @@ pub struct Locator {
     /// Those whose address starts at a name.
     pub named: Vec<NamedSpan>,
 
-    preds: Preds,
     dominators: Dominators,
     by_scope: Groups<Id<Variable>>,
     marks: Groups<MarkAt>,
@@ -85,11 +84,10 @@ pub struct Locator {
     after: Vec<Option<usize>>,
     /// The value in each register, by its index, and a register each value is in, which is no scratch one: no step
     /// says that it loses that.
-    regs: Vec<Option<ValueId>>,
+    regs: Contents,
     reg_of: Vec<Option<AnyReg>>,
-    /// The registers as the one way to a block leaves them, a row a block, and whether it is written.
-    ways: Vec<Option<ValueId>>,
-    has_way: Vec<bool>,
+    /// What the only way into a block leaves in registers when it comes from further away.
+    ways: Vec<Contents>,
     /// The values whose memory has the next one of a block's parameter already.
     stale: Vec<ValueId>,
     /// Those that may be elsewhere as a block starts.
@@ -164,7 +162,20 @@ impl Aside {
     }
 }
 
-comptime NO_VALUE: Option<ValueId> = None
+/// A register has a value only while it is occupied.
+@derive(Copy)
+struct Contents { occupied: RegSet, values: Array<ValueId, REGS_MAX> }
+
+impl Contents {
+    fn get(self: &Self, reg: AnyReg) -> Option<ValueId> {
+        self.occupied.has(reg).then(|| self.values[reg.index()])
+    }
+
+    fn hold(self: &mut Self, reg: AnyReg, value: ValueId) {
+        self.occupied.add(reg)
+        self.values[reg.index()] = value
+    }
+}
 
 comptime NO_CELL: Option<usize> = None
 
@@ -174,7 +185,6 @@ impl Locator {
             variables: Vec.new(heap),
             spans: Vec.new(heap),
             named: Vec.new(heap),
-            preds: Preds.new(heap),
             dominators: Dominators.new(heap),
             by_scope: Groups.new(heap),
             marks: Groups.new(heap),
@@ -191,10 +201,9 @@ impl Locator {
             first_of: Vec.new(heap),
             before: Vec.new(heap),
             after: Vec.new(heap),
-            regs: Vec.new(heap),
+            regs: Contents(occupied: NO_REGS, values: Array.filled(ValueId.new(0))),
             reg_of: Vec.new(heap),
             ways: Vec.new(heap),
-            has_way: Vec.new(heap),
             stale: Vec.new(heap),
             moved: Vec.new(heap),
             opening: None,
@@ -212,9 +221,6 @@ impl Locator {
         if function.variables.len() == 0 {
             return
         }
-        self.preds.find(function)
-        let is_ordered = self.dominators.find(function)
-        assert(is_ordered)
         self.marks.fill(function.variables.len(), MarkAt(block: ENTRY, mark: 0), |give| {
             for block in function.blocks.ids() {
                 for mark in function.blocks[block].marks {
@@ -294,9 +300,10 @@ impl Locator {
         let function = known.function
         let count = function.blocks.len()
         self.arrivals.clear()
-        self.at_start.refill(count, None)
-        self.at_end.refill(count, None)
+        self.at_start.resize(count, None)
+        self.at_end.resize(count, None)
         mut last = (variable: Id.new(function.variables.len()), block: 0_usize)
+        mut has_dominators = false
         for cell in 0..self.cells.len() {
             let Cell(variable: id, has_marks:, ..) = self.cells[cell]
             let variable = function.variables[id]
@@ -323,11 +330,20 @@ impl Locator {
             mut here = State.Gone
             let only = self.find_ends(function, cell)
             if !is_home && only is Some(only) {
-                here = self.arrive_below(cell, only, to)
+                here = self.at_end[only.index()] else { panic("a mark in it tells of the cell") }
+                // Every path goes through the entry, and a missing location is gone on both paths.
+                if only != ENTRY && only.index() < to && !(here is .Gone) {
+                    if !has_dominators {
+                        let is_ordered = self.dominators.find(function)
+                        assert(is_ordered)
+                        has_dominators = true
+                    }
+                    here = self.arrive_below(cell, only, to, here)
+                }
             } else {
                 if is_home || from < to {
                     self.spread(
-                        function,
+                        known,
                         cell,
                         from,
                         to,
@@ -380,10 +396,8 @@ impl Locator {
         if is_only { first } else { None }
     }
 
-    /// Finds where up to the block `to` a cell is something else than before, of which only what ends `only` tells: it is that where every
-    /// way goes through the block, and nothing elsewhere. Gives what it is last.
-    fn arrive_below(self: &mut Self, cell: usize, only: BlockId, to: usize) -> State {
-        let known = self.at_end[only.index()] else { panic("a mark in it tells of the cell") }
+    /// A single definition reaches exactly the blocks it dominates.
+    fn arrive_below(self: &mut Self, cell: usize, only: BlockId, to: usize, known: State) -> State {
         mut here = known
         for block in only.index() + 1..to + 1 {
             let block = BlockId.new(block)
@@ -398,14 +412,8 @@ impl Locator {
 
     /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those
     /// before end. It is `first` where the function starts, and nothing outside of these blocks.
-    fn spread(
-        self: &mut Self,
-        function: &Function,
-        cell: usize,
-        from: usize,
-        to: usize,
-        first: State,
-    ) {
+    fn spread(self: &mut Self, known: Known, cell: usize, from: usize, to: usize, first: State) {
+        let function = known.function
         // Each turn has one block less that is not known, or one more that is gone.
         loop {
             mut is_changed = false
@@ -413,7 +421,7 @@ impl Locator {
             mut has_later = false
             for block in from..to + 1 {
                 mut state = (block == ENTRY.index()).then(|| first)
-                for pred in self.preds.of(BlockId.new(block)) {
+                for pred in known.plan.preds.of(BlockId.new(block)) {
                     let pred = pred.index()
                     let there = if pred < from || pred > to {
                         Some(State.Gone)
@@ -459,15 +467,14 @@ impl Locator {
         let cells = self.cells.len()
         self.found.clear()
         self.states.refill(cells, State.Gone)
-        self.open.refill(cells, None)
+        self.open.resize(cells, None)
         self.aside.start(cells)
-        self.before.refill(cells, NO_CELL)
-        self.after.refill(cells, NO_CELL)
+        self.before.resize(cells, NO_CELL)
+        self.after.resize(cells, NO_CELL)
         self.first_of.refill(function.insts.len(), NO_CELL)
-        self.regs.refill(REGS_MAX, NO_VALUE)
+        self.regs.occupied = NO_REGS
         self.reg_of.refill(function.insts.len(), None)
-        self.ways.refill(blocks * REGS_MAX, NO_VALUE)
-        self.has_way.refill(blocks, false)
+        self.ways.resize(blocks, self.regs)
         self.stale.clear()
         self.opening = None
 
@@ -503,25 +510,26 @@ impl Locator {
         self.moved.clear()
         self.moved.push_all(self.stale.as_slice())
         self.stale.clear()
-        for nth in 0..REGS_MAX {
-            if self.regs[nth] is Some(value) {
-                self.moved.push(value)
-                self.reg_of[value.index()] = None
-                self.regs[nth] = None
-            }
+        for reg in self.regs.occupied.iter() {
+            let value = self.regs.values[reg.index()]
+            self.moved.push(value)
+            self.reg_of[value.index()] = None
         }
-        if self.has_way[id.index()] {
-            for nth in 0..REGS_MAX {
-                self.regs[nth] = self.ways[id.index() * REGS_MAX + nth]
-            }
+        let preds = known.plan.preds.of(id)
+        // A single way from the preceding block has just left its values in place.
+        if preds.len() != 1 || preds[0].index() >= id.index() {
+            self.regs.occupied = NO_REGS
+        } else if preds[0].index() + 1 != id.index() {
+            self.regs = self.ways[id.index()]
         }
         for held in items_of(known.plan.held.as_slice(), known.plan.starts[id.index()]) {
-            self.regs[held.reg.index()] = Some(held.value)
+            self.regs.hold(held.reg, held.value)
         }
-        for nth in 0..REGS_MAX {
-            if self.regs[nth] is Some(value) && known.registers.is_home(AnyReg.of(nth)) {
+        for reg in self.regs.occupied.iter() {
+            if known.registers.is_home(reg) {
+                let value = self.regs.values[reg.index()]
                 self.moved.push(value)
-                self.reg_of[value.index()] = Some(AnyReg.of(nth))
+                self.reg_of[value.index()] = Some(reg)
             }
         }
         let params = known.function.blocks[id].params
@@ -623,7 +631,7 @@ impl Locator {
     fn act(self: &mut Self, known: Known, action: Action, start: usize, end: usize) {
         let lost = min(start + 1, end)
         match action {
-            .Inst(value) if !(known.selected.ops[value.index()] is .Given(..)) => {
+            .Inst(value) if !(known.selected.insts[value.index()].op is .Given(..)) => {
                 for reg in known.selected.needs[value.index()].lost.iter() {
                     self.lose(known, reg, lost)
                 }
@@ -631,9 +639,15 @@ impl Locator {
             .Store(value:, ..) | .CopyWords(to: value, ..) => self.lose_memory(known, value, lost),
             _ => { },
         }
-        if change(known, action, self.regs.as_slice()) is Some(Change(to:, value:)) {
+        if change(known, action, &self.regs) is Some(Change(to:, value:)) {
             self.lose(known, to, lost)
-            self.give(known, to, value, end)
+            if value is Some(value) {
+                self.regs.hold(to, value)
+                if self.reg_of[value.index()] is None && known.registers.is_home(to) {
+                    self.reg_of[value.index()] = Some(to)
+                    self.touch(known, value, end)
+                }
+            }
         }
     }
 
@@ -671,29 +685,25 @@ impl Locator {
             let at = known.spots.actions[nth]
             self.act(known, known.plan.actions[nth], at.start, at.end)
         }
-        if self.preds.of(to).len() == 1 {
-            self.has_way[to.index()] = true
-            for nth in 0..REGS_MAX {
-                self.ways[to.index() * REGS_MAX + nth] = self.regs[nth]
-            }
+        if id.index() + 1 != to.index() && known.plan.preds.of(to).len() == 1 {
+            self.ways[to.index()] = self.regs
         }
     }
 
     /// Finds what the way whose moves stand apart leaves in the registers. A debugger stops nowhere in
     /// them, so nothing is said of a variable there.
     fn go_aside(self: &mut Self, known: Known, id: BlockId, way: usize, to: BlockId) {
-        if self.preds.of(to).len() != 1 {
+        if known.plan.preds.of(to).len() != 1 {
             return
         }
-        self.has_way[to.index()] = true
-        let start = to.index() * REGS_MAX
-        for nth in 0..REGS_MAX {
-            self.ways[start + nth] = self.regs[nth]
-        }
+        let regs = &mut self.ways[to.index()]
+        *regs = self.regs
         for nth in known.plan.way(id, way) {
-            let regs = &self.ways[start..start + REGS_MAX]
             if change(known, known.plan.actions[nth], regs) is Some(Change(to:, value:)) {
-                self.ways[start + to.index()] = value
+                match value {
+                    Some(value) => regs.hold(to, value),
+                    None => regs.occupied.remove(to),
+                }
             }
         }
     }
@@ -731,25 +741,14 @@ impl Locator {
 
     /// A register holds nothing from `at` on.
     fn lose(self: &mut Self, known: Known, reg: AnyReg, at: usize) {
-        let value = self.regs[reg.index()] else { return }
-        self.regs[reg.index()] = None
+        let value = self.regs.get(reg) else { return }
+        self.regs.occupied.remove(reg)
         if self.reg_of[value.index()] == Some(reg) {
             let regs = &self.regs
-            let other = (0..REGS_MAX).map(|nth| AnyReg.of(nth)).find(|other| {
-                regs[other.index()] == Some(value) && known.registers.is_home(*other)
+            let other = regs.occupied.iter().find(|other| {
+                regs.values[other.index()] == value && known.registers.is_home(*other)
             })
             self.reg_of[value.index()] = other
-            self.touch(known, value, at)
-        }
-    }
-
-    /// A register that holds nothing has a value from `at` on.
-    fn give(self: &mut Self, known: Known, reg: AnyReg, value: Option<ValueId>, at: usize) {
-        self.regs[reg.index()] = value
-        if value is Some(value) &&
-                self.reg_of[value.index()] is None &&
-                known.registers.is_home(reg) {
-            self.reg_of[value.index()] = Some(reg)
             self.touch(known, value, at)
         }
     }
@@ -947,12 +946,12 @@ impl Locator {
 struct Change { to: AnyReg, value: Option<ValueId> }
 
 /// What an action writes to a register, where each has what `regs` says.
-fn change(known: Known, action: Action, regs: &[Option<ValueId>]) -> Option<Change> {
+fn change(known: Known, action: Action, regs: &Contents) -> Option<Change> {
     match action {
         .Inst(value) if known.function.insts[value].class != Class.Nothing => {
             Some(Change(to: known.plan.given[value.index()]?, value: Some(value)))
         },
-        .Move(to:, from:, ..) => Some(Change(to:, value: regs[from.index()])),
+        .Move(to:, from:, ..) => Some(Change(to:, value: regs.get(from))),
         .Load(to:, value:) | .Remake(to:, value:) => Some(Change(to:, value: Some(value))),
         .CopyWords(..) => Some(Change(to: known.registers.scratch, value: None)),
         .Inst(..) | .Store(..) | .Pass(..) => None,

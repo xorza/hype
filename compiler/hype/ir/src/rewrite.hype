@@ -144,7 +144,6 @@ impl Rewriter {
         for nth in 0..self.order.len() {
             self.block(function, self.order[nth])
         }
-        self.leave(usize.from(0xffff_ffff_u32))
         self.finish()
         self.tracker.finish(
             self.now.as_slice(),
@@ -175,13 +174,15 @@ impl Rewriter {
         self.joins.find(old, &self.preds, &self.dominators, &self.pieces)
         self.tracker.start(old)
 
-        self.order.refill(count, ENTRY)
+        self.order.resize(count, ENTRY)
         for block in old.blocks.ids() {
             self.order[self.dominators.places(block).start] = block
         }
         self.now.refill(old.insts.len(), None)
         self.slots.refill(old.slots.len(), None)
         self.held.refill(self.pieces.list.len(), None)
+        self.before.clear()
+        self.scopes.clear()
         self.blocks.refill(count, None)
         self.ways.clear()
         self.ways_of.refill(count, None)
@@ -218,7 +219,9 @@ impl Rewriter {
     }
 
     fn hold(self: &mut Self, piece: Id<Piece>, value: ValueId) {
-        self.before.push((piece:, held: self.held[piece.index()]))
+        if !self.scopes.is_empty() {
+            self.before.push((piece:, held: self.held[piece.index()]))
+        }
         self.held[piece.index()] = Some(value)
     }
 
@@ -242,7 +245,10 @@ impl Rewriter {
             self.is_early = true
         }
         self.leave(start)
-        self.scopes.push(Scope(end:, known: self.writer.known(), before: self.before.len()))
+        // Where this subtree reaches the last block, no later block needs the earlier facts.
+        if end < self.order.len() {
+            self.scopes.push(Scope(end:, known: self.writer.known(), before: self.before.len()))
+        }
         let origin = self.origin(old, old.blocks[id].origin)
         self.writer.origin = origin
         self.enter(old, id, start)
@@ -489,32 +495,27 @@ impl Rewriter {
         }
     }
 
-    /// What stands for a value now.
-    fn value(self: &Self, old: ValueId) -> ValueId {
-        self.now[old.index()] else { panic("a value is given before it is read") }
-    }
-
-    /// Makes those again that are, of the values something reads here.
-    fn make(self: &mut Self, old: &Function, values: &[ValueId]) {
-        for value in values {
-            let inst = old.insts[*value]
-            if !inst.op.is_remade() {
-                continue
-            }
-            let op = match inst.op {
-                .Slot(slot) => Op.Slot(match self.slots[slot.index()] {
-                    Some(slot) => slot,
-                    None => {
-                        let now = self.writer.out.slots.push(old.slots[slot])
-                        self.slots[slot.index()] = Some(now)
-                        self.tracker.moved(slot)
-                        now
-                    },
-                }),
-                op => op,
-            }
-            self.now[value.index()] = Some(self.writer.push(op, inst.class))
+    /// A constant or an address is made at its use, with that instruction's origin.
+    fn value(self: &mut Self, old: &Function, id: ValueId) -> ValueId {
+        let inst = &old.insts[id]
+        if !inst.op.is_remade() {
+            return self.now[id.index()] else { panic("a value is given before it is read") }
         }
+        let op = match inst.op {
+            .Slot(slot) => Op.Slot(match self.slots[slot.index()] {
+                Some(slot) => slot,
+                None => {
+                    let now = self.writer.out.slots.push(old.slots[slot])
+                    self.slots[slot.index()] = Some(now)
+                    self.tracker.moved(slot)
+                    now
+                },
+            }),
+            op => op,
+        }
+        let value = self.writer.push(op, inst.class)
+        self.now[id.index()] = Some(value)
+        value
     }
 
     fn inst(self: &mut Self, old: &Function, id: ValueId) {
@@ -524,12 +525,6 @@ impl Rewriter {
         }
         let origin = self.origin(old, inst.origin)
         self.writer.origin = origin
-        if self.pieces.taken(id) is None {
-            let operands = inst.op.operands()
-            self.make(old, operands.own())
-        } else if inst.op is .Store(value:, ..) {
-            self.make(old, &[value])
-        }
         let value = match inst.op {
             .Load(access:, ..) if self.pieces.taken(id) is Some(piece) => {
                 let held = self.pieces.list[piece].access
@@ -540,31 +535,32 @@ impl Rewriter {
             },
             .Store(access:, value:, ..) if self.pieces.taken(id) is Some(piece) => {
                 let held = self.pieces.list[piece].access
-                let value = self.converted(self.value(value), access, held)
+                let value = self.value(old, value)
+                let value = self.converted(value, access, held)
                 self.hold(piece, value)
                 return
             },
             .Holds(test) => {
-                self.writer.holds(test.by(|value| self.value(value)))
+                let test = test.by(|value| self.value(old, value))
+                self.writer.holds(test)
                 return
             },
             .Check(test:, kind:) => {
-                self.writer.check(test.by(|value| self.value(value)), kind)
+                let test = test.by(|value| self.value(old, value))
+                self.writer.check(test, kind)
                 return
             },
             .Call(callee:, args:) => {
+                let callee = callee.by(|value| self.value(old, value))
                 let args = self.list(old, args)
-                self.writer.append(
-                    Op.Call(callee:, args:).by(|value| self.value(value)),
-                    inst.class,
-                )
+                self.writer.append(Op.Call(callee:, args:), inst.class)
             },
             .Syscall(args:, run:) => {
                 let args = self.list(old, args)
                 self.writer.append(Op.Syscall(args:, run:), inst.class)
             },
             op => {
-                let op = op.by(|value| self.value(value))
+                let op = op.by(|value| self.value(old, value))
                 self.writer.push(op, inst.class)
             },
         }
@@ -573,10 +569,9 @@ impl Rewriter {
 
     /// The values of a list as they are now.
     fn list(self: &mut Self, old: &Function, run: Run) -> Run {
-        self.make(old, old.list(run))
         self.values.clear()
         for value in old.list(run) {
-            let value = self.value(*value)
+            let value = self.value(old, *value)
             self.values.push(value)
         }
         self.writer.out.push_list(self.values.as_slice())
@@ -611,8 +606,7 @@ impl Rewriter {
         match old.blocks[id].end {
             .Jump(to:, args:) => self.jump(old, to, args),
             .Branch(test:, yes:, no:) => {
-                self.make(old, &[test.lhs, test.rhs])
-                let test = test.by(|value| self.value(value))
+                let test = test.by(|value| self.value(old, value))
                 if yes == no {
                     self.jump(old, yes, NO_RUN)
                     return
@@ -706,11 +700,7 @@ impl Rewriter {
                 continue
             }
             let value = match taken.what {
-                // Those are its first.
-                .Param(_) => {
-                    self.make(old, &args[nth..nth + 1])
-                    self.value(args[nth])
-                },
+                .Param(_) => self.value(old, args[nth]),
                 .Piece(piece) => match self.held[piece.index()] {
                     Some(value) => value,
                     None => {
@@ -768,7 +758,14 @@ test "a loop with two entries that nothing leads to is left out" fn(heap: Heap) 
     // The test of the first block always holds, so only 1 is led to: 3 and 4 lead to each other.
     mut function = graph(heap, &[&[1, 2], &[], &[3, 4], &[4], &[3]])
     let data = Data.new(heap)
-    Rewriter.new(heap, &data).rewrite(&mut function).drop()
+    mut rewriter = Rewriter.new(heap, &data)
+    rewriter.rewrite(&mut function).drop()
     assert(function.blocks.len() == 1)
     assert(function.blocks[ENTRY].end is .Stop)
+    // No sibling follows the entry in the next walk.
+    rewriter.rewrite(&mut function).drop()
+    assert(function.blocks.len() == 1)
+    assert(function.blocks[ENTRY].end is .Stop)
+    assert(rewriter.scopes.is_empty())
+    assert(rewriter.before.is_empty())
 }

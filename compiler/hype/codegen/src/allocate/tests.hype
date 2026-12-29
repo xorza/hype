@@ -207,8 +207,7 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
             plan.given[nth] = Some(to)
         }
         // A value that is read from a register that its instruction loses before.
-        let operands = selected.ops[nth].operands()
-        let own = operands.own()
+        let own = selected.insts[nth].inputs.own()
         for at in 0..own.len() {
             if needs.operands[at] == Need.Any && needs.lost.iter().next() is Some(lost) {
                 let from = plan.reads[nth][at]

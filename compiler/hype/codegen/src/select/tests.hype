@@ -55,7 +55,13 @@ fn selects<M: Machine>(heap: Heap, shift: u64, offset: u64, is_shared: bool, exp
     let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
     mut selected = Selected.new(heap)
     selected.select(&M.new(heap), target, &draft.function)
-    assert(selected.ops[load.index()] == Op.Load(access: Access.Word, from: expected))
+    assert(selected.insts[load.index()].op == Op.Load(access: Access.Word, from: expected))
+    let inputs = selected.insts[load.index()].inputs.own()
+    if expected.index is Some(scaled) {
+        assert(inputs == &[expected.base, scaled.value])
+    } else {
+        assert(inputs == &[expected.base])
+    }
     // A sum that every address took in is written no more.
     assert(selected.is_needed(&draft.function, at) == (expected.base == at))
     assert(selected.is_needed(&draft.function, sum) == (expected.base != base || is_shared))
@@ -105,12 +111,13 @@ test "a call loses registers unless it does not return" fn(heap: Heap) {
     calls_lose<A64Assembler>(heap, false)
 }
 
-/// What stands between a load and the test that alone reads it.
+/// What stands between a load and an instruction that reads it.
 @derive(Copy, Eq)
 enum Between { Nothing, Check, Store, Other }
 
-/// Whether a check of `lhs < [base + 8]` does the load itself.
-fn check_loads<M: Machine>(heap: Heap, between: Between, access: Access) -> bool {
+@derive(Copy, Eq)
+enum Use { Check, Sum, Difference, First }
+fn loads<M: Machine>(heap: Heap, use_of: Use, between: Between, access: Access) -> bool {
     let word = Class.Word
     mut draft = Draft.new(heap)
     draft.block(&[word, word]).drop()
@@ -133,7 +140,15 @@ fn check_loads<M: Machine>(heap: Heap, between: Between, access: Access) -> bool
         },
     }
     let test = Test(cond: Cond.Below, lhs:, rhs: load)
-    let check = draft.give(Class.Nothing, Op.Check(test:, kind:))
+    let check = if use_of == Use.Check {
+        draft.give(Class.Nothing, Op.Check(test:, kind:))
+    } else {
+        let op = if use_of == Use.Sum { BinOp.Add } else { BinOp.Sub }
+        let first = use_of == Use.First
+        let rhs = if first { lhs } else { load }
+        let lhs = if first { load } else { lhs }
+        draft.give(word, Op.Int(op:, ty: IntType.Usize, lhs:, rhs:))
+    }
     draft.end(End.Return(NO_RUN))
 
     let target = platform.Target.from_name("x86_64-linux") else {
@@ -145,21 +160,25 @@ fn check_loads<M: Machine>(heap: Heap, between: Between, access: Access) -> bool
     mut selected = Selected.new(heap)
     selected.select(&M.new(heap), target, &draft.function)
     let needs = selected.needs[check.index()]
-    let own = selected.own(selected.ops[check.index()].operands(), needs)
+    let own = selected.insts[check.index()].inputs
     let is_loaded = needs.loaded is Some(_)
-    assert(own.own() == &[lhs, if is_loaded { base } else { load }])
+    if use_of == Use.First {
+        assert(own.own() == &[load, lhs])
+    } else {
+        assert(own.own() == &[lhs, if is_loaded { base } else { load }])
+    }
     assert(selected.is_needed(&draft.function, load) != is_loaded)
     is_loaded
 }
 
-test "a test does the load that it alone reads" fn(heap: Heap) {
-    assert(check_loads<X64Assembler>(heap, Between.Nothing, Access.Word))
-    assert(check_loads<X64Assembler>(heap, Between.Check, Access.Word))
-    // What is there may be another after.
-    assert(!check_loads<X64Assembler>(heap, Between.Store, Access.Word))
-    // It is in a register for the other.
-    assert(!check_loads<X64Assembler>(heap, Between.Other, Access.Word))
-    // A register has more bytes than are there.
-    assert(!check_loads<X64Assembler>(heap, Between.Nothing, Access.U32))
-    assert(!check_loads<A64Assembler>(heap, Between.Nothing, Access.Word))
+test "an instruction does the load that it alone reads" fn(heap: Heap) {
+    for use_of in &[Use.Check, Use.Sum, Use.Difference] {
+        assert(loads<X64Assembler>(heap, *use_of, Between.Nothing, Access.Word))
+        assert(loads<X64Assembler>(heap, *use_of, Between.Check, Access.Word))
+        assert(!loads<X64Assembler>(heap, *use_of, Between.Store, Access.Word))
+        assert(!loads<X64Assembler>(heap, *use_of, Between.Other, Access.Word))
+        assert(!loads<X64Assembler>(heap, *use_of, Between.Nothing, Access.U32))
+        assert(!loads<A64Assembler>(heap, *use_of, Between.Nothing, Access.Word))
+    }
+    assert(!loads<X64Assembler>(heap, Use.First, Between.Nothing, Access.Word))
 }

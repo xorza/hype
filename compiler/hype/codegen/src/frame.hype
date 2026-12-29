@@ -94,7 +94,7 @@ impl Frame {
     pub fn lay_out(self: &mut Self, function: &Function, plan: &Plan, passed_size: u64) -> bool {
         mut end = passed_size
         self.spills.refill(function.insts.len(), None)
-        self.slots.refill(function.slots.len(), 0)
+        self.slots.resize(function.slots.len(), 0)
         self.gather(function, plan)
         // From the frame pointer down what is named most, then from the stack pointer up, and the rest between.
         let saved_size = WORD * u64.from(plan.saved.len()) +

@@ -88,6 +88,8 @@ Decisions:
   alike. Where neither parses, the errors are of the one that got further, a module's where they are even, and name
   `<stdin>`. Refused: an option for it, or a file's name, which an editor would have to pass.
 - **An argument that is not UTF-8 is an error**, as `Env.args` has it.
+- **Resize a scratch table whose entries are all written before use or cleared on last use.** [The list](../../library/core/src/vec.hype) initializes only a new tail.
+  [Filling the entire table](../../docs/research/2026-12-29-compiler-passes.md#scratch-tables) pays for two writes where one suffices. Counts and flags that depend on an initial value still need it.
 - **Machine code is written by several threads**: a function's is made from the checked program, and
   names what it reaches by what that is, not by its number in the executable. The functions join the object in the
   order they were first named, so the bytes do not depend on how the threads ran. Files are parsed by several too, as a tree is

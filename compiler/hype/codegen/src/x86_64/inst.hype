@@ -33,20 +33,19 @@ local enum Inst {
     Store(width: Width, rn: Reg, to: Address),
     /// `mov` to a place, of a number: its low bytes, or 32 bits extended with their sign to 8 bytes.
     StoreImm(width: Width, imm: i64, to: Address),
-    /// `cmp`: 8 bytes of a place with a register, the place first where `is_first`.
-    CmpAt(rn: Reg, at: Address, is_first: bool),
-    /// `cmp`: 1, 4 or 8 bytes of a place with a number, extended with its sign to as many.
+    CmpAt(width: Width, rn: Reg, at: Address),
     CmpImmAt(width: Width, at: Address, imm: i64),
     /// `lea`: the address of a place.
-    Lea(rd: Reg, of: Address),
+    Lea(width: Width, rd: Reg, of: Address),
     /// `lea rd, [rip + distance]`, the distance for the linker to fill.
     LeaRip(rd: Reg),
     /// `mov rd, [rip + distance]`, the distance for the linker to fill.
     LoadRip(rd: Reg),
     /// `op rd, rn`: `rd` is the first operand and the result.
-    Binary(op: BinaryOp, rd: Reg, rn: Reg),
+    Binary(op: BinaryOp, width: Width, rd: Reg, rn: Reg),
+    BinaryAt(op: BinaryOp, width: Width, rd: Reg, at: Address),
     /// `op rd, imm`, the number extended with its sign from 32 bits.
-    Imm(op: BinaryOp, rd: Reg, imm: i64),
+    Imm(op: BinaryOp, width: Width, rd: Reg, imm: i64),
     /// `test rd, rn`: the flags of the bits that both have.
     Test(rd: Reg, rn: Reg),
     /// `imul rd, rn`: the low 64 bits of the product, and the overflow flag where a signed one
@@ -452,14 +451,7 @@ impl Inst {
                 }
                 out.direct(rd.number, rn.number)
             },
-            .Store(width:, rn:, to:) => {
-                if width == Width.H {
-                    out.byte(0x66)
-                }
-                out.rex_at(width == Width.X, rn.number, to, width == Width.B)
-                out.byte(if width == Width.B { 0x88 } else { 0x89 })
-                out.indirect(rn.number, to)
-            },
+            .Store(width:, rn:, to:) => out.sized_mem(width, 0x88, rn, to),
             .StoreImm(width:, imm:, to:) => {
                 if width == Width.H {
                     out.byte(0x66)
@@ -469,10 +461,7 @@ impl Inst {
                 out.indirect(0, to)
                 match width {
                     .B => out.byte(u8.wrapping_from(imm)),
-                    .H => {
-                        out.byte(u8.wrapping_from(imm))
-                        out.byte(u8.wrapping_from(imm >> 8))
-                    },
+                    .H => out.imm16(imm),
                     .W => out.imm32(imm),
                     .X => {
                         assert(is_imm32(imm))
@@ -480,11 +469,16 @@ impl Inst {
                     },
                 }
             },
-            .CmpAt(rn:, at:, is_first:) => {
-                out.mem(true, if is_first { 0x39 } else { 0x3b }, rn.number, at)
-            },
+            .CmpAt(width:, rn:, at:) => out.sized_mem(width, 0x38, rn, at),
             .CmpImmAt(width:, at:, imm:) => {
-                assert(width != Width.H)
+                let imm = match width {
+                    .H => {
+                        out.byte(0x66)
+                        i64.from(i16.wrapping_from(imm))
+                    },
+                    .W => i64.from(i32.wrapping_from(imm)),
+                    _ => imm,
+                }
                 let number = BinaryOp.Cmp.number()
                 out.rex_at(width == Width.X, number, at, false)
                 let is_byte = width == Width.B || is_short(imm)
@@ -492,22 +486,29 @@ impl Inst {
                 out.indirect(number, at)
                 if is_byte {
                     out.byte(u8.wrapping_from(imm))
+                } else if width == Width.H {
+                    out.imm16(imm)
                 } else {
                     assert(is_imm32(imm))
                     out.imm32(imm)
                 }
             },
-            .Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
+            .Lea(width:, rd:, of:) => out.mem(is_long(width), 0x8d, rd.number, of),
             .LeaRip(rd) => out.past_next(0x8d, rd),
             .LoadRip(rd) => out.past_next(0x8b, rd),
-            .Binary(op:, rd:, rn:) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
-            .Imm(op:, rd:, imm:) => {
+            .Binary(op:, width:, rd:, rn:) => {
+                out.reg(is_long(width), 8 * op.number() + 1, rn.number, rd.number)
+            },
+            .BinaryAt(op:, width:, rd:, at:) => {
+                out.sized_mem(width, 8 * op.number() + 2, rd, at)
+            },
+            .Imm(op:, width:, rd:, imm:) => {
                 if is_short(imm) {
-                    out.reg(true, 0x83, op.number(), rd.number)
+                    out.reg(is_long(width), 0x83, op.number(), rd.number)
                     out.byte(u8.wrapping_from(imm))
                 } else {
                     assert(is_imm32(imm))
-                    out.reg(true, 0x81, op.number(), rd.number)
+                    out.reg(is_long(width), 0x81, op.number(), rd.number)
                     out.imm32(imm)
                 }
             },

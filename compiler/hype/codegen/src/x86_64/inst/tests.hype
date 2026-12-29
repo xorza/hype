@@ -55,11 +55,11 @@ fn store(width: Width, rn: Reg, base: Reg, offset: i64) -> Inst {
 }
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg) -> Inst {
-    Inst.Binary(op:, rd:, rn:)
+    Inst.Binary(op:, width: Width.X, rd:, rn:)
 }
 
 fn imm(op: BinaryOp, rd: Reg, imm: i64) -> Inst {
-    Inst.Imm(op:, rd:, imm:)
+    Inst.Imm(op:, width: Width.X, rd:, imm:)
 }
 
 fn xchg(rn: Reg, base: Reg, offset: i64) -> Inst {
@@ -176,10 +176,15 @@ test "an address is a base and an offset in as few bytes as hold it" fn(heap: He
         "mov qword ptr [r12 + 0x80], r9",
         "4d 89 8c 24 80 00 00 00",
     )
-    encodes(heap, Inst.Lea(rd: RSP, of: Address.past(RBP, 0)), "lea rsp, [rbp + 0]", "48 8d 65 00")
     encodes(
         heap,
-        Inst.Lea(rd: R15, of: Address.past(RSP, 128)),
+        Inst.Lea(width: Width.X, rd: RSP, of: Address.past(RBP, 0)),
+        "lea rsp, [rbp + 0]",
+        "48 8d 65 00",
+    )
+    encodes(
+        heap,
+        Inst.Lea(width: Width.X, rd: R15, of: Address.past(RSP, 128)),
         "lea r15, [rsp + 128]",
         "4c 8d bc 24 80 00 00 00",
     )
@@ -210,6 +215,8 @@ test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
         "41 0f b6 34 24",
     )
     encodes(heap, extend(Width.B, Extension.Zero, RAX, RCX), "movzx eax, cl", "0f b6 c1")
+    encodes(heap, extend(Width.B, Extension.Zero, RDI, RAX), "movzx edi, al", "0f b6 f8")
+    encodes(heap, extend(Width.B, Extension.Zero, RDI, RSI), "movzx edi, sil", "40 0f b6 fe")
     encodes(heap, extend(Width.B, Extension.Zero, R15, RAX), "movzx r15d, al", "44 0f b6 f8")
     encodes(heap, extend(Width.B, Extension.Zero, RAX, R15), "movzx eax, r15b", "41 0f b6 c7")
     encodes(heap, extend(Width.B, Extension.Zero, RAX, RSI), "movzx eax, sil", "40 0f b6 c6")
@@ -236,6 +243,7 @@ test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
     encodes(heap, extend(Width.B, Extension.Sign, RAX, R15), "movsx rax, r15b", "49 0f be c7")
     encodes(heap, extend(Width.B, Extension.Sign, RAX, RSI), "movsx rax, sil", "48 0f be c6")
     encodes(heap, store(Width.B, RAX, RCX, 0), "mov byte ptr [rcx], al", "88 01")
+    encodes(heap, store(Width.B, RAX, RSI, 0), "mov byte ptr [rsi], al", "88 06")
     encodes(heap, store(Width.B, R15, RAX, 0), "mov byte ptr [rax], r15b", "44 88 38")
     encodes(heap, store(Width.B, RAX, R15, 0), "mov byte ptr [r15], al", "41 88 07")
     encodes(heap, store(Width.B, RSI, RAX, 0), "mov byte ptr [rax], sil", "40 88 30")
@@ -358,7 +366,49 @@ test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
     encodes(heap, store(Width.X, RDI, RSP, 0), "mov qword ptr [rsp], rdi", "48 89 3c 24")
 }
 
-test "an operation is of 64 bits" fn(heap: Heap) {
+test "an operation is of 32 or 64 bits" fn(heap: Heap) {
+    let add = |rd: Reg, rn: Reg| Inst.Binary(op: BinaryOp.Add, width: Width.W, rd:, rn:)
+    encodes(heap, add(RAX, RCX), "add eax, ecx", "01 c8")
+    encodes(heap, add(R8, R15), "add r8d, r15d", "45 01 f8")
+    encodes(
+        heap,
+        Inst.Binary(op: BinaryOp.Sub, width: Width.W, rd: R12, rn: RAX),
+        "sub r12d, eax",
+        "41 29 c4",
+    )
+    encodes(
+        heap,
+        Inst.Imm(op: BinaryOp.Sub, width: Width.W, rd: RCX, imm: 127),
+        "sub ecx, 127",
+        "83 e9 7f",
+    )
+    encodes(
+        heap,
+        Inst.Imm(op: BinaryOp.Add, width: Width.W, rd: RDX, imm: 128),
+        "add edx, 128",
+        "81 c2 80 00 00 00",
+    )
+    encodes(
+        heap,
+        Inst.Lea(width: Width.W, rd: RDI, of: Address.past(RSI, 128)),
+        "lea edi, [rsi + 128]",
+        "8d be 80 00 00 00",
+    )
+    encodes(heap, Inst.Unary(op: UnaryOp.Neg, width: Width.W, rd: RAX), "neg eax", "f7 d8")
+
+    let at = Address.past(RSI, 8)
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Add, width: Width.X, rd: RAX, at:),
+        "add rax, qword ptr [rsi + 8]",
+        "48 03 46 08",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Sub, width: Width.W, rd: R9, at:),
+        "sub r9d, dword ptr [rsi + 8]",
+        "44 2b 4e 08",
+    )
     encodes(heap, binary(BinaryOp.Add, RAX, R15), "add rax, r15", "4c 01 f8")
     encodes(heap, binary(BinaryOp.Add, R15, RAX), "add r15, rax", "49 01 c7")
     encodes(heap, imm(BinaryOp.Add, RCX, 127), "add rcx, 127", "48 83 c1 7f")
@@ -983,13 +1033,68 @@ test "a place in memory is compared as it is" fn(heap: Heap) {
     let past = Address.past(RDI, 8)
     encodes(
         heap,
-        Inst.CmpAt(rn: RAX, at: past, is_first: false),
+        Inst.CmpAt(width: Width.B, rn: RAX, at: past),
+        "cmp byte ptr [rdi + 8], al",
+        "38 47 08",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Cmp, width: Width.B, rd: RCX, at: Address.past(RBP, 8)),
+        "cmp cl, byte ptr [rbp + 8]",
+        "3a 4d 08",
+    )
+    encodes(
+        heap,
+        Inst.CmpAt(width: Width.B, rn: RSI, at: Address.past(RAX, 0)),
+        "cmp byte ptr [rax], sil",
+        "40 38 30",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Cmp, width: Width.B, rd: RDX, at: Address.past(R8, 10)),
+        "cmp dl, byte ptr [r8 + 10]",
+        "41 3a 50 0a",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Cmp, width: Width.H, rd: R10, at: Address.past(RSI, 4)),
+        "cmp r10w, word ptr [rsi + 4]",
+        "66 44 3b 56 04",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Cmp, width: Width.W, rd: RCX, at: past),
+        "cmp ecx, dword ptr [rdi + 8]",
+        "3b 4f 08",
+    )
+    let half = Address.past(RSI, 2)
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.H, at: half, imm: -129),
+        "cmp word ptr [rsi + 2], -129",
+        "66 81 7e 02 7f ff",
+    )
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.H, at: half, imm: 65535),
+        "cmp word ptr [rsi + 2], 65535",
+        "66 83 7e 02 ff",
+    )
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.W, at: Address.past(R15, 1), imm: 0xffff_fff0),
+        "cmp dword ptr [r15 + 1], 4294967280",
+        "41 83 7f 01 f0",
+    )
+    encodes(
+        heap,
+        Inst.BinaryAt(op: BinaryOp.Cmp, width: Width.X, rd: RAX, at: past),
         "cmp rax, qword ptr [rdi + 8]",
         "48 3b 47 08",
     )
     encodes(
         heap,
-        Inst.CmpAt(rn: R15, at: at(RSP, R15, 8, 512), is_first: true),
+        Inst.CmpAt(width: Width.X, rn: R15, at: at(RSP, R15, 8, 512)),
         "cmp qword ptr [rsp + 8*r15 + 0x200], r15",
         "4e 39 bc fc 00 02 00 00",
     )

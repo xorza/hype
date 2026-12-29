@@ -103,7 +103,7 @@ fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result<Vec<Option
             for nth in *row {
                 if nth >= count ||
                         blocks[nth] is Some(_) ||
-                        *is_param != (function.insts[ValueId.new(nth)].op == Op.Param) {
+                        *is_param != (function.insts[ValueId.new(nth)].op is .Param) {
                     fail Fault.WrongRow(id)
                 }
                 blocks[nth] = Some(id)
@@ -200,7 +200,7 @@ impl Checked {
                         None => false,
                         // A step may have given it parameters since.
                         Some(of) if of == block => value.index() < at ||
-                            self.function.insts[*value].op == Op.Param,
+                            self.function.insts[*value].op is .Param,
                         Some(of) => self.dominators.is_dominated(block, of),
                     })
             if !is_given {

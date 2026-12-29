@@ -23,7 +23,7 @@ use needs.Needs
 use plan.{Action, Held, Plan}
 use rows.{CodePlace, Rows}
 use scopes.Scopes
-use select.Selected
+use select.{Instruction, Selected}
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use source.span.Span
@@ -77,7 +77,7 @@ impl Case {
         plan.start(&function)
         mut selected = Selected.new(heap)
         for inst in &function.insts {
-            selected.ops.push(inst.op)
+            selected.insts.push(Instruction.new(inst.op))
             selected.needs.push(Needs.any())
         }
         mut rows = Rows.new(heap)
@@ -426,24 +426,28 @@ test "no variable is told to be in a scratch register" fn(heap: Heap) {
     draft.block(&[Class.Word, Class.Word]).drop()
     branch(&mut draft, 0, 1, 1, 2)
     draft.block(&[]).drop()
+    draft.jump(3, &[])
+    draft.block(&[]).drop()
     give_back(&mut draft)
     draft.block(&[]).drop()
     give_back(&mut draft)
     mut case = Case.new(heap, draft.function.move())
     case.block(&held, &[], &[])
+    case.block(&[], &[], &[moved(RDI, RSI)])
     case.block(&[], &[], &[])
     case.block(&[], &[], &[])
     case.aside(0, 1, &ring)
     case.word(&[(block: 0, before: 2, shown: value(0))])
     case.word(&[(block: 0, before: 2, shown: value(1))])
-    // The second block is at 12, and the blocks end at 16.
+    // The move at 8 loses the first value at 9. The ring brings it back from 12 to 16.
+    // At 16 the jump from the first arm leaves the second value in both rsi and rdi.
     is_told(
         &case.locate(),
         &[
-            whole(0, 0, 12, reg(RDI)),
+            whole(0, 0, 9, reg(RDI)),
             whole(0, 12, 16, reg(RSI)),
             whole(1, 0, 12, reg(RSI)),
-            whole(1, 12, 16, reg(RDI)),
+            whole(1, 12, 20, reg(RDI)),
         ],
     )
 }
@@ -511,15 +515,15 @@ test "where two ways meet a value is in the register that both have it in" fn(he
     case.loses(3, &[RSI])
     case.block(&[(reg: RDI, value: 0), (reg: RSI, value: 1)], &[], &[])
     case.block(&[], &[inst(2)], &[])
-    case.block(&[], &[moved(RAX, RSI), inst(3)], &[])
+    case.block(&[], &[moved(RCX, RSI), moved(RAX, RSI), inst(3)], &[])
     case.block(&[(reg: RDI, value: 0)], &[], &[])
     case.word(&[(block: 0, before: 2, shown: value(0))])
-    // In `rsi` by the one way and in `rax` by the other, so the last block has it nowhere.
+    // The call at 20 loses rsi. Both copies survive, so the first register in order, rax, wins
+    // until the join at 24, where the other way has the value in rsi alone.
     case.word(&[(block: 0, before: 2, shown: value(1))])
-    // The second way is at 12, its call at 16, and the last block at 20.
     is_told(
         &case.locate(),
-        &[whole(0, 0, 24, reg(RDI)), whole(1, 0, 17, reg(RSI)), whole(1, 17, 20, reg(RAX))],
+        &[whole(0, 0, 28, reg(RDI)), whole(1, 0, 21, reg(RSI)), whole(1, 21, 24, reg(RAX))],
     )
 }
 

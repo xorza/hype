@@ -58,7 +58,7 @@ impl Order {
                 self.waiting.push((block: to, left: 2))
             }
         }
-        self.numbers.refill(count, ENTRY)
+        self.numbers.resize(count, ENTRY)
         let left = self.done.len()
         for nth in 0..left {
             self.numbers[self.done[left - 1 - nth].index()] = BlockId.new(nth)

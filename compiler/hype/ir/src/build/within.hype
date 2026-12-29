@@ -212,7 +212,7 @@ impl Within {
     /// Finds what the blocks do to the members.
     fn gather(self: &mut Self, program: &Program, mir: &Mir, order: &[BlockId]) {
         self.events.clear()
-        self.events_of.refill(mir.blocks.len(), Run.new(0, 0))
+        self.events_of.resize(mir.blocks.len(), Run.new(0, 0))
         for block in order {
             let start = self.events.len()
             for nth in mir.blocks[*block].statements {

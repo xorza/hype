@@ -79,7 +79,28 @@ fn long(by: usize) -> Long {
     long
 }
 
+@cold
+fn select_row(rows: &mut Array<Array<u8, 10>, 2>, first: bool) {
+    let saved = *rows
+    if first { rows[1] = saved[0] } else { rows[1] = saved[1] }
+}
+
+@cold
+fn second(rows: &Array<Array<u8, 10>, 2>) -> Array<u8, 10> {
+    let saved = *rows
+    saved[1]
+}
+
 fn main{Out}() {
+    mut rows: Array<Array<u8, 10>, 2> = Array.filled(Array.filled(0))
+    fill(&mut rows[0], 3, 1)
+    fill(&mut rows[1], 2, 1)
+    // 2 times the sum of the squares through 10 less 55, then 3 times it less twice 55.
+    select_row(&mut rows, false)
+    let saved = second(&rows)
+    select_row(&mut rows, true)
+    Out.print(sum(&saved))
+    Out.print(sum(&second(&rows)))
     of<1>()
     of<2>()
     of<3>()

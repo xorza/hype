@@ -3,6 +3,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use reg.Reg
+use width.Width
 use x86_64.address.{Address, Index}
 use x86_64.reg.RSP
 
@@ -86,6 +87,10 @@ impl Encoding {
         }
     }
 
+    local fn imm16(self: &mut Self, value: i64) {
+        self.number(u64.wrapping_from(value), 2)
+    }
+
     /// A number in four bytes, where it fits them with a sign or without.
     local fn imm32(self: &mut Self, value: i64) {
         assert(value >= -0x8000_0000)
@@ -97,13 +102,9 @@ impl Encoding {
         self.number(value, 8)
     }
 
-    /// The prefix that makes the operation one of 64 bits and holds the high bit of each
-    /// register's number, `reg` in the middle field of the byte that names the operands and
-    /// `rm` in its low one, where it is needed. `is_byte` is of an instruction that reads or
-    /// writes the low byte of a register: without the prefix, the numbers from 4 on are the
-    /// second bytes of the first four registers.
-    local fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
-        self.prefix(is_wide, reg, 0, rm, is_byte)
+    /// Only the low field may name a byte in a register extension or a set on condition.
+    local fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_rm_byte: bool) {
+        self.prefix(is_wide, reg, 0, rm, is_rm_byte && rm >= 4)
     }
 
     /// `code`, of `reg` and a place that a distance past the next instruction says, for the linker to
@@ -116,18 +117,19 @@ impl Encoding {
         self.imm32(0)
     }
 
-    /// As [`rex`](Encoding.rex), of a register and a place in memory.
-    local fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_byte: bool) {
+    /// A byte in a register can only be in the middle field when memory takes the low one.
+    local fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_reg_byte: bool) {
         let index = match at.index {
             Some(index) => index.reg.number,
             None => 0,
         }
-        self.prefix(is_wide, reg, index, at.base.number, is_byte)
+        self.prefix(is_wide, reg, index, at.base.number, is_reg_byte && reg >= 4)
     }
 
-    fn prefix(self: &mut Self, is_wide: bool, reg: u8, index: u8, rm: u8, is_byte: bool) {
+    // Without a prefix byte registers 4 to 7 would be the high bytes of the first four.
+    fn prefix(self: &mut Self, is_wide: bool, reg: u8, index: u8, rm: u8, is_required: bool) {
         let high = (if is_wide { 8_u8 } else { 0 }) | reg >> 3 << 2 | index >> 3 << 1 | rm >> 3
-        if high != 0 || is_byte && (reg >= 4 || rm >= 4) {
+        if high != 0 || is_required {
             self.byte(0x40 | high)
         }
     }
@@ -185,6 +187,16 @@ impl Encoding {
         self.rex_at(is_wide, reg, at, false)
         self.byte(opcode)
         self.indirect(reg, at)
+    }
+
+    /// The opcode of the byte form is one less than that of the other widths.
+    local fn sized_mem(self: &mut Self, width: Width, byte: u8, reg: Reg, at: Address) {
+        if width == Width.H {
+            self.byte(0x66)
+        }
+        self.rex_at(width == Width.X, reg.number, at, width == Width.B)
+        self.byte(if width == Width.B { byte } else { byte + 1 })
+        self.indirect(reg.number, at)
     }
 
     /// The byte that names two registers.

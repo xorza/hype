@@ -18,7 +18,7 @@ use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
-use ir.inst.{Class, Op, ValueId}
+use ir.inst.{Class, ValueId}
 use ir.loops.{Loop, Loops}
 use ir.preds.Preds
 use link.frame.RegKind
@@ -36,7 +36,6 @@ comptime NO_REG: Option<AnyReg> = None
 
 /// What a thread allocates registers with, for one function after another.
 pub struct Allocator {
-    preds: Preds,
     loops: Loops,
     lives: Lives,
     moves: Moves,
@@ -89,7 +88,6 @@ comptime LOOP_SPARE: usize = 2
 impl Allocator {
     pub fn new(heap: Heap) -> Self {
         Allocator(
-            preds: Preds.new(heap),
             loops: Loops.new(heap),
             lives: Lives.new(heap),
             moves: Moves.new(heap),
@@ -115,8 +113,8 @@ impl Allocator {
         registers: &Registers,
         plan: &mut Plan,
     ) {
-        self.start(function, selected)
         plan.start(function)
+        self.start(function, selected, &plan.preds)
         mut allocating = Allocating(
             function:,
             selected:,
@@ -149,10 +147,9 @@ impl Allocator {
         }
     }
 
-    fn start(self: &mut Self, function: &Function, selected: &Selected) {
-        self.preds.find(function)
-        self.loops.find(function, &self.preds)
-        self.lives.find(function, selected, &self.preds)
+    fn start(self: &mut Self, function: &Function, selected: &Selected, preds: &Preds) {
+        self.loops.find(function, preds)
+        self.lives.find(function, selected, preds)
         let insts = function.insts.len()
         let blocks = function.blocks.len()
         self.homes.refill(insts, None)
@@ -162,7 +159,7 @@ impl Allocator {
         self.entering_at.refill(insts, None)
         self.hints.clear()
         self.hints.push_all(selected.hints.as_slice())
-        self.at_ends.refill(blocks, NO_RUN)
+        self.at_ends.resize(blocks, NO_RUN)
         self.calls.clear()
         self.calls_behind = 0
         for id in function.blocks.ids() {
@@ -281,7 +278,7 @@ impl Allocating {
             self.by.entering_at[value.index()] = Some(id)
         }
         mut from: Option<(block: BlockId, count: usize)> = None
-        for pred in self.by.preds.of(id) {
+        for pred in self.plan.preds.of(id) {
             if pred.index() >= id.index() {
                 continue
             }
@@ -421,7 +418,7 @@ impl Allocating {
             self.plan.given[nth] = self.by.homes[nth]
         }
         // What a jump back gives is best where the parameter is.
-        for pred in self.by.preds.of(self.block) {
+        for pred in self.plan.preds.of(self.block) {
             if pred.index() >= self.block.index() {
                 let args = args_of(function, *pred)
                 for nth in 0..args.len() {
@@ -439,13 +436,13 @@ impl Allocating {
             return
         }
         self.now = place(self.block, value.index()) + 1
-        let needs = self.selected.needs[value.index()]
-        let op = self.selected.ops[value.index()]
-        let is_given = op is .Given(..)
+        let selected = self.selected
+        let needs = selected.needs[value.index()]
+        let is_given = inst.op is .Given(..)
         let reads = if is_given {
             NO_READS
         } else {
-            self.read(self.selected.own(op.operands(), needs).own(), needs)
+            self.read(selected.insts[value.index()].inputs.own(), needs)
         }
         self.plan.reads[value.index()] = reads
         self.plan.actions.push(Action.Inst(value))
@@ -547,7 +544,7 @@ impl Allocating {
             return Some(From.Reg(reg))
         }
         let op = self.function.insts[value].op
-        if op == Op.Undefined {
+        if op is .Undefined {
             return None
         }
         if op.is_remade() {

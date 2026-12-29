@@ -58,12 +58,24 @@ struct Row { a: i64, b: i64, c: i64, d: i64 }
     last
 }
 
+comptime ROWS: Array<Array<i64, 10>, 2> = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]]
+
 // Copied twice, of which one field is read where the row was. One copy is left, as for all that is known the row
 // may be where the other goes.
 @cold fn copied(rows: &Array<Array<i64, 10>, 2>, at: usize) -> i64 {
     let one = rows[at]
     let two = one
     two[7]
+}
+
+@cold fn restored(rows: &mut Array<Array<i64, 10>, 2>) {
+    let saved = *rows
+    rows[1] = saved[1]
+}
+
+@cold fn second(rows: &Array<Array<i64, 10>, 2>) -> Array<i64, 10> {
+    let saved = *rows
+    saved[1]
 }
 
 // The test of the `bool` is the test it was made by, on each way.
@@ -200,7 +212,7 @@ fn main() {
     called(&mut row).drop()
     met(&mut row, true).drop()
     turned(&mut row, 3).drop()
-    copied(&[[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]], 1).drop()
+    copied(&ROWS, 1).drop()
     threaded(4).drop()
     wrapped(&row, true).drop()
     pointed(Found.Absent).drop()
@@ -218,4 +230,7 @@ fn main() {
     never(3).drop()
     of_data().drop()
     of_data_at(1).drop()
+    mut rows = ROWS
+    restored(&mut rows)
+    second(&rows).drop()
 }

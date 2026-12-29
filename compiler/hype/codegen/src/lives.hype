@@ -130,8 +130,7 @@ fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u3
             let value = ValueId.new(nth)
             if selected.is_needed(function, value) {
                 let needs = selected.needs[nth]
-                let operands = selected.own(selected.ops[nth].operands(), needs)
-                each_of(selected, operands.own(), needs, |value| {
+                each_of(selected, selected.insts[nth].inputs.own(), needs, |value| {
                     read(value, place(id, nth), id)
                 })
             }

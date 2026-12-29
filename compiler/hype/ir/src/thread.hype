@@ -47,6 +47,9 @@ pub struct Threader {
     passed: Vec<BlockId>,
 }
 
+@derive(Copy)
+enum Prepared { Nothing, Predecessors, Tests, Readers }
+
 /// A parameter that stands for a value, and its block.
 @derive(Copy)
 struct Stand { param: ValueId, block: BlockId }
@@ -88,55 +91,79 @@ impl Threader {
     /// Does so in a function, which is to be written again after it, and says whether a jump was one.
     pub fn thread(self: &mut Self, function: &mut Function) -> bool {
         let count = function.blocks.len()
-        mut is_ready = false
+        let insts = function.insts.len()
+        mut prepared = Prepared.Nothing
         mut is_led = false
         for nth in 1..count {
             let id = BlockId.new(nth)
-            if tested(function, id) is Some(_) {
-                if !is_ready {
-                    self.start(function)
-                    is_ready = true
-                }
-                if self.preds.of(id).len() > 1 && self.lead_past(function, id) {
+            let block = &function.blocks[id]
+            let is_test = tested(function, block) is Some(_)
+            if !is_test &&
+                    (block.params.is_empty() ||
+                        block.insts.len() > COPIED_MAX ||
+                        block.end is .Return(..) | .Stop) {
+                continue
+            }
+            if prepared is .Nothing {
+                self.preds.find(function)
+                prepared = Prepared.Predecessors
+            }
+            if is_test && self.preds.of(id).len() <= 1 {
+                continue
+            }
+            if prepared is .Predecessors {
+                self.start(function)
+                prepared = Prepared.Tests
+            }
+            if is_test {
+                if self.lead_past(function, id) {
                     is_led = true
                 }
                 continue
             }
-            let block = function.blocks[id]
-            if block.params.is_empty() || block.insts.len() > COPIED_MAX {
+            // Blocks that took new parameters or lead to a new copy wait for the next walk.
+            let is_new = block.params.start() >= insts || block.end != self.ends[id.index()]
+            let can_copy = !is_new && self.can_copy(function, id)
+            let idle = idle(function, id)
+            if !can_copy && idle is None {
                 continue
             }
-            if !is_ready {
-                self.start(function)
-                is_ready = true
+            if prepared is .Tests {
+                self.find_readers(function)
+                prepared = Prepared.Readers
             }
-            if idle(function, id) is Some(idle) && self.leave_out(function, id, idle) {
+            if idle is Some(idle) && self.leave_out(function, id, idle) {
                 is_led = true
                 continue
             }
-            // For the next time is one that takes its parameters since now, and one that goes on to a copy of
-            // a block before it, which reads what it gives: in a loop that is entered in two places.
-            let is_new = block.params.start() >= self.homes.len() ||
-                block.end != self.ends[id.index()]
-            if !is_new && self.can_copy(function, id) {
+            if can_copy {
                 self.block(function, id)
             }
         }
-        if function.blocks.len() == count && !is_led {
+        if function.blocks.len() != count {
+            self.replace(function)
+        } else if !is_led {
             return false
         }
-        self.replace(function)
         self.order.arrange(function)
         true
     }
 
     fn start(self: &mut Self, function: &Function) {
-        self.preds.find(function)
         self.dominators.find(function).drop()
         self.ends.clear()
+        self.holds.clear()
+        self.holds_of.clear()
         for block in &function.blocks {
             self.ends.push(block.end)
+            self.holds_of.push(self.holds.len())
+            for nth in block.insts {
+                if function.insts[ValueId.new(nth)].op is .Holds(test) {
+                    self.holds.push(test)
+                }
+            }
         }
+        self.holds_of.push(self.holds.len())
         self.alone.clear()
         // One that dominates another is before it.
         for id in function.blocks.ids() {
@@ -149,34 +176,30 @@ impl Threader {
             }
             self.alone.push(alone)
         }
+    }
+
+    /// Until the first possible copy, only targets and marks can have changed.
+    fn find_readers(self: &mut Self, function: &Function) {
         let count = function.insts.len()
-        self.homes.refill(count, ENTRY)
+        self.homes.resize(count, ENTRY)
         for id in function.blocks.ids() {
-            let block = function.blocks[id]
+            let block = &function.blocks[id]
             for nth in block.params.start()..block.insts.end() {
                 self.homes[nth] = id
             }
         }
         self.readers.refill(count, None)
-        self.holds.clear()
-        self.holds_of.clear()
         for id in function.blocks.ids() {
-            let block = function.blocks[id]
-            self.holds_of.push(self.holds.len())
+            let block = &function.blocks[id]
             for nth in block.insts {
-                let op = function.insts[ValueId.new(nth)].op
-                if op is .Holds(test) {
-                    self.holds.push(test)
-                }
-                let operands = op.operands()
+                let operands = function.insts[ValueId.new(nth)].op.operands()
                 self.reads(id, operands.own())
                 self.reads(id, function.list(operands.listed))
             }
-            let operands = block.end.operands()
+            let operands = self.ends[id.index()].operands()
             self.reads(id, operands.own())
             self.reads(id, function.list(operands.listed))
         }
-        self.holds_of.push(self.holds.len())
         self.stands.refill(count, None)
         self.is_copied.refill(function.blocks.len(), false)
         self.between.clear()
@@ -206,16 +229,18 @@ impl Threader {
         if self.is_header(id) {
             return false
         }
-        for nth in function.blocks[id].insts {
-            let is_plain = match function.insts[ValueId.new(nth)].op {
-                .Call(..) | .Given(..) | .Syscall(..) => false,
-                _ => true,
-            }
-            if !is_plain {
+        let block = function.blocks[id]
+        let test = match block.end {
+            .Jump(..) => return is_silent(function, block.insts),
+            .Branch(test:, ..) => test,
+            .Return(..) | .Stop => return false,
+        }
+        for nth in block.insts {
+            if function.insts[ValueId.new(nth)].op is .Call(..) | .Given(..) | .Syscall(..) {
                 return false
             }
         }
-        true
+        self.preds.of(id).iter().any(|way| self.known(function, block, id, *way, test) is Some(_))
     }
 
     /// Leads each jump to a block that knows where it goes on there.
@@ -224,14 +249,7 @@ impl Threader {
         let (test:, yes:, no:) = match block.end {
             .Branch(test:, yes:, no:) => (test:, yes:, no:),
             .Jump(to:, args:) => return self.pass_by(function, block, id, to, args),
-            _ => return,
-        }
-        let is_known = self.preds
-            .of(id)
-            .iter()
-            .any(|way| self.known(function, block, id, *way, test) is Some(_))
-        if !is_known {
-            return
+            .Return(..) | .Stop => panic("only a jump or branch can be copied"),
         }
         // What is read after it is read where one way on leads alone, which takes it from now on.
         self.read.clear()
@@ -279,7 +297,7 @@ impl Threader {
         mut to = id
         self.passed.clear()
         for _ in 0..PASSED_MAX {
-            let test = tested(function, to) else { break }
+            let test = tested(function, &function.blocks[to]) else { break }
             // A loop would be entered in two places.
             if to.index() >= self.ends.len() || self.is_header(to) {
                 break
@@ -362,9 +380,8 @@ impl Threader {
         to: BlockId,
         given: Run,
     ) {
-        for nth in block.params.start()..block.insts.end() {
-            let is_silent = function.insts[ValueId.new(nth)].op.is_silent()
-            if !is_silent && (nth >= block.insts.start() || self.readers[nth] is Some(_)) {
+        for nth in block.params {
+            if self.readers[nth] is Some(_) {
                 return
             }
         }
@@ -659,7 +676,7 @@ struct Idle {
 /// The loop that starts at a block, where it counts by one while it is below a number that stays: that has an end and no panic.
 fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     let block = function.blocks[id]
-    if block.params.len() != 1 || !is_silent(function, block) {
+    if block.params.len() != 1 || !is_silent(function, block.insts) {
         return None
     }
     let count = ValueId.new(block.params.start())
@@ -702,8 +719,8 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
     }
 }
 
-fn is_silent(function: &Function, block: Block) -> bool {
-    for nth in block.insts {
+fn is_silent(function: &Function, insts: Run) -> bool {
+    for nth in insts {
         if !function.insts[ValueId.new(nth)].op.is_silent() {
             return false
         }
@@ -712,8 +729,7 @@ fn is_silent(function: &Function, block: Block) -> bool {
 }
 
 /// The test of a block that does nothing else and takes nothing: of a word and a constant.
-fn tested(function: &Function, id: BlockId) -> Option<Test> {
-    let block = function.blocks[id]
+fn tested(function: &Function, block: &Block) -> Option<Test> {
     let test = match block.end {
         .Branch(test:, ..) => test,
         _ => return None,
@@ -721,7 +737,7 @@ fn tested(function: &Function, id: BlockId) -> Option<Test> {
     let is_plain = block.params.is_empty() &&
         function.insts[test.lhs].class == Class.Word &&
         simplify.constant(function, test.rhs) is Some(_)
-    if is_plain && is_silent(function, block) { Some(test) } else { None }
+    if is_plain && is_silent(function, block.insts) { Some(test) } else { None }
 }
 
 /// Whether a test of words holds where another one does.

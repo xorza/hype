@@ -45,9 +45,9 @@ local enum Inst {
     /// `add`, `adds`, `sub` or `subs` of a register and a number, which is below 4096 or a
     /// multiple of 4096 below 2^24. `rn` may be the stack pointer; `rd` may be it where the
     /// flags are not set, and the zero register where they are, which is `cmp` and `cmn`.
-    Imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64),
+    Imm(width: Width, op: ImmOp, rd: Reg, rn: Reg, imm: u64),
     /// `rd = rn op rm`.
-    Binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg),
+    Binary(width: Width, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg),
     /// `add rd, rn, rm, uxtx`: `Add` of two registers where `rn` is the stack pointer or any but
     /// the zero register.
     AddToBase(rd: Reg, rn: Reg, rm: Reg),
@@ -55,7 +55,7 @@ local enum Inst {
     /// stack pointer; with `Ands`, which sets the flags, the zero register, as `tst`.
     Logical(op: LogicalOp, rd: Reg, rn: Reg, mask: Mask),
     /// `madd` and `msub`: `rd = ra + rn * rm` and `rd = ra - rn * rm`.
-    MulAdd(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg),
+    MulAdd(width: Width, op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg),
     /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
     Bitfield(extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64),
     /// `ror`: a register turned to the right, or the low 32 bits of one, with zeros above.
@@ -246,17 +246,17 @@ local comptime IMM_END: u64 = 1 << 24
 
 /// `mov rd, rm`.
 local fn mov(rd: Reg, rm: Reg) -> Inst {
-    Inst.Binary(op: BinaryOp.Orr, rd:, rn: ZR, rm:)
+    Inst.Binary(width: Width.X, op: BinaryOp.Orr, rd:, rn: ZR, rm:)
 }
 
 /// `cmp rn, rm`: the flags of `rn - rm`.
 local fn cmp(rn: Reg, rm: Reg) -> Inst {
-    Inst.Binary(op: BinaryOp.Subs, rd: ZR, rn:, rm:)
+    Inst.Binary(width: Width.X, op: BinaryOp.Subs, rd: ZR, rn:, rm:)
 }
 
 /// `cmp rn, #imm`.
 local fn cmp_imm(rn: Reg, imm: u64) -> Inst {
-    Inst.Imm(op: ImmOp.Subs, rd: ZR, rn:, imm:)
+    Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: ZR, rn:, imm:)
 }
 
 /// `rd` is the low `bits` bits of `rn`, the rest filled as `extension` says: `sbfx` and
@@ -493,12 +493,12 @@ impl Inst {
             .MovZ(rd:, imm:, word:) => 0xd280_0000 | word_of(imm, word) | or_zr(rd),
             .MovK(rd:, imm:, word:) => 0xf280_0000 | word_of(imm, word) | or_zr(rd),
             .MovN(rd:, imm:, word:) => 0x9280_0000 | word_of(imm, word) | or_zr(rd),
-            .Imm(op:, rd:, rn:, imm:) => {
+            .Imm(width:, op:, rd:, rn:, imm:) => {
                 let word = match op {
-                    .Add => 0x9100_0000 | or_sp(rd),
-                    .Adds => 0xb100_0000 | or_zr(rd),
-                    .Sub => 0xd100_0000 | or_sp(rd),
-                    .Subs => 0xf100_0000 | or_zr(rd),
+                    .Add => 0x1100_0000 | or_sp(rd),
+                    .Adds => 0x3100_0000 | or_zr(rd),
+                    .Sub => 0x5100_0000 | or_sp(rd),
+                    .Subs => 0x7100_0000 | or_zr(rd),
                 }
                 // The number as it is, or its upper 12 bits with the bit that shifts them.
                 let imm = if imm < 1 << 12 {
@@ -508,30 +508,33 @@ impl Inst {
                     assert(imm & 0xfff == 0)
                     1 << 22 | imm >> 12 << 10
                 }
-                word | imm | or_sp(rn) << 5
+                sf(width) | word | imm | or_sp(rn) << 5
             },
             .AddToBase(rd:, rn:, rm:) => {
                 0x8b20_6000 | or_zr(rm) << 16 | or_sp(rn) << 5 | or_sp(rd)
             },
-            .Binary(op:, rd:, rn:, rm:) => {
-                let word: u64 = match op {
-                    .Add => 0x8b00_0000,
-                    .Adds => 0xab00_0000,
-                    .Sub => 0xcb00_0000,
-                    .Subs => 0xeb00_0000,
-                    .And => 0x8a00_0000,
-                    .Orr => 0xaa00_0000,
-                    .Eor => 0xca00_0000,
-                    .Orn => 0xaa20_0000,
-                    .Udiv => 0x9ac0_0800,
-                    .Sdiv => 0x9ac0_0c00,
-                    .Lsl => 0x9ac0_2000,
-                    .Lsr => 0x9ac0_2400,
-                    .Asr => 0x9ac0_2800,
-                    .Smulh => 0x9b40_7c00,
-                    .Umulh => 0x9bc0_7c00,
+            .Binary(width:, op:, rd:, rn:, rm:) => {
+                if op is .Smulh | .Umulh {
+                    assert(width == Width.X)
                 }
-                word | or_zr(rm) << 16 | or_zr(rn) << 5 | or_zr(rd)
+                let word: u64 = match op {
+                    .Add => 0x0b00_0000,
+                    .Adds => 0x2b00_0000,
+                    .Sub => 0x4b00_0000,
+                    .Subs => 0x6b00_0000,
+                    .And => 0x0a00_0000,
+                    .Orr => 0x2a00_0000,
+                    .Eor => 0x4a00_0000,
+                    .Orn => 0x2a20_0000,
+                    .Udiv => 0x1ac0_0800,
+                    .Sdiv => 0x1ac0_0c00,
+                    .Lsl => 0x1ac0_2000,
+                    .Lsr => 0x1ac0_2400,
+                    .Asr => 0x1ac0_2800,
+                    .Smulh => 0x1b40_7c00,
+                    .Umulh => 0x1bc0_7c00,
+                }
+                sf(width) | word | or_zr(rm) << 16 | or_zr(rn) << 5 | or_zr(rd)
             },
             .Logical(op:, rd:, rn:, mask:) => {
                 let word = match op {
@@ -542,12 +545,12 @@ impl Inst {
                 }
                 word | mask.fields() | or_zr(rn) << 5
             },
-            .MulAdd(op:, rd:, rn:, rm:, ra:) => {
+            .MulAdd(width:, op:, rd:, rn:, rm:, ra:) => {
                 let word: u64 = match op {
-                    .Madd => 0x9b00_0000,
-                    .Msub => 0x9b00_8000,
+                    .Madd => 0x1b00_0000,
+                    .Msub => 0x1b00_8000,
                 }
-                word | or_zr(rm) << 16 | or_zr(ra) << 10 | or_zr(rn) << 5 | or_zr(rd)
+                sf(width) | word | or_zr(rm) << 16 | or_zr(ra) << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
             .Bitfield(extension:, rd:, rn:, immr:, imms:) => {
                 assert(immr < 64)
@@ -752,6 +755,15 @@ impl Inst {
                 0x1e22_4000 | size_field(from) | to << 15 | fp(rn) << 5 | fp(rd)
             },
         }
+    }
+}
+
+/// The size flag of an integer instruction.
+fn sf(width: Width) -> u64 {
+    match width {
+        .W => 0,
+        .X => 1 << 31,
+        _ => panic("arithmetic takes 32 or 64 bits"),
     }
 }
 

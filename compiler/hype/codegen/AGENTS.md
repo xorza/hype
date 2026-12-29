@@ -8,6 +8,9 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **What an architecture asks is one trait, `Machine`**, and nothing outside its folder names a register or an instruction.
 - **Selection stands beside the form.** `Selected` says which instructions are left and what each asks of the registers, and
   `Plan` where each value is. So the form knows no machine, and `ir` holds it to one set of rules.
+- **Keep the selected operation and its inputs in one record.** [Cranelift](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/codegen/src/machinst/vcode.rs#L106-L115) records inputs for allocation too. [Decoding them again](../../../docs/research/2026-12-29-compiler-passes.md#selected-operands) at each use costs instructions, and a separate vector grows in lockstep with the operations.
+- **A register set yields the lowest remaining bit**, as [Go](https://go.dev/src/cmd/compile/internal/ssa/regalloc.go#L188) picks a register. A cursor that checks the intervening bits
+  [costs time in sparse sets](../../../docs/research/2026-12-29-compiler-passes.md#register-sets), and the order of the registers affects the plan.
 - **One walk over the blocks gives registers**, and frees the one whose value is read farthest ahead, a loop counting as
   far, as [Go's](https://go.dev/src/cmd/compile/internal/ssa/regalloc.go). A value that leaves its register is written to
   memory once, where it is given, and the ways between blocks move what differs. Refused: spilling first and registers
@@ -22,6 +25,10 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/AMD64.rules) has it by `canMergeLoad`: most checks of an index compare it with a length in memory. That is
   [1.7% of the code and 3.5% of the instructions](../../../docs/research/2026-12-29-backend-measured.md#loads-that-a-test-does) of the compiler. The search looks 16 instructions back.
   Cost: a debugger shows a variable that only such a test reads as "optimized out".
+- **Arithmetic on x86-64 can read a load under the same conditions as a comparison**, as in
+  [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/AMD64.rules). A separate load [costs a register and an instruction](../../../docs/research/2026-12-29-integer-code.md#arithmetic-with-memory), but subtraction keeps the order of its operands and every access retains its width.
+- **A comparison can read a narrow operand from memory** where the other is already extended the same way.
+  Sign extension preserves both orders, zero extension only unsigned order, so [a separate extending load and full comparison](../../../docs/research/2026-12-29-integer-code.md#comparisons-with-memory) are needed where the proof fails.
 - **A call keeps `rbx` and `r12` to `r15` on x86-64, and `x19` to `x28` on aarch64**, as each system's own rule. Refused:
   none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
   cost". A thread's start, which a system calls, saves for macOS all that it asks, and nothing for Windows, as it ends the
@@ -42,9 +49,14 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **Every function keeps its frame record, and saves registers right below it**, those of floats too, so where each is from the
   frame pointer is no matter of the frame's size, and [what is said of them](../link/AGENTS.md) is the same for all functions that save alike. The one
   that prints a panic saves the two it writes to, though it never returns, as a debugger shows its caller by them.
+- **The plan holds the predecessors of its blocks.** Allocation and debug locations use the same edges, so finding them twice
+  [repeated the work](../../../docs/research/2026-12-29-compiler-passes.md#predecessors-for-debug-locations). As with [LLVM analyses](https://llvm.org/docs/NewPassManager.html), a new graph needs a new result.
+- **Debug locations track occupied registers in a mask**, as [Go](https://go.dev/src/cmd/compile/internal/ssa/debug.go#L158) does for a variable.
+  Keeping the values by register [avoids growing lists for side edges](../../../docs/research/2026-12-29-compiler-passes.md#registers-in-debug-locations), and walking the set in order preserves the choice among copies.
 - **Where a variable is as the code runs is found once the code is written**: `Locator` runs the plan's steps on the names of the values, as the
   checker of a plan does, and what the marks say of a value is where that value is. So neither the registers nor the assembler know of it. It is in the
   value's memory where that has it, as it stays there over a call.
+- **Build the debug dominator tree only for a single definition that may reach a later block.** The entry dominates every block, so [finding its subtree](../../../docs/research/2026-12-29-compiler-passes.md#dominance-for-debug-locations) gives no information. A value that has already gone stays unavailable.
 - **What each variable is as a block starts is kept where that differs from the end of the block before it**, so the memory grows with the
   function's length. The time takes each variable's blocks once, 0.1 s for a function of 2,000 locals.
 - **What a step writes is lost one byte into it**, so a debugger that stands at the instruction shows what was there, and one that looks for a caller's
@@ -66,6 +78,8 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time on x86-64 and 16 on
   aarch64, and ends with [a chunk that may hold some bytes of the one before](../../../docs/research/2026-12-23-optimizing-backend.md#the-end-of-a-copy-on-aarch64); an atomic
   operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.
+- **On x86-64 end a copy with the smallest chunk that covers the remaining bytes.** Reading across two recent stores can [stall a load](../../../docs/research/2026-12-29-copies.md#the-last-chunk-on-x86-64).
+  A loop keeps a vector for the last chunk where it still needs its counter for the address.
 - **A vector is in a float's register, 16 bytes or 32, and is spilled at its own size**, read at any address. So none lives across a
   call, as no float does, and a move says of which class it is, as one through a general register would lose most of it.
 - **The instructions of a vector's operation are held to its body in `core`** by `tests/cases/run/simd_instructions.hype`, for each type and several
@@ -74,6 +88,12 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   that a copy wrote. One, from an integer, keeps the upper half of its result, which is cleared before it. Only what goes to C, by a call or a return, clears those halves first. Refused: clearing them before every
   call and return, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86VZeroUpper.cpp) does for
   callers that may have the older form, which no function here has.
+- **On AArch64 use W registers for `u32` sums, differences and wrapping products.**
+  [The width](https://www.scs.stanford.edu/~zyedidia/arm64/adds_addsub_shift.html) sets the carry for the sum and clears the upper half of the result, saving [a test or an extension](../../../docs/research/2026-12-29-integer-code.md#unsigned-arithmetic-on-aarch64).
+- **Only the field naming a byte can require an empty REX prefix on x86-64.** [Intel, volume 2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) changes registers 4 through 7 from high to low bytes in its presence.
+  Testing the memory base or the destination of a zero extension too [wasted a byte](../../../docs/research/2026-12-29-integer-code.md#byte-registers-on-x86-64).
+- **On x86-64 a 32-bit sum or difference uses 32-bit operands**, including negation for division by minus one.
+  [The arithmetic flags](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) give the exact overflow or borrow, and widening first would [add a range check](../../../docs/research/2026-12-29-integer-code.md#sums-on-x86-64).
 - **A number of 32 bits or fewer is divided by the instruction of 32 bits on x86-64**, and what a sign needs spread over the register after:
   [40% less time](../../../docs/research/2026-12-23-optimizing-backend.md#numbers-on-x86-64) in a loop of divisions.
 - **The blocks are written in the form's order.** Refused, as
@@ -85,6 +105,8 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **A comparison that only asks whether a number has a bit from one on is a shift of it**, as that with 2^61 - 1 before a list grows, where no instruction holds the number: on x86-64 7 bytes for 13, and [0.2% of the compiler](../../../docs/research/2026-12-29-backend-measured.md#what-is-known-of-numbers). LLVM does
   [so](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/SelectionDAG/TargetLowering.cpp) too.
 - **On x86-64 a zero is an `xor`**, which changes the flags. So nothing makes a constant between a comparison and what reads its flags.
+- **Branch straight to the destination of an empty jump.** As in [LLVM](https://llvm.org/doxygen/BranchFolding_8cpp_source.html#l01613), reversing the fall-through can [save a jump](../../../docs/research/2026-12-29-branches.md#a-branch-over-a-jump).
+  The emitter knows which edges move values, so it can leave those alone and keep each block's position for the debugger.
 - **A branch on x86-64 takes 2 bytes where that reaches, and one to what follows it none**, 6% of the compiler's code. All are written long, and once the function is whole each is taken for short, those that do not reach grow, and again until none does. One that grew stays long, so it ends; after 16 rounds, my own number, all are left
   long. What fills up before a loop is as long as each round asks. The bytes move once, and each place that is held with them. Refused: short from the start and written again where one does not reach, which selects and encodes a function several times.
 - **`build --verify` runs a function's steps on the names of its values**, as [Cranelift's

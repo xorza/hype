@@ -107,7 +107,7 @@ pub fn largest_positive(ty: IntType) -> u64 {
 }
 
 /// Whether a word is a number of the type already, extended as it is.
-fn is_extended(function: &Function, ty: IntType, value: ValueId) -> bool {
+export fn is_extended(function: &Function, ty: IntType, value: ValueId) -> bool {
     if bound(function, value) <= largest_positive(ty) {
         return true
     }

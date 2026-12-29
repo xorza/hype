@@ -11,6 +11,7 @@ use ir.lanes.{Lanes, VectorOp}
 use machine.{Place, Step, fp, given, given_fp}
 use reg.{FpReg, Reg}
 use sema.value.bin_op.BinOp
+use width.Width
 
 comptime ONES: u64 = 0xffff_ffff_ffff_ffff
 
@@ -307,7 +308,9 @@ impl Writer {
         let lowest = Mask.new(lowest) else { panic("the bits are as far apart") }
         self.asm.push(Inst.Logical(op: LogicalOp.And, rd: TEMP, rn: TEMP, mask: lowest))
         self.asm.mov_imm(TEMP2, by)
-        self.asm.push(Inst.MulAdd(op: MulAddOp.Madd, rd: TEMP, rn: TEMP, rm: TEMP2, ra: ZR))
+        self.asm.push(
+            Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd: TEMP, rn: TEMP, rm: TEMP2, ra: ZR),
+        )
         self.asm.push(
             Inst.Bitfield(extension: Extension.Zero, rd:, rn: TEMP, immr: 64 - step, imms: 63),
         )

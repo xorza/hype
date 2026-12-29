@@ -8,7 +8,7 @@ use reg_set.{NO_REGS, RegSet}
 /// What an instruction, or a block's end, asks of the registers.
 @derive(Copy)
 pub struct Needs {
-    /// The load that a test does itself.
+    /// The load folded into this instruction.
     pub loaded: Option<Loaded>,
     /// Of each value it reads by itself, in turn: those that [`Selected.own`](select.Selected.own) gives.
     pub operands: Array<Need, 3>,
@@ -20,11 +20,11 @@ pub struct Needs {
     pub lost: RegSet,
 }
 
-/// A load that is no instruction of its own, as the test that alone reads it compares what is in memory.
+/// A load folded into the instruction that alone reads it.
 @derive(Copy)
 pub struct Loaded {
     pub load: ValueId,
-    /// Whether it is the first of the two values compared.
+    /// Whether it is the first operand.
     pub is_first: bool,
 }
 

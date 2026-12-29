@@ -1,0 +1,159 @@
+//! Branches over the same 16 values, grouped, in order or shuffled.
+
+@when(test || bench) module
+
+use bench.{Bench, hidden}
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use random.{Random, SeededRandom}
+
+comptime COUNT: usize = 65_536
+
+@derive(Copy)
+enum Order { Grouped, Repeating, Shuffled }
+
+fn input(heap: Heap, order: Order, stride: usize) -> Vec<u8> {
+    mut values: Vec<u8> = Vec.new(heap)
+    values.reserve(COUNT)
+    for nth in 0..COUNT {
+        let index = match order {
+            .Grouped => nth / (COUNT / 16),
+            .Repeating | .Shuffled => nth % 16,
+        }
+        values.push(u8.from(index * stride))
+    }
+    if order is .Shuffled {
+        with Random = SeededRandom.new(7) { Random.shuffle(values.as_mut_slice()) }
+    }
+    values.move()
+}
+
+fn clamped(values: &[u8], limit: u8) -> u64 {
+    mut sum = 0_u64
+    for value in values {
+        sum += u64.from(min(*value, limit))
+    }
+    sum
+}
+
+fn in_range(values: &[u8]) -> u64 {
+    mut count = 0_u64
+    for value in values {
+        if *value is 1 | 2 | 3 | 4 {
+            count += 1
+        }
+    }
+    count
+}
+
+fn execute(values: &[u8]) -> u64 {
+    mut word = 1_u64
+    for value in values {
+        word = match *value {
+            0 => word.wrapping_add(3),
+            1 => word ^ 7,
+            2 => word >> 2,
+            3 => word.wrapping_mul(5),
+            4 => word.wrapping_sub(9),
+            5 => word | 2,
+            6 => word & 255,
+            7 => word << 3,
+            8 => word.wrapping_add(19),
+            9 => word ^ 37,
+            10 => word >> 1,
+            11 => word.wrapping_mul(11),
+            12 => word.wrapping_sub(1),
+            13 => word | 64,
+            14 => word & 63,
+            15 => word << 2,
+            _ => 0,
+        }
+    }
+    word
+}
+
+fn sparse(values: &[u8]) -> u64 {
+    mut sum = 0_u64
+    for value in values {
+        sum += match *value {
+            0 => 11,
+            13 => 7,
+            26 => 13,
+            39 => 8,
+            52 => 1,
+            65 => 2,
+            78 => 3,
+            91 => 12,
+            104 => 9,
+            117 => 15,
+            130 => 4,
+            143 => 0,
+            156 => 14,
+            169 => 10,
+            182 => 5,
+            195 => 6,
+            _ => 16,
+        }
+    }
+    sum
+}
+
+test "each batch covers all sixteen cases" fn(heap: Heap) {
+    for order in &[Order.Grouped, Order.Repeating, Order.Shuffled] {
+        let values = input(heap, *order, 1)
+        // Each of the 16 values occurs 4,096 times. Nine reach the limit.
+        assert(clamped(values.as_slice(), 7) == (21 + 9 * 7) * 4_096)
+        assert(in_range(values.as_slice()) == 4 * 4_096)
+    }
+    // The sparse results are a permutation of 0 through 15.
+    assert(sparse(input(heap, Order.Shuffled, 13).as_slice()) == 120 * 4_096)
+    let values = input(heap, Order.Repeating, 1)
+    // After the first eight operations the word is 247 << 3. The next four give
+    // ((1,995 ^ 37) >> 1) * 11 = 11,165. Its predecessor has low six bits 28.
+    assert(execute(&values[..16]) == 28 * 4)
+    assert(execute(&[16]) == 0)
+    assert(sparse(&[16]) == 16)
+}
+
+bench "clamp grouped bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Grouped, 1)
+    bench.run(|| clamped(values.as_slice(), hidden(7)))
+}
+
+bench "clamp shuffled bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Shuffled, 1)
+    bench.run(|| clamped(values.as_slice(), hidden(7)))
+}
+
+bench "range grouped bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Grouped, 1)
+    bench.run(|| in_range(values.as_slice()))
+}
+
+bench "range shuffled bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Shuffled, 1)
+    bench.run(|| in_range(values.as_slice()))
+}
+
+bench "dispatch grouped bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Grouped, 1)
+    bench.run(|| execute(values.as_slice()))
+}
+
+bench "dispatch repeating bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Repeating, 1)
+    bench.run(|| execute(values.as_slice()))
+}
+
+bench "dispatch shuffled bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Shuffled, 1)
+    bench.run(|| execute(values.as_slice()))
+}
+
+bench "dispatch sparse bytes" fn(heap: Heap, bench: Bench) {
+    let values = input(heap, Order.Shuffled, 13)
+    bench.run(|| sparse(values.as_slice()))
+}

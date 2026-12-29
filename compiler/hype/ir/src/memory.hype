@@ -122,8 +122,8 @@ impl Memory {
         Found.At(at)
     }
 
-    /// Where the bytes a copy to `to` is given at `from` were copied from, seen through each copy before
-    /// but none from what the write of `to` may change.
+    /// Follows earlier copies to an address apart from `to`, or to `to` itself where the bytes
+    /// are already in place. A partial overlap needs the intervening copy.
     pub fn origin(
         self: &Self,
         function: &Function,
@@ -134,6 +134,9 @@ impl Memory {
         mut at = from
         for _ in 0..COPIES_MAX {
             let source = self.source(at, to.size) else { break }
+            if source == to.to {
+                return source
+            }
             if !is_apart(function, params, Written(to: source, size: to.size), to) {
                 break
             }
@@ -173,9 +176,8 @@ impl Memory {
 
     /// Says that bytes are those at another address from now on, once they were written.
     pub fn learn_copy(self: &mut Self, to: Address, from: Address, size: u64) {
-        if to != from {
-            self.add(to, Has.Copied(from:, size:))
-        }
+        assert(to != from)
+        self.add(to, Has.Copied(from:, size:))
     }
 
     /// Says that nothing of use is in these bytes from now on, once that was said to be written.

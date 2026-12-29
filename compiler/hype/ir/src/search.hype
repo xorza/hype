@@ -15,6 +15,8 @@ use preds.Preds
 use run.{Ended, trace}
 use simplify.constant
 use syntax.node.NodeId
+use variable.{Bytes, Mark, Named, Reach, Shown, Variable}
+use verify.{Stage, verify}
 
 pub struct Searcher {
     preds: Preds,
@@ -24,7 +26,7 @@ pub struct Searcher {
     /// The different things that cases do.
     kinds: Vec<Kind>,
     /// Where all words lead, each part of them from the least one it has to the next part.
-    parts: Vec<Case>,
+    parts: Vec<Part>,
     /// The blocks of the chain after its first.
     later: Vec<BlockId>,
     /// Whether each block is one after the first of a chain that was taken, by its index: nothing
@@ -33,7 +35,10 @@ pub struct Searcher {
 }
 
 @derive(Copy)
-struct Case { word: u64, to: BlockId }
+struct Case { word: u64, to: BlockId, joined: BlockId }
+
+@derive(Copy)
+struct Part { word: u64, to: BlockId }
 
 /// A case that others do the same as, and how many do.
 @derive(Copy)
@@ -81,14 +86,25 @@ impl Searcher {
 
     /// Changes the chains of so many cases at least, and those of which some are joined.
     fn run(self: &mut Self, function: &mut Function, tests_min: Option<usize>) -> bool {
-        self.preds.find(function)
-        self.are_parts.refill(function.blocks.len(), false)
+        if function.blocks.len() < JOINED_MIN {
+            return false
+        }
+        mut is_ready = false
         mut is_any = false
         for id in function.blocks.ids() {
-            if self.are_parts[id.index()] {
+            if is_ready && self.are_parts[id.index()] {
                 continue
             }
             let head = link(function, id) else { continue }
+            if !is_ready {
+                let second = link(function, head.other) else { continue }
+                if second.value != head.value {
+                    continue
+                }
+                self.preds.find(function)
+                self.are_parts.refill(function.blocks.len(), false)
+                is_ready = true
+            }
             // It is a part of the one before.
             if self.is_inside(function, id) &&
                     link(function, self.preds.of(id)[0]) is Some(before) &&
@@ -106,12 +122,15 @@ impl Searcher {
             if !is_searched && !is_joined {
                 continue
             }
-            self.divide(other)
+            self.divide(function, other)
             let origin = function.blocks[id].origin
             let end = self.test(function, head.value, origin, 0, self.parts.len())
             function.blocks[id].end = end
             for part in &self.later {
                 self.are_parts[part.index()] = true
+                if function.blocks[*part].marks.is_empty() {
+                    continue
+                }
                 for to in &self.parts {
                     function.forget(to.to, *part)
                 }
@@ -158,18 +177,15 @@ impl Searcher {
             let case = self.cases[nth]
             mut found: Option<usize> = None
             for kind in 0..self.kinds.len() {
-                if found is None && is_alike(function, &self.preds, self.kinds[kind].case, case) {
+                if is_alike(function, &self.preds, self.kinds[kind].case, case) {
                     found = Some(kind)
+                    break
                 }
             }
             match found {
                 Some(kind) => {
                     self.kinds[kind].count += 1
-                    let to = self.kinds[kind].case.to
-                    if to != case.to {
-                        function.forget_both(to, case.to)
-                    }
-                    self.cases[nth].to = to
+                    self.cases[nth].joined = self.kinds[kind].case.to
                 },
                 None if self.kinds.len() < KINDS_MAX => self.kinds.push(Kind(case:, count: 1)),
                 None => { },
@@ -191,7 +207,7 @@ impl Searcher {
     }
 
     /// Divides all words by where they lead.
-    fn divide(self: &mut Self, other: BlockId) {
+    fn divide(self: &mut Self, function: &mut Function, other: BlockId) {
         self.parts.clear()
         // The least word of no case yet.
         mut next: Option<u64> = Some(0)
@@ -202,13 +218,17 @@ impl Searcher {
                 continue
             }
             if case.word > from {
-                add(&mut self.parts, Case(word: from, to: other))
+                add(&mut self.parts, Part(word: from, to: other))
             }
-            add(&mut self.parts, *case)
+            // Only a chain that will replace the tests can lose a location.
+            if case.joined != case.to {
+                function.forget_both(case.joined, case.to)
+            }
+            add(&mut self.parts, Part(word: case.word, to: case.joined))
             next = (case.word != LAST).then(|| case.word + 1)
         }
         if next is Some(from) {
-            add(&mut self.parts, Case(word: from, to: other))
+            add(&mut self.parts, Part(word: from, to: other))
         }
     }
 
@@ -365,7 +385,7 @@ fn is_empty(function: &Function, id: BlockId) -> bool {
 }
 
 /// Adds a part, or makes the last one larger where both lead to one block.
-fn add(parts: &mut Vec<Case>, part: Case) {
+fn add(parts: &mut Vec<Part>, part: Part) {
     if parts.last() is Some(last) && last.to == part.to {
         return
     }
@@ -382,11 +402,12 @@ fn link(function: &Function, id: BlockId) -> Option<Link> {
         return None
     }
     let word = constant(function, test.rhs) else { return None }
-    match test.cond {
-        .Eq => Some(Link(value: test.lhs, case: Case(word:, to: yes), other: no)),
-        .Ne => Some(Link(value: test.lhs, case: Case(word:, to: no), other: yes)),
-        _ => None,
+    let (to:, other:) = match test.cond {
+        .Eq => (to: yes, other: no),
+        .Ne => (to: no, other: yes),
+        _ => return None,
     }
+    Some(Link(value: test.lhs, case: Case(word:, to:, joined: to), other:))
 }
 
 test "a chain is searched once" fn(heap: Heap) {
@@ -435,4 +456,80 @@ test "a chain is searched once" fn(heap: Heap) {
     assert(function.insts.len() == 1 + 8 + 9 + 15)
     // One for each test, and the 9 they lead to.
     assert(function.blocks.len() == 15 + 9)
+}
+
+test "only a chain that is taken can lose a debug location" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    let origin = function.origins.push(
+        Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
+    )
+    let variable = function.variables.push(
+        Variable(
+            instance: Id.new(0),
+            call: None,
+            named: Named.Captured(0),
+            size: 8,
+            reach: Reach.Own,
+            home: None,
+        ),
+    )
+    let lhs = ValueId.new(0)
+    for nth in 0..6_usize {
+        function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
+        let op = Op.Const(u64.from(nth) + 1)
+        let rhs = function.insts.push(Inst(op:, class: Class.Word, origin:))
+        let test = Test(cond: Cond.Eq, lhs:, rhs:)
+        let yes = BlockId.new(nth + 6)
+        let no = BlockId.new(if nth == 5 { 12 } else { nth + 1 })
+        function.end_block(End.Branch(test:, yes:, no:), origin)
+    }
+    // The six cases pass the same value on, but each knows another constant for the local.
+    for nth in 1..=6_u64 {
+        function.start_block(&[], origin).drop()
+        let value = function.insts.push(Inst(op: Op.Const(7), class: Class.Word, origin:))
+        function.marks.push(
+            Mark(
+                before: function.insts.len(),
+                variable:,
+                bytes: Bytes(offset: 0, size: 8),
+                shown: Shown.Const(nth),
+            ),
+        )
+        let args = function.push_list(&[value])
+        function.end_block(End.Jump(to: BlockId.new(13), args:), origin)
+    }
+    function.start_block(&[], origin).drop()
+    let other = function.push_list(&[lhs])
+    function.end_block(End.Return(other), origin)
+    let end = function.start_block(&[Class.Word], origin)
+    let result = function.push_list(&[ValueId.new(function.blocks[end].params.start())])
+    function.end_block(End.Return(result), origin)
+    assert(verify(heap, &function, Stage.Finished) is Ok(_))
+    mut searcher = Searcher.new(heap)
+    assert(!searcher.join(&mut function))
+    assert(function.marks.len() == 6)
+    for nth in 0..6_usize {
+        let marks = function.blocks[BlockId.new(nth + 6)].marks
+        assert(marks.len() == 1)
+        assert(function.marks[marks.start()].shown == Shown.Const(u64.from(nth) + 1))
+    }
+    assert(searcher.search(&mut function))
+    assert(verify(heap, &function, Stage.Between) is Ok(_))
+    mut count = 0_usize
+    for block in function.blocks.ids() {
+        for nth in function.blocks[block].marks {
+            assert(function.marks[nth].shown == Shown.Nowhere)
+            count += 1
+        }
+    }
+    assert(count == 6)
+    for (word:, expected:) in &[
+        (word: 0_u64, expected: 0_u64),
+        (word: 1, expected: 7),
+        (word: 6, expected: 7),
+        (word: 8, expected: 8),
+    ] {
+        let run = trace(heap, &function, &[*word])
+        assert(run.ended == Ended.Returned(Vec.from(heap, [*expected])))
+    }
 }

@@ -13,7 +13,7 @@ use core.map.Map
 use core.marker.Copy
 use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
-use ir.inst.{Class, Op, ValueId}
+use ir.inst.{Class, ValueId}
 use needs.{Need, Needs}
 use plan.{Action, Plan, Reads}
 use registers.Registers
@@ -254,7 +254,7 @@ impl Running {
 
     fn inst(self: &mut Self, value: ValueId) -> Result<(), Fault> {
         let needs = self.selected.needs[value.index()]
-        let op = self.selected.ops[value.index()]
+        let op = self.selected.insts[value.index()].op
         let reads = self.plan.reads[value.index()]
         if !(op is .Given(..)) {
             let operands = self.selected.own(op.operands(), needs)
@@ -324,6 +324,6 @@ impl Running {
 
     /// Whether any bits are the value.
     fn is_any(self: &Self, value: ValueId) -> bool {
-        self.function.insts[value].op == Op.Undefined
+        self.function.insts[value].op is .Undefined
     }
 }

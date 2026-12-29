@@ -120,7 +120,7 @@ local fn started(asm: &mut A64Assembler) {
     asm.load(Width.X, Extension.Zero, X0, Mem(base: SP, offset: 0))
     asm.address(X1, Mem(base: SP, offset: 8))
     asm.mov_imm(X2, 8)
-    asm.push(Inst.MulAdd(op: MulAddOp.Madd, rd: X2, rn: X0, rm: X2, ra: X1))
+    asm.push(Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd: X2, rn: X0, rm: X2, ra: X1))
     asm.address(X2, Mem(base: X2, offset: 8))
 }
 

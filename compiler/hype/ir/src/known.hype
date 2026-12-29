@@ -1,83 +1,190 @@
+use collections.id.Id
 use core.alloc.Heap
 use core.hash.{Hash, Hasher}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
+use core.panic.assert
 use core.vec.Vec
-use inst.{Class, Op, ValueId}
+use function.Function
+use inst.{Class, Cond, Inst, Op, Test, ValueId}
 
-/// The values of instructions, by what they do, which hold where a walk down the tree of dominators
-/// is: an equal one needs none of its own.
+/// Values available on the path down the dominator tree.
 pub struct KnownValues {
-    /// The last entry of each bucket. Their number is a power of two.
-    buckets: Vec<Option<usize>>,
+    /// One past each bucket's last entry, or zero. The bucket count is a power of two.
+    buckets: Vec<usize>,
     entries: Vec<Entry>,
+    /// Every branch on a word learns both values.
+    bits: Array<Option<ValueId>, 2>,
 }
 
 @derive(Copy)
+pub struct Mark { count: usize, bits: Array<Option<ValueId>, 2> }
+
+@derive(Copy)
 struct Entry {
-    op: Op,
-    class: Class,
     value: ValueId,
-    bucket: usize,
-    /// The one before it of its bucket.
-    next: Option<usize>,
+    hash: u32,
+    /// A branch can establish a comparison without writing it. Otherwise the value names its own key.
+    test: Option<Test>,
+    previous: usize,
 }
 
-/// The fewest buckets.
 comptime BUCKETS_MIN: usize = 64
+
+fn hash_of(op: &Op, class: Class) -> u32 {
+    mut hasher = Hasher.new()
+    op.hash(&mut hasher)
+    class.hash(&mut hasher)
+    // The high bits are the best mixed.
+    u32.from(hasher.finish() >> 32)
+}
 
 impl KnownValues {
     pub fn new(heap: Heap) -> Self {
-        KnownValues(buckets: Vec.new(heap), entries: Vec.new(heap))
+        KnownValues(buckets: Vec.new(heap), entries: Vec.new(heap), bits: [None, None])
     }
 
-    /// Forgets all, for a function of so many instructions.
     pub fn clear(self: &mut Self, insts: usize) {
         mut count = BUCKETS_MIN
         while count < insts {
             count *= 2
         }
-        self.buckets.refill(count, None)
+        self.buckets.refill(count, 0)
         self.entries.clear()
+        self.bits = [None, None]
     }
 
-    fn bucket(self: &Self, op: Op, class: Class) -> usize {
-        mut hasher = Hasher.new()
-        op.hash(&mut hasher)
-        class.hash(&mut hasher)
-        // The high bits are the best mixed.
-        usize.from(hasher.finish() >> 32) & (self.buckets.len() - 1)
+    fn bucket(self: &Self, hash: u32) -> usize {
+        usize.from(hash) & (self.buckets.len() - 1)
     }
 
-    /// The value of an equal instruction.
-    pub fn get(self: &Self, op: Op, class: Class) -> Option<ValueId> {
-        mut next = self.buckets[self.bucket(op, class)]
-        // The entries of one bucket.
-        while next is Some(nth) {
-            let entry = self.entries[nth]
-            if entry.op == op && entry.class == class {
+    fn find(self: &Self, function: &Function, op: &Op, class: Class, hash: u32) -> Option<ValueId> {
+        mut next = self.buckets[self.bucket(hash)]
+        // Each link points to an earlier entry.
+        while next != 0 {
+            let entry = &self.entries[next - 1]
+            next = entry.previous
+            if entry.hash != hash {
+                continue
+            }
+            let matches = match entry.test {
+                Some(test) => class == Class.Word && *op == Op.Compare(test),
+                None => {
+                    let inst = &function.insts[entry.value]
+                    inst.class == class && inst.op == *op
+                },
+            }
+            if matches {
                 return Some(entry.value)
             }
-            next = entry.next
         }
         None
     }
 
-    /// Adds a value, which hides an equal instruction's until it is taken away.
-    pub fn add(self: &mut Self, op: Op, class: Class, value: ValueId) {
-        let bucket = self.bucket(op, class)
-        self.entries.push(Entry(op:, class:, value:, bucket:, next: self.buckets[bucket]))
-        self.buckets[bucket] = Some(self.entries.len() - 1)
+    fn add(self: &mut Self, hash: u32, value: ValueId, test: Option<Test>) {
+        let bucket = self.bucket(hash)
+        self.entries.push(Entry(hash:, value:, test:, previous: self.buckets[bucket]))
+        self.buckets[bucket] = self.entries.len()
     }
 
-    pub fn len(self: &Self) -> usize {
-        self.entries.len()
-    }
-
-    /// Takes away what was added since there were `len`.
-    pub fn truncate(self: &mut Self, len: usize) {
-        while self.entries.len() > len {
-            let entry = self.entries.pop() else { return }
-            self.buckets[entry.bucket] = entry.next
+    /// Writes an instruction with no effects only on the first use in its scope.
+    pub fn intern(self: &mut Self, function: &mut Function, inst: Inst) -> ValueId {
+        if inst.op is .Const(word) && word <= 1 && inst.class == Class.Word {
+            let index = usize.from(word)
+            if self.bits[index] is Some(value) {
+                return value
+            }
+            let value = function.insts.push(inst)
+            self.bits[index] = Some(value)
+            return value
         }
+        let hash = hash_of(&inst.op, inst.class)
+        if self.find(function, &inst.op, inst.class, hash) is Some(value) {
+            return value
+        }
+        let value = function.insts.push(inst)
+        self.add(hash, value, None)
+        value
     }
+
+    pub fn compared(self: &Self, function: &Function, test: Test) -> Option<ValueId> {
+        let op = Op.Compare(test)
+        self.find(function, &op, Class.Word, hash_of(&op, Class.Word))
+    }
+
+    pub fn learn(self: &mut Self, test: Test, value: ValueId) {
+        self.add(hash_of(&Op.Compare(test), Class.Word), value, Some(test))
+    }
+
+    pub fn mark(self: &Self) -> Mark {
+        Mark(count: self.entries.len(), bits: self.bits)
+    }
+
+    pub fn truncate(self: &mut Self, mark: Mark) {
+        self.bits = mark.bits
+        for index in (mark.count..self.entries.len()).rev() {
+            let entry = &self.entries[index]
+            let bucket = self.bucket(entry.hash)
+            self.buckets[bucket] = entry.previous
+        }
+        self.entries.truncate(mark.count)
+    }
+}
+
+test "equal hashes keep distinct instructions and the innermost fact wins" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut known = KnownValues.new(heap)
+    known.clear(0)
+    let origin = Id.new(0)
+    let op = Op.Const(2)
+    let word = Inst(op:, class: Class.Word, origin:)
+    let two = known.intern(&mut function, word)
+    let hash = hash_of(&op, Class.Word)
+    let mark = known.mark()
+    let float = function.insts.push(Inst(op:, class: Class.F64, origin:))
+    let one = function.insts.push(Inst(op: Op.Const(1), class: Class.Word, origin:))
+    known.add(hash, float, None)
+    known.add(hash, one, None)
+    assert(known.intern(&mut function, word) == two)
+    assert(known.find(&function, &op, Class.F64, hash) == Some(float))
+    known.truncate(mark)
+    assert(known.find(&function, &op, Class.F64, hash) is None)
+    assert(known.intern(&mut function, word) == two)
+
+    let word = Inst(op: Op.Const(0), class: Class.Word, origin:)
+    let zero = known.intern(&mut function, word)
+    let test = Test(cond: Cond.Eq, lhs: two, rhs: one)
+    let compare = Inst(op: Op.Compare(test), class: Class.Word, origin:)
+    let value = known.intern(&mut function, compare)
+    let mark = known.mark()
+    known.learn(test, one)
+    known.learn(test.negated(), zero)
+    assert(known.intern(&mut function, compare) == one)
+    assert(known.compared(&function, test.negated()) == Some(zero))
+    known.truncate(mark)
+    assert(known.compared(&function, test) == Some(value))
+    assert(known.compared(&function, test.negated()) is None)
+    assert(function.insts.len() == 5)
+}
+
+test "zero and one belong to the scope that first wrote them" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut known = KnownValues.new(heap)
+    known.clear(0)
+    let origin = Id.new(0)
+    let zero = Inst(op: Op.Const(0), class: Class.Word, origin:)
+    let one = Inst(op: Op.Const(1), class: Class.Word, origin:)
+    assert(known.intern(&mut function, zero) == ValueId.new(0))
+    let outer = known.mark()
+    assert(known.intern(&mut function, one) == ValueId.new(1))
+    assert(known.intern(&mut function, zero) == ValueId.new(0))
+    assert(known.intern(&mut function, one) == ValueId.new(1))
+    let float = Inst(op: Op.Const(0), class: Class.F64, origin:)
+    assert(known.intern(&mut function, float) == ValueId.new(2))
+    known.truncate(outer)
+    assert(known.intern(&mut function, one) == ValueId.new(3))
+    assert(known.intern(&mut function, zero) == ValueId.new(0))
+    known.clear(0)
+    assert(known.intern(&mut function, zero) == ValueId.new(4))
+    assert(known.intern(&mut function, one) == ValueId.new(5))
 }

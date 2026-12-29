@@ -6,10 +6,12 @@ use core.marker.Copy
 use core.vec.Vec
 use ir.function.{BlockId, Function}
 use ir.inst.{Class, ValueId}
+use ir.preds.Preds
 
 /// Which registers a function's values are in, and what is written besides its instructions so that
 /// they are.
 pub struct Plan {
+    pub preds: Preds,
     /// What is written, in runs: that of a block up to its end, and that of a way on.
     pub actions: Vec<Action>,
     /// The run of each block, by its index.
@@ -72,6 +74,7 @@ pub enum Action {
 impl Plan {
     pub fn new(heap: Heap) -> Self {
         Plan(
+            preds: Preds.new(heap),
             actions: Vec.new(heap),
             blocks: Vec.new(heap),
             ways: Vec.new(heap),
@@ -92,14 +95,15 @@ impl Plan {
     pub fn start(self: &mut Self, function: &Function) {
         let insts = function.insts.len()
         let blocks = function.blocks.len()
+        self.preds.find(function)
         self.actions.clear()
-        self.blocks.refill(blocks, NO_RUN)
-        self.ways.refill(2 * blocks, NO_RUN)
-        self.starts.refill(blocks, NO_RUN)
+        self.blocks.resize(blocks, NO_RUN)
+        self.ways.resize(2 * blocks, NO_RUN)
+        self.starts.resize(blocks, NO_RUN)
         self.held.clear()
         self.given.refill(insts, None)
-        self.reads.refill(insts, NO_READS)
-        self.ends.refill(blocks, NO_READS)
+        self.reads.resize(insts, NO_READS)
+        self.ends.resize(blocks, NO_READS)
         self.spilled.clear()
         self.is_in_memory.refill(insts, false)
         self.came_on_stack.clear()
@@ -113,6 +117,39 @@ impl Plan {
             self.is_in_memory[value.index()] = true
             self.spilled.push(value)
         }
+    }
+
+    /// Where the next block jumps if a branch can go there directly and fall through to its other arm.
+    pub fn over(
+        self: &Self,
+        function: &Function,
+        id: BlockId,
+        yes: BlockId,
+        no: BlockId,
+    ) -> Option<BlockId> {
+        let next = id.index() + 1
+        let after = next + 1
+        let next = if yes.index() == next && no.index() == after {
+            yes
+        } else if no.index() == next && yes.index() == after {
+            no
+        } else {
+            return None
+        }
+        let block = &function.blocks[next]
+        let to = match block.end {
+            .Jump(to:, ..) if to.index() != after => to,
+            _ => return None,
+        }
+        // A branch can only target a block without parameters, but its edges can still move values.
+        if !self.blocks[next.index()].is_empty() ||
+                !self.way(next, 0).is_empty() ||
+                !self.way(id, 0).is_empty() ||
+                !self.way(id, 1).is_empty() ||
+                self.preds.of(next).len() != 1 {
+            return None
+        }
+        Some(to)
     }
 
     /// The run of one of the ways a block goes on.

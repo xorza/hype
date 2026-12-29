@@ -201,7 +201,15 @@ impl Machine for A64Assembler {
                     needs.operands[1] = Need.Any
                 }
             },
-            .Compare(test) | .Check(test:, ..) => return self.test_needs(function, test),
+            .Compare(test) | .Check(test:, ..) => {
+                if kind_of(function.insts[test.rhs].class) == RegKind.General {
+                    if constant(function, test.rhs) is Some(rhs) {
+                        if is_imm_either(rhs) || HighBits.of(function, test) is Some(_) {
+                            needs.operands[1] = Need.Inside
+                        }
+                    }
+                }
+            },
             .Load(from:, ..) => if from.index is None {
                 needs.operands[0] = base_need(function, from.base)
             },
@@ -234,23 +242,11 @@ impl Machine for A64Assembler {
         needs
     }
 
-    fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
-        mut needs = Needs.any()
-        if kind_of(function.insts[test.rhs].class) == RegKind.General {
-            if constant(function, test.rhs) is Some(rhs) {
-                if is_imm_either(rhs) || HighBits.of(function, test) is Some(_) {
-                    needs.operands[1] = Need.Inside
-                }
-            }
-        }
-        needs
-    }
-
     /// Only a load and a store reach memory.
-    fn tests_memory(
+    fn reads_memory(
         self: &Self,
         _function: &Function,
-        _test: Test,
+        _op: Op,
         _is_first: bool,
         _access: Access,
     ) -> bool {
@@ -537,7 +533,7 @@ impl Machine for A64Assembler {
     /// `adrp` and `add`.
     fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
         self.push_linked(Inst.Adrp(to), RelocationKind.AdrPage21, target)
-        let add = Inst.Imm(op: ImmOp.Add, rd: to, rn: to, imm: 0)
+        let add = Inst.Imm(width: Width.X, op: ImmOp.Add, rd: to, rn: to, imm: 0)
         self.push_linked(add, RelocationKind.AddLo12, target)
     }
 
@@ -682,7 +678,7 @@ impl A64Assembler {
 
     /// `rd = rn op rm`.
     local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
-        self.push(Inst.Binary(op:, rd:, rn:, rm:))
+        self.push(Inst.Binary(width: Width.X, op:, rd:, rn:, rm:))
     }
 
     /// Of its four 16-bit words, those that are not as most others are, all zeros or all ones: the
@@ -761,11 +757,11 @@ impl A64Assembler {
         let high = distance - low
         mut rn = base
         if high != 0 {
-            self.push(Inst.Imm(op:, rd:, rn:, imm: high))
+            self.push(Inst.Imm(width: Width.X, op:, rd:, rn:, imm: high))
             rn = rd
         }
         if low != 0 || high == 0 {
-            self.push(Inst.Imm(op:, rd:, rn:, imm: low))
+            self.push(Inst.Imm(width: Width.X, op:, rd:, rn:, imm: low))
         }
     }
 
@@ -897,7 +893,7 @@ impl A64Assembler {
             self.code.bind(step)
             self.address(SP, Mem(base: SP, offset: -i64.from(PROBE_STEP)))
             self.push(touch)
-            self.push(Inst.Imm(op: ImmOp.Subs, rd: TEMP, rn: TEMP, imm: 1))
+            self.push(Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: TEMP, rn: TEMP, imm: 1))
             self.branch_if(Cond.Ne, step)
         }
         if rest > 0 {
@@ -973,12 +969,12 @@ impl A64Assembler {
 
     /// `rd = lhs op rhs`, a sum or a difference: by the other operator where it holds the number that
     /// is less than zero.
-    fn sum(self: &mut Self, op: ImmOp, rd: Reg, lhs: Reg, rhs: Place) {
+    fn sum(self: &mut Self, width: Width, op: ImmOp, rd: Reg, lhs: Reg, rhs: Place) {
         if rhs is .Const(bits) && lhs != ZR {
             let is_held = is_imm(bits)
             let op = if is_held { op } else { op.turned() }
             let imm = if is_held { bits } else { 0_u64.wrapping_sub(bits) }
-            return self.push(Inst.Imm(op:, rd:, rn: lhs, imm:))
+            return self.push(Inst.Imm(width:, op:, rd:, rn: lhs, imm:))
         }
         let op = match op {
             .Add => BinaryOp.Add,
@@ -986,7 +982,7 @@ impl A64Assembler {
             .Sub => BinaryOp.Sub,
             .Subs => BinaryOp.Subs,
         }
-        self.arith(op, rd, lhs, word(rhs))
+        self.push(Inst.Binary(width:, op:, rd:, rn: lhs, rm: word(rhs)))
     }
 
     /// `rd = lhs op rhs`, for an operator that takes each bit by itself.
@@ -1010,9 +1006,6 @@ impl A64Assembler {
         self.arith(op, rd, lhs, word(rhs))
     }
 
-    /// An integer is held extended to 64 bits as its type says, so an operation on 64 bits gives the
-    /// exact result of a narrower type, which is then held to the type's range. `known` is the right
-    /// operand where it is a constant.
     fn int(
         self: &mut Self,
         op: BinOp,
@@ -1026,10 +1019,12 @@ impl A64Assembler {
         let rhs = places[1]
         let is_full = ty.bits() == 64
         let is_signed = is_signed(ty)
+        // A W result clears the upper half. A signed i32 would still need an extension.
+        let width = if !is_signed && ty.bits() == 32 { Width.W } else { Width.X }
         match op {
             .Add => {
-                self.sum(ImmOp.Adds, rd, lhs, rhs)
-                if is_full {
+                self.sum(width, ImmOp.Adds, rd, lhs, rhs)
+                if is_full || width == Width.W {
                     // The overflow of a signed one, and the carry of an unsigned one.
                     let cond = if is_signed { Cond.Vs } else { Cond.Hs }
                     self.check_if(cond, PanicKind.Overflow, site)
@@ -1038,7 +1033,7 @@ impl A64Assembler {
                 }
             },
             .Sub => {
-                self.sum(ImmOp.Subs, rd, lhs, rhs)
+                self.sum(width, ImmOp.Subs, rd, lhs, rhs)
                 if !is_signed {
                     // The borrow of any width.
                     self.check_if(Cond.Lo, PanicKind.Overflow, site)
@@ -1051,18 +1046,18 @@ impl A64Assembler {
             .Mul => self.multiply(ty, rd, lhs, word(rhs), site),
             .Div | .Rem => self.divide(op, ty, rd, lhs, word(rhs), known, site),
             .Shl | .Shr => self.shift(op, ty, rd, lhs, rhs),
-            // The low 64 bits of the result are the 64 bits' own, then the type's.
-            .AddWrapping => {
-                self.sum(ImmOp.Add, rd, lhs, rhs)
-                self.narrow(rd, ty)
-            },
-            .SubWrapping => {
-                self.sum(ImmOp.Sub, rd, lhs, rhs)
-                self.narrow(rd, ty)
-            },
-            .MulWrapping => {
-                self.push(Inst.MulAdd(op: MulAddOp.Madd, rd:, rn: lhs, rm: word(rhs), ra: ZR))
-                self.narrow(rd, ty)
+            .AddWrapping | .SubWrapping | .MulWrapping => {
+                if op == BinOp.MulWrapping {
+                    self.push(
+                        Inst.MulAdd(width:, op: MulAddOp.Madd, rd:, rn: lhs, rm: word(rhs), ra: ZR),
+                    )
+                } else {
+                    let op = if op == BinOp.AddWrapping { ImmOp.Add } else { ImmOp.Sub }
+                    self.sum(width, op, rd, lhs, rhs)
+                }
+                if width == Width.X {
+                    self.narrow(rd, ty)
+                }
             },
             .BitAnd => self.logical(LogicalOp.And, rd, lhs, rhs),
             .BitXor => self.logical(LogicalOp.Eor, rd, lhs, rhs),
@@ -1106,7 +1101,7 @@ impl A64Assembler {
     }
 
     fn multiply(self: &mut Self, ty: IntType, rd: Reg, lhs: Reg, rhs: Reg, site: &mut Site) {
-        let low = Inst.MulAdd(op: MulAddOp.Madd, rd:, rn: lhs, rm: rhs, ra: ZR)
+        let low = Inst.MulAdd(width: Width.X, op: MulAddOp.Madd, rd:, rn: lhs, rm: rhs, ra: ZR)
         if ty.bits() <= 32 {
             // 64 bits hold it.
             self.push(low)
@@ -1143,7 +1138,9 @@ impl A64Assembler {
             // The least value by -1 gives a quotient that wraps or is too wide, and the remainder 0
             // from either.
             self.arith(divide, TEMP, lhs, rhs)
-            self.push(Inst.MulAdd(op: MulAddOp.Msub, rd:, rn: TEMP, rm: rhs, ra: lhs))
+            self.push(
+                Inst.MulAdd(width: Width.X, op: MulAddOp.Msub, rd:, rn: TEMP, rm: rhs, ra: lhs),
+            )
             return
         }
         let is_by_minus_one = is_signed && match known {
@@ -1153,7 +1150,7 @@ impl A64Assembler {
         if is_by_minus_one && ty.bits() == 64 {
             // The least value by -1 is the one quotient 64 bits do not hold: `rhs + 1` is zero, and
             // then `lhs - 1` overflows.
-            self.push(Inst.Imm(op: ImmOp.Adds, rd: ZR, rn: rhs, imm: 1))
+            self.push(Inst.Imm(width: Width.X, op: ImmOp.Adds, rd: ZR, rn: rhs, imm: 1))
             self.push(Inst.Ccmp(rn: lhs, imm: 1, nzcv: 0, cond: Cond.Eq))
             self.check_if(Cond.Vs, PanicKind.Overflow, site)
         }
@@ -1193,7 +1190,7 @@ impl A64Assembler {
                 self.push(cmp_imm(TEMP, 0))
                 return if is_none { Cond.Eq } else { Cond.Ne }
             }
-            self.sum(ImmOp.Subs, ZR, word(places[0]), places[1])
+            self.sum(Width.X, ImmOp.Subs, ZR, word(places[0]), places[1])
             return Cond.of(test.cond)
         }
         self.push(Inst.Fcmp(size: FloatSize.of_class(class), rn: fp(places[0]), rm: fp(places[1])))
@@ -1274,7 +1271,7 @@ impl A64Assembler {
         let step = self.code.label()
         self.mov_imm(LR, whole)
         self.code.bind(step)
-        self.push(Inst.Imm(op: ImmOp.Subs, rd: LR, rn: LR, imm: 16))
+        self.push(Inst.Imm(width: Width.X, op: ImmOp.Subs, rd: LR, rn: LR, imm: 16))
         self.copy_indexed(FpWidth.Q, to, from)
         self.branch_if(Cond.Ne, step)
         if size > whole {

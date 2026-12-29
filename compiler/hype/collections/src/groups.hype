@@ -30,7 +30,7 @@ impl<T: Copy> Groups<T> {
             starts[nth] += before
         }
         let items = &mut self.items
-        items.refill(usize.from(starts[count + 1]), blank)
+        items.resize(usize.from(starts[count + 1]), blank)
         // Each start is moved to the end of its own, where the next one's is.
         each(|key, item| {
             let at = starts[key + 1]
@@ -70,10 +70,18 @@ test "items are in runs by their keys, in the order they came in" fn(heap: Heap)
     assert(groups.of(2).is_empty())
     assert(groups.of(3) == ['a', 'c'].as_slice())
     assert(groups.of(4).is_empty())
-    // What it had is gone.
     groups.fill(1, ' ', |give| give(0, 'f'))
     assert(groups.count() == 1)
     assert(groups.of(0) == ['f'].as_slice())
+    groups.fill(3, ' ', |give| {
+        give(2, 'g')
+        give(0, 'h')
+        give(2, 'i')
+    })
+    assert(groups.count() == 3)
+    assert(groups.of(0) == ['h'].as_slice())
+    assert(groups.of(1).is_empty())
+    assert(groups.of(2) == ['g', 'i'].as_slice())
     groups.fill(0, ' ', |_| { })
     assert(groups.count() == 0)
 }

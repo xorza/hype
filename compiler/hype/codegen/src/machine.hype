@@ -29,14 +29,11 @@ pub trait Machine {
     /// What an instruction asks of the registers, but a call, a system call and what a call gives.
     fn needs(self: &Self, function: &Function, op: Op) -> Needs
 
-    /// What a branch by a test asks.
-    fn test_needs(self: &Self, function: &Function, test: Test) -> Needs
-
-    /// Whether a test compares the first of its values, or the second, as it is in memory, where an `access` loads it.
-    fn tests_memory(
+    /// Whether the operand of a pair can be read from memory at its original width.
+    fn reads_memory(
         self: &Self,
         function: &Function,
-        test: Test,
+        op: Op,
         is_first: bool,
         access: Access,
     ) -> bool
@@ -161,12 +158,12 @@ pub struct Step {
     /// Where its result goes, for one that gives any.
     pub result: Option<AnyReg>,
     pub places: Places,
-    pub compared: Option<Compared>,
+    pub memory: Option<MemoryOperand>,
 }
 
-/// What a test compares as it is in memory. The places are those of the other value, then of the address.
+/// The places of a folded load are those of the other operand, then of the address.
 @derive(Copy)
-pub struct Compared { pub is_first: bool, pub access: Access, pub from: Address }
+pub struct MemoryOperand { pub is_first: bool, pub access: Access, pub from: Address }
 
 /// A test that a block ends by.
 @derive(Copy)
@@ -174,7 +171,7 @@ pub struct BranchStep {
     pub function: &Function,
     pub test: Test,
     pub places: Places,
-    pub compared: Option<Compared>,
+    pub memory: Option<MemoryOperand>,
 }
 
 /// Where an instruction reads each value of its own, in turn.

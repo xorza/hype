@@ -1,4 +1,4 @@
-use any_reg.AnyReg
+use any_reg.{AnyReg, REGS_MAX}
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -43,31 +43,23 @@ impl RegSet {
     }
 
     pub fn iter(self: Self) -> RegsOf {
-        RegsOf(left: self.bits, next: 0)
+        RegsOf(left: self.bits)
     }
 }
 
 /// Each register of a set, by its index.
-pub struct RegsOf {
-    /// Whether the set has each from `next` on, the lowest bit first.
-    left: u64,
-    next: u8,
-}
+pub struct RegsOf { left: u64 }
 
 impl Iterator for RegsOf {
     type Item = AnyReg
 
     fn next(self: &mut Self) -> Option<AnyReg> {
-        while self.left != 0 {
-            let reg = AnyReg.of(usize.from(self.next))
-            let has = self.left & 1 == 1
-            self.left >>= 1
-            self.next += 1
-            if has {
-                return Some(reg)
-            }
+        if self.left == 0 {
+            return None
         }
-        None
+        let reg = AnyReg.of(usize.from(self.left.trailing_zeros()))
+        self.left &= self.left - 1
+        Some(reg)
     }
 }
 
@@ -75,14 +67,29 @@ test "a set gives its registers in turn" {
     let first = AnyReg.general(Reg(number: 3))
     let last = AnyReg.float(FpReg(number: 31))
     mut set = RegSet.of(&[last, first])
-    assert(set.has(first) && set.has(last))
+    assert(set.has(first))
+    assert(set.has(last))
     assert(!set.has(AnyReg.general(Reg(number: 4))))
     mut regs = set.iter()
     assert(regs.next() == Some(first))
     assert(regs.next() == Some(last))
     assert(regs.next() == None)
-    // A float's register is told from the general one of its number.
-    assert(last.is_float() && last.index() == 63 && last.fp().number == 31)
-    assert(!first.is_float() && first.index() == 3 && first.reg().number == 3)
+    assert(last.is_float())
+    assert(last.index() == 63)
+    assert(last.fp().number == 31)
+    assert(!first.is_float())
+    assert(first.index() == 3)
+    assert(first.reg().number == 3)
     assert(NO_REGS.with_all(set) == set)
+
+    mut empty = NO_REGS.iter()
+    assert(empty.next() == None)
+    for nth in 0..REGS_MAX {
+        set.add(AnyReg.of(nth))
+    }
+    mut all = set.iter()
+    for nth in 0..REGS_MAX {
+        assert(all.next() == Some(AnyReg.of(nth)))
+    }
+    assert(all.next() == None)
 }

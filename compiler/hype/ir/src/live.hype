@@ -33,7 +33,7 @@ impl Live {
     pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
         let count = function.insts.len()
         self.are.refill(count, false)
-        self.blocks.refill(count, ENTRY)
+        self.blocks.resize(count, ENTRY)
         self.writes.clear()
         self.writes_of.refill(function.slots.len(), None)
         for id in function.blocks.ids() {
@@ -65,30 +65,32 @@ impl Live {
         // An instruction is marked once.
         loop {
             let value = self.waiting.pop() else { break }
-            let op = function.insts[value].op
-            if op is .Slot(slot) {
-                mut next = self.writes_of[slot.index()]
-                self.writes_of[slot.index()] = None
-                // Each is in one list.
-                while next is Some(nth) {
-                    let (inst:, next: after) = self.writes[nth]
-                    self.mark(inst)
-                    next = after
-                }
-                continue
-            }
-            if op != Op.Param {
-                let operands = op.operands()
-                self.mark_all(operands.own())
-                self.mark_all(function.list(operands.listed))
-                continue
-            }
-            let block = self.blocks[value.index()]
-            let nth = value.index() - function.blocks[block].params.start()
-            for pred in preds.of(block) {
-                if function.blocks[*pred].end is .Jump(args:, ..) {
-                    self.mark(function.list(args)[nth])
-                }
+            let op = &function.insts[value].op
+            match *op {
+                .Slot(slot) => {
+                    mut next = self.writes_of[slot.index()]
+                    self.writes_of[slot.index()] = None
+                    // Each write is in one list.
+                    while next is Some(nth) {
+                        let (inst:, next: after) = self.writes[nth]
+                        self.mark(inst)
+                        next = after
+                    }
+                },
+                .Param => {
+                    let block = self.blocks[value.index()]
+                    let nth = value.index() - function.blocks[block].params.start()
+                    for pred in preds.of(block) {
+                        if function.blocks[*pred].end is .Jump(args:, ..) {
+                            self.mark(function.list(args)[nth])
+                        }
+                    }
+                },
+                _ => {
+                    let operands = op.operands()
+                    self.mark_all(operands.own())
+                    self.mark_all(function.list(operands.listed))
+                },
             }
         }
     }

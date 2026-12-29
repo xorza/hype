@@ -9,7 +9,7 @@ use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
-use machine.{BranchStep, Compared, Machine, Place, Places, Step}
+use machine.{BranchStep, Machine, MemoryOperand, Place, Places, Step}
 use names.{Item, Named, Names}
 use needs.{Loaded, Need, Needs}
 use plan.{Action, Plan, Reads}
@@ -99,8 +99,11 @@ impl<M: Machine> Emitter<M> {
             let below = self.frame.saved_float_below(nth)
             self.asm.code_mut().save(self.plan.saved_floats[nth], below)
         }
-        for block in function.blocks.ids() {
+        mut nth = 0_usize
+        while nth < function.blocks.len() {
+            let block = BlockId.new(nth)
             self.block(block)
+            nth = self.end(block)
         }
         self.buffers.spots.blocks_end = self.here()
         for nth in 0..self.buffers.aside.len() {
@@ -149,7 +152,6 @@ impl<M: Machine> Emitter<M> {
             }
         }
         self.buffers.spots.blocks.push(BlockSpot(start:, body:, end: self.here()))
-        self.end(id)
     }
 
     /// The code written next is of the instruction that the steps from `nth` on lead to, or of the
@@ -258,7 +260,7 @@ impl<M: Machine> Emitter<M> {
     fn inst(self: &mut Self, value: ValueId) {
         let program = self.program
         let inst = self.function.insts[value]
-        let op = self.selected.ops[value.index()]
+        let op = self.selected.insts[value.index()].op
         let reads = self.plan.reads[value.index()]
         match op {
             .Call(callee:, ..) => match callee {
@@ -303,11 +305,11 @@ impl<M: Machine> Emitter<M> {
                     class: inst.class,
                     result: self.plan.given[value.index()],
                     places: self.places(
-                        self.selected.own(op.operands(), needs).own(),
+                        self.selected.insts[value.index()].inputs.own(),
                         needs,
                         reads,
                     ),
-                    compared: self.compared(needs),
+                    memory: self.memory(needs),
                 )
                 self.asm.write(step, self.buffers.checks.at(value, inst.origin))
             },
@@ -328,12 +330,11 @@ impl<M: Machine> Emitter<M> {
         count
     }
 
-    /// What a test compares as it is in memory, where it does.
-    fn compared(self: &Self, needs: Needs) -> Option<Compared> {
+    fn memory(self: &Self, needs: Needs) -> Option<MemoryOperand> {
         let Loaded(load:, is_first:) = needs.loaded?
-        match self.selected.ops[load.index()] {
-            .Load(access:, from:) => Some(Compared(is_first:, access:, from:)),
-            _ => panic("a test does a load alone"),
+        match self.selected.insts[load.index()].op {
+            .Load(access:, from:) => Some(MemoryOperand(is_first:, access:, from:)),
+            _ => panic("only a load can be folded"),
         }
     }
 
@@ -357,9 +358,9 @@ impl<M: Machine> Emitter<M> {
     }
 
     /// The way on from a block, with no branch to what is written next.
-    fn end(self: &mut Self, id: BlockId) {
+    fn end(self: &mut Self, id: BlockId) -> usize {
         let block = self.function.blocks[id]
-        let next = BlockId.new(id.index() + 1)
+        let next = id.index() + 1
         match block.end {
             // A jump is no step of the program: it is of the one before. Where the function has none
             // yet, its body starts with what the jump moves, or a debugger would stop at the head of a
@@ -368,7 +369,7 @@ impl<M: Machine> Emitter<M> {
                 if id == ENTRY && self.plan.blocks[id.index()].is_empty() {
                     self.row(block.origin)
                 }
-                self.go(id, 0, to, next)
+                self.go(id, 0, to)
             },
             .Return(..) => {
                 self.row(block.origin)
@@ -395,10 +396,21 @@ impl<M: Machine> Emitter<M> {
                         needs,
                         reads,
                     ),
-                    compared: self.compared(needs),
+                    memory: self.memory(needs),
                 )
                 // The moves of one way stand here, and those of the other one aside.
-                let is_yes_next = yes == next
+                let is_yes_next = yes.index() == next
+                if self.plan.over(self.function, id, yes, no) is Some(to) {
+                    let fall = self.label(if is_yes_next { no } else { yes })
+                    let direct = self.label(to)
+                    if is_yes_next {
+                        self.asm.branch_by(step, direct, fall, false)
+                    } else {
+                        self.asm.branch_by(step, fall, direct, true)
+                    }
+                    self.block(if is_yes_next { yes } else { no })
+                    return next + 1
+                }
                 let here = self.asm.code_mut().label()
                 if is_yes_next {
                     let no = self.way_aside(id, 1, no)
@@ -408,15 +420,16 @@ impl<M: Machine> Emitter<M> {
                     self.asm.branch_by(step, yes, here, false)
                 }
                 self.asm.code_mut().bind(here)
-                if is_yes_next { self.go(id, 0, yes, next) } else { self.go(id, 1, no, next) }
+                if is_yes_next { self.go(id, 0, yes) } else { self.go(id, 1, no) }
             },
         }
+        next
     }
 
     /// Goes on by one of a block's ways.
-    fn go(self: &mut Self, id: BlockId, way: usize, to: BlockId, next: BlockId) {
+    fn go(self: &mut Self, id: BlockId, way: usize, to: BlockId) {
         self.moves(self.plan.way(id, way))
-        if to != next {
+        if to.index() != id.index() + 1 {
             self.asm.branch(self.label(to))
         }
     }

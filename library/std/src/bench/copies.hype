@@ -1,0 +1,119 @@
+//! Fixed-size copies between elements and through a temporary.
+
+@when(bench) module
+
+use bench.{Bench, hidden}
+use core.alloc.Heap
+use core.vec.Vec
+
+comptime COUNT: usize = 64
+
+fn copies<comptime SIZE: usize>(heap: Heap, bench: Bench, distance: usize) {
+    let item: Array<u8, SIZE> = Array.filled(7)
+    mut items = Vec.filled(heap, COUNT + distance, item)
+    bench.run(|| {
+        let to = hidden(distance)
+        for nth in 0..COUNT {
+            let value = items[nth]
+            items[to + nth] = value
+        }
+        hidden(items.as_slice()).drop()
+    })
+}
+
+bench "64 chained copies of 12 bytes" fn(heap: Heap, bench: Bench) {
+    copies<12>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 12 bytes" fn(heap: Heap, bench: Bench) {
+    copies<12>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 20 bytes" fn(heap: Heap, bench: Bench) {
+    copies<20>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 20 bytes" fn(heap: Heap, bench: Bench) {
+    copies<20>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 24 bytes" fn(heap: Heap, bench: Bench) {
+    copies<24>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 24 bytes" fn(heap: Heap, bench: Bench) {
+    copies<24>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 32 bytes" fn(heap: Heap, bench: Bench) {
+    copies<32>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 32 bytes" fn(heap: Heap, bench: Bench) {
+    copies<32>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 40 bytes" fn(heap: Heap, bench: Bench) {
+    copies<40>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 40 bytes" fn(heap: Heap, bench: Bench) {
+    copies<40>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 52 bytes" fn(heap: Heap, bench: Bench) {
+    copies<52>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 52 bytes" fn(heap: Heap, bench: Bench) {
+    copies<52>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 72 bytes" fn(heap: Heap, bench: Bench) {
+    copies<72>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 72 bytes" fn(heap: Heap, bench: Bench) {
+    copies<72>(heap, bench.move(), COUNT)
+}
+
+bench "64 chained copies of 136 bytes" fn(heap: Heap, bench: Bench) {
+    copies<136>(heap, bench.move(), 1)
+}
+
+bench "64 independent copies of 136 bytes" fn(heap: Heap, bench: Bench) {
+    copies<136>(heap, bench.move(), COUNT)
+}
+
+@cold
+fn select_row(rows: &mut Array<Array<u8, 10>, 2>, at: usize) {
+    let saved = *rows
+    if at == 0 { rows[1] = saved[0] } else { rows[1] = saved[1] }
+}
+
+fn select(bench: Bench, at: usize) {
+    mut rows: Array<Array<u8, 10>, 2> = [Array.filled(1), Array.filled(2)]
+    bench.run(|| {
+        select_row(&mut rows, hidden(at))
+        hidden(&rows).drop()
+    })
+}
+
+bench "keep a row of 10 bytes" fn(bench: Bench) {
+    select(bench.move(), 1)
+}
+
+bench "replace a row of 10 bytes" fn(bench: Bench) {
+    select(bench.move(), 0)
+}
+
+@cold
+fn second(rows: &Array<Array<u8, 10>, 2>) -> Array<u8, 10> {
+    let saved = *rows
+    saved[1]
+}
+
+bench "return a row of 10 bytes" fn(bench: Bench) {
+    let rows: Array<Array<u8, 10>, 2> = [Array.filled(1), Array.filled(2)]
+    bench.run(|| second(hidden(&rows)))
+}

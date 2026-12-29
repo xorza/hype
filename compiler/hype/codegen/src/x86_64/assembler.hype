@@ -16,12 +16,13 @@ use frame.RECORD_SIZE
 use high_bits.HighBits
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
-use ir.simplify.constant
+use ir.simplify.{constant, is_extended}
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{
-    BranchForm, BranchStep, Compared, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp,
+    BranchForm, BranchStep, Machine, Mem, MemoryOperand, Place, Places, Start, Step, fp, given,
+    given_fp,
 }
 use names.{Named, Names}
 use needs.{Need, Needs}
@@ -115,6 +116,10 @@ fn base_need(function: &Function, value: ValueId) -> Need {
 
 fn is_signed(ty: IntType) -> bool {
     ty.signedness() == Signedness.Signed
+}
+
+fn sum_width(ty: IntType) -> Width {
+    if ty.bits() == 32 { Width.W } else { Width.X }
 }
 
 /// Whether a product of two numbers of an unsigned type is held to it by the high half that `mul`
@@ -240,7 +245,14 @@ impl Machine for X64Assembler {
                     },
                 }
             },
-            .Compare(test) | .Check(test:, ..) => return self.test_needs(function, test),
+            .Compare(test) | .Check(test:, ..) => {
+                if kind_of(function.insts[test.rhs].class) == RegKind.General {
+                    if held(function, test.rhs) is Some(_) ||
+                            HighBits.of(function, test) is Some(_) {
+                        needs.operands[1] = Need.Inside
+                    }
+                }
+            },
             .Load(from:, ..) => needs.operands[0] = base_need(function, from.base),
             .Store(access:, to:, value:) => {
                 needs.operands[0] = base_need(function, to.base)
@@ -289,38 +301,48 @@ impl Machine for X64Assembler {
         needs
     }
 
-    fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
-        mut needs = Needs.any()
-        if kind_of(function.insts[test.rhs].class) == RegKind.General {
-            if held(function, test.rhs) is Some(_) || HighBits.of(function, test) is Some(_) {
-                needs.operands[1] = Need.Inside
-            }
-        }
-        needs
-    }
-
-    fn tests_memory(
+    fn reads_memory(
         self: &Self,
         function: &Function,
-        test: Test,
+        op: Op,
         is_first: bool,
         access: Access,
     ) -> bool {
+        let test = match op {
+            .Compare(test) | .Check(test:, ..) => test,
+            .Int(op:, ty:, ..) => {
+                if op is .BitAnd | .BitOr | .BitXor {
+                    return access == Access.Word
+                }
+                match op {
+                    .Add | .AddWrapping => { },
+                    .Sub | .SubWrapping if !is_first => { },
+                    _ => return false,
+                }
+                return match sum_width(ty) {
+                    .W => access is .I32 | .U32,
+                    .X => access == Access.Word,
+                    _ => panic("a sum takes 32 or 64 bits"),
+                }
+            },
+            _ => return false,
+        }
         if kind_of(function.insts[test.lhs].class) != RegKind.General {
             return false
         }
-        if is_first && constant(function, test.rhs) is Some(bits) {
-            return held(function, test.rhs) is Some(_) && match access {
-                .Word => true,
-                // As many bits are compared as are in memory, and what is loaded has no sign.
-                .U8 | .U32 => {
-                    let is_unsigned = test.cond is .Eq | .Ne | .Below | .BelowEq | .Above | .AboveEq
-                    is_unsigned && bits >> 8 * access.bytes() == 0
-                },
-                _ => false,
-            }
+        if access == Access.Word {
+            // A number tested by a shift has no immediate form in a comparison with memory.
+            return !is_first ||
+                constant(function, test.rhs) is None ||
+                held(function, test.rhs) is Some(_)
         }
-        access == Access.Word
+        let ty = access.int() else { return false }
+        // Sign extension preserves both orders. Zero extension preserves only the unsigned order.
+        if !is_signed(ty) && test.cond is .Lt | .Le | .Gt | .Ge {
+            return false
+        }
+        let other = if is_first { test.rhs } else { test.lhs }
+        is_extended(function, ty, other)
     }
 
     fn code(self: &Self) -> &Code {
@@ -382,12 +404,10 @@ impl Machine for X64Assembler {
     }
 
     fn write(self: &mut Self, step: Step, mut site: Site) {
-        let Step(function:, op:, class:, result:, places:, compared:) = step
+        let Step(function:, op:, class:, result:, places:, memory:) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
-                let rd = given(result)
-                let rhs = constant(function, rhs)
-                self.int(op, ty, rd, places, rhs, &mut site)
+                self.int(op, ty, &step, constant(function, rhs), &mut site)
             },
             .Float(op:, ..) => {
                 let op = match op {
@@ -464,11 +484,11 @@ impl Machine for X64Assembler {
                 }
             },
             .Compare(test) => {
-                let holds = self.flags(function, test, places, compared)
+                let holds = self.flags(function, test, places, memory)
                 self.set(given(result), holds)
             },
             .Check(test:, kind:) => {
-                let holds = self.flags(function, test, places, compared)
+                let holds = self.flags(function, test, places, memory)
                 let fails = site.label(&mut self.code, kind)
                 match holds {
                     .When(cond) => self.branch_if(cond.negated(), fails),
@@ -610,7 +630,7 @@ impl Machine for X64Assembler {
     }
 
     fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool) {
-        let holds = self.flags(step.function, step.test, step.places, step.compared)
+        let holds = self.flags(step.function, step.test, step.places, step.memory)
         match holds, is_yes_next {
             .When(cond), false => self.branch_if(cond, yes),
             .When(cond), true => self.branch_if(cond.negated(), no),
@@ -681,7 +701,7 @@ impl Machine for X64Assembler {
 
     fn frame_address(self: &mut Self, to: Reg, offset: u64) {
         let of = self.nearest(address.Address.past(RSP, i64.from(offset)))
-        self.push(Inst.Lea(rd: to, of:))
+        self.push(Inst.Lea(width: Width.X, rd: to, of:))
     }
 
     fn address_of(self: &mut Self, to: Reg, target: Id<Named>) {
@@ -805,12 +825,12 @@ impl X64Assembler {
 
     /// `rd = rd op rn`.
     local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
-        self.push(Inst.Binary(op:, rd:, rn:))
+        self.push(Inst.Binary(op:, width: Width.X, rd:, rn:))
     }
 
     /// `rd = rd op imm`.
     local fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
-        self.push(Inst.Imm(op:, rd:, imm:))
+        self.push(Inst.Imm(op:, width: Width.X, rd:, imm:))
     }
 
     local fn mov(self: &mut Self, rd: Reg, rn: Reg) {
@@ -866,7 +886,7 @@ impl X64Assembler {
     }
 
     local fn address(self: &mut Self, rd: Reg, mem: Mem) {
-        self.push(Inst.Lea(rd:, of: address.Address.past(mem.base, mem.offset)))
+        self.push(Inst.Lea(width: Width.X, rd:, of: address.Address.past(mem.base, mem.offset)))
     }
 
     /// Moves the stack pointer down by `size`, below `saved` bytes of registers, with a write to every
@@ -974,36 +994,53 @@ impl X64Assembler {
         self.check(Cond.Ne, PanicKind.Overflow, site)
     }
 
-    /// Panics where a sum or a difference in `rd`, whose flags are set, is past its type. The overflow
-    /// of a signed one, and of an unsigned one the carry of a sum and the borrow of a difference.
+    /// A native sum sets the carry or overflow flag. A narrower type needs a separate range check.
     fn check_sum(self: &mut Self, rd: Reg, ty: IntType, site: &mut Site) {
-        if ty.bits() < 64 {
+        if ty.bits() != 32 && ty.bits() != 64 {
             return self.check_fits(rd, ty, site)
         }
         let cond = if is_signed(ty) { Cond.O } else { Cond.B }
         self.check(cond, PanicKind.Overflow, site)
+        if ty.bits() == 32 && is_signed(ty) {
+            self.extend(rd, rd, ty)
+        }
     }
 
-    /// `rd = lhs op rhs`, for an operator whose first operand is its result. `is_symmetric` is of one
-    /// whose operands may change places.
-    fn binary(self: &mut Self, op: BinaryOp, is_symmetric: bool, rd: Reg, lhs: Reg, rhs: Place) {
-        let rhs = match rhs {
+    fn binary(self: &mut Self, op: BinaryOp, width: Width, rd: Reg, step: &Step) {
+        let places = step.places
+        let lhs = word(places[0])
+        if step.memory is Some(MemoryOperand(from:, ..)) {
+            mut at = self.reached(from, [places[1], places[2], places[2]])
+            // Copying the first operand must leave the address intact.
+            if rd != lhs && (at.base == rd || at.index is Some(index) && index.reg == rd) {
+                if op != BinaryOp.Sub {
+                    self.push(Inst.Load(width:, extension: Extension.Zero, rd:, from: at))
+                    return self.push(Inst.Binary(op:, width:, rd:, rn: lhs))
+                }
+                self.push(Inst.Lea(width: Width.X, rd: TEMP, of: at))
+                at = address.Address.past(TEMP, 0)
+            }
+            self.mov(rd, lhs)
+            return self.push(Inst.BinaryAt(op:, width:, rd:, at:))
+        }
+        let rhs = match places[1] {
             .Const(bits) => {
                 self.mov(rd, lhs)
-                return self.arith_imm(op, rd, i64.wrapping_from(bits))
+                return self.push(Inst.Imm(op:, width:, rd:, imm: i64.wrapping_from(bits)))
             },
-            _ => word(rhs),
+            rhs => word(rhs),
         }
-        if rd != rhs || lhs == rhs {
+        let rn = if rd != rhs || lhs == rhs {
             self.mov(rd, lhs)
-            self.arith(op, rd, rhs)
-        } else if is_symmetric {
-            self.arith(op, rd, lhs)
+            rhs
+        } else if op is .Add | .And | .Or | .Xor {
+            lhs
         } else {
             self.mov(TEMP, rhs)
             self.mov(rd, lhs)
-            self.arith(op, rd, TEMP)
+            TEMP
         }
+        self.push(Inst.Binary(op:, width:, rd:, rn:))
     }
 
     /// `rd = lhs * rhs`, its low 64 bits, and the overflow flag of a signed one.
@@ -1022,60 +1059,50 @@ impl X64Assembler {
         }
     }
 
-    /// An integer is held extended to 64 bits as its type says, so an operation on 64 bits gives the
-    /// exact result of a narrower type, which is then held to the type's range. `known` is the right
-    /// operand where it is a constant.
     fn int(
         self: &mut Self,
         op: BinOp,
         ty: IntType,
-        rd: Reg,
-        places: Places,
+        step: &Step,
         known: Option<u64>,
         site: &mut Site,
     ) {
+        let rd = given(step.result)
+        let places = step.places
         let (lhs:, rhs:) = (lhs: places[0], rhs: places[1])
         match op {
-            .Add | .AddWrapping => {
-                if op == BinOp.AddWrapping && ty.bits() == 64 && rd != word(lhs) {
-                    // In one instruction, which sets no flags.
+            .Add | .AddWrapping | .Sub | .SubWrapping => {
+                let width = sum_width(ty)
+                let extend = ty.bits() != 64 && (ty.bits() != 32 || is_signed(ty))
+                if op == BinOp.AddWrapping && !extend && step.memory is None && rd != word(lhs) {
                     match rhs {
                         .Const(bits) => {
                             let of = address.Address.past(word(lhs), i64.wrapping_from(bits))
-                            return self.push(Inst.Lea(rd:, of:))
+                            return self.push(Inst.Lea(width:, rd:, of:))
                         },
                         .Reg(reg) if rd != reg.reg() => {
                             mut of = address.Address.past(word(lhs), 0)
                             of.index = Some(Index(reg: reg.reg(), by: 1))
-                            return self.push(Inst.Lea(rd:, of:))
+                            return self.push(Inst.Lea(width:, rd:, of:))
                         },
                         _ => { },
                     }
                 }
-                self.binary(BinaryOp.Add, true, rd, word(lhs), rhs)
-                if op == BinOp.Add {
-                    self.check_sum(rd, ty, site)
-                } else if ty.bits() < 64 {
-                    self.extend(rd, rd, ty)
-                }
-            },
-            .Sub | .SubWrapping => {
-                if lhs is .Const(..) {
+                if op is .Add | .AddWrapping {
+                    self.binary(BinaryOp.Add, width, rd, step)
+                } else if lhs is .Const(..) {
                     self.mov(rd, word(rhs))
-                    // The carry flag is that of zero less the operand.
-                    self.push(Inst.Unary(op: UnaryOp.Neg, width: Width.X, rd:))
+                    self.push(Inst.Unary(op: UnaryOp.Neg, width:, rd:))
                 } else {
-                    self.binary(BinaryOp.Sub, false, rd, word(lhs), rhs)
+                    self.binary(BinaryOp.Sub, width, rd, step)
                 }
-                if op == BinOp.SubWrapping {
-                    if ty.bits() < 64 {
-                        self.extend(rd, rd, ty)
-                    }
-                } else if is_signed(ty) {
-                    self.check_sum(rd, ty, site)
-                } else {
-                    // The borrow of any width.
+                if op == BinOp.Sub && !is_signed(ty) {
+                    // Zero extension preserves borrow at every width.
                     self.check(Cond.B, PanicKind.Overflow, site)
+                } else if op is .Add | .Sub {
+                    self.check_sum(rd, ty, site)
+                } else if extend {
+                    self.extend(rd, rd, ty)
                 }
             },
             .Mul => self.multiply(ty, rd, places, site),
@@ -1101,11 +1128,11 @@ impl X64Assembler {
                 }
             },
             .BitAnd => {
-                self.binary(BinaryOp.And, true, rd, word(lhs), rhs)
+                self.binary(BinaryOp.And, Width.X, rd, step)
                 self.masked = Some((reg: rd, at: self.code.here()))
             },
-            .BitXor => self.binary(BinaryOp.Xor, true, rd, word(lhs), rhs),
-            .BitOr => self.binary(BinaryOp.Or, true, rd, word(lhs), rhs),
+            .BitXor => self.binary(BinaryOp.Xor, Width.X, rd, step),
+            .BitOr => self.binary(BinaryOp.Or, Width.X, rd, step),
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => panic("a comparison is a test"),
         }
     }
@@ -1162,7 +1189,7 @@ impl X64Assembler {
             if op == BinOp.Rem {
                 self.mov_imm(RDX, 0)
             } else {
-                self.push(Inst.Unary(op: UnaryOp.Neg, width: Width.X, rd: RAX))
+                self.push(Inst.Unary(op: UnaryOp.Neg, width: sum_width(ty), rd: RAX))
                 self.check_sum(RAX, ty, site)
             }
             self.branch(done)
@@ -1192,16 +1219,15 @@ impl X64Assembler {
         function: &Function,
         test: Test,
         places: Places,
-        compared: Option<Compared>,
+        memory: Option<MemoryOperand>,
     ) -> Holds {
-        if compared is Some(Compared(is_first:, access:, from:)) {
+        if memory is Some(MemoryOperand(is_first:, access:, from:)) {
             let at = self.reached(from, [places[1], places[2], places[2]])
+            let width = Width.of(access.bytes())
             self.push(match places[0] {
-                .Const(bits) => {
-                    let width = Width.of(access.bytes())
-                    Inst.CmpImmAt(width:, at:, imm: i64.wrapping_from(bits))
-                },
-                rn => Inst.CmpAt(rn: word(rn), at:, is_first:),
+                .Const(bits) => { Inst.CmpImmAt(width:, at:, imm: i64.wrapping_from(bits)) },
+                rn if is_first => Inst.CmpAt(width:, rn: word(rn), at:),
+                rd => Inst.BinaryAt(op: BinaryOp.Cmp, width:, rd: word(rd), at:),
             })
             return Holds.When(Cond.of(test.cond))
         }
@@ -1350,71 +1376,79 @@ impl X64Assembler {
         self.code.bind(done)
     }
 
-    /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 32 at a
-    /// time, then the last ones by a chunk that may hold some of those before.
+    /// Copies between addresses that are equal or whose bytes are apart.
     fn copy(self: &mut Self, to: address.Address, from: address.Address, size: u64) {
         let step = Block.B32.bytes()
         let whole = size / step * step
-        mut offset = 0_u64
         if size > COPY_UNROLLED_MAX {
-            // From the last to the first: where the next would be before the first, it ends.
             let next = self.code.label()
             let index = Some(Index(reg: TEMP, by: 1))
-            let to = address.Address(base: to.base, index:, offset: to.offset)
-            let from = address.Address(base: from.base, index:, offset: from.offset)
+            let target = address.Address(base: to.base, index:, offset: to.offset)
+            let source = address.Address(base: from.base, index:, offset: from.offset)
             self.mov_imm(TEMP, whole - step)
             self.code.bind(next)
-            self.copy_block(Block.B32, to, from)
+            self.copy_block(Block.B32, target, source)
             self.arith_imm(BinaryOp.Sub, TEMP, i64.from(step))
             self.branch_if(Cond.Ae, next)
-            if size > whole {
+            // A scalar tail needs the index register for the bytes. Keep using a vector
+            // where a displacement alone cannot reach the tail.
+            if size > whole &&
+                    (i32.checked_from(whole) is None ||
+                        !is_imm32(further(to, whole).offset) ||
+                        !is_imm32(further(from, whole).offset)) {
                 let block = if size - whole > 16 { Block.B32 } else { Block.B16 }
                 self.mov_imm(TEMP, size - block.bytes())
-                self.copy_block(block, to, from)
+                self.copy_block(block, target, source)
+                return
             }
-            return
-        }
-        while offset < whole {
-            self.copy_block(Block.B32, further(to, offset), further(from, offset))
-            offset += step
-        }
-        let rest = size - whole
-        if rest == 0 {
-            return
-        }
-        if size >= 16 {
-            if rest > 16 && whole == 0 {
-                self.copy_block(Block.B16, to, from)
-            }
-            let block = if rest > 16 && whole > 0 { Block.B32 } else { Block.B16 }
-            let last = size - block.bytes()
-            return self.copy_block(block, further(to, last), further(from, last))
-        }
-        // The widest chunk that is no wider than the rest, once from its start, and once to its end.
-        let width = if rest >= 8 {
-            Width.X
-        } else if rest >= 4 {
-            Width.W
-        } else if rest >= 2 {
-            Width.H
         } else {
-            Width.B
+            mut offset = 0_u64
+            while offset < whole {
+                self.copy_block(Block.B32, further(to, offset), further(from, offset))
+                offset += step
+            }
         }
-        self.copy_chunk(width, to, from)
-        if rest > width.bytes() {
-            let last = rest - width.bytes()
-            self.copy_chunk(width, further(to, last), further(from, last))
+        if size == whole {
+            return
         }
+        mut copied = whole
+        if copied == 0 {
+            copied = 1 << (63 - u64.from(size.leading_zeros()))
+            self.copy_chunk(copied, to, from)
+        }
+        if copied < size {
+            // The smallest power of two that covers the tail avoids overlapping stores
+            // whenever a later load could read each from one store.
+            let bytes = 1_u64 << (64 - u64.from((size - copied - 1).leading_zeros()))
+            let at = size - bytes
+            self.copy_chunk(bytes, further(to, at), further(from, at))
+        }
+    }
+
+    fn copy_chunk(self: &mut Self, bytes: u64, to: address.Address, from: address.Address) {
+        let block = match bytes {
+            32 => Block.B32,
+            16 => Block.B16,
+            _ => {
+                let width = Width.of(bytes)
+                self.push(
+                    Inst.Load(
+                        width:,
+                        extension: Extension.Zero,
+                        rd: TEMP,
+                        from: self.nearest(from),
+                    ),
+                )
+                self.push(Inst.Store(width:, rn: TEMP, to: self.nearest(to)))
+                return
+            },
+        }
+        self.copy_block(block, to, from)
     }
 
     fn copy_block(self: &mut Self, block: Block, to: address.Address, from: address.Address) {
         self.push(Inst.LoadBlock(block:, rd: FP_TEMP, from: self.nearest(from)))
         self.push(Inst.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(to)))
-    }
-
-    fn copy_chunk(self: &mut Self, width: Width, to: address.Address, from: address.Address) {
-        self.push(Inst.Load(width:, extension: Extension.Zero, rd: TEMP, from: self.nearest(from)))
-        self.push(Inst.Store(width:, rn: TEMP, to: self.nearest(to)))
     }
 }
 

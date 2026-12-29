@@ -4,7 +4,7 @@ use collections.id.{Id, NO_RUN, Run}
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use function.{Origin, Slot}
 use lanes.{Lanes, VectorOp}
 use name.Name
@@ -173,6 +173,16 @@ export enum Callee {
     Pointer(function: ValueId, ty: TyId),
     /// The one in a slot of the table at an address.
     Slot(table: ValueId, slot: u32),
+}
+
+impl Callee {
+    pub fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
+        match self {
+            .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
+            .Pointer(function:, ty:) => Callee.Pointer(function: now(function), ty:),
+            .Function(..) | .Extern(..) => self,
+        }
+    }
 }
 
 /// How a value lies in memory.
@@ -357,9 +367,10 @@ impl Address {
         Address(base:, index: None, offset: 0)
     }
 
-    fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+    fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
+        let base = now(self.base)
         let index = self.index.map(|index| Scaled(value: now(index.value), by: index.by))
-        Address(base: now(self.base), index:, offset: self.offset)
+        Address(base:, index:, offset: self.offset)
     }
 }
 
@@ -378,7 +389,7 @@ impl Test {
     }
 
     /// The test of what stands now for each value.
-    pub fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+    pub fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
         Test(cond: self.cond, lhs: now(self.lhs), rhs: now(self.rhs))
     }
 }
@@ -566,8 +577,8 @@ impl Op {
         self is .Call(..) | .MulWide(..)
     }
 
-    export fn operands(self: Self) -> Operands {
-        match self {
+    export fn operands(self: &Self) -> Operands {
+        match *self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
             .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) | .Vector(lhs:, rhs:, ..) => {
                 Operands.two(lhs, rhs)
@@ -620,8 +631,8 @@ impl Op {
         }
     }
 
-    /// The instruction of what stands now for each value it reads, but those of its list.
-    pub fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+    /// Maps its own operands in the order of [`Op.operands`], so values are made in that order.
+    pub fn by(self: Self, now: &mut fn(ValueId) -> ValueId) -> Self {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Syscall(..) => self,
             .Int(op:, ty:, lhs:, rhs:) => Op.Int(op:, ty:, lhs: now(lhs), rhs: now(rhs)),
@@ -653,8 +664,9 @@ impl Op {
             .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
             .Widened(is_upper:, value:) => Op.Widened(is_upper:, value: now(value)),
             .Narrowed(low:, high:) => {
+                let low = now(low)
                 let high = if high is Some(high) { Some(now(high)) } else { None }
-                Op.Narrowed(low: now(low), high:)
+                Op.Narrowed(low:, high:)
             },
             .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
             .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
@@ -675,14 +687,7 @@ impl Op {
             },
             .Check(test:, kind:) => Op.Check(test: test.by(now), kind:),
             .Holds(test) => Op.Holds(test.by(now)),
-            .Call(callee:, args:) => {
-                let callee = match callee {
-                    .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
-                    .Pointer(function:, ty:) => Callee.Pointer(function: now(function), ty:),
-                    .Function(..) | .Extern(..) => callee,
-                }
-                Op.Call(callee:, args:)
-            },
+            .Call(callee:, args:) => Op.Call(callee: callee.by(now), args:),
             .Given(call:, nth:) => Op.Given(call: now(call), nth:),
         }
     }
@@ -704,5 +709,31 @@ impl Op {
     /// Whether it only says something of a value or of memory, and keeps neither for that.
     export fn is_said(self: Self) -> bool {
         self is .Holds(..) | .Fresh(..)
+    }
+}
+
+test "mapping reads the operands in the same order as listing them" fn() {
+    let base = ValueId.new(1)
+    let index = ValueId.new(2)
+    let value = ValueId.new(3)
+    let at = Address(base:, index: Some(Scaled(value: index, by: 4)), offset: 8)
+    for op in &[
+        Op.Load(access: Access.U32, from: at),
+        Op.Store(access: Access.U32, to: at, value:),
+        Op.Narrowed(low: base, high: Some(index)),
+        Op.Narrowed(low: base, high: None),
+        Op.Call(callee: Callee.Slot(table: base, slot: 0), args: NO_RUN),
+        Op.AtomicCompareSwap(at: base, old: index, new: value),
+    ] {
+        let operands = op.operands()
+        let own = operands.own()
+        mut nth = 0_usize
+        let mapped = op.by(|id| {
+            assert(id == own[nth])
+            nth += 1
+            id
+        })
+        assert(nth == own.len())
+        assert(mapped == *op)
     }
 }

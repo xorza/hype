@@ -580,6 +580,23 @@ fn random_writes(
         let from = builder.word(Op.Slot(Id.new(from_slot)))
         let from = builder.past(from, from_at)
         builder.push(Op.Copy(to:, from:, size: u64.from(size)), Class.Nothing).drop()
+        if kind == 7 {
+            builder.push(Op.Copy(to: from, from: to, size: u64.from(size)), Class.Nothing).drop()
+        } else if size > 4 {
+            // Copy just the suffix through this slot to the one left over.
+            for other in 0..SLOTS {
+                if other == slot || other == from_slot {
+                    continue
+                }
+                let past = builder.past(to, 4)
+                let target = builder.word(Op.Slot(Id.new(other)))
+                let copy = Op.Copy(to: target, from: past, size: u64.from(size - 4))
+                builder.push(copy, Class.Nothing).drop()
+                for nth in 4..size {
+                    written[other][nth - 4] = written[from_slot][from_at + nth]
+                }
+            }
+        }
         for nth in 0..size {
             written[slot][at + nth] = written[from_slot][from_at + nth]
         }
@@ -600,39 +617,46 @@ test "what a function reads of its memory is what it wrote there" fn(heap: Heap)
     }
 }
 
-test "a copy back over what it came from is not taken apart" fn(heap: Heap) {
-    // `b` holds 0, 1 and 2, what the calls give in turn, and `a` is a copy of it, whose first word is then 4.
-    // So `b` past its first word becomes 4 and 1: written word by word, the 1 would be read after the 4 was
-    // written over it.
-    mut builder = Builder.new(heap)
-    builder.start(0).drop()
-    for _ in 0..2_usize {
-        builder.function.slots.push(Slot(size: 24, align: 8)).drop()
-    }
-    let a = builder.word(Op.Slot(Id.new(0)))
-    let b = builder.word(Op.Slot(Id.new(1)))
-    let second = builder.past(b, 8)
-    let third = builder.past(b, 16)
-    for at in &[b, second, third] {
-        let given = builder.call(2, &[])
-        builder.store(*at, given)
-    }
-    // Nothing is known of what is in `b` after its address is lent.
-    builder.call(3, &[b]).drop()
-    builder.push(Op.Copy(to: a, from: b, size: 24), Class.Nothing).drop()
-    let four = builder.constant(4)
-    builder.store(a, four)
-    builder.push(Op.Copy(to: second, from: a, size: 16), Class.Nothing).drop()
-    let first = builder.load(second)
-    let last = builder.load(third)
-    builder.call(4, &[first, last]).drop()
-    builder.give(first)
+test "a copy back to the same bytes goes away and one over part of them stays" fn(heap: Heap) {
     let data = Data.new(heap)
     mut rewriter = Rewriter.new(heap, &data)
-    for _ in 0..2_usize {
-        rewriter.rewrite(&mut builder.function).drop()
-        let trace = trace(heap, &builder.function, &[])
-        assert(trace.calls[4].args == Vec.from(heap, [4_u64, 1]))
+    for offset in &[0_usize, 8] {
+        mut builder = Builder.new(heap)
+        builder.start(0).drop()
+        for _ in 0..2_usize {
+            builder.function.slots.push(Slot(size: 24, align: 8)).drop()
+        }
+        let a = builder.word(Op.Slot(Id.new(0)))
+        let b = builder.word(Op.Slot(Id.new(1)))
+        let second = builder.past(b, 8)
+        let third = builder.past(b, 16)
+        for at in &[b, second, third] {
+            let given = builder.call(2, &[])
+            builder.store(*at, given)
+        }
+        // The call hides what is in `b` from the walk.
+        builder.call(3, &[b]).drop()
+        builder.push(Op.Copy(to: a, from: b, size: 24), Class.Nothing).drop()
+        let four = builder.constant(4)
+        builder.store(a, four)
+        let from = builder.past(a, *offset)
+        builder.push(Op.Copy(to: second, from:, size: 16), Class.Nothing).drop()
+        builder.push(Op.Copy(to: b, from: b, size: 24), Class.Nothing).drop()
+        builder.call(4, &[b]).drop()
+        let first = builder.load(second)
+        let last = builder.load(third)
+        builder.call(5, &[first, last]).drop()
+        builder.give(first)
+        // The calls gave 0, 1 and 2. At offset zero a word at a time would write 4 over
+        // the 1 before reading it. At offset eight both words are already where they go.
+        let expected = if *offset == 0 { [4_u64, 1] } else { [1, 2] }
+        for _ in 0..3_usize {
+            rewriter.rewrite(&mut builder.function).drop()
+            let trace = trace(heap, &builder.function, &[])
+            assert(trace.calls[5].args == Vec.from(heap, expected))
+        }
+        let copies = builder.function.insts.iter().filter(|inst| inst.op is .Copy(..)).count()
+        assert(copies == if *offset == 0 { 2 } else { 0 })
     }
 }
 

@@ -2,6 +2,7 @@ use collections.id.{Id, NO_RUN}
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
@@ -13,126 +14,117 @@ use syntax.node.NodeId
 /// [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf),
 /// whose order of the blocks a function's own is: each after one that leads to it, so after the one
 /// that dominates it.
-export struct Dominators {
-    /// The nearest one of each block, by its index, but of the first, whose own is itself.
-    above: Vec<BlockId>,
-    /// The same as far as `find` knows it: what it learns of a block that it was at already changes the
-    /// tree of `above` in the next round, as the depths and the jumps below the block are of the old one.
-    found: Vec<Option<BlockId>>,
-    /// How many are above each, and one of them to jump to on the way up, so far up that a way takes
-    /// steps by the logarithm of its length, as in
-    /// [Myers's stack](https://publications.mpi-cbg.de/Myers_1983_6328.pdf). The arms of a `match` are
-    /// one way, as long as they are many, and all meet at its end.
-    depths: Vec<usize>,
-    jumps: Vec<BlockId>,
-    /// The place of each in a walk down the tree they make, and how many are under it, itself among
-    /// them: one dominates those whose places are its own and as many after it.
-    places: Vec<usize>,
-    counts: Vec<usize>,
-    /// The place the next block under each has.
-    next: Vec<usize>,
+export struct Dominators { nodes: Vec<Node> }
+
+@derive(Copy)
+struct Node {
+    /// A changed parent becomes the one used for jumps when the walk next visits this node.
+    found: Option<BlockId>,
+    above: BlockId,
+    /// Two equal jumps above the parent form one here, as in
+    /// [Myers's stack](https://publications.mpi-cbg.de/Myers_1983_6328.pdf).
+    jump: BlockId,
+    depth: usize,
+    place: usize,
+    count: usize,
 }
 
 impl Dominators {
     export fn new(heap: Heap) -> Self {
-        Dominators(
-            above: Vec.new(heap),
-            found: Vec.new(heap),
-            depths: Vec.new(heap),
-            jumps: Vec.new(heap),
-            places: Vec.new(heap),
-            counts: Vec.new(heap),
-            next: Vec.new(heap),
-        )
+        Dominators(nodes: Vec.new(heap))
     }
 
     /// Finds those of a function's blocks: whether each block is after one that leads to it, as
     /// the order needs.
     export fn find(self: &mut Self, function: &Function) -> bool {
         let count = function.blocks.len()
-        self.above.refill(count, ENTRY)
-        self.found.refill(count, None)
-        self.found[ENTRY.index()] = Some(ENTRY)
-        self.depths.refill(count, 0)
-        self.jumps.refill(count, ENTRY)
+        self.nodes.refill(
+            count,
+            Node(found: None, above: ENTRY, jump: ENTRY, depth: 0, place: 0, count: 1),
+        )
+        self.nodes[ENTRY.index()].found = Some(ENTRY)
+        // Each repeat follows a change to a strictly earlier parent.
         loop {
-            mut is_changed = false
+            mut revisit = false
             for block in function.blocks.ids() {
-                let above = self.found[block.index()] else { return false }
                 if block != ENTRY {
-                    self.above[block.index()] = above
-                    let depth = self.depths[above.index()] + 1
-                    self.depths[block.index()] = depth
-                    let far = self.jump_from(above)
-                    self.jumps[block.index()] = far
+                    let above = self.nodes[block.index()].found else { return false }
+                    let depth = self.nodes[above.index()].depth + 1
+                    let jump = self.jump_from(above)
+                    let node = &mut self.nodes[block.index()]
+                    node.above = above
+                    node.jump = jump
+                    node.depth = depth
                 }
                 for to in function.blocks[block].end.targets() {
-                    let above = match self.found[to.index()] {
-                        Some(found) => self.common(found, block),
-                        None => block,
+                    let found = self.nodes[to.index()].found else {
+                        self.nodes[to.index()].found = Some(block)
+                        continue
                     }
-                    if self.found[to.index()] != Some(above) {
-                        self.found[to.index()] = Some(above)
-                        is_changed = true
+                    let above = self.common(found, block)
+                    if above != found {
+                        self.nodes[to.index()].found = Some(above)
+                        // A later block takes its new parent in this round.
+                        if to.index() <= block.index() {
+                            revisit = true
+                        }
                     }
                 }
             }
-            if !is_changed {
+            if !revisit {
                 break
             }
         }
 
-        self.counts.refill(count, 1)
+        // Count the subtree of each child and those of its later siblings together.
         for nth in 1..count {
             let block = count - nth
-            let above = self.above(BlockId.new(block)).index()
-            let under = self.counts[block]
-            self.counts[above] += under
+            let above = self.nodes[block].above.index()
+            let under = self.nodes[block].count
+            self.nodes[above].count += under
+            self.nodes[block].place = self.nodes[above].count - 1
         }
-        self.places.refill(count, 0)
-        self.next.refill(count, 1)
+        // The child starts that far back from the end of its parent's subtree.
         for block in 1..count {
-            let above = self.above(BlockId.new(block)).index()
-            let place = self.next[above]
-            self.places[block] = place
-            self.next[above] = place + self.counts[block]
-            self.next[block] = place + 1
+            let parent = &self.nodes[self.nodes[block].above.index()]
+            let end = parent.place + parent.count
+            self.nodes[block].place = end - self.nodes[block].place
         }
         true
     }
 
     /// Whether nothing before a block leads to it, once `find` says that there is such a block.
     pub fn is_unreached(self: &Self, block: BlockId) -> bool {
-        self.found[block.index()] is None
+        self.nodes[block.index()].found is None
     }
 
     /// The nearest block that dominates another but itself, or the first for itself.
     pub fn above(self: &Self, block: BlockId) -> BlockId {
-        self.above[block.index()]
+        self.nodes[block.index()].above
     }
 
     /// The place of a block in the walk, and of the first after those it dominates.
     pub fn places(self: &Self, block: BlockId) -> (start: usize, end: usize) {
-        let start = self.places[block.index()]
-        (start:, end: start + self.counts[block.index()])
+        let node = &self.nodes[block.index()]
+        (start: node.place, end: node.place + node.count)
     }
 
     /// Whether every way to `block` goes through `by`, which may be the block itself.
     export fn is_dominated(self: &Self, block: BlockId, by: BlockId) -> bool {
-        let first = self.places[by.index()]
-        let place = self.places[block.index()]
-        first <= place && place < first + self.counts[by.index()]
+        let (start:, end:) = self.places(by)
+        let place = self.nodes[block.index()].place
+        start <= place && place < end
     }
 
     /// The nearest block that dominates both of two that have their own found.
     pub fn common(self: &Self, a: BlockId, b: BlockId) -> BlockId {
-        let depth = min(self.depths[a.index()], self.depths[b.index()])
+        let depth = min(self.nodes[a.index()].depth, self.nodes[b.index()].depth)
         mut a = self.above_at(a, depth)
         mut b = self.above_at(b, depth)
         // Those of one depth jump equally far.
         while a != b {
-            let far_a = self.jumps[a.index()]
-            let far_b = self.jumps[b.index()]
+            let far_a = self.nodes[a.index()].jump
+            let far_b = self.nodes[b.index()].jump
             if far_a == far_b {
                 a = self.above(a)
                 b = self.above(b)
@@ -146,9 +138,9 @@ impl Dominators {
 
     /// The one that dominates a block with `depth` above it, which the block has at least.
     fn above_at(self: &Self, mut block: BlockId, depth: usize) -> BlockId {
-        while self.depths[block.index()] > depth {
-            let far = self.jumps[block.index()]
-            block = if self.depths[far.index()] < depth { self.above(block) } else { far }
+        while self.nodes[block.index()].depth > depth {
+            let far = self.nodes[block.index()].jump
+            block = if self.nodes[far.index()].depth < depth { self.above(block) } else { far }
         }
         block
     }
@@ -156,10 +148,10 @@ impl Dominators {
     /// Where a block right under `above` jumps to: past the two jumps up from there where they are as
     /// long as each other, else to `above`.
     fn jump_from(self: &Self, above: BlockId) -> BlockId {
-        let far = self.jumps[above.index()]
-        let farther = self.jumps[far.index()]
-        let first = self.depths[above.index()] - self.depths[far.index()]
-        let second = self.depths[far.index()] - self.depths[farther.index()]
+        let far = self.nodes[above.index()].jump
+        let farther = self.nodes[far.index()].jump
+        let first = self.nodes[above.index()].depth - self.nodes[far.index()].depth
+        let second = self.nodes[far.index()].depth - self.nodes[farther.index()].depth
         if first == second { farther } else { above }
     }
 }
@@ -226,6 +218,25 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
             assert(dominators.common(BlockId.new(a), BlockId.new(b)).index() == common)
         }
     }
+    // 4 reaches 2 without going through 1. The next round carries that to 3.
+    let across = graph(heap, &[&[1, 4], &[2, 3], &[3], &[], &[2]])
+    assert(dominators.find(&across))
+    assert(dominators.above(BlockId.new(2)) == ENTRY)
+    assert(dominators.above(BlockId.new(3)) == ENTRY)
+    // The walk visits 0, 1, 3, 6, 4, 2, 5. The subtree at 1 stops just before 2.
+    let nested = graph(heap, &[&[1, 2], &[3, 4], &[5], &[6], &[], &[], &[]])
+    assert(dominators.find(&nested))
+    let starts = [0_usize, 1, 5, 2, 4, 6, 3]
+    let ends = [7_usize, 5, 7, 4, 5, 7, 4]
+    for block in 0..starts.len() {
+        let (start:, end:) = dominators.places(BlockId.new(block))
+        assert(start == starts[block])
+        assert(end == ends[block])
+    }
+    assert(dominators.find(&graph(heap, &[&[]])))
+    let (start:, end:) = dominators.places(ENTRY)
+    assert(start == 0)
+    assert(end == 1)
     // One that nothing before it leads to is out of order.
     assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])))
 }

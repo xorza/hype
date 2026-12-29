@@ -9,7 +9,7 @@ use core.panic.panic
 use core.vec.Vec
 use ir.c_rules.Way
 use ir.function.{BlockId, ENTRY, Function, OWN}
-use ir.inst.{Access, Address, Callee, Class, Op, Operands, Scaled, Test, ValueId}
+use ir.inst.{Access, Address, Callee, Class, Op, Operands, Scaled, ValueId}
 use ir.leaves.Leaves
 use ir.live.has_effect
 use ir.simplify.constant
@@ -27,9 +27,8 @@ use syntax.node.Linkage
 pub struct Selected {
     /// How the function is called.
     pub linkage: Linkage,
-    /// By the index of the instruction, as it was but for the address of a load or a store, which
-    /// takes in what was added to it.
-    pub ops: Vec<Op>,
+    /// Instructions with addresses and loads folded into their users.
+    pub insts: Vec<Instruction>,
     /// What each asks, by its index, where it is needed.
     pub needs: Vec<Needs>,
     /// What each block's end asks, by the block's index.
@@ -50,8 +49,17 @@ pub struct Selected {
     counts: Vec<u32>,
 }
 
-/// How many instructions a load may stand before the test that does it, so the search takes a bounded time.
+/// How many instructions a load may stand before the instruction that reads it, so the search takes a bounded time.
 comptime LOAD_REACH: usize = 16
+
+@derive(Copy)
+pub struct Instruction { pub op: Op, pub inputs: Operands }
+
+impl Instruction {
+    pub fn new(op: Op) -> Self {
+        Instruction(op:, inputs: op.operands())
+    }
+}
 
 /// A value and where it is passed.
 @derive(Copy)
@@ -65,7 +73,7 @@ impl Selected {
     pub fn new(heap: Heap) -> Self {
         Selected(
             linkage: Linkage.Own,
-            ops: Vec.new(heap),
+            insts: Vec.new(heap),
             needs: Vec.new(heap),
             ends: Vec.new(heap),
             passes: Vec.new(heap),
@@ -94,7 +102,7 @@ impl Selected {
     pub fn own(self: &Self, operands: Operands, needs: Needs) -> Operands {
         let Loaded(load:, is_first:) = needs.loaded else { return operands }
         mut own = Operands.one(operands.own()[if is_first { 1_usize } else { 0 }])
-        for value in self.ops[load.index()].operands().own() {
+        for value in self.insts[load.index()].inputs.own() {
             own.push(*value)
         }
         own
@@ -106,7 +114,6 @@ impl Selected {
     pub fn select<M: Machine>(self: &mut Self, machine: &M, target: Target, function: &Function) {
         let count = function.insts.len()
         self.linkage = target.linkage
-        self.ops.clear()
         self.count_before(function)
         self.needs.refill(count, Needs.any())
         self.ends.refill(function.blocks.len(), Needs.any())
@@ -126,13 +133,17 @@ impl Selected {
     }
 
     fn count_before(self: &mut Self, function: &Function) {
-        self.counts_before.refill(function.insts.len(), 0)
+        let count = function.insts.len()
+        self.counts_before.refill(count, 0)
+        self.insts.clear()
+        self.insts.reserve(count)
         for inst in &function.insts {
-            self.ops.push(inst.op)
+            let selected = Instruction.new(inst.op)
+            self.insts.push(selected)
             if inst.op.is_said() {
                 continue
             }
-            for value in inst.op.operands().own() {
+            for value in selected.inputs.own() {
                 self.counts_before[value.index()] += 1
             }
         }
@@ -178,7 +189,7 @@ impl Selected {
         let needs = match end {
             .Branch(test:, ..) => {
                 let insts = function.blocks[block].insts
-                self.test(machine, function, test, insts.start(), insts.end())
+                self.pair(machine, function, Op.Compare(test), insts.start(), insts.end())
             },
             .Return(values) => self.passing(|to| to.results(target.registers, function, values)),
             .Jump(args:, ..) => {
@@ -234,15 +245,18 @@ impl Selected {
             return
         }
         let registers = target.registers
-        let op = match function.insts[value].op {
+        match function.insts[value].op {
             .Load(access:, from:) => {
-                Op.Load(access:, from: self.address(machine, function, access, from))
+                let from = self.address(machine, function, access, from)
+                self.insts[value.index()] = Instruction.new(Op.Load(access:, from:))
             },
-            .Store(access:, to:, value:) => {
-                Op.Store(access:, to: self.address(machine, function, access, to), value:)
+            .Store(access:, to:, value: stored) => {
+                let to = self.address(machine, function, access, to)
+                self.insts[value.index()] = Instruction.new(Op.Store(access:, to:, value: stored))
             },
-            op => op,
+            _ => { },
         }
+        let op = self.insts[value.index()].op
         let needs = match op {
             .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return,
             .Given(call:, nth:) => {
@@ -276,30 +290,40 @@ impl Selected {
                 needs.result = Some(registers.results[0])
                 needs
             },
-            .Compare(test) | .Check(test:, ..) => {
+            .Compare(..) | .Check(..) | .Int(..) => {
                 let start = function.blocks[block].insts.start()
-                self.test(machine, function, test, start, value.index())
+                self.pair(machine, function, op, start, value.index())
             },
             _ => machine.needs(function, op),
         }
-        self.ops[value.index()] = op
         self.needs[value.index()] = needs
-        self.read(self.own(op.operands(), needs).own(), needs)
+        let inputs = self.own(self.insts[value.index()].inputs, needs)
+        self.insts[value.index()].inputs = inputs
+        self.read(inputs.own(), needs)
     }
 
-    /// What a test asks that stands at `at`, in a block whose instructions start at `start`. It does the load of one of
-    /// its values itself where nothing else reads that and nothing is written in between.
-    fn test<M: Machine>(
+    /// Only a load used once in the block can move, and no write may intervene.
+    fn pair<M: Machine>(
         self: &mut Self,
         machine: &M,
         function: &Function,
-        test: Test,
+        op: Op,
         start: usize,
         at: usize,
     ) -> Needs {
-        let needs = machine.test_needs(function, test)
+        mut needs = machine.needs(function, op)
+        let (lhs:, rhs:) = match op {
+            .Compare(test) | .Check(test:, ..) => (lhs: test.lhs, rhs: test.rhs),
+            .Int(lhs:, rhs:, ..) => {
+                if needs.operands[0] is .Inside || needs.operands[1] is .Inside {
+                    return needs
+                }
+                (lhs:, rhs:)
+            },
+            _ => panic("only arithmetic and tests select a memory operand"),
+        }
         for is_first in &[false, true] {
-            let load = if *is_first { test.lhs } else { test.rhs }
+            let load = if *is_first { lhs } else { rhs }
             let (access:, from:) = match function.insts[load].op {
                 .Load(access:, from:) => (access:, from:),
                 _ => continue,
@@ -307,7 +331,7 @@ impl Selected {
             if self.counts_before[load.index()] != 1 ||
                     load.index() < start ||
                     at - load.index() > LOAD_REACH ||
-                    !machine.tests_memory(function, test, *is_first, access) ||
+                    !machine.reads_memory(function, op, *is_first, access) ||
                     (load.index() + 1..at).any(|nth| {
                         may_write(function, function.insts[ValueId.new(nth)].op)
                     }) {
@@ -315,16 +339,15 @@ impl Selected {
             }
             let from = self.address(machine, function, access, from)
             let op = Op.Load(access:, from:)
-            self.ops[load.index()] = op
+            self.insts[load.index()] = Instruction.new(op)
             let of_load = machine.needs(function, op)
-            mut both = Needs.any()
-            both.loaded = Some(Loaded(load:, is_first: *is_first))
-            both.operands = [
+            needs.loaded = Some(Loaded(load:, is_first: *is_first))
+            needs.operands = [
                 needs.operands[if *is_first { 1_usize } else { 0 }],
                 of_load.operands[0],
                 of_load.operands[1],
             ]
-            return both
+            break
         }
         needs
     }

@@ -84,8 +84,8 @@ impl Pieces {
     }
 
     fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
-        let op = function.insts[id].op
-        match op {
+        let op = &function.insts[id].op
+        match *op {
             // What begins anew is no use of the slot.
             .Slot(..) | .Fresh(..) => return,
             // What reads the sum is asked about.
