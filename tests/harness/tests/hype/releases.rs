@@ -546,6 +546,54 @@ fn a_release_of_many_files_arrives_whole() {
     }
 }
 
+/// What is large is fetched only where it is a source, and then by itself: 2 MB that do not get shorter are in no pack.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_large_file_is_fetched_where_it_is_a_source() {
+    let remotes = Remotes::new("large");
+    let mut art = String::new();
+    for at in 0..64_000_u32 {
+        write!(art, "{}", hex(&sha256::digest(&at.to_le_bytes())[..16])).unwrap();
+    }
+    let table = "// one line of many\n".repeat(60_000);
+    assert!(art.len() > 1 << 20 && table.len() > 1 << 20);
+    let trace = remotes.root.join("trace");
+    let packs = remotes.root.join("packs");
+    for (version, source, fetches) in [("1.0.0", "", 1), ("1.0.1", &*table, 2)] {
+        let tag = &format!("v{version}");
+        let text = manifest("a", version, "");
+        let files = [("package.hon", &*text), ("src/n.hype", source)];
+        remotes.release("a", tag, &[files[0], files[1], ("art.bin", &art)]);
+        let folder = remotes.root.join("remotes/a");
+        remotes.git(&folder, &["config", "uploadpack.allowFilter", "true"]);
+        let hash = content_hash(&files);
+        let entry = format!("a: {}", entry("a", tag, &hash));
+        remotes.write(&[
+            ("app/package.hon", &app(&entry, "")),
+            ("app/src/main.hype", "fn main() { }\n"),
+            ("trace", ""),
+            ("packs", ""),
+        ]);
+        let mut command = remotes.command(&COMPILER);
+        command
+            .args(["check", "app"])
+            .env("GIT_TRACE", &trace)
+            .env("GIT_TRACE_PACKFILE", &packs);
+        let fetching = format!("fetching `https://example.org/a` {tag}\n");
+        assert_eq!(ended(&mut command, &remotes.root), gave(0, "", &fetching));
+        let calls = remotes.read("trace");
+        let count = calls
+            .lines()
+            .filter(|it| it.contains("built-in: git") && it.contains(" fetch "))
+            .count();
+        assert_eq!(count, fetches, "{calls}");
+        let len = fs::metadata(&packs).unwrap().len();
+        assert!(0 < len && len < 1 << 19, "{len}");
+        let kept = format!("cache/repositories/{}/src/n.hype", &hash[3..]);
+        assert_eq!(remotes.read(&kept), source);
+    }
+}
+
 /// `git` runs `ssh` where a person's `insteadOf` says so, for an address of `https` too.
 #[cfg(unix)]
 #[test]

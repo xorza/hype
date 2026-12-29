@@ -15,7 +15,7 @@ export enum ReleaseError {
     Git(output: String),
     /// `git` is not run, or not to its end.
     NotRun(program: String, cause: IoError),
-    /// `git show` prints another count of bytes than `git ls-tree` listed.
+    /// `git cat-file` prints something else than the files it was asked for.
     GitListing,
     /// The commit holds something else than the hash that is stated is of.
     OtherContent(stated: ContentHash, found: ContentHash),
@@ -60,7 +60,7 @@ impl Show for ReleaseError {
         match self {
             .Git(_) | .NotRun(..) => out.put("is not fetched"),
             .GitListing => out.write(
-                "is not read: `git show` prints another count of bytes than it lists",
+                "is not read: `git cat-file` prints something else than it was asked for",
             ),
             .OtherContent(..) => out.put("holds something else than is stated"),
             .NoPackage(folder) => if folder.is_empty() {
@@ -93,7 +93,7 @@ test "each error says what is wrong with the release" fn(heap: Heap) {
         ),
         (
             error: ReleaseError.GitListing,
-            shown: "is not read: `git show` prints another count of bytes than it lists",
+            shown: "is not read: `git cat-file` prints something else than it was asked for",
         ),
         (
             error: ReleaseError.NameNotText(text("\u{fffd}\x1b.hype")),

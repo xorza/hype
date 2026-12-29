@@ -82,6 +82,13 @@ comptime ALL: &[&Str] = &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/
 /// Of a history the commits alone, where the server can.
 comptime COMMITS_ALONE: &Str = "--filter=tree:0"
 
+/// Of a commit's files those that are not large, where the server can: no source is as large, and pictures and sounds are. What
+/// is read without being there, `git` fetches by itself.
+comptime SMALL_FILES: &Str = "--filter=blob:limit=1m"
+
+/// The most bytes that `git cat-file --batch` prints beside those of a file: `0a1b… blob 12`, and the end of two lines.
+comptime ABOUT_LEN_MAX: usize = 0x80
+
 /// The most bytes that are kept of what a command says is wrong, which are the last: what a server greets by comes before why it
 /// refuses.
 comptime ERROR_LEN_MAX: usize = 0x1000
@@ -110,7 +117,7 @@ enum Extent {
 }
 
 /// A file as `git` lists it.
-struct Listed { object: String, len: usize, path: String }
+struct Listed { object: String, path: String }
 
 impl Git {
     pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
@@ -145,9 +152,10 @@ impl Git {
             .Tag(_) => self.tagged(scratch, at)?,
         }
         let revision = String.from(self.heap, commit)
+        // Without the sizes, for which `git` would fetch what is large.
         let listed = self.asked(
             scratch,
-            &["ls-tree", "-r", "-l", "-z", "--full-tree", revision.as_str()],
+            &["ls-tree", "-r", "-z", "--full-tree", revision.as_str()],
         )?
         let listed = listed_in(self.heap, listed.as_slice())?
         mut files: Vec<ContentFile> = Vec.new(self.heap)
@@ -259,10 +267,10 @@ impl Git {
         mut args = self.transport(scratch)?
         args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])
         let common = args.len()
-        args.push(match extent {
-            .Files => "--depth=1",
-            .History => COMMITS_ALONE,
-        })
+        match extent {
+            .Files => args.push_all(&["--depth=1", SMALL_FILES]),
+            .History => args.push(COMMITS_ALONE),
+        }
         args.push(repository.as_str())
         for one in &wanted {
             args.push(one.as_str())
@@ -284,36 +292,32 @@ impl Git {
         self.asked(scratch, args.as_slice())?.drop()
     }
 
-    /// Reads the files `listed`, whose bytes `show` prints one after another.
+    /// Reads the files `listed`.
     fn read{Processes}(
         self: &Self,
         scratch: &Str,
         listed: &[Listed],
         files: &mut Vec<ContentFile>,
     ) -> Result<(), ReleaseError> {
-        mut args: Vec<&Str> = Vec.new(self.heap)
-        args.push("show")
-        mut len = 0_usize
+        mut args = self.transport(scratch)?
+        args.push_all(&["cat-file", "--batch"])
+        mut input = String.new(self.heap)
         for file in listed {
-            args.push(file.object.as_str())
-            len += file.len
+            input.append("${file.object}\n")
         }
-        let output = self.asked(scratch, args.as_slice())?
-        if output.len() != len {
-            fail ReleaseError.GitListing
+        let len_max = BYTES_MAX + listed.len() * ABOUT_LEN_MAX
+        let given = self.run_with(
+            scratch,
+            args.as_slice(),
+            input.as_str().as_bytes(),
+            len_max,
+        ) catch error {
+            fail if error is .TooManyNames { ReleaseError.TooLarge } else { error.move() }
         }
-        mut start = 0_usize
-        for file in listed {
-            let end = start + file.len
-            files.push(
-                ContentFile(
-                    path: String.from(self.heap, file.path.as_str()),
-                    bytes: Vec.from_slice(self.heap, &output[start..end]),
-                ),
-            )
-            start = end
+        if !given.is_well() {
+            fail ReleaseError.Git(given.error.move())
         }
-        Ok(())
+        push_contents(self.heap, given.output.as_slice(), listed, files)
     }
 
     /// What a command prints. One that fails is an error.
@@ -331,6 +335,17 @@ impl Git {
 
     /// Runs a command over the repository at `scratch` to its end.
     fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
+        self.run_with(scratch, args, &[], BYTES_MAX)
+    }
+
+    /// Runs a command that reads `input` and prints `len_max` bytes at most.
+    fn run_with{Processes}(
+        self: &Self,
+        scratch: &Str,
+        args: &[&Str],
+        input: &[u8],
+        len_max: usize,
+    ) -> Result<Given, ReleaseError> {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
         mut all: Vec<&Str> = Vec.new(heap)
@@ -357,9 +372,9 @@ impl Git {
             program: self.program.as_str(),
             args: all.as_slice(),
             vars: vars.as_slice(),
-            streams: Streams.Read(&[]),
+            streams: Streams.Read(input),
         )
-        output_of(heap, &command, BYTES_MAX)
+        output_of(heap, &command, len_max)
     }
 }
 
@@ -423,12 +438,10 @@ impl Given {
     }
 }
 
-/// The `.hype` and `.hon` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
-/// byte, for each.
+/// The `.hype` and `.hon` files of what `ls-tree` prints: `100644 blob 0a1b…\tsrc/a.hype` and a zero byte, for each.
 fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
     mut files: Vec<Listed> = Vec.new(heap)
     mut names = PortableNames.new(heap)
-    mut len = 0_usize
     mut start = 0_usize
     for end in 0..output.len() {
         if output[end] != 0 {
@@ -458,17 +471,49 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         }
         words.next().drop()
         let object = words.next() else ""
-        let size = usize.parse(words.next() else "") catch _ { BYTES_MAX }
+        files.push(Listed(object: String.from(heap, object), path: String.from(heap, path)))
+    }
+    Ok(files.move())
+}
+
+/// Appends the files `listed` with their bytes, which `cat-file` prints in turn, each after a line `0a1b… blob 12` and
+/// before the end of one. All of `files` have less than [`BYTES_MAX`].
+fn push_contents(
+    heap: Heap,
+    output: &[u8],
+    listed: &[Listed],
+    files: &mut Vec<ContentFile>,
+) -> Result<(), ReleaseError> {
+    mut len = 0_usize
+    for file in &*files {
+        len += file.bytes.len()
+    }
+    mut left = output
+    for file in listed {
+        let end = left.iter().position(|byte| *byte == 0x0a) else { fail ReleaseError.GitListing }
+        let line = Str.from_bytes(&left[..end]) else ""
+        let (before: object, after: size) = line.split_once(" blob ") else {
+            fail ReleaseError.GitListing
+        }
+        let size = usize.parse(size) catch _ { fail ReleaseError.GitListing }
         // Each is less than the bound before it is added, so none overflows.
         if size >= BYTES_MAX - len {
             fail ReleaseError.TooLarge
         }
         len += size
+        let start = end + 1
+        if object != file.object.as_str() || left.len() - start <= size {
+            fail ReleaseError.GitListing
+        }
         files.push(
-            Listed(object: String.from(heap, object), len: size, path: String.from(heap, path)),
+            ContentFile(
+                path: String.from(heap, file.path.as_str()),
+                bytes: Vec.from_slice(heap, &left[start..start + size]),
+            ),
         )
+        left = &left[start + size + 1..]
     }
-    Ok(files.move())
+    Ok(())
 }
 
 /// Whether what `git` says is of one of the commits: each server
@@ -527,64 +572,97 @@ test "of a long text its last lines are kept" fn() {
     }
 }
 
-@when(test)
-struct Line { mode: &Str, len: usize, path: &Str }
-
 /// The paths of the files among those that `ls-tree` prints the lines of, or why they are not taken.
 @when(test)
-fn paths_in(heap: Heap, lines: &[Line]) -> Result<String, ReleaseError> {
+fn paths_in(heap: Heap, lines: &[(mode: &Str, path: &Str)]) -> Result<String, ReleaseError> {
     mut text = String.new(heap)
     let object = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
-    for line in lines {
-        text.append("${line.mode} blob ${object} ${line.len}\t${line.path}\0")
+    for (mode:, path:) in lines {
+        text.append("${*mode} blob ${object}\t${*path}\0")
     }
     mut paths = String.new(heap)
     for file in &listed_in(heap, text.as_str().as_bytes())? {
         assert(file.object.as_str() == object)
-        paths.append("${file.path}:${file.len} ")
+        paths.append("${file.path} ")
     }
     Ok(paths.move())
 }
 
 test "the files of a list are those of code whose names every system can have" fn(heap: Heap) {
-    let file = |path: &Str| Line(mode: "100644", len: 3, path:)
     let some = [
-        file("a.hype"),
-        file("a.txt"),
-        file("package.hon"),
-        file(".x/a.hype"),
-        file(".hype"),
-        Line(mode: "120000", len: 3, path: "link.hype"),
-        Line(mode: "160000", len: 3, path: "module.hype"),
-        Line(mode: "100755", len: 12, path: "src/b.hype"),
+        (mode: "100644", path: "a.hype"),
+        (mode: "100644", path: "a.txt"),
+        (mode: "100644", path: "package.hon"),
+        (mode: "100644", path: ".x/a.hype"),
+        (mode: "100644", path: ".hype"),
+        (mode: "120000", path: "link.hype"),
+        (mode: "160000", path: "module.hype"),
+        (mode: "100755", path: "src/b.hype"),
     ]
-    assert(
-        paths_in(heap, &some) is Ok(paths) &&
-            paths.as_str() == "a.hype:3 package.hon:3 src/b.hype:12 ",
-    )
+    assert(paths_in(heap, &some) is Ok(paths) && paths.as_str() == "a.hype package.hon src/b.hype ")
     assert(paths_in(heap, &[]) is Ok(paths) && paths.is_empty())
-    let twice = [file("a.hype"), file("A.hype")]
+    let twice = [(mode: "100644", path: "a.hype"), (mode: "100644", path: "A.hype")]
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
-    mut bytes = Vec.from_slice(heap, "100644 blob 0a 3\t?.hype\0".as_bytes())
-    bytes[17] = 0xff
+    mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())
+    bytes[15] = 0xff
     assert(
         listed_in(heap, bytes.as_slice()) is Err(.NameNotText(shown)) &&
             shown.as_str() == "\u{fffd}.hype",
     )
 }
 
-test "the files of a list have less than 64 MiB in all" fn(heap: Heap) {
-    let of = |last: usize| {
-        paths_in(
-            heap,
-            &[
-                Line(mode: "100644", len: 0x3ff_fff0, path: "a.hype"),
-                Line(mode: "100644", len: last, path: "b.hype"),
-            ],
-        )
+/// `a.hype` and `b.hype`, whose objects are `0a` and `0b`.
+@when(test)
+fn two_listed(heap: Heap) -> Vec<Listed> {
+    let of = |object: &Str, path: &Str| {
+        Listed(object: String.from(heap, object), path: String.from(heap, path))
     }
-    assert(of(0xf) is Ok(_))
-    assert(of(0x10) is Err(.TooLarge))
+    Vec.from(heap, [of("0a", "a.hype"), of("0b", "b.hype")])
+}
+
+test "the bytes of files are parted by their sizes" fn(heap: Heap) {
+    let listed = two_listed(heap)
+    mut files: Vec<ContentFile> = Vec.new(heap)
+    let output = "0a blob 5\nx\n0b\n\n0b blob 0\n\n"
+    assert(push_contents(heap, output.as_bytes(), listed.as_slice(), &mut files) is Ok(_))
+    assert(files.len() == 2)
+    assert(files[0].path.as_str() == "a.hype")
+    assert(files[0].bytes.as_slice() == "x\n0b\n".as_bytes())
+    assert(files[1].path.as_str() == "b.hype")
+    assert(files[1].bytes.is_empty())
+    for output in &[
+        "",
+        "0a blob 1\nx\n",
+        "0a missing\n0b blob 0\n\n",
+        "0b blob 0\n\n0a blob 0\n\n",
+        "0a blob 1\nx\n0b blob 2\nx\n",
+        "0a blob x\n\n0b blob 0\n\n",
+        "0a blob 67108864\n\n",
+    ] {
+        let is_large = *output == "0a blob 67108864\n\n"
+        files.clear()
+        match push_contents(heap, output.as_bytes(), listed.as_slice(), &mut files) {
+            Err(.TooLarge) => assert(is_large),
+            Err(.GitListing) => assert(!is_large),
+            _ => panic("${*output}"),
+        }
+    }
+}
+
+test "the files of a release have less than 64 MiB in all" fn(heap: Heap) {
+    let listed = two_listed(heap)
+    for (len:, is_well:) in &[(len: 0xf_usize, is_well: true), (len: 0x10, is_well: false)] {
+        mut files: Vec<ContentFile> = Vec.new(heap)
+        files.push(ContentFile(path: String.new(heap), bytes: Vec.filled(heap, 0x3ff_fff0, 0_u8)))
+        let bytes = "0123456789abcdef"
+        let output = String.from(heap, "0a blob ${*len}\n${&bytes[..*len]}\n")
+        let read = push_contents(heap, output.as_str().as_bytes(), &listed[..1], &mut files)
+        match read {
+            Ok(()) => assert(*is_well),
+            Err(.TooLarge) => assert(!*is_well),
+            Err(_) => panic("it is as it is printed"),
+        }
+    }
 }
 
 test "a commit is refused by an error that names it" fn(heap: Heap) {

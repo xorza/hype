@@ -36,8 +36,11 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   what it held was fetched, as a tag may be moved. Refused: a history asked by the name of a tag, which may be another commit than the one whose files are kept; a bare
   repository beside the packages, which two runs would write to at once. Cost: commits of one repository are fetched anew
   for each new question.
-- **Bytes come from `git show` of the objects' ids**, never from a checkout or an archive, whose bytes depend on the
-  machine. Refused: `cat-file --batch`, which has to be written to, as `Child` cannot.
+- **Bytes come from `git cat-file --batch` by the objects' ids**, never from a checkout or an archive, whose bytes depend on the
+  machine. Refused: `git show`, which says no sizes, so that `ls-tree` is asked for them, of all files, and fetches those that were left out.
+- **A file of over 1 MiB is left out of what is fetched**, by `git`'s [`--filter=blob:limit`](https://git-scm.com/docs/git-rev-list#Documentation/git-rev-list.txt---filterltfilter-specgt) and where the server
+  can: no source is as large, and [a repository with 350 MB of models and pictures](../../../docs/research/2026-12-29-fetching-a-release.md) takes 2 s for 17. A source that is as large is fetched as it is read. Refused: every file, as before;
+  none, and then the sources by their ids, a second question to the server for each release, 0.8 s.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
   prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. The last 4 KB of its words are printed, as why a server refuses comes after what it greets by, in the
