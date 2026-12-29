@@ -82,11 +82,12 @@ fn rotated(word: u32, bits: u32) -> u32 {
 /// Hashes a block into `state`, over a `schedule` whose words it writes anew.
 fn compress(state: &mut Array<u32, 8>, block: &[u8], schedule: &mut Array<u32, 64>) {
     for nth in 0_usize..16 {
-        mut word = 0_u32
-        for byte in &block[4 * nth..4 * nth + 4] {
-            word = word << 8 | u32.from(*byte)
-        }
-        schedule[nth] = word
+        // One load, where it is written so.
+        let word = &block[4 * nth..4 * nth + 4]
+        schedule[nth] = u32.from(word[0]) << 24 |
+            u32.from(word[1]) << 16 |
+            u32.from(word[2]) << 8 |
+            u32.from(word[3])
     }
     for nth in 16_usize..64 {
         let w15 = schedule[nth - 15]
