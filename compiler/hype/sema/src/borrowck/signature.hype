@@ -85,10 +85,13 @@ local fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaE
     mut known: BitSet<Region> = BitSet.new(heap, assumed.region_count())
     mut reported: Vec<Told> = Vec.new(heap)
     let is_unheld = program.traits.unheld_fns.contains(&borrowck.of.body.def)
-    // How these are related is held to where the closure is made.
+    // How these are related, and which has to be of constant data, is held to where the closure is made.
     mut of_closure: BitSet<Region> = BitSet.new(heap, assumed.region_count())
-    for (region:, ..) in &closure_regions(borrowck, heap) {
-        of_closure.insert(*region)
+    if borrowck.of.body.root is .Closure(..) {
+        of_closure.insert(CONSTANT)
+        for (region:, ..) in &closure_regions(borrowck, heap) {
+            of_closure.insert(*region)
+        }
     }
     for nth in 1..=mir.param_count {
         let local = LocalId.new(nth)
@@ -463,6 +466,9 @@ local fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec<ClosureTie> {
             if long != *short && borrowck.solved.reaches_end(long, *short) {
                 ties.push(ClosureTie(long: from, short: *to))
             }
+        }
+        if borrowck.solved.reaches_end(long, CONSTANT) {
+            ties.push(ClosureTie(long: from, short: ClosureRegion.Constant))
         }
     }
     for (region:, of:) in &regions {

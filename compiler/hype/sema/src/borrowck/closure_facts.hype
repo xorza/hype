@@ -46,6 +46,8 @@ local enum ClosureRegion {
     Given(position: usize),
     /// Of what each call gives it for a type parameter: the position among those that its `fn` type has.
     Taken(nth: usize),
+    /// Of the program's constant data, which outlives all: only a `short` is.
+    Constant,
 }
 
 impl ClosureFacts {

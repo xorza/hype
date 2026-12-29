@@ -25,3 +25,24 @@ fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
 src/main.hype:85:40: error: a reference from `value` is given for a type that an `impl` gives as one to constant data
 fn hidden<T: Show>(value: &T) -> i32 { pick(&Shown(), value).show() }
                                        ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:113:16: error: `text` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+    let word = text.as_str()
+               ^^^^
+src/main.hype:116:1: note: it ends here
+}
+^
+src/main.hype:118:38: error: a reference from `text` is given for a type that an `impl` gives as one to constant data
+fn of_param_inside(text: &Str) { run(|| run(|| pick(&Digits(), text).drop())) }
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:120:46: error: a reference from `text` is given for a type that an `impl` gives as one to constant data
+fn of_value_inside(text: &Str) { apply(text, |it: &Str| { pick(&Digits(), it).drop() }) }
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:122:44: error: a reference from `text` is given for a type that an `impl` gives as one to constant data
+fn given_inside(text: &Str) -> &Str { give(|| pick(&Digits(), text)) }
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:124:44: error: a reference from `value` is given for a type that an `impl` gives as one to constant data
+fn hidden_inside<T: Show>(value: &T) { run(|| pick(&Shown(), value).drop()) }
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:127:31: error: a reference from `it` is given for a type that an `impl` gives as one to constant data
+fn of_each_call() { each(|it| pick(&Digits(), it).drop()) }
+                              ^^^^^^^^^^^^^^^^^^^

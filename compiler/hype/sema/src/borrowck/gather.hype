@@ -491,6 +491,7 @@ fn region_of(
             gatherer.to.regions.nth(dest, 1 + nth)
         },
         .Taken(nth) => gatherer.to.regions.nth(dest, 1 + given.len() + nth),
+        .Constant => CONSTANT,
     }
 }
 

@@ -213,6 +213,9 @@ static void field_values(Loans *loans, const Instruction *i) {
 
 static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegion region,
                                 size_t captured, size_t given) {
+    if (region.kind == CONSTANT_REGION) {
+        return &loans->constant;
+    }
     if (region.kind == PARAM_REGION) {
         return loans->params[region.position].region;
     }

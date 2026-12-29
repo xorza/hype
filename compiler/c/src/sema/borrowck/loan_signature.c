@@ -338,7 +338,8 @@ static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
     }
     Loans *loans = s.loans;
     const size_t found = reach(loans, p.region, NULL);
-    if (loans->constant.visited == found) {
+    // What a closure hides there is told of where the closure is made.
+    if (loans->constant.visited == found && !loans->function->enclosing) {
         violation(s, prior, p.region, &loans->constant, p.parameter);
         return;
     }
@@ -361,12 +362,20 @@ typedef struct {
     Arena *scratch;
     ClosureTie *ties;
 } ClosureTies;
+static void tie(ClosureTies *t, ClosureRegion longer, ClosureRegion shorter) {
+    const ClosureTie *next = t->ties;
+    t->ties = NEW(t->scratch, ClosureTie, 1);
+    *t->ties = (ClosureTie){.longer = longer, .shorter = shorter, .next = next};
+}
 static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
     Loans *loans = t->signature.loans;
     if (!longer->first) {
         return;
     }
     const size_t found = reach(loans, longer, NULL);
+    if (loans->constant.visited == found) {
+        tie(t, of, (ClosureRegion){.kind = CONSTANT_REGION});
+    }
     for (size_t i = 0; i <= loans->function->arity; ++i) {
         for (size_t j = 0; j < loans->locals[i].count; ++j) {
             const Lifetime *shorter = &loans->locals[i].regions[j];
@@ -375,9 +384,7 @@ static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
                 !of_closure(t->signature, shorter, &to)) {
                 continue;
             }
-            const ClosureTie *next = t->ties;
-            t->ties = NEW(t->scratch, ClosureTie, 1);
-            *t->ties = (ClosureTie){.longer = of, .shorter = to, .next = next};
+            tie(t, of, to);
         }
     }
 }
@@ -465,7 +472,7 @@ static void check_result(Signature s, const Violation *told) {
             continue;
         }
         const size_t found = reach(loans, longer, NULL);
-        if (loans->constant.visited == found) {
+        if (loans->constant.visited == found && origin != BY_CAPTURE) {
             result_reaches(s, told, &prior, longer, &loans->constant);
         }
         for (size_t k = 0; k <= loans->function->arity; ++k) {
@@ -499,10 +506,11 @@ void check_signature(Loans *loans) {
                 continue;
             }
             const size_t found = reach(loans, longer, NULL);
-            // How these are related is held to where the closure is made.
+            // How these are related, and which has to be of constant data, is held to where the
+            // closure is made.
             ClosureRegion of = {.position = SIZE_MAX};
             const bool known_outside = of_closure(s, longer, &of);
-            if (loans->constant.visited == found) {
+            if (loans->constant.visited == found && !known_outside) {
                 violation(s, &prior, longer, &loans->constant, NULL);
             }
             for (size_t k = f->unheld ? 1 : 0; k <= f->arity; ++k) {

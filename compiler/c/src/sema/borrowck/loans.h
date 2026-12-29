@@ -124,9 +124,10 @@ struct ClosureUse {
 
 // A region of what a closure captured, by its position in the closure's type, of what its `fn`
 // gives or takes for a type parameter, by its position there, or of a type parameter of the
-// function it is written in, by its place among `Loans.params`.
+// function it is written in, by its place among `Loans.params`. That of the program's constant data
+// outlives all, so none is longer.
 typedef struct {
-    enum { CAPTURED_REGION, GIVEN_REGION, PARAM_REGION } kind;
+    enum { CAPTURED_REGION, GIVEN_REGION, PARAM_REGION, CONSTANT_REGION } kind;
     size_t position;
 } ClosureRegion;
 // That one of them outlives another in the closure's body.

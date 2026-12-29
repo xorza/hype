@@ -93,3 +93,38 @@ fn fits(value: &i32) -> i32 {
     pick(&Digits(), "text").drop()
     *of_one
 }
+
+fn run(f: fn()) { f() }
+
+fn give<T>(f: fn() -> T) -> T { f() }
+
+fn apply<T>(value: T, f: fn(T)) { f(value.move()) }
+
+fn each(f: fn(&Str)) { f("text") }
+
+// A closure is held to the function it is written in, which has constant data for each of these.
+fn inside_fits() -> &Str {
+    let word = "text"
+    run(|| pick(&Digits(), word).drop())
+    run(|| run(|| pick(&Digits(), word).drop()))
+    apply(word, |it: &Str| { pick(&Digits(), it).drop() })
+    give(|| pick(&Digits(), word))
+}
+
+fn inside(heap: Heap) {
+    let text = String.from(heap, "text")
+    let word = text.as_str()
+    let named = || pick(&Digits(), word).drop()
+    named()
+}
+
+fn of_param_inside(text: &Str) { run(|| run(|| pick(&Digits(), text).drop())) }
+
+fn of_value_inside(text: &Str) { apply(text, |it: &Str| { pick(&Digits(), it).drop() }) }
+
+fn given_inside(text: &Str) -> &Str { give(|| pick(&Digits(), text)) }
+
+fn hidden_inside<T: Show>(value: &T) { run(|| pick(&Shown(), value).drop()) }
+
+// What each call alone gives the closure is of no region that the function has.
+fn of_each_call() { each(|it| pick(&Digits(), it).drop()) }
