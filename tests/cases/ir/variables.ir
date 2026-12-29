@@ -7,9 +7,11 @@ b0:
     v13: word = Add[i64](v9, v12)
     v16: word = Call main.put(5)
     v17: word = Add[i64](v13, v16)
-    ; n = v17
-    v18: word = Extend[u8](v17)
-    return v18
+    v19: word = Call main.made(2)
+    v20: word = Add[i64](v17, v19)
+    ; n = v20
+    v21: word = Extend[u8](v20)
+    return v21
 main.sum
 b0(v0: word, v1: word, v2: word, v3: word, v4: word):
     ; p[0..8] = v0
@@ -85,6 +87,56 @@ b0(v0: word):
     v11: word = Call main.call(s1, table main.put.{closure#0} as fn(i64) -> i64)
     v12: word = Add[i64](v8, v11)
     return v12
+main.made
+    s0: 144 align 8
+    s1: 72 align 8
+    ; row in s0
+    ; table in s0
+b0(v0: word):
+    ; turns = v0
+    ; sum = 0
+    jump b1(0, 0)
+b1(v2: word, v3: word):
+    ; sum = v3
+    branch v0 <= v2, b2, b3
+b2:
+    return v3
+b3:
+    ; turn = v2
+    v6: word = Add[i64](v2, 1)
+    ; row = home
+    Fresh(s0, 72)
+    Fresh(s0, 72)
+    Store[word](s0, v2)
+    Store[word](s0 + 8, v2)
+    Store[word](s0 + 16, v2)
+    Store[word](s0 + 24, v2)
+    Store[word](s0 + 32, v2)
+    Store[word](s0 + 40, v2)
+    Store[word](s0 + 48, v2)
+    Store[word](s0 + 56, v2)
+    Store[word](s0 + 64, v2)
+    Call main.fill(s0)
+    ; row = gone
+    Fresh(s1, 72)
+    Store[word](s1, 0)
+    Store[word](s1 + 8, 0)
+    Store[word](s1 + 16, 0)
+    Store[word](s1 + 24, 0)
+    Store[word](s1 + 32, 0)
+    Store[word](s1 + 40, 0)
+    Store[word](s1 + 48, 0)
+    Store[word](s1 + 56, 0)
+    Store[word](s1 + 64, 0)
+    v32: word = AddWrapping[usize](s0, 72)
+    Copy[72](v32, s1)
+    Call main.fill(s0)
+    v35: word = Load[word](s0 + 64)
+    v36: word = Load[word](s0 + 72)
+    v37: word = Add[i64](v35, v36)
+    v38: word = Add[i64](v3, v37)
+    ; sum = v38
+    jump b1(v6, v38)
 main.read
 b0:
     return 7
@@ -109,3 +161,10 @@ b0(v0: word, v1: word):
     ; f[8..16] = v1
     v4: word = Call slot 1 of v1(v0, 3)
     return v4
+main.fill
+b0(v0: word):
+    ; row = v0
+    v1: word = Load[word](v0 + 64)
+    v3: word = Add[i64](v1, 1)
+    Store[word](v0 + 64, v3)
+    return

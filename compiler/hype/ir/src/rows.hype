@@ -1,0 +1,69 @@
+//! Sets of small numbers, all of one size, one after another in the same memory.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+
+pub struct Rows { bits: Vec<u64>, words: usize }
+
+impl Rows {
+    pub fn new(heap: Heap) -> Self {
+        Rows(bits: Vec.new(heap), words: 0)
+    }
+
+    /// Has them be `count` empty sets of the numbers below `below`.
+    pub fn refill(self: &mut Self, count: usize, below: usize) {
+        self.words = words(below)
+        self.bits.refill(count * self.words, 0)
+    }
+
+    pub fn of(self: &Self, nth: usize) -> &[u64] {
+        &self.bits[nth * self.words..(nth + 1) * self.words]
+    }
+
+    pub fn of_mut(self: &mut Self, nth: usize) -> &mut [u64] {
+        &mut self.bits[nth * self.words..(nth + 1) * self.words]
+    }
+}
+
+/// How many words a set of the numbers below `below` is.
+pub fn words(below: usize) -> usize {
+    (below + 63) / 64
+}
+
+pub fn has(row: &[u64], number: usize) -> bool {
+    row[number / 64] >> u64.from(number % 64) & 1 != 0
+}
+
+pub fn set(row: &mut [u64], number: usize) {
+    row[number / 64] |= 1 << u64.from(number % 64)
+}
+
+pub fn unset(row: &mut [u64], number: usize) {
+    row[number / 64] &= !(1 << u64.from(number % 64))
+}
+
+/// Adds what is in another set.
+pub fn join(row: &mut [u64], more: &[u64]) {
+    for word in 0..row.len() {
+        row[word] |= more[word]
+    }
+}
+
+test "a set has what was added and not taken away, and none of the next" fn(heap: Heap) {
+    mut rows = Rows.new(heap)
+    rows.refill(3, 65)
+    set(rows.of_mut(1), 0)
+    set(rows.of_mut(1), 64)
+    set(rows.of_mut(2), 63)
+    // Two words each: 1 and 1, then 2^63 and 0.
+    assert(rows.of(0) == &[0, 0])
+    assert(rows.of(1) == &[1, 1])
+    assert(rows.of(2) == &[0x8000_0000_0000_0000, 0])
+    let last = Vec.from_slice(heap, rows.of(2))
+    join(rows.of_mut(1), last.as_slice())
+    unset(rows.of_mut(1), 0)
+    let held: Vec<usize> = (0..65_usize).filter(|number| has(rows.of(1), *number)).collect(heap)
+    assert(held.as_slice() == &[63, 64])
+}

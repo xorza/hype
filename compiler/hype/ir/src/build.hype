@@ -5,6 +5,7 @@ use build.call.{call_any, from_c, held_to_library, read_passed, whole_slot}
 use build.{convert, float, variables}
 use build.variables.Given
 use build.wait.{end_run, start_run, wait, wait_at, wait_block_count}
+use build.within.{Made, Within}
 use c_rules.{CRules, Way}
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
@@ -50,7 +51,9 @@ pub struct Builder {
     heap: Heap,
     pub leaves: Leaves,
     /// The memory of each local, by its index.
-    pub homes: Vec<ValueId>,
+    pub homes: Vec<Where>,
+    /// Which locals are made in the memory of others.
+    within: Within,
     /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
     blocks: Vec<Option<BlockId>>,
     /// The `Mir`'s blocks in the order they are written.
@@ -67,6 +70,16 @@ pub struct Builder {
     pub given: Vec<Given>,
     /// The variables in each slot that a local has.
     pub in_slots: Groups<Id<Variable>>,
+}
+
+/// An address, `offset` bytes past a value.
+@derive(Copy)
+pub struct Where { pub base: ValueId, pub offset: u64 }
+
+impl Where {
+    pub fn at(base: ValueId) -> Self {
+        Where(base:, offset: 0)
+    }
 }
 
 /// One function being built.
@@ -110,6 +123,7 @@ impl Builder {
             heap:,
             leaves: Leaves.new(heap),
             homes: Vec.new(heap),
+            within: Within.new(heap),
             blocks: Vec.new(heap),
             order: Vec.new(heap),
             waits: Vec.new(heap),
@@ -241,7 +255,10 @@ fn is_pair(program: &Program, ty: TyId) -> bool {
 impl Building {
     fn function(self: &mut Self) -> Result<(), Unbuilt> {
         match self.frame {
-            Some(frame) => start_run(self, frame),
+            Some(frame) => {
+                self.by.within.clear(self.mir)
+                start_run(self, frame)
+            },
             None => self.start(),
         }
         for nth in (0..self.by.order.len()).rev() {
@@ -277,6 +294,10 @@ impl Building {
             self.out.has_result = linkage == Linkage.Own && self.frame is None
             next = 1
         }
+        {
+            let by = &mut *self.by
+            by.within.find(program, &mut by.leaves, mir, by.order.as_slice())
+        }
         for local in mir.locals.ids() {
             let ty = mir.locals[local].ty
             // The result stands before the parameters.
@@ -286,15 +307,17 @@ impl Building {
                     Some(result) if local == RESULT &&
                             self.out.has_result &&
                             self.by.leaves.of(program, ty) is None => result,
+                    // It is looked up below, once that has its own.
+                    _ if self.by.within.made(local) is Some(_) => ValueId.new(0),
                     _ => self.slot(ty),
                 }
-                self.by.homes.push(home)
+                self.by.homes.push(Where.at(home))
                 continue
             }
             let passed = params[local.index() - 1]
             match self.by.leaves.passed(program, linkage, Way.Given, passed) {
                 .ByAddress => {
-                    self.by.homes.push(ValueId.new(next))
+                    self.by.homes.push(Where.at(ValueId.new(next)))
                     next += 1
                 },
                 .Apart(leaves) => {
@@ -302,7 +325,7 @@ impl Building {
                         .Own => self.slot(ty),
                         .Extern => whole_slot(self, ty),
                     }
-                    self.by.homes.push(home)
+                    self.by.homes.push(Where.at(home))
                     for leaf in leaves {
                         let leaf = self.by.leaves.list[leaf]
                         let slot = match self.out.insts[home].op {
@@ -324,6 +347,12 @@ impl Building {
                         self.write_nowhere(home, ty)
                     }
                 },
+            }
+        }
+        for local in mir.locals.ids() {
+            if self.by.within.made(local) is Some(Made(local: other, offset:)) {
+                let Where(base:, ..) = self.by.homes[other.index()]
+                self.by.homes[local.index()] = Where(base:, offset:)
             }
         }
         variables.add(self)
@@ -359,7 +388,10 @@ impl Building {
                 .StorageLive(local) => {
                     if self.frame is Some(_) {
                         // Its home holds nothing yet in a run that went on from a wait before it.
-                        variables.mark_whole(self, self.by.homes[local.index()], Shown.Home)
+                        variables.mark_whole(self, self.by.homes[local.index()].base, Shown.Home)
+                    } else if self.by.within.made(local) is Some(_) {
+                        // It may be gone since the turn before.
+                        variables.mark_local(self, local, Shown.Home)
                     }
                     self.begin(local)
                 },
@@ -421,10 +453,13 @@ impl Building {
     /// Says that the memory of a local that stays in memory holds nothing yet.
     fn begin(self: &mut Self, local: LocalId) {
         let ty = self.mir.locals[local].ty
-        let home = self.by.homes[local.index()]
-        if self.out.insts[home].op is .Slot(_) && self.by.leaves.of(self.program, ty) is None {
+        let Where(base:, offset:) = self.by.homes[local.index()]
+        if self.out.insts[base].op is .Slot(_) &&
+                self.by.leaves.of(self.program, ty) is None &&
+                self.by.within.begins_alone(local) {
             let size = known_layout(self.program, ty).size
-            self.push(Op.Fresh(at: home, size:), Class.Nothing).drop()
+            let at = self.past(base, offset)
+            self.push(Op.Fresh(at:, size:), Class.Nothing).drop()
         }
     }
 
@@ -518,8 +553,8 @@ impl Building {
         let program = self.program
         let mir = self.mir
         mut at = At(
-            base: self.by.homes[place.local.index()],
-            offset: 0,
+            base: self.by.homes[place.local.index()].base,
+            offset: self.by.homes[place.local.index()].offset,
             len: None,
             ty: mir.locals[place.local].ty,
         )
@@ -567,7 +602,8 @@ impl Building {
 
     /// What the local of an index holds.
     fn position(self: &mut Self, local: LocalId) -> ValueId {
-        self.load_at(self.by.homes[local.index()], 0, Access.Word)
+        let Where(base:, offset:) = self.by.homes[local.index()]
+        self.load_at(base, offset, Access.Word)
     }
 
     /// The address `index` values of the type `elem` past a place.
@@ -699,6 +735,13 @@ impl Building {
         let from = self.operand_place(operand)
         mut to = self.place(to)
         to.offset += inside
+        // What was made where it goes is there.
+        if to.base == from.base && to.offset == from.offset {
+            if operand is .Move(place) {
+                variables.mark_local(self, place.local, Shown.Nowhere)
+            }
+            return
+        }
         self.copy(to, from, ty)
     }
 
@@ -1139,7 +1182,7 @@ impl Building {
             end_run(self)
             return
         }
-        let home = self.by.homes[RESULT.index()]
+        let home = self.by.homes[RESULT.index()].base
         let ty = self.mir.locals[RESULT].ty
         let linkage = self.linkage()
         let values = match self.by.leaves.passed(self.program, linkage, Way.Returned, ty) {
@@ -1200,7 +1243,7 @@ test "a product with the inverse is one" {
 }
 
 /// How a scalar that tells a variant lies.
-fn tag_access(scalar: Scalar) -> Access {
+pub fn tag_access(scalar: Scalar) -> Access {
     Access.of(scalar) else { panic("a tag has bytes") }
 }
 

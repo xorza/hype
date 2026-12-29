@@ -1,0 +1,201 @@
+//- package.hon
+Package(
+    name: "corpus.made_where_they_go",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.marker.Copy
+use core.ops.Destroy
+use std.out.Out
+
+// Values that are moved into a part of another, or into the result, where the memory they go to is still of use, or they are.
+
+@derive(Copy)
+struct Wide { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64 }
+
+struct Holder { wide: Wide, other: Wide }
+
+struct Outer { before: u64, holder: Holder, after: u64 }
+
+enum Either { Left(wide: Wide), Right(number: u64, wide: Wide), Neither }
+
+struct Named { wide: Wide, name: u64 }
+
+impl Destroy for Named {
+    fn destroy(self: &mut Self) {
+        self.wide.a = 0
+    }
+}
+
+fn make(by: u64) -> Wide {
+    Wide(
+        a: by,
+        b: by + 1,
+        c: by + 2,
+        d: by + 3,
+        e: by + 4,
+        f: by + 5,
+        g: by + 6,
+        h: by + 7,
+        i: by + 8,
+        j: by + 9,
+    )
+}
+
+fn change(wide: &mut Wide) {
+    wide.a += 1000
+    wide.j += 1000
+}
+
+fn sum(wide: &Wide) -> u64 {
+    wide.a + wide.b + wide.c + wide.d + wide.e + wide.f + wide.g + wide.h + wide.i + wide.j
+}
+
+// The first is still read once it was copied, and what it was copied to changes.
+fn copied(by: u64) -> Holder {
+    mut wide = make(by)
+    mut holder = Holder(wide:, other: wide)
+    change(&mut holder.wide)
+    wide.b = 7
+    holder.other.c = sum(&wide)
+    holder
+}
+
+// What is held from the turn before is read while the next is made.
+fn kept(turns: u64) -> u64 {
+    mut kept = Holder(wide: make(0), other: make(1))
+    mut told = 0_u64
+    for turn in 0..turns {
+        let next = make(10 * turn)
+        told = told * 3 + kept.wide.a + next.j
+        if turn % 2 == 1 {
+            kept = Holder(wide: next, other: kept.wide)
+        }
+        told += kept.other.a
+    }
+    told + sum(&kept.wide) + sum(&kept.other)
+}
+
+// One that is given back, or ends once the result was written.
+fn named(by: u64, is_given: bool) -> Option<Named> {
+    let named = Named(wide: make(by), name: by)
+    if !is_given {
+        return None
+    }
+    Some(named.move())
+}
+
+// Both go to the result, and one ends after the other went there.
+fn picked(is_first: bool) -> Named {
+    let first = Named(wide: make(100), name: 1)
+    let second = Named(wide: make(200), name: 2)
+    if is_first { first.move() } else { second.move() }
+}
+
+// The holder is not read while the next one is there, and yet keeps what it holds where that goes nowhere.
+fn seldom(turns: u64) -> u64 {
+    mut holder = Holder(wide: make(1), other: make(2))
+    mut told = 0_u64
+    for turn in 0..turns {
+        told = told * 3 + sum(&holder.wide)
+        mut next = make(100 * turn)
+        change(&mut next)
+        if turn == 1 {
+            holder.wide = next
+        }
+    }
+    told
+}
+
+// The one that goes in is there before what it goes into, and is touched no more until then.
+fn late(by: u64) -> Holder {
+    mut wide = make(by)
+    change(&mut wide)
+    mut holder = Holder(wide: make(by + 1), other: make(by + 2))
+    change(&mut holder.wide)
+    holder.other.a = sum(&holder.wide)
+    holder.wide = wide
+    holder
+}
+
+// Both are there at once and go to the result, each on a way where the other has ended.
+fn parted(is_first: bool) -> Named {
+    mut first = Named(wide: make(100), name: 1)
+    mut second = Named(wide: make(200), name: 2)
+    change(&mut first.wide)
+    change(&mut second.wide)
+    if is_first {
+        first.name += taken(second.move())
+        first.move()
+    } else {
+        second.name += taken(first.move())
+        second.move()
+    }
+}
+
+fn taken(named: Named) -> u64 {
+    named.wide.j
+}
+
+fn turned(pair: Holder) -> Holder {
+    let Holder(wide:, other:) = pair
+    Holder(wide: other, other: wide)
+}
+
+fn either(which: u64) -> Either {
+    let wide = make(which)
+    match which {
+        1 => Either.Left(wide),
+        2 => Either.Right(number: sum(&wide), wide:),
+        _ => Either.Neither,
+    }
+}
+
+fn nested(by: u64) -> Outer {
+    mut wide = make(by)
+    change(&mut wide)
+    let holder = Holder(wide:, other: make(by + 1))
+    let before = sum(&holder.wide)
+    let after = sum(&holder.other)
+    Outer(before:, holder: holder.move(), after:)
+}
+
+fn told(either: &Either) -> u64 {
+    match either {
+        .Left(wide) => sum(wide),
+        .Right(number:, wide:) => *number * 10_000 + sum(wide),
+        .Neither => 0,
+    }
+}
+
+fn main{Out}() {
+    let holder = copied(1)
+    Out.print(
+        "${holder.wide.a} ${holder.wide.j} ${holder.other.a} ${holder.other.c} ${holder.other.j}",
+    )
+    Out.print("${kept(0)} ${kept(1)} ${kept(4)}")
+    let given = named(5, true)
+    let left = named(5, false)
+    match &given {
+        Some(named) => Out.print("${named.name} ${sum(&named.wide)}"),
+        None => Out.print("none"),
+    }
+    Out.print("${left is None}")
+    let first = picked(true)
+    let second = picked(false)
+    Out.print("${first.name} ${sum(&first.wide)} ${second.name} ${sum(&second.wide)}")
+    Out.print("${seldom(4)}")
+    let changed = late(1)
+    Out.print("${sum(&changed.wide)} ${changed.other.a} ${sum(&changed.other)}")
+    let first = parted(true)
+    let second = parted(false)
+    Out.print("${first.name} ${sum(&first.wide)} ${second.name} ${sum(&second.wide)}")
+    let pair = turned(Holder(wide: make(1), other: make(2)))
+    Out.print("${sum(&pair.wide)} ${sum(&pair.other)}")
+    Out.print("${told(&either(1))} ${told(&either(2))} ${told(&either(3))}")
+    let outer = nested(3)
+    Out.print(
+        "${outer.before} ${sum(&outer.holder.wide)} ${sum(&outer.holder.other)} ${outer.after}",
+    )
+}

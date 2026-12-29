@@ -1,12 +1,12 @@
 //! The locals of a function that a debugger shows, as it is built: each in its slot.
 
-use build.Building
+use build.{Building, Where}
 use collections.id.Id
 use core.marker.Copy
 use core.panic.panic
 use function.{ENTRY, Slot}
 use inst.{Access, ValueId}
-use sema.mir.Place
+use sema.mir.{LocalId, Place}
 use sema.program.ty.TyId
 use sema.types.layouts.{field_slot, known_layout}
 use sema.value.bin_op.BinOp
@@ -59,8 +59,10 @@ fn push(b: &mut Building, named: Named, at: Reached) {
 /// How a place is reached, but for one behind more references than a variable has.
 fn reached(b: &Building, place: Place) -> Option<Reached> {
     let program = b.program
-    let (home:, reach: of_home) = home(b, b.by.homes[place.local.index()])
+    let Where(base:, offset:) = b.by.homes[place.local.index()]
+    let (home:, reach: of_home) = home(b, base)
     mut home = home
+    home.offset += offset
     mut reach = of_home
     mut ty = b.mir.locals[place.local].ty
     for projection in b.mir.projection(place) {
@@ -140,5 +142,19 @@ local fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) {
     if b.out.insts[address].op is .Slot(slot) {
         let bytes = Bytes(offset: 0, size: b.out.slots[slot].size)
         mark(b, b.out.insts.len(), slot, bytes, shown)
+    }
+}
+
+/// Says from the next instruction on what all of a local is.
+local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) {
+    if b.mir.locals[local].known is None {
+        return
+    }
+    for id in b.out.variables.ids() {
+        let variable = b.out.variables[id]
+        if variable.named == Named.Local(local) {
+            let bytes = Bytes(offset: 0, size: variable.told())
+            b.out.marks.push(Mark(before: b.out.insts.len(), variable: id, bytes:, shown:))
+        }
     }
 }

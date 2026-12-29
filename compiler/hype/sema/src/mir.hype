@@ -415,7 +415,7 @@ impl Mir {
     }
 
     /// Each block a block's end may go on to.
-    pub fn successors(self: &Self, block: BlockId, mut each: &mut fn(BlockId)) {
+    export fn successors(self: &Self, block: BlockId, mut each: &mut fn(BlockId)) {
         match self.blocks[block].terminator {
             .Goto(target) => each(target),
             .Switch(cases:, otherwise:, ..) => {
@@ -529,7 +529,7 @@ impl Mir {
     /// Hands `each` the operands of `value`, in the order they are written. What refers to a place, or
     /// asks of one with no operand, a `Ref`, an `Own`, a `Discriminant` and a `Len`, has none: each
     /// walk reads that its own way.
-    pub fn each_operand(self: &Self, value: Rvalue, mut each: &mut fn(Operand)) {
+    export fn each_operand(self: &Self, value: Rvalue, mut each: &mut fn(Operand)) {
         match value {
             .Use(operand) |
             .Unary(operand:, ..) |

@@ -54,7 +54,28 @@ fn double(n: i64) -> i64 {
 
 @cold fn call(f: &fn(i64) -> i64) -> i64 { f(3) }
 
+// One that is made where it goes, in the memory of the other, and is gone from there on.
+struct Row { cells: Array<i64, 9> }
+
+struct Table { first: Row, second: Row }
+
+@cold fn made(turns: i64) -> i64 {
+    mut sum = 0_i64
+    for turn in 0..turns {
+        mut row = Row(cells: Array.filled(turn))
+        fill(&mut row)
+        mut table = Table(first: row.move(), second: Row(cells: Array.filled(0)))
+        fill(&mut table.first)
+        sum += table.first.cells[8] + table.second.cells[0]
+    }
+    sum
+}
+
+@cold fn fill(row: &mut Row) {
+    row.cells[8] += 1
+}
+
 fn main() -> u8 {
-    let n = sum(Point(x: 1, y: 2), 3, "abc") + ways(4) + shadow(&[1, 2]) + put(5)
+    let n = sum(Point(x: 1, y: 2), 3, "abc") + ways(4) + shadow(&[1, 2]) + put(5) + made(2)
     u8.wrapping_from(n)
 }

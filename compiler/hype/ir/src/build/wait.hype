@@ -2,7 +2,7 @@
 //! names until the task's turn ends, `false`, or the function does, `true`. The frame lies where the
 //! caller has room for it, and holds what the function is given and what it gives.
 
-use build.{Building, variables, whole}
+use build.{Building, Where, variables, whole}
 use collections.id.{NO_RUN, Run}
 use core.marker.Copy
 use core.panic.panic
@@ -68,21 +68,21 @@ local fn start_run(b: &mut Building, frame: &Frame) {
         }
         if param is Some(nth) && is_lent(program, params[nth]) {
             let home = b.load_at(FRAME, param_offset(program, params, nth), Access.Word)
-            b.by.homes.push(home)
+            b.by.homes.push(Where.at(home))
             continue
         }
         let home = match frame.locals[local.index()] {
             Some(spot) if spot.is_home => b.past(FRAME, spot.offset),
             _ => b.slot(ty),
         }
-        b.by.homes.push(home)
+        b.by.homes.push(Where.at(home))
         if param is Some(nth) && is_nowhere(program, params[nth], ty) {
             b.write_nowhere(home, ty)
         }
     }
     variables.add(b)
     for local in body.locals.ids() {
-        variables.mark_whole(b, b.by.homes[local.index()], Shown.Nowhere)
+        variables.mark_whole(b, b.by.homes[local.index()].base, Shown.Nowhere)
     }
     let wait_count = b.by.waits.len()
     if wait_count > 0 {
@@ -125,8 +125,8 @@ local fn start_run(b: &mut Building, frame: &Frame) {
             continue
         }
         let from = b.past(FRAME, param_offset(program, params, nth))
-        b.copy(whole(b.by.homes[local.index()], ty), whole(from, ty), ty)
-        variables.mark_whole(b, b.by.homes[local.index()], Shown.Home)
+        b.copy(whole(b.by.homes[local.index()].base, ty), whole(from, ty), ty)
+        variables.mark_whole(b, b.by.homes[local.index()].base, Shown.Home)
     }
     b.goto(mir.ENTRY)
 }
@@ -156,7 +156,7 @@ fn after(b: &Building, block: mir.BlockId, nth: usize) -> BlockId {
 local fn end_run(b: &mut Building) {
     let ty = b.mir.locals[RESULT].ty
     let to = b.past(FRAME, result_offset(b.program, ty))
-    let from = b.by.homes[RESULT.index()]
+    let from = b.by.homes[RESULT.index()].base
     b.copy(whole(to, ty), whole(from, ty), ty)
     give(b, 1)
 }
@@ -381,7 +381,7 @@ fn load_saved(b: &mut Building, frame: &Frame, wait: Wait) {
 /// The memory of a local, and its room in the frame.
 fn both(b: &mut Building, frame: &Frame, local: LocalId) -> (home: ValueId, room: ValueId) {
     let spot = frame.locals[local.index()] else { panic("a local that is saved has a room") }
-    (home: b.by.homes[local.index()], room: b.past(FRAME, spot.offset))
+    (home: b.by.homes[local.index()].base, room: b.past(FRAME, spot.offset))
 }
 
 /// `start_run`: the run of a closure is ready to begin in the room after its captures.

@@ -1,0 +1,563 @@
+//! Which locals are made where they go: one that is moved whole into a part of another, or into the result, has its memory
+//! there from the start, and the move is no copy.
+
+use build.tag_access
+use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use leaves.Leaves
+use rows.{Rows, has, join, set, unset, words}
+use sema.mir
+use sema.mir.{BlockId, LocalId, Mir, Operand, Place, RESULT, Rvalue}
+use sema.program.Program
+use sema.program.ty.TyId
+use sema.types.layouts.{field_slot, known_layout, tag, variant_field_slot}
+use sema.value.tag.TagValue
+
+/// The most locals of a function that are looked at: the table of which are of use at once grows by the square.
+comptime MEMBERS_MAX: usize = 1024
+
+pub struct Within {
+    /// The locals that another goes into, or that go into one, and by the index of each local which of these it is.
+    members: Vec<Member>,
+    member_of: Vec<Option<usize>>,
+    /// What each member goes into, up to where that is found not to do.
+    goes: Vec<Option<Goes>>,
+    /// The last of those that go into each member, in lists by the one before.
+    comes: Vec<Option<usize>>,
+    comes_next: Vec<Option<usize>>,
+    /// What the blocks do to the members, a run for each by its index.
+    events: Vec<Event>,
+    events_of: Vec<Run>,
+    /// Of each block, the members that it leaves holding something, and nothing, whatever they held.
+    adds: Rows,
+    ends: Rows,
+    /// Those that may hold something as each block starts.
+    ins: Rows,
+    now: Vec<u64>,
+    /// Which members each is of use at once with, and which hold something where its storage begins.
+    apart: Rows,
+    begins: Rows,
+}
+
+/// A local, and where it is made: in another member, or in itself.
+@derive(Copy)
+struct Member { local: LocalId, size: u64, root: usize, offset: u64 }
+
+@derive(Copy, Eq)
+struct Goes { into: usize, offset: u64 }
+
+/// What a statement does to some bytes of a member.
+@derive(Copy)
+struct Event {
+    member: usize,
+    start: u64,
+    end: u64,
+    does: Does,
+    /// The other side of a move of one member into another.
+    other: Option<usize>,
+    /// Whether it is the first of its statement.
+    is_first: bool,
+}
+
+@derive(Copy, Eq)
+enum Does { Use, Move, Begin, End }
+
+/// Bytes of a local.
+@derive(Copy)
+struct Bytes {
+    local: LocalId,
+    start: u64,
+    end: u64,
+    /// Whether they are the place that was asked for, and not what leads to it.
+    is_place: bool,
+}
+
+impl Bytes {
+    /// Those of a part of the place, or what leads to it.
+    fn part(self: Self, offset: u64, size: u64) -> Self {
+        if !self.is_place {
+            return self
+        }
+        let start = self.start + offset
+        Bytes(local: self.local, start:, end: start + size, is_place: true)
+    }
+}
+
+/// Where a local is made: in the memory of another, `offset` bytes in.
+@derive(Copy)
+pub struct Made { pub local: LocalId, pub offset: u64 }
+
+impl Within {
+    pub fn new(heap: Heap) -> Self {
+        Within(
+            members: Vec.new(heap),
+            member_of: Vec.new(heap),
+            goes: Vec.new(heap),
+            comes: Vec.new(heap),
+            comes_next: Vec.new(heap),
+            events: Vec.new(heap),
+            events_of: Vec.new(heap),
+            adds: Rows.new(heap),
+            ends: Rows.new(heap),
+            ins: Rows.new(heap),
+            now: Vec.new(heap),
+            apart: Rows.new(heap),
+            begins: Rows.new(heap),
+        )
+    }
+
+    /// Where a local is made, but for one that has memory of its own.
+    pub fn made(self: &Self, local: LocalId) -> Option<Made> {
+        let nth = self.member_of[local.index()]?
+        let Member(root:, offset:, ..) = self.members[nth]
+        (root != nth).then(|| Made(local: self.members[root].local, offset:))
+    }
+
+    /// Whether what a local holds where its storage begins is of no use to any that is made in the same memory.
+    pub fn begins_alone(self: &Self, local: LocalId) -> bool {
+        let nth = self.member_of[local.index()] else { return true }
+        let Member(root:, ..) = self.members[nth]
+        (0..self.members.len()).all(|other| {
+            other == nth || self.members[other].root != root || !has(self.begins.of(nth), other)
+        })
+    }
+
+    /// Every local has memory of its own.
+    pub fn clear(self: &mut Self, mir: &Mir) {
+        self.members.clear()
+        self.member_of.refill(mir.locals.len(), None)
+    }
+
+    /// Finds them in a body, of which `order` are the blocks, each before those that lead to it but for loops.
+    pub fn find(
+        self: &mut Self,
+        program: &Program,
+        leaves: &mut Leaves,
+        mir: &Mir,
+        order: &[BlockId],
+    ) {
+        self.clear(mir)
+        self.goes.clear()
+        self.comes.clear()
+        self.comes_next.clear()
+        for block in order {
+            for nth in mir.blocks[*block].statements {
+                match &mir.statements[nth] {
+                    .Assign(place:, value:) if value is .Use(_) | .Aggregate(..) | .Variant(..) => {
+                        self.moves(program, leaves, mir, *place, value)
+                    },
+                    _ => { },
+                }
+            }
+        }
+        let count = self.members.len()
+        if count == 0 || count > MEMBERS_MAX {
+            self.clear(mir)
+            return
+        }
+        self.gather(program, mir, order)
+        self.flow(mir, order)
+        self.find_apart(order)
+        self.settle()
+    }
+
+    /// Finds the locals that an assignment moves whole into a part of another.
+    fn moves(
+        self: &mut Self,
+        program: &Program,
+        leaves: &mut Leaves,
+        mir: &Mir,
+        place: Place,
+        value: &Rvalue,
+    ) {
+        for nth in 0..part_count(mir, value) {
+            let from = whole_of(mir, operand_of(mir, value, nth)) else { continue }
+            if from.index() <= mir.param_count ||
+                    leaves.of(program, mir.locals[from].ty) is Some(_) {
+                continue
+            }
+            let to = part(program, mir, place, value, nth) else { continue }
+            if to.local == from || (to.local != RESULT && to.local.index() <= mir.param_count) {
+                continue
+            }
+            let member = self.member(program, mir, from)
+            if self.goes[member] is None {
+                let into = self.member(program, mir, to.local)
+                self.goes[member] = Some(Goes(into:, offset: to.start))
+                self.comes_next[member] = self.comes[into]
+                self.comes[into] = Some(member)
+            }
+        }
+    }
+
+    fn member(self: &mut Self, program: &Program, mir: &Mir, local: LocalId) -> usize {
+        if self.member_of[local.index()] is Some(member) {
+            return member
+        }
+        let member = self.members.len()
+        let size = known_layout(program, mir.locals[local].ty).size
+        self.members.push(Member(local:, size:, root: member, offset: 0))
+        self.goes.push(None)
+        self.comes.push(None)
+        self.comes_next.push(None)
+        self.member_of[local.index()] = Some(member)
+        member
+    }
+
+    /// Finds what the blocks do to the members.
+    fn gather(self: &mut Self, program: &Program, mir: &Mir, order: &[BlockId]) {
+        self.events.clear()
+        self.events_of.refill(mir.blocks.len(), Run.new(0, 0))
+        for block in order {
+            let start = self.events.len()
+            for nth in mir.blocks[*block].statements {
+                let first = self.events.len()
+                self.statement(program, mir, &mir.statements[nth])
+                self.end_statement(first)
+            }
+            let first = self.events.len()
+            match mir.blocks[*block].terminator {
+                .Goto(..) => { },
+                .Switch(value:, ..) | .Assert(cond: value, ..) => self.operand(
+                    program,
+                    mir,
+                    value,
+                    None,
+                ),
+                .Call(args:, dest:, ..) => {
+                    for operand in mir.operands(args) {
+                        self.operand(program, mir, *operand, None)
+                    }
+                    self.uses(program, mir, dest)
+                },
+                // One that is left ends a value whose type has nothing to run.
+                .Drop(place:, ..) => if mir.projection(place).is_empty() {
+                    self.event(place.local, Does.End)
+                },
+                .Return => self.uses(program, mir, Place.whole(RESULT)),
+            }
+            self.end_statement(first)
+            self.events_of[block.index()] = Run.new(start, self.events.len())
+        }
+    }
+
+    fn end_statement(self: &mut Self, first: usize) {
+        if first < self.events.len() {
+            self.events[first].is_first = true
+        }
+    }
+
+    fn statement(self: &mut Self, program: &Program, mir: &Mir, statement: &mir.Statement) {
+        match statement {
+            .StorageLive(local) => self.event(*local, Does.Begin),
+            .StorageDead(local) => self.event(*local, Does.End),
+            .Deinit(place) => if mir.projection(*place).is_empty() {
+                self.event(place.local, Does.End)
+            },
+            .Assign(place:, value:) => {
+                let place = *place
+                match value {
+                    // The tag may be anywhere in it that is no field of the variant.
+                    .Variant(ty:, variant:, ..) => self.tag(program, mir, place, *ty, *variant),
+                    .Use(..) | .Aggregate(..) => { },
+                    _ => {
+                        self.value(program, mir, *value)
+                        self.uses(program, mir, place)
+                        return
+                    },
+                }
+                for nth in 0..part_count(mir, value) {
+                    let operand = operand_of(mir, value, nth)
+                    let from = match whole_of(mir, operand) {
+                        Some(local) => self.member_of[local.index()],
+                        None => None,
+                    }
+                    if self.member_of[place.local.index()] is None {
+                        self.operand(program, mir, operand, None)
+                        continue
+                    }
+                    let to = part(program, mir, place, value, nth) else {
+                        self.uses(program, mir, place)
+                        self.operand(program, mir, operand, None)
+                        continue
+                    }
+                    let into = self.member_of[to.local.index()]
+                    let other = match from {
+                        Some(member) if into is Some(into) &&
+                                self.goes[member] == Some(Goes(into:, offset: to.start)) => Some(
+                            into,
+                        ),
+                        _ => None,
+                    }
+                    if into is Some(member) {
+                        self.push(member, to, Does.Use, if other is Some(_) { from } else { None })
+                    }
+                    self.operand(program, mir, operand, other)
+                }
+            },
+        }
+    }
+
+    /// A value whose operands are read together, before it is written.
+    fn value(self: &mut Self, program: &Program, mir: &Mir, value: Rvalue) {
+        match value {
+            .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => {
+                self.uses(program, mir, place)
+            },
+            _ => mir.each_operand(value, |operand| self.operand(program, mir, operand, None)),
+        }
+    }
+
+    fn tag(self: &mut Self, program: &Program, mir: &Mir, place: Place, ty: TyId, variant: usize) {
+        if self.member_of[place.local.index()] is None {
+            return
+        }
+        if tag(program, ty).value(variant) is Some(TagValue(offset:, scalar:, ..)) {
+            let size = tag_access(scalar).bytes()
+            self.uses_bytes(reach(program, mir, place).part(offset, size))
+        }
+    }
+
+    fn operand(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        operand: Operand,
+        other: Option<usize>,
+    ) {
+        let place = operand.place() else { return }
+        let member = self.member_of[place.local.index()] else { return }
+        let is_moved = operand is .Move(_) && mir.projection(place).is_empty()
+        let does = if is_moved { Does.Move } else { Does.Use }
+        self.push(member, reach(program, mir, place), does, other)
+    }
+
+    fn uses(self: &mut Self, program: &Program, mir: &Mir, place: Place) {
+        if self.member_of[place.local.index()] is Some(_) {
+            self.uses_bytes(reach(program, mir, place))
+        }
+    }
+
+    fn uses_bytes(self: &mut Self, bytes: Bytes) {
+        if self.member_of[bytes.local.index()] is Some(member) {
+            self.push(member, bytes, Does.Use, None)
+        }
+    }
+
+    fn event(self: &mut Self, local: LocalId, does: Does) {
+        if self.member_of[local.index()] is Some(member) {
+            let bytes = Bytes(local:, start: 0, end: self.members[member].size, is_place: true)
+            self.push(member, bytes, does, None)
+        }
+    }
+
+    fn push(self: &mut Self, member: usize, bytes: Bytes, does: Does, other: Option<usize>) {
+        let Bytes(start:, end:, ..) = bytes
+        self.events.push(Event(member:, start:, end:, does:, other:, is_first: false))
+    }
+
+    /// Finds which members may hold something as each block starts.
+    fn flow(self: &mut Self, mir: &Mir, order: &[BlockId]) {
+        let count = self.members.len()
+        self.now.refill(words(count), 0)
+        self.adds.refill(mir.blocks.len(), count)
+        self.ends.refill(mir.blocks.len(), count)
+        self.ins.refill(mir.blocks.len(), count)
+        for block in order {
+            let block = block.index()
+            for nth in self.events_of[block] {
+                let Event(member:, does:, ..) = self.events[nth]
+                if does == Does.Use {
+                    set(self.adds.of_mut(block), member)
+                } else {
+                    unset(self.adds.of_mut(block), member)
+                    set(self.ends.of_mut(block), member)
+                }
+            }
+        }
+        // Each turn but the last adds a member to a block, so it ends.
+        loop {
+            mut is_changed = false
+            for from_last in 1..order.len() + 1 {
+                let block = order[order.len() - from_last]
+                self.now.as_mut_slice().copy_from(self.ins.of(block.index()))
+                let ends = self.ends.of(block.index())
+                let adds = self.adds.of(block.index())
+                for word in 0..self.now.len() {
+                    self.now[word] = self.now[word] & !ends[word] | adds[word]
+                }
+                mir.successors(block, |to| {
+                    let ins = self.ins.of_mut(to.index())
+                    for word in 0..ins.len() {
+                        let joined = ins[word] | self.now[word]
+                        is_changed = is_changed || joined != ins[word]
+                        ins[word] = joined
+                    }
+                })
+            }
+            if !is_changed {
+                break
+            }
+        }
+    }
+
+    /// Finds which members are of use at once.
+    fn find_apart(self: &mut Self, order: &[BlockId]) {
+        let count = self.members.len()
+        self.apart.refill(count, count)
+        self.begins.refill(count, count)
+        for block in order {
+            self.now.as_mut_slice().copy_from(self.ins.of(block.index()))
+            let events = self.events_of[block.index()]
+            mut start = events.start()
+            while start < events.end() {
+                mut end = start + 1
+                while end < events.end() && !self.events[end].is_first {
+                    end += 1
+                }
+                // What a statement reads and what it writes is of use at once.
+                for nth in start..end {
+                    let Event(member:, does:, ..) = self.events[nth]
+                    if does is .Use | .Move {
+                        set(self.now.as_mut_slice(), member)
+                    }
+                }
+                for nth in start..end {
+                    self.meet(self.events[nth])
+                }
+                for nth in start..end {
+                    let Event(member:, does:, ..) = self.events[nth]
+                    if does != Does.Use {
+                        unset(self.now.as_mut_slice(), member)
+                    }
+                }
+                start = end
+            }
+        }
+    }
+
+    /// Keeps a member that something is done to from those that hold something then. One that goes into it, or that it goes into, may
+    /// hold something while other bytes of the larger are used.
+    fn meet(self: &mut Self, event: Event) {
+        let Event(member:, start:, end:, does:, other:, ..) = event
+        match does {
+            .End => return,
+            .Begin => {
+                join(self.begins.of_mut(member), self.now.as_slice())
+                return
+            },
+            .Use | .Move => join(self.apart.of_mut(member), self.now.as_slice()),
+        }
+        if self.goes[member] is Some(Goes(into:, ..)) &&
+                other != Some(into) &&
+                has(self.now.as_slice(), into) {
+            self.goes[member] = None
+        }
+        mut next = self.comes[member]
+        // Each member is in one list.
+        while next is Some(part) {
+            next = self.comes_next[part]
+            let goes = self.goes[part] else { continue }
+            let is_met = start < goes.offset + self.members[part].size && goes.offset < end
+            if is_met && other != Some(part) && has(self.now.as_slice(), part) {
+                self.goes[part] = None
+            }
+        }
+    }
+
+    /// Has each member that goes into another be made there, where nothing keeps those that are made in either apart.
+    fn settle(self: &mut Self) {
+        for member in 0..self.members.len() {
+            let Goes(into:, offset:) = self.goes[member] else { continue }
+            let Member(root:, offset: of_into, ..) = self.members[into]
+            // Nothing that is made in another is a root, so this one still is.
+            if root == member || !self.may_lie(member, root, of_into + offset, into) {
+                continue
+            }
+            for other in 0..self.members.len() {
+                if self.members[other].root == member {
+                    self.members[other].root = root
+                    self.members[other].offset += of_into + offset
+                }
+            }
+        }
+    }
+
+    /// Whether all that is made in `member` may lie `offset` bytes into `root`, being `into` the one that it goes to.
+    fn may_lie(self: &Self, member: usize, root: usize, offset: u64, into: usize) -> bool {
+        (0..self.members.len()).all(|a| {
+            self.members[a].root != member ||
+                (0..self.members.len()).all(|b| {
+                    let start = self.members[a].offset + offset
+                    let Member(root: of_b, offset: at, size:, ..) = self.members[b]
+                    of_b != root ||
+                        a == member && b == into ||
+                        start >= at + size ||
+                        at >= start + self.members[a].size ||
+                        !(has(self.apart.of(a), b) || has(self.apart.of(b), a))
+                })
+        })
+    }
+}
+
+/// How many operands a value has that are written one after another, none of a value that is computed first.
+fn part_count(mir: &Mir, value: &Rvalue) -> usize {
+    match value {
+        .Use(..) => 1,
+        .Aggregate(fields:, ..) | .Variant(fields:, ..) => mir.operands(*fields).len(),
+        _ => 0,
+    }
+}
+
+fn operand_of(mir: &Mir, value: &Rvalue, nth: usize) -> Operand {
+    match value {
+        .Use(operand) => *operand,
+        .Aggregate(fields:, ..) | .Variant(fields:, ..) => mir.operands(*fields)[nth],
+        _ => panic("it has no parts"),
+    }
+}
+
+/// The bytes that an operand of such a value is written to, of those of a local.
+fn part(program: &Program, mir: &Mir, place: Place, value: &Rvalue, nth: usize) -> Option<Bytes> {
+    let bytes = reach(program, mir, place)
+    if !bytes.is_place {
+        return None
+    }
+    let field = match value {
+        .Aggregate(ty:, ..) => field_slot(program, *ty, nth),
+        .Variant(ty:, variant:, ..) => variant_field_slot(program, *ty, *variant, nth),
+        _ => return Some(bytes),
+    }
+    Some(bytes.part(field.offset, known_layout(program, field.ty).size))
+}
+
+/// The bytes of a local that a place is, or that lead to it: a pointer, or all that an index picks from.
+fn reach(program: &Program, mir: &Mir, place: Place) -> Bytes {
+    mut ty = mir.locals[place.local].ty
+    mut start = 0_u64
+    mut is_place = true
+    for step in mir.projection(place) {
+        let field = match *step {
+            .Field(field) => field_slot(program, ty, field),
+            .VariantField(variant:, field:) => variant_field_slot(program, ty, variant, field),
+            .Deref | .Index(..) | .Range(..) => {
+                is_place = false
+                break
+            },
+        }
+        start += field.offset
+        ty = field.ty
+    }
+    Bytes(local: place.local, start:, end: start + known_layout(program, ty).size, is_place:)
+}
+
+/// The local that an operand reads whole.
+fn whole_of(mir: &Mir, operand: Operand) -> Option<LocalId> {
+    let place = operand.place()?
+    mir.projection(place).is_empty().then(|| place.local)
+}
