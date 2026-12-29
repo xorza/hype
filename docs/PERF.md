@@ -19,10 +19,10 @@ fewer files are read and written, and is told with the change. The user's choice
 
 | | start | now |
 | --- | --- | --- |
-| x86-64, instructions of a check | 30.81 G | 29.13 G |
-| x86-64, cycles of a check | 15.43 G | 13.81 G |
-| x86-64, misses of the first data cache | 86.9 M | 75.6 M |
-| x86-64, size of the compiler | 10,694,304 | 9,170,112 |
+| x86-64, instructions of a check | 30.81 G | 28.97 G |
+| x86-64, cycles of a check | 15.43 G | 13.34 G |
+| x86-64, misses of the first data cache | 86.9 M | 66.2 M |
+| x86-64, size of the compiler | 10,694,304 | 8,958,152 |
 | x86-64, processor time of a build | 19.5 s | 17.7 s |
 | x86-64, wall time of a build | 5.49 s | 4.92 s |
 | x86-64, cycles of a build | 51.9 G | 47.3 G |
@@ -44,6 +44,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - pages of the heap from chunks of 4 MiB, on Linux: 7% less wall time of a build, 0.8 s less of the kernel's, 24% more memory at its peak
 - a load of the program's own data at a known place is what is there: 2% less code, 4% fewer misses of both first caches
 - the room of a list is doubled in the function that all lists share: 0.4% less code
+- the words of a SHA-256 block by one load each, and the loans of each local counted in one pass: 0.2% fewer instructions of a check each
 
 ## Refused
 
@@ -52,6 +53,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - **To know apart what each part of the larger holds, for locals made where they go**: it finds 3,000 more, all arguments of panics; no gain, 1.6% more misses of the first instruction cache.
 - **Four sizes of a larger block for each power of two**: 185 MB less at the peak on Linux, nothing on macOS but 5% more of the system's time.
 - **More bytes kept in each pool**: with chunks, nothing.
+- **The body of a function kept as it was built, not copied into lists of its size**: 0.8% fewer cycles of a check on x86-64, 1% more on Apple's, and 7% more memory at the peak of a build.
 
 ## Open with the user
 
