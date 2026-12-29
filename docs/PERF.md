@@ -188,7 +188,7 @@ fewer files are read and written, and is told with the change. The user's choice
 
 ## Open
 
-- Slots that share memory, functions that are the same written once, and moves and borrows on threads: decided, items 1 to 3 of the [roadmap](roadmap.md).
+- Slots that share memory, functions that are the same written once, and moves and borrows on threads: decided, items 2 to 4 of the [roadmap](roadmap.md).
 - Loads that still wait for narrower stores, [46 M in a check](research/2026-12-29-copies.md#the-last-chunk-on-x86-64).
 - Jump tables; the registers a function saves, saved only on the ways that need it.
 - Instances of `Map.insert`, `sort.merge`, `Vec.truncate` and `Drain`: some 430 KB.

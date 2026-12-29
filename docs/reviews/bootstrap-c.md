@@ -1,7 +1,7 @@
 # Review of the C compiler
 
 The scope is `compiler/c`, some 55,000 lines, 42,000 of them in `src/sema`, at commit `a823689e`. A path is below `compiler/c/src/sema` unless it starts with another
-folder of `src`. "Hype" is the compiler in `compiler/hype`. What [`simplify.md`](../proposals/simplify.md) decides is not repeated.
+folder of `src`. "Hype" is the compiler in `compiler/hype`. What [`simplify.md`](../proposals/simplify.md) decides is not repeated, and its [order](../proposals/simplify.md#order) says when each batch here is taken.
 
 Each bug says how it is known:
 
@@ -47,8 +47,10 @@ regions_ready ─ set in sources.c                    └─ reached(checked, NA
 closure->ties == NULL: none, or not checked         closure->facts == NULL: not checked, and a reader asserts it
 ```
 
-With one ordered `Progress`, a question that comes too early stops the compiler, in place of an answer nobody can see is wrong. What a body can only know later is asked
-again at its end, by the same function as at once. `simplify.md`, item 7, takes most of that second half away, and these bugs are worth mending before it.
+With one ordered `Progress`, a question that comes too early stops the compiler, in place of an answer nobody can see is wrong.
+
+Rows two, three and five need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
+again at a body's end.
 
 An expression that is wrong has the same trouble: 114 places make one by hand, and nothing holds that an error was told. `wrong_expr` makes it, and asserts that.
 
@@ -66,7 +68,7 @@ store(&mut s)                                         // `s.kept` refers to `nea
 ```
 
 **Both compilers accept it.** In C `loan_signature.c` is the only reader of `RegionInfo.outer`. The relation has to hold wherever a value of the type is, so a caller gets the
-same edges, for each region of each local. It is the first of the open questions, as it refuses programs that pass today.
+same edges, for each region of each local. Some programs that pass today are then refused.
 
 ## 1.3 One question is answered in several places, and the answers have parted
 
@@ -173,7 +175,8 @@ Measured on `check`, in seconds. "Both" have the first and the third.
 | 20,000 and 40,000 references kept of a comptime value | 0.48, 1.69 | 0.27, 0.32 |
 | 33,000 wrong characters in one line | over 30 | 1.9 |
 
-Each has its own small cause, named in the plan. **None matters for a real program.** A check of Hype itself takes 2.0 s in the release build, and its profile is flat: the solver
+Each has its own small cause, named in the plan, but for the third, which item 7 of `simplify.md` ends.
+**None matters for a real program.** A check of Hype itself takes 2.0 s in the release build, and its profile is flat: the solver
 with all below it is 8%, copying the names of tokens 0.2%. So no table, index or cache is proposed for speed.
 
 ## 1.10 Nothing holds what the C compiler says by itself
@@ -300,12 +303,13 @@ typedef struct { Arena *arena; const struct Given *given; FileCounts *counts; } 
 // driver/folder.h
 typedef struct { const char *shown, *real; } Folder;          // as a reader is shown it, and its one path
 // program/program.h, in `Package`
-typedef enum { ROLE_BUILT, ROLE_DEPENDENCY, ROLE_PROVEN, ROLE_EMBEDDED } Role;
+typedef enum { ROLE_BUILT, ROLE_DEPENDENCY, ROLE_PROVEN, ROLE_EMBEDDED } Role;     // ROLE_PROVEN until `std` is embedded
 // driver/graph.h
 struct Node { Folder folder; Workspace *workspace; Manifest manifest; const char *unread; Node *next; };
 typedef struct { Files *files; Workspace *workspaces; Node *nodes; } Graph;
 Node *graph_node(Graph *g, Folder folder);                    // finds it, or reads its manifest, once
-Node *graph_core(Graph *g, const Workspace *ws);              // decided before any source is read
+// `hype.core`, and `hype.std` from item 1 of `simplify.md` on: of the workspace, else what is embedded. Decided before any source is read.
+Node *graph_own(Graph *g, const Workspace *ws, const char *name);
 bool load_packages(Program *program, Graph *g, const Request *requests);
 // manifest/manifest.h: set by `read_manifest` alone, so a later error does not change it.
 typedef enum { MANIFEST_UNPARSED, MANIFEST_WRONG, MANIFEST_READ } ManifestState;
@@ -349,7 +353,7 @@ No ownership is shared.
 
 ```
 bootstrap-c build
-├─ graph_node, graph_core                                         [I/O: manifests]
+├─ graph_node, graph_own                                          [I/O: manifests]
 ├─ load_packages(program, graph, requests) -> bool                [I/O: sources]
 ├─ check_declarations(checked)
 │  └─ a step ── reached(checked, step)
@@ -396,8 +400,9 @@ What goes against the order, each a header that declares these functions and not
 - **The order of the folders is Hype's, with exceptions by name.** [Lakos](https://www.cs.unc.edu/~stotts/COMP204/lakos/major.html) asks for levels with no circle. Here a circle is the
   language's, so the list says where.
   - Refused: function pointers in `Checked` that a higher folder fills in. No include would go up, and the one thing a reader has to know would be hidden.
-- **A caller is held to what a body assumes**, as in Rust, where [RFC 2093](https://rust-lang.github.io/rfcs/2093-infer-outlives.html) infers it from the fields and each
-  [caller checks it](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_trait_selection/traits/outlives_bounds/fn.implied_outlives_bounds.html). Subject to the first open question.
+- **A caller is held to what a body assumes**, which is the user's choice, as in Rust, where [RFC 2093](https://rust-lang.github.io/rfcs/2093-infer-outlives.html) infers it from the fields and each
+  [caller checks it](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_trait_selection/traits/outlives_bounds/fn.implied_outlives_bounds.html).
+  - Refused: a body that assumes nothing. A function over a `Linked<&i64>` would be refused where every caller is right, and Hype writes no lifetimes by which it could say so.
 - **One walk finds what is reached, for a value and for the program**, as the [collector](https://rustc-dev-guide.rust-lang.org/backend/monomorph.html) of rustc is the one place that decides
   what is made.
 - **A switch is a list of cases and one other target**, as rustc's [`SwitchTargets`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/struct.SwitchTargets.html).
@@ -407,24 +412,21 @@ What goes against the order, each a header that declares these functions and not
 - **Types are not interned, impls get no index and names no table.** rustc [interns and keeps facts of a type](https://rustc-dev-guide.rust-lang.org/ty.html), at a scale where it pays. Here
   the profile gives each of them a few percent, for changes at hundreds of places.
 - **The two emitters keep a walk of their own.** A shared one needs a table of some 22 functions, and what differs is most of each.
-- **`Record` and `Signature` are not split.** A declaration, an instance and a tuple share `Record`, and that costs some 250 places for no behavior. `Signature` would wait for item 15 of
-  `simplify.md` in any case. An instance is made by naming its fields, which takes the danger out of the copy.
-
-## Open questions
-
-Each is the user's, with the pick that the plan assumes. All four are of the language, so they bind both compilers.
-
-| Question | Options | Pick |
-|---|---|---|
-| **Who answers for `T` outliving a struct that holds a `&T`** (1.2). `DESIGN.md` does not say it. | Each place with a value of the type, as Rust: some programs that pass are refused; the body assumes nothing: a method that stores `held` in `kept` is refused, and no caller changes | the first |
-| **May an impl's method repeat a bound that another brings**, `<A: Ord2 + Eq2>` where the trait has `<A: Ord2>` and `Ord2: Eq2`. C takes it, Hype refuses. | Compare the sets of what is asked, in any order; compare the bounds as they are written | the set |
-| **Is `@exact` right on `T` where a field is `extern fn() -> *T`.** C takes it, Hype says that it is exact already. | Take it: a result is not among what `DESIGN.md` lists as exact; add an `extern fn`'s result to that list | take it |
-| **What `comptime if A { 5 } else if B { 6 }` gives where neither holds**, in a turn of a `comptime for`. Both give `()`, so the type hangs on the branch. | An error: a value needs a last `else`, as an `if` does; `()` | the error |
+- **`Record` and `Signature` are not split.** A declaration, an instance and a tuple share `Record`, and that costs some 250 places for no behavior. An instance is made by naming its fields,
+  which takes the danger out of the copy.
+- **A bug that item 7 of `simplify.md` ends is not mended before it.** The mend would be a list of what is asked again at a body's end, which that item deletes.
+  - Cost: until then C takes one program that Hype refuses, compiles one wrongly, and fails at three.
+- **The insides wait until the language stands still**, so batches 9 to 17 come after batch 8 of `simplify.md`. Items 5, 7, 10, 12, 15 and 19 there delete branches that would be moved and split first.
+- **An impl's method is held to the set of bounds that the trait's brings**, in any order, each with what it brings itself. A repeated one asks nothing more of a caller, by whom
+  [`DESIGN.md`](../DESIGN.md) goes. rustc takes `<A: Ord + Eq>` where the trait has `<A: Ord>`, as was tried.
+- **The result of an `extern fn` in a field does not make its `T` exact**, as `DESIGN.md` lists what does, and a result is not in the list. So `@exact` is right there.
+- **A `comptime if` with no last `else` is a `()`, in a turn too**, by the rule of `DESIGN.md` for an `if`. So `comptime if A { 5 } else if B { 6 }` is an error, whichever holds.
 
 # 2. Plan
 
-The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batches 1 to 8 stand alone. From 9 on the insides are built, in an
-order where each finds its code in place. A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
+The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batches 1 to 8 are part of batch 2 of
+[`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
+A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
 ## Batch 1: the borrow checker's holes
 
@@ -432,30 +434,30 @@ order where each finds its code in place. A test comes with each bug: a case in 
 
 - [ ] **run** `check/comptime.c:173`, `mir/moves.c:500`: a function that a comptime value uses is checked before its closures, so `run(|| kept = &near)` hides that `near` ends. Without the
   `comptime` line C refuses it. `ClosureFacts` with asserts in `loans.c:236` and `loan_withs.c:211`; `finalize_mir` takes the closures of every body first; the loop at `drive/specialize.c:436` goes.
-- [ ] **run** `types/regions.c:378`, `borrowck/loan_signature.c:58`: the hole of 1.2, in both compilers. After the open question: `prepare` relates each region with an `outer` for every local. Then check
+- [ ] **run** `types/regions.c:378`, `borrowck/loan_signature.c:58`: the hole of 1.2, in both compilers. `prepare` relates each region with an `outer` for every local. `DESIGN.md` gets the rule under "What a type holds": a `T` outlives the struct
+  that holds a `&T`, wherever a value of it stands, whatever its fields are at the time. Then check
   `library/` and `compiler/hype` by both, as code that is right today may be refused.
 - [ ] **run** `mir/primitives.c:281`: `core.mem.forget` while any reference is alive crashes the compiler, as its `DEAD` has no place and `access.c:258` reads one. Give it one, and assert it in `emit`.
 - [ ] **run** `types/associated_regions.c:25`: the result of `I.IntoIter` is tied to every argument, so a right program is refused, by both. Only those that the goal names.
 - [ ] **run** `types/variance.c:24`: `&I.Item` in a struct does not mark `I` as lent, so C refuses a store that Hype takes. A `kind` for `Parameter`, and the case of an associated type. After the second item.
+- [ ] **run** `types/held_params.hype:227` of Hype: `@exact` is refused on `T` where a field is `extern fn() -> *T`. The result goes as that of a `fn`.
 - [ ] **run** `borrowck/liveness.c:5`: 1,000 references alive over 1,000 blocks take 4 s, and twice as many seven times that. A row of bits for each block, by the solver that `mir/held.c` has.
 
 ## Batch 2: what `check/` lets through
 
 `check/{pattern,fallible,closure,match,choose,statement,call,construct,format,coverage,place}.c`, `check/inference.c`
 
-- [ ] Design `PlaceReach`, `LoopFrame`, `Path` and the list of what is asked at a body's end.
-- [ ] **run** `pattern.c:643`, `fallible.c:165`: `mut o = None`, `if o is Some(s)`, and later `o = Some(Counted(…))` copies what is not copyable, and it is ended three times where two exist. Ask again
-  at the end, by the same function.
-- [ ] **run** `closure.c:321`: a value captured by `move`, whose type a later line states, is never ended. Work out `needs_drop` once the types are settled.
+What needs a type that a later line states is left to item 7 of `simplify.md`.
+
+- [ ] Design `PlaceReach`, `LoopFrame` and `Path`. Items 9 and 23 of `simplify.md` go into `read_path` next.
 - [ ] **run** `expr.c:126`, `statement.c:295`: a private function as `shapes.hidden<i32>` and a private marker as `@other.Hidden` are taken. `read_path` and `item_at_path`, and the 20 places by hand after them.
 - [ ] **run** `pattern.c:102`: a `&mut` is bound through a `*T`, and refused through `items[0]` and a `*mut T`, where it is right. `changeable` gets a fourth way, `LEND_THROUGH`, and the second walk goes.
 - [ ] **run** `match.c:145`: `break` in an arm of a `comptime for` leaves the loop around the `match`. The list of items sets the `LoopFrame`.
 - [ ] **run** `choose.c:16`: after `comptime FS = Self.fields` a branch that is not picked is not checked. `in_turn`. The same at `choose.c:86`, `:160`.
-- [ ] **run** `inference.c:909`: a type that grows past its limit through names has no variants, and settling reads one. Tell of the size there, as `expr.c:574` does. Assert in `lower.c` that no type is unknown.
-- [ ] **run** `inference.c`: such a type doubles with each name, in both compilers. Stop at the limit while it is unified, and not at the end.
+- [ ] **run** `comptime if A { 5 } else if B { 6 }` in a turn of a `comptime for` is a number or a `()` by what holds, in both compilers. With no last `else` it is a `()`.
+- [ ] Assert in `lower.c` that no type is unknown.
 - [ ] **run** `call.c:149`, `:290`: the arguments of a call on a wrong type are checked twice at each level. `owner_arguments` leaves the failure to its caller.
 - [ ] **run** `coverage.c:8`: a pattern of a struct with 1,024 fields has "too many cases". The depth counts columns. Go to the next column by a loop, and drop `MAX_DEPTH`.
-- [ ] **run** `format.c:202`: `"${n}"`, where a later line makes `n` a `u8`, ends with "the compiler found `main` wrong and tells of nothing". Ask it at the end.
 - [ ] **run** Texts that differ from Hype's, or an error too many: a part taken out of `*p` and of `all[0]` (`pattern.c:656`); a guard that takes what its arm binds; `break` outside of a loop after an
   alias (`statement.c:195`); `defer fetch().await()?` (`statement.c:252`); the arms of two `comptime for` with one value (`match.c:177`); a variant's fields in two `comptime if` (`construct.c:248`).
 
@@ -473,7 +475,7 @@ order where each finds its code in place. A test comes with each bug: a case in 
 - [ ] **run** `record.c:146`: whether a type's fields are right is found by counting them, so `@nope enum E { }` lacks an error and an empty enum gets one too many. Each member gives its own result.
 - [ ] **run** Errors that differ from Hype's: an associated type beside another error (`conformance.c:601`); `unsafe` before `async` (`:499`); `Copy` with a destructor, and of a must-close type (`:33`, `:170`);
   two impls of `IntoIterator` (`:206`); a deprecated type named by an alias (`warnings.c:141`).
-- [ ] After the second open question, one rule for the bounds of an impl's method, in both.
+- [ ] **run** `<A: Ord2 + Eq2>` in an impl, where the trait has `<A: Ord2>` and `Ord2: Eq2`, is refused by Hype, whose `conformance.hype:422` compares the bounds one by one. The sets, in both compilers.
 - [ ] **read** `generics.c`, `intrinsic.c`: `@intrinsic` on an `extern fn` with a body, and `@intrinsic fn panic` in a `core` with no `panic_at`. Compare the two compilers.
 
 ## Batch 4: one walk for what is reached
@@ -517,7 +519,7 @@ order where each finds its code in place. A test comes with each bug: a case in 
 - [ ] `ManifestState`, set by `read_manifest` alone. **run** `packages.c:62`: a workspace file that is wrong still refuses `unsafe` code.
 - [ ] Design `Graph`: which failure of a member is told, and when.
 - [ ] `Files` out of `Program`, with `given`, `files`, `last` and `proven`.
-- [ ] **run** `program.c:704`: a member named `hype.core` that is wrong only against its workspace leaves no `core`, and the compiler crashes. `graph_core` decides before a source is read.
+- [ ] **run** `program.c:704`: a member named `hype.core` that is wrong only against its workspace leaves no `core`, and the compiler crashes. `graph_own` decides before a source is read.
 - [ ] **run** `program.c:187`: `build` fails for a member that is not there, where Hype builds the others.
 - [ ] **run** `program.c:244`: a workspace whose one member is `"."` gets another error than Hype's. The condition goes.
 - [ ] **run** `program.c:826`, `:326`: the order of the errors of two workspaces, and which of two unreadable modules is told.
@@ -531,7 +533,7 @@ order where each finds its code in place. A test comes with each bug: a case in 
 
 ## Batch 8: the harness holds C
 
-`tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`
+`tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 1 to 7, and before the language changes, so the texts that this adds in C are held too.
 
 - [ ] `messages.rs` reads the texts of the C sources by the rule it has for Hype's. What no test can print is listed with why.
 - [ ] `check/format.c:316`, `check/iteration.c:27`, `resolve/declare.c:231`: three errors that the check of the language's items makes unreachable. Trace `read_defaults`, then delete them.
@@ -553,7 +555,7 @@ order where each finds its code in place. A test comes with each bug: a case in 
 
 ## Batch 10: the order of the folders (moves only)
 
-All of `sema`. After 9, and after item 7 of `simplify.md`, which deletes part of what would move. Some 320 functions, 5,300 lines.
+All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md` deleted.
 
 - [ ] `program/`: the data, then `is_lang`, `module_path`, `trait_item` and their like.
 - [ ] Questions with no `Checker` go down to `types/`: unification, what a bound states, `goal_for`. Readings go up to `resolve/`: `dynamic_type`, `function_type`, `check_requirement`, `named_values`.
@@ -582,7 +584,7 @@ All of `sema`. After 9, and after item 7 of `simplify.md`, which deletes part of
 
 ## Batch 13: the inside of the borrow checker
 
-`borrowck/`, `types/regions.c`. After 11 and 12. Leave `loan_effects.c`, most of which item 15 of `simplify.md` deletes.
+`borrowck/`, `types/regions.c`. After 11 and 12.
 
 - [ ] Design where the regions of a type lie, which ten places write out by hand, and the graph's two lives: built, then asked.
 - [ ] A search has its own state, so asking changes no graph. `Loans.at` becomes an argument.
@@ -590,7 +592,7 @@ All of `sema`. After 9, and after item 7 of `simplify.md`, which deletes part of
 
 ## Batch 14: the inside of `check/`
 
-`check/`. After 2, 9, and items 5, 7, 10 and 12 of `simplify.md`, which delete branches of it.
+`check/`. After 10.
 
 - [ ] Design `Expect` and what a call finds before it checks an argument, by `expect.hype` and `before_dot.hype`.
 - [ ] `Expect` takes in the six fields of `Checker`, `invalid_hint` last.
@@ -601,10 +603,10 @@ All of `sema`. After 9, and after item 7 of `simplify.md`, which deletes part of
 
 ## Batch 15: the inside of `resolve/`
 
-`resolve/`. After 3, 9, and item 19 of `simplify.md`.
+`resolve/`. After 10.
 
 - [ ] Design how the shape of a language item and of an intrinsic is written as its text in Hype, with one function that matches it.
-- [ ] `lang_shape.c`, `intrinsic.c` and the table of `lang.c`, 1,645 lines in two private languages, become that. Take it with [`special-cases.md`](../proposals/special-cases.md), which adds to both.
+- [ ] `lang_shape.c`, `intrinsic.c` and the table of `lang.c`, 1,645 lines in two private languages, become that. What [`special-cases.md`](../proposals/special-cases.md) adds later is then text too.
 - [ ] `derive` reads the parameters and bounds of a type again for each trait: copy them.
 - [ ] Four fields of `Trait` serve one pass: an array of that pass.
 

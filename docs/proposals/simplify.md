@@ -2,12 +2,15 @@
 
 What is left to do of an audit of 2026-12-29, in which every decision of the language and its tools was held to the code at `87c34493`, 354,000 lines in Hype. Every item is decided. [`DESIGN.md`](../DESIGN.md) states the rules of the language as they will be, with their reasons and what was refused. This file says what changes for them, and holds the decisions that are of the tools and the library.
 
+It is carried out together with the reviews of the [C compiler](../reviews/bootstrap-c.md) and of the [library](../reviews/library.md), and the [order](#order) here is that of all three.
+
 An item leaves this file when it lands. A missing number is of one that was refused or is done. Counts are by search, so near and not exact.
 
 ## Large
 
 1. **`std` is in the compiler, as `core` is.** Today a program outside of this repository lists it at the commit its compiler was built from, and allows its `unsafe` code. 24 items of `std` are `@lang`, and 71 of its last 126 commits change the compiler too.
-   - Goes: the sentences on `std` in the root's `AGENTS.md` and in `README.md`.
+   - In the C compiler it is found as `core` is, by `graph_own`, and is a package of `ROLE_EMBEDDED`.
+   - Goes: the sentences on `std` in the root's `AGENTS.md` and in `README.md`; `--proven` of the C compiler with `ROLE_PROVEN`, as the harness gives it for `std` alone.
    - Cost: 1.2 MB of text in each compiler, 224 KB packed; the smallest program, which has no `std` now, is checked in 55 ms after an edit and not in 23.
 2. **What allocates takes any allocator, `<A: Alloc>(alloc: A)`**, in each `export fn` of the library, and a type that holds memory has `A: Alloc = Heap` last. Some 1,000 signatures of `library/` change, and the types they fill.
    - What is shared between threads asks `A: Alloc + Send + Sync`.
@@ -19,6 +22,12 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 5. **A success value is wrapped by hand**, `Ok(x)`, `Some(x)`, `Ok(())`. By the ends of functions, some 2,100 change, 480 of them to `Ok(())`, and 830 are so today.
 7. **The type of a name is known where it is declared**: `mut names: Vec<String> = Vec.new(heap)`. Some 510 lines change, against 830 that state it today. What "is asked again at the body's end" goes from `sema`, and its like from the C compiler.
+   - Five mistakes that were tried need a type that a later line states, and end with it. All are of the C compiler, and the fourth of both. Each input becomes a case that is refused:
+     - `mut o = None`, `if o is Some(s)`, and later `o = Some(Counted(…))`: a copy of what is not copyable, ended three times where two exist (`check/pattern.c:643`, `fallible.c:165`).
+     - A value captured by `move` whose type comes later is never ended (`closure.c:321`).
+     - `"${n}"` before the line that makes `n` a `u8` ends with "the compiler found `main` wrong and tells of nothing" (`format.c:202`).
+     - Names that are given their types from the last to the first double a type with each, until the memory is gone (`inference.c`).
+     - Such a type past its limit crashes the compiler (`inference.c:909`).
 8. **`&Vec<T>` is taken where `&[T]` is stated, and `&String` where `&Str` is**, by `View` and `ViewMut` of `core`, the one name for it that the compiler knows. 3,200 of 5,400 `.as_str()` and `.as_slice()` go; the rest stand before a method, and stay.
 9. **17 names of the library need no `use`.** 5,000 `use` lines go, 28%. Twelve of our own files declare a `Writer`, a `String`, a `Hash`, a `Set` or a `From`, which goes before the one of the list.
 10. **`.Name` stands for a variant wherever the place states the enum**, at some 4,500 places. A statement does not start with it, as such a line continues the one before.
@@ -40,11 +49,11 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 23. **An error for a missing name says which `use` brings it**, in both compilers: `` `use core.deque.Deque` brings it ``. It names each public item of that name in `core`, `std` and the packages of the manifest, three at most, and for a trait's method the trait. The language server has the same list for its fix.
 24. **One call for the common case.** 12 helpers for files and 4 loops over a child were written by hand.
-   - `Fs.read_text(heap, path)`, `Fs.read_all(heap, path)` and `Fs.write_all(path, bytes)`, as Go, Rust and Python have; `Out.print_error(value)`; `map.get_or_make(key, || made())`, which gives a `&mut V`.
-   - `Command(…).output(heap, bytes_max)?` runs a program to its end and gives how it ended, its output and its errors, as Rust's [`Command::output`](https://doc.rust-lang.org/std/process/struct.Command.html#method.output). One that writes more than `bytes_max` to either is stopped, which is an error of its own. `Child` stays for what serves beside.
+   - `Fs.read_text(alloc, path)`, `Fs.read_all(alloc, path)` and `Fs.write_all(path, bytes)`, as Go, Rust and Python have; `Out.print_error(value)`; `map.get_or_make(key, || made())`, which gives a `&mut V`.
+   - `Command(…).output(alloc, bytes_max)?` runs a program to its end and gives how it ended, its output and its errors, as Rust's [`Command::output`](https://doc.rust-lang.org/std/process/struct.Command.html#method.output). One that writes more than `bytes_max` to either is stopped, which is an error of its own. `Child` stays for what serves beside.
 25. **All the grants that are missing are one error, which gives the lines to paste.** `examples/server` outside of the workspace has 15 errors today. `hype add` and `update` show the same for what they wrote, and a person puts the lines in.
 26. **The library has one word for one thing.**
-   - **`Stream` and `Listener` for TCP and Unix**, so `hype.tls` and `hype.http` work over both, as Go's [`net.Conn`](https://pkg.go.dev/net#Conn). `Stream.peer()` gives `Peer.Tcp(Address)` or `Peer.Unix`. What TCP alone has, as `keep_alive`, does nothing over the other, and its documentation says so.
+   - **`Stream` and `Listener` for TCP and Unix**, so `hype.tls` and `hype.http` work over both, as Go's [`net.Conn`](https://pkg.go.dev/net#Conn). `Stream.peer()` gives `Peer.Tcp(Address)` or `Peer.Unix`. What TCP alone has, as `keep_alive`, does nothing over the other, and its documentation says so. The enum `Listener` of `http`, which kept room for this, goes, and `terminal.Stream` is named `StandardStream`, as in Rust's [`termcolor`](https://docs.rs/termcolor/latest/termcolor/struct.StandardStream.html).
    - **`insert` of `Map` and `OrderedMap` gives nothing, and `replace` the old value**, as 237 of 382 calls drop it. `Set.insert` goes on to say whether the value is new, which 71 of 121 calls read.
    - **The call that ends a digest or an encoder is `finish`**, the most bytes that a call takes are `bytes_max`, limits are given by value, and a wait that is stopped or late is the one `WaitError`.
 
@@ -62,28 +71,41 @@ The gate takes 212 s and 2,900 s of processor time. Items 27 to 29 should bring 
    - `/O2` in place of `/RTC1` for MSVC's `Debug`, as GCC and Clang have `-O2` there. Its tests take 217 s, against 102 s of TinyCC's on the same system.
    - `editors/check_grammars.py`, with the tree-sitter CLI fetched at a version and held to a hash as `actionlint` is. It takes 8 s and is green.
    - Four jobs of `bootstrap-c` for seven: without `debug`, which `asan` contains, `release`, whose output `checks-c` compares, and TinyCC on x86-64 Linux, which `gate` then tests as a machine does.
-32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: `NtOpenFile` for a name in an open folder, the option that the entry itself calls Rust's and Go's; the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
+32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: `NtOpenFile` for a name in an open folder, the option that the entry itself calls Rust's and Go's; `RtlGetLastNtStatus` for why a file is refused; the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold. The first two come with batch 7 of the library's review, which rewrites the same functions.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
 
 ## Order
+
+This is the one order of three documents. C4 is batch 4 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
+
+```
+1 gate ─> 2 what is wrong: C1 ─┬─> C2 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+                               └─> L1 … L12 ─┘                       └─> 9b the insides of the C compiler: C9 … C17
+```
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
 1. **The gate**: 27, 28, 29, 31. All that follows runs it, and the grammars are checked by CI before they change. Measured before and after.
-2. **What is wrong today**, below.
-3. **Packages**: 1, then 17, 16 and 25.
-4. **Names**: 9, then 23, whose note leaves out the names of the list.
+2. **What is wrong today**: C1 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
+   - C1 is first, as its rule may refuse code of `library/` and of the compiler, and what is written after it is held to it.
+   - Then the two reviews share no source file, only the harness and the cases, so they may go side by side.
+   - C8 ends the C compiler's part: it holds each text of an error in C to a test, those of the next batches too. L12 has the examples of each README checked, so none keeps an old form.
+3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `Role` of C7. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
+4. **Names**: 9, then 23, whose note leaves out the names of the list. In C both go into the `read_path` of C2: the list is `PATH_LANG`, and the note is told of a `PATH_UNDECLARED`.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
 6. **What a line may leave out**: 8, 10, 11 and 3. 10 comes after 5, as an `Ok(.Red)` starts no statement with a dot.
 7. **Compile time**: 20, then 19.
 8. **Effects**: 15.
-9. **The library**: 2, as 7 and 9 have changed the lines it touches, then 24 and 26, whose new functions take an `A: Alloc` from the start, then 21 and 32.
+9. Two parts that share no source file:
+   - **The library**: 2, as 7 and 9 have changed the lines it touches; L13; 24 and 26 with L14 and L15, whose new functions take an `A: Alloc` from the start; then 21 and the rest of 32.
+   - **The insides of the C compiler**: C9 to C17, which keep what it does. They come this late as batches 3 to 8 delete some of what they move and split.
+     - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
 
 ## Wrong today, whatever is decided
 
-- `tests/harness/AGENTS.md` says that CI runs the same lanes, and on Linux it tests another build of the bootstrap.
+- `tests/harness/AGENTS.md` says that CI runs the same lanes, and on Linux it tests another build of the bootstrap. By item 31 that is so on Arm alone, which the sentence then says.
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.
 
 ## Looked at, and to stay

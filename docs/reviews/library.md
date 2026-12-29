@@ -173,7 +173,8 @@ A type that wipes itself cannot be forgotten, as [`Zeroizing`](https://docs.rs/z
 
 ## 1.9 The target
 
-Only what crosses from one part to another. The inside of a part is designed as its batch starts. `Heap` stands here where item 2 of `simplify.md` will have `A: Alloc`.
+Only what crosses from one part to another. The inside of a part is designed as its batch starts. A new function of batches 13 to 15 takes `A: Alloc`, by item 2 of
+`simplify.md`. `Fs.list` and `Fs.read_link` are operations of an effect, which have no type parameters, so they keep `Heap`.
 
 ### `core`
 
@@ -249,6 +250,12 @@ pub fn close(self: &mut Self, window: WindowId)              // forgets it in ea
 pub fn focus(self: &mut Self, window: WindowId, pads: …)     // reads the pads first, so none held is told as pressed
 ```
 
+```
+// event.hype
+Pressed(window: WindowId, button: Button, is_down: bool, modifiers: Modifiers)
+Scrolled(window: WindowId, by: Scroll, modifiers: Modifiers)
+```
+
 ### `gpu`
 
 ```
@@ -260,10 +267,19 @@ trait Presenter { acquire, present, end }                    // what a backend h
 pub struct FrameSync { before: CommandsHandle, after: CommandsHandle, available: u64, drawn: u64 }
 ```
 
+### `http`
+
+```
+/// A handshake that failed, or a request that was answered or cut off before its handler ran. `Peer` is of item 26 of `simplify.md`.
+export struct Refused { export peer: Peer, export error: HttpError }
+
+serve(alloc, listener, over, limits, until, refused: &fn(Refused) + Sync, handler) -> Result<(), NetError>
+```
+
 ### `serial`, `args`, `crypto`
 
 ```
-export trait Shaped { shape, is_key }                        // derived; `saved` asks for it beside `Encode` or `Decode`
+export trait Shaped { shape, is_key }                        // derived, by one body; `saved` asks for it beside `Encode` or `Decode`
 export trait Args { … }                                      // of a struct and of an enum; `Commands` goes
 pub struct Secret<T: Copy> { value: T }                      // `Destroy` wipes it
 ```
@@ -324,8 +340,38 @@ surface of the GPU, whichever the program lets go of last.
 
 ## Decisions
 
-- **The bugs are mended now, and the new interfaces come with batch 9 of `simplify.md`.** The [roadmap](../roadmap.md) takes bugs first. That batch rewrites some 1,000
-  signatures of the library, so a function that is added before it is written twice.
+- **The bugs are mended first, and the new interfaces come with batch 9 of `simplify.md`**, whose [order](../proposals/simplify.md#order) holds each batch here. That batch rewrites
+  some 1,000 signatures of the library, so a function that is added before it is written twice.
+- **A name in an open folder is opened by `NtOpenFile` on Windows**, by item 32 of `simplify.md`, and it lands here, in batch 7. That batch writes the walk over a folder anew, and the
+  search for the whole path of each name would be written with it and then deleted.
+- **`Fs.replace` gives the new file the owner and the group of the old one, and is `NoPermission` where it may not**, which is the user's choice. The old file stays as it is, and the new one is
+  taken away. So nobody else comes to read a file, and nothing is lost with no word.
+  - Refused: to keep what may be kept, by which the old group loses its access and no error says so; to write into the old file, as [Vim](https://vimhelp.org/options.txt.html#%27backupcopy%27) may, which is not at once.
+  - Cost: a file that another user owns is not replaced, though it and its folder may be written.
+- **What `connection` names is taken out of a message as `connection` itself is**, which is the user's choice. [RFC 9110, 7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) has a
+  proxy remove both, and it could not know the names. The note of `http/AGENTS.md` that they stay goes.
+  - Refused: a call that gives the names, which a proxy has to know of.
+  - Cost: a handler that is no proxy does not see a header that was meant for its hop alone.
+- **`serve` gives what failed before a handler ran to a function of the program**, which is the user's choice, as Node has [`clientError`](https://nodejs.org/api/http.html#event-clienterror).
+  - Refused: a record of `Log`, as Go's `ErrorLog`, by which the library picks a level and a program cannot count.
+  - Cost: each call of `serve` has one more argument, and the program bounds what it writes of a flood.
+- **`Pressed` and `Scrolled` have a field `modifiers`**, which is the user's choice, as `KeyPress` has it and Qt's [events](https://doc.qt.io/qt-6/qinputevent.html) do. It is what was held at that moment.
+  - Refused: `Session.modifiers()`, which would answer for the last event told and not for now, as events wait in a queue.
+- **`Clock.now` counts no time in which the machine sleeps, on any system**, which is the user's choice. Linux and macOS do so already, and a timeout then measures time in which the
+  program could run. [Go](https://pkg.go.dev/time) and [Rust](https://doc.rust-lang.org/std/time/struct.Instant.html) leave it to the system.
+  - Refused: to count it everywhere, by which every timer fires at waking.
+  - Cost: a connection that ended while the machine slept is found out only once its time is up awake.
+- **A float is read and written by Russ Cox's [unrounded scaling](https://research.swtch.com/fp), with its whole table**, which is the user's choice, as Go has it in
+  [`uscale.go`](https://github.com/golang/go/blob/master/src/internal/strconv/uscale.go). One table of 10,960 bytes serves both, and up to 19 digits need no other way. A prototype in Hype, on the small table refused below, gave what `core` gives
+  today for 400,000 texts and 399,756 floats. It read `0.1` in 17 ns for 226, `0.30000000000000004` in 42 for 434, and found the digits of a float in 13 ns, where a float is printed in 1.5 us.
+  - Refused: 840 bytes from which each power is made, exact for all 685, at 5.7 ns each; [zmij](https://github.com/vitaut/zmij), as large a table and more code; Clinger's exact case alone, which helps
+    short numbers and no printing.
+  - Cost: ten kilobytes in each program that reads or prints a float. This turns round the refusal in `core/AGENTS.md`.
+- **Each part of a key is wiped, by `Secret<T>`.** [`crypto/AGENTS.md`](../../library/crypto/AGENTS.md) decides it: what a function works with goes with its frame, "but for the bytes of a key,
+  a code or a seed, which are wiped there too". The twenty places of 1.8 do not hold to that.
+- **A person's logging out of Windows is told as `CloseAsked`, and is refused until the program has closed its windows**, as on macOS. Unsaved work is lost today, and one act of a person
+  means one thing on every system.
+  - Cost: Windows shows its screen of the programs that hold it up.
 - **`from_le` and `from_be` are functions of the integer**, as Rust's [`from_le_bytes`](https://doc.rust-lang.org/std/primitive.u32.html#method.from_le_bytes), and take a slice, as Go's
   [`binary.BigEndian`](https://pkg.go.dev/encoding/binary#ByteOrder) does, since a format holds its bytes as one.
 - **`utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does.** `Str.from_bytes` stays an `Option`, as most callers need no place.
@@ -339,25 +385,11 @@ surface of the GPU, whichever the program lets go of last.
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 - **`Tasks.each` calls a worker for each item.** The cost is one wake an item at the most, beside the system calls of an `accept`.
 
-## Open questions
-
-Each is the user's, with the pick that the plan assumes.
-
-| Question | Options | Pick |
-|---|---|---|
-| **`Fs.replace` where the program may not keep the owner or the group.** Today both are lost with no word, so another group may read the file. | Keep what may be kept, and take the group's rights away where the group is not; write into the old file, as [Vim](https://vimhelp.org/options.txt.html#%27backupcopy%27) does, which is not at once; refuse | the first |
-| **How far the wiping of secrets goes** | Each part of a key, by `Secret<T>`; only what outlives a call, and the README says so; Go wipes nothing | the first |
-| **Whether `Clock.now` counts the time a machine sleeps.** Windows does, Linux and macOS do not. | Nowhere, by [`QueryUnbiasedInterruptTimePrecise`](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttimeprecise); everywhere, by `CLOCK_BOOTTIME` | nowhere |
-| **What a person's logging out of Windows does.** Today unsaved work is lost; macOS tells `CloseAsked` and refuses. | As macOS, at the cost of Windows' screen of programs that hold it up; as today | as macOS |
-| **Which modifiers are held at a click or a scroll**, which no event tells | `Session.modifiers()`; a field of each event | the call, as no event grows |
-| **A short way for floats that are written shortly.** `f64.parse("0.1")` takes 258 ns, and a `u64` of 20 digits 32 ns. | Clinger's exact case, 23 constants, beside the way there is; none, as `core/AGENTS.md` refuses a second way for its size | the first, if a bench of JSON shows it |
-| **Headers that `connection` names**, which `http` leaves to the program. [RFC 9110, 7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) has a proxy remove them, and their names are gone by then. | Remove them; give the names | remove them |
-| **What `serve` says of a handshake that failed or a request it refused**: nothing today | An error of the connection, given to a function of the program; a line of `Log`; nothing | the first |
-
 # 2. Plan
 
-The first twelve batches mend what is wrong and build the insides, and each stands alone but for what it names. Those from 13 on change what a program names, and come with
-batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
+The first twelve batches mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
+batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
+what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
 
 ## Batch 1: `tls`
 
@@ -390,6 +422,7 @@ batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
 - [ ] **read** `h2/fields.hype:106`: `line_bytes_max` holds for HTTP/1.1 alone. Check each field and `:path`, and answer 414.
 - [ ] **read** `h2/session.hype:668`: a stream that the server resets counts as a connection that was gone, so a request that failed is sent up to four times. A case of `HttpError` of its own.
 - [ ] **read** `h2/session.hype:534`: a second GOAWAY names a higher stream than the first, which [RFC 9113, 6.8](https://www.rfc-editor.org/rfc/rfc9113#section-6.8) forbids, and a test demands it.
+- [ ] **read** `headers.hype:217`: what `connection` names stays in the headers, and nobody can tell which it was. Take it out as the head is read, in requests, answers and trailers of HTTP/1.1.
 - [ ] **read** `h2/session.hype:785`: frames that carry nothing are counted over hours and not in a row. **read** `h2/session.hype:892`: 431, 501 and 417 have no `date`.
 - [ ] **open** `pool.hype:128`: a hundred requests at once to a server that takes ten may fail, as the pool counts on 100 until the server's settings came. Try it in `mux_test`, and end the trial of a new connection by the settings.
 - [ ] `pool.hype:189`: the connection that makes room is the oldest made, not the one longest unused. Take the lowest `heard_at`.
@@ -447,17 +480,20 @@ After batch 3.
 ## Batch 7: `std` files
 
 - [ ] Design `Names` and `Entry` (1.7), and what `posix.hype` takes over. `platform/system.hype` parts by subject, and its circle with the systems goes. The new operations of `Fs` come in batch 14.
+- [ ] On Windows a name in an open folder is opened by `NtOpenFile` from its handle on, so `Place`, which clears 128 KB of stack for each name that is removed, and the question where it is go. Why a file is
+  refused is asked of `RtlGetLastNtStatus`, if that ends the wait of up to 50 ms. Both entries of `std/src/fs/AGENTS.md` refuse it for an older bootstrap.
 - [ ] **read** `platform/linux.hype:542,536`: `real_path` says `NotFound` of a file that is written meanwhile, or where there is no `/proc`, and `Fs.replace` then destroys a link. Compare the file and not its size, and give what failed.
-- [ ] **read** `platform/linux.hype:209`, `platform/macos.hype:117`: `Fs.replace` loses the owner and the group. By the first open question. It also leaves its new file where the mode cannot be set.
+- [ ] **read** `platform/linux.hype:209`, `platform/macos.hype:117`: `Fs.replace` loses the owner and the group. `open_for` sets both, and is `NoPermission` where it may not. It also leaves its new file where the mode cannot be set. A file whose group the program is not in shows it.
 - [ ] **read** `platform/windows.hype:440`: a new file in a folder that may not be written is tried 50 times, for some 0.8 s. Stop where nothing is at the path.
 - [ ] **read** `platform/remove_tree.hype:58`: it stops at the first thing that stays. Go on, and give the first error.
 - [ ] **open** `platform/windows.hype:695`: a rename does not wait for a virus scanner that holds the file, as a removal does. Hold one for 10 ms and rename over it; then one rule for both.
 - [ ] **open** `platform/windows_child.hype:368`: a child's write of no bytes may end its output. Write `""` and `"a"` to a pipe and read twice.
 - [ ] **open** `platform/linux_child.hype:97`: under `vm.memfd_noexec=2` no child with an input starts. Ask with `MFD_NOEXEC_SEAL`, and without it on `EINVAL`.
 - [ ] **read** `platform/macos.hype:149`: any error of the barrier is taken for "not there", so one of the disk may be hidden. `fs.hype`: a rename of two hard links to one file does nothing on Linux and macOS, and says `Ok`: its documentation says so.
-- [ ] `Clock.now` by the third open question.
+- [ ] **read** `platform/windows.hype:891`: `Clock.now` counts sleep on Windows alone. [`QueryUnbiasedInterruptTimePrecise`](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttimeprecise), in units of 100 ns, and
+  whatever Windows waits by for `sleep` and a `timeout` leaves sleep out too. The page names `kernel32.dll` and links by `mincore.lib`: look which has it.
 - [ ] `reading.hype:18`: 100 MB are read in 110 pieces, with up to 128 MB of copies. Start with the size of the file, 64 MiB at the most, and go on to its end.
-- [ ] `platform/windows_folder.hype:167`: each name that is removed clears 128 KB of stack. `terminal/screen/device/posix.hype` branches on the system six times for a number that is wider on one.
+- [ ] `terminal/screen/device/posix.hype` branches on the system six times for a number that is wider on one.
 - [ ] Declarations with no caller: `RemoveDirectoryW` in `kernel32.hype:210`, and in `platform` `core_foundation.hype:80` and `carbon.hype:18`.
 - [ ] `library/AGENTS.md`: "`platform/system.hype` alone tells them apart" is one file for each subsystem in the code, and should say so.
 
@@ -493,7 +529,7 @@ After batch 7.
 - [ ] **read** `serial` `saved/plan.hype:16`: some 43 types in a chain make an older file unreadable. A list of what is to do, for a recursion.
 - [ ] **read** `args` `line.hype:321`: a `@Rest` beside a `@Sub` can never be filled. A `Flaw`. **read** `line.hype:205`: `-qh` gives no help. **read** `help.hype:161`: a default runs past the width.
 - [ ] **read** `crypto` `hash.hype:31`: `reset` leaves the last block, so an ended `Hmac` holds its secret. Wipe it, and the clones that a sum makes.
-- [ ] `crypto`: `Secret<T>` by the second open question, for each cipher, MAC and part of a key.
+- [ ] `crypto`: `Secret<T>` for each cipher, MAC and part of a key.
 - [ ] `crypto` `rsa.hype:136`: PKCS #1 takes the name of a hash, and PSS its type. The name for both. `ed25519.PublicKey` has no `Eq`, and `Shake` no `clone`. The README leaves two differences out.
 - [ ] `crypto` `chacha20.hype`: 16 KiB take 47 us, and 4.6 by AES. Try four blocks at a time.
 - [ ] `serial` `cursor.hype:61`: JSON is asked for comments up to six times a number. Return at once, and keep it if the benches of JSON move.
@@ -521,7 +557,8 @@ After batch 7.
 - [ ] **run**, on a Mac of CI: the picker of folders in the [log](../ISSUES.md). The panel selects each parent of the folder in turn, some 40 to 70 ms after it opened, and the test accepts it before the last. The hand of the test waits until `URLs`
   holds the folder. This is a fault of the test and not of the library.
 - [ ] **read** `macos/keyboard.hype:58`: a key that is held as a window gets the keys is told as `Repeated`, and on Windows, `win32/keyboard.hype:171`, as `Pressed`. One answer, in `Inbox`.
-- [ ] Windows' logging out, and `Session.modifiers()`, by the open questions.
+- [ ] Windows' logging out is told as `CloseAsked` and refused, as on macOS.
+- [ ] `Pressed` and `Scrolled` tell the modifiers (1.9), from what the system says with the event and not from the keys that the window was told of. A test holds Ctrl from before the window has the keys.
 - [ ] `linux/bus/connection.hype:70`: `read` and `next` for a closure that changes six fields. `linux/desktop.hype:140`: each report of a pad clears 64 KiB, as what `poll` said is not kept.
 - [ ] **read** `gpu`, `vulkan_swapchain.hype:168`, `metal_presenter.hype:202`: with two windows, commands of one are presented by the other with no panic. `Swapchain` and `FrameSync` (1.9). A test has two.
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.
@@ -543,17 +580,20 @@ After batch 7.
 
 ## Batch 13: `core`
 
-From here on with batch 9 of `simplify.md`.
+From here on with batch 9 of `simplify.md`, after its item 2.
 
 - [ ] `from_le`, `from_be`, `put_le`, `put_be`; `utf8_error`; the ASCII classes of a `u8`, and `eq_ignoring_ascii_case` of bytes; `keep`, `remove_range` and `sort_by_key` of a list; `rsplit_once`; `reserve` of a map; `min` and `max` of a float by the rule
   of [`Simd`](../DESIGN.md); a list shown with a separator. Each takes the place of the code that the library writes for it now, but for the translated files.
 - [ ] `lossy`, `percent` and `terminal/screen/sequences` go by `utf8_error`, so `E2 82 62` gives one U+FFFD everywhere.
+- [ ] Floats by unrounded scaling. `Digits.shortest` of `float_text.hype` goes. `decimal.hype` stays for a text of more than 19 digits whose first 19, and those plus one, give two floats; `show_fixed` stays too. `Format`
+  gives an `f16` and an `f32` constants of their own, so each is rounded once. The table is a `comptime` value made by `Big`, or is written out if that slows the check of `core`, and a test holds each entry to
+  `Big`. Tests: both ways side by side over random digits and powers, the smallest floats, powers of two, and ties.
 - [ ] `runs.hype:84`: a walk of a `SideTable` finds its run anew for each value, and `clear` too, from the last. A step that gives whole runs. Time the end of 100,000 values of each container first.
 - [ ] `ordered_map.hype:640`: its iterators cannot go to another thread, as all others can. `map.hype:58`: `len` and `clear` ask for `Hash`. `sync.hype:72`: `Once` holds a `Mutex` and not its own copy of one. The word at a time by which texts are compared is for all bytes.
 
 ## Batch 14: `std` for programs
 
-- [ ] Moves alone: `net.hype`, by 1.9, with item 26 of `simplify.md`, whose `Stream` meets the one of `std.terminal`: that one gets another name.
+- [ ] Moves alone: `net.hype`, by 1.9. Items 24 and 26 of `simplify.md` come behind it.
 - [ ] `Entry`, `Fs.info_itself`, `Fs.read_link`, `File.flush`, `IoError.OtherDisk` and `InUse` (1.9).
 - [ ] The rule for errors (1.3), and each error held to it: `Logged` in `log/logged.hype` for those of `core` and `std`; `Show` in words for `ParseError`, `UnpackError`, `ArchiveError`, `ExtractError`, `ImageError`, `UnwritableError` and both `Unsupported`, and
   for `StopError`, which has none; `@non_exhaustive` for those of `image`, `FolderError`, `OpenError` and `ReadErrorKind`, and for `Color`, `EntryKind` and `ZipMethod`. The example of `log.hype:88` becomes a case.
@@ -563,7 +603,7 @@ From here on with batch 9 of `simplify.md`.
 
 - [ ] `serial`: `Shaped`; `write_to` for JSON and `.hon`, as the other two have it; the line and the column of an error; a map's key in the path of one.
 - [ ] `args`: `Args` for a struct and an enum. `Command.args` and its like can be given a list of `String`.
-- [ ] `http`: `HttpError.status()` and `Request.refuse(error)`, as each handler maps errors by itself now, and the 413 that the documentation tells is sent by none; `Answer.moved_to`; statuses 406, 410, 412 and 416; what `connection` names and what `serve` says, by the open questions.
+- [ ] `http`: `HttpError.status()` and `Request.refuse(error)`, as each handler maps errors by itself now, and the 413 that the documentation tells is sent by none; `Answer.moved_to`; statuses 406, 410, 412 and 416; `Refused`, and the function of `serve` that is given one (1.9), with a test for a failed handshake, a 400 and a 408.
 - [ ] `tls`: `server_name()` and `version()` of a connection; `ServerName.parse` says why; `peer()` with no `Option`; one call that connects by a name under one `time`.
 - [ ] `archive`: `Zip.file(nth)` gives a file in pieces and `TarWriter` takes one so, as a tar is read today; `ZipWriter.add` gives an error for what data can bring, a name twice or one too long.
 - [ ] One word for one thing: an error in another is `error`, never `why`; `Modifiers` of `window` has the names of the terminal's; options go by value; `finish` for the archive writers too.
