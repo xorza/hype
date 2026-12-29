@@ -1,5 +1,6 @@
 //! A program written as an executable, and run, and why one is not.
 
+use built_program.{BuiltFiles, BuiltProgram}
 use codegen.compile.compile
 use codegen.error.CodegenError
 use core.alloc.Heap
@@ -88,7 +89,7 @@ impl RunError {
 }
 
 /// Compiles the program from `entry` and writes its executable to `output`, and before it what a
-/// debugger reads, beside it, whose path it gives.
+/// debugger reads, beside it.
 pub fn write{Clock, Fs, Metrics, Threads}(
     heap: Heap,
     program: &Program,
@@ -96,7 +97,7 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     output: &Str,
     verify: Verify,
     forms: &mut Forms,
-) -> Result<String, BuildError> {
+) -> Result<BuiltProgram, BuildError> {
     let name = path.name(output) else {
         fail BuildError.Output(path: String.from(heap, output), cause: IoError.InvalidPath)
     }
@@ -106,24 +107,22 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
     Metrics.begin(Stage.Write)
-    let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
+    let Linked(executable: bytes, debug: debug_bytes, debug_path:, ..) = linked.move()
+    let debug = path.join(heap, path.parent(output) else "", debug_path.as_str())
     let folder = path.parent(debug.as_str()) else ""
     output_of(heap, folder, Fs.make_folders(folder))?
     let written = whole_file.write{Clock, Fs}(
         heap,
         debug.as_str(),
-        linked.debug.as_slice(),
+        debug_bytes.as_slice(),
         OpenMode.Write,
     )
-    output_of(heap, debug.as_str(), written)?
+    let debug = output_of(heap, debug.as_str(), written)?
     // Another run may start the one that is there.
-    let bytes = linked.executable.as_slice()
-    output_of(
-        heap,
-        output,
-        whole_file.write{Clock, Fs}(heap, output, bytes, OpenMode.WriteProgram),
-    )?
-    debug
+    let written = whole_file.write{Clock, Fs}(heap, output, bytes.as_slice(), OpenMode.WriteProgram)
+    let executable = output_of(heap, output, written)?
+    let files = BuiltFiles.new(executable, debug_path.move(), debug)
+    Ok(BuiltProgram.new(String.from(heap, output), files.move()))
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.
@@ -173,9 +172,9 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
     }
 }
 
-fn output_of(heap: Heap, path: &Str, result: Result<(), IoError>) -> Result<(), BuildError> {
-    match result {
-        Ok(_) => Ok(()),
+fn output_of<T>(heap: Heap, path: &Str, result: Result<T, IoError>) -> Result<T, BuildError> {
+    match result.move() {
+        Ok(value) => Ok(value.move()),
         Err(cause) => fail BuildError.Output(path: String.from(heap, path), cause: cause.move()),
     }
 }

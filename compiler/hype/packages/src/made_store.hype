@@ -115,7 +115,8 @@ impl MadeStore {
             return
         }
         let place = self.place(kind, key)
-        whole_file.write(self.heap, place.as_str(), bytes.as_slice(), OpenMode.Write) catch _ {
+        let written = whole_file.write(self.heap, place.as_str(), bytes.as_slice(), OpenMode.Write)
+        if written is Err(_) {
             return
         }
         self.written += ByteSize.on_disk(u64.from(bytes.len())).bytes
@@ -165,8 +166,9 @@ impl MadeStore {
             text.as_bytes(),
             OpenMode.Write,
         )
-        put(TAG_NAME, TAG)?
-        put(WRITTEN, String.from(self.heap, "${size}\n").as_str())
+        put(TAG_NAME, TAG)?.drop()
+        put(WRITTEN, String.from(self.heap, "${size}\n").as_str())?.drop()
+        Ok(())
     }
 
     export fn clear{Fs}(self: &Self) -> Result<(), IoError> {

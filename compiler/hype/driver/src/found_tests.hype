@@ -1,5 +1,6 @@
 //! The tests of the packages that a command asks for, or their benches, from their files to their executables.
 
+use built_program.BuiltProgram
 use checked_packages.{CheckedPackages, ReadPackages}
 use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
@@ -11,7 +12,7 @@ use destination
 use host.host
 use ir.forms.Forms
 use ir.verify.Verify
-use made.{Bodies, KnownRoot, Made, Roots}
+use made.{Bodies, KnownRoot, Made, RootProof, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
 use packages.load_error.LoadError
@@ -33,10 +34,13 @@ use testing.bench_run.OlderBuild
 use testing.package_tests.{DeclaredTest, DeclaredTests, PackageTest, PackageTests, TestLabel}
 use testing.test_run.TestOptions
 
+comptime REPLACED: &Str = "another build replaced it while its tests ran: what passed is not kept"
+
 comptime CORE_ALONE: &Str =
     "`hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too"
 
-/// The tests or the benches that are asked for of some packages.
+/// The tests or the benches that are asked for of some packages. What is kept of them is asked for once, before a check of them:
+/// it may be another by the end of that.
 pub struct FoundTests {
     graph: PackageGraph,
     stage: Stage,
@@ -50,8 +54,8 @@ pub struct FoundTests {
 
 /// How far the packages came.
 enum Stage {
-    /// Their tests are known without a check.
-    Read(packages: ReadPackages),
+    /// Their tests are known without a check. `known` are what one takes them by.
+    Read(packages: ReadPackages, known: Vec<Option<RootProof>>),
     Checked(packages: CheckedPackages),
     /// Something is wrong with them, which is told.
     Wrong,
@@ -64,6 +68,55 @@ struct FoundPackage {
     name: Option<String>,
     /// Those of its tests that are known to pass, whether they are asked for or not.
     passed: Vec<String>,
+    /// Its executable, and `None` until it is built.
+    built: Option<BuiltProgram>,
+}
+
+/// What is kept of the tests of a package that is asked for.
+struct Kept { output: String, passed: Vec<String>, built: Option<BuiltProgram> }
+
+/// What is kept of each package that `graph` was asked for, `known` the tests of those that need no check, and of which of these an
+/// executable is asked.
+fn kept_tests{Clock, Fs}(
+    heap: Heap,
+    graph: &PackageGraph,
+    kind: TestKind,
+    options: Option<TestOptions>,
+    keys: &Option<PackageKeys>,
+    known: &[Option<DeclaredTests>],
+    made: &Made,
+) -> (kept: Vec<Kept>, started: Vec<usize>) {
+    mut kept: Vec<Kept> = Vec.new(heap)
+    mut started: Vec<usize> = Vec.new(heap)
+    for (at: root, item: node) in graph.roots.iter().enumerate() {
+        let passed = match options {
+            Some(options) => made.passed(keys, root, options),
+            None => Vec.new(heap),
+        }
+        let tests = match known.get(root) {
+            Some(Some(declared)) => Some(declared.tests.as_slice()),
+            _ => None,
+        }
+        let has_some_to_run = match tests {
+            Some(tests) => tests.iter().any(|test| !is_left_out(&test.name, &passed, options)),
+            None => true,
+        }
+        let output = destination.of_tests(heap, graph, *node, kind, host())
+        let built = if has_some_to_run { made.program(keys, root, output.as_str()) } else { None }
+        if tests is Some(_) && has_some_to_run && built is None {
+            started.push(root)
+        }
+        kept.push(Kept(output: output.move(), passed: passed.move(), built: built.move()))
+    }
+    (kept: kept.move(), started: started.move())
+}
+
+/// Whether a test that is among those that passed does not run by `options`.
+fn is_left_out(name: &String, passed: &Vec<String>, options: Option<TestOptions>) -> bool {
+    match options {
+        Some(options) => !options.is_rerun && passed.contains(name),
+        None => false,
+    }
 }
 
 impl FoundTests {
@@ -86,39 +139,41 @@ impl FoundTests {
             },
         }
         let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made)?
-        let known = made.roots(&read.keys)
+        mut proofs: Vec<Option<RootProof>> = Vec.new(heap)
+        mut known: Vec<Option<DeclaredTests>> = Vec.new(heap)
+        for root in made.roots(&read.keys) {
+            if root.move() is Some(KnownRoot(proof:, tests:)) {
+                proofs.push(Some(proof.move()))
+                known.push(Some(tests.move()))
+            } else {
+                proofs.push(None)
+                known.push(None)
+            }
+        }
+        let (kept:, started:) = kept_tests(
+            heap,
+            &graph,
+            kind,
+            options,
+            &read.keys,
+            known.as_slice(),
+            made,
+        )
         let is_known = made.is_right(&read.keys) && known.iter().all(|root| root is Some(_))
         let (stage:, declared:) = if is_known {
             let declared = known
                 .move()
                 .into_iter()
-                .map(|root| (root.move() else { unreachable() }).tests.move())
+                .map(|root| root.move() else { unreachable() })
                 .collect(heap)
-            (stage: Stage.Read(read.move()), declared: declared.move())
+            (
+                stage: Stage.Read(packages: read.move(), known: proofs.move()),
+                declared: declared.move(),
+            )
         } else {
-            mut started: Vec<usize> = Vec.new(heap)
-            for (at: root, item: one) in known.iter().enumerate() {
-                let one = one.as_ref() else { continue }
-                let passed = match options {
-                    Some(options) if !options.is_rerun => made.passed(&read.keys, root, options),
-                    _ => Vec.new(heap),
-                }
-                let output = destination.of_tests(heap, &graph, graph.roots[root], kind, host())
-                let has_some_to_run = one.tests.tests.iter().any(|test| {
-                    !passed.contains(&test.name)
-                })
-                if has_some_to_run && !made.has_program(&read.keys, root, output.as_str()) {
-                    started.push(root)
-                }
-            }
-            mut roots = Roots(known: known.move(), started: started.move())
+            let roots = Roots(known: proofs.move(), started: started.move())
             let checked = read.move().check(heap, &graph, Bodies.Taken, &roots, None, made)?
-            let declared = declared_tests(
-                heap,
-                &checked,
-                replace(&mut roots.known, Vec.new(heap)),
-                kind,
-            )?
+            let declared = declared_tests(heap, &checked, known.move(), kind)?
             made.keep_roots(&checked.keys, &checked.session.program, declared.as_slice())
             if checked.is_silent {
                 made.keep_right(&checked.keys)
@@ -128,7 +183,9 @@ impl FoundTests {
         mut packages: Vec<PackageTests> = Vec.new(heap)
         mut of: Vec<FoundPackage> = Vec.new(heap)
         mut left_out = 0_usize
+        mut kept = kept.move().into_iter()
         for (at: root, item: declared) in declared.move().into_iter().enumerate() {
+            let Kept(output:, passed:, built:) = kept.next() else { panic("there is one of each") }
             let DeclaredTests(package: name, tests:, ..) = declared.move()
             mut listed: Vec<PackageTest> = Vec.new(heap)
             for DeclaredTest(name: test_name, runs:, has_effects:, ..) in tests.move() {
@@ -138,9 +195,8 @@ impl FoundTests {
                 }
                 let label = TestLabel.new(heap, package, test_name.move())
                 if label.shown.as_str().contains(only else "") {
-                    listed.push(
-                        PackageTest(label: label.move(), runs:, has_effects:, has_passed: false),
-                    )
+                    let has_passed = is_left_out(&label.name, &passed, options)
+                    listed.push(PackageTest(label: label.move(), runs:, has_effects:, has_passed:))
                 } else {
                     left_out += 1
                 }
@@ -148,17 +204,18 @@ impl FoundTests {
             if listed.is_empty() {
                 continue
             }
-            let node = graph.roots[root]
-            let folder = graph.nodes[node].folder.at.as_str()
+            let folder = graph.nodes[graph.roots[root]].folder.at.as_str()
             packages.push(
                 PackageTests(
                     tests: listed.move(),
-                    executable: destination.of_tests(heap, &graph, node, kind, host()),
+                    executable: output.move(),
                     // A program is started in no folder of an empty path.
                     folder: String.from(heap, if folder.is_empty() { "." } else { folder }),
                 ),
             )
-            of.push(FoundPackage(root:, name: name.move(), passed: Vec.new(heap)))
+            of.push(
+                FoundPackage(root:, name: name.move(), passed: passed.move(), built: built.move()),
+            )
         }
         if only is Some(only) && packages.is_empty() {
             let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
@@ -176,20 +233,10 @@ impl FoundTests {
         )
     }
 
-    /// Marks the tests that are known to pass, which need not run, unless all are to.
-    pub fn take_passed{Clock, Fs}(self: &mut Self, options: TestOptions, made: &Made) {
-        for nth in 0..self.of.len() {
-            let passed = made.passed(self.keys(), self.of[nth].root, options)
-            for test in &mut self.packages[nth].tests {
-                test.has_passed = !options.is_rerun && passed.contains(&test.label.name)
-            }
-            self.of[nth].passed = passed.move()
-        }
-    }
-
     /// Keeps which tests pass, by whether each failed, in the order of the packages. One that uses an effect may end another
-    /// way the next time, whatever it is made of.
-    pub fn keep_passed{Clock, Fs}(
+    /// way the next time, whatever it is made of. Of an executable that another took the place of, no one can tell which of the two a
+    /// test ran, which is printed.
+    pub fn keep_passed{Clock, Fs, Out, Terminal}(
         self: &mut Self,
         heap: Heap,
         has_failed: &[bool],
@@ -198,9 +245,10 @@ impl FoundTests {
     ) {
         mut has_failed = has_failed.iter()
         for nth in 0..self.of.len() {
+            let package = &self.packages[nth]
             let passed = &mut self.of[nth].passed
             mut is_changed = false
-            for test in &self.packages[nth].tests {
+            for test in &package.tests {
                 let has_failed = *(has_failed.next() else { panic("each has ended") })
                 let known = passed.iter().position(|name| *name == test.label.name)
                 if known is Some(known) && has_failed {
@@ -212,8 +260,15 @@ impl FoundTests {
                     is_changed = true
                 }
             }
-            if is_changed {
-                let of = &self.of[nth]
+            if !is_changed {
+                continue
+            }
+            let of = &self.of[nth]
+            if &of.built is Some(built) && !built.is_there(heap) {
+                let path = String.from(heap, built.path())
+                let message = String.from(heap, REPLACED)
+                tell_report{Out, Terminal}(heap, &Report.of_path(heap, path.move(), message.move()))
+            } else {
                 made.keep_passed(self.keys(), of.root, options, of.passed.as_slice())
             }
         }
@@ -228,18 +283,18 @@ impl FoundTests {
         // Every package runs much of `core` and `std`.
         mut forms = Forms.shared(heap)
         for nth in 0..self.packages.len() {
-            if !self.needs_executable(nth, made) {
+            if !self.needs_executable(nth) {
                 continue
             }
-            let is_read = self.stage is .Read(_)
             let started = (nth..self.packages.len())
-                .filter(|one| is_read && self.needs_executable(*one, made))
+                .filter(|one| self.needs_executable(*one))
                 .map(|one| self.of[one].root)
                 .collect(heap)
-            if is_read && replace(&mut self.stage, Stage.Wrong) is .Read(read) {
-                let roots = Roots(known: made.roots(&read.keys), started: started.move())
+            if self.stage is .Read(..) &&
+                    replace(&mut self.stage, Stage.Wrong) is .Read(packages:, known:) {
+                let roots = Roots(known: known.move(), started: started.move())
                 self.stage = Stage.Checked(
-                    read.move().check(heap, &self.graph, Bodies.Taken, &roots, None, made)?,
+                    packages.move().check(heap, &self.graph, Bodies.Taken, &roots, None, made)?,
                 )
             }
             let checked = match &mut self.stage {
@@ -251,7 +306,7 @@ impl FoundTests {
                 panic("it has some")
             }
             let output = self.packages[nth].executable.as_str()
-            checked.write_executable(
+            let built = checked.write_executable(
                 heap,
                 root,
                 tests.entry,
@@ -260,15 +315,14 @@ impl FoundTests {
                 &mut forms,
                 made,
             )?
+            self.of[nth].built = Some(built.move())
         }
         Some(())
     }
 
     /// Whether the `nth` package has something to run, and no executable that does.
-    fn needs_executable{Clock, Fs}(self: &Self, nth: usize, made: &Made) -> bool {
-        let package = &self.packages[nth]
-        !package.tests.iter().all(|test| test.has_passed) &&
-            !made.has_program(self.keys(), self.of[nth].root, package.executable.as_str())
+    fn needs_executable(self: &Self, nth: usize) -> bool {
+        self.of[nth].built is None && !self.packages[nth].tests.iter().all(|test| test.has_passed)
     }
 
     /// What the older build at `executable` has of the same package's benches.
@@ -302,7 +356,7 @@ impl FoundTests {
 
     fn keys(self: &Self) -> &Option<PackageKeys> {
         match &self.stage {
-            .Read(read) => &read.keys,
+            .Read(packages:, ..) => &packages.keys,
             .Checked(checked) => &checked.keys,
             .Wrong => { panic("a command ends with what is wrong") },
         }
@@ -313,15 +367,15 @@ impl FoundTests {
 fn declared_tests{Out, Terminal}(
     heap: Heap,
     checked: &CheckedPackages,
-    known: Vec<Option<KnownRoot>>,
+    known: Vec<Option<DeclaredTests>>,
     kind: TestKind,
 ) -> Option<Vec<DeclaredTests>> {
     let program = &checked.session.program
     mut declared: Vec<DeclaredTests> = Vec.new(heap)
     mut known = known.move().into_iter()
     for root in &checked.roots {
-        if known.next() is Some(Some(root)) {
-            declared.push(root.tests.move())
+        if known.next() is Some(Some(tests)) {
+            declared.push(tests.move())
             continue
         }
         mut listed: Vec<DeclaredTest> = Vec.new(heap)

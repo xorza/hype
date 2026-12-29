@@ -8,7 +8,7 @@ use core.path.{join, name, parent}
 use core.string.String
 use core.sync.Atomic
 use std.clock.{Clock, Instant}
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, FileInfo, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
 use std.threads.Threads
 use std.time.Time
@@ -19,23 +19,28 @@ comptime NAMES_MAX: u32 = 1000
 /// What the name of each folder that is written in begins with.
 pub comptime SCRATCH: &Str = ".hype-"
 
-/// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it.
+/// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it. Gives what the
+/// file was before it was moved, as another may be at `path` since.
 export fn write{Clock, Fs}(
     heap: Heap,
     path: &Str,
     bytes: &[u8],
     mode: OpenMode,
-) -> Result<(), IoError> {
+) -> Result<FileInfo, IoError> {
     let name = name(path) else { fail IoError.InvalidPath }
     let scratch = make_scratch(heap, parent(path) else "")?
     let new = join(heap, scratch.as_str(), name)
-    let written = match create(new.as_str(), bytes, mode) {
-        Ok(_) => Fs.rename(new.as_str(), path),
-        Err(cause) => Err(cause),
-    }
+    let written = put(new.as_str(), path, bytes, mode)
     // What stays is no more than room taken, under a name that no package has.
     Fs.remove_all(heap, scratch.as_str()).drop()
     written.move()
+}
+
+fn put{Fs}(new: &Str, path: &Str, bytes: &[u8], mode: OpenMode) -> Result<FileInfo, IoError> {
+    create(new, bytes, mode)?
+    let info = Fs.info(new)?
+    Fs.rename(new, path)?
+    Ok(info)
 }
 
 /// Writes `text` over a file whose text was `before`: `false`, and nothing written, where it has another since. By another name, as a
@@ -98,7 +103,9 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     let folder = "build/whole-file"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders(folder)?
-    write(heap, "build/whole-file/a", "old".as_bytes(), OpenMode.Write)?
+    let written = write(heap, "build/whole-file/a", "old".as_bytes(), OpenMode.Write)?
+    assert(written.size == 3)
+    assert(written == Fs.info("build/whole-file/a")?)
     assert(replace(heap, "build/whole-file/a", "older", "new")? == false)
     assert(text_of(heap, "build/whole-file/a")?.as_str() == "old")
     assert(replace(heap, "build/whole-file/a", "old", "new")?)
@@ -165,7 +172,7 @@ test "a folder that many write to at once has each file whole and nothing else" 
             let name = String.from(heap, "${nth}")
             let path = join(heap, folder, name.as_str())
             let written = write(heap, path.as_str(), name.as_str().as_bytes(), OpenMode.Write)
-            assert(written == Ok(()))
+            assert(written is Ok(_))
         }
     })
     let names = Fs.list(heap, folder)?

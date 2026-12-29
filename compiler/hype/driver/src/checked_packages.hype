@@ -1,5 +1,6 @@
 //! The packages that a command asks for, from their files to an executable. What is wrong is printed as it is found.
 
+use built_program.BuiltProgram
 use core.alloc.Heap
 use core.panic.assert
 use core.string.String
@@ -129,11 +130,14 @@ impl CheckedPackages {
         verify: Verify,
         forms: &mut Forms,
         made: &mut Made,
-    ) -> Option<()> {
+    ) -> Option<BuiltProgram> {
         lay_out_frames_of(&mut self.session.program, self.roots[nth])
         let program = &self.session.program
         match executable.write(heap, program, entry, output, verify, forms) {
-            Ok(debug_path) => Some(made.keep_program(&self.keys, nth, output, debug_path.move())),
+            Ok(built) => {
+                made.keep_program(&self.keys, nth, &built)
+                Some(built.move())
+            },
             Err(error) => {
                 mut told = String.new(heap)
                 error.render(heap, program, page{Terminal}(), &mut told)

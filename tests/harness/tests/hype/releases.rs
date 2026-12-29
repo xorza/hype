@@ -13,7 +13,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use harness::{repository, sha256};
+use harness::{repository, sha256, with_root};
 
 use crate::SCRATCH;
 use crate::beside::copy_library;
@@ -1215,6 +1215,58 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
 }
 
 /// What was asked of a history is asked again where a tag is moved to other files.
+/// A panic names the release of its file, so a program is another by it, whatever changed that.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_names_the_release_that_it_is_built_of() {
+    let remotes = Remotes::new("named");
+    let ends = "use core.panic.panic\nexport fn number() -> u8 { panic(\"no number\") }\n";
+    let files = [
+        ("package.hon", &*manifest("a", "1.0.0", "")),
+        ("src/number.hype", ends),
+    ];
+    let hash = remotes.release("a", "v1.0.0", &files);
+    // Its text is no part of what a release holds.
+    let later = remotes.commit("a", &[files[0], files[1], ("README.md", "later\n")]);
+    assert_eq!(later.hash, hash);
+    let tag = format!("a: {}", entry("a", "v1.0.0", &hash));
+    let commit = tag.replace("Tag(\"v1.0.0\")", &format!("Commit(\"{}\")", later.id));
+    let other = |dependency: &str| {
+        let manifest = format!("Package(name: \"mona.other\", dependencies: ({dependency}))\n");
+        remotes.write(&[("other/package.hon", &manifest)]);
+    };
+    remotes.write(&[
+        (
+            "workspace.hon",
+            &with_root(
+                "Workspace(members: (app: \"app\", other: \"other\"), allow_unsafe: [\"hype.std\"], \
+                 dependencies: (std: Path(\"{repo}/library/std\")))\n",
+            ),
+        ),
+        ("app/package.hon", &app(&format!("{tag}, std: Workspace"), "")),
+        ("app/src/main.hype", MAIN),
+        ("other/src/lib.hype", ""),
+    ]);
+    let built = || {
+        let run = remotes.hype(&["build", "--output", "app.exe", "app"]);
+        assert_eq!(run.end, End::Status(0), "{}", run.stderr);
+        fs::read(remotes.root.join("app.exe")).unwrap()
+    };
+    let names = |bytes: &[u8], release: &str| {
+        let release = release.as_bytes();
+        bytes.windows(release.len()).any(|part| part == release)
+    };
+    other(&tag);
+    let first = built();
+    assert!(names(&first, "@v1.0.0"));
+    // The choice is that of the workspace, and the files of `app` and of what it depends on are the same.
+    other(&commit);
+    let second = built();
+    assert!(!names(&second, "@v1.0.0"));
+    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    assert_eq!(built(), second);
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_tag_that_is_moved_has_another_history() {

@@ -1729,17 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 15. A program that was built
-
-Files: `driver/{made,executable,checked_packages,found_tests,package_key,main}.hype`, `driver/built_program.hype`, `packages/whole_file.hype`.
-
-- [ ] **A test that fails is told as passed** (run: `ok (cached)`, where a second `hype test` had replaced the executable). `driver/found_tests.hype:192` records by path. `keep_passed` writes only where `is_there()` holds after the last test, and else tells that the executable was replaced while its tests ran.
-- [ ] A record may describe the file of another build (read, `executable.hype:112`, `made.hype:453`). `whole_file.write` gives the `FileInfo` from before the rename.
-- [ ] Two answers of the store end in `panic("it has some")` (read, `found_tests.hype:99, 180, 231, 250`). `FoundPackage` holds what was asked once. `take_passed`, `needs_executable` and `has_program` go.
-- [ ] The key of an executable lacks the releases that its panics name (read, `package_key.hype:288`). `put_releases`.
-- [ ] An editor reads the record of every root at each check (read, `made.hype:294`). Ask the store only where the proof is not in memory.
-- [ ] Tests, in `tests/harness/tests/hype/kept.rs`: a package whose test waits while the harness changes and builds it; two members and a dependency that goes from a tag to a commit with the same files, held to the bytes of a build with an empty cache; a root in `what_one_server_read_is_not_read_again`. In `driver`, `find` and `build` with the executable removed between them.
-
 ## Batch 16. Moves: `driver`
 
 Needs batch 15.
@@ -1995,6 +1984,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 11, associated types, unification, captures**: `AssocWalk` also tells of an associated type that is not read yet, as what leads to one is kept no more than what is endless. The size of captures is kept by the closure's type (`Closures.tuples`), not by its definition, and `insert_tuple` is what refuses: an instance of a generic function may double what its closures capture, which had no end in either compiler, and is now an instance that holds a type too large. Where `Self` is a parameter the solver is asked first, as before: a walk is counted through the searches it makes, so none is without a bound. The supertraits and the bounds of an associated type (`types/solve.hype`) say `Open`, as no bound names an associated type; the check of `Copy` for an impl says `InForce`, and had the defect of `Send`. The iterator over arguments, `type_args`, says of each whether it is held by value, as one of its four readers asks more. The chain of headers is a shared case, `check/err_long_headers.hype`, and no unit test, as both compilers had the defect.
 - **Batch 13, a build that uses all its memory**: a block of a chain may still hold a `Holds`, as `Searcher.is_inside` asks `is_silent`: what goes with such a block is lost and is not made up. The rule for joined blocks is `may_be_joined`, which `is_empty`, `is_short` and `loaded` ask. How often a build joins a case with a `Holds` was not counted, as the rule is right in any case. The functions that the tests make at random have marks at random places.
 - **Batch 14, building the form**: `SwapBytes` and the width of `RotateLeft` had become types since, so `is_stated` asks the operators, the count of a turn, `Concat.by` and `Scaled.by`. The lists of `Within` are two fields of `Member`, `before` and `last`, and no tables beside it; `begins_alone` walks one too. `loads_library` is one call of `any` over `calls_library`, at its one site. The operands of every variant are held by a table in which a new one is missed, counted by `T.variants` in the test, so `Op` derives nothing for it.
+- **A program that was built (batch 15).** `BuiltProgram` is a path and `BuiltFiles`, which is what a record has: the path of the debug file is from the executable's folder on, so the record holds from any folder. The release of a package goes into its own key and not into that of the root alone (`put_releases`), as the bodies that are kept of it hold the text of its asserts, with the release in it: a build after the fix of the plan alone still named the old one. The race of two builds at one rename has no test, as `Fs` is implemented by `std` alone; the order in `whole_file.put` holds it.
 
 ## Found
 

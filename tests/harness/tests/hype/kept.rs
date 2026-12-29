@@ -3,6 +3,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+#[cfg(unix)]
+use std::thread;
 
 use harness::metrics::told::Told;
 use harness::{Fixture, Mutator, Suite, repository, side_by_side};
@@ -540,6 +542,59 @@ fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
     );
 }
 
+/// The first waits until `go` is there, so what comes after it runs as late as is wanted.
+#[cfg(unix)]
+const WAITING: &str = r#"//- package.hon
+Package(
+    name: "mona.waiting",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.panic.assert
+use std.fs.Fs
+
+test "waits" fn{Fs}() {
+    Fs.make_folder("started").drop()
+    while Fs.info("go") is Err(_) { }
+}
+
+test "a sum" { assert(1_u8 + 1 == 3) }
+"#;
+
+/// A run starts each test by the path of its executable, where another build may put its own meanwhile. Windows lets nobody
+/// replace one that runs.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_test_of_a_replaced_executable_is_not_taken_to_pass() {
+    let folder = Program::of_case("self/kept/replaced", "waiting", WAITING).folder();
+    let cache = Cache::empty("self/kept/replaced/cache");
+    let main = folder.join("src/main.hype");
+    let wrong = fs::read_to_string(&main).unwrap();
+    let sum = || cache.run(&folder, &["test", "--only", "a sum"]);
+    let first = thread::scope(|scope| {
+        let first = scope.spawn(|| cache.run(&folder, &["test", "--jobs", "1"]));
+        while !folder.join("started").exists() {
+            assert!(!first.is_finished());
+            thread::yield_now();
+        }
+        fs::write(&main, wrong.replace("== 3", "== 2")).unwrap();
+        let second = sum();
+        fs::write(folder.join("go"), "").unwrap();
+        assert_eq!(second.end, End::Status(0), "{second:?}");
+        first.join().unwrap()
+    });
+    let replaced = format!(
+        "build/{}/mona.waiting.test: error: another build replaced it while its tests ran: what passed is not kept\n",
+        *HOST
+    );
+    let ran = "test main: waits ... ok\ntest main: a sum ... ok\n\n2 tests passed\n";
+    assert_eq!(first, gave(0, ran, &replaced));
+    fs::write(&main, wrong).unwrap();
+    assert_eq!(sum().end, End::Status(1));
+}
+
 /// A server goes on to take a dependency for right whose record is gone, and no other in its place. `cache` has the record of the one
 /// that `main` names.
 fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str) {
@@ -577,6 +632,39 @@ fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str
     fs::write(&lib, text).unwrap();
     fs::remove_file(&packages[0]).unwrap();
     fs::write(&record, bytes).unwrap();
+}
+
+/// One that is right stays so for a server while another member changes, and its record is not asked for again.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_server_goes_on_to_take_an_open_package_for_right() {
+    let root = real(&workspace("self/kept/open"));
+    let cache = Cache::empty("self/kept/open/cache");
+    let tool = root.join("tool/src/main.hype");
+    let text = fs::read_to_string(&tool).unwrap();
+    let mut server = Server::with(&cache.0, "{}");
+    let mut ask = |message: &str| {
+        server.send(message);
+        // It keeps what it found before it takes another message.
+        for _ in 0..2 {
+            server.send(&asked("references", &uri(&tool), 0, 16));
+            while !server.next().contains(r#""id":1"#) {}
+        }
+    };
+    ask(&opened(&root, "tool/src/main.hype", &text));
+    // By this one it knows what the first left.
+    let edited = |version: usize| changed(&uri(&tool), version, &format!("{text}// {version}\n"));
+    ask(&edited(2));
+    let first = cache.packages();
+    assert!(first.len() > 1, "{first:?}");
+    for record in &first {
+        fs::remove_file(record).unwrap();
+    }
+    ask(&edited(3));
+    let second = cache.packages();
+    assert_eq!(second.len(), 1, "{second:?}");
+    assert!(!first.contains(&second[0]));
+    server.end();
 }
 
 /// An editor leaves of a dependency what `hype check` does, and takes it, and what it is told is the same. It goes on past a

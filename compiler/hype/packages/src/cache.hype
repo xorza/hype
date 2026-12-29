@@ -73,7 +73,7 @@ impl Cache {
             text.as_str().as_bytes(),
             OpenMode.Write,
         )
-        of_path(self.heap, place.as_str(), written.move())?
+        of_path(self.heap, place.as_str(), written.move())?.drop()
         of_path(self.heap, self.root.as_str(), self.made()?.trim())
     }
 

@@ -1,0 +1,74 @@
+//! An executable that was built, known by what was written and not by where it is.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.path.{join, parent}
+use core.string.String
+use serial.decode.Decode
+use serial.encode.Encode
+use std.fs.{FileInfo, Fs}
+
+/// An executable that is built of a package.
+pub struct BuiltProgram { path: String, files: BuiltFiles }
+
+/// An executable and what a debugger reads, each as it was when it was written.
+@derive(Decode, Encode)
+pub struct BuiltFiles {
+    executable: Written,
+    /// From the folder of the executable on.
+    debug_path: String,
+    debug: Written,
+}
+
+/// By what a file that the compiler wrote is known to be as it was.
+@derive(Copy, Decode, Encode, Eq)
+struct Written { size: u64, modified_s: i64, modified_ns: u32 }
+
+impl Written {
+    fn of(info: FileInfo) -> Written {
+        let FileInfo(size:, modified:, ..) = info
+        Written(size:, modified_s: modified.unix_s(), modified_ns: modified.ns())
+    }
+}
+
+impl BuiltFiles {
+    /// `debug_path` is from the folder of the executable on.
+    pub fn new(executable: FileInfo, debug_path: String, debug: FileInfo) -> BuiltFiles {
+        BuiltFiles(
+            executable: Written.of(executable),
+            debug_path: debug_path.move(),
+            debug: Written.of(debug),
+        )
+    }
+
+    pub fn copy(self: &Self, heap: Heap) -> BuiltFiles {
+        let debug_path = String.from(heap, self.debug_path.as_str())
+        BuiltFiles(executable: self.executable, debug_path: debug_path.move(), debug: self.debug)
+    }
+}
+
+impl BuiltProgram {
+    /// The one whose files were just written, the executable at `path`.
+    pub fn new(path: String, files: BuiltFiles) -> BuiltProgram {
+        BuiltProgram(path: path.move(), files: files.move())
+    }
+
+    pub fn path(self: &Self) -> &Str {
+        self.path.as_str()
+    }
+
+    pub fn files(self: &Self) -> &BuiltFiles {
+        &self.files
+    }
+
+    /// Whether both files are still those that were written.
+    pub fn is_there{Fs}(self: &Self, heap: Heap) -> bool {
+        let debug_path = join(heap, parent(self.path()) else "", self.files.debug_path.as_str())
+        is_at(self.path(), self.files.executable) && is_at(debug_path.as_str(), self.files.debug)
+    }
+}
+
+fn is_at{Fs}(path: &Str, written: Written) -> bool {
+    Fs.info(path) is Ok(info) && Written.of(info) == written
+}

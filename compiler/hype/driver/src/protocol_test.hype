@@ -75,7 +75,9 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
             text.as_bytes(),
             OpenMode.Write,
         )
-        written catch cause { panic("${path}: ${cause}") }
+        if written is Err(cause) {
+            panic("${path}: ${cause}")
+        }
     }
     mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
@@ -94,7 +96,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
     let tests = session.program.tests(roots[0]) else { panic("it has some") }
     let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host())
     mut forms = Forms.unshared(heap)
-    let debug_path = executable.write(
+    let built = executable.write(
         heap,
         &session.program,
         tests.entry,
@@ -105,7 +107,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
         error.render(heap, &session.program, Page(), &mut told)
         panic("${told}")
     }
-    debug_path.drop()
+    built.drop()
     output
 }
 

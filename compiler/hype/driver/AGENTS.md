@@ -29,7 +29,7 @@ What is kept:
 - **The record of a dependency has the effects it uses**, as `allow_effects` is held to every body, reached or not.
 - **A dependency is recorded though the program has an error**, where its own check and those of what it depends on have none. Refused: to record at the end of a check with no error, by which `std` is checked anew at each run while a person mends a mistake.
 - **The list of the tests of a package is kept with it**, so a run that is asked for again takes it, runs what uses an effect by the executable that is there, and checks nothing. Of a package that is right only what its executable starts at is checked, and that only where the executable has to be built.
-- **An executable is known by its size and time**, unlike a source: the compiler wrote it and then the record, so only a program that writes that path within the same tick, and as many bytes, is missed. There is one record a path, so building another version and then the first again finds no old one. One that is as it was written is left alone, whoever may run it by now.
+- **An executable is known by its size and time**, unlike a source: the record has those of the file that the compiler wrote, taken before it was put in its place, so only a program that writes that path within the same tick, and as many bytes, is missed. There is one record a path, so building another version and then the first again finds no old one. One that is as it was written is left alone, whoever may run it by now.
 - **No other entry has a path, or a name of a machine or a user**, so two checkouts share all.
 - **There is no framework of queries**, as [`ARCHITECTURE.md`](../ARCHITECTURE.md) has it: an entry is of a package, a program or a list of tests, which the language keeps apart.
 
@@ -38,6 +38,7 @@ What a key is made of:
 - **The content of the files, always read and hashed**, of the bytes that the check gets. Refused: a file's size and time, as Zig asks for, where an edit within one tick of the disk's clock gives a wrong program.
 - **The compiler by the build id that the linker gives every executable**, which it reads of itself, first of all. Refused: its version, which two builds of one commit's changes share; a hash of its file at each start. Cost: on macOS and Windows one that is replaced between its start and that moment is taken for the new
   one. One with no such id, as the bootstrap builds the first `hype` for Linux, takes and keeps nothing.
+- **The release that a package is of**, as a panic names it, in the bodies that are kept and in an executable. Refused: a body that leaves the place of a panic open, more code for two releases with the same files.
 - **The target, whether a program, tests or benches are built, the value of each option by the text that sets it, and the keys of the package's dependencies**, `core`'s among them, which itself is made without its own.
 - **An entry ends with a checksum of its bytes and with the whole key.** One that is cut short, damaged or of another key is a miss, told to nobody and written again. The checksum is the 64 bits that a `Map` hashes by, as it is held against accidents alone: [ccache](https://github.com/ccache/ccache/blob/master/src/ccache/core/cacheentry.hpp) has XXH3 there.
   Refused: SHA-256, [a tenth](../../../docs/research/2026-12-26-compiler-cache.md#the-disk) of a small build that uses `std`, as whoever can write the folder can make that too; an error, as for a fetched package, which nobody can make again without a network.
@@ -46,6 +47,8 @@ Tests:
 
 - **A test that passed is not run again where nothing it is made of has changed and it uses no effect but `Random`**, whose numbers come from its name and the seed. Go has to watch which files a test asks for; here its head says that it touches none. Cost: a test over `unsafe` code that asks the system and does not say so is taken to pass until
   its code changes.
+- **What passed is kept where the executable is still the one that was built once the last test ended**, as each test starts by its path, where another build may put its own meanwhile. That is told. Refused: a copy of the executable for each run, megabytes written for a rare case.
+- **What is kept is asked for once a package, before the check**, as another run may change it in between.
 - **Only what passed is kept**, by the package's key, `--seed` and `--times`. One that failed runs again, with its search for a smaller case, and one that fails under `--rerun` leaves the list. Benches are never taken, only their build.
 - **The line says `(cached)`, and the summary how many**, as who doubts a test has to see that it did not run. `--rerun` runs them all the same, Gradle's [word](https://docs.gradle.org/current/userguide/command_line_interface.html). Refused: Go's [`-count=1`](https://pkg.go.dev/cmd/go#hdr-Testing_flags), a trick with another option;
   `hype cache --clear` for it, which takes from every project.

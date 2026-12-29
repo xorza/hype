@@ -9,6 +9,7 @@ use collections.table.Table
 use command
 use command.{Command, Dump, text}
 use core.alloc.Heap
+use core.iter.{IntoIterator, Iterator}
 use core.path
 use core.string.String
 use core.vec.Vec
@@ -198,7 +199,13 @@ fn check{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     if made.is_right(&packages.keys) {
         return 0
     }
-    let known = Roots(known: made.roots(&packages.keys), started: Vec.new(heap))
+    let roots = made.roots(&packages.keys)
+    let known = roots
+        .move()
+        .into_iter()
+        .map(|root| root.move().map(|root| root.move().proof.move()))
+        .collect(heap)
+    let known = Roots(known: known.move(), started: Vec.new(heap))
     let packages = packages.move().check(heap, &graph, Bodies.Taken, &known, hir.move(), made) else
         { return FAILURE }
     made.keep_roots(&packages.keys, &packages.session.program, &[])
@@ -317,7 +324,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     // One that was built before says nothing of what this compiler makes.
     let is_built = verify == Verify.Skip &&
         &output is Ok(output) &&
-        made.has_program(&packages.keys, 0, output.as_str())
+        made.program(&packages.keys, 0, output.as_str()) is Some(_)
     if !is_built || !made.is_right(&packages.keys) {
         // So that a build that takes them is held to this one.
         let bodies = match verify {
@@ -340,7 +347,9 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            packages.write_executable(heap, 0, entry, output.as_str(), verify, &mut forms, made)?
+            packages
+                .write_executable(heap, 0, entry, output.as_str(), verify, &mut forms, made)?
+                .drop()
         }
     }
     match output.move() {
@@ -394,7 +403,6 @@ fn test{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         return FAILURE
     }
     mut found = found.move()
-    found.take_passed(options, made)
     if found.build(heap, made) is None {
         return FAILURE
     }

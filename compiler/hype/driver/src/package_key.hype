@@ -38,7 +38,7 @@ pub struct BuildOf {
 
 pub struct PackageKeys {
     /// That of each package of the texts, `None` of one that is asked for. A folder is none of what it is made of, so two
-    /// copies of a package have one.
+    /// copies of a package have one, and two releases with the same files have two.
     pub dependencies: Vec<Option<Key>>,
     /// Those of each package that is asked for.
     pub roots: Vec<RootKeys>,
@@ -259,6 +259,12 @@ impl Keying {
             }
             let graph = self.graph
             let node = &graph.nodes[node]
+            // A panic names it, in the bodies that are kept and in what is built.
+            let release = node.origin.as_ref().map(|origin| origin.at.shown(self.heap))
+            writer.put_text(match &release {
+                Some(release) => release.as_str(),
+                None => "",
+            })
             self.put_options(node.name(), &mut writer)
             writer.put_count(node.needs.len())
             for need in &node.needs {
@@ -327,11 +333,6 @@ impl Keying {
             writer.put_text(match node.chooser {
                 .Root => "root",
                 .Others => "others",
-            })
-            let release = node.origin.as_ref().map(|origin| origin.at.shown(self.heap))
-            writer.put_text(match &release {
-                Some(release) => release.as_str(),
-                None => "",
             })
         }
         writer.key()

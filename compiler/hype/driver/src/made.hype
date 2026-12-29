@@ -2,9 +2,9 @@
 //! that are built. A command that can keep nothing does all of its work.
 
 use build_id.of_this_compiler
+use built_program.{BuiltFiles, BuiltProgram}
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
@@ -34,7 +34,7 @@ use source.source_file.FileId
 use source.span.Span
 use std.clock.Clock
 use std.env.Env
-use std.fs.{FileInfo, Fs}
+use std.fs.Fs
 use std.threads.Threads
 use syntax.node.TestKind
 use target.platform.Target
@@ -82,10 +82,7 @@ struct KeptEffect { name: String, file: u32, start: u32, end: u32 }
 struct KeptProgram {
     /// The key of the package it was built of.
     of: Vec<u8>,
-    executable: Written,
-    /// What a debugger reads, and where it is.
-    debug_path: String,
-    debug: Written,
+    files: BuiltFiles,
 }
 
 /// What is kept of a package that is asked for, where a check found it right and had nothing to tell of it.
@@ -99,12 +96,15 @@ struct KeptRoot {
 }
 
 /// A package that is asked for and known to be right.
-pub struct KnownRoot { effects: Vec<KeptEffect>, pub tests: DeclaredTests }
+pub struct KnownRoot { pub proof: RootProof, pub tests: DeclaredTests }
+
+/// By what a check takes a package that is asked for to be right.
+pub struct RootProof { effects: Vec<KeptEffect> }
 
 /// The packages that are asked for, as a check of them takes them.
 pub struct Roots {
     /// In the order they are asked for, `None` of one that is to be checked.
-    pub known: Vec<Option<KnownRoot>>,
+    pub known: Vec<Option<RootProof>>,
     /// Those that an executable is asked of.
     pub started: Vec<usize>,
 }
@@ -118,18 +118,6 @@ enum KeptRuns { Alike, Drawn, Cases(count: u32) }
 /// What is kept of the tests of a package that passed.
 @derive(Decode, Encode)
 struct KeptPassed { names: Vec<String> }
-
-/// By what a file that the compiler wrote is known to be as it was.
-@derive(Copy, Decode, Encode, Eq)
-struct Written { size: u64, modified_s: i64, modified_ns: u32 }
-
-impl Written {
-    /// `None` where there is no file.
-    fn at{Fs}(path: &Str) -> Option<Written> {
-        let FileInfo(size:, modified:, ..) = Fs.info(path) catch _ { return None }
-        Some(Written(size:, modified_s: modified.unix_s(), modified_ns: modified.ns()))
-    }
-}
 
 impl Made {
     /// Takes and keeps nothing.
@@ -183,7 +171,7 @@ impl Made {
     ) {
         mut entries = self.entries(keys)
         let dependency_count = entries.len()
-        mut known: Vec<&KnownRoot> = Vec.new(self.heap)
+        mut known: Vec<&RootProof> = Vec.new(self.heap)
         for (at: nth, item: root) in roots.known.iter().enumerate() {
             if root is Some(root) {
                 let RootKeys(place:, needed:, ..) = keys.roots[nth]
@@ -237,7 +225,7 @@ impl Made {
             tests.push(DeclaredTest(name: name.move(), runs:, has_effects:))
         }
         let tests = DeclaredTests(package: name.move(), tests: tests.move())
-        Some(KnownRoot(effects: effects.move(), tests: tests.move()))
+        Some(KnownRoot(proof: RootProof(effects: effects.move()), tests: tests.move()))
     }
 
     /// Keeps which of the packages that are asked for the check of `program`, which is through, found right with nothing to tell
@@ -292,12 +280,12 @@ impl Made {
         }
         self.read(entries.as_mut_slice())
         for RootKeys(place:, asked:, ..) in &keys.roots {
-            let proof = match known.of.remove(asked), self.known_root(*asked) {
-                Some(proof), _ => Some(proof.move()),
-                None, Some(KnownRoot(effects:, ..)) => {
-                    Some(KeptProof(effects: effects.move(), bodies: Vec.new(self.heap)))
-                },
-                None, None => None,
+            let proof = match known.of.remove(asked) {
+                Some(proof) => Some(proof.move()),
+                None => self.known_root(*asked).map(|root| {
+                    let RootProof(effects:) = root.move().proof.move()
+                    KeptProof(effects: effects.move(), bodies: Vec.new(self.heap))
+                }),
             }
             entries.push(Entry(package: Id.new(*place), key: *asked, proof: proof.move()))
         }
@@ -414,48 +402,37 @@ impl Made {
         effects
     }
 
-    /// Whether the executable at `output` is the one that is built of the package that is the `nth` asked for.
-    pub fn has_program{Clock, Fs}(
+    /// The executable at `output`, where it is the one that is built of the package that is the `nth` asked for.
+    pub fn program{Clock, Fs}(
         self: &Self,
         keys: &Option<PackageKeys>,
         nth: usize,
         output: &Str,
-    ) -> bool {
-        self.program_at(keys, nth, output) is Some(_)
-    }
-
-    fn program_at{Clock, Fs}(
-        self: &Self,
-        keys: &Option<PackageKeys>,
-        nth: usize,
-        output: &Str,
-    ) -> Option<()> {
+    ) -> Option<BuiltProgram> {
         let of = keys.as_ref()?.roots[nth].asked
         let bytes = self.take(MadeKind.Program, self.key_of_path(output)?)?
         let kept: KeptProgram = packed.read(self.heap, bytes.as_slice(), Lists.ByRows) catch _ {
             return None
         }
-        let is_there = kept.of.as_slice() == &of.digest &&
-            Written.at(output)? == kept.executable &&
-            Written.at(kept.debug_path.as_str())? == kept.debug
-        is_there.then(|| ())
+        let KeptProgram(of: kept_of, files:) = kept.move()
+        if kept_of.as_slice() != &of.digest {
+            return None
+        }
+        let built = BuiltProgram.new(String.from(self.heap, output), files.move())
+        if built.is_there(self.heap) { Some(built.move()) } else { None }
     }
 
-    /// Keeps that the executable at `output` is built of the package that is the `nth` asked for, and that at `debug_path` is
-    /// what a debugger reads.
+    /// Keeps that `built` is of the package that is the `nth` asked for.
     pub fn keep_program{Clock, Fs}(
         self: &mut Self,
         keys: &Option<PackageKeys>,
         nth: usize,
-        output: &Str,
-        debug_path: String,
+        built: &BuiltProgram,
     ) {
         let keys = keys.as_ref() else { return }
-        let place = self.key_of_path(output) else { return }
-        let executable = Written.at(output) else { return }
-        let debug = Written.at(debug_path.as_str()) else { return }
+        let place = self.key_of_path(built.path()) else { return }
         let of = Vec.from_slice(self.heap, &keys.roots[nth].asked.digest)
-        let kept = KeptProgram(of: of.move(), executable:, debug_path: debug_path.move(), debug:)
+        let kept = KeptProgram(of: of.move(), files: built.files().copy(self.heap))
         self.keep(MadeKind.Program, place, packed.write(self.heap, &kept, Lists.ByRows))
     }
 
