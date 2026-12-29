@@ -222,7 +222,10 @@ fn rules(pdb: &Pdb) -> Vec<(String, String)> {
         assert!(!name.contains('"'), "{line}");
         for (at, _) in name.match_indices('&') {
             let entities = ["&lt;", "&gt;", "&amp;", "&quot;"];
-            assert!(entities.iter().any(|it| name[at..].starts_with(it)), "{line}");
+            assert!(
+                entities.iter().any(|it| name[at..].starts_with(it)),
+                "{line}"
+            );
         }
         let name = name.replace("&lt;", "<").replace("&gt;", ">");
         let name = name.replace("&quot;", "\"").replace("&amp;", "&");
