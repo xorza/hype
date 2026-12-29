@@ -37,12 +37,56 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
         None => graph.nodes[members[0]].folder.file(heap, MANIFEST_FILE).shown.move(),
     }
     let root = root.as_str()
+    mut asked = asked.move()
+    let (roots:, used:) = used_folders(graph, root, workspace, members.as_slice(), &mut asked)?
+    let choice = Choice.new(heap, roots.move())
+    mut choice = held(heap, root, choice.move())?
+    for node in &used {
+        let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
+        for dependency in graph.whole_manifest(*node).dependencies() {
+            if &dependency.source is .Repository(release) {
+                held(heap, root, choice.ask(release, by.as_str()))?
+            }
+        }
+    }
+    mut releases = Releases.new(heap, graph.reader)
+    // Of each release that is read, in that order.
+    mut nodes: Vec<usize> = Vec.new(heap)
+    while choice.wanted() is Some(Wanted(origin:, by:, ..)) {
+        let kept = releases.repository(origin, by)?
+        let (node:, fetched:) = graph.read_release(kept, origin, by)?
+        nodes.push(node)
+        held(heap, root, choice.give(&fetched))?
+    }
+    let chosen = settled(heap, root, &mut choice, &mut releases)?
+    graph.kept = releases.move().into_kept()
+    let named = named_repositories(graph, workspace, members.as_slice())
+    give_needs(
+        graph,
+        used.as_slice(),
+        asked.as_slice(),
+        nodes.as_slice(),
+        &chosen,
+        named.as_slice(),
+    )
+    Ok(())
+}
+
+/// The packages in folders that a build takes, those of the pins first, and what the choice goes by of them. What `asked`
+/// has of one that a pin puts another in the place of is then a name.
+fn used_folders{Fs}(
+    graph: &mut PackageGraph,
+    root: &Str,
+    workspace: Option<usize>,
+    members: &[usize],
+    asked: &mut Vec<Vec<Asked>>,
+) -> Result<(roots: Roots, used: Vec<usize>), LoadError> {
+    let heap = graph.heap
     mut roots = Roots.new(heap)
     mut used = add_pins(graph, &mut roots, root, workspace, members[0])?
     let pinned_count = used.len()
-    mut asked = asked.move()
-    graph.follow_folders(&mut asked)
-    for member in &members {
+    graph.follow_folders(asked)
+    for member in members {
         if !used.contains(member) {
             used.push(*member)
         }
@@ -72,32 +116,25 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
             }
         }
     }
-    let choice = Choice.new(heap, roots.move())
-    mut choice = held(heap, root, choice.move())?
-    for node in &used {
-        let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
-        for dependency in graph.whole_manifest(*node).dependencies() {
-            if &dependency.source is .Repository(release) {
-                held(heap, root, choice.ask(release, by.as_str()))?
-            }
-        }
-    }
-    mut releases = Releases.new(heap, graph.reader)
-    // Of each release that is read, in that order.
-    mut nodes: Vec<usize> = Vec.new(heap)
-    while choice.wanted() is Some(Wanted(origin:, by:, ..)) {
-        let kept = releases.repository(origin, by)?
-        let (node:, fetched:) = graph.read_release(kept, origin, by)?
-        nodes.push(node)
-        held(heap, root, choice.give(&fetched))?
-    }
-    let chosen = settled(heap, root, &mut choice, &mut releases)?
-    graph.kept = releases.move().into_kept()
+    Ok((roots: roots.move(), used: used.move()))
+}
+
+/// Gives each package what it takes: those in the folders `used`, and the releases `nodes`, in the order they were read.
+/// The root chooses the releases of the repositories it has `named`.
+fn give_needs(
+    graph: &mut PackageGraph,
+    used: &[usize],
+    asked: &[Vec<Asked>],
+    nodes: &[usize],
+    chosen: &Settled,
+    named: &[Repository],
+) {
+    let heap = graph.heap
     let node_of = |taken: Taken| match taken {
         .Folder(node) => node,
         .Release(nth) => nodes[nth],
     }
-    for node in &used {
+    for node in used {
         mut needs: Vec<usize> = Vec.new(heap)
         for need in &asked[*node] {
             needs.push(match need {
@@ -110,7 +147,6 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
         }
         graph.nodes[*node].needs = needs.move()
     }
-    let named = named_repositories(graph, workspace, members.as_slice())
     for nth in 0..nodes.len() {
         let release = &chosen.releases[nth]
         let node = &mut graph.nodes[nodes[nth]]
@@ -119,7 +155,6 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
             node.chooser = Chooser.Root
         }
     }
-    Ok(())
 }
 
 /// Adds the pins of what is built, which the file `by` states, and gives the nodes of those that lie in folders.

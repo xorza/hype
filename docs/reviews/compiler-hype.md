@@ -1729,12 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 23. Moves: `package_graph.hype`
-
-Needs batch 22, which takes much of it away.
-
-- [ ] `packages/programs.hype` and `packages/chosen_releases.hype`, with `choose` made of `used_folders`, the loop and `give_needs`.
-
 ## Batch 25. Circles, headers and values
 
 Files: `sema/resolve/{types,type_names,adts}.hype`, `resolve/traits/assoc.hype`, `program/{running_type,comptimes,defs}.hype`, `check/impl_constant.hype`. **C** for all.
