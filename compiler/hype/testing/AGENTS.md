@@ -5,7 +5,7 @@ It is given executables that [the driver](../driver/AGENTS.md) built, with the t
 ## `hype test`
 
 The tests of the packages it is given are compiled into one executable a package, for the machine it runs on, and it prints a
-line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes)'s.
+line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#tests-and-benches)'s.
 
 - What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it
   comes, where the one failure is lost among what passed.
@@ -60,7 +60,7 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
 ## `hype bench`
 
 The benches of a package are compiled into one executable, as its tests are, and it prints a line a bench. What a bench is,
-is [`DESIGN.md`](../../../docs/DESIGN.md#attributes)'s, and what others do is in
+is [`DESIGN.md`](../../../docs/DESIGN.md#tests-and-benches)'s, and what others do is in
 [the research](../../../docs/research/2026-12-24-c-musl-paths-case-bench.md#benches). `--only` is as for a test, and there is no `--jobs`: one runs at a time.
 
 ```text

@@ -1,7 +1,7 @@
 # Hype
 
 A programming language, its compilers and its standard library. [`DESIGN.md`](docs/DESIGN.md) is the
-language: what it states is decided, and its "Not decided yet" list waits for the user. A
+language, and what it states is decided. A
 semantic question the document does not answer goes to the user, never into code as a guess.
 
 A compiler is one executable with its own backend and no LLVM. It holds the text of

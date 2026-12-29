@@ -31,7 +31,7 @@ day; the last column says what became of it, and `DESIGN.md` has the reasons.
 | `return`, `?` and `fail` end the innermost closure | Taken |
 | A `fn()` taken by value is called at most once, and owns no must-close value | Taken |
 | `Err(e)` allowed as a function's last expression | Refused: `fail` alone |
-| No defaults for parameters | [Not decided](../DESIGN.md#not-decided-yet) |
+| No defaults for parameters | [Decided since](../DESIGN.md#structs-and-methods) |
 | A grant of `unsafe` bound to a package's repository, and two sources of one name an error | Taken |
 | `unsafe trait` for `Alloc`, `Send` and `Sync` | Taken |
 | What `Eq` promises, stated apart from a map's key | Taken |

@@ -102,7 +102,7 @@ fn starts_item(line: &str) -> bool {
     match first {
         // An `if`, a `for` or a `match` of a body.
         "comptime" => !["if", "for", "match"].contains(&&rest[..word(rest)]),
-        "unsafe" => rest.starts_with("extern") || rest.starts_with("fn"),
+        "unsafe" => ["extern", "fn", "impl", "trait"].contains(&&rest[..word(rest)]),
         _ => line.starts_with('@') || WORDS.contains(&first),
     }
 }
