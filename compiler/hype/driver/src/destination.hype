@@ -6,6 +6,7 @@ use core.path.join
 use core.string.String
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
+use packages.programs.executable_name
 use std.fs.Fs
 use syntax.node.TestKind
 use target.platform.{Os, Target}
@@ -18,7 +19,7 @@ pub fn of_program{Fs}(
     node: usize,
     target: Target,
 ) -> Result<String, LoadError> {
-    let name = graph.executable_name{Fs}(node)?
+    let name = executable_name{Fs}(graph, node)?
     Ok(place(heap, graph.output_folder(node), name.as_str(), target))
 }
 

@@ -1,0 +1,223 @@
+//! The releases that a build takes of the packages it asks of repositories.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use load_error.LoadError
+use manifest.choice.{Choice, Chooser, Wanted}
+use manifest.choice.conflict.Conflict
+use manifest.choice.roots.{Naming, Roots}
+use manifest.choice.settled.{Settled, Taken}
+use manifest.dependency.Dependency
+use manifest.package.MANIFEST_FILE
+use manifest.repository.Repository
+use package_graph.{Asked, PackageGraph, Stated}
+use releases.Releases
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+
+/// Chooses a release of each package that is asked of a repository, and gives each package what it
+/// takes. The choice is over all members of a workspace, so a member is built the same alone and with
+/// the others.
+pub fn choose{Clock, Env, Fs, Out, Processes}(
+    graph: &mut PackageGraph,
+    asked: Vec<Vec<Asked>>,
+) -> Result<(), LoadError> {
+    let heap = graph.heap
+    let workspace = graph.nodes[graph.roots[0]].workspace
+    let members = graph.members(workspace)?
+    // The file whose pins count, for a reader.
+    let root = match workspace {
+        Some(workspace) => graph.workspace_file(workspace),
+        None => graph.nodes[members[0]].folder.file(heap, MANIFEST_FILE).shown.move(),
+    }
+    let root = root.as_str()
+    mut roots = Roots.new(heap)
+    mut used = add_pins(graph, &mut roots, root, workspace, members[0])?
+    let pinned_count = used.len()
+    mut asked = asked.move()
+    graph.follow_folders(&mut asked)
+    for member in &members {
+        if !used.contains(member) {
+            used.push(*member)
+        }
+    }
+    mut next = 0_usize
+    while next < used.len() {
+        let node = used[next]
+        graph.require(node)?
+        if next >= pinned_count {
+            let manifest = graph.whole_manifest(node)
+            let shown = graph.nodes[node].folder.shown.as_str()
+            held(heap, root, roots.add_folder(manifest, shown, node, Naming.Dependency))?
+        }
+        next += 1
+        for one in &asked[node] {
+            if *one is .Folder(need) &&
+                    !used.contains(&need) &&
+                    replaced_name(graph, &roots, need) is None {
+                used.push(need)
+            }
+        }
+    }
+    for node in &used {
+        for one in &mut asked[*node] {
+            if *one is .Folder(need) && replaced_name(graph, &roots, need) is Some(name) {
+                *one = Asked.Name(String.from(heap, name))
+            }
+        }
+    }
+    let choice = Choice.new(heap, roots.move())
+    mut choice = held(heap, root, choice.move())?
+    for node in &used {
+        let by = graph.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
+        for dependency in graph.whole_manifest(*node).dependencies() {
+            if &dependency.source is .Repository(release) {
+                held(heap, root, choice.ask(release, by.as_str()))?
+            }
+        }
+    }
+    mut releases = Releases.new(heap, graph.reader)
+    // Of each release that is read, in that order.
+    mut nodes: Vec<usize> = Vec.new(heap)
+    while choice.wanted() is Some(Wanted(origin:, by:, ..)) {
+        let kept = releases.repository(origin, by)?
+        let (node:, fetched:) = graph.read_release(kept, origin, by)?
+        nodes.push(node)
+        held(heap, root, choice.give(&fetched))?
+    }
+    let chosen = settled(heap, root, &mut choice, &mut releases)?
+    graph.kept = releases.move().into_kept()
+    let node_of = |taken: Taken| match taken {
+        .Folder(node) => node,
+        .Release(nth) => nodes[nth],
+    }
+    for node in &used {
+        mut needs: Vec<usize> = Vec.new(heap)
+        for need in &asked[*node] {
+            needs.push(match need {
+                .Folder(node) => *node,
+                .Name(name) => match chosen.names.get(name) {
+                    Some(taken) => node_of(*taken),
+                    None => { panic("each name asked for has a package") },
+                },
+            })
+        }
+        graph.nodes[*node].needs = needs.move()
+    }
+    let named = named_repositories(graph, workspace, members.as_slice())
+    for nth in 0..nodes.len() {
+        let release = &chosen.releases[nth]
+        let node = &mut graph.nodes[nodes[nth]]
+        node.needs = release.needs.iter().map(|taken| node_of(*taken)).collect(heap)
+        if named.contains(&release.origin.repository) {
+            node.chooser = Chooser.Root
+        }
+    }
+    Ok(())
+}
+
+/// Adds the pins of what is built, which the file `by` states, and gives the nodes of those that lie in folders.
+fn add_pins{Fs}(
+    graph: &mut PackageGraph,
+    roots: &mut Roots,
+    by: &Str,
+    workspace: Option<usize>,
+    root: usize,
+) -> Result<Vec<usize>, LoadError> {
+    let heap = graph.heap
+    mut paths: Vec<String> = Vec.new(heap)
+    let from = match workspace {
+        Some(workspace) => Stated.Workspace(workspace),
+        None => Stated.Package(root),
+    }
+    let rules = graph.rules() else { return Ok(Vec.new(heap)) }
+    for pin in &rules.pins {
+        match &pin.source {
+            .Folder(path) => paths.push(String.from(heap, path.as_str())),
+            .Repository(release) => held(heap, by, roots.add_pin(release, by))?,
+        }
+    }
+    mut nodes: Vec<usize> = Vec.new(heap)
+    for path in paths.move() {
+        let node = graph.reach_from(from, path.as_str())
+        graph.require(node)?
+        let shown = graph.nodes[node].folder.shown.as_str()
+        held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, Naming.Pin))?
+        nodes.push(node)
+    }
+    Ok(nodes.move())
+}
+
+/// The name of a package in a folder, where a pin puts another in its place.
+fn replaced_name(graph: &PackageGraph, roots: &Roots, node: usize) -> Option<&Str> from graph {
+    let name = graph.nodes[node].manifest()?.name().text.as_str()
+    if roots.is_replaced(name, node) { Some(name) } else { None }
+}
+
+/// The repositories that the root names itself: in a member's manifest, in the workspace's file, or
+/// by a pin.
+fn named_repositories(
+    graph: &PackageGraph,
+    workspace: Option<usize>,
+    members: &[usize],
+) -> Vec<Repository> {
+    mut named: Vec<Repository> = Vec.new(graph.heap)
+    mut lists: Vec<&[Dependency]> = Vec.new(graph.heap)
+    if graph.rules() is Some(rules) {
+        lists.push(rules.pins.as_slice())
+    }
+    if workspace is Some(workspace) {
+        if graph.workspaces[workspace].stated() is Some(stated) {
+            lists.push(stated.dependencies())
+        }
+    }
+    for member in members {
+        if graph.nodes[*member].manifest() is Some(manifest) {
+            lists.push(manifest.dependencies())
+        }
+    }
+    for list in &lists {
+        for dependency in *list {
+            if &dependency.source is .Repository(release) {
+                named.push(release.origin.repository.copy(graph.heap))
+            }
+        }
+    }
+    named.move()
+}
+
+/// What the choice says, whose error names `root`, the file whose pins count.
+fn held<T>(heap: Heap, root: &Str, said: Result<T, Conflict>) -> Result<T, LoadError> {
+    match said.move() {
+        Ok(given) => Ok(given.move()),
+        Err(conflict) => fail LoadError.Conflict(
+            root: String.from(heap, root),
+            conflict: conflict.move(),
+        ),
+    }
+}
+
+/// The releases that are taken, of a choice that was given every package.
+fn settled{Clock, Env, Fs, Out, Processes}(
+    heap: Heap,
+    root: &Str,
+    choice: &mut Choice,
+    releases: &mut Releases,
+) -> Result<Settled, LoadError> {
+    loop {
+        match held(heap, root, choice.settle())? {
+            .Settled(chosen) => return chosen.move(),
+            .History(history) => {
+                let (later:, earlier:) = choice.asks_for(history)
+                let holds = releases.holds(later, earlier)?
+                choice.tell(history, holds)
+            },
+        }
+    }
+}

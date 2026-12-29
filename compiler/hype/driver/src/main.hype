@@ -27,7 +27,7 @@ use made.{Bodies, Made, Roots}
 use metrics.{Measured, Metrics}
 use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
-use packages.package_files
+use packages.{package_files, programs}
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use packages.streams.{page, print_all, tell, tell_report}
@@ -283,11 +283,11 @@ fn build_programs{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
 ) -> u8 {
     mut graph = graph.move()
     let programs = match output {
-        Some(_) => match graph.program{Fs}() {
+        Some(_) => match programs.only{Fs}(&graph) {
             Ok(node) => Ok(Vec.from_slice(heap, &[node])),
             Err(error) => Err(error.move()),
         },
-        None => graph.programs{Fs}(),
+        None => programs.all{Fs}(&graph),
     }
     let programs = match programs.move() {
         Ok(programs) => programs.move(),
@@ -375,7 +375,7 @@ fn run{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let node = match graph.program{Fs}() {
+    let node = match programs.only{Fs}(&graph) {
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move()),
     }
