@@ -1,0 +1,74 @@
+//! What a writer gives of one function that it wrote.
+
+use code.Link
+use core.marker.Copy
+use ir.name.Name
+use ir.variable.Variable
+use link.frame.{Caller, SavedReg}
+use link.variable.ShownSpan
+use names.{Named, Names}
+use sema.program.instance.InstanceId
+use source.source_file.FileId
+
+/// Where the instructions from `at` on, in bytes from the function's start, were written.
+@derive(Copy)
+pub struct CodeLine {
+    pub at: usize,
+    pub place: LinePlace,
+    /// The scope among the function's that it is in.
+    pub scope: Option<usize>,
+}
+
+/// A part of a function's code with names of its own.
+@derive(Copy)
+pub struct ScopeAt {
+    /// The one among the function's that it is in.
+    pub above: Option<usize>,
+    /// The call that what it calls stands in the place of, or `None` for a block.
+    pub call: Option<CalledAt>,
+}
+
+/// A call that what it calls stands in the place of.
+@derive(Copy)
+pub struct CalledAt { pub instance: InstanceId, pub place: LinePlace }
+
+/// A variable that a debugger shows, and the scope among the function's that it is of.
+@derive(Copy)
+pub struct VariableAt {
+    pub variable: Variable,
+    pub scope: Option<usize>,
+    /// Where its spans end in the writer's list, and the next one's start.
+    pub spans_end: usize,
+}
+
+/// A place in a file, the line and the column counted from one.
+@derive(Copy)
+pub struct LinePlace { pub file: FileId, pub line: usize, pub col: usize }
+
+/// A function that is written, out of the lists of its writer.
+@derive(Copy)
+pub struct WrittenFunction {
+    /// The name it has in the executable's symbols.
+    pub symbol: &Str,
+    pub caller: Caller,
+    pub code: &[u8],
+    pub links: &[Link],
+    /// What its links name, the first of which is `first_name` there.
+    pub named: &[Named],
+    pub first_name: usize,
+    pub names: &Names,
+    pub lines: &[CodeLine],
+    pub scopes: &[ScopeAt],
+    pub variables: &[VariableAt],
+    /// What the variables tell their spans by, and the names that some of these start at. The first is
+    /// `first_span` there.
+    pub spans: &[ShownSpan],
+    pub bases: &[NamedSpan],
+    pub first_span: usize,
+    pub saved: &[SavedReg],
+    pub returns: &[usize],
+}
+
+/// By its index among the spans.
+@derive(Copy)
+pub struct NamedSpan { pub span: usize, pub name: Name }

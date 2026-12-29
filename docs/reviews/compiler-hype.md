@@ -1729,10 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 29. Moves: `codegen`
-
-- [ ] `codegen/written.hype`.
-
 ## Batch 30. The debugger's places
 
 Files: `codegen/locate.hype`, `codegen/locate/`, `codegen/{writer,symbols}.hype`. Needs batch 29. The bytes of the debug info stay the same, which the gate holds.

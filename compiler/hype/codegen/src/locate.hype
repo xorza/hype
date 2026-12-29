@@ -20,7 +20,6 @@ use frame.Frame
 use ir.dominators.Dominators
 use ir.function.{Block, BlockId, ENTRY, End, Function}
 use ir.inst.{Class, ValueId}
-use ir.name.Name
 use ir.variable.{Bytes, Home, Mark, Reach, Variable}
 use link.variable
 use link.variable.ShownSpan
@@ -31,6 +30,7 @@ use registers.Registers
 use scopes.{Scopes, Shown}
 use select.Selected
 use spots.Spots
+use written.NamedSpan
 
 /// What is known of one function as it is written.
 @derive(Copy)
@@ -106,10 +106,6 @@ pub struct Located {
     /// Where its spans end, and those of the next one start.
     pub spans_end: usize,
 }
-
-/// By its index among the spans.
-@derive(Copy)
-pub struct NamedSpan { pub span: usize, pub name: Name }
 
 @derive(Copy)
 struct MarkAt { block: BlockId, mark: usize }

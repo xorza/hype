@@ -11,7 +11,6 @@ use link.parts.{DatumId, DatumKind, FUNCTION_ALIGN, FunctionId, ImportId}
 use link.relocation.{DataRelocation, DataTarget, Relocation, SymbolRef}
 use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 use link.variable.{Base, VariableKind}
-use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
 use runtime.LINE_LEN_SIZE
 use scopes.is_param
@@ -27,7 +26,7 @@ use sema.value.symbol.Symbol
 use source.source_file.FileId
 use target.platform.{KERNEL32, Os}
 use types.Types
-use writer.{CodeLine, LinePlace, VariableAt, WrittenFunction}
+use written.{CodeLine, LinePlace, NamedSpan, VariableAt, WrittenFunction}
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named; the lines its
