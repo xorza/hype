@@ -254,13 +254,12 @@ void recover(Parser *p, Recovery mode, Kind close) {
     size_t depth = 0;
     for (;;) {
         const Kind k = peek(p);
-        if (k == T_EOF || k == T_BLOCK_LINE || k == T_BLOCK_END) {
+        if (k == T_EOF || k == T_BLOCK_LINE || k == T_BLOCK_END || k == T_CLOSE || k == T_STR_END) {
             return;
         }
         if (!depth && (k == T_NL || k == close || (mode == SKIP_STATEMENT && statement_start(k)) ||
                        (mode == SKIP_BRACE && k == T_COMMA) ||
-                       (mode == SKIP_COMMA && (k == T_COMMA || k == T_LC)) ||
-                       (mode == SKIP_SUBST && k == T_STR_END))) {
+                       (mode == SKIP_COMMA && (k == T_COMMA || k == T_LC)))) {
             return;
         }
         if (k == T_STR_START || k == T_BLOCK_START) {

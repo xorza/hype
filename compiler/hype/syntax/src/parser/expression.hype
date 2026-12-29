@@ -8,7 +8,7 @@ use node.{
     Asyncness, BinaryOp, Capture, Mutability, NO_NODES, Node, NodeId, NodeList, RangeLimits,
     UnaryOp, Visibility,
 }
-use parser.{Body, Marks, Naming, Parser, Reads}
+use parser.{Body, Listed, Marks, Naming, Parser, Reads}
 use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE, SHIFT}
 use token.{TokenId, TokenKind}
 
@@ -462,7 +462,7 @@ fn unary(parser: &mut Parser) -> NodeId {
         .KwDyn => {
             parser.skip()
             let ty = parser.nested(unary)
-            let marks = parser.marks()
+            let marks = if parser.reads is .TypeGiven { NO_NODES } else { parser.marks() }
             return parser.finish(start, Node.Dyn(ty:, marks:))
         },
         .Star => if is_mut { UnaryOp.DerefMut } else { UnaryOp.Deref },
@@ -793,7 +793,7 @@ fn substitution(parser: &mut Parser) -> NodeId {
     let spec = parser.at(TokenKind.FmtSpec).then(|| parser.bump())
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(TokenKind.SubstClose))
-        parser.skip_until(|kind| kind is .SubstClose | .StrEnd)
+        parser.skip_until(|_| false)
         parser.eat(TokenKind.SubstClose).drop()
     }
     parser.finish(start, Node.Subst(value:, spec:))
@@ -812,33 +812,28 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
     if parser.eat(TokenKind.RParen) {
         return parser.finish(start, Node.Unit)
     }
-    let fields = parser.comma_list(TokenKind.RParen, argument)
-    let node = if only_plain(parser, fields) is Some(inner) {
+    let listed = parser.comma_listed(TokenKind.RParen, argument)
+    let node = if only_plain(parser, &listed) is Some(inner) {
         if parser.last_comma() is Some(comma) {
             parser.error_at(comma, SyntaxErrorKind.CommaInParens)
         } else if parser.node(inner) is .Paren(..) {
             parser.error_at(TokenId.new(start), SyntaxErrorKind.NeedlessParens)
         }
         Node.Paren(inner)
-    } else if fields.is_empty() && parser.unreadable == Unreadable.LeftOut {
+    } else if listed.nodes.is_empty() && parser.unreadable == Unreadable.LeftOut {
         // None of them can be read.
         Node.Error
     } else {
-        Node.Tuple(fields)
+        Node.Tuple(listed.nodes)
     }
     parser.finish(start, node)
 }
 
-/// The one node of `fields`, where there is one and it has no name.
-fn only_plain(parser: &Parser, fields: NodeList) -> Option<NodeId> {
-    let nodes = parser.list(fields)
-    if nodes.len() != 1 {
-        return None
-    }
-    match parser.node(nodes[0]) {
-        .Labeled(..) | .Rest => None,
-        _ => Some(nodes[0]),
-    }
+/// The one that was written, where there is one and it has no name.
+fn only_plain(parser: &Parser, listed: &Listed) -> Option<NodeId> {
+    let first = listed.first?
+    let has_name = parser.node(first) is .Labeled(..) | .Rest
+    (listed.written_count == 1 && !has_name).then(|| first)
 }
 
 local fn block(parser: &mut Parser) -> NodeId {
@@ -1040,14 +1035,13 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     )
 }
 
-/// The result of a function type, where it states one. It is read from the prefix operators down, so
-/// a `+` or a `from` after it is the function type's own: one of a `dyn` or of another
-/// function type stands in parentheses.
+/// The result of a function type, where it states one. A `+` or a `from` after it is the function
+/// type's own: that of a `dyn` or of another function type stands in parentheses.
 fn fn_type_result(parser: &mut Parser) -> Option<NodeId> {
     if !parser.eat(TokenKind.Arrow) {
         return None
     }
-    let ret = parser.reading(Reads.Type, |parser| binary(parser, PREFIX))
+    let ret = parser.reading(Reads.TypeGiven, |parser| binary(parser, PREFIX))
     parser.refuse_unit(Some(ret))
     let goes_on = parser.node(ret) is .Paren(inner) && parser.node(inner) is .Dyn(..) | .FnType(..)
     if !goes_on {

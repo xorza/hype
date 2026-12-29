@@ -13,7 +13,8 @@ typedef struct {
 } Cut;
 // What stands where a name is read, by which a `<` after it is known: in a type it opens a list of
 // types, and elsewhere what follows says so.
-typedef enum { READS_VALUE, READS_TYPE } Reads;
+// READS_TYPE_GIVEN is the type that a function type gives, whose `+` is the function's.
+typedef enum { READS_VALUE, READS_TYPE, READS_TYPE_GIVEN } Reads;
 typedef struct TypeLists TypeLists;
 typedef enum { PLAIN_PATTERN, EACH_WORD, COVERED_LET, COVERED_MUT } Naming;
 typedef struct {
@@ -33,7 +34,7 @@ typedef struct {
 } List;
 typedef enum { STATEMENTS, MEMBERS, FIELDS, ARMS } Body;
 typedef enum { COMMA_LIST, BRACE_LIST } Delimiter;
-typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE, SKIP_SUBST } Recovery;
+typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE } Recovery;
 typedef Node *(*ParseOne)(Parser *);
 // TinyCC 0.9.27 cannot infer the bound of a compound array of fields.
 enum { FIELD_LIMIT = 16 };

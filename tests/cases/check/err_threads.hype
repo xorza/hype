@@ -246,6 +246,12 @@ fn used_and_captured{Clock}(pointer: *mut u8) {
         let at = pointer
     })
 }
+
+// The mark is the function's, whatever it gives.
+fn given() {
+    send<fn() -> &dyn Named + Send>()
+}
+
 //- src/lib.hype
 @lang(send)
 @must_close

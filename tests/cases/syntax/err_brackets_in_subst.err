@@ -1,0 +1,118 @@
+err_brackets_in_subst.hype:2:17: error: expected `,` or `)`, found `}` of a substitution
+    print("${f(a}")
+                ^
+err_brackets_in_subst.hype:3:18: error: expected `]`, found `}` of a substitution
+    print("${xs[0}", 1)
+                 ^
+err_brackets_in_subst.hype:4:22: error: expected `,` or `]`, found `}` of a substitution
+    print("${f((a, [0}", 1)
+                     ^
+err_brackets_in_subst.hype:6:14: error: expected `,` or `)`, found `}` of a substitution
+        ${f(a} and ${a}
+             ^
+err_brackets_in_subst.hype:7:15: error: expected `]`, found `}` of a substitution
+        ${xs[0}
+              ^
+err_brackets_in_subst.hype:9:11: error: the string is not closed on its line
+    print("${f({ 1 )}")
+          ^^^^^^^^^^^^^
+err_brackets_in_subst.hype:9:20: error: expected the end of the line, found `)`
+    print("${f({ 1 )}")
+                   ^
+err_brackets_in_subst.hype:9:22: error: expected `,` or `)`, found a string
+    print("${f({ 1 )}")
+                     ^
+err_brackets_in_subst.hype:9:24: error: expected `)`, found the end of the line
+    print("${f({ 1 )}")
+                       ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      params:
+        Param mutability=Shared name=a
+          ty: Name i32
+        Param mutability=Shared name=xs
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Name i32
+      body: Block
+        statements:
+          Call
+            callee: Name print
+            args:
+              Str
+                pieces:
+                  Subst
+                    value: Call
+                      callee: Name f
+                      args:
+                        Name a
+          Call
+            callee: Name print
+            args:
+              Str
+                pieces:
+                  Subst
+                    value: Index
+                      base: Name xs
+                      index: Int 0
+              Int 1
+          Call
+            callee: Name print
+            args:
+              Str
+                pieces:
+                  Subst
+                    value: Call
+                      callee: Name f
+                      args:
+                        Tuple
+                          fields:
+                            Name a
+                            Array
+                              items:
+                                Int 0
+              Int 1
+          Let
+            pattern: Name block
+            value: Str
+              pieces:
+                Subst
+                  value: Call
+                    callee: Name f
+                    args:
+                      Name a
+                StrText  and 
+                Subst
+                  value: Name a
+                LineEnd
+                Subst
+                  value: Index
+                    base: Name xs
+                    index: Int 0
+          Call
+            callee: Name print
+            args:
+              Str
+                pieces:
+                  Subst
+                    value: Call
+                      callee: Name f
+                      args:
+                        Block
+                          statements:
+                            Int 1
+                            Error )
+          Call
+            callee: Name print
+            args:
+              Str
+                pieces:
+                  Subst
+                    value: Call
+                      callee: Name f
+                      args:
+                        Labeled name=a
+                          value: Name x

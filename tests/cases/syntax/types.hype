@@ -17,6 +17,8 @@ fn f(
     q: Box<async fn{dyn Net}(&Request) -> Response + Send + Sync>,
     r: fn() -> &Str + Send,
     s: fn() -> dyn Shape + Send,
+    s_given: fn() -> &mut &(dyn Shape + Send) + Sync,
+    s_nested: fn() -> &fn() -> &dyn Into<dyn Shape + Send> + Sync,
     t: &dyn std.Shape + Send + Sync,
     u: &fn{dyn Out}(map: &Map, &Str) -> &V from map + Sync,
     v: Box<fn(a: &A, b: &B) -> &C from (a, b), D>,

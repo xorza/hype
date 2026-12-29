@@ -9,10 +9,10 @@ use said.FilePlace
 use serial.encode.Encode
 use serial.name.{JsonNames, JsonOmit, Spelling}
 use source.diagnostic.{Diagnostic, Severity}
-use source.source_file.SourceFile
+use source.source_file.{FileId, SourceFile}
 use source.span.Span
 use syntax.ast.Ast
-use syntax.syntax_errors.in_order
+use syntax.syntax_errors.told
 
 /// A `Diagnostic`.
 @derive(Encode, Eq)
@@ -82,8 +82,11 @@ impl ErrorList {
 
     /// Adds the errors of a file's syntax.
     pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) {
-        for error in &in_order(self.heap, ast.errors()) {
-            self.add(source, error.at, Severity.Error, error.kind.message(self.heap), &[])
+        // A document is the one file here, and none of its errors has a note, which would name it.
+        for diagnostic in &told(self.heap, ast, FileId.new(0)) {
+            if diagnostic.place is .Span(at) {
+                self.add_checked(source, at.span, diagnostic, &[])
+            }
         }
     }
 

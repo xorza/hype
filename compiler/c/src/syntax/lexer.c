@@ -11,7 +11,7 @@ struct TokenPage {
 typedef struct Quote Quote;
 struct Quote {
     Quote *outer;
-    size_t start, close, close_line, model, indent, subst, depth;
+    size_t start, close, close_line, model, indent, subst, braces, groups;
     bool in_expression;
 };
 typedef struct {
@@ -422,7 +422,8 @@ static void piece(Lexer *l) {
     } else if (pair(l, '$', '{')) {
         q->in_expression = true;
         q->subst = start;
-        q->depth = 0;
+        q->braces = 0;
+        q->groups = 0;
         l->pos += 2;
         emit(l, T_OPEN, start, l->pos);
     } else if (q->close && blank(l, l->pos)) {
@@ -538,24 +539,29 @@ static Kind code(Lexer *l) {
 static void substitution(Lexer *l) {
     Quote *q = l->quote;
     const size_t start = l->pos;
-    if (!q->depth && current(l) == '}') {
+    // Whatever else is open.
+    if (!q->braces && current(l) == '}') {
         ++l->pos;
         emit(l, T_CLOSE, start, l->pos);
         q->in_expression = false;
         if (q->close) {
             settle(l);
         }
-    } else if (!q->depth && current(l) == ':') {
+    } else if (!q->braces && !q->groups && current(l) == ':') {
         while (!line_end(l) && current(l) != '}' && current(l) != '"') {
             ++l->pos;
         }
         emit(l, T_FORMAT, start, l->pos);
     } else {
         const Kind k = code(l);
-        if (k == T_LP || k == T_LB || k == T_LC) {
-            q->depth++;
-        } else if (q->depth && (k == T_RP || k == T_RB || k == T_RC)) {
-            q->depth--;
+        if (k == T_LC) {
+            ++q->braces;
+        } else if (k == T_RC) {
+            --q->braces;
+        } else if (k == T_LP || k == T_LB) {
+            ++q->groups;
+        } else if (q->groups && (k == T_RP || k == T_RB)) {
+            --q->groups;
         }
         emit(l, k, start, l->pos);
     }

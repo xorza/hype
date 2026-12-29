@@ -136,6 +136,9 @@ test "a set holds what was put in it" fn(heap: Heap) {
     assert(other.contains(Id.new(5)))
     assert(other.contains(Id.new(129)))
     assert(!other.union(&set))
+    other.set(&set)
+    assert(!other.contains(Id.new(5)))
+    assert(other.contains(Id.new(129)))
     other.clear()
     assert(other.iter().next() is None)
 }

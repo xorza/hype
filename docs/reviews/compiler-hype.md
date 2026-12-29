@@ -1729,19 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 19. The end of a token, and what was written
-
-Files: `syntax/{lexer,tokens,parser,syntax_errors,error}.hype`, `syntax/parser/expression.hype`, `lsp/error_list.hype`. **C** for the brackets, and for the marks after a result.
-
-- [ ] An editor hides errors of the items below a `"""` in a substitution (run, in part: the server does not tell of them). `token_end` gets where the next token starts.
-- [ ] The editor tells a second, false error (run). `from`, `use_path`, `parenthesized` and `only_plain` judge by `written_count`.
-- [ ] A missing `)` in a substitution is told as a string that is not closed (run, both). `subst` and `set_depth` (`syntax/lexer.hype:446-482`) keep which brackets are open.
-- [ ] Two errors at one place have another order in the server: `ErrorList.add_syntax` sorts by `Diagnostic.order`, `in_order` goes, and `sort` moves into `lexer.hype`, which cuts the ring of eight modules.
-- [ ] The marks after a result are the function's, by [1.6](#16-decisions): `fn_type_result` (`syntax/parser/expression.hype:1046`) reads a `dyn` with no marks, at any depth of `&` before it, and leaves the `+` to the function. `types.ast:104-114` changes, `DESIGN.md:1020` says it, and a case has `fn() -> &(dyn Shape + Send) + Sync`.
-- [ ] Four binary searches become `count_before` (`tokens.hype:57`, `ast.hype:175`, `parser/type_lists.hype:44`, `source/source_file.hype:124`), and that of `codegen/shifts.hype:33`.
-- [ ] The comment of `TooDeep` leaves the chain out, that of `Interner` says that its hash stays, `StatedBeforeArgument` and `source/page.hype` get one. `DESIGN.md:299` names `>`.
-- [ ] Tests: no token of any text of the lexer's tests ends after the next starts; each `syntax/err_*.hype` gives the same errors `Kept` and `LeftOut`; `print("${f(a}")`; `is_too_large(len: usize)` at the bound; `BitSet.set`.
-
 ## Batch 20. Errors on one line
 
 Files: `source/{diagnostic,source_file}.hype`, `syntax/syntax_errors.hype`, `driver/session.hype`, `lsp/{position,drawn}.hype`.
@@ -1949,6 +1936,7 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **Batch 14, building the form**: `SwapBytes` and the width of `RotateLeft` had become types since, so `is_stated` asks the operators, the count of a turn, `Concat.by` and `Scaled.by`. The lists of `Within` are two fields of `Member`, `before` and `last`, and no tables beside it; `begins_alone` walks one too. `loads_library` is one call of `any` over `calls_library`, at its one site. The operands of every variant are held by a table in which a new one is missed, counted by `T.variants` in the test, so `Op` derives nothing for it.
 - **A program that was built (batch 15).** `BuiltProgram` is a path and `BuiltFiles`, which is what a record has: the path of the debug file is from the executable's folder on, so the record holds from any folder. The release of a package goes into its own key and not into that of the root alone (`put_releases`), as the bodies that are kept of it hold the text of its asserts, with the release in it: a build after the fix of the plan alone still named the old one. The race of two builds at one rename has no test, as `Fs` is implemented by `std` alone; the order in `whole_file.put` holds it.
 - **Batch 17**: the three actions ask `Code.is_whole()` of the whole body and no `unread_name`, as that alone says whether every name is known. `Form` asks nothing of `comptime`: `guards_alike` and `tested` refuse a test that was not checked, which is that of each `if` the compiler picks from. `Slot` has `Bound`, `Callee` (a field is called in parentheses) and `Prefixed(op)` for `Negated`, which the parser tells apart. `Motion.is_steady` stands beside `is_free`, as a value that is moved may still go to one place that runs once.
+- **Batch 19**: `Listed` holds the first item that was written too, as `parenthesized` judges that one whether it can be read or not: `((§))` has needless parentheses in both settings. The two settings are held to the same errors by an `assert` of `hype syntax`, which every case of `syntax` goes through, and not by a list of texts. The server takes its errors from `told` of `syntax_errors.hype`, which `render_errors` prints. The grammar of the editors still gives the marks to the `dyn`: its parser is made by the tree-sitter CLI, which is not installed here, so that is in `docs/ISSUES.md`.
 
 ## Found
 

@@ -173,13 +173,8 @@ impl Ast {
 
     /// Whether `at` is in an item that holds an error itself, so what is wrong there may be so by that.
     export fn is_broken(self: &Self, at: Span) -> bool {
-        mut low = 0_usize
-        mut high = self.broken.len()
-        while low < high {
-            let middle = low + (high - low) / 2
-            if self.broken[middle].end() < at.end() { low = middle + 1 } else { high = middle }
-        }
-        low < self.broken.len() && self.broken[low].start() <= at.start()
+        let nth = self.broken.as_slice().count_before(|item| item.end() < at.end())
+        nth < self.broken.len() && self.broken[nth].start() <= at.start()
     }
 
     pub fn push_error(self: &mut Self, error: SyntaxError) {

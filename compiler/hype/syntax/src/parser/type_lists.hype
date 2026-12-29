@@ -41,13 +41,8 @@ impl TypeLists {
         if at < self.start || at >= self.end {
             self.look(tokens, at, limit)
         }
-        mut low = 0_usize
-        mut high = self.marks.len()
-        while low < high {
-            let middle = low + (high - low) / 2
-            if self.marks[middle].at < at { low = middle + 1 } else { high = middle }
-        }
-        low < self.marks.len() && self.marks[low].at == at && self.marks[low].is_list
+        let nth = self.marks.as_slice().count_before(|mark| mark.at < at)
+        nth < self.marks.len() && self.marks[nth].at == at && self.marks[nth].is_list
     }
 
     /// Passes the tokens from the `<` at `at` on, up to what closes it, or to the first that no list of types holds.

@@ -1,6 +1,7 @@
 //! Source text to tokens.
 
 use core.alloc.Heap
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -14,7 +15,6 @@ use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK
 use source.span.Span
-use syntax_errors.sort
 use token.{Token, TokenKind}
 use tokens.Tokens
 
@@ -47,9 +47,16 @@ enum Mode {
     Subst(within: Subst),
 }
 
-/// A substitution of `of`, whose `${` is at `open`, with `depth` brackets open inside it.
+/// A substitution of `of`, whose `${` is at `open`.
 @derive(Copy)
-struct Subst { of: Quoted, open: usize, depth: usize }
+struct Subst {
+    of: Quoted,
+    open: usize,
+    /// How many `{` are open in it. A `}` with none closes the substitution, whatever else is.
+    brace_count: usize = 0,
+    /// How many `(` and `[` are.
+    group_count: usize = 0,
+}
 
 /// What a text stands in.
 @derive(Copy)
@@ -118,7 +125,10 @@ impl Lexer {
     /// that nothing closes after what is wrong in it.
     fn sort_errors(self: &mut Self) {
         if &mut self.whole is Some(whole) {
-            sort(whole.errors.as_mut_slice())
+            whole.errors.as_mut_slice().sort_by(|a, b| match a.at.start().cmp(&b.at.start()) {
+                .Equal => a.at.end().cmp(&b.at.end()),
+                order => order,
+            })
         }
     }
 
@@ -141,18 +151,23 @@ impl Lexer {
         }
     }
 
-    /// Where `token` of `text` ends: it is lexed again.
-    pub fn token_end(text: &Str, token: Token) -> usize {
+    /// Where `token` of `text` ends, which the one that starts at `next` follows: it is lexed again.
+    pub fn token_end(text: &Str, token: Token, next: usize) -> usize {
         let start = token.start
+        mut text = text
         let mode = match token.kind {
-            .Eof => return start,
             .Newline | .StrStart | .StrEnd | .BlockStart | .BlockEnd | .SubstClose => {
                 return start + 1
             },
             .SubstOpen => return start + 2,
             .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
             .StrText => Mode.Text(Quoted.Line(0)),
-            .FmtSpec => Mode.Subst(Subst(of: Quoted.Line(0), open: 0, depth: 0)),
+            .FmtSpec => Mode.Subst(Subst(of: Quoted.Line(0), open: 0)),
+            .Invalid => {
+                // Where three quotes look for others depends on the text that they are in.
+                text = &text[..next]
+                Mode.Code
+            },
             _ => Mode.Code,
         }
         mut lexer = Lexer(text:, pos: start, mode:, is_cut: false, whole: None)
@@ -201,7 +216,7 @@ impl Lexer {
     /// `open`, and each that it stands in on the line. The outermost is reported. Code goes on there,
     /// or the text of a block.
     fn cut(self: &mut Self, of: Quoted, open: usize, line_end: usize) {
-        mut outer = Subst(of:, open:, depth: 0)
+        mut outer = Subst(of:, open:)
         if &mut self.whole is Some(whole) {
             if !whole.enclosing.is_empty() {
                 outer = whole.enclosing[0]
@@ -438,18 +453,19 @@ impl Lexer {
     }
 
     fn open_subst(self: &mut Self, of: Quoted) -> TokenKind {
-        self.mode = Mode.Subst(Subst(of:, open: self.pos, depth: 0))
+        self.mode = Mode.Subst(Subst(of:, open: self.pos))
         self.pos += 2
         TokenKind.SubstOpen
     }
 
     fn subst(self: &mut Self, within: Subst) -> TokenKind {
-        let depth = within.depth
+        mut now = within
         match self.byte() {
             Some('"') => return self.quote_in_subst(within),
-            Some('(' | '[' | '{') => self.set_depth(within, depth + 1),
+            Some('(' | '[') => now.group_count += 1,
+            Some('{') => now.brace_count += 1,
             Some('}') => {
-                if depth == 0 {
+                if within.brace_count == 0 {
                     self.pos += 1
                     self.mode = Mode.Text(within.of)
                     match within.of {
@@ -458,12 +474,12 @@ impl Lexer {
                     }
                     return TokenKind.SubstClose
                 }
-                self.set_depth(within, depth - 1)
+                now.brace_count -= 1
             },
             // One with none open is the parser's to report.
-            Some(')' | ']') => self.set_depth(within, if depth == 0 { 0 } else { depth - 1 }),
+            Some(')' | ']') if within.group_count > 0 => now.group_count -= 1,
             Some(':') => {
-                if depth == 0 {
+                if within.brace_count == 0 && within.group_count == 0 {
                     self.pos = scan.end_while(
                         self.text,
                         self.pos,
@@ -474,11 +490,8 @@ impl Lexer {
             },
             _ => { },
         }
+        self.mode = Mode.Subst(now)
         self.code()
-    }
-
-    fn set_depth(self: &mut Self, within: Subst, depth: usize) {
-        self.mode = Mode.Subst(Subst(of: within.of, open: within.open, depth:))
     }
 
     /// The `"` in a substitution, which opens a string there wherever it stands, as a substitution

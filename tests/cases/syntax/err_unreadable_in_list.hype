@@ -1,0 +1,9 @@
+use a.{§, b}
+
+fn f(a: &T, b: &T) -> &T from (1, b) { }
+
+fn g() {
+    let one = (1, §,)
+    let none = (§,)
+    let nested = ((§))
+}

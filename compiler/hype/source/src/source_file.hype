@@ -46,13 +46,15 @@ export enum SourceError {
     TooLarge(bytes: usize),
 }
 
-comptime OFFSET_MAX = 0xffff_ffff_usize
+/// Whether an offset into a text of `len` bytes is too large, that of its end among them.
+fn is_too_large(len: usize) -> bool {
+    u32.checked_from(len) is None
+}
 
 impl SourceFile {
     /// `name` is the path as it is shown; nothing here opens it.
     export fn new(heap: Heap, name: String, text: String) -> Result<SourceFile, SourceError> {
-        // The one at the end of the text is an offset too.
-        if text.len() > OFFSET_MAX {
+        if is_too_large(text.len()) {
             fail SourceError.TooLarge(text.len())
         }
         mut line_starts = Vec.from(heap, [0_usize])
@@ -121,21 +123,16 @@ impl SourceFile {
     /// character counts as that character's start.
     export fn line_col(self: &Self, offset: usize) -> LineCol {
         assert(offset <= self.text.len())
-        // The line starts in `low..high`, the last one at `offset` or before it.
-        mut low = 0_usize
-        mut high = self.line_starts.len()
-        while high - low > 1 {
-            let middle = (low + high) / 2
-            if self.line_starts[middle] <= offset { low = middle } else { high = middle }
-        }
-        let start = self.line_starts[low]
+        // The first line starts at 0.
+        let line = self.line_starts.as_slice().count_before(|start| *start <= offset) - 1
+        let start = self.line_starts[line]
         let rest = &self.text()[start..self.text.len()]
         mut chars = rest.chars()
         mut col = 0_usize
         while chars.next() is Some(_) && rest.len() - chars.as_str().len() <= offset - start {
             col += 1
         }
-        LineCol(line: low, col:)
+        LineCol(line:, col:)
     }
 
     /// How many lines there are: one more than line ends.
@@ -163,6 +160,11 @@ export fn file_of(heap: Heap, name: &Str, text: &Str) -> SourceFile {
     SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
         panic("the text is short")
     }
+}
+
+test "the end of a text is an offset of 32 bits" fn() {
+    assert(!is_too_large(4_294_967_295))
+    assert(is_too_large(4_294_967_296))
 }
 
 test "an offset is a line and a column of characters" fn(heap: Heap) {

@@ -10,6 +10,9 @@
 - **The folder picker once returned the parent of the folder shown.** In `play_dialogs` on the [Apple CI runner](https://github.com/xorza/hype/actions/runs/52459522089),
   the panel showed the test folder `files` and `FilesChosen` reported its parent when the test accepted it.
 
+- **The tree-sitter grammar gives the marks after a function type's result to a `dyn` in it.** Of `fn() -> &dyn Shape + Send` the compilers have `Send` be the function's, by `DESIGN.md`, and the rule `dyn` of `editors/tree-sitter-hype/grammar.js` takes it.
+  `check_grammars.py` differs at `tests/cases/syntax/types.ast` by it. The parser in `src/` is written by the tree-sitter CLI.
+
 ## Decide
 
 - **Are slots that are never of use at once to share their memory?** [`codegen`](../compiler/hype/codegen/AGENTS.md) refuses it for 1.1% of the code at the most. Built and measured, it gives more than that and costs a build, so neither side is clear. It is in the stash "Slots that share memory", with its tests and documents, on `5b036916`, and

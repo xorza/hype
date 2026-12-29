@@ -107,8 +107,34 @@ File
           ty: FnType asyncness=Plain
             ret: Dyn
               ty: Name Shape
-              marks:
-                Name Send
+            marks:
+              Name Send
+        Param mutability=Shared name=s_given
+          ty: FnType asyncness=Plain
+            ret: Unary op=RefMut
+              operand: Unary op=Ref
+                operand: Paren
+                  inner: Dyn
+                    ty: Name Shape
+                    marks:
+                      Name Send
+            marks:
+              Name Sync
+        Param mutability=Shared name=s_nested
+          ty: FnType asyncness=Plain
+            ret: Unary op=Ref
+              operand: FnType asyncness=Plain
+                ret: Unary op=Ref
+                  operand: Dyn
+                    ty: Generic
+                      base: Name Into
+                      args:
+                        Dyn
+                          ty: Name Shape
+                          marks:
+                            Name Send
+                marks:
+                  Name Sync
         Param mutability=Shared name=t
           ty: Unary op=Ref
             operand: Dyn

@@ -10,6 +10,7 @@ use command
 use command.{Command, Dump, text}
 use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
+use core.panic.assert
 use core.path
 use core.string.String
 use core.vec.Vec
@@ -44,7 +45,7 @@ use std.process.Processes
 use std.terminal.Terminal
 use std.threads.Threads
 use std.usage.Usage
-use syntax.ast.Ast
+use syntax.ast.{Ast, Unreadable}
 use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
@@ -470,6 +471,8 @@ fn syntax{Fs, Out, Terminal}(heap: Heap, files: &[&Str]) -> u8 {
 fn describe(heap: Heap, source: SourceFile, is_hon: bool, page: Page, out: &mut String) {
     let text = source.text()
     let ast = if is_hon { Ast.parse_hon(heap, text) } else { Ast.parse(heap, text) }
+    // An editor leaves out what cannot be read, and tells the same errors.
+    assert(is_hon || Ast.parse_as(heap, text, Unreadable.LeftOut).errors() == ast.errors())
     mut files = Table.new(heap)
     let file = files.push(source.move())
     render_errors(heap, &ast, &files, file, page, out)

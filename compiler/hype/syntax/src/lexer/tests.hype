@@ -21,6 +21,7 @@ fn lexes(heap: Heap, text: &Str, expected: &[&Str]) {
 fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) {
     mut errors = Vec.new(heap)
     let tokens = Tokens.lex(heap, text, &mut errors)
+    ends_before_the_next(&tokens, text)
     mut found = String.new(heap)
     let last = tokens.count() - 1
     for at in 0..last {
@@ -53,10 +54,17 @@ fn has_kinds(heap: Heap, text: &Str, expected: &Str) {
     assert(found.as_str() == expected)
 }
 
+fn ends_before_the_next(tokens: &Tokens, text: &Str) {
+    for at in 0..tokens.count() - 1 {
+        assert(tokens.span(text, TokenId.new(at)).end() <= tokens.start_at(at + 1))
+    }
+}
+
 /// The tokens of a text with nothing wrong.
 fn lex_right(heap: Heap, text: &Str) -> Tokens {
     mut errors = Vec.new(heap)
     let tokens = Tokens.lex(heap, text, &mut errors)
+    ends_before_the_next(&tokens, text)
     assert(errors.is_empty())
     tokens
 }
@@ -668,6 +676,25 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
             "StrEnd \"",
         ],
         &[error(SyntaxErrorKind.TripleQuotes, 8, 11)],
+    )
+    // Those on the lines below close nothing of the line they are on.
+    lexes_with(
+        heap,
+        "\"\${\"\"\"\na\n\"\"\"",
+        &[
+            "StrStart \"",
+            "SubstOpen \${",
+            "Invalid \"\"\"",
+            "Newline \n",
+            "Ident a",
+            "Newline \n",
+            "Invalid \"\"\"",
+        ],
+        &[
+            error(SyntaxErrorKind.UnterminatedString, 0, 6),
+            error(SyntaxErrorKind.TripleQuotes, 3, 6),
+            error(SyntaxErrorKind.TripleQuotes, 9, 12),
+        ],
     )
 }
 

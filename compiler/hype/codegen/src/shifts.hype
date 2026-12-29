@@ -29,14 +29,8 @@ impl Shifts {
 
     /// Where what was written at `at` is now.
     pub fn now(self: &Self, at: usize) -> usize {
-        // How many are not after it, by halves.
-        mut low = 0_usize
-        mut high = self.list.len()
-        while low < high {
-            let middle = low + (high - low) / 2
-            if self.list[middle].at <= at { low = middle + 1 } else { high = middle }
-        }
-        if low == 0 { at } else { at - self.list[low - 1].by }
+        let count = self.list.as_slice().count_before(|shift| shift.at <= at)
+        if count == 0 { at } else { at - self.list[count - 1].by }
     }
 }
 

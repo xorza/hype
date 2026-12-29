@@ -194,7 +194,7 @@ static void look(TypeLists *l, const Parser *p) {
     }
 }
 bool at_type_list(Parser *p) {
-    if (p->reads == READS_TYPE) {
+    if (p->reads != READS_VALUE) {
         return true;
     }
     TypeLists *l = p->lists;

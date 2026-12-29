@@ -148,6 +148,7 @@ export enum SyntaxErrorKind {
     VariantInBraces,
     /// `a = b` where a value is taken, at the operator.
     AssignmentAsValue,
+    /// `Item = u8` before a type without a name, at the first.
     StatedBeforeArgument,
     /// An operator, a call, a field or a `?` right after a block that is an expression.
     AfterBlock,
@@ -171,8 +172,7 @@ export enum SyntaxErrorKind {
     ExponentForm,
     /// A `{` that no `}` closes, by how the lines are indented.
     Unclosed,
-    /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
-    /// longer than it.
+    /// Brackets, blocks and operators nested past the parser's bound.
     TooDeep,
     /// More links in chains that stand in one another than a tree has levels. The text is abandoned too.
     TooLong,

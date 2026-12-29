@@ -20,7 +20,8 @@ use table.Table
 /// the caller hashes and compares through the index, so no key is stored twice.
 ///
 /// Open addressing with linear probing over a power of two of slots, doubled when an insert would
-/// pass three in four, as in `core.map`. Nothing is removed, so there is no tombstone.
+/// pass three in four, as in `core.map`. Nothing is removed, so there is no tombstone. The hash has no
+/// key, which `core.map` takes for one where places close together are all taken.
 struct IdTable {
     slots: Vec<Slot>,
     /// How many are taken.

@@ -1,0 +1,11 @@
+fn f(a: i32, xs: &[i32]) {
+    print("${f(a}")
+    print("${xs[0}", 1)
+    print("${f((a, [0}", 1)
+    let block = "
+        ${f(a} and ${a}
+        ${xs[0}
+    "
+    print("${f({ 1 )}")
+    print("${f(a:x)}")
+}

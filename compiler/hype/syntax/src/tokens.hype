@@ -55,13 +55,8 @@ impl Tokens {
 
     /// The last token that starts at `offset` or before, the first where there is none.
     export fn at(self: &Self, offset: usize) -> TokenId {
-        mut low = 0_usize
-        mut high = self.count()
-        while high - low > 1 {
-            let middle = low + (high - low) / 2
-            if usize.from(self.starts[middle]) <= offset { low = middle } else { high = middle }
-        }
-        TokenId.new(low)
+        let count = self.starts.as_slice().count_before(|start| usize.from(*start) <= offset)
+        TokenId.new(if count == 0 { 0 } else { count - 1 })
     }
 
     export fn ids(self: &Self) -> Ids<Token> {
@@ -86,7 +81,10 @@ impl Tokens {
     /// Where the token is in `text`, the text these tokens were lexed from.
     export fn span(self: &Self, text: &Str, id: TokenId) -> Span {
         let token = self.get(id)
-        Span.new(token.start, Lexer.token_end(text, token))
+        if token.kind == TokenKind.Eof {
+            return Span.new(token.start, token.start)
+        }
+        Span.new(token.start, Lexer.token_end(text, token, self.start_at(id.index() + 1)))
     }
 }
 

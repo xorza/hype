@@ -89,6 +89,14 @@ pub struct Marks {
     pub when: Option<NodeId>,
 }
 
+/// A list, and what was written in it, which `nodes` leaves out in part where some of it cannot be read.
+pub struct Listed {
+    pub nodes: NodeList,
+    pub written_count: usize,
+    /// The first that was written.
+    pub first: Option<NodeId>,
+}
+
 /// What says whether a name that a pattern binds changes.
 @derive(Copy)
 pub enum Naming {
@@ -105,6 +113,8 @@ pub enum Naming {
 pub enum Reads {
     /// A type, as after a `:` or among the types of another: it opens a list of types.
     Type,
+    /// The type that a function type gives, whose `+` is the function's.
+    TypeGiven,
     /// Anything: what follows says so.
     Value,
 }
@@ -519,7 +529,8 @@ impl Parser {
 
     /// Whether the `<` that is next, after a name, opens a list of types.
     pub fn at_type_list(self: &mut Self) -> bool {
-        self.reads is .Type || self.type_lists.has(self.ast.tokens(), self.pos, self.limit.at)
+        self.reads is .Type | .TypeGiven ||
+            self.type_lists.has(self.ast.tokens(), self.pos, self.limit.at)
     }
 
     /// Whether the tokens `n` and `n + 1` after the next one have nothing between them.
@@ -541,14 +552,14 @@ impl Parser {
     }
 
     /// Skips to a token `stops` accepts, a line end, a closing bracket whose opener was not
-    /// skipped, or `Eof`, and takes none of them. A bracketed group and a string are skipped
-    /// whole.
+    /// skipped, the end of the substitution that it is in, or `Eof`, and takes none of them. A
+    /// bracketed group and a string are skipped whole.
     pub fn skip_until(self: &mut Self, stops: &fn(TokenKind) -> bool) {
         mut depth = 0_usize
         loop {
             let kind = self.kind()
             // A substitution of a block is cut at its line's end.
-            if kind is .Eof | .BlockLine | .BlockEnd {
+            if kind is .Eof | .BlockLine | .BlockEnd | .SubstClose | .StrEnd {
                 return
             }
             if depth == 0 && (kind == TokenKind.Newline || stops(kind)) {
@@ -1067,8 +1078,9 @@ impl Parser {
                 } else {
                     let open = TokenId.new(self.pos)
                     let error_count = self.ast.errors().len()
-                    names = self.brace_list(|parser| parser.bare_name())
-                    if names.len() == 1 && self.ast.errors().len() == error_count {
+                    let listed = self.brace_listed(|parser| parser.bare_name())
+                    names = listed.nodes
+                    if listed.written_count == 1 && self.ast.errors().len() == error_count {
                         self.error_at(open, SyntaxErrorKind.OneInBraces)
                     }
                 }
@@ -1107,7 +1119,7 @@ impl Parser {
         let effects = self.effects()
         mut variadic = None
         let params = if self.expect(TokenKind.LParen) {
-            self.comma_list_with(TokenKind.RParen, |parser| {
+            self.comma_listed_with(TokenKind.RParen, |parser| {
                 if parser.at(TokenKind.DotDotDot) {
                     if parser.at_last_param() {
                         variadic = Some(TokenId.new(parser.pos))
@@ -1119,7 +1131,7 @@ impl Parser {
                 } else {
                     Some(parser.param())
                 }
-            })
+            }).nodes
         } else {
             NO_NODES
         }
@@ -1265,7 +1277,10 @@ impl Parser {
             _ => return NO_NODES,
         }
         self.skip()
-        self.reading(Reads.Type, |parser| parser.comma_items(close, |parser| Some(item(parser))))
+        self.reading(
+            Reads.Type,
+            |parser| parser.comma_items(close, |parser| Some(item(parser))),
+        ).nodes
     }
 
     fn generic_param(self: &mut Self) -> NodeId {
@@ -1301,11 +1316,11 @@ impl Parser {
             self.scratch.push(name)
             return self.list_finish(mark)
         }
-        let names = self.comma_list(TokenKind.RParen, |parser| parser.borrowed_name())
-        if names.len() < 2 {
+        let listed = self.comma_listed(TokenKind.RParen, |parser| parser.borrowed_name())
+        if listed.written_count < 2 {
             self.error_at(TokenId.new(start), SyntaxErrorKind.FromInParens)
         }
-        names
+        listed.nodes
     }
 
     /// `map`, `inner(self)` or `static`, one of what `from` names. `inner` is a name anywhere else.
@@ -1595,15 +1610,23 @@ impl Parser {
         close: TokenKind,
         item: &fn(&mut Parser) -> NodeId,
     ) -> NodeList {
-        self.comma_list_with(close, |parser| Some(item(parser)))
+        self.comma_listed(close, item).nodes
     }
 
-    /// As `comma_list`, of items each of which may stand for no node.
-    fn comma_list_with(
+    pub fn comma_listed(
+        self: &mut Self,
+        close: TokenKind,
+        item: &fn(&mut Parser) -> NodeId,
+    ) -> Listed {
+        self.comma_listed_with(close, |parser| Some(item(parser)))
+    }
+
+    /// As `comma_listed`, of items each of which may stand for no node.
+    fn comma_listed_with(
         self: &mut Self,
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Option<NodeId>,
-    ) -> NodeList {
+    ) -> Listed {
         self.reading(Reads.Value, |parser| parser.comma_items(close, item))
     }
 
@@ -1611,7 +1634,7 @@ impl Parser {
         self: &mut Self,
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Option<NodeId>,
-    ) -> NodeList {
+    ) -> Listed {
         let mark = self.scratch.len()
         while !self.at(close) && !self.at(TokenKind.Eof) {
             if item(self) is Some(node) {
@@ -1638,7 +1661,7 @@ impl Parser {
             break
         }
         self.expect(close).drop()
-        self.list_finish(mark)
+        self.listed(mark)
     }
 
     /// Whether the last of the list that starts at `mark` is a `comptime` block of more of it,
@@ -1650,14 +1673,18 @@ impl Parser {
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block
     /// among them needs no comma after it.
     pub fn brace_list(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
+        self.brace_listed(item).nodes
+    }
+
+    fn brace_listed(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> Listed {
         if self.expect(TokenKind.LBrace) {
             self.reading(Reads.Value, |parser| parser.brace_items(item))
         } else {
-            NO_NODES
+            Listed(nodes: NO_NODES, written_count: 0, first: None)
         }
     }
 
-    fn brace_items(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
+    fn brace_items(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> Listed {
         let mark = self.scratch.len()
         while self.at_entry() {
             let before = self.pos
@@ -1678,6 +1705,15 @@ impl Parser {
             self.ensure_progress(before)
         }
         self.expect(TokenKind.RBrace).drop()
-        self.list_finish(mark)
+        self.listed(mark)
+    }
+
+    fn listed(self: &mut Self, mark: usize) -> Listed {
+        let written = &self.scratch[mark..]
+        let (written_count:, first:) = (
+            written_count: written.len(),
+            first: written.first().map(|node| *node),
+        )
+        Listed(nodes: self.list_finish(mark), written_count:, first:)
     }
 }

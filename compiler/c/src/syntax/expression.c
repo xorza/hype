@@ -154,9 +154,9 @@ static Node *head(Parser *p) {
 static Node *pattern(Parser *p) {
     return part(p, BIT_OR);
 }
-static Node *reading_type(Parser *p, Power min) {
+static Node *reading_type(Parser *p, Reads reads, Power min) {
     const Reads around = p->reads;
-    p->reads = READS_TYPE;
+    p->reads = reads;
     Node *n = binary(p, min);
     p->reads = around;
     return n;
@@ -164,7 +164,7 @@ static Node *reading_type(Parser *p, Power min) {
 // It holds no comparison and no shift, as a `>` may close the list of types that it is in, and
 // nothing that binds as loosely.
 Node *ty(Parser *p) {
-    Node *n = reading_type(p, SUM);
+    Node *n = reading_type(p, READS_TYPE, SUM);
     refuse_parens(p, n);
     return n;
 }
@@ -240,7 +240,7 @@ static Node *unary(Parser *p) {
         operand = leaf(p, p->at, N_ERROR);
     }
     if (k == T_DYN) {
-        Node *traits = marks(p);
+        Node *traits = p->reads == READS_TYPE_GIVEN ? NULL : marks(p);
         return MAKE(p, start, DYN, CHILD_OF(TY, operand), LIST_OF(MARKS, traits));
     }
     Node *node = MAKE(p, start, UNARY, TAG_OF(OP, op), CHILD_OF(OPERAND, operand));
@@ -544,7 +544,7 @@ Node *string_literal(Parser *p) {
             if (!eat(p, T_CLOSE) && after != T_NL && after != T_EOF && after != T_BLOCK_LINE &&
                 after != T_BLOCK_END) {
                 expected(p, EXPECT_TOKEN, T_CLOSE);
-                recover(p, SKIP_SUBST, T_CLOSE);
+                recover(p, SKIP_LINE, T_EOF);
                 eat(p, T_CLOSE);
             }
             add(&pieces, MAKE(p, at, SUBST, CHILD_OF(VALUE, value), TOKEN_OF(SPEC, spec)));
@@ -766,13 +766,13 @@ static Node *closure_param(Parser *p) {
 static Node *fn_type_param(Parser *p) {
     return peek(p) == T_IDENT && nth(p, 1) == T_COLON ? param(p) : ty(p);
 }
-// A `+` or a `from` after the result is the function type's own, so one of a `dyn` or of
-// another function type stands in parentheses.
+// A `+` or a `from` after the result is the function type's own: that of a `dyn` or of another
+// function type stands in parentheses.
 static Node *fn_type_result(Parser *p) {
     if (!eat(p, T_ARROW)) {
         return NULL;
     }
-    Node *ret = reading_type(p, PREFIX);
+    Node *ret = reading_type(p, READS_TYPE_GIVEN, PREFIX);
     refuse_unit(p, ret);
     const Node *inner = ret->kind == N_PAREN ? required(ret, R_INNER) : ret;
     if (inner->kind != N_DYN && inner->kind != N_FN_TYPE) {
