@@ -419,7 +419,8 @@ fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
     build.args(["build", "."]);
     assert_eq!(ended(&mut build, &program.folder()), printed(""));
     let built = fs::metadata(program.executable(*HOST)).unwrap();
-    assert!(built.len() < 40_000, "{}", built.len());
+    // The pages of macOS alone make 67 KB of the 34 that it has on Linux.
+    assert!(built.len() < 100_000, "{}", built.len());
     assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
 }
 

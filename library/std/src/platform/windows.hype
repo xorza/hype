@@ -1286,7 +1286,7 @@ test "a name with half of a pair in it is listed as no text and taken away with 
     let file = unsafe { kernel32.CreateFileW(wide.start(), GENERIC_READ, 0, 0, CREATE_NEW, 0, 0) }
     assert(file != -1)
     unsafe { kernel32.CloseHandle(file) }.drop()
-    let names = [Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}b")))]
+    let names = [Err(NotUtf8Name(shown: String.from(heap, "a\u{fffd}\u{fffd}\u{fffd}b")))]
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?
     assert(Fs.info("build/fs-half") == Err(IoError.NotFound))
