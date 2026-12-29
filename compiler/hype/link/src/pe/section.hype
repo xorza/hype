@@ -1,0 +1,47 @@
+use core.marker.Copy
+use file.next_multiple
+
+/// Where the file's first byte is in memory if the loader leaves the image there, as
+/// Microsoft's linker places an executable.
+local comptime BASE: usize = 0x1_4000_0000
+
+/// What a section starts at a multiple of in the file: a sector.
+local comptime FILE_ALIGN: usize = 512
+
+local comptime CODE: usize = 0x20 | EXECUTE | READ
+
+local comptime INITIALIZED_DATA: usize = 0x40
+
+/// The loader may leave it out of memory.
+local comptime DISCARDABLE: usize = 0x0200_0000
+
+comptime EXECUTE: usize = 0x2000_0000
+
+local comptime READ: usize = 0x4000_0000
+
+local comptime WRITE: usize = 0x8000_0000
+
+/// A table of the image: where it is from the image's first byte, and its bytes.
+@derive(Copy)
+local struct Directory { local addr: usize, local size: usize }
+
+local comptime NO_DIRECTORY: Directory = Directory(addr: 0, size: 0)
+
+@derive(Copy)
+local struct Section {
+    /// Eight bytes at most.
+    local name: &Str,
+    local flags: usize,
+    local addr: usize,
+    /// How many bytes it has.
+    local size: usize,
+    /// Which of the directories is all of it, where one is.
+    local directory: Option<usize>,
+}
+
+impl Section {
+    /// The bytes it takes in the file.
+    local fn raw_size(self: Self) -> usize {
+        next_multiple(self.size, FILE_ALIGN)
+    }
+}

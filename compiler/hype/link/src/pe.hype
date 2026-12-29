@@ -18,36 +18,34 @@
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
 use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.LinkError
-use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
+use file.{File, next_multiple, put_u32_at, u32_at}
 use fixture.started
 use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use object.Object
-use parts.{ALIGN_MAX, ImportId}
+use parts.ALIGN_MAX
 use pdb
 use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, SECTION_HEADER_LEN}
+use pe.imports.Imports
+use pe.relocations.relocation_table
+use pe.resources.{WINDOWED_MANIFEST, resources}
+use pe.section.{
+    BASE, CODE, DISCARDABLE, Directory, FILE_ALIGN, INITIALIZED_DATA, NO_DIRECTORY, READ, Section,
+    WRITE,
+}
 use pe.unwind.Unwind
 use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data}
 use std.threads.Threads
 use target.platform.Arch
 
-/// Where the file's first byte is in memory if the loader leaves the image there, as
-/// Microsoft's linker places an executable.
-comptime BASE: usize = 0x1_4000_0000
-
 /// What a section starts at a multiple of in memory: a page, and the largest alignment a
 /// datum has.
 comptime SECTION_ALIGN: usize = ALIGN_MAX
-
-/// What a section starts at a multiple of in the file: a sector.
-comptime FILE_ALIGN: usize = 512
 
 /// The DOS header, of which the loader reads the first two bytes and the last four.
 comptime DOS_HEADER_LEN: usize = 64
@@ -104,27 +102,6 @@ pub comptime DEBUG_DIRECTORY: usize = 6
 
 comptime IMPORT_ADDRESS_DIRECTORY: usize = 12
 
-comptime CODE: usize = 0x20 | EXECUTE | READ
-
-comptime INITIALIZED_DATA: usize = 0x40
-
-/// The loader may leave it out of memory.
-comptime DISCARDABLE: usize = 0x0200_0000
-
-comptime EXECUTE: usize = 0x2000_0000
-
-comptime READ: usize = 0x4000_0000
-
-comptime WRITE: usize = 0x8000_0000
-
-/// What a block of the relocation table is of, whatever a section aligns to: a page.
-comptime RELOCATION_PAGE: usize = 0x1000
-
-/// `IMAGE_REL_BASED_DIR64`, in the high four bits of an entry: eight bytes that hold an address.
-comptime RELOCATION_DIR64: usize = 10 << 12
-
-comptime IMPORT_DESCRIPTOR_LEN: usize = 20
-
 comptime RUNTIME_FUNCTION_LEN: usize = 12
 
 /// The entry that says where the record of the PDB is, which follows it, and what of the
@@ -135,148 +112,8 @@ comptime IMAGE_DEBUG_TYPE_CODEVIEW: usize = 2
 
 pub comptime PDB_MARK: &Str = "RSDS"
 
-/// `RT_MANIFEST`, the kind of a resource that holds what the system reads of an executable, and the name that it has there.
-comptime MANIFEST_KIND: usize = 24
-
-comptime MANIFEST_NAME: usize = 1
-
-/// A table of a resource's directory with one entry, and the bit of one that leads to another table.
-comptime RESOURCE_TABLE_LEN: usize = 16 + 8
-
-comptime LEADS_TO_TABLE: usize = 1 << 31
-
-/// Has Windows open [no console](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy) for the program where it is started
-/// from none, as by a click, while one in a terminal writes there as any does. Refused: `IMAGE_SUBSYSTEM_WINDOWS_GUI`, by which a program writes
-/// nothing in a terminal, not even why it ended. Windows 11 knows it from 24H2 on, and an earlier one opens the console.
-comptime WINDOWED_MANIFEST: &Str =
-    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\"><application><windowsSettings><consoleAllocationPolicy xmlns=\"http://schemas.microsoft.com/SMI/2024/WindowsSettings\">detached</consoleAllocationPolicy></windowsSettings></application></assembly>"
-
 /// What the name of the PDB is without.
 comptime EXE: &Str = ".exe"
-
-/// A table of the image: where it is from the image's first byte, and its bytes.
-@derive(Copy)
-struct Directory { addr: usize, size: usize }
-
-comptime NO_DIRECTORY: Directory = Directory(addr: 0, size: 0)
-
-@derive(Copy)
-struct Section {
-    /// Eight bytes at most.
-    name: &Str,
-    flags: usize,
-    addr: usize,
-    /// How many bytes it has.
-    size: usize,
-    /// Which of the directories is all of it, where one is.
-    directory: Option<usize>,
-}
-
-/// The tables the loader finds the imports by, and the eight bytes of each it fills: `slot_addrs` is
-/// where those of each import are.
-struct Imports { file: File, descriptors: Directory, slots: Directory, slot_addrs: Vec<usize> }
-
-impl Section {
-    /// The bytes it takes in the file.
-    fn raw_size(self: Self) -> usize {
-        next_multiple(self.size, FILE_ALIGN)
-    }
-}
-
-impl Imports {
-    /// The tables of the object's imports, for the address `addr`, a multiple of 8.
-    fn new(heap: Heap, object: &Object, addr: usize) -> Self {
-        let count = object.imports.len()
-        mut file = File.new(heap)
-        mut slot_addrs = Vec.filled(heap, count, 0_usize)
-        if count == 0 {
-            return Imports(
-                file: file.move(),
-                descriptors: NO_DIRECTORY,
-                slots: NO_DIRECTORY,
-                slot_addrs: slot_addrs.move(),
-            )
-        }
-        let libraries = &object.libraries
-        // The slots and the entries that name them, those of each library ended by a zero, the
-        // descriptor of each library and a zero one, the libraries' names, then the imports'.
-        let table_len = SLOT_LEN * (count + libraries.len())
-        let slots = Directory(addr:, size: table_len)
-        let entries_addr = addr + table_len
-        let descriptors = Directory(
-            addr: entries_addr + table_len,
-            size: IMPORT_DESCRIPTOR_LEN * (libraries.len() + 1),
-        )
-        let libraries_addr = descriptors.addr + descriptors.size
-        mut library_names = File.new(heap)
-        for library in libraries {
-            library_names.put_text(object.text(library.name))
-        }
-        let names_addr = next_multiple(libraries_addr + library_names.len(), 2)
-
-        // Each import is a guess of its place in the library, here none, and its name, at an
-        // even address.
-        mut names = File.new(heap)
-        mut entries = File.new(heap)
-        mut table = File.new(heap)
-        mut library_addr = libraries_addr
-        for library in libraries.ids() {
-            let first = entries.len()
-            for nth in 0..count {
-                let import = object.imports[ImportId.new(nth)]
-                if import.library != library {
-                    continue
-                }
-                slot_addrs[nth] = BASE + addr + entries.len()
-                entries.put_u64(names_addr + names.len())
-                names.put_u16(0)
-                names.put_text(object.text(import.name))
-                let end = next_multiple(names.len(), 2)
-                names.pad_to(end)
-            }
-            entries.put_u64(0)
-            table.put_u32(entries_addr + first)
-            // Not bound to a version of the library, and no import of it is forwarded.
-            table.put_u64(0)
-            table.put_u32(library_addr)
-            table.put_u32(addr + first)
-            library_addr += object.text(libraries[library].name).len() + 1
-        }
-        table.pad_to(descriptors.size)
-
-        // A slot holds what names it until the loader fills it.
-        file.put_bytes(entries.bytes.as_slice())
-        file.put_bytes(entries.bytes.as_slice())
-        file.put_bytes(table.bytes.as_slice())
-        file.put_bytes(library_names.bytes.as_slice())
-        file.pad_to(names_addr - addr)
-        file.put_bytes(names.bytes.as_slice())
-        Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move())
-    }
-}
-
-/// The table of where the image holds an address, `places` in their order, from `start` on: a
-/// block a page that has any, of the page, how long the block is, and two bytes a place in it.
-fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
-    mut file = File.new(heap)
-    mut nth = 0_usize
-    while nth < places.len() {
-        let place = start + places[nth]
-        let page = place - place % RELOCATION_PAGE
-        let block = file.len()
-        file.put_u32(page)
-        file.put_u32(0)
-        while nth < places.len() && start + places[nth] < page + RELOCATION_PAGE {
-            file.put_u16(RELOCATION_DIR64 | start + places[nth] - page)
-            nth += 1
-        }
-        // To a multiple of 4, by an entry that is of nothing.
-        let end = next_multiple(file.len(), 4)
-        file.pad_to(end)
-        put_u32_at(file.bytes.as_mut_slice(), block + 4, u32.from(end - block))
-    }
-    file
-}
 
 /// The entry of the debug directory, which is at `addr`, and the record it is of, whose id is zeros.
 fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
@@ -293,30 +130,6 @@ fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
     record.put_u32(AGE)
     record.put_text(pdb_name)
     record
-}
-
-/// The directory of resources at `addr` with `manifest` alone in it: a table for its kind, its name and its language, each with
-/// one entry, then where its bytes are, and those.
-fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
-    mut file = File.new(heap)
-    // The language is none.
-    for (at:, item: key) in [MANIFEST_KIND, MANIFEST_NAME, 0].iter().enumerate() {
-        // No flags, no time and no version, then how many entries have a text and how many a number.
-        file.put_u32(0)
-        file.put_u32(0)
-        file.put_u32(0)
-        file.put_u16(0)
-        file.put_u16(1)
-        file.put_u32(*key)
-        let next = RESOURCE_TABLE_LEN * (at + 1)
-        file.put_u32(if at < 2 { next | LEADS_TO_TABLE } else { next })
-    }
-    file.put_u32(addr + file.len() + 16)
-    file.put_u32(manifest.len())
-    file.put_u32(0)
-    file.put_u32(0)
-    file.put_bytes(manifest.as_bytes())
-    file
 }
 
 /// Where a part of the image starts that follows one which ends at `end`. Each is placed by this, so no table is
@@ -681,63 +494,4 @@ test "a program with windows holds what the system reads of it, and another has 
         let addr = u32_at(file, 64 + 24 + 112 + 8 * RESOURCE_DIRECTORY)
         assert((addr != 0) == *is_windowed)
     }
-}
-
-test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(heap: Heap) {
-    let table = relocation_table(heap, 0x2000, &[0xff8, 0x1000, 0x1010])
-    let expected = [
-        // The page, 12 bytes, an address at its end, and an entry that is of nothing.
-        0_u8, 0x20, 0, 0, 12, 0, 0, 0, 0xf8, 0xaf, 0, 0,
-        // The one after, with two.
-        0, 0x30, 0, 0, 12, 0, 0, 0, 0, 0xa0, 0x10, 0xa0,
-    ]
-    assert(table.bytes.as_slice() == expected.as_slice())
-    assert(relocation_table(heap, 0x2000, &[]).len() == 0)
-}
-
-test "the tables of the imports are those of each library in turn" fn(heap: Heap) {
-    mut object = Object.new(heap)
-    object.add_import("f", "kernel32.dll").drop()
-    object.add_import("g", "a.dll").drop()
-    object.add_import("hh", "kernel32.dll").drop()
-    let imports = Imports.new(heap, &object, 0x3000)
-    // Five slots, `f`, `hh` and an end, `g` and an end, then as many entries, three descriptors of 20 bytes and
-    // the libraries' names, of 13 and 6 bytes, so the imports' names are from 0x3050 + 60 + 19 on, made even.
-    assert(imports.slots.addr == 0x3000)
-    assert(imports.slots.size == 40)
-    assert(imports.descriptors.addr == 0x3050)
-    assert(imports.descriptors.size == 60)
-    assert(imports.slot_addrs == Vec.from(heap, [BASE + 0x3000, BASE + 0x3018, BASE + 0x3008]))
-    let bytes = imports.file.bytes.as_slice()
-    for table in &[0_usize, 40] {
-        for (nth:, name:) in &[
-            (nth: 0_usize, name: 0x30a0_usize),
-            (nth: 1, name: 0x30a4),
-            (nth: 2, name: 0),
-            (nth: 3, name: 0x30aa),
-            (nth: 4, name: 0),
-        ] {
-            assert(u64_at(bytes, *table + 8 * *nth) == *name)
-        }
-    }
-    // Of each: its entries, its name and its slots, and one of zeros at the end.
-    for (at:, value:) in &[
-        (at: 80_usize, value: 0x3028_u32),
-        (at: 92, value: 0x308c),
-        (at: 96, value: 0x3000),
-        (at: 100, value: 0x3040),
-        (at: 112, value: 0x3099),
-        (at: 116, value: 0x3018),
-        (at: 120, value: 0),
-        (at: 132, value: 0),
-        (at: 136, value: 0),
-    ] {
-        assert(u32_at(bytes, *at) == *value)
-    }
-    let names = "kernel32.dll\0a.dll\0\0\0\0f\0\0\0hh\0\0\0\0g\0"
-    assert(&bytes[140..] == names.as_bytes())
-
-    let none = Imports.new(heap, &Object.new(heap), 0x3000)
-    assert(none.file.len() == 0)
-    assert(none.descriptors.size == 0)
 }

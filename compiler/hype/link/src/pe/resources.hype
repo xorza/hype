@@ -1,0 +1,43 @@
+use core.alloc.Heap
+use core.iter.Iterator
+use file.File
+
+/// `RT_MANIFEST`, the kind of a resource that holds what the system reads of an executable, and the name that it has there.
+comptime MANIFEST_KIND: usize = 24
+
+comptime MANIFEST_NAME: usize = 1
+
+/// A table of a resource's directory with one entry, and the bit of one that leads to another table.
+comptime RESOURCE_TABLE_LEN: usize = 16 + 8
+
+comptime LEADS_TO_TABLE: usize = 1 << 31
+
+/// Has Windows open [no console](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy) for the program where it is started
+/// from none, as by a click, while one in a terminal writes there as any does. Refused: `IMAGE_SUBSYSTEM_WINDOWS_GUI`, by which a program writes
+/// nothing in a terminal, not even why it ended. Windows 11 knows it from 24H2 on, and an earlier one opens the console.
+local comptime WINDOWED_MANIFEST: &Str =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\"><application><windowsSettings><consoleAllocationPolicy xmlns=\"http://schemas.microsoft.com/SMI/2024/WindowsSettings\">detached</consoleAllocationPolicy></windowsSettings></application></assembly>"
+
+/// The directory of resources at `addr` with `manifest` alone in it: a table for its kind, its name and its language, each with
+/// one entry, then where its bytes are, and those.
+local fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
+    mut file = File.new(heap)
+    // The language is none.
+    for (at:, item: key) in [MANIFEST_KIND, MANIFEST_NAME, 0].iter().enumerate() {
+        // No flags, no time and no version, then how many entries have a text and how many a number.
+        file.put_u32(0)
+        file.put_u32(0)
+        file.put_u32(0)
+        file.put_u16(0)
+        file.put_u16(1)
+        file.put_u32(*key)
+        let next = RESOURCE_TABLE_LEN * (at + 1)
+        file.put_u32(if at < 2 { next | LEADS_TO_TABLE } else { next })
+    }
+    file.put_u32(addr + file.len() + 16)
+    file.put_u32(manifest.len())
+    file.put_u32(0)
+    file.put_u32(0)
+    file.put_bytes(manifest.as_bytes())
+    file
+}

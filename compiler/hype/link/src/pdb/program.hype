@@ -1,0 +1,158 @@
+//! What the program is made of, the stream every other but the id's is found from.
+
+use core.alloc.Heap
+use core.panic.assert
+use file.{File, next_multiple, u32_at}
+use object.Object
+use pdb.module.Module
+use pdb.numbers.{
+    AGE, GLOBALS, IMAGE_FILE_MACHINE_AMD64, MODULE, NO_STREAM, PUBLICS, SECTION_HEADERS,
+    SECTION_HEADER_LEN, SYMBOLS, TEXT,
+}
+use pdb.strings.Strings
+
+/// The code as what one module gave: its section, its place there, its length and flags,
+/// the module, and no checksums.
+fn contribution(file: &mut File, code_len: usize, characteristics: usize) {
+    file.put_u32(TEXT)
+    file.put_u32(0)
+    file.put_u32(code_len)
+    file.put_u32(characteristics)
+    file.put_u32(0)
+    file.put_u64(0)
+}
+
+/// What the program is made of, the stream every other but the id's is found from: the
+/// module, the sections and the files.
+local fn program_stream(
+    heap: Heap,
+    object: &Object,
+    module: &Module,
+    names: &[&[u8]],
+    section_headers: &[u8],
+) -> File {
+    let characteristics = usize.from(u32_at(section_headers, 36))
+    let code_len = object.code_len()
+
+    mut modules = File.new(heap)
+    modules.put_u32(0)
+    contribution(&mut modules, code_len, characteristics)
+    modules.put_u16(0)
+    modules.put_u16(MODULE)
+    modules.put_u32(module.symbols.len())
+    // No lines of the form before this one.
+    modules.put_u32(0)
+    modules.put_u32(module.lines.len())
+    modules.put_u32(names.len())
+    // Nothing of where its files' names are, of its own file and of another PDB.
+    modules.put_u32(0)
+    modules.put_u64(0)
+    // Its name, and that of the file it was read from.
+    modules.put_text(object.main_source())
+    modules.put_text(object.main_source())
+    let end = next_multiple(modules.len(), 4)
+    modules.pad_to(end)
+
+    mut contributions = File.new(heap)
+    contributions.put_u32(0xeffe_0000 + 19_970_605)
+    contribution(&mut contributions, code_len, characteristics)
+
+    let sections = section_map(heap, section_headers)
+    let files = files(heap, names)
+    // The names of files changed as they were debugged: none.
+    let changed = Strings.new(heap, &[])
+
+    mut file = File.new(heap)
+    // The mark, `V70`, then where the symbols are, between the versions of the tools.
+    file.put_u32(0xffff_ffff)
+    file.put_u32(19_990_903)
+    file.put_u32(AGE)
+    file.put_u16(GLOBALS)
+    // The linker's version, 14.11, as LLVM's states: the form of the streams.
+    file.put_u16(0x8000 | 0x0e00 | 0x000b)
+    file.put_u16(PUBLICS)
+    file.put_u16(0)
+    file.put_u16(SYMBOLS)
+    file.put_u16(0)
+    file.put_u32(modules.len())
+    file.put_u32(contributions.len())
+    file.put_u32(sections.len())
+    file.put_u32(files.len())
+    // No other file of types, twice.
+    file.put_u64(0)
+    file.put_u32(2 * DATA_STREAM_COUNT)
+    file.put_u32(changed.file.len())
+    file.put_u16(0)
+    file.put_u16(IMAGE_FILE_MACHINE_AMD64)
+    file.put_u32(0)
+    assert(file.len() == 64)
+    file.put_bytes(modules.bytes.as_slice())
+    file.put_bytes(contributions.bytes.as_slice())
+    file.put_bytes(sections.bytes.as_slice())
+    file.put_bytes(files.bytes.as_slice())
+    file.put_bytes(changed.file.bytes.as_slice())
+    for nth in 0..DATA_STREAM_COUNT {
+        file.put_u16(if nth == SECTION_HEADERS_DATA { SECTION_HEADERS } else { NO_STREAM })
+    }
+    file
+}
+
+/// How many streams of one kind of data each the program's stream names, and which of them,
+/// the one that is here, holds the sections' headers.
+comptime DATA_STREAM_COUNT: usize = 11
+
+comptime SECTION_HEADERS_DATA: usize = 5
+
+/// The sections in the form an older format had them.
+fn section_map(heap: Heap, section_headers: &[u8]) -> File {
+    assert(section_headers.len() % SECTION_HEADER_LEN == 0)
+    let section_count = section_headers.len() / SECTION_HEADER_LEN
+    let count = section_count + 1
+    mut file = File.new(heap)
+    file.put_u16(count)
+    file.put_u16(count)
+    for nth in 0..section_count {
+        let header = nth * SECTION_HEADER_LEN
+        // Whether it is read, written and run, then that its addresses have 32 bits and that
+        // it is a section.
+        let flags = u32_at(section_headers, header + 36)
+        let access = flags >> 30 & 1 | (flags >> 31 & 1) << 1 | (flags >> 29 & 1) << 2
+        let size = usize.from(u32_at(section_headers, header + 8))
+        map_entry(&mut file, usize.from(access) | 1 << 3 | 1 << 8, nth + 1, size)
+    }
+    // What is at an address of its own.
+    map_entry(&mut file, 1 << 3 | 1 << 9, count, 0xffff_ffff)
+    file
+}
+
+fn map_entry(file: &mut File, flags: usize, nth: usize, size: usize) {
+    file.put_u16(flags)
+    file.put_u32(0)
+    file.put_u16(nth)
+    // No name and no class.
+    file.put_u32(0xffff_ffff)
+    file.put_u32(0)
+    file.put_u32(size)
+}
+
+/// The files of the one module, by where each name is among the names after them.
+local fn files(heap: Heap, names: &[&[u8]]) -> File {
+    mut file = File.new(heap)
+    file.put_u16(1)
+    file.put_u16(names.len())
+    // The module's first file, and how many it has.
+    file.put_u16(0)
+    file.put_u16(names.len())
+    mut offset = 0_usize
+    for name in names {
+        file.put_u32(offset)
+        offset += name.len() + 1
+    }
+    for name in names {
+        file.put_bytes(*name)
+        file.put_u8(0)
+    }
+    let end = next_multiple(file.len(), 4)
+    file.pad_to(end)
+    file
+}

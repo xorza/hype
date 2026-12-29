@@ -1,0 +1,138 @@
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple, u32_at, u64_at}
+use object.Object
+use parts.ImportId
+use pe.section.{BASE, Directory, NO_DIRECTORY}
+use placed.SLOT_LEN
+
+comptime IMPORT_DESCRIPTOR_LEN: usize = 20
+
+/// The tables the loader finds the imports by, and the eight bytes of each it fills: `slot_addrs` is
+/// where those of each import are.
+local struct Imports {
+    local file: File,
+    local descriptors: Directory,
+    local slots: Directory,
+    local slot_addrs: Vec<usize>,
+}
+
+impl Imports {
+    /// The tables of the object's imports, for the address `addr`, a multiple of 8.
+    local fn new(heap: Heap, object: &Object, addr: usize) -> Self {
+        let count = object.imports.len()
+        mut file = File.new(heap)
+        mut slot_addrs = Vec.filled(heap, count, 0_usize)
+        if count == 0 {
+            return Imports(
+                file: file.move(),
+                descriptors: NO_DIRECTORY,
+                slots: NO_DIRECTORY,
+                slot_addrs: slot_addrs.move(),
+            )
+        }
+        let libraries = &object.libraries
+        // The slots and the entries that name them, those of each library ended by a zero, the
+        // descriptor of each library and a zero one, the libraries' names, then the imports'.
+        let table_len = SLOT_LEN * (count + libraries.len())
+        let slots = Directory(addr:, size: table_len)
+        let entries_addr = addr + table_len
+        let descriptors = Directory(
+            addr: entries_addr + table_len,
+            size: IMPORT_DESCRIPTOR_LEN * (libraries.len() + 1),
+        )
+        let libraries_addr = descriptors.addr + descriptors.size
+        mut library_names = File.new(heap)
+        for library in libraries {
+            library_names.put_text(object.text(library.name))
+        }
+        let names_addr = next_multiple(libraries_addr + library_names.len(), 2)
+
+        // Each import is a guess of its place in the library, here none, and its name, at an
+        // even address.
+        mut names = File.new(heap)
+        mut entries = File.new(heap)
+        mut table = File.new(heap)
+        mut library_addr = libraries_addr
+        for library in libraries.ids() {
+            let first = entries.len()
+            for nth in 0..count {
+                let import = object.imports[ImportId.new(nth)]
+                if import.library != library {
+                    continue
+                }
+                slot_addrs[nth] = BASE + addr + entries.len()
+                entries.put_u64(names_addr + names.len())
+                names.put_u16(0)
+                names.put_text(object.text(import.name))
+                let end = next_multiple(names.len(), 2)
+                names.pad_to(end)
+            }
+            entries.put_u64(0)
+            table.put_u32(entries_addr + first)
+            // Not bound to a version of the library, and no import of it is forwarded.
+            table.put_u64(0)
+            table.put_u32(library_addr)
+            table.put_u32(addr + first)
+            library_addr += object.text(libraries[library].name).len() + 1
+        }
+        table.pad_to(descriptors.size)
+
+        // A slot holds what names it until the loader fills it.
+        file.put_bytes(entries.bytes.as_slice())
+        file.put_bytes(entries.bytes.as_slice())
+        file.put_bytes(table.bytes.as_slice())
+        file.put_bytes(library_names.bytes.as_slice())
+        file.pad_to(names_addr - addr)
+        file.put_bytes(names.bytes.as_slice())
+        Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move())
+    }
+}
+
+test "the tables of the imports are those of each library in turn" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.add_import("f", "kernel32.dll").drop()
+    object.add_import("g", "a.dll").drop()
+    object.add_import("hh", "kernel32.dll").drop()
+    let imports = Imports.new(heap, &object, 0x3000)
+    // Five slots, `f`, `hh` and an end, `g` and an end, then as many entries, three descriptors of 20 bytes and
+    // the libraries' names, of 13 and 6 bytes, so the imports' names are from 0x3050 + 60 + 19 on, made even.
+    assert(imports.slots.addr == 0x3000)
+    assert(imports.slots.size == 40)
+    assert(imports.descriptors.addr == 0x3050)
+    assert(imports.descriptors.size == 60)
+    assert(imports.slot_addrs == Vec.from(heap, [BASE + 0x3000, BASE + 0x3018, BASE + 0x3008]))
+    let bytes = imports.file.bytes.as_slice()
+    for table in &[0_usize, 40] {
+        for (nth:, name:) in &[
+            (nth: 0_usize, name: 0x30a0_usize),
+            (nth: 1, name: 0x30a4),
+            (nth: 2, name: 0),
+            (nth: 3, name: 0x30aa),
+            (nth: 4, name: 0),
+        ] {
+            assert(u64_at(bytes, *table + 8 * *nth) == *name)
+        }
+    }
+    // Of each: its entries, its name and its slots, and one of zeros at the end.
+    for (at:, value:) in &[
+        (at: 80_usize, value: 0x3028_u32),
+        (at: 92, value: 0x308c),
+        (at: 96, value: 0x3000),
+        (at: 100, value: 0x3040),
+        (at: 112, value: 0x3099),
+        (at: 116, value: 0x3018),
+        (at: 120, value: 0),
+        (at: 132, value: 0),
+        (at: 136, value: 0),
+    ] {
+        assert(u32_at(bytes, *at) == *value)
+    }
+    let names = "kernel32.dll\0a.dll\0\0\0\0f\0\0\0hh\0\0\0\0g\0"
+    assert(&bytes[140..] == names.as_bytes())
+
+    let none = Imports.new(heap, &Object.new(heap), 0x3000)
+    assert(none.file.len() == 0)
+    assert(none.descriptors.size == 0)
+}

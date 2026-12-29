@@ -1,0 +1,44 @@
+use core.alloc.Heap
+use core.panic.assert
+use file.{File, next_multiple, put_u32_at}
+
+/// What a block of the relocation table is of, whatever a section aligns to: a page.
+comptime RELOCATION_PAGE: usize = 0x1000
+
+/// `IMAGE_REL_BASED_DIR64`, in the high four bits of an entry: eight bytes that hold an address.
+comptime RELOCATION_DIR64: usize = 10 << 12
+
+/// The table of where the image holds an address, `places` in their order, from `start` on: a
+/// block a page that has any, of the page, how long the block is, and two bytes a place in it.
+local fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
+    mut file = File.new(heap)
+    mut nth = 0_usize
+    while nth < places.len() {
+        let place = start + places[nth]
+        let page = place - place % RELOCATION_PAGE
+        let block = file.len()
+        file.put_u32(page)
+        file.put_u32(0)
+        while nth < places.len() && start + places[nth] < page + RELOCATION_PAGE {
+            file.put_u16(RELOCATION_DIR64 | start + places[nth] - page)
+            nth += 1
+        }
+        // To a multiple of 4, by an entry that is of nothing.
+        let end = next_multiple(file.len(), 4)
+        file.pad_to(end)
+        put_u32_at(file.bytes.as_mut_slice(), block + 4, u32.from(end - block))
+    }
+    file
+}
+
+test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(heap: Heap) {
+    let table = relocation_table(heap, 0x2000, &[0xff8, 0x1000, 0x1010])
+    let expected = [
+        // The page, 12 bytes, an address at its end, and an entry that is of nothing.
+        0_u8, 0x20, 0, 0, 12, 0, 0, 0, 0xf8, 0xaf, 0, 0,
+        // The one after, with two.
+        0, 0x30, 0, 0, 12, 0, 0, 0, 0, 0xa0, 0x10, 0xa0,
+    ]
+    assert(table.bytes.as_slice() == expected.as_slice())
+    assert(relocation_table(heap, 0x2000, &[]).len() == 0)
+}
