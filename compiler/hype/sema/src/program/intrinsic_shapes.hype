@@ -3,12 +3,13 @@
 use program.fn_shape.{IntrinsicPlace, SAFE, SAFE_ASYNC, UNSAFE, UNSAFE_ASYNC}
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
-use program.lang_shapes.{ArrayLen, KnownTys, LangShapes, LangTy, stated}
+use program.lang_shapes.{ArrayLen, LangTy}
+use program.lang_shapes.builder.{KnownTys, ShapeBuilder, stated}
 use syntax.node.Mutability
 use syntax.number_type.{IntType, U64}
 
 /// Adds a row for each intrinsic, in the order declared.
-local fn declare_intrinsics(shapes: &mut LangShapes) {
+local fn declare_intrinsics(shapes: &mut ShapeBuilder) {
     let KnownTys(word:, bytes:, read_bytes:, text:, job:, byte_slice:, ..) = KnownTys.new(shapes)
     let size = LangTy.Int(IntType.Usize)
     let number = LangTy.Int(U64)
