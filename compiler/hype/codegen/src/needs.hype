@@ -2,12 +2,15 @@ use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
 use core.cmp.Eq
 use core.marker.Copy
+use ir.inst.ValueId
 use reg_set.{NO_REGS, RegSet}
 
 /// What an instruction, or a block's end, asks of the registers.
 @derive(Copy)
 pub struct Needs {
-    /// Of each value it reads by itself, in turn.
+    /// The load that a test does itself.
+    pub loaded: Option<Loaded>,
+    /// Of each value it reads by itself, in turn: those that [`Selected.own`](select.Selected.own) gives.
     pub operands: Array<Need, 3>,
     /// The values it passes, a run of [`Selected`](select.Selected)'s.
     pub passed: Run,
@@ -15,6 +18,14 @@ pub struct Needs {
     pub result: Option<AnyReg>,
     /// Those it loses, before it read all.
     pub lost: RegSet,
+}
+
+/// A load that is no instruction of its own, as the test that alone reads it compares what is in memory.
+@derive(Copy)
+pub struct Loaded {
+    pub load: ValueId,
+    /// Whether it is the first of the two values compared.
+    pub is_first: bool,
 }
 
 /// Where an instruction reads a value.
@@ -30,6 +41,12 @@ pub enum Need {
 impl Needs {
     /// Of an instruction that takes any registers.
     pub fn any() -> Self {
-        Needs(operands: [Need.Any, Need.Any, Need.Any], passed: NO_RUN, result: None, lost: NO_REGS)
+        Needs(
+            loaded: None,
+            operands: [Need.Any, Need.Any, Need.Any],
+            passed: NO_RUN,
+            result: None,
+            lost: NO_REGS,
+        )
     }
 }

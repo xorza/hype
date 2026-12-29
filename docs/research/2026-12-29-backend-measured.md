@@ -105,6 +105,20 @@ A load of a `comptime` value that is no plain number, as a field of a struct or 
 
 `examples/tour` goes from 31,824 to 30,944 bytes on x86-64. A build takes as long as before.
 
+## Loads that a test does
+
+Of the 1.76 million instructions of the compiler on x86-64, some 25,000 loaded a word that the next one compared with a register, most of them a length for the check of an index,
+and 64,000 loaded what the next one compared with zero. A comparison with memory does both. A check of the driver by the compiler that has it, on the x86-64 laptop:
+
+| | before | after |
+| --- | --- | --- |
+| the executable | 8,958,488 bytes | 8,809,032 bytes |
+| instructions | 28.84 G | 27.84 G |
+| cycles | 13.31 G | 13.24 G |
+| misses of the first instruction cache | 415.5 M | 401.6 M |
+
+A build takes 17.47 s of the processor's time, from 17.65 s. On aarch64 only loads and stores reach memory, and nothing changes.
+
 ## What is known of numbers
 
 The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to

@@ -129,8 +129,9 @@ fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u3
         for nth in block.insts {
             let value = ValueId.new(nth)
             if selected.is_needed(function, value) {
-                let operands = selected.ops[nth].operands()
-                each_of(selected, operands.own(), selected.needs[nth], |value| {
+                let needs = selected.needs[nth]
+                let operands = selected.own(selected.ops[nth].operands(), needs)
+                each_of(selected, operands.own(), needs, |value| {
                     read(value, place(id, nth), id)
                 })
             }
@@ -141,10 +142,9 @@ fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u3
                 read(*value, at, id)
             },
             _ => {
-                let operands = block.end.operands()
-                each_of(selected, operands.own(), selected.ends[id.index()], |value| {
-                    read(value, at, id)
-                })
+                let needs = selected.ends[id.index()]
+                let operands = selected.own(block.end.operands(), needs)
+                each_of(selected, operands.own(), needs, |value| { read(value, at, id) })
             },
         }
     }

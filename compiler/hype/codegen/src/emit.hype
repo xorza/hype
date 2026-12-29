@@ -9,9 +9,9 @@ use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
-use machine.{BranchStep, Machine, Place, Places, Step}
+use machine.{BranchStep, Compared, Machine, Place, Places, Step}
 use names.{Item, Named, Names}
-use needs.{Need, Needs}
+use needs.{Loaded, Need, Needs}
 use plan.{Action, Plan, Reads}
 use registers.Registers
 use rows.{CodeCall, CodePlace}
@@ -302,7 +302,12 @@ impl<M: Machine> Emitter<M> {
                     op:,
                     class: inst.class,
                     result: self.plan.given[value.index()],
-                    places: self.places(op.operands().own(), needs, reads),
+                    places: self.places(
+                        self.selected.own(op.operands(), needs).own(),
+                        needs,
+                        reads,
+                    ),
+                    compared: self.compared(needs),
                 )
                 self.asm.write(step, self.buffers.checks.at(value, inst.origin))
             },
@@ -321,6 +326,15 @@ impl<M: Machine> Emitter<M> {
             }
         }
         count
+    }
+
+    /// What a test compares as it is in memory, where it does.
+    fn compared(self: &Self, needs: Needs) -> Option<Compared> {
+        let Loaded(load:, is_first:) = needs.loaded?
+        match self.selected.ops[load.index()] {
+            .Load(access:, from:) => Some(Compared(is_first:, access:, from:)),
+            _ => panic("a test does a load alone"),
+        }
     }
 
     /// Where an instruction reads each value of its own.
@@ -376,7 +390,12 @@ impl<M: Machine> Emitter<M> {
                 let step = BranchStep(
                     function: self.function,
                     test:,
-                    places: self.places(block.end.operands().own(), needs, reads),
+                    places: self.places(
+                        self.selected.own(block.end.operands(), needs).own(),
+                        needs,
+                        reads,
+                    ),
+                    compared: self.compared(needs),
                 )
                 // The moves of one way stand here, and those of the other one aside.
                 let is_yes_next = yes == next

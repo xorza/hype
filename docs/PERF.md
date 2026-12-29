@@ -19,10 +19,10 @@ fewer files are read and written, and is told with the change. The user's choice
 
 | | start | now |
 | --- | --- | --- |
-| x86-64, instructions of a check | 30.81 G | 28.84 G |
-| x86-64, cycles of a check | 15.43 G | 13.30 G |
+| x86-64, instructions of a check | 30.81 G | 27.84 G |
+| x86-64, cycles of a check | 15.43 G | 13.24 G |
 | x86-64, misses of the first data cache | 86.9 M | 66.2 M |
-| x86-64, size of the compiler | 10,694,304 | 8,958,488 |
+| x86-64, size of the compiler | 10,694,304 | 8,809,032 |
 | x86-64, processor time of a build | 19.5 s | 17.7 s |
 | x86-64, wall time of a build | 5.49 s | 4.92 s |
 | x86-64, cycles of a build | 51.9 G | 47.3 G |
@@ -46,6 +46,7 @@ fewer files are read and written, and is told with the change. The user's choice
 - the room of a list is doubled in the function that all lists share: 0.4% less code
 - the words of a SHA-256 block by one load each, and the loans of each local counted in one pass: 0.2% fewer instructions of a check each
 - no list of arguments made that is the one there is, and no name of a `let` held to the check of patterns: 0.4% fewer instructions of a check, 5% fewer allocations
+- on x86-64 a test does the load that it alone reads: 1.7% less code, 3.5% fewer instructions of a check, 0.5% fewer cycles
 
 ## Refused
 
@@ -67,4 +68,4 @@ Slots that share memory, functions that are the same written once, and the check
 - Instances of `Map.insert`, `sort.merge`, `Vec.truncate` and `Drain`: some 430 KB.
 - SHA-256 by the instructions for it, for the names of kept packages.
 - What a build reads again or writes and then reads, and what each stage makes anew that the one before had: memory may hold it.
-- A load folded into a comparison, 61,000 places; the ends of blocks that jump to a jump.
+- A load folded into a sum, some 9,000 places; a comparison of a `u32` or less by a shorter instruction; the ends of blocks that jump to a jump.

@@ -5,15 +5,18 @@
 use aarch64.assembler.A64Assembler
 use collections.id.NO_RUN
 use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
 use core.panic.{assert, panic}
 use draft.Draft
 use ir.function.End
-use ir.inst.{Access, Address, Class, Op, Scaled, ValueId}
+use ir.inst.{Access, Address, Class, Cond, Op, Scaled, Test, ValueId}
 use machine.Machine
 use reg_set.NO_REGS
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
+use sema.value.panic_kind.PanicKind
 use syntax.node.Linkage
 use syntax.number_type.IntType
 use target.platform
@@ -100,4 +103,63 @@ test "a call loses registers unless it does not return" fn(heap: Heap) {
     calls_lose<X64Assembler>(heap, false)
     calls_lose<A64Assembler>(heap, true)
     calls_lose<A64Assembler>(heap, false)
+}
+
+/// What stands between a load and the test that alone reads it.
+@derive(Copy, Eq)
+enum Between { Nothing, Check, Store, Other }
+
+/// Whether a check of `lhs < [base + 8]` does the load itself.
+fn check_loads<M: Machine>(heap: Heap, between: Between, access: Access) -> bool {
+    let word = Class.Word
+    mut draft = Draft.new(heap)
+    draft.block(&[word, word]).drop()
+    let (lhs:, base:) = (lhs: ValueId.new(0), base: ValueId.new(1))
+    let load = draft.give(word, Op.Load(access:, from: Address(base:, index: None, offset: 8)))
+    let kind = PanicKind.IndexOutOfBounds
+    match between {
+        .Nothing => { },
+        .Check => {
+            let test = Test(cond: Cond.Ne, lhs:, rhs: base)
+            draft.give(Class.Nothing, Op.Check(test:, kind:)).drop()
+        },
+        .Store => {
+            let to = Address(base:, index: None, offset: 8)
+            draft.give(Class.Nothing, Op.Store(access:, to:, value: lhs)).drop()
+        },
+        .Other => {
+            let to = Address(base:, index: None, offset: 16)
+            draft.give(Class.Nothing, Op.Store(access:, to:, value: load)).drop()
+        },
+    }
+    let test = Test(cond: Cond.Below, lhs:, rhs: load)
+    let check = draft.give(Class.Nothing, Op.Check(test:, kind:))
+    draft.end(End.Return(NO_RUN))
+
+    let target = platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    }
+    let program = Program.new(heap, target)
+    let registers = M.registers(heap, Os.Linux)
+    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
+    mut selected = Selected.new(heap)
+    selected.select(&M.new(heap), target, &draft.function)
+    let needs = selected.needs[check.index()]
+    let own = selected.own(selected.ops[check.index()].operands(), needs)
+    let is_loaded = needs.loaded is Some(_)
+    assert(own.own() == &[lhs, if is_loaded { base } else { load }])
+    assert(selected.is_needed(&draft.function, load) != is_loaded)
+    is_loaded
+}
+
+test "a test does the load that it alone reads" fn(heap: Heap) {
+    assert(check_loads<X64Assembler>(heap, Between.Nothing, Access.Word))
+    assert(check_loads<X64Assembler>(heap, Between.Check, Access.Word))
+    // What is there may be another after.
+    assert(!check_loads<X64Assembler>(heap, Between.Store, Access.Word))
+    // It is in a register for the other.
+    assert(!check_loads<X64Assembler>(heap, Between.Other, Access.Word))
+    // A register has more bytes than are there.
+    assert(!check_loads<X64Assembler>(heap, Between.Nothing, Access.U32))
+    assert(!check_loads<A64Assembler>(heap, Between.Nothing, Access.Word))
 }

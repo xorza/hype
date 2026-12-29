@@ -33,6 +33,10 @@ local enum Inst {
     Store(width: Width, rn: Reg, to: Address),
     /// `mov` to a place, of a number: its low bytes, or 32 bits extended with their sign to 8 bytes.
     StoreImm(width: Width, imm: i64, to: Address),
+    /// `cmp`: 8 bytes of a place with a register, the place first where `is_first`.
+    CmpAt(rn: Reg, at: Address, is_first: bool),
+    /// `cmp`: 1, 4 or 8 bytes of a place with a number, extended with its sign to as many.
+    CmpImmAt(width: Width, at: Address, imm: i64),
     /// `lea`: the address of a place.
     Lea(rd: Reg, of: Address),
     /// `lea rd, [rip + distance]`, the distance for the linker to fill.
@@ -474,6 +478,23 @@ impl Inst {
                         assert(is_imm32(imm))
                         out.imm32(imm)
                     },
+                }
+            },
+            .CmpAt(rn:, at:, is_first:) => {
+                out.mem(true, if is_first { 0x39 } else { 0x3b }, rn.number, at)
+            },
+            .CmpImmAt(width:, at:, imm:) => {
+                assert(width != Width.H)
+                let number = BinaryOp.Cmp.number()
+                out.rex_at(width == Width.X, number, at, false)
+                let is_byte = width == Width.B || is_short(imm)
+                out.byte(if width == Width.B { 0x80 } else if is_byte { 0x83 } else { 0x81 })
+                out.indirect(number, at)
+                if is_byte {
+                    out.byte(u8.wrapping_from(imm))
+                } else {
+                    assert(is_imm32(imm))
+                    out.imm32(imm)
                 }
             },
             .Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),

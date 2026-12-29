@@ -133,7 +133,8 @@ impl Running {
         let ends = self.selected.ends[id.index()]
         match end {
             .Branch(..) | .Return(..) => {
-                let misread = self.misread(end.operands().own(), ends, self.plan.ends[id.index()])
+                let own = self.selected.own(end.operands(), ends)
+                let misread = self.misread(own.own(), ends, self.plan.ends[id.index()])
                 if misread is Some(value) {
                     fail Fault.MisreadAtEnd(block: id, value:)
                 }
@@ -256,7 +257,7 @@ impl Running {
         let op = self.selected.ops[value.index()]
         let reads = self.plan.reads[value.index()]
         if !(op is .Given(..)) {
-            let operands = op.operands()
+            let operands = self.selected.own(op.operands(), needs)
             let own = operands.own()
             for nth in 0..own.len() {
                 if needs.operands[nth] == Need.Any &&

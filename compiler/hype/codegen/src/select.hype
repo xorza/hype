@@ -3,17 +3,18 @@ use arguments.{ArgLoc, Arguments}
 use collections.id.Run
 use core.alloc.Heap
 use core.cmp.max
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use ir.c_rules.Way
 use ir.function.{BlockId, ENTRY, Function, OWN}
-use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
+use ir.inst.{Access, Address, Callee, Class, Op, Operands, Scaled, Test, ValueId}
 use ir.leaves.Leaves
 use ir.live.has_effect
 use ir.simplify.constant
 use machine.Machine
-use needs.{Need, Needs}
+use needs.{Loaded, Need, Needs}
 use registers.Registers
 use sema.program.Program
 use sema.program.ty.TyId
@@ -49,6 +50,9 @@ pub struct Selected {
     counts: Vec<u32>,
 }
 
+/// How many instructions a load may stand before the test that does it, so the search takes a bounded time.
+comptime LOAD_REACH: usize = 16
+
 /// A value and where it is passed.
 @derive(Copy)
 pub struct Pass { pub value: ValueId, pub to: ArgLoc }
@@ -83,6 +87,17 @@ impl Selected {
     /// Whether something reads a value from a register.
     pub fn is_read(self: &Self, value: ValueId) -> bool {
         self.counts[value.index()] > 0
+    }
+
+    /// The values of its own that an instruction reads, or a block's end, of the `operands` it has: a load that it does
+    /// itself is read as its address, after the others.
+    pub fn own(self: &Self, operands: Operands, needs: Needs) -> Operands {
+        let Loaded(load:, is_first:) = needs.loaded else { return operands }
+        mut own = Operands.one(operands.own()[if is_first { 1_usize } else { 0 }])
+        for value in self.ops[load.index()].operands().own() {
+            own.push(*value)
+        }
+        own
     }
 
     /// Selects a function's. It goes from the last instruction to the first, so what reads a value is
@@ -161,7 +176,10 @@ impl Selected {
     ) {
         let end = function.blocks[block].end
         let needs = match end {
-            .Branch(test:, ..) => machine.test_needs(function, test),
+            .Branch(test:, ..) => {
+                let insts = function.blocks[block].insts
+                self.test(machine, function, test, insts.start(), insts.end())
+            },
             .Return(values) => self.passing(|to| to.results(target.registers, function, values)),
             .Jump(args:, ..) => {
                 for value in function.list(args) {
@@ -172,7 +190,7 @@ impl Selected {
             .Stop => return,
         }
         self.ends[block.index()] = needs
-        self.read(end.operands().own(), needs)
+        self.read(self.own(end.operands(), needs).own(), needs)
     }
 
     /// What passes the values that `pass` adds to those passed.
@@ -258,11 +276,57 @@ impl Selected {
                 needs.result = Some(registers.results[0])
                 needs
             },
+            .Compare(test) | .Check(test:, ..) => {
+                let start = function.blocks[block].insts.start()
+                self.test(machine, function, test, start, value.index())
+            },
             _ => machine.needs(function, op),
         }
         self.ops[value.index()] = op
         self.needs[value.index()] = needs
-        self.read(op.operands().own(), needs)
+        self.read(self.own(op.operands(), needs).own(), needs)
+    }
+
+    /// What a test asks that stands at `at`, in a block whose instructions start at `start`. It does the load of one of
+    /// its values itself where nothing else reads that and nothing is written in between.
+    fn test<M: Machine>(
+        self: &mut Self,
+        machine: &M,
+        function: &Function,
+        test: Test,
+        start: usize,
+        at: usize,
+    ) -> Needs {
+        let needs = machine.test_needs(function, test)
+        for is_first in &[false, true] {
+            let load = if *is_first { test.lhs } else { test.rhs }
+            let (access:, from:) = match function.insts[load].op {
+                .Load(access:, from:) => (access:, from:),
+                _ => continue,
+            }
+            if self.counts_before[load.index()] != 1 ||
+                    load.index() < start ||
+                    at - load.index() > LOAD_REACH ||
+                    !machine.tests_memory(function, test, *is_first, access) ||
+                    (load.index() + 1..at).any(|nth| {
+                        may_write(function, function.insts[ValueId.new(nth)].op)
+                    }) {
+                continue
+            }
+            let from = self.address(machine, function, access, from)
+            let op = Op.Load(access:, from:)
+            self.ops[load.index()] = op
+            let of_load = machine.needs(function, op)
+            mut both = Needs.any()
+            both.loaded = Some(Loaded(load:, is_first: *is_first))
+            both.operands = [
+                needs.operands[if *is_first { 1_usize } else { 0 }],
+                of_load.operands[0],
+                of_load.operands[1],
+            ]
+            return both
+        }
+        needs
     }
 
     /// The registers of what a function gives.
@@ -400,6 +464,15 @@ impl Selected {
             address.base = base
             address.index = Some(index)
         }
+    }
+}
+
+/// Whether an instruction may change what a load gives, or is one that a load stays behind.
+fn may_write(function: &Function, op: Op) -> bool {
+    match op {
+        // A panic ends the program, whatever was loaded.
+        .Int(..) | .Check(..) => false,
+        _ => has_effect(function, op),
     }
 }
 

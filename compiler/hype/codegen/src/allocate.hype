@@ -229,8 +229,8 @@ impl Allocating {
             self.inst(ValueId.new(nth))
         }
         self.now = self.block_end + 1
-        let operands = block.end.operands()
         let needs = self.selected.ends[id.index()]
+        let operands = self.selected.own(block.end.operands(), needs)
         match block.end {
             .Branch(..) | .Return(..) => {
                 let reads = self.read(operands.own(), needs)
@@ -442,7 +442,11 @@ impl Allocating {
         let needs = self.selected.needs[value.index()]
         let op = self.selected.ops[value.index()]
         let is_given = op is .Given(..)
-        let reads = if is_given { NO_READS } else { self.read(op.operands().own(), needs) }
+        let reads = if is_given {
+            NO_READS
+        } else {
+            self.read(self.selected.own(op.operands(), needs).own(), needs)
+        }
         self.plan.reads[value.index()] = reads
         self.plan.actions.push(Action.Inst(value))
         if inst.class == Class.Nothing || is_given && !self.selected.is_read(value) {

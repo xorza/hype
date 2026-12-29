@@ -246,6 +246,17 @@ impl Machine for A64Assembler {
         needs
     }
 
+    /// Only a load and a store reach memory.
+    fn tests_memory(
+        self: &Self,
+        _function: &Function,
+        _test: Test,
+        _is_first: bool,
+        _access: Access,
+    ) -> bool {
+        false
+    }
+
     fn code(self: &Self) -> &Code {
         &self.code
     }
@@ -314,7 +325,7 @@ impl Machine for A64Assembler {
     }
 
     fn write(self: &mut Self, step: Step, mut site: Site) {
-        let Step(function:, op:, class:, result:, places:) = step
+        let Step(function:, op:, class:, result:, places:, ..) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
                 let known = constant(function, rhs)

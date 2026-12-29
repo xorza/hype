@@ -154,7 +154,7 @@ struct Writer { asm: &mut X64Assembler, lanes: Lanes, block: Block }
 
 /// Writes an instruction whose result or first operand is a vector.
 local fn write(asm: &mut X64Assembler, step: Step) {
-    let Step(function:, op:, class:, result:, places:) = step
+    let Step(function:, op:, class:, result:, places:, ..) = step
     let block = block_of(class)
     match op {
         .Vector(op:, lanes:, ..) => {

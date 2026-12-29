@@ -20,7 +20,9 @@ use ir.simplify.constant
 use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchForm, BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{
+    BranchForm, BranchStep, Compared, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp,
+}
 use names.{Named, Names}
 use needs.{Need, Needs}
 use reg.{FpReg, Reg}
@@ -297,6 +299,30 @@ impl Machine for X64Assembler {
         needs
     }
 
+    fn tests_memory(
+        self: &Self,
+        function: &Function,
+        test: Test,
+        is_first: bool,
+        access: Access,
+    ) -> bool {
+        if kind_of(function.insts[test.lhs].class) != RegKind.General {
+            return false
+        }
+        if is_first && constant(function, test.rhs) is Some(bits) {
+            return held(function, test.rhs) is Some(_) && match access {
+                .Word => true,
+                // As many bits are compared as are in memory, and what is loaded has no sign.
+                .U8 | .U32 => {
+                    let is_unsigned = test.cond is .Eq | .Ne | .Below | .BelowEq | .Above | .AboveEq
+                    is_unsigned && bits >> 8 * access.bytes() == 0
+                },
+                _ => false,
+            }
+        }
+        access == Access.Word
+    }
+
     fn code(self: &Self) -> &Code {
         &self.code
     }
@@ -356,7 +382,7 @@ impl Machine for X64Assembler {
     }
 
     fn write(self: &mut Self, step: Step, mut site: Site) {
-        let Step(function:, op:, class:, result:, places:) = step
+        let Step(function:, op:, class:, result:, places:, compared:) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
                 let rd = given(result)
@@ -438,11 +464,11 @@ impl Machine for X64Assembler {
                 }
             },
             .Compare(test) => {
-                let holds = self.flags(function, test, places)
+                let holds = self.flags(function, test, places, compared)
                 self.set(given(result), holds)
             },
             .Check(test:, kind:) => {
-                let holds = self.flags(function, test, places)
+                let holds = self.flags(function, test, places, compared)
                 let fails = site.label(&mut self.code, kind)
                 match holds {
                     .When(cond) => self.branch_if(cond.negated(), fails),
@@ -584,7 +610,7 @@ impl Machine for X64Assembler {
     }
 
     fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool) {
-        let holds = self.flags(step.function, step.test, step.places)
+        let holds = self.flags(step.function, step.test, step.places, step.compared)
         match holds, is_yes_next {
             .When(cond), false => self.branch_if(cond, yes),
             .When(cond), true => self.branch_if(cond.negated(), no),
@@ -1161,7 +1187,24 @@ impl X64Assembler {
     }
 
     /// Compares what a test does: when it holds, by the flags.
-    fn flags(self: &mut Self, function: &Function, test: Test, places: Places) -> Holds {
+    fn flags(
+        self: &mut Self,
+        function: &Function,
+        test: Test,
+        places: Places,
+        compared: Option<Compared>,
+    ) -> Holds {
+        if compared is Some(Compared(is_first:, access:, from:)) {
+            let at = self.reached(from, [places[1], places[2], places[2]])
+            self.push(match places[0] {
+                .Const(bits) => {
+                    let width = Width.of(access.bytes())
+                    Inst.CmpImmAt(width:, at:, imm: i64.wrapping_from(bits))
+                },
+                rn => Inst.CmpAt(rn: word(rn), at:, is_first:),
+            })
+            return Holds.When(Cond.of(test.cond))
+        }
         let class = function.insts[test.lhs].class
         if kind_of(class) == RegKind.General {
             let lhs = word(places[0])

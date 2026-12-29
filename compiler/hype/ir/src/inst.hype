@@ -514,7 +514,7 @@ impl Operands {
         Operands(own: [NO_VALUE, NO_VALUE, NO_VALUE], own_count: 0, listed: NO_RUN)
     }
 
-    pub fn one(value: ValueId) -> Self {
+    export fn one(value: ValueId) -> Self {
         mut operands = Operands.none()
         operands.push(value)
         operands
@@ -546,7 +546,7 @@ impl Operands {
         operands
     }
 
-    fn push(self: &mut Self, value: ValueId) {
+    export fn push(self: &mut Self, value: ValueId) {
         self.own[self.own_count] = value
         self.own_count += 1
     }

@@ -979,6 +979,40 @@ test "a number is stored as wide as its place" fn(heap: Heap) {
     )
 }
 
+test "a place in memory is compared as it is" fn(heap: Heap) {
+    let past = Address.past(RDI, 8)
+    encodes(
+        heap,
+        Inst.CmpAt(rn: RAX, at: past, is_first: false),
+        "cmp rax, qword ptr [rdi + 8]",
+        "48 3b 47 08",
+    )
+    encodes(
+        heap,
+        Inst.CmpAt(rn: R15, at: at(RSP, R15, 8, 512), is_first: true),
+        "cmp qword ptr [rsp + 8*r15 + 0x200], r15",
+        "4e 39 bc fc 00 02 00 00",
+    )
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.B, at: Address.past(RAX, 0), imm: 254),
+        "cmp byte ptr [rax], 0xfe",
+        "80 38 fe",
+    )
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.W, at: Address.past(R12, 8), imm: 300),
+        "cmp dword ptr [r12 + 8], 0x12c",
+        "41 81 7c 24 08 2c 01 00 00",
+    )
+    encodes(
+        heap,
+        Inst.CmpImmAt(width: Width.X, at: Address.past(RBP, -8), imm: -1),
+        "cmp qword ptr [rbp - 8], -1",
+        "48 83 7d f8 ff",
+    )
+}
+
 test "a register is tested and multiplied by a number" fn(heap: Heap) {
     encodes(heap, Inst.Test(rd: RAX, rn: R9), "test rax, r9", "4c 85 c8")
     encodes(heap, Inst.Test(rd: R12, rn: RBX), "test r12, rbx", "49 85 dc")

@@ -18,6 +18,10 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
 - **A constant and an address are made again and never spilled.**
 - **The assembler makes what an instruction does not reach**, a far offset or a large number. Refused: `ir`
   that keeps them short, which would know each processor.
+- **On x86-64 a test does the load that it alone reads**, by a comparison with memory, where nothing between the two may write there, as
+  [Go](https://github.com/golang/go/blob/go1.27.5/src/cmd/compile/internal/ssa/_gen/AMD64.rules) has it by `canMergeLoad`: most checks of an index compare it with a length in memory. That is
+  [1.7% of the code and 3.5% of the instructions](../../../docs/research/2026-12-29-backend-measured.md#loads-that-a-test-does) of the compiler. The search looks 16 instructions back.
+  Cost: a debugger shows a variable that only such a test reads as "optimized out".
 - **A call keeps `rbx` and `r12` to `r15` on x86-64, and `x19` to `x28` on aarch64**, as each system's own rule. Refused:
   none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
   cost". A thread's start, which a system calls, saves for macOS all that it asks, and nothing for Windows, as it ends the

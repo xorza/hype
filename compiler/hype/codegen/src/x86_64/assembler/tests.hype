@@ -56,6 +56,7 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
         class: Class.Word,
         result: Some(rax),
         places: [Place.Reg(rax), Place.Const(3), Place.Const(0)],
+        compared: None,
     )
     asm.write(step, checks.at(three, origin))
     let yes = asm.code.label()
@@ -68,6 +69,7 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> usize {
         function: &function,
         test: Test(cond:, lhs: word, rhs: zero),
         places: [Place.Reg(AnyReg.general(of)), Place.Const(0), Place.Const(0)],
+        compared: None,
     )
     asm.branch_by(step, yes, no, false)
     asm.code.here() - start
@@ -148,6 +150,7 @@ fn is_operated(
         class: Class.Word,
         result: Some(AnyReg.general(result)),
         places: [Place.Reg(AnyReg.general(RAX)), Place.Reg(AnyReg.general(RCX)), Place.Const(0)],
+        compared: None,
     )
     is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
 }
@@ -278,6 +281,7 @@ test "a float made of an integer waits for nothing that was in its register" fn(
             class: Class.F64,
             result: Some(AnyReg.float(XMM14)),
             places: [Place.Reg(AnyReg.general(RCX)), Place.Const(0), Place.Const(0)],
+            compared: None,
         )
         is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
     }
@@ -322,6 +326,7 @@ test "a known float is stored as its bits" fn(heap: Heap) {
         class: Class.Nothing,
         result: None,
         places: [Place.Reg(AnyReg.general(RCX)), Place.Const(0x3f80_0000), Place.Const(0)],
+        compared: None,
     )
     let to = address.Address.past(RCX, 0)
     let store = Inst.StoreImm(width: Width.W, imm: 0x3f80_0000, to:)

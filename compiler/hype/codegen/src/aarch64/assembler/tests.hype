@@ -177,7 +177,7 @@ fn is_step(heap: Heap, insts: &[Inst], op: Op, result: Option<Reg>, places: Plac
     let function = Function.new(heap)
     let class = if result is Some(_) { Class.Word } else { Class.Nothing }
     let result = result.map(|reg| AnyReg.general(reg))
-    let step = Step(function: &function, op:, class:, result:, places:)
+    let step = Step(function: &function, op:, class:, result:, places:, compared: None)
     is_written(heap, insts, |asm, site| asm.write(step, site.move()))
 }
 
@@ -207,6 +207,7 @@ fn is_operated(heap: Heap, of: Operator, insts: &[Inst]) -> bool {
         class: Class.Word,
         result: Some(AnyReg.general(X0)),
         places: [general(X1), right, Place.Const(0)],
+        compared: None,
     )
     is_written(heap, insts, |asm, site| asm.write(step, site.move()))
 }
