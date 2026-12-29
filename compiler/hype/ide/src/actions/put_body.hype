@@ -1,7 +1,6 @@
 //! A call that becomes the body of its function.
 
 use actions.asked.Asked
-use actions.fixes.past_modules
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
 use actions.slot.{Parents, Slot, is_value}
@@ -12,7 +11,7 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, NewName, Piece, splice}
-use names.{FileNames, Named, binding_word, def_of, named_whole}
+use names.{FileNames, Named, binding_word, def_of, named_whole, past_modules}
 use references.trait_of
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program

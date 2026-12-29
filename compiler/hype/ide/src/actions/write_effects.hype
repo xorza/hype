@@ -1,0 +1,105 @@
+//! An effect in what uses it, and in a call.
+
+use actions.rewrite.Rewrite
+use actions.write_parts.value_at
+use core.panic.panic
+use core.string.String
+use sema.program.Program
+use sema.program.def.DefId
+use sema.program.missing.uses_of
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.NO_NODES
+use syntax.token.{TokenId, TokenKind}
+
+/// Adds `used` to what the function or the test `user` says it uses, or the `impl` that an operation is of.
+pub fn write_effect(
+    program: &Program,
+    used: DefId,
+    user: DefId,
+    rewrite: &mut Rewrite,
+) -> Result<(), String> {
+    let heap = program.heap
+    let file = program.def_file(user)
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
+    let name = program.name(used)
+    let node = uses_of(program, user)
+    // The effects stand after the name of what uses them and after its types.
+    let (used_effects:, generics:, start:) = match ast.node(node) {
+        .Fn(used_effects:, generics:, name:, ..) => (used_effects:, generics:, start: name),
+        .Test(used_effects:, name:, ..) => (used_effects:, generics: NO_NODES, start: name),
+        .Impl(used_effects:, generics:, ..) => (
+            used_effects:,
+            generics:,
+            start: next(ast, ast.first_token(node), TokenKind.KwImpl),
+        ),
+        _ => panic("a body uses it"),
+    }
+    let (at:, text: put) = if ast.list(used_effects).last() is Some(last) {
+        (at: ast.span(text, *last).end(), text: String.from(heap, ", ${name}"))
+    } else if ast.node(node) is .Test(body:, ..) &&
+            ast.tokens().kind_at(ast.first_token(body).index() - 1) == TokenKind.StrEnd {
+        // `test "a" { }`, with no `fn` to say it after.
+        (at: ast.span(text, body).start(), text: String.from(heap, "fn{${name}}() "))
+    } else {
+        let before = match ast.list(generics).last() {
+            Some(last) => {
+                // Its last token may be the `>` of its own bound.
+                next(ast, TokenId.new(ast.last_token(*last).index() + 1), TokenKind.Gt)
+            },
+            None => match ast.node(node) {
+                .Test(..) => next(ast, start, TokenKind.KwFn),
+                _ => start,
+            },
+        }
+        (at: ast.tokens().span(text, before).end(), text: String.from(heap, "{${name}}"))
+    }
+    rewrite.put(Span.new(at, at), put.move())
+    rewrite.name(used)
+}
+
+/// Names `effects` in the call at `at`, after those that it names.
+pub fn write_call_effects(
+    program: &Program,
+    file: FileId,
+    at: Span,
+    effects: &[DefId],
+    rewrite: &mut Rewrite,
+) -> Result<(), String> {
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
+    let (node:, ..) = value_at(program, file, at) else { panic("it was offered") }
+    let (callee:, used_effects:) = match ast.node(node) {
+        .Call(callee:, used_effects:, ..) => (callee:, used_effects:),
+        _ => panic("a call names effects"),
+    }
+    let last = ast.list(used_effects).last()
+    mut put = String.new(program.heap)
+    for used in effects {
+        let before = if last is None && put.is_empty() { "{" } else { ", " }
+        put.append("${before}${program.name(*used)}")
+        rewrite.name(*used)?
+    }
+    if last is None {
+        put.append("}")
+    }
+    let end = ast
+        .span(text, match last {
+            Some(last) => *last,
+            None => callee,
+        })
+        .end()
+    rewrite.put(Span.new(end, end), put.move())
+    Ok(())
+}
+
+/// The first token of the kind `kind` from `from` on, which is there.
+fn next(ast: &Ast, from: TokenId, kind: TokenKind) -> TokenId {
+    mut at = from.index()
+    while ast.tokens().kind_at(at) != kind {
+        at += 1
+    }
+    TokenId.new(at)
+}

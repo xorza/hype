@@ -2,7 +2,7 @@
 
 use core.string.String
 use core.vec.Vec
-use hover.{docs_of, docs_text}
+use declared_text.{docs_of, docs_text}
 use names.{def_of, definitions, named}
 use one_line.in_one_line
 use sema.program.Program

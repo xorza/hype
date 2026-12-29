@@ -1,7 +1,7 @@
 //! An `if` by an `is`, an `else` or a `catch` as a `match`.
 
 use actions.asked.Asked
-use actions.form.{Form, Written}
+use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
 use actions.slot.Slot
 use edit.Piece
@@ -11,7 +11,7 @@ use syntax.node.{NO_NODES, Node, NodeId}
 use syntax.token.TokenId
 
 pub fn write_match(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
-    let form = Form.new(asked, |node| node is .If(..) | .Else(..) | .Catch(..))?
+    let form = TestForm.new(asked, |node| node is .If(..) | .Else(..) | .Catch(..))?
     // It takes several lines.
     if form.parents.is_in_text(form.ast(), form.node) {
         return None
@@ -27,7 +27,7 @@ pub fn write_match(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
 }
 
 fn of_if(
-    form: &Form,
+    form: &TestForm,
     condition: NodeId,
     then: NodeId,
     otherwise: Option<NodeId>,
@@ -43,7 +43,7 @@ fn of_if(
     if form.is_chained() {
         return None
     }
-    mut written = Written.new(form)
+    mut written = Rewritten.new(form)
     written.text("match ")
     written.value(value, Slot.Head)
     written.text(" {\n")
@@ -63,7 +63,7 @@ fn of_if(
 }
 
 /// Writes the pattern of all that `pattern` does not match. A variant is named, as one may be must-close.
-fn write_others(form: &Form, pattern: NodeId, tested: &Tested, written: &mut Written) {
+fn write_others(form: &TestForm, pattern: NodeId, tested: &Tested, written: &mut Rewritten) {
     let ast = form.ast()
     let other = tested.other else { return written.text("_") }
     let named = match ast.node(pattern) {
@@ -89,7 +89,7 @@ struct Error { name: Option<TokenId> }
 
 /// `value`, a `Result` where `error` is, with `last` for where there is none of what it holds.
 fn of_fallible(
-    form: &Form,
+    form: &TestForm,
     value: NodeId,
     error: Option<Error>,
     last: NodeId,
@@ -99,7 +99,7 @@ fn of_fallible(
     let is_given = gives_away(form.code, form.node)?
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))
     let name = rewrite.new_name("value", &[Location(file: form.file, span: around)])
-    mut written = Written.new(form)
+    mut written = Rewritten.new(form)
     written.text("match ")
     written.value(value, Slot.Head)
     written.text(" {\n")

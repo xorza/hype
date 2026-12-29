@@ -1,7 +1,7 @@
 //! A part of a body that is written as a function after it.
 
 use actions.asked.Asked
-use actions.names_in.names_in
+use actions.is_named_in.is_named_in
 use actions.rewrite.Rewrite
 use actions.selected.Selected
 use actions.slot.{JOINED, Parents}
@@ -245,11 +245,11 @@ impl Taken {
 
     /// Whether the part names `self` or `Self`, which are nothing outside of an `impl`.
     fn names_own(self: &Self) -> bool {
-        self.names_in(self.at, "self") || self.names_in(self.at, "Self")
+        self.is_named_in(self.at, "self") || self.is_named_in(self.at, "Self")
     }
 
-    fn names_in(self: &Self, at: Span, name: &Str) -> bool {
-        names_in(self.ast().tokens(), self.text(), at, name)
+    fn is_named_in(self: &Self, at: Span, name: &Str) -> bool {
+        is_named_in(self.ast().tokens(), self.text(), at, name)
     }
 
     fn input_type(self: &Self, input: &Input, rewrite: &mut Rewrite) -> Option<String> {
@@ -319,7 +319,7 @@ impl Taken {
         for node in all {
             let name = self.generic_name(*node)
             is_named.push(
-                self.names_in(self.at, name) ||
+                self.is_named_in(self.at, name) ||
                     names(heap, ret, name) ||
                     types.iter().any(|one| names(heap, one.as_str(), name)),
             )
@@ -333,7 +333,7 @@ impl Taken {
                 let is_in_bound = (0..all.len()).any(|other| {
                     is_named[other] &&
                         other != nth &&
-                        self.names_in(self.ast().span(self.text(), all[other]), name)
+                        self.is_named_in(self.ast().span(self.text(), all[other]), name)
                 })
                 if !is_named[nth] && is_in_bound {
                     is_named[nth] = true

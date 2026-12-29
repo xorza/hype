@@ -1,10 +1,6 @@
 //! What may be written at a place, by a title that a person picks.
 
 use actions.asked.Asked
-use actions.fixes.{
-    impl_at, mut_of, value_at, write_arms, write_call_effects, write_effect, write_fields,
-    write_functions,
-}
 use actions.join_if.join_if
 use actions.put_body.put_body
 use actions.put_value.put_value
@@ -12,9 +8,13 @@ use actions.rewrite.{Finished, Rewrite}
 use actions.take_function.take_out_function
 use actions.take_out.take_out_value
 use actions.turn_if.turn_if
+use actions.write_effects.{write_call_effects, write_effect}
 use actions.write_fallback.write_fallback
+use actions.write_functions.{impl_at, write_functions}
 use actions.write_if.write_if
 use actions.write_match.write_match
+use actions.write_mut.mut_of
+use actions.write_parts.{value_at, write_arms, write_fields}
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy

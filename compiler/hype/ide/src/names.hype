@@ -236,3 +236,17 @@ pub fn binding_word(mutability: Mutability) -> &Str {
         .Mutable => "mut ",
     }
 }
+
+/// The token past the modules that the path at `nth` starts with, one or more.
+pub fn past_modules(ast: &Ast, names: &FileNames, nth: usize) -> usize {
+    mut nth = nth
+    // Each is two tokens on.
+    loop {
+        let start = ast.tokens().get(TokenId.new(nth)).start
+        let is_module = names.at(start).first() is Some(one) && one.meaning is .Module(_)
+        if !is_module {
+            return nth
+        }
+        nth += 2
+    }
+}

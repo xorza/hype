@@ -1,7 +1,7 @@
 //! A `match` of two arms as an `if`.
 
 use actions.asked.Asked
-use actions.form.{Form, Written}
+use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
 use actions.slot.Slot
@@ -9,7 +9,7 @@ use sema.code.tested.{Matched, TestedArm, two_arms}
 use syntax.node.{Node, NodeId}
 
 pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
-    let form = Form.new(asked, |node| node is .Match(..))?
+    let form = TestForm.new(asked, |node| node is .Match(..))?
     let arms = two_arms(form.code, form.node)?
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
@@ -28,7 +28,7 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     }
     let (pattern:, then:) = parts_of(&form, tested)?
     let (pattern: _, then: otherwise) = parts_of(&form, other)?
-    mut written = Written.new(&form)
+    mut written = Rewritten.new(&form)
     written.text("if ")
     // A `bool` is its own test.
     let (then:, otherwise:) = match ast.node(pattern) {
@@ -79,7 +79,7 @@ fn tests_first(first: &TestedArm, second: &TestedArm) -> Option<bool> {
     }
 }
 
-fn parts_of(form: &Form, arm: NodeId) -> Option<(pattern: NodeId, then: NodeId)> {
+fn parts_of(form: &TestForm, arm: NodeId) -> Option<(pattern: NodeId, then: NodeId)> {
     match form.ast().node(arm) {
         .Arm(patterns:, value:, ..) => Some((pattern: form.ast().list(patterns)[0], then: value)),
         _ => None,

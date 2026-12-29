@@ -8,8 +8,8 @@ use core.panic.panic
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use declared_text.{declaration, docs_of, docs_text}
 use fit.{Fit, fit}
-use hover.{declaration, docs_of, docs_text}
 use one_line.in_one_line
 use sema.program.{Program, builtin}
 use sema.program.adt.variants

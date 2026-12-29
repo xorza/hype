@@ -1,0 +1,117 @@
+//! The `mut` of a binding.
+
+use core.cmp.Ord
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use names.names_of
+use sema.program.Program
+use sema.program.record.TokenKey
+use source.source_file.FileId
+use source.span.Span
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.Tokens
+
+/// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.
+pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, text: String)> {
+    let heap = program.heap
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
+    let tokens = ast.tokens()
+    let token = tokens.at(name.start())
+    let before = (at: Span.new(name.start(), name.start()), text: String.from(heap, "mut "))
+    mut statement: Option<NodeId> = None
+    for node in ast.ids() {
+        match ast.node(node) {
+            .Param(name: declared, ..) if declared == token => return Some(before.move()),
+            .Let(pattern:, ..) if ast.first_token(node).index() <= token.index() &&
+                    token.index() <= ast.last_token(pattern).index() => {
+                statement = Some(pattern)
+            },
+            _ => { },
+        }
+    }
+    let is_alone = statement is Some(pattern) && ast.node(pattern) == Node.Name
+    if !is_alone {
+        // What a pattern binds to a reference is no place of its own.
+        let held = program.editor.as_ref()?.record.holds_of(TokenKey(file:, token:))?
+        if program.types[held.ty] is .Ref(..) {
+            return None
+        }
+    }
+    let pattern = statement else {
+        let is_pattern = ast.ids().any(|node| {
+            ast.node(node) == Node.Name && ast.first_token(node) == token
+        })
+        return if is_pattern { Some(before.move()) } else { None }
+    }
+    let word = word_of(tokens, token)?
+    let last = last_covered(tokens, word)
+    // Each side of a `|` names what the first binds.
+    mut names: Vec<(start: usize, is_wanted: bool)> = Vec.new(heap)
+    for one in names_of(program, file)? {
+        let at = tokens.at(one.start).index()
+        if one.meaning is .Binding(bound) && word < at && at <= last {
+            names.push((start: one.start, is_wanted: bound == TokenKey(file:, token:)))
+        }
+    }
+    let word_at = tokens.span(text, TokenId.new(word))
+    if names.iter().all(|one| one.is_wanted) {
+        return Some((at: word_at, text: String.from(heap, "mut")))
+    }
+    // With no word before it, a `.` would go on with the line above.
+    let after = TokenId.new(word + 1)
+    if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == TokenKind.Dot {
+        return None
+    }
+    names.as_mut_slice().sort_by(|a, b| a.start.cmp(&b.start))
+    mut done = tokens.get(after).start
+    mut put = String.new(heap)
+    for (start:, is_wanted:) in &names {
+        put.append(&text[done..*start])
+        put.append(if *is_wanted { "mut " } else { "let " })
+        done = *start
+    }
+    Some((at: Span.new(word_at.start(), done), text: put.move()))
+}
+
+/// The `let` that says of the name at `name`, in a statement's pattern, that it does not change: before it, or
+/// before brackets that it stands in.
+fn word_of(tokens: &Tokens, name: TokenId) -> Option<usize> {
+    mut at = name.index()
+    mut depth = 0_usize
+    // What is before a name, or before the `(` of what is around it, is its word where it is one.
+    mut is_covered = true
+    while at > 0 {
+        at -= 1
+        match tokens.kind_at(at) {
+            .RParen | .RBracket => { depth += 1 },
+            .LParen | .LBracket if depth > 0 => { depth -= 1 },
+            _ if depth > 0 => { },
+            .KwLet if is_covered => return Some(at),
+            .LParen => { is_covered = true },
+            .Ident | .Dot | .Pipe | .Newline => { },
+            .Comma | .Colon => { is_covered = false },
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The last token of what the word at `word` stands before.
+fn last_covered(tokens: &Tokens, word: usize) -> usize {
+    mut at = word + 1
+    mut depth = 0_usize
+    loop {
+        match tokens.kind_at(at) {
+            .LParen | .LBracket => { depth += 1 },
+            .RParen | .RBracket if depth > 0 => { depth -= 1 },
+            .Ident | .Dot | .Pipe => { },
+            .Eof => return at,
+            _ if depth > 0 => { },
+            _ => return at - 1,
+        }
+        at += 1
+    }
+}

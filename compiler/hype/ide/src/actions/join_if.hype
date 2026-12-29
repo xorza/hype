@@ -1,14 +1,14 @@
 //! An `if` that is all another holds, as one with it.
 
 use actions.asked.Asked
-use actions.form.{Form, Written}
+use actions.form.{Rewritten, TestForm}
 use actions.rewrite.Rewrite
 use actions.slot.JOINED
 use sema.code.tested.{Binding, guards_alike}
 use syntax.node.NodeId
 
 pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
-    let form = Form.new(asked, |node| node is .If(otherwise: None, ..))?
+    let form = TestForm.new(asked, |node| node is .If(otherwise: None, ..))?
     let (condition: first, then: block) = alone(&form, form.node)?
     let ast = form.ast()
     let inner = match ast.node(block) {
@@ -20,7 +20,7 @@ pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
             !guards_alike(form.code, second, Binding.Kept) {
         return None
     }
-    mut written = Written.new(&form)
+    mut written = Rewritten.new(&form)
     written.text("if ")
     written.value(first, JOINED)
     written.text(" && ")
@@ -32,7 +32,7 @@ pub fn join_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
 }
 
 /// The parts of an `if` with no `else`.
-fn alone(form: &Form, node: NodeId) -> Option<(condition: NodeId, then: NodeId)> {
+fn alone(form: &TestForm, node: NodeId) -> Option<(condition: NodeId, then: NodeId)> {
     match form.ast().node(node) {
         .If(condition:, then:, otherwise: None) => Some((condition:, then:)),
         _ => None,

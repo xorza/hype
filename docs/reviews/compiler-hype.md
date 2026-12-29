@@ -1729,11 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 18. Moves: `ide`
-
-- [ ] `ide/declared_text.hype`, and the four files of `actions/fixes.hype`. `past_modules` goes to `names.hype`.
-- [ ] Of several things with one name, the narrower is renamed: `Written` of `actions/form.hype` to `Rewritten`, `Form` there to `TestForm`, and `names_in` to `name_starts` in `standing.hype` and `is_named_in` in `actions/names_in.hype`.
-
 ## Batch 19. The end of a token, and what was written
 
 Files: `syntax/{lexer,tokens,parser,syntax_errors,error}.hype`, `syntax/parser/expression.hype`, `lsp/error_list.hype`. **C** for the brackets, and for the marks after a result.

@@ -1,4 +1,4 @@
-//! What the changes of a form share: where one is asked for, and how its parts are written again.
+//! What the changes of a test's form share: where one is asked for, and how its parts are written again.
 
 use actions.asked.Asked
 use actions.rewrite.Rewrite
@@ -15,7 +15,7 @@ use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
 
 /// An `if`, a `match`, an `else` or a `catch` that is to have another form.
-pub struct Form {
+pub struct TestForm {
     pub program: &Program,
     pub file: FileId,
     pub node: NodeId,
@@ -23,10 +23,10 @@ pub struct Form {
     pub parents: &Parents,
 }
 
-impl Form {
+impl TestForm {
     /// The one whose keyword is selected, or that is selected whole. `is_one` says which nodes are. It may be one that the
     /// compiler picks a branch of, whose test the check knows nothing of.
-    pub fn new(asked: &Asked, is_one: &fn(Node) -> bool) -> Option<Form> from asked {
+    pub fn new(asked: &Asked, is_one: &fn(Node) -> bool) -> Option<TestForm> from asked {
         let Asked(program:, file:, selection:, parents:, ..) = asked
         let (program:, file:, selection:) = (program: *program, file: *file, selection: *selection)
         let (ast:, text:) = (ast: asked.ast(), text: asked.text())
@@ -43,7 +43,7 @@ impl Form {
             let at = ast.tokens().span(text, keyword)
             if at.start() <= selection.start() && selection.end() <= at.end() ||
                     ast.span(text, node) == selection {
-                return Some(Form(program:, file:, node:, code: asked.code.as_ref()?, parents:))
+                return Some(TestForm(program:, file:, node:, code: asked.code.as_ref()?, parents:))
             }
         }
         None
@@ -83,11 +83,11 @@ impl Form {
 }
 
 /// What is written in the place of a form.
-pub struct Written { form: &Form, pieces: Vec<Piece> }
+pub struct Rewritten { form: &TestForm, pieces: Vec<Piece> }
 
-impl Written {
-    pub fn new(form: &Form) -> Written {
-        Written(form:, pieces: Vec.new(form.program.heap))
+impl Rewritten {
+    pub fn new(form: &TestForm) -> Rewritten {
+        Rewritten(form:, pieces: Vec.new(form.program.heap))
     }
 
     pub fn text(self: &mut Self, text: &Str) {
@@ -137,7 +137,7 @@ impl Written {
 
     /// Puts it where the form is, which `now` is once it is read again.
     pub fn put(self: Self, now: Node, rewrite: &mut Rewrite) {
-        Written(let form:, mut pieces:) = self.move()
+        Rewritten(let form:, mut pieces:) = self.move()
         let ast = form.ast()
         if Slot.of(ast, form.parents, form.node).is_apart(now) {
             let heap = form.program.heap
