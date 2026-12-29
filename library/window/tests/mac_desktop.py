@@ -493,9 +493,7 @@ def play_triangle(program, folder):
         program.act("resize", width, height)
         shows("with another size", width, height)
     program.act("close")
-    program.wait()
-    first = program.line()
-    said = [told for told in [first, *program.rest()] if not told.startswith("= ")]
+    said = [told for told in program.wait() if not told.startswith("= ")]
     check(said == [], f"the triangle says {said}")
 
 

@@ -687,8 +687,7 @@ def play_triangle(program):
         fail(f"the triangle ended as it was minimized, and said {program.rest()}")
     shows("after it was minimized", wanted=(width - 100, height - 100))
     program.post(WM_CLOSE)
-    program.wait()
-    said = program.rest()
+    said = program.wait()
     check(said == [], f"the triangle says {said}")
 
 

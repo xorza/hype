@@ -34,7 +34,8 @@ class Spoken:
     def __init__(self, *command, **options):
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **options)
         self.lines = queue.Queue()
-        threading.Thread(target=self.read, daemon=True).start()
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
 
     def read(self):
         for line in self.process.stdout:
@@ -78,5 +79,9 @@ class Spoken:
         check(said == [], f"told {said}, where nothing was done")
 
     def wait(self):
+        """Waits for its end, and gives what it said that nobody read."""
         code = self.process.wait(PATIENCE_S)
-        check(code == 0, f"the program ended with {code}, and said {self.rest()}")
+        self.reader.join(PATIENCE_S)
+        said = self.rest()
+        check(code == 0, f"the program ended with {code}, and said {said}")
+        return said
