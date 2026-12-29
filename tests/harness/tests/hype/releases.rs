@@ -260,7 +260,6 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     assert_eq!(remotes.hype(&["run", "app"]), gave(101, "", panicked));
 }
 
-/// A build is of what its manifests state, whatever was done to the cache since.
 /// What is kept beside the files of a repository has a name that none of them has.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -284,6 +283,7 @@ fn a_folder_of_a_repository_has_any_name() {
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", ""));
 }
 
+/// A build is of what its manifests state, whatever was done to the cache since.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_kept_file_that_was_changed_is_an_error() {
@@ -1214,7 +1214,6 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     assert_eq!(run(&second, &first), (End::Status(2), String::new()));
 }
 
-/// What was asked of a history is asked again where a tag is moved to other files.
 /// A panic names the release of its file, so a program is another by it, whatever changed that.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -1267,6 +1266,7 @@ fn a_program_names_the_release_that_it_is_built_of() {
     assert_eq!(built(), second);
 }
 
+/// What was asked of a history is asked again where a tag is moved to other files.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_tag_that_is_moved_has_another_history() {
@@ -1287,13 +1287,13 @@ fn a_tag_that_is_moved_has_another_history() {
             ("src/number.hype", &number("1")),
         ],
     );
-    let run = |hash: &str| {
-        let lib = format!(
-            "Package(name: \"mona.lib\", dependencies: (a: Git(url: \"https://example.org/a\", \
-             name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")))\n",
-            commit.id, commit.hash
-        );
-        let a = format!("a: {}, lib: Path(\"../lib\")", entry("a", "v1.0.0", hash));
+    let commit = format!(
+        "Git(url: \"https://example.org/a\", name: \"mona.a\", at: Commit(\"{}\"), hash: \"{}\")",
+        commit.id, commit.hash
+    );
+    let run_asking = |of_app: &str, of_lib: &str| {
+        let lib = format!("Package(name: \"mona.lib\", dependencies: (a: {of_lib}))\n");
+        let a = format!("a: {of_app}, lib: Path(\"../lib\")");
         remotes.write(&[
             ("lib/package.hon", &lib),
             ("lib/src/lib.hype", ""),
@@ -1302,16 +1302,26 @@ fn a_tag_that_is_moved_has_another_history() {
         ]);
         remotes.hype(&["run", "app"])
     };
+    let run = |hash: &str| run_asking(&entry("a", "v1.0.0", hash), &commit);
     let after = tagged("2");
     assert_eq!(run(&after).end, End::Status(2));
     // What the tag named is fetched again where it is not known.
     let cache = remotes.root.join("cache");
-    for kind in ["commits", "histories"] {
-        fs::remove_dir_all(cache.join(kind)).unwrap();
-    }
-    let found = run(&after);
+    let forget = || {
+        for kind in ["commits", "histories"] {
+            fs::remove_dir_all(cache.join(kind)).unwrap();
+        }
+    };
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
-    assert_eq!((found.end, &*found.stderr), (End::Status(2), fetching));
+    forget();
+    assert_eq!(run(&after), gave(2, "", fetching));
+    // Nor where something else is written there.
+    for kind in ["commits", "histories"] {
+        for file in fs::read_dir(cache.join(kind)).unwrap() {
+            fs::write(file.unwrap().path(), "maybe").unwrap();
+        }
+    }
+    assert_eq!(run(&after), gave(2, "", fetching));
     remotes.git(&folder, &["branch", "old"]);
     remotes.git(
         &folder,
@@ -1321,6 +1331,16 @@ fn a_tag_that_is_moved_has_another_history() {
     // It is moved, and what is stated is what it named before.
     fs::remove_dir_all(cache.join("histories")).unwrap();
     assert_eq!(run(&after), gave(2, "", ""));
+    // The manifest that asks for the tag is told of, whichever is asked for first.
+    let tag = entry("a", "v1.0.0", &after);
+    forget();
+    for (of_app, of_lib, by) in [(&tag, &commit, "app"), (&commit, &tag, "lib")] {
+        let error = format!(
+            "{fetching}{by}/package.hon: error: `https://example.org/a` at v1.0.0 holds something else \
+             than is stated\nnote: its hash is {beside}\nnote: and not {after}\n"
+        );
+        assert_eq!(run_asking(of_app, of_lib), gave(1, "", &error));
+    }
     fs::remove_dir_all(&cache).unwrap();
     let found = run(&after);
     assert_eq!(found.end, End::Status(1));

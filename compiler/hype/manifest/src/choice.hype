@@ -1,14 +1,17 @@
 //! Which release of each package a build takes: of those its manifests ask for the highest, as
-//! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). What it asks to be read is given by
-//! closures, so nothing here does I/O.
+//! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). It says what is to be read, and is given it, so nothing
+//! here does I/O.
 
-use choice.candidates.Candidates
-use choice.conflict.Conflict
+use choice.conflict.{Conflict, NODES_MAX}
 use choice.roots.{Fixed, Roots}
+use choice.settled.{Settled, SettledRelease, Taken}
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use folder_path.within
@@ -16,19 +19,33 @@ use package.Manifest
 use package_name.PackageName
 use release.{At, Origin, Release}
 
-/// The most packages of repositories a build reads, each at each commit it is asked for at.
-pub comptime NODES_MAX: usize = 1024
-
-/// The releases that a build asks for: `ask`, then `read`, and `settle` what that gives.
+/// The releases that a build asks for: `ask`, then `give` what is `wanted` until nothing is, and `settle`.
 export struct Choice {
-    pub heap: Heap,
-    pub fixed: Map<String, Fixed>,
+    heap: Heap,
+    fixed: Map<String, Fixed>,
     /// Each package asked for, at each commit it is, in the order they were.
-    pub nodes: Vec<Node>,
-    pub places: Map<Origin, usize>,
+    nodes: Vec<Node>,
+    /// How many of `nodes` were given.
+    given_count: usize,
+    places: Map<Origin, usize>,
     /// What `nodes` has of each name that is not fixed, all of one folder of one repository.
-    pub names: Map<String, Vec<usize>>,
+    names: Map<String, Vec<usize>>,
+    histories: Map<History, bool>,
 }
+
+/// A package to read, which the manifest `by` asks for.
+@derive(Copy)
+export struct Wanted { export origin: &Origin, export by: &Str }
+
+/// Whether the commit of the package `later` has that of `earlier` in its history, each by its place in the choice.
+@derive(Copy, Eq, Hash)
+export struct History { later: usize, earlier: usize }
+
+/// How far the choice came with what it was told.
+export enum Step { History(history: History), Settled(settled: Settled) }
+
+/// The one that is taken of the packages of a name, or what is to be told before that is known.
+enum Latest { Node(node: usize), History(history: History) }
 
 /// Who says where a package is from.
 @derive(Copy, Eq)
@@ -41,18 +58,18 @@ export enum Chooser {
 }
 
 /// A package of a repository at one commit.
-pub struct Node {
-    pub origin: Origin,
+struct Node {
+    origin: Origin,
     /// The name it declares, once its manifest is read, or that it is asked for by.
-    pub name: Option<PackageName>,
+    name: Option<PackageName>,
     /// The manifest that asks for it first, for a reader.
-    pub by: String,
+    by: String,
     /// What it depends on, in the order its manifest names it, once that is read.
-    pub needs: Vec<Need>,
+    needs: Vec<Need>,
 }
 
 /// What a package of a repository depends on, before the choice.
-pub enum Need {
+enum Need {
     Name(name: String),
     /// The package in another folder of the same repository, whose name its own manifest says.
     Neighbour(node: usize),
@@ -68,9 +85,6 @@ export struct Fetched {
     export path: String,
 }
 
-/// Why no choice is made: by what is asked, or as `E` says of what was not read.
-export enum Unchosen<E> { Conflict(conflict: Conflict), Unread(error: E) }
-
 impl Choice {
     /// A choice beside what `roots` has, whose pins are asked for first.
     export fn new(heap: Heap, roots: Roots) -> Result<Choice, Conflict> {
@@ -78,8 +92,10 @@ impl Choice {
             heap:,
             fixed: Map.new(heap),
             nodes: Vec.new(heap),
+            given_count: 0,
             places: Map.new(heap),
             names: Map.new(heap),
+            histories: Map.new(heap),
         )
         for (key: _, value: fixed) in &roots.fixed {
             if fixed is .Release(release:, by:) {
@@ -196,26 +212,117 @@ impl Choice {
         Ok(())
     }
 
-    /// Reads each package asked for, and what those ask for. `read` gives a package, which the manifest at its second
-    /// argument asks for.
-    export fn read<E>(
-        self: Self,
-        read: &mut fn(&Origin, &Str) -> Result<Fetched, E>,
-    ) -> Result<Candidates, Unchosen<E>> {
-        mut choice = self.move()
-        mut next = 0_usize
-        while next < choice.nodes.len() {
-            let node = &choice.nodes[next]
-            let fetched = match read(&node.origin, node.by.as_str()) {
-                Ok(fetched) => fetched.move(),
-                Err(error) => fail Unchosen.Unread(error.move()),
+    /// The next package to read, whose manifest may ask for others.
+    export fn wanted(self: &Self) -> Option<Wanted> {
+        (self.given_count < self.nodes.len()).then(|| self.wanted_at(self.given_count))
+    }
+
+    fn wanted_at(self: &Self, node: usize) -> Wanted {
+        let Node(origin:, by:, ..) = &self.nodes[node]
+        Wanted(origin:, by: by.as_str())
+    }
+
+    /// Takes what the package that is [`wanted`](Choice.wanted) states.
+    export fn give(self: &mut Self, fetched: &Fetched) -> Result<(), Conflict> {
+        assert(self.given_count < self.nodes.len())
+        self.follow(self.given_count, fetched)?
+        self.given_count += 1
+        Ok(())
+    }
+
+    /// Chooses among the releases of each name, once every package was given. What it asks for is [told](Choice.tell)
+    /// before it is asked to again: at most twice of each package that is asked for at a commit.
+    export fn settle(self: &Self) -> Result<Step, Conflict> {
+        assert(self.given_count == self.nodes.len())
+        let heap = self.heap
+        // In the order of the names.
+        mut latest: Vec<usize> = Vec.new(heap)
+        for (key: name, value: nodes) in &self.names {
+            match self.latest(name.as_str(), nodes.as_slice())? {
+                .Node(node) => latest.push(node),
+                .History(history) => return Step.History(history),
             }
-            if choice.follow(next, &fetched) is Err(conflict) {
-                fail Unchosen.Conflict(conflict.move())
-            }
-            next += 1
         }
-        Ok(Candidates(choice: choice.move()))
+        mut names: Map<String, Taken> = Map.new(heap)
+        for (key: name, value: fixed) in &self.fixed {
+            let taken = match fixed {
+                .Folder(node:, ..) => Taken.Folder(*node),
+                .Release(release:, ..) => match self.places.get(&release.origin) {
+                    Some(place) => Taken.Release(*place),
+                    None => { panic("a pin is asked for first") },
+                },
+            }
+            names.insert(String.from(heap, name.as_str()), taken).drop()
+        }
+        for (at: nth, item: (key: name, ..)) in self.names.iter().enumerate() {
+            names.insert(String.from(heap, name.as_str()), Taken.Release(latest[nth])).drop()
+        }
+        let taken = |name: &Str| match names.get(name) {
+            Some(taken) => *taken,
+            None => { panic("each name asked for is fixed or chosen") },
+        }
+        mut releases: Vec<SettledRelease> = Vec.new(heap)
+        for node in &self.nodes {
+            mut needs: Vec<Taken> = Vec.new(heap)
+            for need in &node.needs {
+                needs.push(match need {
+                    .Name(name) => taken(name.as_str()),
+                    .Neighbour(neighbour) => match &self.nodes[*neighbour].name {
+                        Some(name) => taken(name.text.as_str()),
+                        // Its manifest has errors.
+                        None => Taken.Release(*neighbour),
+                    },
+                })
+            }
+            releases.push(SettledRelease(origin: node.origin.copy(heap), needs: needs.move()))
+        }
+        Ok(Step.Settled(Settled(releases: releases.move(), names: names.move())))
+    }
+
+    /// The packages that a question is of, which are at two commits of one repository.
+    export fn asks_for(self: &Self, history: History) -> (later: Wanted, earlier: Wanted) {
+        (later: self.wanted_at(history.later), earlier: self.wanted_at(history.earlier))
+    }
+
+    export fn tell(self: &mut Self, history: History, holds: bool) {
+        self.histories.insert(history, holds).drop()
+    }
+
+    /// The one of `nodes`, those of the package `name`, that has all the others in its history: of
+    /// versions the highest.
+    fn latest(self: &Self, name: &Str, nodes: &[usize]) -> Result<Latest, Conflict> {
+        mut best = nodes[0]
+        for node in &nodes[1..] {
+            let history = History(later: best, earlier: *node)
+            let is_later = self.is_later(history) else { return Latest.History(history) }
+            if !is_later {
+                best = *node
+            }
+        }
+        // One before it may be of another branch.
+        for node in nodes {
+            if *node == best {
+                continue
+            }
+            let history = History(later: best, earlier: *node)
+            let is_later = self.is_later(history) else { return Latest.History(history) }
+            if !is_later {
+                fail Conflict.NoLatest(
+                    name: String.from(self.heap, name),
+                    first: self.nodes[*node].origin.at,
+                    second: self.nodes[best].origin.at,
+                )
+            }
+        }
+        Ok(Latest.Node(best))
+    }
+
+    /// `None` where it was not told yet, and versions do not say it.
+    fn is_later(self: &Self, history: History) -> Option<bool> {
+        match self.nodes[history.later].origin.at, self.nodes[history.earlier].origin.at {
+            .Tag(version), .Tag(other) => Some(version > other),
+            _, _ => self.histories.get(&history).map(|holds| *holds),
+        }
     }
 
     /// Asks for what the package at `node` depends on.

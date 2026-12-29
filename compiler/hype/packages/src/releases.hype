@@ -10,6 +10,7 @@ use core.vec.Vec
 use git.{CommitFiles, Git}
 use kept.Kept
 use load_error.LoadError
+use manifest.choice.Wanted
 use manifest.content_hash.ContentHash
 use manifest.content_list.ContentList
 use manifest.release.{At, CommitId, Origin}
@@ -155,18 +156,17 @@ impl Releases {
         Ok(self.fetch(&origin.repository, origin.at, Some(origin.hash), by)?.commit)
     }
 
-    /// Whether the commit of `origin` has that of `other`, of the same repository, in its history. `by` is
-    /// the manifest that asks for the first.
+    /// Whether the commit of `later` has that of `earlier`, of the same repository, in its history.
     pub fn holds{Clock, Env, Fs, Out, Processes}(
         self: &mut Self,
-        origin: &Origin,
-        other: &Origin,
-        by: &Str,
+        later: Wanted,
+        earlier: Wanted,
     ) -> Result<bool, LoadError> {
         let heap = self.heap
+        let Wanted(origin:, by:, ..) = later
         let repository = &origin.repository
         let commit = self.commit_of(origin, by)?
-        let other = self.commit_of(other, by)?
+        let other = self.commit_of(earlier.origin, earlier.by)?
         if self.open_cache()?.history(commit, other) is Some(holds) {
             return Ok(holds)
         }

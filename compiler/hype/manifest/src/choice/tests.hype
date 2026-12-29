@@ -4,9 +4,8 @@
 
 @when(test) module
 
-use choice.{Choice, Fetched, NODES_MAX, Unchosen}
-use choice.candidates.Candidates
-use choice.conflict.Conflict
+use choice.{Choice, Fetched, Wanted}
+use choice.conflict.{Conflict, NODES_MAX}
 use choice.roots.{Naming, Roots}
 use choice.settled.{Settled, Taken}
 use collections.interner.StrInterner
@@ -165,41 +164,36 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
             choice.ask(release, "package.hon")?
         }
     }
-    let candidates: Result<Candidates, Unchosen<&Str>> = choice.move().read(|origin, _| {
-        for package in packages {
-            if is_at(heap, package.package, origin) {
-                let one = written(package.package)
-                return Ok(
-                    fetched(heap, origin, manifest(heap, one.name, one.version, package.needs)),
-                )
-            }
+    while choice.wanted() is Some(Wanted(origin:, ..)) {
+        let package = packages.iter().find(|one| is_at(heap, one.package, origin)) else {
+            panic("no such package")
         }
-        fail "no such package"
-    })
-    held(
-        held(candidates.move())?.settle(
-            |later, earlier, _| Ok(match first_char(heap, later.at), first_char(heap, earlier.at) {
-                '3', '1' | '2' | 'v' => true,
-                '4', '1' => true,
-                '2', 'v' => true,
-                _, _ => false,
-            }),
-        ),
-    )
+        let one = written(package.package)
+        let stated = manifest(heap, one.name, one.version, package.needs)
+        choice.give(&fetched(heap, origin, stated.move()))?
+    }
+    loop {
+        match choice.settle()? {
+            .Settled(chosen) => return chosen.move(),
+            .History(history) => {
+                let (later:, earlier:) = choice.asks_for(history)
+                let later = first_char(heap, later.origin.at)
+                let holds = match later, first_char(heap, earlier.origin.at) {
+                    '3', '1' | '2' | 'v' => true,
+                    '4', '1' => true,
+                    '2', 'v' => true,
+                    _, _ => false,
+                }
+                choice.tell(history, holds)
+            },
+        }
+    }
 }
 
 /// A package that was read, which lies in no workspace.
 fn fetched(heap: Heap, origin: &Origin, manifest: Manifest) -> Fetched {
     let path = String.from(heap, "${manifest.name().package()}@${origin.at}/package.hon")
     Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move())
-}
-
-fn held<T>(said: Result<T, Unchosen<&Str>>) -> Result<T, Conflict> {
-    match said.move() {
-        Ok(given) => Ok(given.move()),
-        Err(.Conflict(conflict)) => fail conflict.move(),
-        Err(.Unread(error)) => { panic("${error}") },
-    }
 }
 
 /// The digit that a commit is written by, and `v` for a tag.
@@ -341,6 +335,28 @@ test "a commit is a minimum by its history" fn(heap: Heap) {
     }
 }
 
+test "a question of two commits has the manifest that asks for each" fn(heap: Heap) {
+    let root = manifest(heap, "root", "", "a#1 b@1.0.0")
+    mut choice = asking(heap, &root)
+    while choice.wanted() is Some(Wanted(origin:, ..)) {
+        let stated = if origin.repository.as_str() == "https://x.org/b" {
+            manifest(heap, "b", "1.0.0", "a@1.0.0")
+        } else {
+            manifest(heap, "a", "1.0.0", "")
+        }
+        assert(choice.give(&fetched(heap, origin, stated.move())) is Ok(_))
+    }
+    let history = match choice.settle() {
+        Ok(.History(history)) => history,
+        _ => panic("the versions do not say it"),
+    }
+    let (later:, earlier:) = choice.asks_for(history)
+    assert(first_char(heap, later.origin.at) == '1')
+    assert(later.by == "package.hon")
+    assert(first_char(heap, earlier.origin.at) == 'v')
+    assert(earlier.by == "b@v1.0.0/package.hon")
+}
+
 /// A choice with no folder and no pin, of what `root` depends on.
 fn asking(heap: Heap, root: &Manifest) -> Choice {
     let choice = Choice.new(heap, Roots.new(heap))
@@ -436,15 +452,19 @@ test "a commit is taken of no folder that has a version" fn(heap: Heap) {
 
 test "a release with an error needs nothing and stops nothing" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a!r/a@1.0.0 c@1.0.0")
-    let candidates = asking(heap, &root).read(
-        |origin, by| Ok(match origin.folder.as_str() {
+    mut choice = asking(heap, &root)
+    while choice.wanted() is Some(Wanted(origin:, by:)) {
+        let given = match origin.folder.as_str() {
             // Its neighbour `b` is the one with the error, and so is `c`.
             "a" => fetched(heap, origin, manifest(heap, "a", "1.0.0", "../b c@1.0.0")),
             _ => Fetched(manifest: None, workspace: String.new(heap), path: String.from(heap, by)),
-        }),
-    )
-    let candidates = held(candidates.move()) catch _ { panic("they fit") }
-    let chosen = held(candidates.settle(|_, _, _| Ok(false))) catch _ { panic("they fit") }
+        }
+        assert(choice.give(&given) is Ok(_))
+    }
+    let chosen = match choice.settle() {
+        Ok(.Settled(chosen)) => chosen.move(),
+        _ => panic("they fit"),
+    }
     assert(chosen.releases.len() == 3)
     assert(chosen.releases[0].needs.as_slice() == &[Taken.Release(2), Taken.Release(1)])
     assert(chosen.releases[1].needs.is_empty())
@@ -465,23 +485,23 @@ test "a path of the workspace is taken from its folder" fn(heap: Heap) {
     let ast = Ast.parse_hon(heap, text)
     let root = manifest(heap, "root", "", "a!r/all/in/a@1.0.0")
     mut folders = String.new(heap)
-    let candidates = asking(heap, &root).read(|origin, _| {
+    mut choice = asking(heap, &root)
+    while choice.wanted() is Some(Wanted(origin:, ..)) {
         folders.append("${origin.folder} ")
-        if origin.folder.as_str() != "all/in/a" {
-            let name = &origin.folder.as_str()[origin.folder.len() - 1..]
-            return Ok(fetched(heap, origin, manifest(heap, name, "1.0.0", "")))
-        }
-        let standing = Standing.Member(Some(&workspace))
-        let read = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
-        Ok(
+        let given = if origin.folder.as_str() == "all/in/a" {
+            let standing = Standing.Member(Some(&workspace))
+            let read = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
             Fetched(
                 manifest: read.move(),
                 workspace: String.from(heap, "all"),
                 path: String.from(heap, "package.hon"),
-            ),
-        )
-    })
-    assert(held(candidates.move()) is Ok(_))
+            )
+        } else {
+            let name = &origin.folder.as_str()[origin.folder.len() - 1..]
+            fetched(heap, origin, manifest(heap, name, "1.0.0", ""))
+        }
+        assert(choice.give(&given) is Ok(_))
+    }
     assert(errors.is_empty())
     assert(folders.as_str() == "all/in/a all/b all/in/c ")
 }
@@ -493,19 +513,16 @@ test "a build has so many packages and no more" fn(heap: Heap) {
         (count: NODES_MAX + 1, is_read: false),
     ] {
         let root = manifest(heap, "root", "", "p0!r/p0@1.0.0")
-        let read = asking(heap, &root).read(|origin, _| {
+        mut choice = asking(heap, &root)
+        mut given = Ok(())
+        while given is Ok(_) && choice.wanted() is Some(Wanted(origin:, ..)) {
             let nth = usize.parse(&origin.folder.as_str()[1..]) catch _ { panic("it is a number") }
             let next = String.from(heap, "../p${nth + 1}")
             let needs = if nth + 1 < *count { next.as_str() } else { "" }
-            Ok(fetched(heap, origin, manifest(heap, origin.folder.as_str(), "1.0.0", needs)))
-        })
-        match held(read.move()) {
-            Ok(_) => assert(*is_read),
-            Err(conflict) => {
-                assert(!*is_read)
-                assert(conflict == Conflict.TooMany)
-            },
+            let stated = manifest(heap, origin.folder.as_str(), "1.0.0", needs)
+            given = choice.give(&fetched(heap, origin, stated.move()))
         }
+        assert(given == (if *is_read { Ok(()) } else { Err(Conflict.TooMany) }))
     }
 }
 
@@ -521,11 +538,10 @@ test "a package is held to its name and its tag" fn(heap: Heap) {
         (name: "a", version: "", text: "`mona.a` at v1.0.0 states no version"),
     ]
     for one in &wrong {
-        let choice = asking(heap, &root)
-        let read = choice
-            .move()
-            .read(|origin, _| Ok(fetched(heap, origin, manifest(heap, one.name, one.version, ""))))
-        let conflict = match held(read.move()) {
+        mut choice = asking(heap, &root)
+        let Wanted(origin:, ..) = choice.wanted() else { panic("it is asked for") }
+        let given = fetched(heap, origin, manifest(heap, one.name, one.version, ""))
+        let conflict = match choice.give(&given) {
             Err(conflict) => conflict.move(),
             Ok(_) => { panic("it is refused") },
         }

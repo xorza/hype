@@ -1,10 +1,12 @@
-use choice.NODES_MAX
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.string.String
 use release.At
 use source.hidden_char.Untrusted
 use version.Version
+
+/// The most packages of repositories a build reads, each at each commit it is asked for at.
+pub comptime NODES_MAX: usize = 1024
 
 /// Manifests that ask for what cannot be given together.
 @derive(Eq)
