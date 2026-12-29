@@ -4,16 +4,17 @@
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, max}
+use core.cmp.{Ord, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use drive.check
 use drive.frame_errors.FrameErrors
-use drive.instances.{ReachedOf, reached_of}
+use drive.placing.{Placing, Room, RoomOf, Taken}
+use drive.reach.{ReachedOf, reached_of}
 use machine.tests.Checked
-use mir.{BlockId, Local, LocalId, Mir, RESULT}
+use mir.{BlockId, Local, LocalId, Mir}
 use mir.held.{Held, is_behind_address, wait_of}
 use program.Program
 use program.def.DefId
@@ -29,9 +30,9 @@ use program.ty.{ClosureTy, DynTy, TyId, TysId}
 use program.vtable.VTableId
 use source.source_file.file_of
 use syntax.node.NodeId
-use types.frame.{STATE, given, is_lent, names_room, param_offset, placed, result_offset, room}
+use types.frame.{STATE, given, is_lent, names_room, param_offset, placed, result_offset}
 use types.layouts.{known_layout, lay_out, layout}
-use value.layout.{EMPTY, Layout, POINTER, rounded_up}
+use value.layout.{EMPTY, Layout, POINTER}
 
 /// The largest value that is copied out of the frame as a run goes on and back as it waits. A larger
 /// one stays there.
@@ -121,13 +122,6 @@ struct Going { instance: InstanceId, node: NodeId }
 /// A call that waits, of a body whose frame is being laid out.
 @derive(Copy)
 struct Awaited { of: WaitOf, params: TysId, args: usize, node: NodeId }
-
-/// The room of a local or of a wait, to be placed.
-@derive(Copy)
-struct Room { layout: Layout, of: RoomOf }
-
-@derive(Copy, Eq)
-enum RoomOf { Local(local: LocalId), Wait(nth: usize) }
 
 /// That something has no layout, as an error says.
 @derive(Copy)
@@ -560,75 +554,6 @@ impl Framer {
             }
         }
         Ok(largest)
-    }
-}
-
-/// The bytes of a frame that are given to a room.
-@derive(Copy)
-struct Taken { of: RoomOf, start: u64, end: u64 }
-
-/// The rooms of one frame, as they are placed.
-struct Placing {
-    held: &Held,
-    apart: &Vec<BitSet<Local>>,
-    /// The locals that stay in their rooms.
-    stays: &BitSet<Local>,
-    result: Slot,
-    result_size: u64,
-    taken: Vec<Taken>,
-}
-
-impl Placing {
-    /// Gives a room the first bytes that none it is apart from has, or `None` past the most there are.
-    fn place(self: &mut Self, room: Room) -> Option<u64> {
-        let Layout(size:, align:) = room.layout
-        mut start = rounded_up(STATE.size, align)?
-        // Each round goes past one that is taken.
-        loop {
-            let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
-            let next = self.taken_at(room.of, start, start + size) else { break }
-            start = rounded_up(next, align)?
-        }
-        self.taken.push(Taken(of: room.of, start:, end: start + size))
-        Some(start)
-    }
-
-    /// The end of one that lies on the bytes from `start` to `end`, and is apart from `of`.
-    fn taken_at(self: &Self, of: RoomOf, start: u64, end: u64) -> Option<u64> {
-        // The result is copied from where it was made.
-        if of == RoomOf.Local(RESULT) {
-            let result_end = self.result.offset + self.result_size
-            if self.result.offset < end && start < result_end {
-                return Some(result_end)
-            }
-        }
-        for taken in &self.taken {
-            if taken.start < end && start < taken.end && self.are_apart(of, taken.of) {
-                return Some(taken.end)
-            }
-        }
-        None
-    }
-
-    fn are_apart(self: &Self, a: RoomOf, b: RoomOf) -> bool {
-        match a, b {
-            .Local(a), .Local(b) => {
-                self.apart[a.index()].contains(b) ||
-                    self.held.waits
-                        .iter()
-                        .any(|wait| wait.locals.contains(a) && wait.locals.contains(b))
-            },
-            .Local(local), .Wait(nth) => self.is_at(local, nth),
-            .Wait(nth), .Local(local) => self.is_at(local, nth),
-            // One is over before the next.
-            .Wait(..), .Wait(..) => false,
-        }
-    }
-
-    /// Whether a local is in its room as the call of a wait is made or runs.
-    fn is_at(self: &Self, local: LocalId, nth: usize) -> bool {
-        let wait = &self.held.waits[nth]
-        wait.locals.contains(local) || (self.stays.contains(local) && wait.named.contains(local))
     }
 }
 

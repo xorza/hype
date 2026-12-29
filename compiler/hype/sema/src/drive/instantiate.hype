@@ -1,0 +1,245 @@
+//! The body of one instance, made from that of its function, or checked for its arguments.
+
+use check.definition.check_body
+use check.impl_constant.put_constants
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
+use mir.{Mir, keep_mir}
+use mir.operators.{of_drop, of_operator}
+use mir.prepare.prepare
+use program.Program
+use program.body_state.BodyState
+use program.def.DefId
+use program.defs.Made
+use program.error.SemaError
+use program.error.instance_error.InstanceError
+use program.goal.Bounds
+use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.layouts.NO_BOUNDS
+use program.lazy.Lazy
+use program.progress.Part
+use program.reported.Reported
+use program.signature.{FnTypes, Signature}
+use program.trait_ref.BoundsOf
+use program.ty.{ArgsId, TyKind, TysId}
+use program.used_effect.written_count
+use types.closure.{fill_closure, subst_tys}
+use types.fill.{fill, is_broken}
+use types.layouts.layout
+use types.ownership.is_unsized
+use types.solve.builtin_operator
+use types.subst.{subst, subst_args}
+
+/// Makes the body of `instance`, of a generic function that is checked, and its signature: the function's
+/// with the arguments put in, that of the instance alone where the function reflects, or
+/// what the compiler supplies. An error where the function or a type among the arguments
+/// has one, which is reported.
+pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result<(), Reported> {
+    let Instance(args:, ..) = program.instances[instance]
+    for nth in 0..program.types.args[args].len() {
+        if program.types.args[args][nth] is .Ty(ty) {
+            fill(program, ty, &NO_BOUNDS)
+        }
+    }
+    // The fields of a type may name a value that runs the instance itself, and has made it then.
+    match program.instances.body(instance) {
+        .Named => { },
+        .Made(_) => return Ok(()),
+        .Failed(reported) => fail reported,
+        .Checking(_) => panic("what is being checked is not made anew"),
+    }
+    let made = make_body(program, instance)
+    if made is Err(reported) {
+        program.instances.give_up(instance, reported)
+    }
+    made
+}
+
+fn make_body(program: &mut Program, instance: InstanceId) -> Result<(), Reported> {
+    let called = program.instances[instance]
+    let Instance(def:, args:) = called
+    for nth in 0..program.types.args[args].len() {
+        if program.types.args[args][nth] is .Ty(ty) && is_broken(program, ty, &NO_BOUNDS) {
+            fail program.assert_reported()
+        }
+    }
+    let signature = signature_with(program, def, args)?
+    // The body of one whose head is wrong says less than was written.
+    if signature.holds_error(&program.types) ||
+            program.traits.unread_bounds.iter().any(|bound| bound.of == BoundsOf.Def(def)) {
+        fail program.assert_reported()
+    }
+    let passed = signature.of_types(
+        FnTypes(params: passed_params(program, signature), ret: signature.ret),
+    )
+    let is_own = !is_supplied(program, called) &&
+        program.defs.bodies[def] == Lazy.Done(Ok(BodyState.OfEachInstance))
+    if is_own {
+        let own = declare_own(program, instance, signature)
+        program.instances.begin(instance, passed)
+        check_own(program, instance, own)
+    } else {
+        write_body(program, instance, signature, passed)
+    }
+}
+
+/// Whether the compiler writes the body of `called`, whatever its function has: that of `drop_in_place`, and of
+/// what a number has of the traits of its operators.
+local fn is_supplied(program: &Program, called: Instance) -> bool {
+    program.intrinsics.drop_in_place() == Some(called.def) ||
+        builtin_operator(program, called) is Some(_)
+}
+
+/// Checks the body of `instance`, which is that of `own`. What is wrong with it is told to be so in the
+/// instance. The body of a function that reflects asks what a type parameter is, so there is no one body of
+/// it, as Zig checks a generic function
+/// ([Generic Data Structures](https://ziglang.org/documentation/master/#Generic-Data-Structures)).
+fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Reported> {
+    let start = program.told.errors().len()
+    check_body(program, own)
+    program.told.in_instance(instance, start)
+    match program.defs.bodies[own] {
+        .Done(Ok(_)) => Ok(()),
+        .Done(Err(reported)) => fail reported,
+        _ => panic("it was checked"),
+    }
+}
+
+/// Writes the body of `instance`, of a function of `signature`, to which a call passes what `passed` says: the
+/// generic one with the arguments put in, or what the compiler supplies.
+fn write_body(
+    program: &mut Program,
+    instance: InstanceId,
+    signature: Signature,
+    passed: Signature,
+) -> Result<(), Reported> {
+    let called = program.instances[instance]
+    let Instance(def:, args:) = called
+    let at = program.defs[def].node
+    mut mir = if program.intrinsics.drop_in_place() == Some(def) {
+        let pointer = program.types.lists[signature.params][0]
+        of_drop(program.heap, pointer, signature.ret, at)
+    } else if builtin_operator(program, called) is Some(_) {
+        let params = &program.types.lists[signature.params]
+        of_operator(program.heap, called, params, signature.ret, at)
+    } else {
+        let generic = program.instances.generic(def) else { fail program.assert_reported() }
+        mut mir = generic.copied(program.heap)
+        mir.substitute(program, args)
+        if holds_too_large(program, &mir) {
+            let error = SemaError.Instance(InstanceError.InstanceHoldsTooLarge(instance))
+            fail program.report(error)
+        }
+        mir.move()
+    }
+    put_constants(program, &mut mir, def)?
+    prepare(program, &mir, def)?
+    mir.keep_erased(program)
+    keep_mir(program, instance, mir.move(), passed)
+    Ok(())
+}
+
+/// Whether a body holds or measures a type that is [too large](TyFacts.is_too_large), as one of a generic
+/// function may once the arguments are put in, or makes a closure whose captures are.
+fn holds_too_large(program: &mut Program, mir: &Mir) -> bool {
+    for local in &mir.locals {
+        if program.types[local.ty] is .Closure(..) && fill_closure(program, local.ty) is Err(_) {
+            return true
+        }
+    }
+    mir.locals.iter().any(|local| program.types.facts(local.ty).is_too_large()) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).is_too_large(),
+            _ => false,
+        })
+}
+
+/// The parameters of an instance of `signature` as a call passes them: `()` stands for the
+/// implementation of an effect that has no bytes, as the function knows all there is of it
+/// by its type.
+fn passed_params(program: &mut Program, signature: Signature) -> TysId {
+    mut params = Vec.from_slice(program.heap, &program.types.lists[signature.params])
+    let first = written_count(program, signature)
+    for nth in first..params.len() {
+        let pointee = program.pointee(params[nth])
+        fill(program, pointee, &NO_BOUNDS)
+        if !is_unsized(program, pointee) &&
+                (match layout(program, pointee) {
+                    Some(of) => of.size == 0,
+                    None => false,
+                }) {
+            params[nth] = program.types.intern(TyKind.Unit)
+        }
+    }
+    program.types.lists.intern(params.as_slice())
+}
+
+/// Checks each default that reflects for the type of each impl of `part` that takes it, called or not:
+/// the impl states that the function holds for the type, as a derive of it does. One of an
+/// impl with generic parameters is checked where an instance of it is reached. It starts at the one at
+/// `from`, and gives the one it stopped before, as `pause` said, asked before each.
+local fn check_defaults(
+    program: &mut Program,
+    part: Part,
+    from: usize,
+    pause: &mut fn() -> bool,
+) -> Option<usize> {
+    for nth in from..program.instances.defaults_taken.len() {
+        if pause() {
+            return Some(nth)
+        }
+        let DefaultTaken(item:, args:, at:) = program.instances.defaults_taken[nth]
+        let module = program.sources.module_of(at.file) else { panic("an impl is in a module") }
+        if !part.has(program, program.sources.modules[module].package) {
+            continue
+        }
+        // One of what the compiler brings is not checked yet.
+        if program.defs.bodies[item] == Lazy.Pending {
+            check_body(program, item)
+        }
+        // One with parameters of its own holds for no arguments but a call's.
+        if program.defs.generics[item].len() != program.types.args[args].len() ||
+                program.defs.bodies[item] != Lazy.Done(Ok(BodyState.OfEachInstance)) {
+            continue
+        }
+        let instance = program.instances.name(Instance(def: item, args:))
+        program.instances.reach(instance, Caller(instance: None, at:))
+        if program.instances.body(instance) is .Named {
+            // What is wrong with it is reported.
+            let _ = instantiate(program, instance)
+        }
+    }
+    None
+}
+
+/// The signature of `def` with the arguments `args` put in, or the error it is.
+local fn signature_with(
+    program: &mut Program,
+    def: DefId,
+    args: ArgsId,
+) -> Result<Signature, Reported> {
+    let signature = match program.defs.signatures[def] {
+        .Done(signature) => signature?,
+        _ => { panic("the signatures are read before an instance is made") },
+    }
+    let bounds = Bounds.InForce(NO_BOUNDS)
+    let params = subst_tys(program, signature.params, args, bounds)
+    Ok(signature.of_types(FnTypes(params:, ret: subst(program, signature.ret, args, bounds))))
+}
+
+/// Declares the function with no generic parameters, of `signature`, whose body is that of `instance`, of
+/// one that reflects.
+local fn declare_own(program: &mut Program, instance: InstanceId, signature: Signature) -> DefId {
+    let Instance(def:, args:) = program.instances[instance]
+    let trait_fn = match program.defs.trait_fns.get(&def) {
+        Some(of_trait) => {
+            let Instance(def:, args: given) = *of_trait
+            Some(Instance(def:, args: subst_args(program, given, args, Bounds.InForce(NO_BOUNDS))))
+        },
+        None => None,
+    }
+    let own = program.make_def(program.defs[def], Made.Copy(of: instance, trait_fn:))
+    program.defs.signatures[own] = Lazy.Done(Ok(signature))
+    own
+}

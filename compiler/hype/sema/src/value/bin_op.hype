@@ -4,10 +4,12 @@ use core.fmt.Show
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
-use syntax.number_type.{FloatType, IntType}
+use syntax.number_type.{FloatType, IntType, NumberType}
+use value.conversion.{Conversion, ConvertTy}
 use value.{f32_of, half, int}
-use value.nan.one_nan
+use value.nan.{is_nan, one_nan, quiet}
 use value.panic_kind.PanicKind
+use value.un_op.{UnOp, mul_add}
 
 /// An operator of two values that evaluates both.
 @derive(Copy, Eq, Hash, Show)
@@ -334,4 +336,51 @@ test "a float operation follows IEEE 754" {
         assert(wide(*op, nan, nan) == *unordered)
     }
     assert(wide(BinOp.Eq, 0.0, -0.0) == 1)
+}
+
+test "a NaN that is computed has the same bits on every host" {
+    let types = [
+        (ty: FloatType.F16, one: 0x3c00_u64, sign: 0x8000_u64, signals: 0xfc01_u64),
+        (ty: FloatType.F32, one: 0x3f80_0000, sign: 0x8000_0000, signals: 0xff80_0001),
+        (
+            ty: FloatType.F64,
+            one: 0x3ff0_0000_0000_0000,
+            sign: 0x8000_0000_0000_0000,
+            signals: 0xfff0_0000_0000_0001,
+        ),
+    ]
+    for (ty:, one:, sign:, signals:) in &types {
+        let nan = quiet(*ty)
+        assert(BinOp.Div.eval_float(*ty, 0, 0) == nan)
+        for op in &[BinOp.Add, BinOp.Sub, BinOp.Mul, BinOp.Div] {
+            assert(op.eval_float(*ty, *signals, *one) == nan)
+            assert(op.eval_float(*ty, *one, nan | *sign) == nan)
+        }
+        assert(UnOp.Sqrt.eval_float(*ty, *one | *sign) == nan)
+        for op in &[UnOp.Sqrt, UnOp.Floor, UnOp.Ceil, UnOp.Trunc] {
+            assert(op.eval_float(*ty, *signals) == nan)
+        }
+        assert(mul_add(*ty, *one, *signals, *one) == nan)
+        // A negation turns the sign of any, and a number to its own type is as it was.
+        assert(UnOp.Neg.eval_float(*ty, nan) == nan | *sign)
+        assert(UnOp.Neg.eval_float(*ty, *signals) == *signals ^ *sign)
+        assert(converted(*ty, *ty, *signals) == *signals)
+        for (ty: to, ..) in &types {
+            if to != ty {
+                assert(converted(*ty, *to, *signals) == quiet(*to))
+            }
+        }
+        // What is no NaN stays, an infinity too.
+        let infinite = BinOp.Div.eval_float(*ty, *one, 0)
+        assert(!is_nan(*ty, infinite))
+        assert(is_nan(*ty, infinite + 1))
+        assert(BinOp.Add.eval_float(*ty, infinite, *one) == infinite)
+    }
+}
+
+@when(test)
+fn converted(from: FloatType, to: FloatType, bits: u64) -> u64 {
+    let to = ConvertTy.Number(NumberType.Float(to))
+    let given = Conversion.Exact.eval(ConvertTy.Number(NumberType.Float(from)), to, bits)
+    given catch _ { panic("a NaN is one of every type") }
 }

@@ -1,22 +1,25 @@
 //! What a result refers to, as comptime keeps it.
 
 use core.cmp.{Eq, Ord, max}
+use core.convert.From
 use core.hash.Hash
+use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.set.Set
+use core.string.String
 use core.vec.Vec
-use machine.{BlockData, Unkept}
 use machine.memory.Memory
 use machine.pointer.{Pointer, product}
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
-use program.ty.TyId
+use program.ty.{TyId, TyKind}
 use syntax.node.Mutability
 use syntax.number_type.IntType
 use types.layouts.{array_len, elem, field_slot, known_layout, repr, variant_field_slot}
+use value.Value
 use value.layout.Layout
 use value.scalar.{PAIR_SECOND, Scalar}
 use value.undefined.Undefined
@@ -301,4 +304,94 @@ impl Kept {
         let bytes = self.memory.copied_out(part.start, part.size)?
         Ok(Constant(bytes: bytes.move(), links: links.move()))
     }
+}
+
+/// What the function called first returned, as comptime keeps it.
+pub enum Returned {
+    /// A number, a `bool` or `()`.
+    Value(value: Value),
+    /// The text of a `&Str`, wherever it lies.
+    Text(value: String),
+    /// A value whose references are all to data of the program, or to blocks of the heap that were
+    /// not freed. `blocks` are the program's next globals, in their order: each refers to those
+    /// before it alone.
+    /// `kept` are the types of the values in the blocks, each once.
+    Constant(value: Constant, blocks: Vec<BlockData>, kept: Vec<TyId>),
+}
+
+/// Why comptime keeps nothing of what the function called first returned.
+@derive(Copy, Eq)
+pub enum Unkept {
+    Undefined(value: Undefined),
+    /// It refers to a function or to a table of them, which no data stands for.
+    Reference,
+    /// It holds the address of a pointer, which no number is known for.
+    Address,
+    /// It refers to a block of the heap by a pointer or by a `&mut`, as what frees one does.
+    Held,
+}
+
+impl From<Undefined> for Unkept {
+    fn from(what: Undefined) -> Self {
+        Unkept.Undefined(what)
+    }
+}
+
+/// What the result refers to of a block of the heap, from the block's start on, as data.
+pub struct BlockData { pub align: u64, pub data: Constant }
+
+/// The result of the type `ty` that lies at `at`, as comptime keeps it.
+local fn kept_result(
+    program: &Program,
+    memory: &Memory,
+    at: Pointer,
+    ty: TyId,
+) -> Result<Returned, Unkept> {
+    // A closure's type is of the body it is written in alone.
+    if program.types.facts(ty).holds_closure {
+        fail Unkept.Reference
+    }
+    match repr(program, ty) {
+        .Scalar(.Pointer) | .Pair(..) | .Aggregate => { },
+        .Scalar(scalar) => {
+            if memory.has_pointers(at, known_layout(program, ty).size) {
+                fail Unkept.Address
+            }
+            let raw = memory.read(at, scalar.size())?
+            let bits = scalar.read(raw) else { fail Unkept.Undefined(Undefined.Invalid) }
+            return Ok(Returned.Value(scalar.value(bits)))
+        },
+    }
+    let kept = Kept.new(memory, program, at, ty)?
+    let value = kept.value()?
+    if text_of(program, memory, ty, at)? is Some(text) {
+        return Ok(Returned.Text(text.move()))
+    }
+    Ok(
+        Returned.Constant(
+            value: value.move(),
+            blocks: kept.blocks()?,
+            kept: Vec.from_slice(program.heap, kept.types()),
+        ),
+    )
+}
+
+/// The text that the result of the type `ty`, which lies at `at`, refers to, where it is a `&Str`.
+fn text_of(
+    program: &Program,
+    memory: &Memory,
+    ty: TyId,
+    at: Pointer,
+) -> Result<Option<String>, Undefined> {
+    let is_text = match program.types[ty] {
+        .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
+        _ => false,
+    }
+    if !is_text {
+        return Ok(None)
+    }
+    let start = memory.read_pointer(at)?
+    let len = memory.read(at.moved(PAIR_SECOND)?, Scalar.Int(IntType.Usize).size())?
+    // Code that is `unsafe` may give other bytes.
+    Ok(Str.from_bytes(memory.bytes(start, len)?).map(|text| String.from(program.heap, text)))
 }

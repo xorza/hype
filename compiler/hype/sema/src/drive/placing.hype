@@ -1,0 +1,88 @@
+//! Where each room of a frame lies in it.
+
+use collections.bit_set.BitSet
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use mir.{Local, LocalId, RESULT}
+use mir.held.Held
+use program.layouts.Slot
+use types.frame.STATE
+use value.layout.{Layout, rounded_up}
+
+/// The room of a local or of a wait, to be placed.
+@derive(Copy)
+local struct Room { local layout: Layout, local of: RoomOf }
+
+@derive(Copy, Eq)
+local enum RoomOf { Local(local: LocalId), Wait(nth: usize) }
+
+/// The bytes of a frame that are given to a room.
+@derive(Copy)
+local struct Taken { local of: RoomOf, local start: u64, local end: u64 }
+
+/// The rooms of one frame, as they are placed.
+local struct Placing {
+    local held: &Held,
+    local apart: &Vec<BitSet<Local>>,
+    /// The locals that stay in their rooms.
+    local stays: &BitSet<Local>,
+    local result: Slot,
+    local result_size: u64,
+    local taken: Vec<Taken>,
+}
+
+impl Placing {
+    /// Gives a room the first bytes that none it is apart from has, or `None` past the most there are.
+    local fn place(self: &mut Self, room: Room) -> Option<u64> {
+        let Layout(size:, align:) = room.layout
+        mut start = rounded_up(STATE.size, align)?
+        // Each round goes past one that is taken.
+        loop {
+            let (layout: _, offset: _) = Layout(size: start, align: 1).extend(room.layout)?
+            let next = self.taken_at(room.of, start, start + size) else { break }
+            start = rounded_up(next, align)?
+        }
+        self.taken.push(Taken(of: room.of, start:, end: start + size))
+        Some(start)
+    }
+
+    /// The end of one that lies on the bytes from `start` to `end`, and is apart from `of`.
+    fn taken_at(self: &Self, of: RoomOf, start: u64, end: u64) -> Option<u64> {
+        // The result is copied from where it was made.
+        if of == RoomOf.Local(RESULT) {
+            let result_end = self.result.offset + self.result_size
+            if self.result.offset < end && start < result_end {
+                return Some(result_end)
+            }
+        }
+        for taken in &self.taken {
+            if taken.start < end && start < taken.end && self.are_apart(of, taken.of) {
+                return Some(taken.end)
+            }
+        }
+        None
+    }
+
+    fn are_apart(self: &Self, a: RoomOf, b: RoomOf) -> bool {
+        match a, b {
+            .Local(a), .Local(b) => {
+                self.apart[a.index()].contains(b) ||
+                    self.held.waits
+                        .iter()
+                        .any(|wait| wait.locals.contains(a) && wait.locals.contains(b))
+            },
+            .Local(local), .Wait(nth) => self.is_at(local, nth),
+            .Wait(nth), .Local(local) => self.is_at(local, nth),
+            // One is over before the next.
+            .Wait(..), .Wait(..) => false,
+        }
+    }
+
+    /// Whether a local is in its room as the call of a wait is made or runs.
+    fn is_at(self: &Self, local: LocalId, nth: usize) -> bool {
+        let wait = &self.held.waits[nth]
+        wait.locals.contains(local) || (self.stays.contains(local) && wait.named.contains(local))
+    }
+}

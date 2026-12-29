@@ -1729,10 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 36. Moves: `drive/`, `value/`
-
-- [ ] `drive/reach.hype`, `instantiate.hype` and `placing.hype`, and the exceptions of `layers.rs` with them. The test of `value/nan.hype` goes to `value/bin_op.hype`. `Returned`, `Unkept`, `BlockData`, `result` and `text_of` go to `machine/kept.hype`.
-
 ## Batch 37. Frames, and the steps of a run
 
 Files: `sema/drive/{frame,placing}.hype`, `machine.hype`, `value.hype`. Needs batches 4 and 36. **C** for the time of a frame.

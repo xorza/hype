@@ -17,7 +17,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use drive.instances.reach_instances
+use drive.reach.reach_instances
 use hir.{Expr, ExprId}
 use machine.{Machine, Outcome}
 use mir.{Mir, keep_mir}

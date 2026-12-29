@@ -3,22 +3,21 @@ use core.convert.From
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
-use core.string.String
 use core.vec.Vec
 use machine.allocation.SlotId
-use machine.kept.Kept
+use machine.kept.{Returned, Unkept, kept_result}
 use machine.memory.Memory
 use machine.pointer.{Pointer, product}
 use machine.stack.Full
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
-use program.comptime_value.{Constant, LinkTarget}
+use program.comptime_value.LinkTarget
 use program.def.DefId
 use program.instance.{InstanceId, instance}
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use program.vtable.VTableId
 use source.location.Location
 use syntax.node.NodeId
@@ -29,7 +28,6 @@ use types.layouts.{
 }
 use types.ownership.is_unsized
 use types.vtable.vtable
-use value.Value
 use value.conversion.ConvertTy
 use value.layout.Layout
 use value.panic_kind.PanicKind
@@ -59,40 +57,6 @@ pub struct Machine {
     /// Where the result of the function called first is, once it returned.
     result: Option<Pointer>,
 }
-
-/// What the function called first returned, as comptime keeps it.
-pub enum Returned {
-    /// A number, a `bool` or `()`.
-    Value(value: Value),
-    /// The text of a `&Str`, wherever it lies.
-    Text(value: String),
-    /// A value whose references are all to data of the program, or to blocks of the heap that were
-    /// not freed. `blocks` are the program's next globals, in their order: each refers to those
-    /// before it alone.
-    /// `kept` are the types of the values in the blocks, each once.
-    Constant(value: Constant, blocks: Vec<BlockData>, kept: Vec<TyId>),
-}
-
-/// Why comptime keeps nothing of what the function called first returned.
-@derive(Copy, Eq)
-pub enum Unkept {
-    Undefined(value: Undefined),
-    /// It refers to a function or to a table of them, which no data stands for.
-    Reference,
-    /// It holds the address of a pointer, which no number is known for.
-    Address,
-    /// It refers to a block of the heap by a pointer or by a `&mut`, as what frees one does.
-    Held,
-}
-
-impl From<Undefined> for Unkept {
-    fn from(what: Undefined) -> Self {
-        Unkept.Undefined(what)
-    }
-}
-
-/// What the result refers to of a block of the heap, from the block's start on, as data.
-pub struct BlockData { pub align: u64, pub data: Constant }
 
 @derive(Copy)
 struct Frame {
@@ -704,52 +668,8 @@ impl Machine {
 
     /// What the function called first returned, of the type `ty`.
     pub fn result(self: &Self, ty: TyId) -> Result<Returned, Unkept> {
-        let program = self.program
-        // A closure's type is of the body it is written in alone.
-        if program.types.facts(ty).holds_closure {
-            fail Unkept.Reference
-        }
         let at = self.result else { panic("the function called first returned") }
-        let size = Machine.size(program, ty)
-        match repr(program, ty) {
-            .Scalar(.Pointer) | .Pair(..) | .Aggregate => { },
-            .Scalar(scalar) => {
-                if self.memory.has_pointers(at, size) {
-                    fail Unkept.Address
-                }
-                let raw = self.memory.read(at, scalar.size())?
-                let bits = scalar.read(raw) else { fail Unkept.Undefined(Undefined.Invalid) }
-                return Ok(Returned.Value(scalar.value(bits)))
-            },
-        }
-        let kept = Kept.new(&self.memory, program, at, ty)?
-        let value = kept.value()?
-        if self.text_of(ty, at)? is Some(text) {
-            return Ok(Returned.Text(text.move()))
-        }
-        Ok(
-            Returned.Constant(
-                value: value.move(),
-                blocks: kept.blocks()?,
-                kept: Vec.from_slice(program.heap, kept.types()),
-            ),
-        )
-    }
-
-    /// The text that the result of the type `ty`, which lies at `at`, refers to, where it is a `&Str`.
-    fn text_of(self: &Self, ty: TyId, at: Pointer) -> Result<Option<String>, Undefined> {
-        let program = self.program
-        let is_text = match program.types[ty] {
-            .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
-            _ => false,
-        }
-        if !is_text {
-            return Ok(None)
-        }
-        let start = self.memory.read_pointer(at)?
-        let bytes = self.memory.bytes(start, self.second_word_at(at)?)?
-        // Code that is `unsafe` may give other bytes.
-        Ok(Str.from_bytes(bytes).map(|text| String.from(program.heap, text)))
+        kept_result(self.program, &self.memory, at, ty)
     }
 
     fn assign(self: &mut Self, body: Body, place: Place, value: Rvalue) -> Result<(), Stop> {

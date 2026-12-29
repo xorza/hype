@@ -18,15 +18,15 @@ const LAYERS: [&str; 11] = [
 /// Each use of a later module, by the module that has it.
 const UP: [(&str, &str); 15] = [
     // The value that a name stands for is computed as it is asked for, by functions checked first.
-    ("check.comptime_value", "drive.instances"),
-    ("check.impl_constant", "drive.instances"),
+    ("check.comptime_value", "drive.reach"),
+    ("check.impl_constant", "drive.instantiate"),
     // The tables hold what the later modules make.
     ("program", "mir"),
     ("program.cursor", "hir"),
     ("program.frame", "mir"),
     ("program.instances", "mir"),
     ("program.local", "hir"),
-    ("program.progress", "drive.instances"),
+    ("program.progress", "drive.reach"),
     ("program.record", "hir"),
     // What a declaration writes names a value.
     ("resolve.reflection", "check.comptime_value"),

@@ -13,7 +13,7 @@ use core.string.String
 use core.vec.Vec
 use drive.entry.entries
 use drive.frame.{lay_out_frames, leave_out_frames}
-use drive.instances.check_defaults
+use drive.instantiate.check_defaults
 use drive.read.{in_order, read_program}
 use mir.dump.append_bodies
 use program.Program
