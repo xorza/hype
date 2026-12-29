@@ -169,6 +169,8 @@ impl Liveness {
             order => order,
         })
         mut live = LiveRuns(runs: Vec.new(heap), of_locals: Vec.new(heap))
+        live.runs.reserve(self.found.len())
+        live.of_locals.reserve(self.mir.locals.len())
         mut next = 0_usize
         for local in self.mir.locals.ids() {
             let start = live.runs.len()

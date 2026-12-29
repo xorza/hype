@@ -58,12 +58,15 @@ impl Solved {
             }
         })
         mut loan_starts = Vec.new(heap)
+        loan_starts.reserve(mir.locals.len() + 1)
+        mut next = 0_usize
         for local in mir.locals.ids() {
-            loan_starts.push(
-                ordered.as_slice().count_before(|loan| loan.place.local.index() < local.index()),
-            )
+            loan_starts.push(next)
+            while next < ordered.len() && ordered[next].place.local == local {
+                next += 1
+            }
         }
-        loan_starts.push(ordered.len())
+        loan_starts.push(next)
         mut loans: Table<Loan> = Table.new(heap)
         mut loan_at = Map.new(heap)
         mut two_phase = Map.new(heap)
