@@ -10,7 +10,7 @@ use draft.Draft
 use ir.function.{End, Origin}
 use ir.variable.{Named, Reach, Variable}
 use rows.{CodeCall, CodePlace, Rows}
-use scopes.{Scopes, Shown}
+use scopes.{CodeScope, Scopes, Shown}
 use source.span.Span
 
 test "a scope is a block with a variable or a call that stands in the place of one" fn(heap: Heap) {
@@ -86,22 +86,23 @@ test "a scope is a block with a variable or a call that stands in the place of o
     assert(scopes.list.len() == expected.len())
     for nth in 0..expected.len() {
         let (above:, is_call:, code:, body_end:) = expected[nth]
-        assert(scopes.list[nth].above == above)
-        assert(scopes.list[nth].call == is_call.then(|| call))
-        assert(scopes.code[nth].start == code.start)
-        assert(scopes.code[nth].end == code.end)
-        assert(scopes.body_ends[nth] == body_end)
+        let id: Id<CodeScope> = Id.new(nth)
+        assert(scopes.list[id].above == above.map(|nth| Id.new(nth)))
+        assert(scopes.list[id].call == is_call.then(|| call))
+        assert(scopes.list[id].code.start == code.start)
+        assert(scopes.list[id].code.end == code.end)
+        assert(scopes.list[id].body_end == body_end)
     }
     for (at:, scope:, ..) in &places {
-        assert(scopes.at(*at) == *scope)
-        assert(scopes.at(*at + 3) == *scope)
+        assert(scopes.at(*at) == scope.map(|nth| Id.new(nth)))
+        assert(scopes.at(*at + 3) == scope.map(|nth| Id.new(nth)))
     }
     for nth in 0..variables.len() {
         let shown = match scopes.of_variables[nth] {
             Some(Shown(scope:)) => scope,
             None => None,
         }
-        assert(shown == variables[nth].scope)
+        assert(shown == variables[nth].scope.map(|nth| Id.new(nth)))
     }
     // Those of no code, and one of the function itself.
     assert(scopes.of_variables[3] is None)

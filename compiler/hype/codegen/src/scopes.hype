@@ -2,6 +2,7 @@
 //! place of, and in each and in the function itself a block for each `let`, up to the end of the one it is in.
 
 use collections.id.Id
+use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Ord, max, min}
 use core.marker.Copy
@@ -15,15 +16,11 @@ use source.span.Span
 /// Those of one function, filled anew for each.
 pub struct Scopes {
     /// Each after the one it is in.
-    pub list: Vec<CodeScope>,
+    pub list: Table<CodeScope>,
     /// The scope of each row, by its index.
-    pub of_rows: Vec<Option<usize>>,
+    pub of_rows: Vec<Option<Id<CodeScope>>>,
     /// The scope of each variable, by its index, or `None` for one of no code.
     pub of_variables: Vec<Option<Shown>>,
-    /// Where the code of each scope starts and ends, in the function.
-    pub code: Vec<(start: usize, end: usize)>,
-    /// The same of what of it is in the function's blocks.
-    pub body_ends: Vec<usize>,
     /// Where each row starts.
     starts: Vec<usize>,
     /// The function, then each of the calls.
@@ -39,34 +36,43 @@ pub struct Scopes {
 
 @derive(Copy)
 pub struct CodeScope {
-    pub above: Option<usize>,
+    pub above: Option<Id<CodeScope>>,
     /// The call, or `None` for a block.
     pub call: Option<Id<CodeCall>>,
+    /// Where its code starts and ends, in the function: the end is 0 for one of no code.
+    pub code: (start: usize, end: usize),
+    /// Where what of it is in the function's blocks ends.
+    pub body_end: usize,
 }
 
 /// A variable of a function's code, and the scope it is in, or `None` for the function itself.
 @derive(Copy)
-pub struct Shown { pub scope: Option<usize> }
+pub struct Shown { pub scope: Option<Id<CodeScope>> }
 
 @derive(Copy)
-struct Context { scope: Option<usize>, blocks: (from: usize, to: usize) }
+struct Context { scope: Option<Id<CodeScope>>, blocks: (from: usize, to: usize) }
 
 @derive(Copy)
 struct Block {
     span: Span,
-    scope: usize,
+    scope: Id<CodeScope>,
     /// The block of its context that it is in.
     above: Option<usize>,
+}
+
+impl CodeScope {
+    /// One that no code is known of yet, in a function of `size` bytes.
+    fn new(above: Option<Id<CodeScope>>, call: Option<Id<CodeCall>>, size: usize) -> Self {
+        CodeScope(above:, call:, code: (start: size, end: 0), body_end: 0)
+    }
 }
 
 impl Scopes {
     pub fn new(heap: Heap) -> Self {
         Scopes(
-            list: Vec.new(heap),
+            list: Table.new(heap),
             of_rows: Vec.new(heap),
             of_variables: Vec.new(heap),
-            code: Vec.new(heap),
-            body_ends: Vec.new(heap),
             starts: Vec.new(heap),
             contexts: Vec.new(heap),
             blocks: Vec.new(heap),
@@ -139,24 +145,21 @@ impl Scopes {
         })
         mut next = 0_usize
         for context in 0..rows.calls.len() + 1 {
-            mut scope: Option<usize> = None
+            mut scope: Option<Id<CodeScope>> = None
             if context > 0 {
                 let id: Id<CodeCall> = Id.new(context - 1)
-                scope = Some(self.list.len())
                 let above = self.innermost(rows.calls[id].place)
-                self.list.push(CodeScope(above:, call: Some(id)))
+                scope = Some(self.list.push(CodeScope.new(above, Some(id), size)))
             }
             let from = self.blocks.len()
             while next < self.found.len() && self.found[next].context == context {
-                self.add_block(self.found[next].span, scope, from)
+                self.add_block(self.found[next].span, scope, from, size)
                 next += 1
             }
             self.contexts.push(Context(scope:, blocks: (from:, to: self.blocks.len())))
         }
 
         self.of_rows.clear()
-        self.code.refill(self.list.len(), (start: size, end: 0))
-        self.body_ends.refill(self.list.len(), 0)
         self.starts.clear()
         for nth in 0..rows.list.len() {
             let start = rows.list[nth].at
@@ -167,13 +170,13 @@ impl Scopes {
             mut at = scope
             // Each is after the one it is in.
             while at is Some(scope) {
-                let code = &mut self.code[scope]
+                let CodeScope(above:, code:, body_end:, ..) = &mut self.list[scope]
                 code.start = min(code.start, start)
                 code.end = max(code.end, end)
                 if start < blocks_end {
-                    self.body_ends[scope] = min(end, blocks_end)
+                    *body_end = min(end, blocks_end)
                 }
-                at = self.list[scope].above
+                at = *above
             }
         }
 
@@ -186,12 +189,19 @@ impl Scopes {
     }
 
     /// The scope of the code at `at`.
-    pub fn at(self: &Self, at: usize) -> Option<usize> {
+    pub fn at(self: &Self, at: usize) -> Option<Id<CodeScope>> {
         self.of_rows[self.starts.as_slice().count_before(|start| *start <= at) - 1]
     }
 
-    /// Adds a block after those of its context, whose first one is `from`, but for one that is there.
-    fn add_block(self: &mut Self, span: Span, scope: Option<usize>, from: usize) {
+    /// Adds a block of a function of `size` bytes after those of its context, whose first one is `from`, but for one
+    /// that is there.
+    fn add_block(
+        self: &mut Self,
+        span: Span,
+        scope: Option<Id<CodeScope>>,
+        from: usize,
+        size: usize,
+    ) {
         mut above = (self.blocks.len() > from).then(|| self.blocks.len() - 1)
         // Up the blocks that ended before it.
         while above is Some(nth) {
@@ -208,12 +218,12 @@ impl Scopes {
             Some(nth) => Some(self.blocks[nth].scope),
             None => scope,
         }
-        self.blocks.push(Block(span:, scope: self.list.len(), above:))
-        self.list.push(CodeScope(above: above_scope, call: None))
+        let scope = self.list.push(CodeScope.new(above_scope, None, size))
+        self.blocks.push(Block(span:, scope:, above:))
     }
 
     /// The scope that code written at a place is in.
-    fn innermost(self: &Self, place: CodePlace) -> Option<usize> {
+    fn innermost(self: &Self, place: CodePlace) -> Option<Id<CodeScope>> {
         let context = match place.call {
             Some(call) => 1 + call.index(),
             None => 0,
@@ -244,7 +254,7 @@ impl Scopes {
             })
             scope = Some(self.blocks[blocks.from + count].scope)
         }
-        if scope is Some(scope) && self.code[scope].end == 0 {
+        if scope is Some(scope) && self.list[scope].code.end == 0 {
             return None
         }
         Some(Shown(scope:))

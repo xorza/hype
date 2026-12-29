@@ -145,6 +145,13 @@ impl<T, V> SideTable<T, V> {
     }
 }
 
+impl<T, V: Copy> SideTable<T, V> {
+    /// Takes one value for each of `count` rows, in place of those it has.
+    export fn refill(self: &mut Self, count: usize, value: V) {
+        self.values.refill(count, value)
+    }
+}
+
 impl<T, V> Index<Id<T>> for SideTable<T, V> {
     type Output = V
 

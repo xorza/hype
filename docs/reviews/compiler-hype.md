@@ -1729,14 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 30. The debugger's places
-
-Files: `codegen/locate.hype`, `codegen/locate/`, `codegen/{writer,symbols}.hype`. Needs batch 29. The bytes of the debug info stay the same, which the gate holds.
-
-- [ ] `Locator` has 25 fields of three jobs. `Cells`, `Arrivals` and `Walk` take them, each in its file, and `Locator` owns the three.
-- [ ] `Id<CodeScope>` and `Id<Cell>` for bare numbers, and `Walking` in place of a parameter in 24 signatures.
-- [ ] Tests: those of `locate.hype` go with what they are of.
-
 ## Batch 31. What a file says of its functions
 
 Files: `link/{parts,object,scopes,macho,elf,pdb}.hype`, `link/dwarf/`, `link/elf/dynamic.hype`, `link/pdb/rules.hype`, `sema/program/cpp_names.hype`.

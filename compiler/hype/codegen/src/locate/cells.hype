@@ -1,0 +1,110 @@
+use collections.groups.Groups
+use collections.id.{Id, NO_RUN, Run}
+use collections.table.{Ids, Table}
+use core.alloc.Heap
+use core.cmp.{Ord, max}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use ir.function.{BlockId, ENTRY}
+use ir.variable.{Bytes, Variable}
+use locate.Known
+
+/// The parts of the variables that are told of apart.
+local struct Cells {
+    /// Those of each variable in a row.
+    pub list: Table<Cell>,
+    of_variable: Vec<Run>,
+    /// Which each mark tells of, by its index.
+    pub of_mark: Vec<Option<Id<Cell>>>,
+    /// Those of each variable.
+    marks: Groups<MarkAt>,
+    /// A buffer for the bytes of one variable's.
+    bytes: Vec<Bytes>,
+}
+
+@derive(Copy)
+local struct Cell { pub variable: Id<Variable>, pub bytes: Bytes, pub has_marks: bool }
+
+@derive(Copy)
+local struct MarkAt { pub block: BlockId, pub mark: usize }
+
+impl Cells {
+    pub fn new(heap: Heap) -> Self {
+        Cells(
+            list: Table.new(heap),
+            of_variable: Vec.new(heap),
+            of_mark: Vec.new(heap),
+            marks: Groups.new(heap),
+            bytes: Vec.new(heap),
+        )
+    }
+
+    /// Parts each variable by what the marks tell of, and what is left.
+    pub fn find(self: &mut Self, known: &Known) {
+        let function = known.function
+        self.marks.fill(function.variables.len(), MarkAt(block: ENTRY, mark: 0), |give| {
+            for block in function.blocks.ids() {
+                for mark in function.blocks[block].marks {
+                    give(function.marks[mark].variable.index(), MarkAt(block:, mark:))
+                }
+            }
+        })
+        self.list.clear()
+        self.of_variable.clear()
+        self.of_mark.refill(function.marks.len(), None)
+        for id in function.variables.ids() {
+            let first = self.list.len()
+            if known.scopes.of_variables[id.index()] is None {
+                self.of_variable.push(NO_RUN)
+                continue
+            }
+            let variable = function.variables[id]
+            self.bytes.clear()
+            for MarkAt(mark:, ..) in self.marks.of(id.index()) {
+                let bytes = function.marks[*mark].bytes
+                if !self.bytes.contains(&bytes) {
+                    self.bytes.push(bytes)
+                }
+            }
+            self.bytes.as_mut_slice().sort_by(|a, b| {
+                match a.offset.cmp(&b.offset) {
+                    .Equal => b.size.cmp(&a.size),
+                    order => order,
+                }
+            })
+            mut past = 0_u64
+            for bytes in &self.bytes {
+                if past < bytes.offset {
+                    let left = Bytes(offset: past, size: bytes.offset - past)
+                    self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
+                }
+                self.list.push(Cell(variable: id, bytes: *bytes, has_marks: true)).drop()
+                past = max(past, bytes.end())
+            }
+            let size = variable.told()
+            if past < size || size == 0 {
+                let left = Bytes(offset: past, size: size - past)
+                self.list.push(Cell(variable: id, bytes: left, has_marks: false)).drop()
+            }
+            let cells = Run.new(first, self.list.len())
+            self.of_variable.push(cells)
+            for MarkAt(mark:, ..) in self.marks.of(id.index()) {
+                let bytes = function.marks[*mark].bytes
+                self.of_mark[*mark] = Ids.of(cells).find(|cell| {
+                    self.list[*cell].has_marks && self.list[*cell].bytes == bytes
+                })
+            }
+        }
+    }
+
+    /// Those of a variable, by their bytes, and none for one of no code.
+    pub fn of(self: &Self, variable: Id<Variable>) -> Ids<Cell> {
+        Ids.of(self.of_variable[variable.index()])
+    }
+
+    /// The marks of a variable, in the blocks' order.
+    pub fn marks(self: &Self, variable: Id<Variable>) -> &[MarkAt] {
+        self.marks.of(variable.index())
+    }
+}

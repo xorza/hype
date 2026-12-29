@@ -1,12 +1,14 @@
 //! What a writer gives of one function that it wrote.
 
 use code.Link
+use collections.id.Id
 use core.marker.Copy
 use ir.name.Name
 use ir.variable.Variable
 use link.frame.{Caller, SavedReg}
 use link.variable.ShownSpan
 use names.{Named, Names}
+use scopes.CodeScope
 use sema.program.instance.InstanceId
 use source.source_file.FileId
 
@@ -16,14 +18,14 @@ pub struct CodeLine {
     pub at: usize,
     pub place: LinePlace,
     /// The scope among the function's that it is in.
-    pub scope: Option<usize>,
+    pub scope: Option<Id<CodeScope>>,
 }
 
 /// A part of a function's code with names of its own.
 @derive(Copy)
 pub struct ScopeAt {
     /// The one among the function's that it is in.
-    pub above: Option<usize>,
+    pub above: Option<Id<CodeScope>>,
     /// The call that what it calls stands in the place of, or `None` for a block.
     pub call: Option<CalledAt>,
 }
@@ -36,7 +38,7 @@ pub struct CalledAt { pub instance: InstanceId, pub place: LinePlace }
 @derive(Copy)
 pub struct VariableAt {
     pub variable: Variable,
-    pub scope: Option<usize>,
+    pub scope: Option<Id<CodeScope>>,
     /// Where its spans end in the writer's list, and the next one's start.
     pub spans_end: usize,
 }

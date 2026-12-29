@@ -1,0 +1,269 @@
+use collections.groups.Groups
+use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use ir.dominators.Dominators
+use ir.function.{BlockId, ENTRY, Function}
+use ir.variable.{Home, Mark, Variable}
+use locate.Known
+use locate.cells.{Cell, Cells, MarkAt}
+use scopes.Shown
+
+/// What each cell is as each block starts, where that is news.
+local struct Arrivals {
+    dominators: Dominators,
+    /// What one cell is as each block starts, or `None` where that is not known yet, and as each ends where
+    /// a mark in it says so.
+    at_start: Vec<Option<State>>,
+    at_end: Vec<Option<State>>,
+    list: Vec<Arrival>,
+    by_block: Groups<Arrival>,
+}
+
+/// What some bytes of a variable are.
+@derive(Copy, Eq)
+local enum State {
+    Gone,
+    Home,
+    /// What the mark says.
+    Marked(mark: usize),
+}
+
+/// A cell that is something else as a block starts than as the one written before it ends.
+@derive(Copy)
+local struct Arrival { pub block: BlockId, pub cell: Id<Cell>, pub state: State }
+
+impl Arrivals {
+    pub fn new(heap: Heap) -> Self {
+        Arrivals(
+            dominators: Dominators.new(heap),
+            at_start: Vec.new(heap),
+            at_end: Vec.new(heap),
+            list: Vec.new(heap),
+            by_block: Groups.new(heap),
+        )
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.list.is_empty()
+    }
+
+    pub fn into(self: &Self, block: BlockId) -> &[Arrival] {
+        self.by_block.of(block.index())
+    }
+
+    /// Finds what each cell is as each block starts: what all ways there say.
+    pub fn find(self: &mut Self, known: &Known, cells: &Cells) {
+        let function = known.function
+        let count = function.blocks.len()
+        self.list.clear()
+        self.at_start.resize(count, None)
+        self.at_end.resize(count, None)
+        mut last = (variable: Id.new(function.variables.len()), block: 0_usize)
+        mut has_dominators = false
+        for cell in cells.list.ids() {
+            let Cell(variable: id, has_marks:, ..) = cells.list[cell]
+            let variable = function.variables[id]
+            let is_home = variable.home is Some(_)
+            if !has_marks {
+                // One whose memory is at a value goes where that does.
+                if variable.home is Some(Home(base: .Value(_), ..)) {
+                    self.list.push(Arrival(block: ENTRY, cell:, state: State.Home))
+                }
+                continue
+            }
+            let marks = cells.marks(id)
+            mut from = marks[0].block.index()
+            // The cells of a variable follow one another.
+            if last.variable != id {
+                last = (variable: id, block: last_block(known, id))
+            }
+            mut to = max(marks[marks.len() - 1].block.index(), last.block)
+            if is_home {
+                from = 0
+                to = count - 1
+            }
+            // Nothing is known of it before its one block.
+            mut here = State.Gone
+            let only = self.find_ends(function, cells, cell)
+            if !is_home && only is Some(only) {
+                here = self.at_end[only.index()] else { panic("a mark in it tells of the cell") }
+                // Every path goes through the entry, and a missing location is gone on both paths.
+                if only != ENTRY && only.index() < to && !(here is .Gone) {
+                    if !has_dominators {
+                        let is_ordered = self.dominators.find(function)
+                        assert(is_ordered)
+                        has_dominators = true
+                    }
+                    here = self.arrive_below(cell, only, to, here)
+                }
+            } else {
+                if is_home || from < to {
+                    self.spread(
+                        known,
+                        cell,
+                        from,
+                        to,
+                        if is_home { State.Home } else { State.Gone },
+                    )
+                }
+                for block in from..to + 1 {
+                    let state = self.at_start[block] else State.Gone
+                    if state != here {
+                        self.list.push(Arrival(block: BlockId.new(block), cell:, state:))
+                    }
+                    here = self.at_end[block] else state
+                    self.at_start[block] = None
+                }
+            }
+            if here != State.Gone && to + 1 < count {
+                self.list.push(Arrival(block: BlockId.new(to + 1), cell:, state: State.Gone))
+            }
+            for MarkAt(block:, ..) in cells.marks(id) {
+                self.at_end[block.index()] = None
+            }
+        }
+        let list = &self.list
+        let blank = Arrival(block: ENTRY, cell: Id.new(0), state: State.Gone)
+        self.by_block.fill(count, blank, |give| {
+            for arrival in list {
+                give(arrival.block.index(), *arrival)
+            }
+        })
+    }
+
+    /// Finds what a cell is at the end of each block that has marks of its bytes, and gives that block where there is only one.
+    fn find_ends(
+        self: &mut Self,
+        function: &Function,
+        cells: &Cells,
+        cell: Id<Cell>,
+    ) -> Option<BlockId> {
+        let Cell(variable:, bytes:, ..) = cells.list[cell]
+        let marks = cells.marks(variable)
+        mut first: Option<BlockId> = None
+        mut is_only = true
+        for nth in 0..marks.len() {
+            let MarkAt(block:, mark:) = marks[nth]
+            if cells.of_mark[mark] == Some(cell) {
+                self.at_end[block.index()] = Some(state_of(function, mark))
+            } else if function.marks[mark].bytes.common(bytes) is Some(_) {
+                self.at_end[block.index()] = Some(State.Gone)
+            } else {
+                continue
+            }
+            is_only = is_only && (first is None || first == Some(block))
+            first = Some(block)
+        }
+        if is_only { first } else { None }
+    }
+
+    /// A single definition reaches exactly the blocks it dominates.
+    fn arrive_below(
+        self: &mut Self,
+        cell: Id<Cell>,
+        only: BlockId,
+        to: usize,
+        known: State,
+    ) -> State {
+        mut here = known
+        for block in only.index() + 1..to + 1 {
+            let block = BlockId.new(block)
+            let state = if self.dominators.is_dominated(block, only) { known } else { State.Gone }
+            if state != here {
+                self.list.push(Arrival(block:, cell:, state:))
+                here = state
+            }
+        }
+        here
+    }
+
+    /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those
+    /// before end. It is `first` where the function starts, and nothing outside of these blocks.
+    fn spread(
+        self: &mut Self,
+        known: &Known,
+        cell: Id<Cell>,
+        from: usize,
+        to: usize,
+        first: State,
+    ) {
+        let function = known.function
+        // Each turn has one block less that is not known, or one more that is gone.
+        loop {
+            mut is_changed = false
+            // Whether a block is come to from a later one, as where a loop starts.
+            mut has_later = false
+            for block in from..to + 1 {
+                mut state = (block == ENTRY.index()).then(|| first)
+                for pred in known.plan.preds.of(BlockId.new(block)) {
+                    let pred = pred.index()
+                    let there = if pred < from || pred > to {
+                        Some(State.Gone)
+                    } else {
+                        match self.at_end[pred] {
+                            Some(state) => Some(state),
+                            None => {
+                                if pred >= block {
+                                    has_later = true
+                                }
+                                self.at_start[pred]
+                            },
+                        }
+                    }
+                    state = match state, there {
+                        None, there => there,
+                        state, None => state,
+                        Some(state), Some(there) => {
+                            Some(if is_same(function, state, there) { state } else { State.Gone })
+                        },
+                    }
+                }
+                let is_new = match self.at_start[block], state {
+                    Some(before), Some(state) => !is_same(function, before, state),
+                    None, None => false,
+                    _, _ => true,
+                }
+                if is_new {
+                    self.at_start[block] = state
+                    is_changed = true
+                }
+            }
+            if !is_changed || !has_later {
+                break
+            }
+        }
+    }
+}
+
+local fn state_of(function: &Function, mark: usize) -> State {
+    let Mark(variable:, shown:, ..) = function.marks[mark]
+    match shown {
+        .Nowhere => State.Gone,
+        .Home => if function.variables[variable].home is Some(_) { State.Home } else { State.Gone },
+        _ => State.Marked(mark),
+    }
+}
+
+/// Whether two marks, or none, say the same.
+fn is_same(function: &Function, a: State, b: State) -> bool {
+    match a, b {
+        .Marked(a), .Marked(b) => function.marks[a].shown == function.marks[b].shown,
+        a, b => a == b,
+    }
+}
+
+/// The last block with code of a variable's scope.
+fn last_block(known: &Known, variable: Id<Variable>) -> usize {
+    let scope = known.scopes.of_variables[variable.index()]
+    let end = match scope {
+        Some(Shown(scope: Some(scope))) => known.scopes.list[scope].body_end,
+        _ => return known.function.blocks.len() - 1,
+    }
+    let count = known.spots.blocks.as_slice().count_before(|block| block.start < end)
+    max(count, 1) - 1
+}

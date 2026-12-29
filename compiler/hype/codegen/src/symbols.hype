@@ -13,7 +13,7 @@ use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 use link.variable.{Base, VariableKind}
 use names.{Item, LineKey, Named, Names}
 use runtime.LINE_LEN_SIZE
-use scopes.is_param
+use scopes.{CodeScope, is_param}
 use sema.program.Program
 use sema.program.comptime_value.GlobalId
 use sema.program.instance.InstanceId
@@ -460,8 +460,8 @@ impl Symbols {
 }
 
 /// The scope a function's own number is of in an object that holds `first` scopes before its.
-fn in_object(first: usize, scope: Option<usize>) -> Option<Id<Scope>> {
-    Some(Id.new(first + scope?))
+fn in_object(first: usize, scope: Option<Id<CodeScope>>) -> Option<Id<Scope>> {
+    Some(Id.new(first + scope?.index()))
 }
 
 test "what names no library is of the system's, also where another names that" fn(heap: Heap) {

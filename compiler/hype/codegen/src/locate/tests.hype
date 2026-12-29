@@ -665,7 +665,7 @@ test "a variable is told of in the code of its scope" fn(heap: Heap) {
     assert(locator.variables.len() == expected.len())
     for nth in 0..expected.len() {
         assert(locator.variables[nth].variable.index() == expected[nth].variable)
-        assert(locator.variables[nth].scope == expected[nth].scope)
+        assert(locator.variables[nth].scope == expected[nth].scope.map(|nth| Id.new(nth)))
     }
     is_told(
         &locator,
