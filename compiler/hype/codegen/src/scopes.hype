@@ -5,6 +5,7 @@ use collections.id.Id
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Ord, max, min}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.vec.Vec
 use ir.function.Function
@@ -64,6 +65,13 @@ impl CodeScope {
     /// One that no code is known of yet, in a function of `size` bytes.
     fn new(above: Option<Id<CodeScope>>, call: Option<Id<CodeCall>>, size: usize) -> Self {
         CodeScope(above:, call:, code: (start: size, end: 0), body_end: 0)
+    }
+
+    /// Takes code from `start` to `end`, whose part in the blocks ends at `body_end`, or 0 where it has none.
+    fn take(self: &mut Self, start: usize, end: usize, body_end: usize) {
+        self.code.start = min(self.code.start, start)
+        self.code.end = max(self.code.end, end)
+        self.body_end = max(self.body_end, body_end)
     }
 }
 
@@ -167,16 +175,16 @@ impl Scopes {
             let scope = self.innermost(rows.list[nth].place)
             self.of_rows.push(scope)
             self.starts.push(start)
-            mut at = scope
-            // Each is after the one it is in.
-            while at is Some(scope) {
-                let CodeScope(above:, code:, body_end:, ..) = &mut self.list[scope]
-                code.start = min(code.start, start)
-                code.end = max(code.end, end)
-                if start < blocks_end {
-                    *body_end = min(end, blocks_end)
-                }
-                at = *above
+            if scope is Some(scope) {
+                let body_end = if start < blocks_end { min(end, blocks_end) } else { 0 }
+                self.list[scope].take(start, end, body_end)
+            }
+        }
+        // What is in a scope is in the one above it too, which is before it in the list.
+        for nth in (0..self.list.len()).rev() {
+            let CodeScope(above:, code:, body_end:, ..) = self.list[Id.new(nth)]
+            if above is Some(above) {
+                self.list[above].take(code.start, code.end, body_end)
             }
         }
 

@@ -28,8 +28,10 @@ local struct Walk {
     reg_of: Vec<Option<AnyReg>>,
     /// What the only way into a block leaves in registers when it comes from further away.
     ways: Vec<Contents>,
-    /// The values whose memory has the next one of a block's parameter already.
+    /// The values whose memory has the next one of a block's parameter already, and whether each value is one, by its
+    /// index.
     stale: Vec<ValueId>,
+    is_stale: Vec<bool>,
     /// Those that may be elsewhere as a block starts.
     moved: Vec<ValueId>,
     /// The block whose parameters are not in memory yet.
@@ -117,6 +119,7 @@ impl Walk {
             reg_of: Vec.new(heap),
             ways: Vec.new(heap),
             stale: Vec.new(heap),
+            is_stale: Vec.new(heap),
             moved: Vec.new(heap),
             opening: None,
             found: Vec.new(heap),
@@ -152,6 +155,7 @@ impl Walking {
         self.by.reg_of.refill(function.insts.len(), None)
         self.by.ways.resize(blocks, self.by.regs)
         self.by.stale.clear()
+        self.by.is_stale.refill(function.insts.len(), false)
         self.by.opening = None
 
         for cell in self.cells.list.ids() {
@@ -186,6 +190,9 @@ impl Walking {
         let spot = known.spots.blocks[id.index()]
         self.by.moved.clear()
         self.by.moved.push_all(self.by.stale.as_slice())
+        for value in &self.by.stale {
+            self.by.is_stale[value.index()] = false
+        }
         self.by.stale.clear()
         for reg in self.by.regs.occupied.iter() {
             let value = self.by.regs.values[reg.index()]
@@ -439,6 +446,7 @@ impl Walking {
     /// The memory of a block's parameter has the next one from `at` on.
     fn lose_memory(self: &mut Self, value: ValueId, at: usize) {
         self.by.stale.push(value)
+        self.by.is_stale[value.index()] = true
         self.touch(value, at)
     }
 
@@ -566,7 +574,7 @@ impl Walking {
         let is_to_come = known.plan.given[nth] is Some(_) &&
             self.by.opening is Some(block) &&
             known.function.blocks[block].params.contains(nth)
-        if known.plan.is_in_memory[nth] && !is_to_come && !self.by.stale.contains(&value) {
+        if known.plan.is_in_memory[nth] && !is_to_come && !self.by.is_stale[nth] {
             let at = known.frame.from_caller(known.frame.spill(value))
             return Some(Place.At(Address.new(Base.Caller, at)))
         }
