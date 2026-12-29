@@ -180,3 +180,13 @@ struct Doubt { view: Missing }
 trait Takes<T> { }
 
 impl Takes<&fn(a: Count) -> View from a> for Count { }
+
+fn first(a: &i32, b: &Str) -> &i32 from a { a }
+fn takes(f: &fn(&i32, b: &Str) -> &i32 from b) { }
+fn lent() { takes(&first) }
+
+// The `A` counts for nothing with a reference put in for it, which is of another type than one written.
+trait Marks<A>: Takes<&fn(A, &Str) -> View> { }
+
+impl Takes<&fn(&Str, b: &Str) -> View from b> for View { }
+impl Marks<&Str> for View { }

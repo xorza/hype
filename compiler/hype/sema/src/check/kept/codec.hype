@@ -756,7 +756,18 @@ impl Kept for DynTy { }
 impl Kept for ThreadMarks { }
 impl Kept for FnTy { }
 impl Kept for FnHead { }
-impl Kept for FnSources { }
+impl Kept for FnSources {
+    fn write(self: &Self, to: &mut BodyWriter) {
+        match *self {
+            .Settled(sources) => sources.write(to),
+            .Open(_) => panic("each is settled before a body is kept"),
+        }
+    }
+
+    fn read(from: &mut BodyReader) -> FnSources {
+        FnSources.Settled(Id<[ResultSource]>.read(from))
+    }
+}
 impl Kept for ClosureTy { }
 impl Kept for ParamTy { }
 impl Kept for Marks { }

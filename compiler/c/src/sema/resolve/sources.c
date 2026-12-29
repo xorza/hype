@@ -220,12 +220,19 @@ bool held_sources(Checker *c, Function *f) {
 
 void settle_sources(Checked *checked) {
     checked->regions_ready = true;
-    for (Function *f = checked->open_fns; f; f = f->next_open) {
+    for (Function *f = checked->open_fns.first; f; f = f->next_open) {
+        f->open = NULL;
+        if (f->written) {
+            for (size_t i = 0; i < f->arity; ++i) {
+                f->params[i].source = f->written->params[i].source;
+            }
+            signature_regions(checked->program->arena, f->written, f);
+            continue;
+        }
         Checker state = {.checked = checked,
                          .arena = checked->program->arena,
                          .module = f->module,
                          .syntax = f->module->syntax};
-        f->open_sources = false;
         if (held_sources(&state, f)) {
             continue;
         }

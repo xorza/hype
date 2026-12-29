@@ -8,6 +8,8 @@ use core.vec.Vec
 use program.Program
 use program.adt.captures
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
+use program.types.NO_POSITIONS
+use types.open_fns.settled_fn
 use types.regions.GivenRegions
 use types.subst.{subst, subst_in}
 
@@ -44,6 +46,16 @@ pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option<&R
 pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, env: Option<&Run>) -> FnTy {
     let ret = subst_in(program, fn_ty.ret, args, env)
     let params = subst_tys(program, fn_ty.params, args, env)
+    if fn_ty.head.result_from is .Open(written) {
+        let open = FnTy(
+            head: fn_ty.head,
+            params:,
+            ret:,
+            given: NO_POSITIONS,
+            given_params: NO_POSITIONS,
+        )
+        return if program.adts.are_facts_found { settled_fn(program, open, written) } else { open }
+    }
     FnTy(
         head: fn_ty.head,
         params:,

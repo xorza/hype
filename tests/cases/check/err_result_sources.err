@@ -124,3 +124,12 @@ struct Doubt { view: Missing }
 src/written.hype:27:39: error: `Count` holds no reference for the result to borrow from
 impl Takes<&fn(a: Count) -> View from a> for Count { }
                                       ^
+src/written.hype:31:19: error: expected `fn(&i32, p1: &Str) -> &i32 from p1`, found `fn(p0: &i32, &Str) -> &i32 from p0`
+fn lent() { takes(&first) }
+                  ^^^^^^
+src/written.hype:37:6: error: `View` does not implement `Takes<&fn(&Str, p1: &Str) -> View from p1>`
+impl Marks<&Str> for View { }
+     ^^^^^^^^^^^
+src/written.hype:34:17: note: required by this bound
+trait Marks<A>: Takes<&fn(A, &Str) -> View> { }
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -589,18 +589,19 @@ impl Show for TyName {
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
-                let sources = &program.types.result_sources[match result_from {
-                    .Settled(sources) | .Named(sources) => sources,
-                    .ByRule => NO_SOURCES,
-                }]
+                let named = match result_from {
+                    .Settled(sources) => Some(sources),
+                    .Open(written) => program.types.open_fns[written].from,
+                }
+                let sources = &program.types.result_sources[named else NO_SOURCES]
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
-                let is_unsaid = match result_from {
-                    .ByRule => true,
-                    .Named(_) => false,
-                    .Settled(_) => region_count(program, ret) ==
-                        program.types.positions[given].len() ||
-                        is_by_rule(program, sources, params, ret, ResultOf.Function),
+                let is_unsaid = if result_from is .Settled(_) {
+                    let is_given = region_count(program, ret) ==
+                        program.types.positions[given].len()
+                    is_given || is_by_rule(program, sources, params, ret, ResultOf.Function)
+                } else {
+                    named is None
                 }
                 let from = if is_unsaid { &sources[..0] } else { sources }
                 let is_apart = self.tail == Tail.OfResult

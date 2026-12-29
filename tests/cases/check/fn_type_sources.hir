@@ -6,6 +6,40 @@ main.<Maker as Takes<&fn(u8) -> After>>.made(self: &Maker) -> &fn(After) -> Afte
 main.<Maker as Takes<&fn(u8) -> After>>.made.{closure#0}(view: After) -> After
   Call same: After
     Binding view: After
+main.by_name() -> ()
+  Block: ()
+    Call takes: ()
+      Unsize: &fn(p0: After, &Str) -> After from p0
+        Ref: &main.by_name.{closure#0}
+          Closure: main.by_name.{closure#0}
+      Unsize: &fn(Count) -> After
+        Ref: &main.by_name.{closure#1}
+          Closure: main.by_name.{closure#1}
+    Let named: &main.by_name.{closure#2}
+      Ref: &main.by_name.{closure#2}
+        Closure: main.by_name.{closure#2}
+    Let none: &main.by_name.{closure#3}
+      Ref: &main.by_name.{closure#3}
+        Closure: main.by_name.{closure#3}
+    value: Call takes: ()
+      Unsize: &fn(p0: After, &Str) -> After from p0
+        Binding named: &main.by_name.{closure#2}
+      Unsize: &fn(Count) -> After
+        Binding none: &main.by_name.{closure#3}
+main.by_name.{closure#0}(a: After, b: &Str) -> After
+  Call first: After
+    Binding a: After
+    Binding b: &Str
+main.by_name.{closure#1}(count: Count) -> After
+  Call constant: After
+    Binding count: Count
+main.by_name.{closure#2}(a#1: After, b#1: &Str) -> After
+  Call first: After
+    Binding a#1: After
+    Binding b#1: &Str
+main.by_name.{closure#3}(count#1: Count) -> After
+  Call constant: After
+    Binding count#1: Count
 main.constant(count: Count) -> After
   Block: After
     value: Struct: After
@@ -114,6 +148,8 @@ main.same(view: After) -> After
   Block: After
     value: Move: After
       Binding view: After
+main.takes(named: &fn(p0: After, &Str) -> After from p0, none: &fn(Count) -> After) -> ()
+  Block: ()
 main.text_of(view: After) -> &Str
   Block: &Str
     value: Field text: &Str

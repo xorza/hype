@@ -977,7 +977,18 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         f->told_wrong = f->told_wrong || !valid_params;
     }
     bool captures_result = !target && holds_reference(f->result);
-    if (captures_result) {
+    if (captures_result && named) {
+        // What a function says its result depends on, which it captures where that is an effect's.
+        captures_result = false;
+        for (size_t i = 0; i < named->arity; ++i) {
+            const Binding *b = &named->params[i];
+            if (b->effect) {
+                captures_result = captures_result || b->source != NO_BORROW;
+            } else {
+                f->params[i + 1].source = b->source;
+            }
+        }
+    } else if (captures_result) {
         for (size_t i = 1; i < f->arity; ++i) {
             if (holds_reference(f->params[i].type)) {
                 f->params[i].source = BORROW_PARAM;

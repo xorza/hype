@@ -250,9 +250,11 @@ struct Function {
     // checked, and what it moves and lends is not.
     bool invalid, misfit, calls_misread, invalid_signature, invalid_value, unread_signature,
         missing_body, checking, reflecting, queued;
-    // Of a `fn` type read before the fields of every struct are: what its result depends on is
-    // settled once they are.
-    bool open_sources;
+    // Of a `fn` type read before the fields of every struct are, whose sources are settled once
+    // they are: the list that it stands in, and what it is with arguments put in, whose sources it
+    // has.
+    struct OpenFns *open;
+    const Function *written;
     Function *next_open;
     Constant *constant;
     Mir *mir;
@@ -356,6 +358,10 @@ typedef struct {
     bool collecting;
 } NamedValues;
 
+typedef struct OpenFns {
+    Function *first, *last;
+} OpenFns;
+
 typedef struct {
     Program *program;
     DefaultTaken *defaults, **default_tail;
@@ -366,8 +372,8 @@ typedef struct {
     struct ArgumentUse *arguments;
     struct StatedUse *stated_uses;
     bool supers_ready, headers_ready, regions_ready, holdings_ready, untimed, discard_mir, several;
-    // The `fn` types with open sources, the last first.
-    Function *open_fns;
+    // Each after those it is made of.
+    OpenFns open_fns;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail, *reached;

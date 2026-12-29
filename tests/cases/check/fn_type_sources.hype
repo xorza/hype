@@ -64,3 +64,22 @@ fn main() {
     let defaulted: Defaulted<i32> = Defaulted(value: 1, read:)
     holds(&Maker())
 }
+
+fn takes(named: &fn(a: After, &Str) -> After from a, none: &fn(Count) -> After) { }
+
+// A name that is lent has the sources that its function states, as one given by itself does.
+fn by_name() {
+    takes(&first, &constant)
+    let named = &first
+    let none = &constant
+    takes(named, none)
+}
+
+// What a supertrait asks is told for each struct before the fields are read.
+trait Marks<T> { }
+trait Marked: Marks<&fn(Self) -> After> { }
+
+impl Marks<&fn(Square) -> After> for Square { }
+impl Marked for Square { }
+
+struct Square { side: i32 }

@@ -40,6 +40,8 @@ pub struct Adts {
     pub shapes: Map<TyId, Shape>,
     /// `None` until every one's fields are read.
     facts: Option<AdtFacts>,
+    /// Whether each fact is found, so what a `fn` type borrows from is.
+    pub are_facts_found: bool,
     /// The structs and enums whose value may run a destructor where it ends, for some
     /// arguments at the least: `None` until every impl of `Destroy` is looked for.
     destroys: Option<Map<DefId, Destroys>>,
@@ -68,6 +70,7 @@ impl Adts {
             derived: Set.new(heap),
             shapes: Map.new(heap),
             facts: None,
+            are_facts_found: false,
             destroys: None,
         )
     }

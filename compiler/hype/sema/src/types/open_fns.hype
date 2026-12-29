@@ -1,0 +1,265 @@
+//! What the result of a `fn` type that a declaration writes depends on: found once it is known which structs and
+//! enums hold a reference, whatever read the type before.
+
+use collections.id.Id
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.vec.Vec
+use program.Program
+use program.adt_region.{is_in_doubt, region_count}
+use program.generic_param.{GenericKind, TyDefault}
+use program.impl_block.{ImplOf, OwnerRef}
+use program.impl_index.ImplIndex
+use program.lazy.Lazy
+use program.result_source.{ResultOf, ResultSource, is_by_rule, sources_meant}
+use program.trait_ref.{Asked, Stated, TraitRef}
+use program.ty.{ArgsId, FnHead, FnSources, FnTy, OpenFn, TyId, TysId}
+use program.types.{NO_ARGS, NO_POSITIONS}
+use program.used_effect.fn_written_count
+use types.closure.{given_params_through, given_through, subst_tys}
+use types.regions.params_in
+use types.subst.{subst, subst_args}
+/// The types that a declaration writes, by which what `from` names is held.
+@derive(Copy)
+pub struct DeclaredTypes {
+    /// Of each parameter, with none passed for an effect.
+    pub params: &[TyId],
+    pub ret: TyId,
+    pub of: ResultOf,
+    pub self_of: FromOf,
+}
+
+impl DeclaredTypes {
+    /// Of a `fn` type.
+    pub fn of_fn(params: &[TyId], ret: TyId) -> Self {
+        DeclaredTypes(params:, ret:, of: ResultOf.Function, self_of: FromOf.Function)
+    }
+}
+
+/// Whose result `from` stands after, by what its `self` is.
+@derive(Copy, Eq)
+pub enum FromOf {
+    /// A function with no `self`, or a method of a type, whose own says what it holds.
+    Function,
+    /// A trait's method, whose `self` may be a type that holds references.
+    Trait,
+    /// An operation of an effect, whose `self` no result refers to.
+    Operation,
+}
+
+/// What is wrong with what `from` names, by the types.
+pub enum FromFault {
+    /// The result refers to nothing.
+    NoResult,
+    /// The one at `nth` of those named holds no reference, a value of the type `ty`.
+    NoReference(nth: usize, ty: TyId),
+    /// The rule says the same.
+    Known,
+}
+
+/// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
+/// parameter, which may be one, or something wrong with it leaves that unknown.
+fn may_refer(program: &Program, ty: TyId) -> bool {
+    mut may = is_in_doubt(program, ty) || region_count(program, ty) > 0
+    params_in(program, ty, |_| may = true)
+    may
+}
+
+/// What is wrong with `sources`, what `from` names for a declaration of `types`.
+pub fn fault_of(
+    program: &Program,
+    sources: &[ResultSource],
+    types: DeclaredTypes,
+) -> Option<FromFault> {
+    let DeclaredTypes(params:, ret:, of:, self_of:) = types
+    let is_ret_in_doubt = is_in_doubt(program, ret)
+    if !is_ret_in_doubt && region_count(program, ret) == 0 {
+        return Some(FromFault.NoResult)
+    }
+    for nth in 0..sources.len() {
+        let param = sources[nth].param()
+        // What is passed for an effect is a reference, and what a trait's `self` holds is its impl's.
+        let is_of_trait = param == 0 && self_of == FromOf.Trait && of == ResultOf.Method
+        if param >= params.len() || is_of_trait {
+            continue
+        }
+        let ty = match sources[nth], program.types[params[param]] {
+            .Inner(_), .Ref(pointee:, ..) => pointee,
+            _, _ => params[param],
+        }
+        if !may_refer(program, ty) {
+            return Some(FromFault.NoReference(nth:, ty:))
+        }
+    }
+    let is_known = !is_ret_in_doubt &&
+        !params.iter().any(|ty| is_in_doubt(program, *ty)) &&
+        is_by_rule(program, sources, params, ret, of)
+    is_known.then(|| FromFault.Known)
+}
+
+/// `open`, which is `written` with arguments put in, or that itself, with what its result depends on: by the rule
+/// where what `from` names is wrong.
+pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnTy {
+    let OpenFn(params:, ret:, from:) = program.types.open_fns[written]
+    let count = fn_written_count(program, params)
+    let types = DeclaredTypes.of_fn(&program.types.lists[params][..count], ret)
+    let named = match from {
+        Some(from) if fault_of(program, &program.types.result_sources[from], types) is None => Some(
+            from,
+        ),
+        _ => None,
+    }
+    let sources = match named {
+        Some(sources) => sources,
+        None => {
+            let meant = sources_meant(program, types.params, ret, ResultOf.Function)
+            program.types.result_sources.intern(meant.as_slice())
+        },
+    }
+    // Those it is made with are settled too.
+    let ret = settled(program, ret)
+    let params = settled_tys(program, params)
+    FnTy(
+        head: FnHead(
+            asyncness: open.head.asyncness,
+            result_from: FnSources.Settled(sources),
+            threads: open.head.threads,
+        ),
+        params: open.params,
+        ret: open.ret,
+        given: given_through(program, ret, NO_POSITIONS, open.ret),
+        given_params: given_params_through(program, params, NO_POSITIONS, open.params),
+    )
+}
+
+/// `ty` with each `fn` in it settled.
+pub fn settled(program: &mut Program, ty: TyId) -> TyId {
+    if program.types.facts(ty).has_open_sources { subst(program, ty, NO_ARGS) } else { ty }
+}
+
+fn settled_tys(program: &mut Program, tys: TysId) -> TysId {
+    let types = &program.types
+    if types.lists[tys].iter().any(|ty| types.facts(*ty).has_open_sources) {
+        subst_tys(program, tys, NO_ARGS, None)
+    } else {
+        tys
+    }
+}
+
+fn settled_args(program: &mut Program, args: ArgsId) -> ArgsId {
+    if program.types.args_facts(args).has_open_sources {
+        subst_args(program, args, NO_ARGS)
+    } else {
+        args
+    }
+}
+
+fn settled_lazy(program: &mut Program, ty: Lazy<TyId>) -> Lazy<TyId> {
+    if ty is .Done(Ok(ty)) { Lazy.Done(Ok(settled(program, ty))) } else { ty }
+}
+
+fn settled_trait(program: &mut Program, trait_ref: TraitRef) -> TraitRef {
+    TraitRef(def: trait_ref.def, args: settled_args(program, trait_ref.args))
+}
+
+fn settled_stated(program: &mut Program, stated: Stated) -> Stated {
+    Stated(items: stated.items, tys: settled_tys(program, stated.tys))
+}
+
+/// Settles each `fn` type that the declarations read so far hold, once every fact of the structs is found. One
+/// left in a table that this does not name panics where its sources are asked for.
+pub fn settle_fns(program: &mut Program) {
+    program.adts.are_facts_found = true
+    // The headers first, as an associated type in what follows is found by them.
+    for block in program.defs.impls.ids() {
+        let of = match program.defs.impls[block].of {
+            .Ty(mark:, target: .Done(Ok(target))) => {
+                let args = settled_args(program, target.args)
+                ImplOf.Ty(mark:, target: Lazy.Done(Ok(OwnerRef(owner: target.owner, args:))))
+            },
+            .Trait(derived:, safety:, header: .Done(Ok(header))) => {
+                let header = settled_trait(program, header)
+                ImplOf.Trait(derived:, safety:, header: Lazy.Done(Ok(header)))
+            },
+            of => of,
+        }
+        program.defs.impls[block].of = of
+    }
+    let rows = Vec.from_slice(program.heap, program.solver.impls().rows())
+    let index = ImplIndex.of(program, rows.move())
+    program.solver.set_impls(program.heap, index.move())
+    for nth in 0..program.defs.predicates.len() {
+        let bound = program.defs.predicates[nth]
+        program.defs.predicates[nth].trait_ref = settled_trait(program, bound.trait_ref)
+        program.defs.predicates[nth].stated = settled_stated(program, bound.stated)
+    }
+    for nth in 0..program.defs.generic_params.len() {
+        let kind = program.defs.generic_params[nth].kind
+        if kind is .Ty(default: Some(TyDefault(node:, ty:)), marks:) {
+            let default = Some(TyDefault(node:, ty: settled_lazy(program, ty)))
+            program.defs.generic_params[nth].kind = GenericKind.Ty(default:, marks:)
+        }
+    }
+    for def in program.defs.ids() {
+        let ty = program.defs.type_names[def]
+        program.defs.type_names[def] = settled_lazy(program, ty)
+    }
+    for nth in 0..program.adts.fields.len() {
+        program.adts.fields[nth].ty = settled(program, program.adts.fields[nth].ty)
+    }
+    settle_traits(program)
+    settle_named(program)
+}
+
+/// Those of what the traits, the impls and the bounds state.
+fn settle_traits(program: &mut Program) {
+    mut values = replace(&mut program.traits.assoc_values, Map.new(program.heap))
+    for entry in &mut values {
+        *entry.value = settled_lazy(program, *entry.value)
+    }
+    program.traits.assoc_values = values.move()
+    mut stated = replace(&mut program.traits.stated_by_traits, Map.new(program.heap))
+    for entry in &mut stated {
+        if *entry.value is Some(ty) {
+            *entry.value = Some(settled(program, ty))
+        }
+    }
+    program.traits.stated_by_traits = stated.move()
+    for nth in 0..program.traits.unread_bounds.len() {
+        let ty = settled(program, program.traits.unread_bounds[nth].ty)
+        program.traits.unread_bounds[nth].ty = ty
+    }
+    for nth in 0..program.traits.stated_written.len() {
+        let Asked(trait_ref:, stated:) = program.traits.stated_written[nth].asked
+        program.traits.stated_written[nth].asked = Asked(
+            trait_ref: settled_trait(program, trait_ref),
+            stated: settled_stated(program, stated),
+        )
+    }
+    for nth in 0..program.traits.dyns_written.len() {
+        let args = settled_args(program, program.traits.dyns_written[nth].ty.args)
+        program.traits.dyns_written[nth].ty.args = args
+    }
+}
+
+/// Those of what waits for the values that types name, and of what an editor is told.
+fn settle_named(program: &mut Program) {
+    for nth in 0..program.named_values.types.len() {
+        let args = settled_args(program, program.named_values.types[nth].args)
+        program.named_values.types[nth].args = args
+    }
+    for nth in 0..program.named_values.misplaced.len() {
+        let ty = settled(program, program.named_values.misplaced[nth].ty)
+        program.named_values.misplaced[nth].ty = ty
+    }
+    let editor = program.editor.as_ref() else { return }
+    for (field:, ty:) in editor.record.open_field_tys(&program.types) {
+        let ty = settled(program, ty)
+        if program.editor.as_mut() is Some(editor) {
+            editor.record.settle_field(field, ty)
+        }
+    }
+}

@@ -3,7 +3,6 @@
 #include "regions.h"
 #include "sema/check/effects.h"
 #include "sema/resolve/traits.h"
-#include <assert.h>
 #include <string.h>
 
 static void label(Buffer *out, size_t i) {
@@ -58,7 +57,7 @@ Type signature_type(Arena *arena, Function *f, const Checked *qualify) {
     }
     // One of C lends nothing.
     const bool foreign = c_function(f) || (f->node && f->node->kind == N_EXTERN_FN_TYPE);
-    const bool stated = f->open_sources
+    const bool stated = f->open
                             ? child(f->node, R_FROM) != NULL
                             : !foreign && !(same && meant <= 1) && results &&
                                   (f->given_count < results || f->given[results - 1] >= results);
@@ -120,6 +119,16 @@ bool is_misread(const Function *f) {
     }
     return holds_unknown(f);
 }
+static void leave_open(OpenFns *open, Function *f) {
+    f->open = open;
+    f->next_open = NULL;
+    if (open->last) {
+        open->last->next_open = f;
+    } else {
+        open->first = f;
+    }
+    open->last = f;
+}
 Type function_type(Checker *c, const Node *n) {
     const Node *params = child(n, R_PARAMS);
     Function *f = NEW(c->arena, Function, 1);
@@ -168,9 +177,7 @@ Type function_type(Checker *c, const Node *n) {
     if (c->checked->regions_ready) {
         valid = held_sources(c, f) && valid;
     } else {
-        f->open_sources = true;
-        f->next_open = c->checked->open_fns;
-        c->checked->open_fns = f;
+        leave_open(&c->checked->open_fns, f);
     }
     if (!valid || f->unread_signature) {
         return unknown_type();
@@ -198,8 +205,6 @@ bool accepts_regions(const Function *given, const Function *target) {
 }
 Type substitute_function(Arena *arena, Generics args, Type pattern) {
     const Function *old = signature_of(pattern);
-    // By the rule a type parameter counts for nothing, whatever is put in for it.
-    assert(!old->open_sources);
     Function *f = NEW(arena, Function, 1);
     *f = *old;
     f->result = substitute(arena, args, f->result);
@@ -212,6 +217,12 @@ Type substitute_function(Arena *arena, Generics args, Type pattern) {
     if (holds_unknown(f)) {
         return unknown_type();
     }
-    signature_regions(arena, old, f);
+    if (old->open) {
+        // By the rule a type parameter counts for nothing, whatever is put in for it.
+        f->written = old->written ? old->written : old;
+        leave_open(old->open, f);
+    } else {
+        signature_regions(arena, old, f);
+    }
     return thread_type(arena, signature_type(arena, f, NULL), pattern.threads);
 }

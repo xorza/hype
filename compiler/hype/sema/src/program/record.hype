@@ -13,6 +13,7 @@ use program.member_key.NodeKey
 use program.missing.{MissingArms, MissingField}
 use program.module.ModuleId
 use program.ty.TyId
+use program.types.Types
 use source.location.Location
 use source.source_file.FileId
 use syntax.node.Mutability
@@ -120,6 +121,21 @@ impl Record {
         if !self.field_tys.contains(&field) {
             self.field_tys.insert(field, ty).drop()
         }
+    }
+
+    /// The fields whose types hold a `fn` that is not settled yet.
+    pub fn open_field_tys(self: &Self, types: &Types) -> Vec<(field: NodeKey, ty: TyId)> {
+        mut open = Vec.new(self.heap)
+        for entry in &self.field_tys {
+            if types.facts(*entry.value).has_open_sources {
+                open.push((field: *entry.key, ty: *entry.value))
+            }
+        }
+        open
+    }
+
+    pub fn settle_field(self: &mut Self, field: NodeKey, ty: TyId) {
+        self.field_tys.insert(field, ty).drop()
     }
 
     /// The names of a file, in no order of their places.

@@ -131,22 +131,29 @@ impl FnHead {
     pub fn sources(self: Self) -> Id<[ResultSource]> {
         match self.result_from {
             .Settled(sources) => sources,
-            .ByRule | .Named(_) => panic(
-                "what a `fn` borrows from is asked for once structs are read",
-            ),
+            .Open(_) => panic("what a `fn` borrows from is asked for once the structs are read"),
         }
     }
 }
 
-/// What the result of a `fn` type depends on. A type that a declaration writes is read before it is known which
-/// structs and enums hold a reference, and is settled once it is.
+/// What the result of a `fn` type depends on. A type that a declaration writes is read before it is known
+/// which structs and enums hold a reference, and is settled once it is.
 @derive(Copy, Eq, Hash, Show)
 pub enum FnSources {
     Settled(sources: Id<[ResultSource]>),
-    /// What the rule of `DESIGN.md` says, as no `from` is written.
-    ByRule,
-    /// What `from` names, which is not held to the types yet.
-    Named(sources: Id<[ResultSource]>),
+    /// The type is what was written with arguments put in, or that itself, and says of no region that it
+    /// is given.
+    Open(written: Id<OpenFn>),
+}
+
+/// A `fn` type as a declaration writes it, by which what its result depends on is settled whatever is put in for
+/// a type parameter.
+@derive(Copy, Eq, Hash)
+pub struct OpenFn {
+    pub params: TysId,
+    pub ret: TyId,
+    /// What `from` names, `None` where the rule of `DESIGN.md` says it.
+    pub from: Option<Id<[ResultSource]>>,
 }
 
 /// What a `fn` type takes and returns.

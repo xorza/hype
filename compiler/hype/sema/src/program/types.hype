@@ -11,8 +11,8 @@ use core.vec.Vec
 use program.def.DefId
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{
-    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ItemsId, ParamTy, PositionsId, TupleField, TyId,
-    TyKind, TysId,
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ItemsId, OpenFn, ParamTy, PositionsId, TupleField,
+    TyId, TyKind, TysId,
 }
 use program.used_effect.{EffectsId, UsedEffect}
 use syntax.node.Mutability
@@ -63,6 +63,8 @@ pub struct TyFacts {
     pub holds_closure: bool,
     /// Whether it holds a `fn` that takes or gives a value of one.
     pub holds_fn_of_closure: bool,
+    /// Whether it holds a `fn` whose sources are not settled yet, `FnSources.Open`.
+    pub has_open_sources: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub node_count: usize,
     /// How many types stand around the innermost one in it, [`DEPTH_MAX`] + 1 where they are more.
@@ -77,6 +79,7 @@ comptime NO_FACTS: TyFacts = TyFacts(
     names_value: false,
     holds_closure: false,
     holds_fn_of_closure: false,
+    has_open_sources: false,
     node_count: 0,
     depth: 0,
 )
@@ -92,6 +95,7 @@ impl TyFacts {
             names_value: self.names_value || other.names_value,
             holds_closure: self.holds_closure || other.holds_closure,
             holds_fn_of_closure: self.holds_fn_of_closure || other.holds_fn_of_closure,
+            has_open_sources: self.has_open_sources || other.has_open_sources,
             node_count: if node_count > NODES_MAX { NODES_MAX + 1 } else { node_count },
             depth: max(self.depth, other.depth),
         )
@@ -102,9 +106,9 @@ impl TyFacts {
         self.node_count > NODES_MAX || self.depth > DEPTH_MAX
     }
 
-    /// Whether arguments put in for parameters may make another of it.
+    /// Whether arguments put in for parameters may make another of it, or none do.
     pub fn takes_args(self: Self) -> bool {
-        self.holds_param || self.holds_assoc || self.names_value
+        self.holds_param || self.holds_assoc || self.names_value || self.has_open_sources
     }
 
     /// Whether it holds no parameter and nothing unknown.
@@ -130,6 +134,8 @@ export struct Types {
     pub effects: SliceInterner<UsedEffect>,
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub result_sources: SliceInterner<ResultSource>,
+    /// The `fn` types that declarations write, by `FnSources`.
+    pub open_fns: Interner<OpenFn>,
     /// Each list of regions of a `fn`'s result, or of its parameters, that `FnTy` names.
     pub positions: SliceInterner<usize>,
 }
@@ -149,6 +155,7 @@ impl Types {
             values: Interner.new(heap),
             effects: SliceInterner.new(heap),
             result_sources: SliceInterner.new(heap),
+            open_fns: Interner.new(heap),
             positions: SliceInterner.new(heap),
         )
         assert(types.args.intern(&[]) == NO_ARGS)
@@ -198,6 +205,7 @@ impl Types {
                 names_value: false,
                 holds_closure: kind is .Closure(..),
                 holds_fn_of_closure: false,
+                has_open_sources: kind is .Fn(fn_ty) && fn_ty.head.result_from is .Open(_),
                 node_count: 1,
                 depth: 0,
             )
@@ -216,27 +224,6 @@ impl Types {
             self.facts.push(facts).drop()
         }
         ty
-    }
-
-    /// The `fn` types whose sources are not settled yet.
-    pub fn open_fns(self: &Self, heap: Heap) -> Vec<(ty: TyId, fn_ty: FnTy)> {
-        mut open = Vec.new(heap)
-        for ty in self.facts.ids() {
-            if self.kinds[ty] is .Fn(fn_ty) && !(fn_ty.head.result_from is .Settled(_)) {
-                open.push((ty:, fn_ty:))
-            }
-        }
-        open
-    }
-
-    /// Puts each `fn` type in the place of the one that is not settled. No fact of a type tells what a result
-    /// depends on.
-    pub fn settle_fns(self: &mut Self, heap: Heap, settled: &[(ty: TyId, fn_ty: FnTy)]) {
-        mut kinds: Vec<(id: TyId, value: TyKind)> = Vec.new(heap)
-        for (ty:, fn_ty:) in settled {
-            kinds.push((id: *ty, value: TyKind.Fn(*fn_ty)))
-        }
-        self.kinds.replace(kinds.move())
     }
 
     pub fn facts(self: &Self, ty: TyId) -> TyFacts {
@@ -263,6 +250,7 @@ impl Types {
                 names_value: self.values[value] is .Named(..),
                 holds_closure: false,
                 holds_fn_of_closure: false,
+                has_open_sources: false,
                 node_count: 0,
                 depth: 0,
             ),

@@ -68,9 +68,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   before any condition is computed. It may say more than one type holds, never less. The type stays
   `Columns<Player>`: refused, a new type for each as Zig's
   [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the generic one fits.
-- **What the result of a `fn` type depends on is settled in the type itself, once every struct is read**, as it goes by which structs hold a reference and a
-  header, a bound or a field may write one before. The type keeps its id, so nothing that holds it is walked. No two types that are right become one by it, as
-  a `from` that says what the rule does is an error. Refused: a new type in the place of each in every table that holds one, by which a table left out keeps the old.
+- **A `fn` type that a declaration writes keeps what was written, and is settled once every struct is read**: which structs hold a reference says what its result
+  depends on, and a header, a bound or a field may write one before. `types/open_fns.hype` then puts the settled type in every table that holds one, and
+  one it leaves out panics where its sources are asked for. Refused: the fields read before the headers, which moves the question to a `fn` in a field; the
+  type changed in its place, by which one with arguments put in and the same one written out are two.
 - **A type read before a comptime value may be computed holds the value's name**, which each reader of the declaration puts the
   value in place of: what a value's body computes may name any type and call any impl. What every struct is asked before that,
   which holds a reference and which must be closed, no length changes. Refused: each struct read when first asked for, by which

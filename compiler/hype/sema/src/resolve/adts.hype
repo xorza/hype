@@ -23,8 +23,8 @@ use program.member_key.MemberKey
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use program.variant.Variant
-use resolve.{Declarations, Resolver, Visit}
-use resolve.borrowed_from.settle_fn_sources
+use resolve.{Declarations, MarkedArg, Resolver, Visit}
+use resolve.borrowed_from.hold_fn_types
 use resolve.derived.declared_members
 use resolve.markers.own_marker
 use resolve.scope.Scope
@@ -32,6 +32,7 @@ use resolve.types.{default_ty, marked_arg, ty}
 use syntax.node.{NodeId, NodeList, Visibility}
 use types.layouts.{has_c_layout, is_c_pointer}
 use types.named_values.settle_fields
+use types.open_fns.{settle_fns, settled}
 use types.ownership.find_must_close
 use types.regions.{find_adt_regions, find_held_params}
 
@@ -60,7 +61,8 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
     let nested = nest(resolver)
     find_must_close(resolver.program)
     find_adt_regions(resolver.program)
-    settle_fn_sources(resolver, fn_types.move())
+    settle_fns(resolver.program)
+    hold_fn_types(resolver, fn_types.move())
     // A default no type takes is read all the same, for what is wrong with it.
     for def in resolver.program.defs.ids() {
         let start = resolver.program.defs.generics[def].start()
@@ -72,8 +74,9 @@ pub fn structs(resolver: &mut Resolver) -> Vec<DefId> {
             }
         }
     }
-    for arg in marked_args.move() {
-        marked_arg(resolver, arg)
+    for arg in &marked_args {
+        let ty = settled(resolver.program, arg.ty)
+        marked_arg(resolver, MarkedArg(ty:, of: arg.of, marks: arg.marks, at: arg.at))
     }
     nested
 }

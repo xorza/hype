@@ -2,27 +2,26 @@
 //! whose implementations it refers to.
 
 use collections.id.Id
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use program.Program
-use program.adt_region.{is_in_doubt, region_count, surely_refers}
+use program.adt_region.surely_refers
 use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{BorrowError, FromWhy}
 use program.error.resolve_error.ResolveError
 use program.module.ModuleId
 use program.reported.Reported
-use program.result_source.{NO_SOURCES, ResultOf, ResultSource, is_by_rule, sources_meant}
+use program.result_source.{NO_SOURCES, ResultSource, sources_meant}
 use program.signature.FnTypes
-use program.ty.{FnSources, FnTy, TyId, TysId}
-use program.used_effect.{fn_written_count, is_shared_effect}
+use program.ty.{FnSources, OpenFn, TyId, TysId}
+use program.used_effect.is_shared_effect
 use resolve.Resolver
 use resolve.scope.Scope
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
-use types.regions.params_in
+use types.open_fns.{DeclaredTypes, FromOf, fault_of}
 
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
 /// the names after `from`.
@@ -41,39 +40,11 @@ local struct FromParams {
     pub of: FromOf,
 }
 
-/// Whose result `from` stands after, by what its `self` is.
-@derive(Copy, Eq)
-local enum FromOf {
-    /// A function with no `self`, or a method of a type, whose own says what it holds.
-    Function,
-    /// A trait's method, whose `self` may be a type that holds references.
-    Trait,
-    /// An operation of an effect, whose `self` no result refers to.
-    Operation,
-}
-
 /// What `from` names, in the order of the parameters: none of them for `static`.
 local struct NamedSources {
     pub sources: Id<[ResultSource]>,
     /// Where each is written.
     nodes: Vec<NodeId>,
-}
-
-/// The types that a declaration writes, by which what `from` names is held.
-@derive(Copy)
-local struct DeclaredTypes {
-    /// Of each parameter, with none passed for an effect.
-    pub params: &[TyId],
-    pub ret: TyId,
-    pub of: ResultOf,
-    pub self_of: FromOf,
-}
-
-impl DeclaredTypes {
-    /// Of a `fn` type.
-    fn of_fn(params: &[TyId], ret: TyId) -> Self {
-        DeclaredTypes(params:, ret:, of: ResultOf.Function, self_of: FromOf.Function)
-    }
 }
 
 /// A `fn` type that a declaration writes, which is held to the structs and the enums it names once all of them
@@ -84,16 +55,6 @@ pub struct FnTypeWritten {
     returned: Returned,
     named: Option<NamedSources>,
     module: ModuleId,
-}
-
-/// What is wrong with what `from` names, by the types.
-enum FromFault {
-    /// The result refers to nothing.
-    NoResult,
-    /// The one at `nth` of those named holds no reference, a value of the type `ty`.
-    NoReference(nth: usize, ty: TyId),
-    /// The rule says the same.
-    Known,
 }
 
 /// What `from` names, `None` where nothing is written. What is wrong with it by its types is told by
@@ -207,46 +168,6 @@ fn refused(
     }
 }
 
-/// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
-/// parameter, which may be one, or something wrong with it leaves that unknown.
-fn may_refer(program: &Program, ty: TyId) -> bool {
-    mut may = is_in_doubt(program, ty) || region_count(program, ty) > 0
-    params_in(program, ty, |_| may = true)
-    may
-}
-
-/// What is wrong with `sources`, what `from` names for a declaration of `types`.
-fn fault_of(
-    program: &Program,
-    sources: &[ResultSource],
-    types: DeclaredTypes,
-) -> Option<FromFault> {
-    let DeclaredTypes(params:, ret:, of:, self_of:) = types
-    let is_ret_in_doubt = is_in_doubt(program, ret)
-    if !is_ret_in_doubt && region_count(program, ret) == 0 {
-        return Some(FromFault.NoResult)
-    }
-    for nth in 0..sources.len() {
-        let param = sources[nth].param()
-        // What is passed for an effect is a reference, and what a trait's `self` holds is its impl's.
-        let is_of_trait = param == 0 && self_of == FromOf.Trait && of == ResultOf.Method
-        if param >= params.len() || is_of_trait {
-            continue
-        }
-        let ty = match sources[nth], program.types[params[param]] {
-            .Inner(_), .Ref(pointee:, ..) => pointee,
-            _, _ => params[param],
-        }
-        if !may_refer(program, ty) {
-            return Some(FromFault.NoReference(nth:, ty:))
-        }
-    }
-    let is_known = !is_ret_in_doubt &&
-        !params.iter().any(|ty| is_in_doubt(program, *ty)) &&
-        is_by_rule(program, sources, params, ret, of)
-    is_known.then(|| FromFault.Known)
-}
-
 /// What the result of a declaration of `types` depends on: what `from` names, `named`, and where nothing is
 /// written the parameters that may be meant.
 local fn held_sources(
@@ -330,14 +251,15 @@ local fn fn_from(
     }
     let module = resolver.scope.module
     if resolver.declarations.as_mut() is Some(declarations) {
-        let open = if named is None { FnSources.ByRule } else { FnSources.Named(sources) }
+        let from = if named is None { None } else { Some(sources) }
         // Nothing is wrong with the rule where there are not several to choose from.
         if named is Some(_) || names.len() > 1 {
             declarations.fn_types.push(
                 FnTypeWritten(types:, params:, returned:, named: named.move(), module:),
             )
         }
-        return Ok(open)
+        let written = OpenFn(params: types.params, ret: types.ret, from:)
+        return Ok(FnSources.Open(resolver.program.types.open_fns.intern(written)))
     }
     let written = DeclaredTypes.of_fn(&tys[..names.len()], types.ret)
     let sources = held_sources(resolver, returned.from, named.move(), written)?
@@ -345,9 +267,8 @@ local fn fn_from(
     Ok(FnSources.Settled(sources))
 }
 
-/// Tells what is wrong with the `fn` types that the declarations write, `written`, and settles what the result of
-/// each one read depends on: by the rule where what `from` names is wrong.
-pub fn settle_fn_sources(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
+/// Tells what is wrong with the `fn` types that the declarations write, `written`.
+pub fn hold_fn_types(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
     for each in written.move() {
         let FnTypeWritten(types:, params:, returned:, named:, module:) = each.move()
         resolver.scope = Scope.of_module(resolver.program, module)
@@ -360,27 +281,4 @@ pub fn settle_fn_sources(resolver: &mut Resolver, written: Vec<FnTypeWritten>) {
             reports_several(resolver, params, types.params, returned, sources).drop()
         }
     }
-    let program = &mut *resolver.program
-    mut settled = program.types.open_fns(program.heap)
-    for each in &mut settled {
-        let FnTy(head:, params:, ret:, ..) = each.fn_ty
-        let count = fn_written_count(program, params)
-        let types = DeclaredTypes.of_fn(&program.types.lists[params][..count], ret)
-        let named = match head.result_from {
-            .Named(named) => {
-                let sources = &program.types.result_sources[named]
-                if fault_of(program, sources, types) is None { Some(named) } else { None }
-            },
-            _ => None,
-        }
-        let sources = match named {
-            Some(sources) => sources,
-            None => {
-                let meant = sources_meant(program, types.params, ret, ResultOf.Function)
-                program.types.result_sources.intern(meant.as_slice())
-            },
-        }
-        each.fn_ty.head.result_from = FnSources.Settled(sources)
-    }
-    program.types.settle_fns(program.heap, settled.as_slice())
 }
