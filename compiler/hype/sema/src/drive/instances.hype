@@ -39,12 +39,14 @@ use program.types.NO_ARGS
 use program.used_effect.written_count
 use program.vtable.{VTable, VTableId}
 use syntax.node.NodeId
+use types.called.{Called, instance_of}
 use types.closure.{fill_closure, subst_tys}
+use types.fill.{fill, is_broken}
 use types.frame.names_room
 use types.layouts.layout
 use types.ownership.is_unsized
-use types.solve.{Called, builtin_operator, instance_of}
-use types.subst.{fill, is_broken, subst}
+use types.solve.builtin_operator
+use types.subst.subst
 use types.vtable.{dyn_slots, first_slot}
 
 /// Who runs what is reached.

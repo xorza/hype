@@ -1,0 +1,112 @@
+//! What the bounds of a type lead to: the traits that each trait builds on, and those of its associated types.
+
+use collections.id.Run
+use core.cmp.min
+use core.panic.{assert, panic}
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.goal.{Bounds, self_arg}
+use program.progress.Read
+use program.trait_ref.TraitRef
+use program.ty.{Arg, AssocTy, TyId}
+use types.subst.subst_args
+
+/// `of` asked of `ty`: its other arguments are its own.
+pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
+    mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
+    args[0] = Arg.Ty(ty)
+    let args = program.types.args.intern(args.as_slice())
+    program.trait_ref(of.def, args)
+}
+
+/// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
+local fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec<TraitRef> {
+    mut held: Vec<TraitRef> = Vec.new(program.heap)
+    for bound in &program.defs.predicates[env.start()..env.end()] {
+        held.push(bound.trait_ref)
+    }
+    if program.types[ty] is .Assoc(assoc) {
+        assoc_bounds(program, assoc, &mut held)
+    }
+    held
+}
+
+/// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
+local fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
+    held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
+}
+
+/// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
+/// it.
+pub fn with_supertraits(program: &mut Program, held: Vec<TraitRef>) -> Vec<TraitRef> {
+    supertraits_past(program, held.move(), None)
+}
+
+/// [`with_supertraits`], left once more than `max` are found, where there is one.
+pub fn supertraits_past(
+    program: &mut Program,
+    held: Vec<TraitRef>,
+    max: Option<usize>,
+) -> Vec<TraitRef> {
+    mut found: Vec<TraitRef> = Vec.new(program.heap)
+    mut open = held.move()
+    mut next = 0_usize
+    loop {
+        for bound in &open {
+            if !found.contains(bound) {
+                found.push(*bound)
+            }
+        }
+        if next == found.len() || max is Some(max) && found.len() > max {
+            return found
+        }
+        open.clear()
+        supertraits(program, found[next], &mut open)
+        next += 1
+    }
+}
+
+/// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
+pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
+    for nth in own_assoc_bounds(program, assoc.item) {
+        let bound = program.defs.predicates[nth].trait_ref
+        let args = subst_args(program, bound.args, assoc.args, Bounds.Open)
+        out.push(TraitRef(def: bound.def, args:))
+    }
+}
+
+/// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
+/// trait's own.
+pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
+    let owner = match program.defs[item].parent {
+        .Trait(owner) => owner,
+        _ => panic("an associated type is a trait's"),
+    }
+    assert(program.has_read(Read.Bounds))
+    let run = program.defs.bounds[item]
+    // A trait with an error in its parameters is no bound of `Self`.
+    Run.new(min(run.start() + program.defs.bounds[owner].len() + 1, run.end()), run.end())
+}
+
+/// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
+fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
+    assert(program.has_read(Read.Supertraits))
+    let own = program.defs.bounds[held.def]
+    for nth in own {
+        let bound = program.defs.predicates[nth].trait_ref
+        if !is_self(program, self_arg(program, bound)) {
+            continue
+        }
+        let args = subst_args(program, bound.args, held.args, Bounds.Open)
+        out.push(TraitRef(def: bound.def, args:))
+    }
+}
+
+/// Whether a type is a trait's `Self`, its first parameter.
+pub fn is_self(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Param(param) => param.index == 0,
+        _ => false,
+    }
+}

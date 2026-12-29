@@ -29,8 +29,8 @@ use resolve.types.ty_behind
 use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.bounds.{is_self, with_supertraits}
 use types.normalize.normalize
-use types.solve.{is_self, with_supertraits}
 use types.stated.asked_by
 
 /// That the associated type `item` is `ty`, stated at `at`.

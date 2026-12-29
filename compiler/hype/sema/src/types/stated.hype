@@ -10,9 +10,9 @@ use program.goal.{Bounds, StatedPair, self_arg}
 use program.trait_ref.{Bound, Stated, StatedBound, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.types.NO_ITEMS
+use types.bounds.{is_self, own_assoc_bounds, with_self, with_supertraits}
 use types.closure.subst_tys
 use types.normalize.normalize
-use types.solve.{is_self, own_assoc_bounds, with_self, with_supertraits}
 use types.subst.subst_args
 use types.vtable.trait_arg_count
 

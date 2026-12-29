@@ -24,10 +24,10 @@ use resolve.types.{self_ty, ty, ty_behind}
 use source.location.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.bounds.{assoc_bounds, is_self, own_assoc_bounds, with_supertraits}
 use types.named_values.assoc_with_values
 use types.normalize.normalize
 use types.ownership.{is_must_close, is_unsized}
-use types.solve.{assoc_bounds, is_self, own_assoc_bounds, with_supertraits}
 use types.stated.{asked_of, stated_in}
 use value.symbol.Symbol
 

@@ -26,9 +26,9 @@ use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
+use types.fill.fill
 use types.ownership.is_copy
 use types.shape.{is_derived, shape}
-use types.subst.fill
 use value.symbol.Symbol
 
 /// The turns of a `comptime for`.

@@ -13,9 +13,10 @@ use program.reported.Reported
 use program.trait_ref.TraitRef
 use program.ty.{Arg, AssocTy, TyId, TyKind}
 use program.types.NO_ARGS
+use types.bounds.bounds_hold
 use types.impls.impl_of
 use types.named_values.assoc_with_values
-use types.solve.{bounds_hold, has_builtin, solve}
+use types.solve.{has_builtin, solve}
 use types.stated.stated_in
 use types.subst.subst
 use types.vtable.dyn_assoc_ty

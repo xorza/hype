@@ -34,9 +34,9 @@ use resolve.traits.conformance
 use resolve.types.marked_arg
 use source.location.Location
 use syntax.node.NodeId
+use types.fill.fill
 use types.ownership.{is_copy, is_must_close}
 use types.solve.{solve, solve_asked, thread_goal}
-use types.subst.fill
 use types.vtable.dyn_trait_ref
 
 /// What the body being checked has put off so far.

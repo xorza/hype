@@ -35,7 +35,7 @@ use resolve.signatures.signature
 use source.source_file.file_of
 use syntax.node.NodeId
 use target.platform.Target
-use types.subst.fill
+use types.fill.fill
 use value.symbol.Symbol
 
 /// Says that the check of `def`, with `closures` in it, asked for the number of a type.

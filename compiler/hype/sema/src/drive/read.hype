@@ -31,8 +31,8 @@ use resolve.traits.coherence.coherence
 use resolve.traits.conformance.{trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
 use syntax.ast.Unreadable
+use types.fill.fill
 use types.named_type.hold_named
-use types.subst.fill
 
 /// Reads what the program declares, once, after which its bodies are checked: with a syntax error,
 /// or in a library that is not what the compiler asks for, nothing is left to check.

@@ -2,9 +2,7 @@
 
 use collections.id.Run
 use core.alloc.Heap
-use core.cmp.{Eq, min}
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.set.Set
 use core.vec.Vec
@@ -17,31 +15,21 @@ use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.layouts.NO_BOUNDS
-use program.progress.Read
-use program.reported.Reported
 use program.tests.empty_program
 use program.trait_ref.{StatedBound, TraitRef}
-use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, ThreadTrait, TyId, TyKind}
+use program.ty.{Arg, Closing, ClosureTy, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
 use source.source_file.file_of
 use syntax.number_type.IntType
+use types.bounds.{bounds_for, bounds_hold, with_supertraits}
 use types.closure.fill_closure
 use types.impls.{has_impl_for, impl_of, impls_for, match_impl, self_bindings}
 use types.ownership.{copy_rule, is_must_close}
 use types.shape.{held_fields, is_derived}
 use types.stated.{asked_by, stated_other}
-use types.subst.{is_concrete, subst, subst_args}
+use types.subst.{is_concrete, subst}
 use types.unify.overlaps
-use types.vtable.{dyn_refusal, dyn_slot, dyn_traits}
-
-/// What a call runs, as [`instance_of`] finds it.
-@derive(Copy, Eq)
-pub enum Called {
-    Instance(value: Instance),
-    /// The function in the slot of the table that the second word of the call's first
-    /// argument, a reference to a `dyn`, names.
-    Virtual(slot: usize),
-}
+use types.vtable.dyn_traits
 
 /// One search for what gives a type a trait.
 struct Search {
@@ -70,14 +58,6 @@ impl Search {
 /// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
 /// step `step` where an error tells of one.
 struct Part { step: Option<Step>, which: ThreadTrait, local ty: TyId }
-
-/// `of` asked of `ty`: its other arguments are its own.
-pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
-    mut args = Vec.from_slice(program.heap, &program.types.args[of.args])
-    args[0] = Arg.Ty(ty)
-    let args = program.types.args.intern(args.as_slice())
-    program.trait_ref(of.def, args)
-}
 
 /// What gives the trait `goal` its type, where the bounds `env` of `predicates` hold:
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
@@ -505,18 +485,6 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
     bounds_hold(program, held.move(), goal)
 }
 
-/// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
-fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec<TraitRef> {
-    mut held: Vec<TraitRef> = Vec.new(program.heap)
-    for bound in &program.defs.predicates[env.start()..env.end()] {
-        held.push(bound.trait_ref)
-    }
-    if program.types[ty] is .Assoc(assoc) {
-        assoc_bounds(program, assoc, &mut held)
-    }
-    held
-}
-
 /// Whether something may give the trait of `goal` to its type, by what the trait's other arguments,
 /// which are not known yet, turn out to be. Where nothing does, none will.
 pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
@@ -540,141 +508,6 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
         }
     }
     impls_for(program, goal.def, ty).any(|block| self_bindings(program, block, ty) is Some(_))
-}
-
-/// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
-local fn bounds_hold(program: &mut Program, held: Vec<TraitRef>, goal: TraitRef) -> bool {
-    held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
-}
-
-/// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
-/// it.
-pub fn with_supertraits(program: &mut Program, held: Vec<TraitRef>) -> Vec<TraitRef> {
-    supertraits_past(program, held.move(), None)
-}
-
-/// [`with_supertraits`], left once more than `max` are found, where there is one.
-pub fn supertraits_past(
-    program: &mut Program,
-    held: Vec<TraitRef>,
-    max: Option<usize>,
-) -> Vec<TraitRef> {
-    mut found: Vec<TraitRef> = Vec.new(program.heap)
-    mut open = held.move()
-    mut next = 0_usize
-    loop {
-        for bound in &open {
-            if !found.contains(bound) {
-                found.push(*bound)
-            }
-        }
-        if next == found.len() || max is Some(max) && found.len() > max {
-            return found
-        }
-        open.clear()
-        supertraits(program, found[next], &mut open)
-        next += 1
-    }
-}
-
-/// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
-pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec<TraitRef>) {
-    for nth in own_assoc_bounds(program, assoc.item) {
-        let bound = program.defs.predicates[nth].trait_ref
-        let args = subst_args(program, bound.args, assoc.args, Bounds.Open)
-        out.push(TraitRef(def: bound.def, args:))
-    }
-}
-
-/// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
-/// trait's own.
-pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
-    let owner = match program.defs[item].parent {
-        .Trait(owner) => owner,
-        _ => panic("an associated type is a trait's"),
-    }
-    assert(program.has_read(Read.Bounds))
-    let run = program.defs.bounds[item]
-    // A trait with an error in its parameters is no bound of `Self`.
-    Run.new(min(run.start() + program.defs.bounds[owner].len() + 1, run.end()), run.end())
-}
-
-/// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
-fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec<TraitRef>) {
-    assert(program.has_read(Read.Supertraits))
-    let own = program.defs.bounds[held.def]
-    for nth in own {
-        let bound = program.defs.predicates[nth].trait_ref
-        if !is_self(program, self_arg(program, bound)) {
-            continue
-        }
-        let args = subst_args(program, bound.args, held.args, Bounds.Open)
-        out.push(TraitRef(def: bound.def, args:))
-    }
-}
-
-/// Whether a type is a trait's `Self`, its first parameter.
-pub fn is_self(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Param(param) => param.index == 0,
-        _ => false,
-    }
-}
-
-/// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
-/// for a trait's function, the impl's that the arguments name, or the trait's default
-/// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
-/// where the impl or its function is one reported.
-pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
-    let trait_def = match program.defs[def].parent {
-        .Trait(trait_def) => trait_def,
-        _ => { return Called.Instance(Instance(def:, args:)) },
-    }
-    let count = program.defs.generics[trait_def].len()
-    // Most items have no parameter of their own.
-    let trait_args = if program.types.args[args].len() == count {
-        args
-    } else {
-        let start: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
-        program.types.args.intern(start.as_slice())
-    }
-    let goal = TraitRef(def: trait_def, args: trait_args)
-    let found = solve(program, goal, NO_BOUNDS)
-    match found {
-        Ok(.Dyn(dyn_ty)) => {
-            // One that no table is of is reported where it is written.
-            if dyn_refusal(program, dyn_ty) is Some(_) {
-                fail program.assert_reported()
-            }
-            let slot = dyn_slot(program, dyn_ty, def, trait_args)
-            return Called.Virtual(slot)
-        },
-        _ => { },
-    }
-    if found == Ok(Source.Builtin) {
-        return Called.Instance(Instance(def:, args:))
-    }
-    let (block:, impl_args:) = match found {
-        Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
-        _ => {
-            // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
-            // there.
-            fail program.assert_reported()
-        },
-    }
-    let name = program.defs[def].name
-    Ok(
-        Called.Instance(match program.members.impl_item(block, name) {
-            Some(written) if program.traits.misfits.contains(&written) =>
-                fail program.assert_reported(),
-            Some(written) => {
-                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])
-                all.push_all(&program.types.args[args][count..])
-                Instance(def: written, args: program.types.args.intern(all.as_slice()))
-            },
-            None => Instance(def:, args:),
-        }),
-    )
 }
 
 test "what holds of a type with no parameter is found once for every bound" fn(heap: Heap) {

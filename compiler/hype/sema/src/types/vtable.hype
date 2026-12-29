@@ -14,7 +14,8 @@ use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, written_generic_count}
 use program.vtable.{VTable, VTableId}
 use syntax.node.Asyncness
-use types.solve.{instance_of, is_self, with_supertraits}
+use types.bounds.{is_self, with_supertraits}
+use types.called.instance_of
 use types.stated.stated_of
 
 /// The slot of the function that ends a value.

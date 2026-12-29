@@ -92,12 +92,12 @@ use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
+use types.bounds.own_assoc_bounds
+use types.fill.fill
 use types.layouts.{is_passed_to_c, is_returned_by_c}
 use types.ownership.is_copy
 use types.reflects.reflects
-use types.solve.own_assoc_bounds
 use types.stated.{asked_of, stated_other}
-use types.subst.fill
 use value.Value
 use value.symbol.Symbol
 

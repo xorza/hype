@@ -22,8 +22,9 @@ use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.location.Location
+use types.fill.fill
 use types.layouts.layout
-use types.subst.{fill, subst}
+use types.subst.subst
 use value.ValueId
 
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it

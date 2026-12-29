@@ -10,8 +10,9 @@ use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
+use types.fill.{fill, is_broken}
 use types.layouts.{elem, has_reported, layout, range_ty}
-use types.subst.{fill, is_broken, is_concrete}
+use types.subst.is_concrete
 
 /// Finds what [`fill`] does for every type a body reads the layout of: its
 /// locals', what each reference on the way to a place refers to, what a pointer it reads

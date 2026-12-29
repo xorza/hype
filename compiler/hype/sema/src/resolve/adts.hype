@@ -30,11 +30,11 @@ use resolve.markers.own_marker
 use resolve.scope.Scope
 use resolve.types.{default_ty, marked_arg, ty}
 use syntax.node.{NodeId, NodeList, Visibility}
+use types.held_params.{find_adt_regions, find_held_params}
 use types.layouts.{has_c_layout, is_c_pointer}
 use types.named_values.settle_fields
 use types.open_fns.{settle_fns, settled}
 use types.ownership.{find_must_close, type_args}
-use types.regions.{find_adt_regions, find_held_params}
 
 /// Reads the fields of every struct and the variants of every enum, reports each that
 /// holds itself; then finds which are must-close and which hold a reference. Gives the

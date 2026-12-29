@@ -30,9 +30,10 @@ use program.used_effect.{is_effect, written_generic_count}
 use resolve.traits.conformance
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.bounds.{assoc_bounds, with_supertraits}
 use types.impls.{header_of, is_given}
 use types.normalize.iterator_bound
-use types.solve.{assoc_bounds, may_hold, solve, with_supertraits}
+use types.solve.{may_hold, solve}
 use types.stated.{asked_by, push_built_on, stated_by_dyn, stated_pairs}
 use types.subst.subst
 use types.vtable.dyn_trait_ref

@@ -27,7 +27,7 @@ use resolve.stated_types.{StatedTypes, stated_types}
 use resolve.traits.{Stating, bound_list, trait_ref, trait_ref_with}
 use resolve.traits.assoc.{has_unread_bound, stated_bounds}
 use syntax.node.{NodeId, NodeList}
-use types.solve.{is_self, own_assoc_bounds, supertraits_past, with_self, with_supertraits}
+use types.bounds.{is_self, own_assoc_bounds, supertraits_past, with_self, with_supertraits}
 
 /// Reads the bounds of every definition and every `impl` block, each after those it takes in: a block
 /// that is derived has its type's first, and an item those of the block, the trait or the struct it is

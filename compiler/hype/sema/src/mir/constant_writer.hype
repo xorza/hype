@@ -7,9 +7,10 @@ use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.layouts.NO_BOUNDS
 use program.ty.{ClosureTy, TyKind}
 use program.used_effect.written_generic_count
+use types.fill.fill
 use types.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use types.ownership.is_copy
-use types.subst.{fill, is_concrete}
+use types.subst.is_concrete
 use value.tag.TagValue
 
 /// Writes an expression that [`is_constant`].

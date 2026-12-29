@@ -1729,12 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 12. Moves: `types/`
-
-Needs batch 11.
-
-- [ ] `types/bounds.hype`, `called.hype`, `fill.hype` and `held_params.hype` as in [1.5](#15-module-layout).
-
 ## Batch 13. A build that uses all its memory
 
 Files: `ir/{function,search,thread,hoist,memory,rewrite}.hype`.

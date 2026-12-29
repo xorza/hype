@@ -1,0 +1,80 @@
+//! Which function a call runs.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.goal.Source
+use program.instance.Instance
+use program.layouts.NO_BOUNDS
+use program.reported.Reported
+use program.trait_ref.TraitRef
+use program.ty.{Arg, ArgsId}
+use types.solve.solve
+use types.vtable.{dyn_refusal, dyn_slot}
+
+/// What a call runs, as [`instance_of`] finds it.
+@derive(Copy, Eq)
+pub enum Called {
+    Instance(value: Instance),
+    /// The function in the slot of the table that the second word of the call's first
+    /// argument, a reference to a `dyn`, names.
+    Virtual(slot: usize),
+}
+
+/// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
+/// for a trait's function, the impl's that the arguments name, or the trait's default
+/// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
+/// where the impl or its function is one reported.
+pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
+    let trait_def = match program.defs[def].parent {
+        .Trait(trait_def) => trait_def,
+        _ => { return Called.Instance(Instance(def:, args:)) },
+    }
+    let count = program.defs.generics[trait_def].len()
+    // Most items have no parameter of their own.
+    let trait_args = if program.types.args[args].len() == count {
+        args
+    } else {
+        let start: Vec<Arg> = Vec.from_slice(program.heap, &program.types.args[args][..count])
+        program.types.args.intern(start.as_slice())
+    }
+    let goal = TraitRef(def: trait_def, args: trait_args)
+    let found = solve(program, goal, NO_BOUNDS)
+    match found {
+        Ok(.Dyn(dyn_ty)) => {
+            // One that no table is of is reported where it is written.
+            if dyn_refusal(program, dyn_ty) is Some(_) {
+                fail program.assert_reported()
+            }
+            let slot = dyn_slot(program, dyn_ty, def, trait_args)
+            return Called.Virtual(slot)
+        },
+        _ => { },
+    }
+    if found == Ok(Source.Builtin) {
+        return Called.Instance(Instance(def:, args:))
+    }
+    let (block:, impl_args:) = match found {
+        Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
+        _ => {
+            // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
+            // there.
+            fail program.assert_reported()
+        },
+    }
+    let name = program.defs[def].name
+    Ok(
+        Called.Instance(match program.members.impl_item(block, name) {
+            Some(written) if program.traits.misfits.contains(&written) =>
+                fail program.assert_reported(),
+            Some(written) => {
+                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])
+                all.push_all(&program.types.args[args][count..])
+                Instance(def: written, args: program.types.args.intern(all.as_slice()))
+            },
+            None => Instance(def:, args:),
+        }),
+    )
+}
