@@ -154,6 +154,7 @@ impl Allocator {
         let blocks = function.blocks.len()
         self.homes.refill(insts, None)
         self.occupied = NO_REGS
+        self.moves.start(insts)
         self.passed.refill(insts, 0)
         self.leaving_at.refill(insts, None)
         self.entering_at.refill(insts, None)
