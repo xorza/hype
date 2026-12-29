@@ -29,8 +29,23 @@ static void add_file(Metrics *metrics, const Syntax *syntax) {
     metrics->programs.lines += syntax->file.count;
 }
 
+static bool has_member(const Program *program, const Workspace *workspace) {
+    for (const Package *p = program->packages; p; p = p->next) {
+        if (p->workspace == workspace) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void metrics_checked(Metrics *metrics, const Checked *checked) {
     const Program *program = checked->program;
+    // One is read too that lies above a package and does not list it.
+    for (const Workspace *w = program->workspaces; w; w = w->next) {
+        if (has_member(program, w)) {
+            add_file(metrics, &w->manifest.syntax);
+        }
+    }
     for (const Package *p = program->packages; p; p = p->next) {
         ++metrics->programs.packages;
         metrics->programs.proven += p->proven;

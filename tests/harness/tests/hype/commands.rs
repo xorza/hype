@@ -673,11 +673,14 @@ fn a_manifest_of_the_old_kind_is_told(asked: Compiler) {
 
 /// By `--metrics`, which no help names, on the standard error behind what else is told there.
 fn what_a_command_took_is_told(asked: Compiler) {
-    let files: [(&str, &[u8]); 2] = [
-        ("package.hon", b"Package(name: \"mona.game\")"),
-        ("src/main.hype", b"fn main() { }"),
+    // In a workspace of its own, as one above is read too, and where cargo builds inside the repository that is its own.
+    let files: [(&str, &[u8]); 3] = [
+        ("workspace.hon", b"Workspace(members: (other: \"other\"))"),
+        ("game/package.hon", b"Package(name: \"mona.game\")"),
+        ("game/src/main.hype", b"fn main() { }"),
     ];
-    let folder = SCRATCH.folder(&asked.place("metrics"), &files);
+    let workspace = SCRATCH.folder(&asked.place("metrics"), &files);
+    let folder = workspace.join("game");
     let built = match asked {
         Compiler::InC | Compiler::Peer => &["load", "declare", "check", "encode", "write"][..],
         Compiler::InHype => &[
@@ -717,20 +720,32 @@ fn what_a_command_took_is_told(asked: Compiler) {
         told.number(name).unwrap()
     };
 
-    let (end, said, told) = run(&["check", "--metrics", "--dump", "mir"], &built[..3]);
-    assert_eq!((end, &*said), (End::Status(0), ""));
-    // With `core`.
-    assert_eq!(number(&told, "programs", "packages"), 2);
     let mut core = files_below(&repository().join("library/core/src"));
     let manifest = repository().join("library/core/package.hon");
     core.insert(manifest.clone(), fs::read(manifest).unwrap());
-    // The two files here have a line each. One that ends in a line end has another, with nothing in it.
-    let line_counts = core
+    // One that ends in a line end has another line, with nothing in it.
+    let core_lines = core
         .values()
         .map(|text| text.split(|byte| *byte == b'\n').count());
-    let line_count = line_counts.sum::<usize>() + 2;
-    assert_eq!(number(&told, "programs", "files"), core.len() as u64 + 2);
-    assert_eq!(number(&told, "programs", "lines"), line_count as u64);
+    let core_lines = core_lines.sum::<usize>();
+    let checked = |own_files: usize| {
+        let (end, said, told) = run(&["check", "--metrics", "--dump", "mir"], &built[..3]);
+        assert_eq!((end, &*said), (End::Status(0), ""));
+        // With `core`.
+        assert_eq!(number(&told, "programs", "packages"), 2);
+        let sources = (core.len() + own_files) as u64;
+        assert_eq!(number(&told, "programs", "files"), sources);
+        // The files here have a line each.
+        let lines = (core_lines + own_files) as u64;
+        assert_eq!(number(&told, "programs", "lines"), lines);
+        told
+    };
+    // The file of a workspace is one of the program's where it lists a package of it.
+    let listing = "Workspace(members: (game: \"game\"))";
+    fs::write(workspace.join("workspace.hon"), listing).unwrap();
+    checked(3);
+    fs::write(workspace.join("workspace.hon"), files[0].1).unwrap();
+    let told = checked(2);
     assert_eq!(number(&told, "files", "written_bytes"), 0);
     assert!(number(&told, "stage load", "blocks") > 0);
     assert!(number(&told, "stage load", "heap_max") > 1 << 20);
@@ -751,8 +766,8 @@ fn what_a_command_took_is_told(asked: Compiler) {
     match asked {
         Compiler::InC | Compiler::Peer => {
             assert_eq!(read, size as u64);
-            // The two and the executable.
-            assert_eq!(number(&told, "files", "opened"), 3);
+            // And the executable.
+            assert_eq!(number(&told, "files", "opened"), files.len() as u64 + 1);
         }
         // It reads itself too.
         Compiler::InHype => assert!(read > size as u64, "{read} of {size}"),
