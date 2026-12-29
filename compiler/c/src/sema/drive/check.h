@@ -205,8 +205,6 @@ bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names);
 // then. One that is wrong otherwise, by the errors since `errors_before`, waits for no value.
 bool unread(const Checker *c, size_t errors_before);
 Type default_type(Checker *c, const Item *item, Parameter *p);
-// Computes the values that a default names, for what is wrong with them.
-void settle_default(Checker *c, Parameter *p);
 Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);
 bool complete_arguments(Checker *c, const Node *n, Generics args);

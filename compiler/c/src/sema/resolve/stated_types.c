@@ -95,7 +95,7 @@ static Declared declared_named(Checker *c, const Trait *trait, const Token *at) 
         }
         // The header of an `impl` and a bound may hold a `dyn`, and are read before those of every
         // trait are, so its declaration says till then what it builds on.
-        if (c->checked->supers_ready) {
+        if (has_read(c->checked, SUPERTRAITS_READ)) {
             for (const Bound *b = r->trait->supers; b; b = b->next) {
                 reach(arena, &list, b->trait);
             }
@@ -454,7 +454,7 @@ void hold_stated_bound(Checker *c, const Bound *bound, const Parameter *of) {
     if (!bound->stated.count) {
         return;
     }
-    if (c->checked->headers_ready) {
+    if (has_read(c->checked, IMPLS_READ)) {
         hold_bound(c, bound->at, bound, of);
         return;
     }
@@ -471,7 +471,7 @@ void hold_stated(Checker *c, const Node *n, Type object) {
     if (!is_stated(args.params[args.count - 1])) {
         return;
     }
-    if (c->checked->headers_ready) {
+    if (has_read(c->checked, IMPLS_READ)) {
         hold(c, n, object);
         return;
     }

@@ -296,17 +296,14 @@ struct Constant {
     const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
-    KeptNames names;
+    // Of a name for a type.
+    KeptType stands_for;
     struct NamedSymbol *symbols;
-    struct ValueRef *references;
-    bool substituted;
     // Whether it has no value for needing one that was being computed.
     bool circular;
     // Whether it is told that it needs itself.
     bool circular_told;
     struct Circle *circle;
-    // Of a name for a type, as long as it is being read.
-    const struct RunningType *running;
     Type type;
     Expr *value;
     size_t offset;
@@ -355,8 +352,24 @@ typedef struct {
     Generics values;
     // Those of headers and bounds, which take none: each is computed for what is wrong with it.
     NamesInType in_headers;
-    bool collecting;
 } NamedValues;
+
+// What of the declarations is read, each after those before it.
+typedef enum {
+    NOTHING_READ,
+    // What each trait builds on, its circles cut.
+    SUPERTRAITS_READ,
+    // The fields of every struct and enum, and the references they hold, by which a `fn` type says
+    // what its result borrows from.
+    REFERENCES_READ,
+    // Which types a value of each struct and enum holds, by which one is must-close.
+    HOLDINGS_READ,
+    // Every name that a declaration writes, so a value may be computed: before it, a type holds the
+    // names of the values that are written in it.
+    NAMES_READ,
+    // The shape of each `impl`, by which a type is held to its bounds.
+    IMPLS_READ
+} Progress;
 
 typedef struct OpenFns {
     Function *first, *last;
@@ -371,7 +384,8 @@ typedef struct {
     struct TypeUse *uses;
     struct ArgumentUse *arguments;
     struct StatedUse *stated_uses;
-    bool supers_ready, headers_ready, regions_ready, holdings_ready, untimed, discard_mir, several;
+    Progress progress;
+    bool untimed, discard_mir, several;
     // Each after those it is made of.
     OpenFns open_fns;
     LangItems lang;
@@ -399,6 +413,9 @@ typedef struct {
     Interner tables_of, tables_at, texts;
     size_t count;
 } Checked;
+static inline bool has_read(const Checked *checked, Progress what) {
+    return checked->progress >= what;
+}
 Type converted_type(const Expr *expr);
 void show_text(Buffer *out, Text text);
 void show_literal(Buffer *out, Type type, uint64_t bits);

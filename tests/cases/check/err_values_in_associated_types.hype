@@ -1,0 +1,47 @@
+//- package.hon
+Package(name: "corpus.err_values_in_associated_types")
+//- src/of_impls.hype
+use core.mem.size_of
+comptime N = size_of<C>()
+comptime M = size_of<S>()
+comptime BAD: usize = 1 / 0
+comptime WRONG = 1_i32
+struct S { a: i64 }
+trait Holds { type Item }
+struct A { }
+struct Z { }
+struct W { }
+impl Holds for A { type Item = Array<u8, N> }
+impl Holds for Z { type Item = Array<u8, BAD> }
+impl Holds for W { type Item = Array<u8, WRONG> }
+struct B<T: Holds, U = T.Item> { held: U }
+struct C { b: B<A> }
+struct D { b: B<Z>, w: B<W> }
+struct E<T: Holds> { b: B<T>, i: T.Item }
+struct F { a: E<A>, z: E<Z>, w: E<W> }
+fn take(d: D, f: F) { }
+//- src/of_constants.hype
+use core.mem.size_of
+struct P { bytes: Array<u8, P.SIZE> }
+impl P { comptime SIZE = size_of<P>() }
+trait Holds { type Item }
+struct A { }
+struct Q { q: B<A> }
+impl Q { comptime LEN = size_of<Q>() }
+impl Holds for A { type Item = Array<u8, Q.LEN> }
+struct B<T: Holds, U = T.Item> { held: U }
+//- src/of_each_other.hype
+trait Two { type One
+    type Other
+    fn get() -> Self.Other }
+struct B { }
+impl Two for B {
+    type One = Self.Other
+    type Other = Self.One
+    fn get() -> Self.Other { None }
+}
+//- src/main.hype
+use of_constants
+use of_each_other
+use of_impls
+fn main() { }

@@ -1,4 +1,5 @@
 #include "instance.h"
+#include "named_values.h"
 #include "sema/check/circle.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"
@@ -115,37 +116,35 @@ const Association *projection_binding(const Parameter *p, const Implementation *
     return binding(impl, p->projection->name);
 }
 Type impl_type(const Implementation *impl, Association *assoc) {
-    if (assoc->type.name) {
-        return assoc->type;
-    }
-    Module *m = impl->module;
-    const Node *value = required(assoc->node, R_TY);
+    KeptType *kept = &assoc->given;
     Checked *checked = impl->header.trait->checked;
-    if (assoc->running) {
-        type_cycle(checked, assoc->running);
+    if (kept->running) {
+        type_cycle(checked, kept->running);
         return unknown_type();
     }
-    arena_keep(m->syntax->arena);
-    RunningType running = {
-        .name = assoc->name, .module = m, .at = token_of(assoc->node, R_NAME)->span};
-    begin_type(checked, &running);
-    assoc->running = &running;
-    Function owner = {.owner = impl->header.args.args[0].type,
-                      .implementation = impl,
-                      .module = m,
-                      .package = m->scope->package};
-    Checker c = {.checked = checked,
-                 .arena = m->syntax->arena,
-                 .module = m,
-                 .syntax = m->syntax,
-                 .generics = impl->generics,
-                 .function = &owner,
-                 .exposure = exposure_of_args(
-                     impl->header.args, tag_of(impl->header.trait->item->node, R_VISIBILITY))};
-    assoc->type = type_expression(&c, value);
-    assoc->running = NULL;
-    end_type(checked, &running);
-    return assoc->type;
+    if (!kept->is_read) {
+        Module *m = impl->module;
+        Arena *arena = m->syntax->arena;
+        arena_keep(arena);
+        kept->name = assoc->name;
+        kept->module = m;
+        kept->at = token_of(assoc->node, R_NAME)->span;
+        Function owner = {.owner = impl->header.args.args[0].type,
+                          .implementation = impl,
+                          .module = m,
+                          .package = m->scope->package};
+        Checker c = {.checked = checked,
+                     .arena = arena,
+                     .module = m,
+                     .syntax = m->syntax,
+                     .generics = impl->generics,
+                     .function = &owner,
+                     .kept = &kept->names,
+                     .exposure = exposure_of_args(
+                         impl->header.args, tag_of(impl->header.trait->item->node, R_VISIBILITY))};
+        read_kept(&c, kept, required(assoc->node, R_TY), type_expression);
+    }
+    return settle_kept(checked, kept);
 }
 bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at) {
     const Module *m = of->trait->item->module;
@@ -187,10 +186,10 @@ void refuse_must_close(Checker *c, Type type, const Node *at) {
 }
 void check_association(Checker *c, const Implementation *impl, Association *assoc,
                        const Node *decl) {
-    if (assoc->type.kind == UNKNOWN) {
+    if (assoc->given.type.kind == UNKNOWN) {
         return;
     }
-    assoc->meets_bounds = hold_association(c, &impl->header, assoc->type, decl, assoc->node);
+    assoc->meets_bounds = hold_association(c, &impl->header, assoc->given.type, decl, assoc->node);
     const Bound *general = impl->header.trait->generics.params[0]->bounds;
     assoc->declared_bounds = type_parameter(project_type(general, assoc->name, decl))->bounds;
 }
@@ -230,7 +229,9 @@ Type associated_type(Checker *c, Type base, const Node *path) {
         const Implementation *impl = f->implementation;
         Association *a = binding(impl, name);
         if (a) {
-            return impl_type(impl, a);
+            const Type given = impl_type(impl, a);
+            see_brought(c, given);
+            return given;
         }
         if (declaration(impl->header.trait, name)) {
             return unknown_type();

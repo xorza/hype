@@ -710,7 +710,7 @@ bool require_bounds(Checker *c, const Node *at, Generics args) {
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *param = args.params[i];
         if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
-            if (c->checked->headers_ready) {
+            if (has_read(c->checked, IMPLS_READ)) {
                 return satisfies_bounds(c, at, args);
             }
             // A type can mention a bound before its impl has been read.
@@ -727,7 +727,6 @@ bool require_bounds(Checker *c, const Node *at, Generics args) {
     return true;
 }
 void check_type_uses(Checker *c) {
-    c->checked->headers_ready = true;
     Checker use = {.arena = c->arena, .checked = c->checked};
     for (const TypeUse *p = c->checked->uses; p; p = p->next) {
         use.module = p->module;

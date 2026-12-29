@@ -687,7 +687,7 @@ static Record *next_record(Filling *top) {
     return NULL;
 }
 void read_held(Checker *c, Type type) {
-    if (c->checked->named.collecting) {
+    if (!has_read(c->checked, NAMES_READ)) {
         return;
     }
     Record *record = held_record(type);

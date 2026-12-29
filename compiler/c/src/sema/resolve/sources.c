@@ -219,7 +219,6 @@ bool held_sources(Checker *c, Function *f) {
 }
 
 void settle_sources(Checked *checked) {
-    checked->regions_ready = true;
     for (Function *f = checked->open_fns.first; f; f = f->next_open) {
         f->open = NULL;
         if (f->written) {

@@ -174,7 +174,7 @@ Type function_type(Checker *c, const Node *n) {
     if (!thread_marks(c, n, &marks) || !named_sources(c, f)) {
         return unknown_type();
     }
-    if (c->checked->regions_ready) {
+    if (has_read(c->checked, REFERENCES_READ)) {
         valid = held_sources(c, f) && valid;
     } else {
         leave_open(&c->checked->open_fns, f);

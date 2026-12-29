@@ -138,17 +138,16 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         }
         return unknown_type();
     }
-    if (name->running) {
-        if (c->collect) {
-            see_alias(c, name);
-        }
-        type_cycle(c->checked, name->running);
+    KeptType *kept = &name->stands_for;
+    if (kept->running) {
+        see_name(c, kept);
+        type_cycle(c->checked, kept->running);
         return unknown_type();
     }
-    if (name->state == PENDING) {
-        RunningType running = {.name = item->name, .module = item->module, .at = item->at->span};
-        begin_type(c->checked, &running);
-        name->running = &running;
+    if (!kept->is_read) {
+        kept->name = item->name;
+        kept->module = item->module;
+        kept->at = item->at->span;
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
@@ -156,33 +155,21 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
                          .type_depth = c->type_depth,
                          .layout = c->layout,
                          .exposure = tag_of(item->node, R_VISIBILITY),
-                         .kept = &name->names,
+                         .kept = &kept->names,
                          .reading_header = c->reading_header,
                          .indirect = true};
-        NamesInType found = {0};
-        const size_t before = inner.syntax->error_count;
-        name->type = right_whole(
-            declared_as(&inner, required(item->node, R_VALUE), type_expression, &found));
-        name->references = found.first;
-        name->running = NULL;
-        end_type(c->checked, &running);
-        name->state = unread(&inner, before) ? PENDING : EVALUATED;
+        read_kept(&inner, kept, required(item->node, R_VALUE), type_expression);
     }
-    if (c->collect) {
-        if (name->references) {
-            see_alias(c, name);
-        }
-    } else if (name->references && !c->checked->named.collecting) {
-        settle_name(c, name);
-    }
-    if (!taken_in_header(c, at, name->type, name->names)) {
+    see_name(c, kept);
+    const Type type = settle_kept(c->checked, kept);
+    if (!taken_in_header(c, at, type, kept->names)) {
         // An array of a wrong length holds its values all the same.
-        return name->type.kind == UNKNOWN ? name->type : unknown_type();
+        return type.kind == UNKNOWN ? type : unknown_type();
     }
     if (!c->indirect) {
-        read_held(c, name->type);
+        read_held(c, type);
     }
-    return name->type;
+    return type;
 }
 Type named_owner(Checker *c, const Item *item, const Node *at) {
     assert(item);

@@ -500,7 +500,8 @@ void fill(Record *record) {
         (void)layout_fields(record);
         return;
     }
-    if (master->state != COMPLETE) {
+    // What an `impl` gives for an associated type may name a value.
+    if (master->state != COMPLETE || !has_read(master->item->module->scope->checked, NAMES_READ)) {
         return;
     }
     // A pointer can name this instance before one of its by-value arguments has a layout.

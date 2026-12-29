@@ -580,6 +580,7 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
         value_cycle(c, item, at);
         return;
     }
+    assert(has_read(c->checked, NAMES_READ));
     if (c->checked->constant_depth > CONSTANT_DEPTH) {
         check_error(c, at,
                     combine(c->arena, "more than ", numeral(c->arena, CONSTANT_DEPTH),
@@ -747,24 +748,28 @@ Expr *local_constant(Checker *c, const Node *n) {
     }
     return make_expr(c, n, LITERAL, unit_type(), NULL);
 }
-static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner, ConstantUse use) {
-    const Token *id = token_of(n, R_NAME);
-    const Token *at = token_of(f->node, R_NAME);
-    check_visibility(c->module, id, f->module, f->node, at);
-    check_available(c->module, id, f->module, f->node);
+// Whether `f`, a constant of the type `owner`, may be named by `n`, which leaves no argument of
+// `owner` out that nothing states.
+static bool member_owner(Checker *c, const Node *n, const Function *f, Type *owner) {
+    check_visibility(c->module, token_of(n, R_NAME), f->module, f->node, token_of(f->node, R_NAME));
+    check_available(c->module, token_of(n, R_NAME), f->module, f->node);
     const Node *base = required(n, R_BASE);
-    const Item *type = record_if_any(owner) ? named_record(owner)->item : NULL;
-    if (type && record_if_any(owner) == type->value.record &&
-        (base->kind == N_GENERIC || (named_record(owner)->generics.count &&
+    const Item *type = record_if_any(*owner) ? named_record(*owner)->item : NULL;
+    if (type && record_if_any(*owner) == type->value.record &&
+        (base->kind == N_GENERIC || (named_record(*owner)->generics.count &&
                                      !equals(spelling(c->syntax, base->first), "Self")))) {
-        owner = infer_instance(c, base, type->value.record);
-        if (owner.kind == UNKNOWN) {
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
+        *owner = infer_instance(c, base, type->value.record);
+        return owner->kind != UNKNOWN;
+    }
+    return true;
+}
+static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
+    if (!member_owner(c, n, f, &owner)) {
+        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Generics g = fresh_arguments(c->arena, f->generics);
     infer(g, f->owner, owner);
-    if (!complete_arguments(c, base, g)) {
+    if (!complete_arguments(c, required(n, R_BASE), g)) {
         if (f->constant->state == PENDING) {
             compute_item(c, f->constant->item, n);
         }
@@ -772,19 +777,33 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner, Co
             f->result.name && !depends_on_arguments(f->result) ? f->result : unknown_type();
         return make_expr(c, n, LITERAL, result, NULL);
     }
-    if (!accepts_owner(c, id, f, owner, g)) {
+    if (!accepts_owner(c, token_of(n, R_NAME), f, owner, g)) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    if (g.count && use == AS_TYPE_ARGUMENT) {
+    return constant_instance(c, n, f, g);
+}
+// `f`, a constant of the type `owner`, as an argument of a type, which none is that is computed for
+// the arguments of its block.
+static Constant *member_argument(Checker *c, const Node *n, const Function *f, Type owner) {
+    if (!member_owner(c, n, f, &owner)) {
+        return NULL;
+    }
+    const Token *id = token_of(n, R_NAME);
+    Generics g = fresh_arguments(c->arena, f->generics);
+    infer(g, f->owner, owner);
+    if (!complete_arguments(c, required(n, R_BASE), g) || !accepts_owner(c, id, f, owner, g)) {
+        return NULL;
+    }
+    if (g.count) {
         diagnose(c->syntax, (Problem){.span = id->span,
                                       .text = "this is computed for the arguments of its `impl` "
                                               "block, so it is no argument of a type",
                                       .note_file = &f->module->syntax->file,
-                                      .note_span = at->span,
+                                      .note_span = token_of(f->node, R_NAME)->span,
                                       .note = "declared here"});
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return NULL;
     }
-    return constant_instance(c, n, f, g);
+    return f->constant;
 }
 Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     if (!g.count) {
@@ -891,26 +910,38 @@ void no_member_constant(Checker *c, const Node *n, const char *owner) {
              (Problem){.span = id->span,
                        .text = combine(c->arena, start, token_text(c->syntax, id), "`")});
 }
-Expr *associated_value(Checker *c, const Node *n, ConstantUse use) {
-    const MemberConstant found = member_constant(c, n);
-    const Type owner = found.owner;
-    if (found.member && found.member->constant) {
-        return member_value(c, n, found.member, owner, use);
-    }
-    if (found.member && found.member->node->kind == N_COMPTIME_LET) {
+// Tells of `n`, which stands after a type or an effect that has no such constant: whether it does.
+static bool refuse_member(Checker *c, const Node *n, const MemberConstant *found) {
+    if (found->member && found->member->node->kind == N_COMPTIME_LET) {
         // A name for a type, which is told of where it is declared.
-        const Node *declared = found.member->node;
-        check_visibility(c->module, token_of(n, R_NAME), found.member->module, declared,
+        const Node *declared = found->member->node;
+        check_visibility(c->module, token_of(n, R_NAME), found->member->module, declared,
                          token_of(declared, R_NAME));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+        return true;
     }
-    if (found.kind == NO_OWNER || (found.kind == TYPE_OWNER && owner.kind != STRUCT_TYPE)) {
-        return NULL;
+    if (found->kind == NO_OWNER ||
+        (found->kind == TYPE_OWNER && found->owner.kind != STRUCT_TYPE)) {
+        return false;
     }
-    if (found.kind == EFFECT_OWNER) {
+    if (found->kind == EFFECT_OWNER) {
         check_error(c, required(n, R_BASE), "expected a value");
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    } else {
+        no_member_constant(c, n, named_record(found->owner)->item->name);
     }
-    no_member_constant(c, n, named_record(owner)->item->name);
-    return make_expr(c, n, LITERAL, unknown_type(), NULL);
+    return true;
+}
+Expr *associated_value(Checker *c, const Node *n) {
+    const MemberConstant found = member_constant(c, n);
+    if (found.member && found.member->constant) {
+        return member_value(c, n, found.member, found.owner);
+    }
+    return refuse_member(c, n, &found) ? make_expr(c, n, LITERAL, unknown_type(), NULL) : NULL;
+}
+bool associated_argument(Checker *c, const Node *n, Constant **constant) {
+    const MemberConstant found = member_constant(c, n);
+    if (found.member && found.member->constant) {
+        *constant = member_argument(c, n, found.member, found.owner);
+        return true;
+    }
+    return refuse_member(c, n, &found);
 }

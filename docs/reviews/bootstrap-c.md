@@ -24,29 +24,15 @@ what it does. Folders of `sema` get Hype's order, held by a test.
 
 ## 1.1 What is not known yet reads like an answer
 
-A type, a layout or the facts of a closure are often asked for before they are there. Then a default stands in their place, and it looks like a real answer: a size of 0,
-"copyable", "ties nothing".
+A type is asked for before it is there. Then a default stands in its place, and it looks like a real answer: "copyable".
 
 | Asked | Too early | What the default does |
 |---|---|---|
-| `size_of<S>()` in an impl's associated type | no struct has a layout | `N` is 0 for the whole program, where 8 is right |
 | is what a pattern binds copyable | its type is stated a line later | the value is copied, and ended **three times where two exist** |
 | does a captured value need an end | the same | it is never ended |
 | the variants of an enum | the type grew past its limit, so it has none | the compiler reads a `NULL` |
 
-Five booleans hold how far the declarations are read (`supers_ready`, `regions_ready`, `holdings_ready`, `named.collecting`, `headers_ready`). They only ever turn on in
-one order, and each is set as a side effect somewhere else. A `NULL` says both "none" and "not yet".
-
-```
-before                                              after
-supers_ready ── set in traits.c                     check_declarations ── the only one that calls
-regions_ready ─ set in sources.c                    └─ reached(checked, NAMES_READ)   asserts the step before
-…three more, read at some 20 places                 compute_item ── asserts has_read(checked, NAMES_READ)
-```
-
-With one ordered `Progress`, a question that comes too early stops the compiler, in place of an answer nobody can see is wrong.
-
-Rows two, three and four need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
+These need a type that a later line states. Item 7 of `simplify.md` makes that an error, so it ends them, and holds their inputs. Nothing is built here to ask
 again at a body's end.
 
 An expression that is wrong has the same trouble: 114 places make one by hand, and nothing holds that an error was told. `wrong_expr` makes it, and asserts that.
@@ -56,7 +42,6 @@ An expression that is wrong has the same trouble: 114 places make one by hand, a
 | Question | Answered by | Where they differ |
 |---|---|---|
 | which functions are reached | `prepare_reachable` and `specialize` | the first has no count, so a comptime value takes all memory |
-| how a kept type is read | three state machines | the third computes values at once: the size of 0 above |
 
 One function answers each, and gives every way to fail as a value.
 
@@ -164,22 +149,6 @@ Only what crosses between parts is here. The inside of each is designed when its
 The data of the program and plain questions about it. No function here takes a `Checker`.
 
 ```c
-// program/progress.h. Only `check_declarations` calls `reached`, which asserts the step before.
-typedef enum {
-    NOTHING_READ, SUPERTRAITS_READ, SOURCES_SETTLED, HOLDINGS_CHECKED, NAMES_READ, HEADERS_CHECKED
-} Progress;
-void reached(Checked *checked, Progress next);
-static inline bool has_read(const Checked *checked, Progress step);
-
-// program/kept_type.h: a type that is read once and put into others: of a name, a default, an impl's associated type.
-typedef struct {
-    Type type;
-    KeptNames names;
-    struct ValueRef *references;        // until its values are put in
-    const struct RunningType *running;  // while it is read: a circle
-    enum { KEPT_UNREAD, KEPT_READ, KEPT_SETTLED } state;
-} KeptType;
-
 // types/type.h: the types written in one, in one order. No callback, so a caller stays a loop.
 size_t part_count(Type type);
 Type type_part(Type type, size_t index);
@@ -379,9 +348,6 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 `resolve/`, `drive/check.c`, `types/{associated,named_values,solve}.c`
 
-- [ ] Design `Progress`, `KeptType` and `item_context`, and which value may be computed before `NAMES_READ`: those of `@when` are.
-- [ ] **run** `types/associated.c:146`: `type Item = Array<u8, N>` with `N = size_of<S>()` makes `N` 0, and a circle through it is not told. `KeptType` for it as for a name, and `compute_item` asserts `NAMES_READ`.
-- [ ] `Progress` takes the place of the five booleans, 5 writes and some 20 reads.
 - [ ] **run** `conformance.c:373`: an impl of `Holds<Plain>` is taken though the trait has `T: Eqish`. The error comes only where somebody calls. Hold all bounds of the trait, by the function that `types/dynamic.c:129` has.
 - [ ] **run** `traits.c:524`: a private trait in the bound of an exported one's parameter is taken. `item_context` asks who sees it.
 - [ ] **run** `condition.c:342`: `@when(SIZE == Size(width: 3))` is not known to hold in another module that has a `width`. Build the key from nodes, with a label as text.

@@ -18,8 +18,7 @@ typedef struct Association Association;
 struct Association {
     const char *name;
     const Node *node;
-    Type type;
-    const struct RunningType *running;
+    KeptType given;
     const Bound *declared_bounds;
     // Whether it is right by them, but for the references that they write.
     bool meets_bounds;

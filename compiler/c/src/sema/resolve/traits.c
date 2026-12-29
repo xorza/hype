@@ -459,7 +459,6 @@ void settle_supertraits(Checker *c) {
     for (size_t i = 0; i < count; ++i) {
         settle_objects(c->arena, traits[i]);
     }
-    c->checked->supers_ready = true;
 }
 static Function *new_method(Checker *c, const Node *n, const char *prefix, Generics args,
                             Type owner) {
@@ -629,8 +628,8 @@ bool implement(Checker *c, const Node *block) {
                                               .text = combine(c->arena, start, id, " = ...`")});
             }
             Association *binding = NEW(c->arena, Association, 1);
-            *binding =
-                (Association){.node = n, .name = id, .type = states ? (Type){0} : unknown_type()};
+            *binding = (Association){
+                .node = n, .name = id, .given = {.type = unknown_type(), .is_read = !states}};
             *next_type = binding;
             next_type = &binding->next;
             continue;

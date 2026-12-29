@@ -485,7 +485,7 @@ static void hold_regions(Arena *arena, const Implementation *impl, const Associa
         Classes classes = {.arena = arena, .remaining = GOALS_MAX};
         classes.tail = &classes.first;
         const Environment env = roots(&classes, impl->header.args);
-        Goal *goal = instantiate(&classes, env, bound, REQUIRED, assoc->type);
+        Goal *goal = instantiate(&classes, env, bound, REQUIRED, assoc->given.type);
         join_bound(&classes, env, bound, goal);
         enqueue_goal(&classes, goal);
         const Bound *narrow = solve(&classes);

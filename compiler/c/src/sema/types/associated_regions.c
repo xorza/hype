@@ -147,7 +147,8 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     if (!binding) {
         return without_impl(arena, source, args);
     }
-    const SourceRegion part = declared_region(binding->type, source.associated, source.position);
+    const SourceRegion part =
+        declared_region(binding->given.type, source.associated, source.position);
     const SourceRegion value = map_at(arena, part, match.args, depth + 1);
     const Generics header = match.impl->header.args;
     const Generics goal = projection_goal(param)->args;

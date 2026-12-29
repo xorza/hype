@@ -95,14 +95,17 @@ bool field_cycle(Checked *checked, Record *record) {
     note_circle(checked, circle);
     return true;
 }
-void begin_type(Checked *checked, RunningType *type) {
-    type->read_in = checked->computing;
-    type->outer = checked->types_running;
-    checked->types_running = type;
+void begin_type(Checked *checked, RunningType *running, KeptType *of) {
+    assert(!of->running);
+    *running =
+        (RunningType){.of = of, .read_in = checked->computing, .outer = checked->types_running};
+    checked->types_running = running;
+    of->running = running;
 }
-void end_type(Checked *checked, const RunningType *type) {
-    assert(checked->types_running == type);
-    checked->types_running = type->outer;
+void end_type(Checked *checked, const RunningType *running) {
+    assert(checked->types_running == running);
+    checked->types_running = running->outer;
+    running->of->running = NULL;
 }
 void type_cycle(Checked *checked, const RunningType *type) {
     // One that a value it names needs is told of by that value, wherever it is entered.
@@ -112,13 +115,13 @@ void type_cycle(Checked *checked, const RunningType *type) {
         return;
     }
     // Of those that need each other the first is told of, wherever one is entered.
-    const RunningType *first = type;
+    const KeptType *first = type->of;
     for (const RunningType *other = checked->types_running; other != type; other = other->outer) {
-        const bool before = other->module == first->module
-                                ? other->at.start < first->at.start
-                                : other->module->index < first->module->index;
+        const KeptType *of = other->of;
+        const bool before = of->module == first->module ? of->at.start < first->at.start
+                                                        : of->module->index < first->module->index;
         if (before) {
-            first = other;
+            first = of;
         }
     }
     Syntax *syntax = first->module->syntax;

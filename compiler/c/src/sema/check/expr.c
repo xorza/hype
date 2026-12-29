@@ -222,7 +222,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
                     written, "()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    Expr *constant = associated_value(c, n, AS_VALUE);
+    Expr *constant = associated_value(c, n);
     if (constant) {
         return constant;
     }

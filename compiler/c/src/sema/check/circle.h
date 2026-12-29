@@ -49,20 +49,16 @@ void tell_circles(Checked *checked);
 bool awaits_value(const Checked *checked, const Record *record);
 bool field_cycle(Checked *checked, Record *record);
 typedef struct RunningType RunningType;
-// A type that is being read, as something first named it: what a `comptime` binding `name`s or an
-// `impl` gives for one, or the default of a parameter, which has none.
+// A type that is being read, as something first named it.
 struct RunningType {
     // The one that asked for it.
     const RunningType *outer;
-    const char *name;
-    // Where it is declared, by which the first of a circle is chosen.
-    const Module *module;
-    Span at;
+    KeptType *of;
     // The value that was being computed as it was begun.
     const Computing *read_in;
 };
-void begin_type(Checked *checked, RunningType *type);
-void end_type(Checked *checked, const RunningType *type);
+void begin_type(Checked *checked, RunningType *running, KeptType *of);
+void end_type(Checked *checked, const RunningType *running);
 // Tells of the circle that naming `type`, which is being read, closes.
 void type_cycle(Checked *checked, const RunningType *type);
 // Tells of the circle that naming the value `item`, which is being computed, at `at` closes.

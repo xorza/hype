@@ -85,13 +85,17 @@ static void read_type_item(Checker *c, Item *item) {
     }
     collect_defaults(c->checked, item->value.record);
 }
+static void reached(Checked *checked, Progress next) {
+    assert(checked->progress + 1 == next);
+    checked->progress = next;
+}
 static void settle_defaults(Checker *c, Item *item) {
     if (!declares_record(item)) {
         return;
     }
     const Generics g = item->value.record->generics;
     for (size_t i = 0; i < g.count; i++) {
-        settle_default(c, g.params[i]);
+        (void)settle_kept(c->checked, &g.params[i]->fallback);
     }
 }
 // Until every circle is told of, the parts of a field that is wrong say what it would hold.
@@ -116,6 +120,14 @@ static void finish_declaration(Checker *c, Item *item) {
         (void)named_type(c, item, item->node);
     }
 }
+// With the values that each names, once those may be computed.
+static void read_associated(Checked *checked) {
+    for (Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
+        for (Association *a = impl->associated; a; a = a->next) {
+            (void)impl_type(impl, a);
+        }
+    }
+}
 bool check_declarations(Checked *checked) {
     Program *program = checked->program;
     if (!check_packages(program)) {
@@ -137,10 +149,10 @@ bool check_declarations(Checked *checked) {
     read_conditions(checked);
     // A field can depend on the size of any other type. Read their declarations with
     // names in place of values, then compute each length in the types that need it.
-    checked->named.collecting = true;
     each_item(checked, begin_item);
     each_item(checked, read_supertraits);
     settle_supertraits(c);
+    reached(checked, SUPERTRAITS_READ);
     each_item(checked, read_parameter_bounds);
     // A field can use a constant of its own type or a type supplied by an impl.
     collect_functions(c);
@@ -154,9 +166,11 @@ bool check_declarations(Checked *checked) {
     }
     each_item(checked, read_record);
     analyze_regions(program);
+    reached(checked, REFERENCES_READ);
     settle_sources(checked);
     const LayoutOrder order = order_layouts(c);
     each_item(checked, read_defaults);
+    reached(checked, HOLDINGS_READ);
     check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
         if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
@@ -166,15 +180,12 @@ bool check_declarations(Checked *checked) {
             function_bounds(&header, f);
         }
     }
-    for (Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
-        for (Association *a = impl->associated; a; a = a->next) {
-            (void)impl_type(impl, a);
-        }
-    }
+    read_associated(checked);
     // Before any value is computed.
     check_lang_shapes(checked);
     each_item(checked, read_name);
     prepare_substitution(checked);
+    reached(checked, NAMES_READ);
     each_item(checked, read_name);
     for (size_t i = 0; i < order.count; i++) {
         Record *record = order.items[i];
@@ -187,6 +198,7 @@ bool check_declarations(Checked *checked) {
     each_item(checked, settle_record);
     each_item(checked, read_type_item);
     each_item(checked, settle_defaults);
+    read_associated(checked);
     settle_argument_uses(c);
     settle_header_names(c);
     each_item(checked, finish_declaration);
@@ -198,6 +210,7 @@ bool check_declarations(Checked *checked) {
         }
     }
     verify_traits(c);
+    reached(checked, IMPLS_READ);
     check_type_uses(c);
     const Lang builtins[] = {LI_RUNTIME_COPY, LI_PANIC_AT, LI_ASSERT_FAILED_AT, LI_SHOW_PIECE};
     for (size_t i = 0; i < sizeof(builtins) / sizeof(*builtins); i++) {

@@ -1,0 +1,39 @@
+src/main.hype:1:5: warning: nothing in this file reads `of_constants`
+use of_constants
+    ^^^^^^^^^^^^
+src/main.hype:2:5: warning: nothing in this file reads `of_each_other`
+use of_each_other
+    ^^^^^^^^^^^^^
+src/main.hype:3:5: warning: nothing in this file reads `of_impls`
+use of_impls
+    ^^^^^^^^
+src/of_constants.hype:2:29: error: `P.SIZE` needs its own value
+struct P { bytes: Array<u8, P.SIZE> }
+                            ^^^^^^
+src/of_constants.hype:3:19: note: declared here
+impl P { comptime SIZE = size_of<P>() }
+                  ^^^^
+src/of_constants.hype:8:42: error: `Q.LEN` needs its own value
+impl Holds for A { type Item = Array<u8, Q.LEN> }
+                                         ^^^^^
+src/of_constants.hype:7:19: note: declared here
+impl Q { comptime LEN = size_of<Q>() }
+                  ^^^
+src/of_each_other.hype:6:10: error: the type `One` names needs itself
+    type One = Self.Other
+         ^^^
+src/of_impls.hype:4:10: error: computing `BAD` panicked: division by zero
+comptime BAD: usize = 1 / 0
+         ^^^
+src/of_impls.hype:4:23: note: panicked here
+comptime BAD: usize = 1 / 0
+                      ^^^^^
+src/of_impls.hype:11:42: error: `N` needs its own value
+impl Holds for A { type Item = Array<u8, N> }
+                                         ^
+src/of_impls.hype:2:10: note: declared here
+comptime N = size_of<C>()
+         ^
+src/of_impls.hype:13:42: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+impl Holds for W { type Item = Array<u8, WRONG> }
+                                         ^^^^^

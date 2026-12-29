@@ -23,7 +23,8 @@ struct ValueRef {
     NamedSymbol *symbol;
     Module *module;
     const Node *at;
-    Constant *alias;
+    // A name for a type, whose declaration may name others.
+    const KeptType *alias;
     ValueRef *next;
     // On the first reference in a declaration, while looking through type names.
     ValueRef *following;
@@ -42,10 +43,9 @@ static ValueRef *link_ref(Checker *c, ValueRef ref) {
     names->last = r;
     return r;
 }
-Type declared_as(Checker *c, const Node *at, Type (*read)(Checker *c, const Node *at),
-                 NamesInType *names) {
+Type declared_as(Checker *c, const Node *at, TypeReader read, NamesInType *names) {
     // What a header itself names is refused, and what a type kept beside it names is told of there.
-    if (!c->checked->named.collecting || (c->reading_header && !c->kept)) {
+    if (has_read(c->checked, NAMES_READ) || (c->reading_header && !c->kept)) {
         return read(c, at);
     }
     NamesInType *outer = c->collect;
@@ -71,7 +71,8 @@ Argument value_parameter(Checker *c, Constant *constant, const Node *at, Type ty
                                 .parameter = {.name = constant->item->name,
                                               .node = at,
                                               .index = index,
-                                              .value_type = type},
+                                              .value_type = type,
+                                              .symbol = symbol},
                                 .next = constant->symbols,
                                 .previous = previous};
         c->checked->named.last = symbol;
@@ -83,15 +84,8 @@ Argument value_parameter(Checker *c, Constant *constant, const Node *at, Type ty
     }
     return (Argument){.type = type, .symbol = &symbol->parameter};
 }
-void see_alias(Checker *c, Constant *name) {
-    (void)link_ref(c, (ValueRef){.alias = name});
-}
-void see_default(Checker *c) {
-    (void)link_ref(c, (ValueRef){0});
-}
 void prepare_substitution(Checked *checked) {
     NamedValues *named = &checked->named;
-    named->collecting = false;
     if (!named->last) {
         return;
     }
@@ -153,18 +147,12 @@ static int by_first_use(const void *aa, const void *bb) {
                                  : a->order > b->order;
 }
 typedef struct {
-    const NamedValues *named;
     NamedSymbol *first, **tail;
     size_t count;
 } Ranking;
 static void rank_value(Ranking *r, const Parameter *parameter) {
-    if (!parameter || parameter->index >= r->named->values.count ||
-        r->named->values.params[parameter->index] != parameter) {
-        return;
-    }
-    // A symbol starts with its parameter.
-    NamedSymbol *symbol = (NamedSymbol *)r->named->values.params[parameter->index];
-    if (!symbol->rank) {
+    NamedSymbol *symbol = parameter ? parameter->symbol : NULL;
+    if (symbol && !symbol->rank) {
         symbol->rank = ++r->count;
         *r->tail = symbol;
         r->tail = &symbol->ranked;
@@ -204,6 +192,31 @@ static void rank_type(Ranking *r, Type ty) {
         rank_value(r, args.args[i].symbol);
     }
 }
+static NamedSymbol *unrank(NamedSymbol *symbol) {
+    NamedSymbol *next = symbol->ranked;
+    symbol->rank = 0;
+    symbol->placed = false;
+    symbol->ranked = NULL;
+    return next;
+}
+void see_name(Checker *c, const KeptType *name) {
+    if (c->collect && name->references) {
+        (void)link_ref(c, (ValueRef){.alias = name});
+    }
+}
+void see_brought(Checker *c, Type type) {
+    if (!c->collect) {
+        return;
+    }
+    Ranking ranking = {0};
+    ranking.tail = &ranking.first;
+    rank_type(&ranking, type);
+    if (ranking.first) {
+        (void)link_ref(c, (ValueRef){0});
+    }
+    for (NamedSymbol *symbol = ranking.first; symbol; symbol = unrank(symbol)) {
+    }
+}
 // First the places in the type itself, then those in the names for types it mentions, one level at
 // a time. Two names can name one another, so queue each declaration once.
 static size_t queue_places(ValueRef *first) {
@@ -231,7 +244,7 @@ Type with_values(Checker *c, ValueRef *references, Type type) {
     // An invalid type has lost its arguments. All the names written in it still
     // need checking, in order of first use across the declarations.
     const bool invalid = type.kind == UNKNOWN;
-    Ranking ranking = {.named = named};
+    Ranking ranking = {0};
     ranking.tail = &ranking.first;
     if (!invalid) {
         rank_type(&ranking, type);
@@ -256,18 +269,13 @@ Type with_values(Checker *c, ValueRef *references, Type type) {
         head->following = NULL;
         head = next;
     }
-    NamedSymbol *following = NULL;
-    for (NamedSymbol *symbol = ranking.first; symbol; symbol = following) {
-        following = symbol->ranked;
+    for (NamedSymbol *symbol = ranking.first; symbol; symbol = unrank(symbol)) {
         // One that a default brings is told of where it is first named.
         if (!symbol->placed) {
             assert(n < count);
             places[n] = (Occurrence){.first = symbol->rank, .order = n, .ref = symbol->place};
             ++n;
         }
-        symbol->rank = 0;
-        symbol->placed = false;
-        symbol->ranked = NULL;
     }
     if (!n) {
         return type;
@@ -292,18 +300,26 @@ void settle_header_names(Checker *c) {
         }
     }
 }
-void settle_name(Checker *c, Constant *name) {
-    if (name->substituted || !name->references) {
-        return;
-    }
-    assert(name->state == EVALUATED);
-    const Item *item = name->item;
-    RunningType running = {.name = item->name, .module = item->module, .at = item->at->span};
-    begin_type(c->checked, &running);
-    name->running = &running;
-    Checker inner = {.checked = c->checked, .arena = c->arena, .kept = &name->names};
-    name->type = with_values(&inner, name->references, name->type);
-    name->substituted = true;
-    name->running = NULL;
+void read_kept(Checker *c, KeptType *kept, const Node *at, TypeReader read) {
+    assert(!kept->is_read);
+    RunningType running;
+    begin_type(c->checked, &running, kept);
+    NamesInType found = {0};
+    const size_t before = c->syntax->error_count;
+    kept->type = right_whole(declared_as(c, at, read, &found));
+    kept->references = found.first;
     end_type(c->checked, &running);
+    kept->is_read = !unread(c, before);
+}
+Type settle_kept(Checked *checked, KeptType *kept) {
+    if (kept->is_settled || !kept->references || !has_read(checked, NAMES_READ)) {
+        return kept->type;
+    }
+    RunningType running;
+    begin_type(checked, &running, kept);
+    Checker inner = {.checked = checked, .arena = checked->program->arena, .kept = &kept->names};
+    kept->type = with_values(&inner, kept->references, kept->type);
+    kept->is_settled = true;
+    end_type(checked, &running);
+    return kept->type;
 }

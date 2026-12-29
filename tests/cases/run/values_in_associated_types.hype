@@ -1,0 +1,28 @@
+//- package.hon
+Package(
+    name: "corpus.values_in_associated_types",
+    dependencies: (std: Path("{repo}/library/std")),
+    allow_unsafe: ["hype.std"],
+)
+//- src/main.hype
+// What an `impl` gives for a type names a value that needs the size of a struct, so it is computed after every
+// declaration is read, and so is a constant of an `impl`.
+use core.mem.size_of
+use std.out.Out
+struct Small { a: i64 }
+struct P { bytes: Array<u8, P.SIZE>, more: Array<u8, Late.LEN> }
+impl P { comptime SIZE = size_of<Small>() }
+struct Late { a: i64, b: i64 }
+impl Late { comptime LEN = size_of<Late>() }
+trait Holds { type Item }
+struct A { }
+impl Holds for A { type Item = Array<u8, Late.LEN> }
+struct B<T: Holds, U = T.Item> { held: U }
+struct C { b: B<A>, c: Array<B<A>, P.SIZE> }
+effect Log { }
+impl Log { comptime LINES = size_of<Late>() }
+struct Lines { l: Array<u8, Log.LINES> }
+fn size<T: Holds>() -> usize { size_of<T.Item>() }
+fn main{Out}() {
+    Out.print("${size_of<P>()} ${size_of<C>()} ${size_of<Lines>()} ${size<A>()}")
+}

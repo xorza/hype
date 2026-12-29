@@ -221,21 +221,34 @@ typedef struct {
     // Whether a value it names is wrong, which is told of where that is computed.
     bool wrong_value;
 } KeptNames;
+// A type that is read once, as something first asks for it, and kept: what a name for a type stands
+// for, what an `impl` gives for an associated type, and the default of a parameter. Till the values
+// that it names may be computed, it holds their names.
+typedef struct {
+    // Where it is declared, by which the first of a circle is chosen, and its name, which a default
+    // has none of.
+    const char *name;
+    const struct Module *module;
+    Span at;
+    Type type;
+    KeptNames names;
+    struct ValueRef *references;
+    bool is_read, is_settled;
+    // As long as it is being read.
+    const struct RunningType *running;
+} KeptType;
 struct Parameter {
     const char *name;
     const Node *node;
     size_t index;
-    Type value_type, fallback;
+    Type value_type;
+    // The value that it stands for until that is computed, which a declaration names.
+    struct NamedSymbol *symbol;
+    KeptType fallback;
     Bound *bounds;
     const Associated *projection;
     const ReflectedParameter *reflected;
     Variable *inferred;
-    KeptNames default_names;
-    // The values that the default names, until they are computed.
-    struct ValueRef *default_references;
-    enum { DEFAULT_PENDING, DEFAULT_READ } default_state;
-    // As long as the default is being read.
-    const struct RunningType *default_running;
     // `unread_bound`: one written for it is wrong. `invalid_bound`: that, or what one builds on is.
     bool unread_bound, invalid_bound;
     // `copyable`: a bound says so, or one that is wrong may have.
