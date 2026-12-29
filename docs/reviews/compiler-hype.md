@@ -23,8 +23,7 @@ What was run was run on x86-64 alone: nothing on AArch64, Windows or macOS. A ti
    A hidden tag that nobody reads leaves a slot that nobody wrote.
 2. **A rule is a comment beside a type that can say more.** `RotateLeft` takes any of 64 widths and means two, which is a miscompile on
    both machines. A loop's counter of 8 bits is held to a limit of 64, by a rule on whole words. `verify` trusts what `has_result`, the scale of an
-   address and a mark's origin say. A pattern of a variant of `Never`, a `Format` that is both hex and has a precision, a `Target` with musl on
-   Windows can all be built.
+   address and a mark's origin say. A pattern of a variant of `Never` and a `Format` that is both hex and has a precision can be built.
 3. **A graph is walked as a tree.** Associated types, bound parameters, what a closure captured and the end of a type share their parts,
    and each walk visits a part once for each way to it. The limits count what is *written*, or the depth, so none of them is met: a program of
    30 lines never ends its check, or writes megabytes.
@@ -60,14 +59,18 @@ Only what is added or changed. A type with no file named goes where the comment 
 parameter `lend` and always make `Borrow.Mutable`. What builds a call then asks:
 
 ```
-/// Lends `operand` in two phases where it is itself a `&mut` that the call was given by a name:
-/// what a coercion made of one is another reference, which nothing would activate.
+/// Lends `operand`, an argument, in two phases where it is a `&mut` lent on by its bare name: an `Expr.Ref` of
+/// `Borrow.Mutable` whose place has the node of the operand itself. Any other operand stays as it is.
 local fn reserve(checker: &mut Checker, operand: ExprId)
 ```
 
-- Responsibility: the one place that makes a `Borrow.TwoPhase`.
-- Invariant: the holder of a two-phase loan is an operand of a call. `reserve` looks at the finished operand, and `pass_statement`
-  (`borrowck/loans.hype`) asserts that no operand of a *statement* holds one, so a loan that nothing would activate stops the compiler.
+- `&mut v` that the source writes has a place with a node of its own, so it stays `Borrow.Mutable`, as `explicit` in `err_borrows.hype` asks. A coercion is an
+  `Expr.Unsize` or an `Expr.Unmark` around the loan, so it stays so too. C tells the two by the same comparison (`compiler/c/src/sema/check/call.c:52`).
+- Where the compiler itself lends a place to the call that it builds, the maker writes `Borrow.TwoPhase` as today, as the loan is the operand: the receiver
+  (`check/call.hype:1100`), the run of an `async` closure (`check/closure.hype:1396`), a compound assignment and an `Index` (`check/overload.hype:175, 252`) and what is lent late
+  (`mir/lower/late_places.hype:242`).
+- Invariant: the holder of a two-phase loan is an operand of a call. `pass_statement` (`borrowck/loans.hype`) asserts that no operand of a *statement* holds one, so a loan
+  that nothing would activate stops the compiler.
 
 **A closure's own moves** (`check/closure.hype`, then `check/captures.hype`):
 
@@ -259,8 +262,10 @@ pub enum FnSources {
 - `FnHead.result_from: FnSources` takes the place of the `Id`. `TyFacts.has_open_sources: bool` is joined as `names_value` is.
 - `Declarations.fn_types: Vec<FnTypeWritten>`, with `pub struct FnTypeWritten { pub ty: TyId, pub params: NodeList, pub returned: Returned, pub file: FileId }`.
 - `pub fn settle_fn_sources(program: &mut Program)` runs once, after `find_adt_regions`. It replaces every type with `has_open_sources` in the fields,
-  the headers, the predicates, the associated values, what was stated and written of traits, the names for types and the defaults of parameters, and puts the
-  entries of `ImplIndex` right that are keyed by a header's type.
+  the headers, the predicates, the associated values, what was stated and written of traits, the names for types and the defaults of parameters. Then it makes the `ImplIndex` again from
+  its rows by `ImplIndex.of`, and gives it to `Solver.set_impls`, which forgets what was found by the old types.
+- `coherence` keeps where an impl may stand, and the index. Whether two overlap is asked after `settle_fn_sources`, by `pub fn refuse_overlaps(resolver: &mut Resolver)`, which has the loop over `first_overlapped` and
+  `converted_iterators`. Before it, `fn(&Str) -> &Str` and the same type with its `from` written are two types, and two impls for them would not be told of.
 - Invariant: past `structs()` every `FnSources` is `Settled`. An assertion at the end of `settle_fn_sources` holds it.
 
 **What is found of all structs together** (`program/adts.hype`):
@@ -270,7 +275,6 @@ pub enum FnSources {
 /// `resolve.adts.structs` once every one's are read.
 pub struct AdtFacts {
     pub must_close: Map<DefId, MustClose>,
-    pub destroys: Map<DefId, Destroys>,
     pub regions: Map<DefId, AdtRegion>,
     pub in_doubt: BitSet<Def>,
 }
@@ -283,8 +287,12 @@ pub struct Adts {
     pub non_exhaustive: Set<DefId>,
     pub derived: Set<DefId>,
     pub shapes: Map<TyId, Shape>,
-    /// `None` until they are found.
+    /// Those marked `@must_close`, noted as each is read. `find_must_close` starts from them.
+    pub marked_must_close: Set<DefId>,
+    /// `None` until `structs` finds them.
     facts: Option<AdtFacts>,
+    /// `None` until `trait_impls` finds them, as they take every impl of `Destroy`.
+    destroys: Option<Map<DefId, Destroys>>,
 }
 
 impl Adts {
@@ -292,10 +300,14 @@ impl Adts {
     pub fn facts(self: &Self) -> &AdtFacts
     /// Starts to find them, for `def_count` definitions.
     pub fn start_facts(self: &mut Self, heap: Heap, def_count: usize) -> &mut AdtFacts
+    /// Panics where they are not found yet.
+    pub fn destroys(self: &Self) -> &Map<DefId, Destroys>
+    pub fn start_destroys(self: &mut Self, heap: Heap) -> &mut Map<DefId, Destroys>
 }
 ```
 
-- Invariant: nobody reads a fact that was not found. `facts()` is the one way to the four tables and panics by name.
+- Invariant: nobody reads a fact before the pass that finds it starts. `facts()` and `destroys()` are the only ways to them and panic by name. They are two, as they are found by two passes: with `destroys` among the facts,
+  a reader between the passes would get "none" once more. `trait_impls` starts `destroys` before the first `destroy_impl`.
 
 **What is read as it is first named** (`program/running_type.hype`, new):
 
@@ -330,16 +342,25 @@ pub fn first_of_circle(running: &[RunningTy], of: LazyTy) -> RunningTy
 **Associated types and bounds** (`types/`, `program/solver.hype`, `program/goal.hype`):
 
 ```
+// program/goal.hype
+/// What is known of the bounds where a type is put together.
+@derive(Copy, Eq, Hash)
+pub enum Bounds {
+    /// They are not read yet, or are those of another place: an associated type that a bound would settle stays itself.
+    Open,
+    /// These, and no other: an associated type that they do not give is an error, which who asks for the trait is told of.
+    InForce(Run),
+}
 // types/subst.hype
-pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, env: &Run) -> TyId
-pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, env: &Run) -> ArgsId
+pub fn subst(program: &mut Program, ty: TyId, args: ArgsId, bounds: Bounds) -> TyId
+pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId, bounds: Bounds) -> ArgsId
 // types/closure.hype
-pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: &Run) -> TysId
-pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, env: &Run) -> FnTy
+pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, bounds: Bounds) -> TysId
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, bounds: Bounds) -> FnTy
 // types/stated.hype
-pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, env: &Run) -> Asked
+pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, bounds: Bounds) -> Asked
 // types/normalize.hype
-pub fn normalize(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId
+pub fn normalize(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId
 ```
 
 ```
@@ -347,25 +368,29 @@ pub fn normalize(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId
 pub struct Solver {
     impls: ImplIndex,
     solutions: Map<Goal, Result<Source, Unmet>>,
-    /// What each associated type was found to be, by the bounds that held, of those that hold nothing being inferred.
-    assocs: Map<AssocGoal, AssocFound>,
+    /// What each associated type was found to be, of those that hold nothing being inferred.
+    assocs: Map<AssocGoal, TyId>,
+    pub walk: AssocWalk,
 }
 
 // program/goal.hype
 @derive(Copy, Eq, Hash)
-pub struct AssocGoal { pub assoc: AssocTy, pub env: Run }
-
-@derive(Copy, Eq)
-pub enum AssocFound {
-    /// It is being found: whoever meets it again has gone round, and it stays itself.
-    Running,
-    Done(TyId),
-}
+pub struct AssocGoal { pub assoc: AssocTy, pub bounds: Bounds }
 ```
 
-- Invariant: a type is looked at under the bounds in force, as the parameter is required. A caller that has none writes `&NO_BOUNDS`.
-- Invariant: each associated type is worked out once for the bounds it is asked under. `Running` finds a circle at its first turn.
-  `Solver.set_impls` clears both tables, and what is `.Pending` leaves no entry.
+- Invariant: whoever puts arguments into a type says what is known of the bounds, as the parameter is required. `normalize_in`, `subst_in` and `subst_args_in` go.
+- `NO_BOUNDS` alone cannot stand for "not known": with no bounds in force the `I.Item` of a parameter is an error (`types/normalize.hype:53`), and a closure of a generic function captures such types.
+
+| Who | Says |
+| --- | --- |
+| `solve_impl`, `solve_thread`, `holds_asked` and what else a search asks (`types/solve.hype:189, 270, 329, 574, 601`) | `InForce(search.env)` |
+| The checker: `check/call.hype:113, 229`, `check/comptime_value.hype:486`, `check/overload.hype:345`, `check/traits.hype:305, 578` | `InForce(checker.names.scope.env)` |
+| A body made for its arguments: `mir.hype:625-720`, `drive/`, `check/impl_constant.hype:70` | `InForce(NO_BOUNDS)` |
+| `fill_closure`, `named_type`, `named_values`, `Resolver.in_instance`, defaults and what reads headers and bounds (`resolve/`), `types/stated.hype`, `borrowck/same_regions.hype` | `Open`, as `None` is today |
+| What gives its bounds already: `resolve/traits/conformance.hype:394, 403, 436`, `fill` (`types/subst.hype:295`) | `InForce` of the same |
+
+- Invariant: each associated type is worked out once for the bounds it is asked under. What is `.Pending` leaves no entry, and `Solver.set_impls` clears both tables.
+- `AssocWalk` stays, with its depth: impls that state ever larger types never come to one twice, so no mark of what is under way would end them. A walk that is `is_endless` keeps no entry, and its outermost associated type stays itself, as today.
 
 **Unification** (`types/unify.hype`):
 
@@ -378,9 +403,17 @@ struct Holes {
     seen_a: BitSet<Hole>,
     seen_b: BitSet<Hole>,
     /// The pairs of types, each with its side, that were found to unify.
-    unified: Set<(x: Sided, y: Sided)>,
+    unified: Set<SidedPair>,
 }
+
+/// A parameter of a header, by its place.
+struct Hole { }
+
+@derive(Copy, Eq, Hash)
+struct SidedPair { x: Sided, y: Sided }
 ```
+
+- `Side` and `Sided` derive `Hash` as well.
 
 - `holds_hole` leaves a parameter that it has seen, and `unify` a pair that it has unified, so both are quadratic in the headers at worst.
 
@@ -395,7 +428,7 @@ pub fn insert(self: &mut Self, types: &Types, closure: DefId, tuple: TyId, effec
     -> Result<(), TooLarge>
 ```
 
-- Invariant: no type holds more than `NODES_MAX` types, through its captures too.
+- Invariant: what a closure captured, in the parameters of its body, holds no more than `NODES_MAX` types, those that its captured closures hold among them.
 
 **Which parameters a type names, and which it holds** (`types/regions.hype`, `types/held_params.hype`):
 
@@ -513,7 +546,7 @@ NotFallible(form: FallibleForm, found: Option<FallibleKind>, ty: TyId, at: Locat
 ```
 
 - `Unmet` has `chain: Run` in place of two numbers. The two tables of `Told` are private, so a `Run` is made by who pushes.
-- `Tail.OfResult` (`program/names.hype`) is asked by a `dyn` with marks too, which then takes parentheses: `fn() -> &(dyn Shape + Send)`. This goes by decision 1 of [1.6](#16-decisions).
+- `Tail.OfResult` (`program/names.hype`) is asked by a `dyn` with marks too, which then takes parentheses: `fn() -> &(dyn Shape + Send)`. This goes by the decision on the marks after a result in [1.6](#16-decisions).
 
 ### `sema`: MIR and the interpreter
 
@@ -530,6 +563,8 @@ fn step_count(self: &mut Self, ty: TyId) -> usize
 fn called(self: &mut Self, place: Place, ty: TyId, next: BlockId, node: NodeId) -> BlockId
 ```
 
+- `called` writes `to = &mut place`, `pointer = Rvalue.Pointer(to)` and a call of `Callee.Item(def: drop_in_place, args: [ty])` with it, as the end of a destructor is written now. The walk to what is reached finds it as any call, and `of_drop`
+  has its body. `end` writes the value that it is asked for out, and asks `step_count` of its parts alone, so no function ends by a call of itself. With a `core` that declares no `drop_in_place`, all is written out.
 - `step_counts: Map<TyId, usize>` lives with the program's other facts of types. Invariant: what one drop writes is at most `INLINE_STEPS_MAX` steps for each part of its
   type, and the body of a type's `drop_in_place` is written once.
 
@@ -628,10 +663,10 @@ impl Memory {
 - Invariant: what a byte is stands beside it and nowhere else, so a copy carries it and an overwrite ends it. A read of a number asks for `Number` of each byte, a read
   of a pointer for `OfPointer(0)` to `OfPointer(7)` in turn, else for eight `Number`s.
 - Invariant: `named` has one entry for each slot in use that a pointer was written to, and one for each datum, so it is bounded by those. `end_life` is the one function that
-  ends a life. An offset is under 4 GiB, as no block, slot or datum is larger, which `word_of` asserts.
+  ends a life. An offset is under 4 GiB, as no block, slot or datum is larger, and as every pointer lies in what it names once `.Ref` is checked, by batch 3. `word_of` asserts it, and gives
+  `Full` for the 2³²nd identity, which ends the run as a full heap does.
 - A `Mark` is one byte, by the spare values of a `u3`. A test holds `size_of<Mark>() == 1`.
-- `Written`, `pointers`, `pointers_in`, `replace_pointers`, `forget`, `each_pointer` and `LIST_KEPT_BYTES` go. This is decision 4 of [1.6](#16-decisions); if it is refused, the
-  marks are `Unset`, `Number`, `OfPointer` with no position, the list stays, and each entry moved in it costs a step.
+- `Written`, `pointers`, `pointers_in`, `replace_pointers`, `forget`, `each_pointer` and `LIST_KEPT_BYTES` go.
 
 **Where a run goes** (`machine.hype`):
 
@@ -1368,10 +1403,6 @@ pub struct Finished { pub changes: Vec<Change>, pub standing: Standing }
 pub fn finish(mut self: Self) -> Result<Finished, String>
 ```
 
-```
-pub fn finish(mut self: Self) -> Result<Finished, String>
-```
-
 - Invariant: the changes are in the order of their places, that of the `use` lines among them. `finish` sorts once and asserts that no edit is left, and `changed` asserts the order.
 
 **What an action asks of** (`ide/actions.hype`), made once a request and lent to each action:
@@ -1416,10 +1447,12 @@ Program
 ├─ owns Types                                          handles TyId, ArgsId, TysId
 │  └─ FnHead.result_from: FnSources                    handle Id<[ResultSource]> → Types
 ├─ owns Adts ── owns Option<AdtFacts>                  made once, by structs()
+│  └─ owns destroys: Option<Map<DefId, Destroys>>      made once, by trait_impls()
 ├─ owns Solver
 │  ├─ owns ImplIndex                                   handle ImplId → Defs
 │  ├─ owns solutions: Map<Goal, …>
-│  └─ owns assocs: Map<AssocGoal, AssocFound>
+│  ├─ owns assocs: Map<AssocGoal, TyId>
+│  └─ owns walk: AssocWalk
 ├─ owns Closures ── owns Captures { tuple, node_count }
 ├─ owns Comptimes ── owns chain: Vec<Waited>           handle ComptimeOf → Defs | Instances
 ├─ owns Frames, Layouts, Instances
@@ -1541,15 +1574,16 @@ main                                                                         dri
 
 read_declarations(&mut Program)                                              sema/drive/read
 ├─ impl_targets → bounds → assoc_values                                      `fn` types ByRule or Named
-├─ coherence → overlaps → unify → holds_hole                                 seen once each
-├─ structs → Adts.start_facts → find_* → find_adt_regions → settle_fn_sources
-└─ trait_signatures → trait_impls                                            `fn` types Settled as read
+├─ coherence → is_placed, ImplIndex.of
+├─ structs → Adts.start_facts → find_* → find_adt_regions → settle_fn_sources → ImplIndex.of
+├─ refuse_overlaps → overlaps → unify → holds_hole                           seen once each
+└─ trait_signatures → trait_impls → Adts.start_destroys → find_destroys      `fn` types Settled as read
 
 types.ty_behind
 ├─ member_ty → own_assoc_ty | assoc_ty                                       the rule on headers stands here
 └─ named_ty | default_ty | assoc_value → circle → first_of_circle
 
-check_part(checker, part, next, end, pause) → definition                     sema/check/definition
+check_definitions(checker, part, next, end, pause) → definition              sema/check/definition, for drive.check_part
 ├─ body → Checker.expr
 │  ├─ call_function, call_fn, fn_arguments → given → reserve
 │  ├─ closure → env_found(frame)
@@ -1563,16 +1597,17 @@ check_part(checker, part, next, end, pause) → definition                     s
    ├─ Borrowck.run
    └─ Elaborator.run → Terminator.renumbered
 
-subst(ty, args, env) → normalize(assoc, env)                                 sema/types
-├─ Solver.assocs                                                             found, or Running
+subst(ty, args, bounds) → normalize(assoc, bounds)                           sema/types
+├─ Solver.assocs                                                             found already
 ├─ stated_in                                                                 an open parameter: no search
-└─ solve ? Unmet → solve_thread → subst(field, args, search.env)
+└─ solve ? Unmet → solve_thread → subst(field, args, InForce(search.env))
 
 Reach.enqueue → instantiate ? Reported → write_body → Destroyer.run          sema/drive
 └─ end → step_count → called | written out
 
 Machine.call → run_frame → assign ? Stop | finish ? Undefined → Next         sema/machine
 ├─ .Ref → Memory.check ? Undefined
+├─ store → Memory.word_of ? Full; load → Memory.pointer_of
 ├─ write_panic → Memory.append_to ? Undefined
 └─ result ? Unkept → Kept.reach → Memory.check, Scalar.read
 
@@ -1614,11 +1649,14 @@ actions(program, file, selection) → Asked                                    i
 
 The packages keep their order. `collections`, then `target` and `source`, then `syntax`; `manifest` and `packages` above it on one side, `sema` (which reads `manifest`), `ir`, `codegen` on the other, with `link` beside `ir`; then `fmt`, `ide`, `testing`, `lsp`, and `driver` over all. Within a package:
 
+The methods of a type stand in the module that declares it ([`DESIGN.md`](../DESIGN.md), "A type's methods are written in the module that declares it"). So a method that moves becomes a function whose first parameter is what `self` was, and its calls
+change with it: `checker.definition(def)` is `definition(checker, def)`. The body stays verbatim but for `self`. This is so of `definition.hype`, `lowering.hype`, `name.hype`, `impl_targets.hype`, `instantiate.hype`, `diagnostics.hype` and `chosen_releases.hype`.
+
 | New file | Holds | From |
 | --- | --- | --- |
-| `sema/check/definition.hype` | `check_part`, `check_body`, `definition`, `function`, `body` and what reads a body's head | `check.hype:155-478, 648` |
+| `sema/check/definition.hype` | `check_definitions`, which is `Checker.run`, `check_body`, `definition`, `function`, `body` and what reads a body's head | `check.hype:155-478, 648` |
 | `sema/check/lowering.hype` | `lower_body`, `keep_mir`, `lower_checked` | `check.hype:480-646` |
-| `sema/check/name.hype` | `name`, `named_value`, `generic_value`, `module_before_dot`, `named_before_dot`, `with_own` | `check.hype:746-1090` |
+| `sema/check/name.hype` | `name`, `named_value`, `generic_value`, `module_before_dot`, `named_before_dot`, `with_own` | `check.hype:899-1089` |
 | `sema/check/generic_args.hype` | `declared`, `item_args`, `method_args`, `args_of_header`, `push_args`, `take_args`, `forget_*` | `check/call.hype:109-390` |
 | `sema/check/before_dot.hype` | `type_before_dot` to `own_method` | `check/call.hype:703-915` |
 | `sema/check/captures.hype` | `ClosureFrame`, `CaptureMove`, `env_found`, `settle_env`, `capture` and the like | `check/closure.hype` |
@@ -1633,7 +1671,7 @@ The packages keep their order. `collections`, then `target` and `source`, then `
 | `sema/drive/reach.hype`, `instantiate.hype` | the walk to what is reached; the making of one body, with `specialize.hype`, which goes | `drive/instances.hype` |
 | `sema/drive/placing.hype` | `Room`, `RoomOf`, `Taken`, `Placing` | `drive/frame.hype:568-635` |
 | `sema/borrowck/used.hype` | `Use`, `Depth`, `UseKind` | `borrowck/loans.hype` |
-| `sema/program/diagnostics.hype`, `backend.hype`, `run_place.hype` | what is shown of errors; what `ir` and `codegen` ask; `RunFile`, `RunPlace`, `PanicLine` | `program.hype:758-955, 1303-1313`, `program/names.hype` |
+| `sema/program/diagnostics.hype`, `run_place.hype` | what is shown of errors; `RunFile`, `RunPlace`, `PanicLine` | `program.hype:761-868, 1303-1313`, `program/names.hype` |
 | `sema/program/lang_shapes/builder.hype`, `text.hype` | `ShapeBuilder`; `LangShape` and its text | `program/lang_shapes.hype:295-1040` |
 | `sema/program/running_type.hype`, `error/ty_pair.hype` | as declared | new |
 | `codegen/written.hype` | `CodeLine`, `ScopeAt`, `CalledAt`, `VariableAt`, `LinePlace`, `WrittenFunction`, `NamedSpan` | `codegen/writer.hype:62-130`, `locate.hype` |
@@ -1665,75 +1703,56 @@ The graph of modules, by the imports of all packages: there is no cycle between 
 
 ## 1.6 Decisions
 
-### Taken here
-
-Each goes to the `AGENTS.md` of its folder, or to a doc comment, with the batch that builds it.
+Those that the user chose say so, and nothing is open. Each goes to the `AGENTS.md` of its folder, or to a doc comment, with the batch that builds it.
 
 - **A coerced `&mut` is lent for the whole call.** Two phases are for an argument that is itself the reborrow, as in [rustc](https://doc.rust-lang.org/nightly/nightly-rustc/src/rustc_hir_typeck/coercion.rs.html), whose
   `coerce_unsized` asks for no two-phase borrow, and as in C. The [guide](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html) lists the cases: a receiver, a reborrow in an argument and a compound assignment. Refused: following the holder through the coercion, which
   takes a little more (`fill(xs, xs.len())` of an array) and differs from both.
 - **The end of a large part is a call of its type's own function**, as rustc's [drop glue](https://rustc-dev-guide.rust-lang.org/mir/drop-elaboration.html) is a function of a type. Up to 16 steps are written out in place. Refused: a call for each part, which costs one
   where a part ends by one free. The 16 is a guess, to be set by the size and the time of a build of the compiler.
-- **An associated type that was found is kept**, by the bounds in force, as rustc's [`ProjectionCache`](https://doc.rust-lang.org/beta/nightly-rustc/rustc_infer/traits/struct.ProjectionCache.html) does. Refused: a limit on the work, which would refuse right programs at a number nobody can explain.
+- **An associated type that was found is kept**, by the bounds in force, as rustc's [`ProjectionCache`](https://doc.rust-lang.org/beta/nightly-rustc/rustc_infer/traits/struct.ProjectionCache.html) does. The limit on the depth stays beside it, for types that grow at each step. Refused: a limit on the work, which would refuse right programs at a number nobody can explain; a mark for what is under way in place of the depth, which finds circles alone.
 - **Unification visits a bound parameter once**, the known cure for its [exponential case](https://www3.risc.jku.at/education/courses/ss2020/unification/slides/02_Syntactic_Unification_Improved_Algorithms.pdf). Refused: the linear algorithm, which needs [terms that share](https://arxiv.org/pdf/1907.06101) and a
   second representation, for headers of a few parameters.
 - **Parallel moves go by the count of readers**, as in the [verified algorithm](https://xavierleroy.org/parallel-move/) of Rideau, Serpette and Leroy: what nobody reads is written first, and a ring is broken by one scratch register of its class. Refused: a bound on the moves of a jump, which would put values in
   memory twice.
 - **A loop that does nothing is left out only where its counter reaches the limit.** LLVM asks the same of a loop before it [deletes it](https://llvm.org/docs/doxygen/LoopDeletion_8cpp_source.html): a known count, or a promise of the language that it ends. Hype makes no such promise.
-- **The sources of a `fn` type are settled once all structs are read**, as the marks of arguments are. Refused: a table that has its size earlier, which turns the panic into the wrong answer; reading the fields before the headers, which moves the question to the fields.
-- **The bounds in force are a required argument.** Refused: a second name without them, which was wrong in a generic body.
+- **The sources of a `fn` type are settled once all structs are read**, as the marks of arguments are. Refused: a table that has its size earlier, which turns the panic into the wrong answer; reading the fields before the headers, which moves the question to the fields. Whether impls overlap is asked after it, as two spellings of one `fn` type are one only then.
+- **What is known of the bounds is a required argument, `Open` or `InForce`.** Refused: a second name without them, which was wrong in a generic body; `NO_BOUNDS` where they are not known, which makes an error of each open associated type.
 - **A rotation and a swap have types of their own.** Refused: one more condition where rotations are found, by which each machine still works out the width for itself.
 - **A built program is known by the file that was written**, its size and time taken before the rename. Refused: a lock on the folder of a build, by which one command waits for another; a name with the key in it, by which a debugger and a person lose the path.
 - **A choice gives its next question, and takes no closure**, as `packages/AGENTS.md` says already. Cost: `settle` begins again after each answer, at most two for each package, and packages with tags alone ask none.
 - **What `git` says is kept from its end**, as the reason comes last.
-
-### For the user
-
-`DESIGN.md` does not answer these, or a decision that stands would be reversed. My pick is marked. The batches are written for the picks, and say which they need.
-
-1. **Whose is the `+ Send` after a result that is a `dyn`?** In `fn() -> &dyn Shape + Send` both parsers give it to the `dyn`, which `tests/cases/syntax/types.ast` holds. The comment of `fn_type_result`
-   (`syntax/parser/expression.hype:1043`) says that it is the function's. Both readings are types, and both compilers write them alike, so an error says "found one that reads the same", and an editor writes the wrong type into a file.
-   - **The function's (pick).** `fn() -> T + Send` then means one thing whatever `T` is, and the comment holds. In Rust too the result of a function pointer
-     [takes no bounds](https://doc.rust-lang.org/reference/types/function-pointer.html), and a `dyn` with several stands in parentheses. Cost: both parsers and the tree of one case change, and `fn() -> dyn Shape + Send` changes its meaning.
-   - The `dyn`'s, as today. The writer puts the `dyn` in parentheses where the marks are the function's: `fn() -> &(dyn Shape) + Send`, which both compilers read already. Cost: a type parameter put in by hand changes whose the mark is.
-2. **What ends at `x.drop()` inside a larger expression?** `DESIGN.md:603` says that the value is destroyed immediately, and `:610` that a temporary lives to the end of its statement. Today `f(a.drop(), g())` runs `g` first, and
-   `match lock.drop() { () => work() }` works under the lock.
-   - **The value and all that its operand made (pick)**, as at the end of a deferred call. `make(&tmp()).drop()` ends `tmp()` too. Cost: a clause in `:610`.
-   - The value alone. Cost: what it borrowed lives longer than it, which nobody sees written.
-   - The end of the statement, as today. Cost: `:603` says less, and a lock is let go by a statement of its own.
-3. **Is `p.address() == 0` an answer in a comptime value?** H gives `false`, C refuses the value, as `ptr.hype` says that to compute with an address is undefined.
-   - **An answer, for a whole `usize` alone (pick).** A pointer into a live value is null on no machine, so the answer is right, and code that asks can run at compile time. Cost: a special case of `==` and `!=` in both interpreters.
-   - An error, as in C. Cost: such code cannot run at compile time.
-4. **Does the interpreter keep a list of pointers, or a mark for each byte?** `sema/AGENTS.md` decides for the list, as rustc has one, "as a list is pushed to at its end". That is not so of a map or of an array filled from behind: 200,000 pointers
-   written from the end take H 29.7 s that no fuel counts, and C 0.21 s. The list also loses what the leftover bytes of a pointer are, so H reads them as a number where C refuses.
-   - **A mark for each byte, and the identity in the word, as C has it (pick).** A write and a copy cost their bytes and nothing else, both compilers give one answer, and four functions and a bug go. Cost: a map of the identities in use, and an
-     outcome for the 2³²nd one.
-   - The list, with a mark that says "of a pointer", as rustc, which has [bytes of pointers](https://github.com/rust-lang/rust/pull/144081) beside its map. Cost: what is moved in the list has to be paid in fuel, so a map of some 25,000 references runs out of it, and a pointer copied in two halves is one in
-     C and none in H.
-5. **Which type has a name that both sides of a `|` bind, where one is a `Never`?** Today the first side's, so `Ok(x) | Err(x)` of a `Result<i32, Never>` is taken and `Err(x) | Ok(x)` is a mismatch, in both compilers.
-   - **The first that is not `Never` (pick)**, as for the branches of an `if` and a `match`. Cost: a line in `DESIGN.md`, and both compilers change.
-   - The first side's, as today. Cost: a line in `DESIGN.md` that says why the order counts.
-6. **Does a line that starts with `>` go on from the one before?** Both compilers take it so, and the libraries use it for a list of types closed on its own line. `DESIGN.md:299` names `.`, `)` and `]` alone. It also joins `let x = a` with a `> b` below it.
-   - **Yes, and `DESIGN.md` names it (pick).** Cost: that comparison.
-   - Only where a list of types is open. Cost: the lexer, which ends the lines, does not know that.
-7. **Is `std.lossy.shown` to be exported?** `source/readable.hype` does the same work, and cuts `e2 82` into two replacement characters where `std` has one.
-   - **Yes (pick)**, and `readable.hype` goes. Cost: one more name that `std` keeps.
-   - No, and the compiler's follows the rule of `std`. Cost: the table of lengths stands twice.
+- **`x.drop()` ends the value there, and its operand's temporaries with the statement**, as `DESIGN.md:603` and `:610` say of each, and as a Rust [`drop(x)`](https://doc.rust-lang.org/reference/destructors.html#temporary-scopes) does: no scope for temporaries is that of a call. Refused: the temporaries end with it too,
+  which `:610` does not say; all of it at the end of the statement, as today, by which `match lock.drop() { () => work() }` works under the lock.
+- **To compare an address in a comptime value is an error**, with 0 as well. `library/core/ptr.hype` says that to compute with one is undefined, and that a pointer is never null, so there is nothing to ask; C refuses it. Refused: an answer for a whole `usize`, a special case of `==` in two interpreters
+  for a question with one answer.
+- **The interpreter keeps a mark for each byte, and a pointer's identity in its word**, as C does. It takes the place of the list that `sema/AGENTS.md` chose "as a list is pushed to at its end", which is not so of a map or of an array filled from behind: 200,000 pointers written from the end took H 29.7 s that no fuel counts, and C 0.21 s.
+  And H reads the leftover bytes of a pointer as a number, which C refuses. Refused: the list with a mark beside it, as rustc has its map with [bytes of pointers](https://github.com/rust-lang/rust/pull/144081): what is moved in the list would have to cost fuel, so a map of some 25,000 references would run out of it, and a pointer copied
+  in two halves would be one in C and none in H. Cost: a map of the identities in use.
+- **A name bound on both sides of a `|` has the first type that is no `Never`**, as `DESIGN.md:1070` takes a `Never` wherever any type is expected. Today `Ok(x) | Err(x)` of a `Result<i32, Never>` is right and `Err(x) | Ok(x)` a mismatch, in both compilers. Refused: a mismatch in both orders, as Rust has it, whose `!` in a pattern is held to
+  a type and Hype's is not (`DESIGN.md:1072`).
+- **What `ir` and `codegen` ask of a `Program` stays its methods**, some 40 of them. Refused: a file of functions for them, as the language keeps methods with their type, and each call would read worse for a shorter file.
+- **The marks after a result are the function's**: in `fn() -> &dyn Shape + Send` the function is `Send`, whatever its result is, and a `dyn` with marks of its own stands in parentheses there, `fn() -> &(dyn Shape + Send)`, as it is written in errors too. The user's choice. `DESIGN.md:1020` gets it. Refused: the `dyn`'s, as
+  both parsers have it today, by which a type put in for a parameter changes whose the marks are; an error that asks for parentheses, as [Rust](https://doc.rust-lang.org/error_codes/E0178.html) has for `fn() -> Foo + 'a`, in types that have one meaning. Cost: `fn() -> dyn Shape + Send` changes its meaning.
+- **A line that starts with `>` goes on from the one before**, as both compilers have it, and `DESIGN.md:299` gets it. The user's choice. Refused: only where a list of types is open, which the lexer, which ends the lines, does not know; the document's three alone, by which a long list of types is not closed on its own line.
+  Cost: `let x = a` with a `> b` below it is a comparison.
+- **`std.lossy.shown` is exported and puts U+FFFD where the web's [UTF-8 decoder](https://encoding.spec.whatwg.org/#utf-8-decoder) does**: one for a character cut short, and one for each byte that can go on none, so `e2 82` gives one and `ed a0 80` three, as in Python. `source/readable.hype` goes. The user's choice. Refused: `std`'s rule of today,
+  one for `ed a0 80`, in public; the function kept private, and the rule in two places. Cost: one more name that `std` keeps, and half of a pair in a name on Windows is shown as three.
 
 # 2. Plan
 
 Each batch leaves the gate green: `cargo gate-self`, and the [C gate](../../compiler/c/AGENTS.md#verification) where **C** is said, as both compilers are held to the same cases. A
 batch names what it needs. Whoever addresses an item deletes it, and an empty batch with it. A decision of [1.6](#16-decisions) goes to the `AGENTS.md` of its folder with its batch.
 
-"Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim.
+"Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
 ## Batch 1. Loans of a coerced `&mut`
 
-Files: `sema/check.hype`, `check/fit.hype`, `check/call.hype`, `check/closure.hype`, `borrowck/loans.hype`. C is right already.
+Files: `sema/check.hype`, `check/fit.hype`, `check/call.hype`, `check/closure.hype`, `borrowck/loans.hype`. **C** for the closure alone.
 
 - [ ] **Safe code reads freed memory** (run; C refuses). `check.hype:753` lends each argument as `Borrow.TwoPhase`, `check/fit.hype:398-414` then wraps it for a `&mut [T]`, a `&mut dyn Trait` or fewer marks, and `borrowck/loans.hype:153` activates only a loan
   whose holder is the operand itself. So the loan stays a mere reservation: `both(v, &v[0])` with a `&mut dyn Grow`, `fill(xs, &xs[0])` and `two(xs, xs)` of slices are accepted. Make every loan `Borrow.Mutable`, drop the parameter `lend`, and have `call_function`,
-  `call_fn`, `fn_arguments` and the overloads call `reserve` on each finished operand.
+  `call_fn`, `fn_arguments` and the overloads call `reserve` on each finished operand. `&mut v` that the source writes is not reserved, as today.
 - [ ] **The same for a closure called by its name** (run; H and C accept it). `check/closure.hype:1168-1183`, `lent_as_fn`, writes the two-phase loan under an `Unsize` itself, so `let seen = &count`, `count(1)` and a use of `seen` pass. It becomes `Borrow.Mutable`. **C**: the same program is refused.
 - [ ] `pass_statement` asserts that no operand of a statement holds a two-phase loan.
 - [ ] Tests: `tests/cases/check/err_borrows.hype` gets, for each of a slice, a `dyn` and fewer marks, one with a `&` beside the `&mut` and one with two `&mut`; `err_closure_values.hype` the closure.
@@ -1765,14 +1784,14 @@ Files: `sema/machine.hype`, `machine/{memory,kept}.hype`, `value/scalar.hype`. *
 
 ## Batch 4. The memory of a run
 
-Files: `sema/machine/{allocation,memory,pointer,stack}.hype`, `machine.hype`, `machine/memory/tests.hype`, `sema/AGENTS.md`. Needs decisions 3 and 4, and batch 3. **C** for decision 3.
+Files: `sema/machine/{allocation,memory,pointer,stack}.hype`, `machine.hype`, `machine/memory/tests.hype`, `sema/AGENTS.md`. Needs batch 3. C is right already.
 
 - [ ] **The leftover bytes of a pointer are read as a number** (run: H computes, C refuses). A byte has a `Mark`, a pointer's word its identity and offset. A copy out of data writes the bytes of its links so.
 - [ ] **Pointers written out of order take quadratic time that no fuel counts** (run: 25,000 in 0.51 s, 50,000 in 1.8, 100,000 in 6.8, 200,000 in 29.7; C 0.21). The list goes, with `Written`, `replace_pointers`, `forget`, `LIST_KEPT_BYTES` and `each_pointer`. With it goes a freed block that kept its list
   (`memory.hype:182`, read).
 - [ ] The text of a panic costs nothing and has no bound (read, `machine.hype:653`). `Memory.append_to` charges it, and refuses past `HEAP_BYTES_MAX`.
-- [ ] `== 0` of an address (`machine.hype:781`) is an answer for a whole `usize` alone: now a `u8` out of a pointer's last byte is "not zero" as well.
-- [ ] Tests: the read of leftover bytes in `memory/tests.hype:165`, and two halves of a pointer put together; `heap_alloc` and `heap_free` at alignments of 0, 3 and 8192, the last byte of the heap, a block in a freed one, and each way to free wrongly; 100,000 pointers from the end within the time of the test.
+- [ ] **`== 0` of an address is answered** (run; C refuses the value). `is_with_null`, `machine.hype:781`, goes, so the operand's own error is told. A `u8` out of a pointer's last byte was "not zero" by it as well.
+- [ ] Tests: the read of leftover bytes in `memory/tests.hype:165`, and two halves of a pointer put together; `heap_alloc` and `heap_free` at alignments of 0, 3 and 8192, the last byte of the heap, `p.address() == 0` in `err_comptime_undefined.hype`, a block in a freed one, and each way to free wrongly; 100,000 pointers from the end within the time of the test.
 
 ## Batch 5. `fn` types wait for the structs
 
@@ -1782,7 +1801,8 @@ Files: `sema/program/{ty,types,adts}.hype`, `resolve.hype`, `resolve/{adts,types
 - [ ] **A right program is refused for a `fn` type in a field** (run: `next: &fn(&Str) -> View` is taken to give what is `static`; C accepts it only where `View` stands before the struct that names it. `f: &fn(View) -> &Str` is refused by H alone). Both have the cause that
   `declared_sources` (`resolve/borrowed_from.hype:62, 198`) asks before `find_adt_regions`. Write `FnSources.ByRule` or `Named` as the type is read, and settle them all by `settle_fn_sources` in `structs()`.
 - [ ] `named_sources` splits: an unknown name, one written twice and `static` beside another are told as they are read; `NoResult`, `NoReference`, `Known` and `SeveralSources` from `Declarations.fn_types`.
-- [ ] `AdtFacts`, with `Adts.facts()` as the only way to it. `non_exhaustive` and `derived` become a `Set`.
+- [ ] `AdtFacts` by `Adts.facts()`, `destroys` by `Adts.destroys()`, and `marked_must_close`. `non_exhaustive` and `derived` become a `Set`. The reads of both before they are found were searched for and none but those of `fn` types was seen: a panic of theirs in the gate names another.
+- [ ] `refuse_overlaps` after `structs`, out of `coherence`. Test: an impl for `fn(&Str) -> &Str` and one for the same type with its `from` written overlap.
 - [ ] Tests: a new `tests/cases/check/fn_type_sources.hype` with both programs, the structs in both orders, and one name for the type used by a field and a signature; `err_result_sources.hype` a `from` that says what the rule does, and two parameters that each hold a reference.
 
 ## Batch 6. What the arms and the patterns say
@@ -1793,7 +1813,7 @@ Files: `sema/check/{pattern,matched,usefulness,statement,iteration,construct,fal
 - [ ] **A `for` over a range whose type a later argument states stops both compilers** (run: H at `program/reported.hype:15`, C says that it is wrong itself). `check/iteration.hype:200`: the arm `.Infer(..)` calls `not_known`, and so does `bit_count`. **C** as well.
 - [ ] **A `comptime if` in a closure or a `comptime` value of a turn has every branch checked** (run; C accepts). `is_chosen_alone`, `check/comptime_value.hype:667`, asks `Scope.is_in_turn`. `outer_scope` hands a hidden `Reflected` on too.
 - [ ] `u32.from(x)` of what nothing states says "converts a number, and this is a type not known yet" (run, both). `conversion` in `check/number.hype` calls `known`. **C** as well.
-- [ ] Decision 5: `bind` takes the later side's type for a `Never`. **C** as well.
+- [ ] **`Err(x) | Ok(x)` of a `Result<i32, Never>` is a mismatch, and the other order is right** (run, both). `bind` takes the later side's type where the first is a `Never`. **C** as well, and `DESIGN.md:1072` says so of a `|`.
 - [ ] `Matched`, `Coverage`, `Leaves`, `wrong_pat`, `call_pattern` and `variant_form` as declared. Two panics and six copies of one way out go. The errors keep their order: what is unreachable, then the missing value.
 - [ ] `unreached_sides` (`usefulness.hype:570`) first asks whether every case of the arm is useful, and `bound_by` (`pattern.hype:1245`) compares the names of one arm alone.
 - [ ] Tests: `never.hype` and `run/never_values.hype` with `v(_)`, `v(a)` and a part of a tuple, and both orders of `|`; `reflection.hype` with the closure and the value; `err_iteration.hype`; 1,024 and 1,280 cases in `err_too_many_cases.hype`; 100 and 101 arms left out in `ide/actions_tests.hype:150`.
@@ -1832,26 +1852,26 @@ Files: `sema/mir/lower.hype`, `mir/lower/`, `mir/destroy.hype`, `mir.hype`. **C*
   ```
 
   and its one caller writes the unit.
-- [ ] **`x.drop()` in a larger expression ends the value late** (run, both). `mir/lower.hype:325`: take a mark of the scopes, lower, and `exit_to` the mark, as `lower_deferred` does. Needs decision 2.
+- [ ] **`x.drop()` in a larger expression ends the value late** (run, both: `f(a.drop(), g())` runs `g` first). `mir/lower.hype:325`: lower the value into a temporary of its own, and end that by `drop_local` at once. The end of the statement finds it empty, and the elaboration leaves that end out. Its operand's temporaries stay.
 - [ ] **A drop is exponential in the depth of nested types** (run, both: enums of two variants 8, 10, 12, 14 and 16 deep give executables of 42 KB, 65 KB, 155 KB, 518 KB and 2.0 MB, four times for each two levels). `mir/destroy.hype:72, 189`: past `INLINE_STEPS_MAX` a part ends by `called`. Set the number by the size and the time of a
   build of the compiler.
 - [ ] `lower_cases` (`mir/lower/matches.hype:296`) takes `untested: Option<BlockId>` in place of `is_last_arm`, and gives nothing. `is_old`, `is_top` and `is_whole` (`late_places.hype:157`, `patterns.hype:235`, `lowered.hype:114`) become `enum Since { Nothing, CodeRan }`, `end_taken` with a private `end_part`, and `enum Taken { Moved, Apart }`.
 - [ ] `constant_data` in `lower_ref` (`mir/lower/values.hype:233`) adds a global that nobody names where a `yes` is all that is asked. `fn is_constant(...) -> bool` for that use.
 - [ ] `substitute` ends with `self.env = NO_BOUNDS`, which makes its comment true. The comments at `mir/destroy.hype:143` and of `has_destructor` say what `DESIGN.md` does: a destructor runs for every instance, and `solve` failing there is a `panic`.
-- [ ] Tests: `tests/cases/mir/` with a function for each of the four; a `run/` case beside `end_order.hype` for `f(a.drop(), g())`, `(a.drop(), b.drop())` and a `match` on a drop; 40 nested enums in `tests/harness/tests/hype/limits.rs`; `step_count` at 16 and 17.
+- [ ] Tests: `tests/cases/mir/` with a function for each of the four; a `run/` case beside `end_order.hype` for `f(a.drop(), g())`, `(a.drop(), b.drop())` a `match` on a drop, and `make(&tmp()).drop()`, whose `tmp()` ends with the statement; 40 nested enums in `tests/harness/tests/hype/limits.rs`; `step_count` at 16 and 17.
 
 ## Batch 11. Associated types, unification, captures
 
 Files: `sema/types/{subst,normalize,stated,closure,solve,unify,regions}.hype`, `program/{solver,goal,closures}.hype`, `check/resolved.hype`, and every caller of `subst`. **C** for the three that do not end.
 
-- [ ] **`Send` of a struct forgets the bounds in force** (run; C accepts). `types/solve.hype:329` puts a field together without them. `env` is a required argument of `subst`, `subst_args`, `subst_tys`, `subst_fn`, `asked_by` and `normalize`; the names with `_in` go. `fill_closure` keeps `&NO_BOUNDS`, as what it keeps has no bounds in its key, and says so.
+- [ ] **`Send` of a struct forgets the bounds in force** (run; C accepts). `types/solve.hype:329` puts a field together without them. `subst`, `subst_args`, `subst_tys`, `subst_fn`, `asked_by` and `normalize` take a `Bounds`, and the names with `_in` go. Each caller says what the table in [1.2](#12-data-structures) has for it.
 - [ ] **What an impl states with an associated type inside is left open** (run; C accepts). `types/normalize.hype:38` puts the bounds into what the impl gave before it returns. The second pass of `check/resolved.hype:129` goes.
-- [ ] **An associated type used twice takes twice the time a level** (run: H 0.08 s at 14 levels, 0.55 at 18, then "more than 65536 types"; nothing stops a type that stays small). `Solver.assocs`. Where the `Self` is a parameter, `stated_in` is asked before any search.
+- [ ] **An associated type used twice takes twice the time a level** (run: H 0.08 s at 14 levels, 0.55 at 18, then "more than 65536 types"; nothing stops a type that stays small). `Solver.assocs`, beside `AssocWalk`. Where the `Self` is a parameter, `stated_in` is asked before any search.
 - [ ] **Overlapping headers double with each parameter** (run: 18 parameters 0.04 s, 24 take H 1.24 and C 2.13). `Holes.seen_a`, `seen_b`, `unified`.
 - [ ] **Closures that call the two before them do not end** (run: 16 take 0.23 s, 20 take 9.8, 24 over 60; C the same). `Closures.insert` counts through the captures and fails with `TooLarge`; `keep_captures` reports `TypeTooLarge` at the closure and gives the error type.
 - [ ] A parameter that a bound names only in what a `fn` takes is not exact (read, `types/regions.hype:348`; C has it right). `params_named` and `params_held`.
 - [ ] One iterator over the arguments that a value holds, `held_args`, takes the place of three loops (`types/ownership.hype:138, 194, 233`).
-- [ ] Tests: `run/stated_bounds.hype` with both programs and a `Zipped` of a `Zipped`, `err_threads.hype` with the twin that has no `Send`; `err_large_types.hype` with associated types 14 and 40 deep and 50 closures; the chain of 40 parameters, and its twin that does not overlap, as a unit test of `types/unify.hype`; `err_exact.hype` with a bound on `fn(T)`.
+- [ ] Tests: `run/stated_bounds.hype` with both programs and a `Zipped` of a `Zipped`, `err_threads.hype` with the twin that has no `Send`; `err_large_types.hype` with associated types 14 and 40 deep, two impls that state each other's, one that states a larger type at each step, and 50 closures; a closure of a generic function that captures an `I.Item`; the chain of 40 parameters, and its twin that does not overlap, as a unit test of `types/unify.hype`; `err_exact.hype` with a bound on `fn(T)`.
 
 ## Batch 12. Moves: `types/`
 
@@ -1931,15 +1951,15 @@ impl TestProgram {
 
 ## Batch 19. The end of a token, and what was written
 
-Files: `syntax/{lexer,tokens,parser,syntax_errors,error}.hype`, `syntax/parser/expression.hype`, `lsp/error_list.hype`. **C** for the brackets, and for decision 1.
+Files: `syntax/{lexer,tokens,parser,syntax_errors,error}.hype`, `syntax/parser/expression.hype`, `lsp/error_list.hype`. **C** for the brackets, and for the marks after a result.
 
 - [ ] An editor hides errors of the items below a `"""` in a substitution (run, in part: the server does not tell of them). `token_end` gets where the next token starts.
 - [ ] The editor tells a second, false error (run). `from`, `use_path`, `parenthesized` and `only_plain` judge by `written_count`.
 - [ ] A missing `)` in a substitution is told as a string that is not closed (run, both). `subst` and `set_depth` (`syntax/lexer.hype:446-482`) keep which brackets are open.
 - [ ] Two errors at one place have another order in the server: `ErrorList.add_syntax` sorts by `Diagnostic.order`, `in_order` goes, and `sort` moves into `lexer.hype`, which cuts the ring of eight modules.
-- [ ] Decision 1: `fn_type_result` reads a `dyn` with no marks, and `types.ast` changes.
+- [ ] The marks after a result are the function's, by [1.6](#16-decisions): `fn_type_result` (`syntax/parser/expression.hype:1046`) reads a `dyn` with no marks, at any depth of `&` before it, and leaves the `+` to the function. `types.ast:104-114` changes, `DESIGN.md:1020` says it, and a case has `fn() -> &(dyn Shape + Send) + Sync`.
 - [ ] Four binary searches become `count_before` (`tokens.hype:57`, `ast.hype:175`, `parser/type_lists.hype:44`, `source/source_file.hype:124`), and that of `codegen/shifts.hype:33`.
-- [ ] The comment of `TooDeep` leaves the chain out, that of `Interner` says that its hash stays, `StatedBeforeArgument` and `source/page.hype` get one. Decision 6 goes to `DESIGN.md:299`.
+- [ ] The comment of `TooDeep` leaves the chain out, that of `Interner` says that its hash stays, `StatedBeforeArgument` and `source/page.hype` get one. `DESIGN.md:299` names `>`.
 - [ ] Tests: no token of any text of the lexer's tests ends after the next starts; each `syntax/err_*.hype` gives the same errors `Kept` and `LeftOut`; `print("${f(a}")`; `is_too_large(len: usize)` at the bound; `BitSet.set`.
 
 ## Batch 20. Errors on one line
@@ -1972,7 +1992,9 @@ Files: `packages/{folder,package_graph,listing,cache,made_store,whole_file,git,r
 - [ ] A path from a repository may take a gigabyte before it is checked (read, `portable_name.hype:52`): `NAME_MAX`, `PATH_MAX`.
 - [ ] A question about history names the wrong manifest (read, `releases.hype:160`): `Choice` as declared, with `Releases.holds(later: Wanted, earlier: Wanted)`. `Unchosen<E>`, `settled` and `candidates.hype` go.
 - [ ] A commit and a hash are taken in capitals, which the error denies (read, `release.hype:55`, `content_hash.hype:19`): refuse them.
-- [ ] `WorkspaceFile`; `ReleaseError.NotRun`; `OlderBuildError`; `of_path` beside `LoadError`; `each_is_named` to `root_rules.hype`, `OfRoot` to `written.hype`; `ManifestState` and `OpenFolder` for the private ones of two equal names. One `member_paths(self: &Self, place: usize) -> Vec<String>`. Decision 7.
+- [ ] `WorkspaceFile`; `ReleaseError.NotRun`; `OlderBuildError`; `of_path` beside `LoadError`; `each_is_named` to `root_rules.hype`, `OfRoot` to `written.hype`; `ManifestState` and `OpenFolder` for the private ones of two equal names. One `member_paths(self: &Self, place: usize) -> Vec<String>`.
+- [ ] `std.lossy.shown` is exported, and the compiler's callers take it for `source/readable.hype`, which goes. `character_end` (`library/std/lossy.hype`) holds the byte after the first to what may follow it: `a0..=bf` after `e0`, `80..=9f` after `ed`, `90..=bf` after `f0`, `80..=8f` after `f4`; `c0`, `c1` and `f5` on start none.
+  `console_text.hype` reads by `shown_at`, and so changes with it. **C**: `compiler/c/src/source/text.c:174`, which puts one for each byte, follows the same rule. Tests in `lossy.hype`: `ed a0 80`, `e0 80 80` and `f0 90 80 57` give 3, 3 and 1 with a `W` behind, `f4 90 80 80` gives 4, `c0 80` gives 2, `e2 82` one.
 - [ ] Tests: a folder of two days in `scratch/` with a set clock, and the told size; names of 255 and 256 bytes, paths of 1,024 and 1,025; an `ssh` with 100 KB of banner; two manifests, a moved tag and the exact error; `TooManyNames`; a damaged file of `histories/`; a repository of SHA-256. The comment at `releases.rs:263` goes to the test it is of.
 
 ## Batch 23. Moves: `package_graph.hype`
@@ -1988,7 +2010,7 @@ Files: `sema/program/{names,told,package_proof}.hype`, `program/error/`, `check/
 - [ ] **An error of 819 KB** (run, both: two types of 15 nested pairs). `ty_pair`. Where the texts agree, a note says "`u8` stands where `u16` is asked for".
 - [ ] Two errors name two types by one text (read, `error/trait_error.hype:780`, `error/check_error.hype:225`): both call `ty_pair`.
 - [ ] A part of a text is called a value of an array (run, both). `check/fit.hype:219` loses its guard, and in C `STR_TYPE` is asked before `array_place`.
-- [ ] Two types have one text (run, both: `fn() -> &dyn Shape + Send`). By decision 1, a `dyn` with marks takes parentheses where `Tail` is `OfResult`. Needs batch 19.
+- [ ] Two types have one text (run, both: `fn() -> &dyn Shape + Send`). By the decision on them, a `dyn` with marks takes parentheses where `Tail` is `OfResult`. Needs batch 19.
 - [ ] `Unmet.chain: Run` with `keep_chain` and `keep_ring`; `FallibleKind`; `VariantForm` becomes `FieldsForm`. The four lines at `program/package_proof.hype:84` go, as nothing reaches them.
 - [ ] "generic parameters" and "the first is here" are the one wording of each (`error/resolve_error.hype:180, 345`, `error/lang_error.hype:84`, `error/trait_error.hype:702`).
 - [ ] Tests: `err_long_types.hype` with two types of 9 levels that differ in a number, and in a module; a `Tile` of two modules in both errors; `err_threads.hype`; `LANG_OPERATORS` against the variants of `BinOp`.
@@ -2051,13 +2073,15 @@ Files: `codegen/{moves,allocate,frame,select,check_plan,emit,lives,machine}.hype
 
 ## Batch 29. Moves: `codegen`
 
-- [ ] `codegen/written.hype`, and `codegen/locate/{cells,arrivals,walk}.hype`. The bytes of the debug info stay the same.
+- [ ] `codegen/written.hype`.
 
-## Batch 30. Ids of scopes and cells
+## Batch 30. The debugger's places
 
-Needs batch 29.
+Files: `codegen/locate.hype`, `codegen/locate/`, `codegen/{writer,symbols}.hype`. Needs batch 29. The bytes of the debug info stay the same, which the gate holds.
 
+- [ ] `Locator` has 25 fields of three jobs. `Cells`, `Arrivals` and `Walk` take them, each in its file, and `Locator` owns the three.
 - [ ] `Id<CodeScope>` and `Id<Cell>` for bare numbers, and `Walking` in place of a parameter in 24 signatures.
+- [ ] Tests: those of `locate.hype` go with what they are of.
 
 ## Batch 31. What a file says of its functions
 
