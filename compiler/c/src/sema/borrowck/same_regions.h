@@ -3,7 +3,8 @@
 #include "loans.h"
 #include "sema/resolve/traits.h"
 
-void check_associated_regions(Checker *c, const Implementation *impl, const Association *assoc);
+// Holds what each impl gives for an associated type to the bounds of it that write a reference.
+void check_associated_regions(const Checked *checked);
 Contract body_contract(const Function *f);
 void plan_regions(Loans *loans);
 void join_call(Loans *loans, const Instruction *call, Lifetime **groups);

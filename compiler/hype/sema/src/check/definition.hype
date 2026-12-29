@@ -33,8 +33,7 @@ use resolve.dyn_types.refuse_dyns
 use resolve.scope.Scope
 use resolve.signatures.signature
 use syntax.function.Function
-use syntax.node.{Linkage, NodeId, Safety}
-use syntax.token.TokenKind
+use syntax.node.{Linkage, NodeId}
 use types.bounds.own_assoc_bounds
 use types.layouts.{is_passed_to_c, is_returned_by_c}
 use types.reflects.reflects
@@ -235,42 +234,18 @@ fn is_marked_intrinsic(checker: &Checker, def: DefId) -> bool {
     false
 }
 
-/// What `def` is declared as, `written`, held to what one of its `kind` may be, and its signature.
+/// The signature of `def`, `written`, which has a body where one of its `kind` does.
 fn body_head(
     checker: &mut Checker,
     def: DefId,
     kind: DefKind,
     written: &Function,
 ) -> Result<Signature, Reported> {
-    let Function(safety:, linkage:, name:, variadic:, body:, ..) = *written
-    if kind == DefKind.ExternFn && safety == Safety.Safe {
-        let node = checker.names.program.defs[def].node
-        let word = checker.names.token_of(node, TokenKind.KwExtern)
-        let at = checker.names.at_token(word)
-        checker.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
-    }
-    match kind, variadic {
-        .Fn, Some(variadic) => {
-            let at = checker.names.at_token(variadic)
-            checker.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
-        },
-        _, _ => { },
-    }
-    let generics = checker.names.program.defs.generics[def]
-    if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
-        let param = checker.names.program.defs.generic_params[generics.start()].node
-        let at = checker.names.at(param)
-        checker.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
-    }
+    let Function(name:, body:, ..) = *written
     let is_required = checker.names.program.defs[def].parent is .Trait(..)
     // Read first: it finds whether the compiler supplies the function.
     let signature = signature(&mut checker.names, def)
     refuse_dyns(&mut checker.names, checker.body.start.dyn_count)
-    if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
-            checker.names.program.is_unsafe_refused(checker.names.scope.module) {
-        let at = checker.names.at_token(name)
-        checker.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
-    }
     let is_intrinsic = checker.names.program.intrinsics.get(def) is Some(_)
     match kind, body {
         // A trait's function with no body is one each impl writes, and the compiler

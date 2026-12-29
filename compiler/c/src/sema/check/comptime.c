@@ -526,7 +526,7 @@ static void check_own_value(Checker *c) {
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
-    if (f->origin && !prepare_arguments(c, f->generics)) {
+    if (c->checked->lang.wrong || (f->origin && !prepare_arguments(c, f->generics))) {
         f->invalid = true;
         return;
     }

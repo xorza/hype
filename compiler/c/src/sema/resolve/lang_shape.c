@@ -774,7 +774,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     }
     return SHAPE_VALID;
 }
-bool check_lang_shapes(Checked *checked) {
+void check_lang_shapes(Checked *checked) {
     bool valid = true;
     for (Lang which = LI_OPTION; which < LI_COUNT; ++which) {
         const Item *item = checked->lang.items[which];
@@ -810,5 +810,5 @@ bool check_lang_shapes(Checked *checked) {
                     valid;
         }
     }
-    return valid;
+    checked->lang.wrong = !valid;
 }

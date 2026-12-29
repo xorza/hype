@@ -93,6 +93,9 @@ typedef enum {
 
 typedef struct {
     const Item *items[LI_COUNT];
+    // Whether one is told to be of another shape. A body is built by them, so none is checked then,
+    // that of a value among them.
+    bool wrong;
 } LangItems;
 
 typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL, INVALID_IMPL } ImplMark;

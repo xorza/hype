@@ -496,6 +496,9 @@ impl Program {
             .Running => fail self.value_cycle(waited),
             .Pending => { },
         }
+        if self.lang.wrong is Some(reported) {
+            fail reported
+        }
         let done = self.nested(waited, move |program| {
             program.set_comptime(of, Lazy.Running)
             let asked = program.type_ids.asked()

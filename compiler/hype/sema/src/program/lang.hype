@@ -10,6 +10,7 @@ use core.panic.assert
 use core.vec.Vec
 use program.def.DefId
 use program.lang_shapes.LangShapes
+use program.reported.Reported
 use program.ty.{ThreadTrait, TyKind}
 use syntax.ast.{Ast, Marker}
 use syntax.node.{Node, NodeId}
@@ -172,11 +173,17 @@ impl PieceKind {
 pub enum FillKind { Spaces, Zeros }
 
 /// The library item each [`LangItem`] is, where a package declares it.
-pub struct LangItems { defs: Vec<Option<DefId>>, items: Map<DefId, LangItem> }
+pub struct LangItems {
+    defs: Vec<Option<DefId>>,
+    items: Map<DefId, LangItem>,
+    /// Where one is told to be of another shape. A body is built by them, so none is checked then, that
+    /// of a `comptime` value among them.
+    pub wrong: Option<Reported>,
+}
 
 impl LangItems {
     local fn new(heap: Heap) -> LangItems {
-        LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap))
+        LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap), wrong: None)
     }
 
     pub fn get(self: &Self, item: LangItem) -> Option<DefId> {

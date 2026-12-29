@@ -1,5 +1,4 @@
 #include "instance.h"
-#include "sema/borrowck/same_regions.h"
 #include "sema/check/circle.h"
 #include "sema/check/inference.h"
 #include "sema/resolve/stated_types.h"
@@ -191,12 +190,9 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
     if (assoc->type.kind == UNKNOWN) {
         return;
     }
-    const bool valid = hold_association(c, &impl->header, assoc->type, decl, assoc->node);
+    assoc->meets_bounds = hold_association(c, &impl->header, assoc->type, decl, assoc->node);
     const Bound *general = impl->header.trait->generics.params[0]->bounds;
     assoc->declared_bounds = type_parameter(project_type(general, assoc->name, decl))->bounds;
-    if (valid && assoc->declared_bounds) {
-        check_associated_regions(c, impl, assoc);
-    }
 }
 // Whether `path`, an associated type, stands in a header or a bound, which name none.
 static bool refused_in_header(Checker *c, const Node *path) {

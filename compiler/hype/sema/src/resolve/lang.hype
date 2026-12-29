@@ -95,10 +95,9 @@ pub fn drop_in_place(resolver: &mut Resolver) {
 }
 
 /// Reports each lang item of another shape than the compiler's, once its variants are
-/// read. An error where one is, or is read with an error of its own: the compiler calls
-/// and builds each as it states it, so no body means anything beside such a library.
-pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), Reported> {
-    mut shapes: Result<(), Reported> = Ok(())
+/// read, and notes that one is, or is read with an error of its own.
+pub fn lang_shapes(resolver: &mut Resolver) {
+    mut wrong = None
     for nth in 0..LangItem.COUNT {
         let item = resolver.program.lang_shapes.item(nth)
         let def = resolver.program.lang.get(item) else { continue }
@@ -127,9 +126,9 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), Reported> {
             Ok(true) => { },
             Ok(false) => {
                 let at = resolver.program.def_location(def)
-                shapes = Err(resolver.error(SemaError.Lang(LangError.LangShape(item:, at:))))
+                wrong = Some(resolver.error(SemaError.Lang(LangError.LangShape(item:, at:))))
             },
-            Err(reported) => shapes = Err(reported),
+            Err(reported) => wrong = Some(reported),
         }
     }
     // What a number is shown, read and hashed by, which has the traits with no impl.
@@ -143,12 +142,12 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), Reported> {
         if resolver.program.lang.get(*given) is Some(given) {
             let at = resolver.program.def_location(given)
             match lang_def(resolver, *needed, *by, at) {
-                Err(reported) => { shapes = Err(reported) },
+                Err(reported) => { wrong = Some(reported) },
                 _ => { },
             }
         }
     }
-    shapes
+    resolver.program.lang.wrong = wrong
 }
 
 /// Whether the function `def`, of `signature`, is declared as `shape` says, within what it stands in.

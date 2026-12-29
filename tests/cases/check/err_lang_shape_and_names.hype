@@ -1,8 +1,10 @@
 //- package.hon
 Package(name: "corpus.err_lang_shape_and_names")
 //- src/main.hype
-// Beside an item of the language of another shape no value is computed, so nothing is told of those that types name, wherever
-// they stand, nor of a name for a type in the place of one.
+// Beside an item of the language of another shape everything that is declared is still held to what it may be, a name
+// for a type in the place of a value too. No value is computed and no body checked, as both are built by those items.
+comptime OVER = 2_usize - 3
+struct Over { a: Array<u8, OVER> }
 trait Of<X> { }
 comptime Itself = Array<u8, Itself>
 comptime Named = missing
@@ -11,8 +13,26 @@ struct Held { a: Array<u8, Itself>, b: Array<u8, Named>, c: Array<u8, Right> }
 impl Of<u8> for Array<u8, Named> { }
 impl Of<u16> for Array<u8, Right> { }
 fn f<A: Of<Array<u8, Right>>>(a: A) { }
-// A field's type is read before.
 struct Lacks { a: absent }
+@layout(c)
+struct Laid { a: Option<u8> }
+struct Large { a: Array<u64, 0x1000_0000_0000_0000> }
+effect Reads {
+    fn read{Missing}(self: &Self)
+}
+struct Plain { }
+impl{Reads} Plain { }
+trait Makes { fn make() -> i32 }
+struct Hides { a: &dyn Makes }
+trait Shows { fn show(self: &Self) }
+impl Shows for Plain { unsafe fn show(self: &Self) { } }
+// What an impl gives is held to a bound for any reference with the bodies.
+trait Put<T> { fn put(self: &mut Self, x: T) }
+struct Slot<T> { value: T }
+impl<X> Put<X> for Slot<X> { fn put(self: &mut Self, x: X) { } }
+trait Gives { type Out: Put<&i64> }
+impl Gives for Plain { type Out = Slot<&i64> }
 @lang(next_case)
 fn next_case(cases: &u8) -> bool { false }
+fn body() -> bool { 1 }
 fn main() { }

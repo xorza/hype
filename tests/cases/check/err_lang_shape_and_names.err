@@ -1,6 +1,51 @@
-src/main.hype:12:19: error: `absent` is not declared
+src/main.hype:6:10: error: the type `Itself` names needs itself
+comptime Itself = Array<u8, Itself>
+         ^^^^^^
+src/main.hype:7:18: error: `missing` is not declared
+comptime Named = missing
+                 ^^^^^^^
+src/main.hype:9:71: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Held { a: Array<u8, Itself>, b: Array<u8, Named>, c: Array<u8, Right> }
+                                                                      ^^^^^
+src/main.hype:11:28: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+impl Of<u16> for Array<u8, Right> { }
+                           ^^^^^
+src/main.hype:12:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+fn f<A: Of<Array<u8, Right>>>(a: A) { }
+                     ^^^^^
+src/main.hype:13:19: error: `absent` is not declared
 struct Lacks { a: absent }
                   ^^^^^^
-src/main.hype:14:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
+src/main.hype:15:18: error: a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `extern fn`, an `Option` of one, an array of them or a `@layout(c)` struct
+struct Laid { a: Option<u8> }
+                 ^^^^^^^^^^
+src/main.hype:16:8: error: `Large` is too large: a value has less than 2^63 bytes
+struct Large { a: Array<u64, 0x1000_0000_0000_0000> }
+       ^^^^^
+src/main.hype:18:13: error: `Missing` is not declared
+    fn read{Missing}(self: &Self)
+            ^^^^^^^
+src/main.hype:18:13: error: an operation of an effect declares no effect
+    fn read{Missing}(self: &Self)
+            ^^^^^^^
+src/main.hype:21:6: error: an `impl` block declares no effect: each of its functions says its own
+impl{Reads} Plain { }
+     ^^^^^
+src/main.hype:23:20: error: `dyn Makes` calls its trait's functions through a table, and `main.Makes.make` takes no `self`
+struct Hides { a: &dyn Makes }
+                   ^^^^^^^^^
+src/main.hype:22:18: note: declared here
+trait Makes { fn make() -> i32 }
+                 ^^^^
+src/main.hype:25:34: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+impl Shows for Plain { unsafe fn show(self: &Self) { } }
+                                 ^^^^
+src/main.hype:24:18: note: declared here
+trait Shows { fn show(self: &Self) }
+                 ^^^^
+src/main.hype:25:34: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+impl Shows for Plain { unsafe fn show(self: &Self) { } }
+                                 ^^^^
+src/main.hype:33:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
 fn next_case(cases: &u8) -> bool { false }
    ^^^^^^^^^

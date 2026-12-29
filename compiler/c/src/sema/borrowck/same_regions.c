@@ -477,12 +477,12 @@ static void report_narrow(Syntax *s, Span at, const Bound *narrow, const Bound *
     diagnose(s, problem);
 }
 
-void check_associated_regions(Checker *c, const Implementation *impl, const Association *assoc) {
+static void hold_regions(Arena *arena, const Implementation *impl, const Association *assoc) {
     for (const Bound *bound = assoc->declared_bounds; bound; bound = bound->next) {
         if (bound->inherited) {
             continue;
         }
-        Classes classes = {.arena = c->arena, .remaining = GOALS_MAX};
+        Classes classes = {.arena = arena, .remaining = GOALS_MAX};
         classes.tail = &classes.first;
         const Environment env = roots(&classes, impl->header.args);
         Goal *goal = instantiate(&classes, env, bound, REQUIRED, assoc->type);
@@ -490,7 +490,16 @@ void check_associated_regions(Checker *c, const Implementation *impl, const Asso
         enqueue_goal(&classes, goal);
         const Bound *narrow = solve(&classes);
         if (narrow) {
-            report_narrow(c->syntax, token_of(assoc->node, R_NAME)->span, narrow, bound);
+            report_narrow(impl->module->syntax, token_of(assoc->node, R_NAME)->span, narrow, bound);
+        }
+    }
+}
+void check_associated_regions(const Checked *checked) {
+    for (const Implementation *impl = checked->blocks; impl; impl = impl->next_block) {
+        for (const Association *a = impl->associated; a; a = a->next) {
+            if (a->meets_bounds) {
+                hold_regions(checked->program->arena, impl, a);
+            }
         }
     }
 }

@@ -60,10 +60,7 @@ export fn read_program(program: &mut Program, limits: Limits) {
     Collector(program:).run()
     set_options(program)
     program.progress = Progress.Reading(Read.Names)
-    let nested = read_declarations(program, first) else {
-        program.progress = Progress.Stopped
-        return
-    }
+    let nested = read_declarations(program, first)
     // Before any value is computed, so each knows every name for a type that brings it.
     type_names(&mut Resolver.new(program, first))
     hold_named(program, &[])
@@ -81,6 +78,10 @@ export fn read_program(program: &mut Program, limits: Limits) {
     settle_values(&mut Resolver.new(program, first))
     compute_conditions(program)
     tell_circular(program)
+    if program.lang.wrong is Some(_) {
+        program.progress = Progress.Stopped
+        return
+    }
     let left = in_order(program, |package| {
         Some(package) != program.sources.core &&
             !program.sources.packages[package].is_built() &&
@@ -112,8 +113,8 @@ fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
 }
 
 /// Reads what every module declares, and says which structs hold others, each after those it
-/// holds, or `None` where what the library declares is not what the compiler asks of it.
-fn read_declarations(program: &mut Program, first: ModuleId) -> Option<Vec<DefId>> {
+/// holds.
+fn read_declarations(program: &mut Program, first: ModuleId) -> Vec<DefId> {
     mut resolver = Resolver.new(program, first)
     resolver.declarations = Some(Declarations.new(resolver.program.heap))
     generics(&mut resolver)
@@ -127,10 +128,9 @@ fn read_declarations(program: &mut Program, first: ModuleId) -> Option<Vec<DefId
     coherence(&mut resolver)
     let nested = structs(&mut resolver)
     drop_in_place(&mut resolver)
-    if lang_shapes(&mut resolver) is Err(_) {
-        return None
-    }
+    // Before any value is computed.
+    lang_shapes(&mut resolver)
     trait_signatures(&mut resolver)
     trait_impls(&mut resolver)
-    Some(nested.move())
+    nested
 }

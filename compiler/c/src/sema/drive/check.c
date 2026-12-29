@@ -1,4 +1,5 @@
 #include "entry.h"
+#include "sema/borrowck/same_regions.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
@@ -104,7 +105,6 @@ static void hold_right_fields(Checker *c, Item *item) {
     }
 }
 static void finish_declaration(Checker *c, Item *item) {
-    // Layout follows the library's signatures. A bad language item stops the check before it.
     if (declares_record(item) && item->value.record->size_report == AT_DECLARATION) {
         diagnose(c->syntax,
                  (Problem){.span = item->at->span,
@@ -156,7 +156,6 @@ bool check_declarations(Checked *checked) {
     analyze_regions(program);
     settle_sources(checked);
     const LayoutOrder order = order_layouts(c);
-    // What is wrong with these is told of where a language item stops the check too.
     each_item(checked, read_defaults);
     check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
@@ -172,9 +171,8 @@ bool check_declarations(Checked *checked) {
             (void)impl_type(impl, a);
         }
     }
-    if (!check_lang_shapes(checked)) {
-        return false;
-    }
+    // Before any value is computed.
+    check_lang_shapes(checked);
     each_item(checked, read_name);
     prepare_substitution(checked);
     each_item(checked, read_name);
@@ -210,6 +208,9 @@ bool check_declarations(Checked *checked) {
     }
     collect_markers(checked);
     compute_conditions(c);
+    if (checked->lang.wrong) {
+        return false;
+    }
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             warn_unread_imports(m);
@@ -220,6 +221,7 @@ bool check_declarations(Checked *checked) {
 void check_program(Checked *checked) {
     Checker state = {.checked = checked, .arena = checked->program->arena};
     Checker *c = &state;
+    check_associated_regions(checked);
     check_bodies(checked, checked->functions);
     validate_markers(c);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {

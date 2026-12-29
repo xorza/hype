@@ -21,6 +21,8 @@ struct Association {
     Type type;
     const struct RunningType *running;
     const Bound *declared_bounds;
+    // Whether it is right by them, but for the references that they write.
+    bool meets_bounds;
     Association *next;
 };
 struct Implementation {
@@ -112,7 +114,7 @@ void refuse_must_close(Checker *c, Type type, const Node *at);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
 bool thread_marks(Checker *c, const Node *n, ThreadMarks *out);
 bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks);
-bool check_lang_shapes(Checked *checked);
+void check_lang_shapes(Checked *checked);
 const char *projection_name(const Parameter *p);
 Type projection_owner(const Parameter *p);
 Bound goal_for(Arena *arena, Trait *trait, Type owner);

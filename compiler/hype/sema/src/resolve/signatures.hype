@@ -4,7 +4,7 @@ use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.panic
 use core.vec.Vec
 use program.audience.audience_of_member
-use program.def.{DefId, DefKind}
+use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.effect_error.{EffectError, OperationWhy}
 use program.error.resolve_error.ResolveError
@@ -49,11 +49,36 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repor
         if resolver.program.defs[def].kind == DefKind.ExternLet {
             variable_signature(resolver, def)
         } else {
+            hold_head(resolver, def)
             read_signature(resolver, def)
         }
     })
     resolver.program.defs.signatures[def] = Lazy.Done(signature)
     signature
+}
+
+/// Holds how the function `def` is declared, but for its types, to what one of its kind may be.
+fn hold_head(resolver: &mut Resolver, def: DefId) {
+    let Def(kind:, node:, ..) = resolver.program.defs[def]
+    let Function(safety:, linkage:, name:, variadic:, ..) = resolver.function(node)
+    if kind == DefKind.ExternFn && safety == Safety.Safe {
+        let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
+        resolver.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
+    }
+    if kind == DefKind.Fn && variadic is Some(variadic) {
+        let at = resolver.at_token(variadic)
+        resolver.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
+    }
+    let generics = resolver.program.defs.generics[def]
+    if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
+        let at = resolver.at(resolver.program.defs.generic_params[generics.start()].node)
+        resolver.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
+    }
+    if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
+            resolver.program.is_unsafe_refused(resolver.scope.module) {
+        let at = resolver.at_token(name)
+        resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
+    }
 }
 
 /// Of the variable `def` of a library: what gives its address.

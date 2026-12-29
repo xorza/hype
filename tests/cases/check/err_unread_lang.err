@@ -7,6 +7,9 @@ src/main.hype:7:20: error: `self` is a method's first parameter, and a `Self`, a
 src/main.hype:12:13: error: `Missing` is not declared
 fn bound<T: Missing>(item: T) { item.absent() }
             ^^^^^^^
+src/main.hype:17:1: error: the default of an effect is there wherever the effect is: its type takes no condition of its own
+@default
+^^^^^^^^
 src/main.hype:19:6: error: this impl of `Clock` overlaps another: some type fits both
 impl Clock for Stopped { fn now(self: &Self) { } }
      ^^^^^
@@ -22,9 +25,21 @@ struct Cell { value: i32 }
 src/main.hype:22:4: error: the item `@lang(main_failed)` marks is named `main_failed`
 fn Cell() { }
    ^^^^
+src/main.hype:24:18: error: `Stopped` is there only where `test` holds, which is not known here
+comptime Other = Stopped
+                 ^^^^^^^
+src/main.hype:16:8: note: declared here
+struct Stopped { }
+       ^^^^^^^
 src/main.hype:29:7: error: `@lang(iterator)` marks an item of another shape: `Iterator` is a trait with the associated type `Item` and the function `next(self: &mut Self) -> Option<Self.Item>`
 trait Iterator {
       ^^^^^^^^
+src/main.hype:30:19: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+    fn next(self: &Cell) -> Option<Self.Item>
+                  ^^^^^
+src/main.hype:30:41: error: `Self` has no associated type `Item` of its bounds
+    fn next(self: &Cell) -> Option<Self.Item>
+                                        ^^^^
 src/main.hype:36:10: error: `IntoIter` is already declared
     type IntoIter
          ^^^^^^^^
