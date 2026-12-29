@@ -1,0 +1,140 @@
+//! A file system for tests, in which what another run made arrives at a moment that they choose.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.min
+use core.io_error.IoError
+use core.path.{name, parent}
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use std.fs.{FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
+use std.time.Time
+
+/// It holds nothing until it was asked `asked_before` times what is at a path, and from then on the folder `folder` with one file, as
+/// where another run moves a folder to its place. It is only read, by one reader at a time.
+pub struct ArrivingFs {
+    folder: &Str,
+    file: &Str,
+    text: &Str,
+    asked_before: usize,
+    asked: Atomic<usize>,
+    read_size: Atomic<usize>,
+}
+
+impl ArrivingFs {
+    pub fn new(
+        folder: &Str,
+        file: &Str,
+        text: &Str,
+        asked_before: usize,
+    ) -> ArrivingFs from (folder, file, text) {
+        ArrivingFs(
+            folder:,
+            file:,
+            text:,
+            asked_before:,
+            asked: Atomic.new(0),
+            read_size: Atomic.new(0),
+        )
+    }
+
+    fn has_come(self: &Self) -> bool {
+        self.asked.add(1) >= self.asked_before
+    }
+}
+
+impl Fs for ArrivingFs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+        let is_it = parent(path) == Some(self.folder) && name(path) == Some(self.file)
+        if !self.has_come() || !is_it {
+            fail IoError.NotFound
+        }
+        self.read_size.store(0)
+        Ok(0)
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+        let rest = &self.text.as_bytes()[self.read_size.load()..]
+        let size = min(rest.len(), into.len())
+        for nth in 0..size {
+            into[nth] = rest[nth]
+        }
+        self.read_size.add(size).drop()
+        Ok(size)
+    }
+
+    fn close(self: &Self, file: i32) { }
+
+    fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
+        if !self.has_come() || path != self.folder {
+            fail IoError.NotFound
+        }
+        Ok(FileInfo(kind: FileKind.Folder, size: 0, modified: Time.from_unix(0, 0)))
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn list(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+    ) -> Result<Vec<Result<String, NotUtf8Name>>, IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
+        fail IoError.NotFound
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn flush(self: &Self, file: i32) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
+        fail IoError.NoPermission
+    }
+}
