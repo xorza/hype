@@ -295,6 +295,20 @@ static void play_pad(NSArray<NSString *> *word) {
 
 static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
 
+// How often a window that is to be minimized is passed over yet, as AppKit does for a moment after it was fullscreen.
+static int pass_over_count;
+static void (*own_miniaturize)(id, SEL, id);
+
+static void miniaturize(NSWindow *self, SEL name, id sender) {
+    if (pass_over_count > 0) pass_over_count--;
+    else own_miniaturize(self, name, sender);
+}
+
+static void pass_over(int count) {
+    pass_over_count = count;
+    if (!own_miniaturize) own_miniaturize = (void (*)(id, SEL, id))method_setImplementation(class_getInstanceMethod(NSWindow.class, @selector(miniaturize:)), (IMP)miniaturize);
+}
+
 static BOOL is_edge;
 static void (*send_event)(id, SEL, NSEvent *);
 
@@ -352,6 +366,7 @@ static void obey(NSString *line) {
     // As its button does, which the system turns off while a sheet is there.
     else if ([does isEqual:@"leave"]) [of.delegate windowShouldClose:of];
     else if ([does isEqual:@"sheet"]) sheet(of, word[1]);
+    else if ([does isEqual:@"pass_over"]) pass_over(n(1));
     else if ([does isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([does isEqual:@"screens"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];

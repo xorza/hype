@@ -49,14 +49,14 @@ pub struct Wish {
     pub minimized: Minimizing = Minimizing.No,
 }
 
-/// Whether the window is still to be minimized.
+/// Whether the window is still to be minimized: until the system says that it will be.
 @derive(Copy)
 pub enum Minimizing {
     No,
-    /// As soon as the window can be, for which it was looked at so often.
-    Asked(look_count: u32),
-    /// A timer has it looked at again.
-    Waiting(look_count: u32),
+    /// As soon as the window can be, for which the system was asked so often.
+    Asked(ask_count: u32),
+    /// The system was asked, and is again by a timer.
+    Waiting(ask_count: u32),
 }
 
 impl Frame {

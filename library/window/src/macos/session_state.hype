@@ -243,33 +243,30 @@ impl State {
 
     /// Minimizes the window if that is asked for.
     ///
-    /// AppKit passes over it while the button for it in the window's title is off, as it is for
-    /// [some 200 ms](https://github.com/libsdl-org/SDL/commit/4d9e6e5f7098a47181e4a367c293715f12960c32) after the window was fullscreen, and
-    /// tells nobody once it is on.
+    /// AppKit says a moment later that it will, and nothing where it passes over it, as it does
+    /// [some 200 ms](https://github.com/libsdl-org/SDL/commit/4d9e6e5f7098a47181e4a367c293715f12960c32) after the window was fullscreen. So
+    /// it is asked again until it says so.
     unsafe fn minimize(state: *mut State, id: WindowId) {
         unsafe {
             let frame = (*state).window_mut(id)
-            let look_count = match frame.wish.minimized {
-                .Asked(look_count) => look_count,
+            let ask_count = match frame.wish.minimized {
+                .Asked(ask_count) => ask_count,
                 _ => return,
             }
             frame.wish.minimized = Minimizing.No
-            // It has no place for one that is fullscreen.
-            if frame.state.is_fullscreen {
-                return
-            }
             let window = frame.window
             let methods = &(*state).methods.window
-            let find = methods.standardWindowButton_
-            let button = (find.call)(window, find.name, app_kit.NSWindowMiniaturizeButton)
-            if (methods.isEnabled.call)(button, methods.isEnabled.name) {
-                (methods.miniaturize_.call)(window, methods.miniaturize_.name, Id())
-            } else if look_count < LOOK_COUNT_MAX {
-                frame.wish.minimized = Minimizing.Waiting(look_count + 1)
-                let perform = methods.performSelector_withObject_afterDelay_
-                let again = selector("minimizeAgain:\0")
-                (perform.call)(frame.view, perform.name, again, Id(), LOOK_S)
+            // It has no place for one that is fullscreen.
+            if frame.state.is_fullscreen ||
+                    (methods.isMiniaturized.call)(window, methods.isMiniaturized.name) ||
+                    ask_count == ASK_COUNT_MAX {
+                return
             }
+            frame.wish.minimized = Minimizing.Waiting(ask_count + 1)
+            let perform = methods.performSelector_withObject_afterDelay_
+            let again = selector("minimizeAgain:\0")
+            (perform.call)(frame.view, perform.name, again, Id(), ASK_S)
+            (methods.miniaturize_.call)(window, methods.miniaturize_.name, Id())
         }
     }
 
@@ -348,9 +345,9 @@ impl State {
     }
 }
 
-/// How long to wait between two looks at whether a window can be minimized, and how often to look: for 3 s, after which it stays as it is.
-comptime LOOK_S = 0.05_f64
-comptime LOOK_COUNT_MAX = 60_u32
+/// How long to wait before a window is asked again to be minimized, and how often to ask: for 3 s, after which it stays as it is.
+comptime ASK_S = 0.05_f64
+comptime ASK_COUNT_MAX = 60_u32
 
 struct Next {
     event: Event,

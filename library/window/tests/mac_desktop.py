@@ -367,7 +367,8 @@ def play_screen(program):
     presses(10)
     until_state(program, lambda *state: state[4] == "1", "the window has no screen for itself")
     says("is_fullscreen: true)")
-    # It comes back, and is minimized once it did.
+    # It comes back, and is minimized once it did, though the system passes over it twice.
+    program.act("pass_over", 2)
     presses(11)
     until_state(program, lambda *state: state[3:5] == ("1", "0"), "the window is not minimized")
 

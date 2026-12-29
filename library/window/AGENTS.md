@@ -165,6 +165,7 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **A window is ordered to the front with its first picture**, so it is never seen empty, and the first one brings the program before the others.
 - **Fullscreen is the system's own, on a space of its own**, which takes it a moment. What the program asks of the window meanwhile is done once it is there. A window
   that is fullscreen already stays on its monitor.
+- **A window is asked to be minimized until AppKit says that it will be, every 50 ms for 3 s at most**, as AppKit passes over it in silence for a moment after it was fullscreen, and says some 12 ms after the call that it takes it. Refused: to ask once the button for it is on, by which a call that is passed over all the same leaves the window open.
 - **Quit, in the menu and in the Dock, and the end of the person's session are the close of each window**, which is up to the program. So a person who logs out is told by the
   system that the program goes on, until it ends.
 - **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of. It stays as it is beside those of the program.
