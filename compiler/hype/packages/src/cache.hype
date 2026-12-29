@@ -3,18 +3,20 @@
 //! `core` beside them, and what the compiler made is in the [`MadeStore`](made_store.MadeStore). Nothing that was
 //! fetched is taken away, and the whole folder may be at any time.
 
+use arriving_fs.ArrivingFs
 use byte_size.ByteSize
 use collections.sha256.digest
 use core.alloc.Heap
 use core.io_error.IoError
 use core.marker.Copy
 use core.number.Parse
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.path.{join, parent}
 use core.string.String
 use core.vec.Vec
 use intrinsics.core_files
 use kept.Kept
+use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
 use made_store.MadeStore
 use manifest.content_hash.ContentHash
@@ -128,15 +130,15 @@ impl Cache {
     pub fn files{Fs}(self: &Self, hash: ContentHash) -> Result<Option<Kept>, LoadError> {
         let heap = self.heap
         let folder = self.place(CacheKind.Repository, hash.digits(heap).as_str())
+        // Before its list is read: another run may move the whole folder there at any moment, so a list that was not there says nothing
+        // of a folder that is there after.
+        if !exists(heap, folder.as_str())? {
+            return Ok(None)
+        }
         let place = join(heap, folder.as_str(), LIST)
         let bytes = match read_bytes(heap, place.as_str()) {
             Ok(bytes) => bytes.move(),
-            Err(.NotFound) => {
-                if !exists(heap, folder.as_str())? {
-                    return Ok(None)
-                }
-                Vec.new(heap)
-            },
+            Err(.NotFound) => Vec.new(heap),
             Err(cause) => fail LoadError.Io(path: place.move(), cause:),
         }
         match ContentList.read(heap, bytes.move(), hash) {
@@ -387,4 +389,34 @@ test "what a fetch that was killed left is taken away by one a day later" fn{Clo
     }
     assert(Fs.list(heap, "build/cache-killed/scratch")?.is_empty())
     Fs.remove_all(heap, root)
+}
+
+test "a repository that another run puts there meanwhile is whole or not there yet" fn(heap: Heap) {
+    let files = [ContentFile(path: String.from(heap, "a.hype"), bytes: Vec.new(heap))]
+    let list = ContentList.of(heap, &files)
+    let cache = Cache(heap:, root: String.from(heap, "/cache"))
+    let folder = cache.place(CacheKind.Repository, list.hash.digits(heap).as_str())
+    // It comes before the first question, between the two, and after both.
+    for (asked_before:, is_there:) in &[
+        (asked_before: 0_usize, is_there: true),
+        (asked_before: 1, is_there: false),
+        (asked_before: 2, is_there: false),
+    ] {
+        with Fs = ArrivingFs.new(folder.as_str(), LIST, list.text.as_str(), *asked_before) {
+            match cache.files(list.hash) {
+                Ok(Some(kept)) => {
+                    assert(*is_there)
+                    assert(kept.folder == folder)
+                },
+                Ok(None) => assert(!*is_there),
+                Err(_) => panic("it is not damaged"),
+            }
+        }
+    }
+    // One that is there and has another list, or none, was changed.
+    let other = ListedFs.new(heap, folder.as_str(), &[(path: LIST, text: "other")])
+    let none = ListedFs.new(heap, folder.as_str(), &[(path: "a.hype", text: "")])
+    for changed in &[&other, &none] {
+        with Fs = *changed { assert(cache.files(list.hash) is Err(.Changed(..))) }
+    }
 }
