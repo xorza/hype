@@ -22,7 +22,7 @@ pub trait Pages {
 pub comptime PAGE = 4096_usize
 
 /// A run is aligned to its size so a block's address gives the address of its header.
-comptime RUN = 65536_usize
+pub comptime RUN = 65536_usize
 
 /// The smallest block, which holds the link to the next free one.
 comptime BLOCK_MIN = 16_usize

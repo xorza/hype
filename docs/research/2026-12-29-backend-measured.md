@@ -75,6 +75,22 @@ on all threads, the stage that links takes 110 ms and not 199, and 0.80 s of pro
 5,662 copies of 64 KiB and more move 1.65 GB in a build, most as a list doubles. The functions join the object on one thread, whose lists are now asked for once, by the sums of what the writers have: the stage
 that writes machine code takes 458 ms of wall time and not 512, and a build has 13.7 M loads that miss the last cache and not 15.4 M.
 
+### Pages of the heap
+
+Of the 478,000 page faults of a build, 368,000 are in the copy of a list that grew, to memory that is new. The same build on the x86-64 laptop, the least of four, with a heap that takes its pages from chunks of 4 MiB
+once a pool asked for 2 MiB. Without large pages is with `PR_SET_THP_DISABLE`, as on a system that has them only for who asks.
+
+| | wall | user | kernel | peak |
+| --- | --- | --- | --- | --- |
+| each mapping by itself | 4.88 s | 17.61 s | 1.48 s | 1,492 MB |
+| chunks | 4.57 s | 17.56 s | 0.68 s | 1,850 MB |
+| chunks, and four sizes for each power of two | 4.59 s | 17.60 s | 0.66 s | 1,665 MB |
+| each by itself, without large pages | 4.94 s | 17.68 s | 1.68 s | 1,477 MB |
+| chunks, without large pages | 4.72 s | 17.44 s | 1.35 s | 1,468 MB |
+
+A check of the same package has 6,700 page faults and not 135,100. Four sizes for each power of two take no less memory on an Apple laptop, whose pages are of 16 KiB, and 5% more of the system's time, the mean of eight.
+A limit of 64 MiB for each pool in place of 4, with chunks, moves nothing.
+
 ## What is known of numbers
 
 The least and the most of a number went through a sum, a difference and a shift by a known count alone. They go now through a product, a quotient, what is left by one, a shift to

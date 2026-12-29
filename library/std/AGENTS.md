@@ -11,6 +11,11 @@ What asks the system for something. `terminal` and `watch` are part of it and no
   of the system before page rounding. Any small size can reuse an empty run. Keeping every run retained a burst
   indefinitely, while [keeping one per size](../../docs/research/2026-12-25-heap-runs.md) brought back the cost of
   [repeated mapping](../../docs/research/2026-12-23-optimizing-backend.md).
+- **On Linux a pool that asked for more than 2 MiB takes what follows from chunks of 4 MiB**, which start where the kernel can have one
+  [large page](https://docs.kernel.org/admin-guide/mm/transhuge.html) under each half, as [TCMalloc](https://www.usenix.org/conference/osdi21/presentation/hunter) packs its spans.
+  A build of the compiler takes [7% less time](../../docs/research/2026-12-29-backend-measured.md#pages-of-the-heap), half of it where large pages are off. What is freed goes back by itself, as before. Refused: chunks from the first byte, by which each thread of a small program holds a large page;
+  four sizes of a larger block for each power of two, which take 185 MB less of a build here and more of the system's time on macOS; more kept for reuse, which gains nothing on top. macOS and Windows have no such pages for what does not ask, and Windows gives back only a whole mapping.
+  Cost: up to a chunk that is not used for each pool that has one, and 24% more memory at the peak of that build.
 - **The heap is 64 such pools, each with a lock**, and a thread takes the one its stack's address says, so two
   seldom meet. A block goes back to the pool it came from, which the start of its run names, so a thread that frees what
   another asked for leaves nothing behind. Refused: one lock over one pool, where every thread waits; a pool a

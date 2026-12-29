@@ -160,6 +160,20 @@ comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
 /// is given for a touch. glibc asks for the same.
 comptime MAP_STACK = 0x24000_usize
 
+/// By [transparent huge pages](https://docs.kernel.org/admin-guide/mm/transhuge.html), of pages of 4096 bytes.
+local comptime LARGE_PAGE = 0x20_0000_usize
+
+/// The largest page that a kernel for the architecture may have, by which all that it maps and takes back is whole: one for arm64 is
+/// [built](https://docs.kernel.org/arch/arm64/memory.html) with 4, 16 or 64 KiB.
+local comptime PAGE_MAX = page_max()
+
+fn page_max() -> usize {
+    comptime match target.arch {
+        .X86_64 => 4096,
+        .Aarch64 => 65536,
+    }
+}
+
 /// `size` bytes of new pages, readable and writable, or `None` where the kernel has none.
 local unsafe fn map(size: usize) -> Option<*mut u8> {
     unsafe { map_as(size, MAP_PRIVATE_ANONYMOUS) }

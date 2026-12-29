@@ -4,11 +4,12 @@
 use core.marker.Copy
 use core.mem.size_of
 use core.panic.{assert, panic}
+use core.ptr.from_address
 use intrinsics.{atomic_compare_swap, atomic_load}
 use options
 use platform.system
 use pool
-use pool.{PAGE, Pages, Pool, is_large, mark_of}
+use pool.{PAGE, Pages, Pool, RUN, is_large, mark_of}
 
 /// How many pools there are, a power of two.
 pub comptime COUNT = 64_usize
@@ -30,11 +31,21 @@ struct Slot { lock: u64, is_started: bool, pool: Pool<SystemPages>, blocks: u64,
 struct Mapped { now: u64, max: u64 }
 
 /// The pages of the system the program is compiled for, which are counted where that `IS_COUNTED`.
-struct SystemPages { mapped: *mut Mapped }
+struct SystemPages {
+    mapped: *mut Mapped,
+    /// How many bytes were asked for up to now.
+    asked: usize,
+    /// Where what is left of the last chunk starts and ends.
+    chunk_at: usize,
+    chunk_end: usize,
+}
+
+/// How much is asked of a system with a `LARGE_PAGE` at once, for a pool that was asked for more than one such page.
+comptime CHUNK = 0x40_0000_usize
 
 impl Pages for SystemPages {
     unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
-        let pages = unsafe { system.map(size, align) } else { return None }
+        let pages = unsafe { self.next(size, align) } else { return None }
         comptime if IS_COUNTED {
             unsafe {
                 let now = system.add(&mut (*self.mapped).now, u64.from(size))
@@ -51,6 +62,47 @@ impl Pages for SystemPages {
             }
             system.unmap(pointer, size)
         }
+    }
+}
+
+impl SystemPages {
+    fn new(mapped: *mut Mapped) -> Self {
+        SystemPages(mapped:, asked: 0, chunk_at: 0, chunk_end: 0)
+    }
+
+    /// Pages of a chunk, or of their own where the pool is small yet, they could not be given back apart from others, or they are
+    /// large themselves. Runs are from its start and all else from its end, so no room is lost between for how a run is aligned.
+    unsafe fn next(self: &mut Self, size: usize, align: usize) -> Option<*mut u8> {
+        let large = system.LARGE_PAGE else { return unsafe { system.map(size, align) } }
+        self.asked = self.asked.wrapping_add(size)
+        let is_own = self.asked <= large || size % system.PART != 0 || size > large
+        let left = self.chunk_end.wrapping_sub(self.chunk_at)
+        if is_own || left < size {
+            unsafe {
+                let pages = system.map(
+                    if is_own { size } else { CHUNK },
+                    if is_own { align } else { large },
+                )
+                if is_own {
+                    return pages
+                }
+                let chunk = pages else { return None }
+                if left > 0 {
+                    if from_address(self.chunk_at) is Some(rest) {
+                        system.unmap(rest, left)
+                    }
+                }
+                self.chunk_at = chunk.address()
+                self.chunk_end = self.chunk_at.wrapping_add(CHUNK)
+            }
+        }
+        if align == RUN {
+            let run = self.chunk_at
+            self.chunk_at = run.wrapping_add(size)
+            return from_address(run)
+        }
+        self.chunk_end = self.chunk_end.wrapping_sub(size)
+        from_address(self.chunk_end)
     }
 }
 
@@ -132,7 +184,7 @@ unsafe fn locked(pools: *mut Pools, nth: usize) -> *mut Slot {
 unsafe fn start(pools: *mut Pools, slot: *mut Slot, nth: usize) {
     unsafe {
         let pool: *mut Pool<SystemPages> = &mut (*slot).pool
-        pool.write(Pool.new(SystemPages(mapped: &mut (*pools).mapped), nth))
+        pool.write(Pool.new(SystemPages.new(&mut (*pools).mapped), nth))
         (*slot).is_started = true
     }
 }
@@ -186,4 +238,47 @@ test "a block goes back to the pool it came from" {
         pool.unmap_spare_runs(&mut (*pools).slots[63].pool)
         system.unmap(pages, 65536)
     }
+}
+
+test "a pool that was asked for much takes what follows from one piece" {
+    let large = system.LARGE_PAGE else { return }
+    mut mapped = Mapped(now: 0, max: 0)
+    mut pages = SystemPages.new(&mut mapped)
+    unsafe {
+        let first = pages.map(large, PAGE) else panic("no memory")
+        assert(pages.chunk_end == 0)
+        // From here on in chunks: runs from the start, and blocks from the end.
+        let run = pages.map(RUN, RUN) else panic("no memory")
+        let start = run.address()
+        assert(start % large == 0)
+        assert(pages.chunk_end == start + CHUNK)
+        let block = pages.map(large, PAGE) else panic("no memory")
+        assert(block.address() == start + CHUNK - large)
+        let small = pages.map(system.PART, PAGE) else panic("no memory")
+        assert(small.address() == start + CHUNK - large - system.PART)
+        let second = pages.map(RUN, RUN) else panic("no memory")
+        assert(second.address() == start + RUN)
+        *second = 1
+        *block = 2
+        // What is given back is so apart from what lies beside it.
+        pages.unmap(run, RUN)
+        pages.unmap(small, system.PART)
+        assert(*second == 1)
+        assert(*block == 2)
+        // More than is left, for which there is another chunk.
+        let next = pages.map(large, PAGE) else panic("no memory")
+        assert(pages.chunk_end == next.address())
+        assert(pages.chunk_end - pages.chunk_at == CHUNK - large)
+        // Larger than such a page itself, or no whole part.
+        let own = pages.map(large + system.PART, PAGE) else panic("no memory")
+        assert(pages.chunk_end == next.address())
+        pages.unmap(own, large + system.PART)
+        pages.unmap(next, large)
+        pages.unmap(second, RUN)
+        pages.unmap(block, large)
+        pages.unmap(first, large)
+        let rest = from_address(pages.chunk_at) else panic("a chunk is somewhere")
+        system.unmap(rest, pages.chunk_end - pages.chunk_at)
+    }
+    assert(mapped.now == 0)
 }

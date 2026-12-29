@@ -41,18 +41,21 @@ fewer files are read and written, and is told with the change. The user's choice
 - bytes that are read one by one are one load: ChaCha20 11% faster, SHA-3 6%
 - the id of a build by XXH64, and the checksum of its debug file on all threads: 3.4% less processor time of a build
 - room for the object's lists asked for once: 50 ms less wall time of a build
+- pages of the heap from chunks of 4 MiB, on Linux: 7% less wall time of a build, 0.8 s less of the kernel's, 24% more memory at its peak
 
 ## Refused
 
 - **The slow ways of the heap in functions of their own**: no gain in size or cycles.
 - **The smallest slots first and the spilled values near the frame pointer**: 0.1% of the size, no cycles.
 - **To know apart what each part of the larger holds, for locals made where they go**: it finds 3,000 more, all arguments of panics; no gain, 1.6% more misses of the first instruction cache.
+- **Four sizes of a larger block for each power of two**: 185 MB less at the peak on Linux, nothing on macOS but 5% more of the system's time.
+- **More bytes kept in each pool**: with chunks, nothing.
 
 ## Open
 
 - **Slots that share memory**, on the branch `spike-share`: 13% fewer misses of the first data cache, 1.5% of the size, no cycles; 2% more processor time and 3% more memory in a build, of which the memory no longer counts against it. To be measured again, as locals made where they go leave it less.
 - Loads that wait for narrower stores before them, some 150 M in a check.
-- Jump tables; finer classes of the heap; the registers a function saves, saved only on the ways that need it.
+- Jump tables; the registers a function saves, saved only on the ways that need it.
 - Instances of `Map.insert`, `sort.merge`, `Vec.truncate` and `Drain`: some 430 KB.
 - SHA-256 by the instructions for it, for the names of kept packages.
 - What a build reads again or writes and then reads, and what each stage makes anew that the one before had: memory may hold it.

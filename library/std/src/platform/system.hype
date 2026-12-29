@@ -25,8 +25,29 @@ comptime PATH_MAX = 4096_usize
 /// The most bytes one read or one write is asked for. macOS takes less than 2 GiB, and Windows less than 4.
 pub comptime PIECE_MAX = 0x40000000_usize
 
+/// How large the pages are that the system has under memory of its own accord where it is all of one piece and starts at a multiple of that,
+/// or `None` where it has no such, or gives back only what was asked for as a whole.
+pub comptime LARGE_PAGE = large_page()
+
+fn large_page() -> Option<usize> {
+    comptime match target.os {
+        .Linux => Some(linux.LARGE_PAGE),
+        .Macos | .Windows => None,
+    }
+}
+
+/// What a part of the pages of one `map` starts and ends at a multiple of, where it is given back by itself.
+pub comptime PART = part()
+
+fn part() -> usize {
+    comptime match target.os {
+        .Linux => linux.PAGE_MAX,
+        .Macos | .Windows => 65536,
+    }
+}
+
 /// `size` bytes of new pages, zeros, readable and writable, or `None` where the system has none. They
-/// start at a multiple of `align`, a power of two from a page's 4096 to 65536.
+/// start at a multiple of `align`, a power of two from a page's 4096 on.
 pub unsafe fn map(size: usize, align: usize) -> Option<*mut u8> {
     unsafe {
         let pages = match map_pages(size) {
@@ -67,7 +88,7 @@ unsafe fn map_pages(size: usize) -> Option<*mut u8> {
     }
 }
 
-/// Gives back the pages `map` gave, of the size it was asked.
+/// Gives back the pages `map` gave, of the size it was asked, or a `PART` of them where there is a `LARGE_PAGE`.
 pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe {
         comptime match target.os {
