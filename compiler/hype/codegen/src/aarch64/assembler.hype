@@ -368,6 +368,9 @@ impl Machine for A64Assembler {
                 let is_wide = ty.bits() == 64
                 self.push(Inst.RotateRight(is_wide:, rd: given(result), rn: word(places[0]), by:))
             },
+            .SwapBytes(bytes:, ..) => {
+                self.push(Inst.SwapBytes(bytes:, rd: given(result), rn: word(places[0])))
+            },
             .Compare(test) => {
                 let cond = self.flags(function, test, places)
                 self.push(Inst.Cset(rd: given(result), cond:))

@@ -1,0 +1,107 @@
+//- package.hon
+Package(
+    name: "corpus.joined_loads",
+    allow_unsafe: ["hype.std"],
+    dependencies: (std: Path("{repo}/library/std")),
+)
+//- src/main.hype
+use core.alloc.Heap
+use core.vec.Vec
+use std.out.Out
+
+// Words that are read from bytes one by one, which one load may do, and those that look like it and are none.
+
+fn le16(b: &[u8]) -> u16 {
+    u16.from(b[0]) | u16.from(b[1]) << 8
+}
+
+fn be16(b: &[u8]) -> u16 {
+    u16.from(b[1]) | u16.from(b[0]) << 8
+}
+
+fn le32(b: &[u8]) -> u32 {
+    u32.from(b[0]) | u32.from(b[1]) << 8 | u32.from(b[2]) << 16 | u32.from(b[3]) << 24
+}
+
+fn be32(b: &[u8]) -> u32 {
+    u32.from(b[3]) | u32.from(b[2]) << 8 | u32.from(b[1]) << 16 | u32.from(b[0]) << 24
+}
+
+fn le64(b: &[u8]) -> u64 {
+    u64.from(le32(b)) | u64.from(le32(&b[4..])) << 32
+}
+
+fn be64(b: &[u8]) -> u64 {
+    u64.from(be32(&b[4..])) | u64.from(be32(b)) << 32
+}
+
+/// In no order, and by one expression.
+fn mixed64(b: &[u8]) -> u64 {
+    let high = u64.from(b[7]) << 56 | u64.from(b[4]) << 32 | u64.from(b[6]) << 48
+    let low = u64.from(b[2]) << 16 | u64.from(b[0]) | u64.from(b[3]) << 24 | u64.from(b[1]) << 8
+    low | u64.from(b[5]) << 40 | high
+}
+
+/// The halves are the lowest first, and the bytes of each the highest.
+fn middle32(b: &[u8]) -> u32 {
+    u32.from(be16(b)) | u32.from(be16(&b[2..])) << 16
+}
+
+/// A byte is left out.
+fn gap32(b: &[u8]) -> u32 {
+    u32.from(b[0]) | u32.from(b[1]) << 8 | u32.from(b[2]) << 16 | u32.from(b[4]) << 24
+}
+
+/// A byte is there twice.
+fn double32(b: &[u8]) -> u32 {
+    u32.from(b[0]) | u32.from(b[1]) << 8 | u32.from(b[1]) << 16 | u32.from(b[3]) << 24
+}
+
+/// Two lie over each other.
+fn over16(b: &[u8]) -> u16 {
+    u16.from(b[0]) | u16.from(b[1]) << 7
+}
+
+/// The highest are dropped by the type, or the word is of 24 bits.
+fn dropped(b: &[u8]) -> u32 {
+    u32.from(b[0]) | (u32.from(le16(&b[1..])) << 24) | u32.from(b[3]) << 8
+}
+
+fn le24(b: &[u8]) -> u32 {
+    u32.from(b[0]) | u32.from(b[1]) << 8 | u32.from(b[2]) << 16
+}
+
+fn signed32(b: &[u8]) -> i32 {
+    i32.from(b[0]) | i32.from(b[1]) << 8 | i32.from(b[2]) << 16 | i32.from(b[3]) << 24
+}
+
+/// What was read before a write is what was there then.
+fn written(b: &mut [u8]) -> u32 {
+    let first = u32.from(b[0])
+    let second = u32.from(b[1])
+    b[1] = 7
+    first | second << 8 | u32.from(b[2]) << 16 | u32.from(b[3]) << 24
+}
+
+/// From two lists.
+fn apart(a: &[u8], b: &[u8]) -> u16 {
+    u16.from(a[0]) | u16.from(b[1]) << 8
+}
+
+fn main{Out}(heap: Heap) {
+    mut bytes: Vec<u8> = Vec.new(heap)
+    for nth in 0_u8..32 {
+        bytes.push(nth.wrapping_mul(37).wrapping_add(200))
+    }
+    for at in 0_usize..3 {
+        let b = &bytes[at..]
+        Out.print("${le16(b)} ${be16(b)} ${le32(b)} ${be32(b)}")
+        Out.print("${le64(b)} ${be64(b)} ${mixed64(b)}")
+        Out.print("${middle32(b)} ${gap32(b)} ${double32(b)} ${over16(b)} ${dropped(b)}")
+        Out.print("${le24(b)} ${signed32(b)} ${apart(b, &bytes[9..])}")
+    }
+    let word = written(&mut bytes[4..])
+    Out.print("${word} ${le32(&bytes[4..])}")
+    // The last bytes of the list.
+    Out.print("${le64(&bytes[24..])} ${be32(&bytes[28..])} ${be16(&bytes[30..])}")
+}

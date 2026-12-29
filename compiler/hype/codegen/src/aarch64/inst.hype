@@ -139,6 +139,8 @@ local enum Inst {
     Clz(rd: Reg, rn: Reg),
     /// `rbit`: the bits in the other order.
     Rbit(rd: Reg, rn: Reg),
+    /// `rev`, of 32 bits `rev w`, and of 16 `rev16 w`: the low bytes in the other order.
+    SwapBytes(bytes: u64, rd: Reg, rn: Reg),
     /// `cnt rd.8b, rn.8b`: the ones of each of the low eight bytes.
     Cnt(rd: FpReg, rn: FpReg),
     /// `addv rd, rn.8b`: the sum of the low eight bytes, the rest zero.
@@ -712,6 +714,15 @@ impl Inst {
             },
             .Clz(rd:, rn:) => 0xdac0_1000 | or_zr(rn) << 5 | or_zr(rd),
             .Rbit(rd:, rn:) => 0xdac0_0000 | or_zr(rn) << 5 | or_zr(rd),
+            .SwapBytes(bytes:, rd:, rn:) => {
+                let op = match bytes {
+                    2 => 0x5ac0_0400_u64,
+                    4 => 0x5ac0_0800,
+                    8 => 0xdac0_0c00,
+                    _ => panic("no other bytes are swapped"),
+                }
+                op | or_zr(rn) << 5 | or_zr(rd)
+            },
             .Cnt(rd:, rn:) => 0x0e20_5800 | fp(rn) << 5 | fp(rd),
             .Addv(rd:, rn:) => 0x0e31_b800 | fp(rn) << 5 | fp(rd),
             .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size_field(size) | fp(rm) << 16 | fp(rn) << 5,

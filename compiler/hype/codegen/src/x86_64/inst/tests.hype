@@ -834,6 +834,9 @@ test "a number is counted, rounded and multiplied" fn(heap: Heap) {
         "f3 48 0f b8 c0",
     )
     encodes(heap, Inst.Count(op: CountOp.Ones, rd: R15, rn: R8), "popcnt r15, r8", "f3 4d 0f b8 f8")
+    encodes(heap, Inst.SwapBytes(size: Size.Least, rd: RAX), "bswap eax", "0f c8")
+    encodes(heap, Inst.SwapBytes(size: Size.Least, rd: R15), "bswap r15d", "41 0f cf")
+    encodes(heap, Inst.SwapBytes(size: Size.Wide, rd: R8), "bswap r8", "49 0f c8")
     encodes(
         heap,
         Inst.Count(op: CountOp.LeadingZeros, rd: RAX, rn: R15),

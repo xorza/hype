@@ -13,7 +13,7 @@ use sema.value.bin_op.bit
 use sema.value.int
 use sema.value.panic_kind.PanicKind
 use sema.value.un_op.mul_add
-use simplify.turned
+use simplify.{swapped, turned}
 use syntax.number_type.{FloatType, U64}
 
 /// How a run ended.
@@ -138,6 +138,7 @@ impl Running {
             .MulAdd(a:, b:, c:) => mul_add(float(inst.class), self.of(a), self.of(b), self.of(c)),
             .Count(op:, value:) => op.eval_int(U64, self.of(value)),
             .RotateLeft(ty:, value:, by:) => turned(ty, self.of(value), by),
+            .SwapBytes(bytes:, value:) => swapped(bytes, self.of(value)),
             .Compare(test) => bit(self.holds(test)),
             .Extend(ty:, value:) => int.extend(ty, self.of(value)),
             .Bits(value) => self.of(value),

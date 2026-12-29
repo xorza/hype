@@ -54,6 +54,7 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
         .Const(bits) => bits,
         .Compare(..) => 1,
         .Count(..) => 64,
+        .SwapBytes(bytes:, ..) => ONES >> 64 - 8 * bytes,
         .Load(access:, ..) => match access {
             .U8 => 0xff,
             .U16 => 0xffff,
@@ -228,6 +229,10 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             Some(bits) => Simpler.Const(turned(ty, bits, by)),
             None => Simpler.Same,
         },
+        .SwapBytes(bytes:, value:) => match function.insts[value].op {
+            .Const(bits) => Simpler.Const(swapped(bytes, bits)),
+            _ => Simpler.Same,
+        },
         .Extend(ty:, value:) => {
             if is_extended(function, ty, value) {
                 return Simpler.Value(value)
@@ -271,6 +276,15 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
         },
         _ => Simpler.Same,
     }
+}
+
+/// What `SwapBytes` gives.
+pub fn swapped(bytes: u64, value: u64) -> u64 {
+    mut out = 0_u64
+    for nth in 0..bytes {
+        out = out << 8 | value >> 8 * nth & 0xff
+    }
+    out
 }
 
 /// A number of a type of `RotateLeft` turned to the left.

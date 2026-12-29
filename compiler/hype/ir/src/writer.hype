@@ -9,6 +9,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use joined_load.JoinedLoad
 use known.KnownValues
 use memory.{Memory, Part, Written}
 use quotient.quotient
@@ -284,6 +285,16 @@ impl Writer {
             }
         }
         match op {
+            .Int(op: .BitOr, lhs:, rhs:, ..) => {
+                if JoinedLoad.of(&self.out, &self.memory, lhs, rhs) is Some(joined) {
+                    let JoinedLoad(access:, from:, is_turned:) = joined.move()
+                    let load = self.push(Op.Load(access:, from:), Class.Word)
+                    if !is_turned {
+                        return load
+                    }
+                    return self.push(Op.SwapBytes(bytes: access.bytes(), value: load), Class.Word)
+                }
+            },
             // Its check is one by itself, as what is known may say that it holds, and the product is a shift by some numbers.
             .Int(op: .Mul, ty:, lhs:, rhs:) if ty.signedness() is .Unsigned => {
                 if simplify.constant(&self.out, rhs) is Some(by) && by > 0 {
@@ -309,6 +320,7 @@ impl Writer {
             .MulAdd(..) |
             .Count(..) |
             .RotateLeft(..) |
+            .SwapBytes(..) |
             .Compare(..) |
             .Extend(..) |
             .IntToFloat(..) |

@@ -1,0 +1,112 @@
+use core.cmp.min
+use core.marker.Copy
+use function.Function
+use inst.{Access, Address, ValueId}
+use memory.{Found, Memory}
+use simplify.constant
+use syntax.number_type.Signedness
+
+/// A load of a word whose bytes a program reads one by one and joins by shifts and `|`, as it does where they lie in an order that it is told.
+pub struct JoinedLoad {
+    pub access: Access,
+    pub from: Address,
+    /// Whether its first byte is the highest, so that they are to be turned around.
+    pub is_turned: bool,
+}
+
+/// The bytes of a word.
+comptime BYTES_MAX: usize = 8
+
+impl JoinedLoad {
+    /// That which gives `lhs | rhs`, where all that they read is still in memory.
+    pub fn of(function: &Function, memory: &Memory, lhs: ValueId, rhs: ValueId) -> Option<Self> {
+        let is_shifted = |value: ValueId| function.insts[value].op is .Int(op: .Shl, ..)
+        if !is_shifted(lhs) && !is_shifted(rhs) {
+            return None
+        }
+        // Each that is left to look at has a byte, so with those found there are no more than a word's.
+        mut left: Array<ValueId, BYTES_MAX> = Array.filled(lhs)
+        left[1] = rhs
+        mut left_count = 2_usize
+        mut pieces: Array<Option<Piece>, BYTES_MAX> = Array.filled(None)
+        mut count = 0_usize
+        while left_count > 0 {
+            left_count -= 1
+            let value = left[left_count]
+            if function.insts[value].op is .Int(op: .BitOr, lhs:, rhs:, ..) {
+                if left_count + count + 2 > BYTES_MAX {
+                    return None
+                }
+                left[left_count] = lhs
+                left[left_count + 1] = rhs
+                left_count += 2
+                continue
+            }
+            let piece = Piece.of(function, value)?
+            // There may be something else by now.
+            if memory.load(piece.access, piece.from) != Found.Value(piece.load) {
+                return None
+            }
+            pieces[count] = Some(piece)
+            count += 1
+        }
+        whole(&pieces[..count])
+    }
+}
+
+/// Some of the bytes, which one load gives, from the one that is `at` bytes up in the word.
+@derive(Copy)
+struct Piece { load: ValueId, access: Access, from: Address, is_turned: bool, at: u64 }
+
+impl Piece {
+    fn of(function: &Function, value: ValueId) -> Option<Self> {
+        let (shifted:, by:, bits:) = match function.insts[value].op {
+            .Int(op: .Shl, ty:, lhs:, rhs:) if ty.signedness() == Signedness.Unsigned => {
+                (shifted: lhs, by: constant(function, rhs)?, bits: ty.bits())
+            },
+            _ => (shifted: value, by: 0, bits: 64),
+        }
+        let (load:, is_turned:) = match function.insts[shifted].op {
+            .SwapBytes(value:, ..) => (load: value, is_turned: true),
+            _ => (load: shifted, is_turned: false),
+        }
+        let (access:, from:) = match function.insts[load].op {
+            .Load(access:, from:) if access is .U8 | .U16 | .U32 => (access:, from:),
+            _ => return None,
+        }
+        // None of its bits are dropped, as the type of the shift would those past its own.
+        let is_kept = by % 8 == 0 && by + 8 * access.bytes() <= bits
+        is_kept.then(|| Piece(load:, access:, from:, is_turned:, at: by / 8))
+    }
+}
+
+/// The load that gives what pieces of it do together.
+fn whole(pieces: &[Option<Piece>]) -> Option<JoinedLoad> {
+    mut first = pieces[0]?.from
+    mut bytes = 0_u64
+    mut places = 0_u64
+    for piece in pieces {
+        let Piece(from:, access:, at:, ..) = (*piece)?
+        if from.base != first.base || from.index != first.index {
+            return None
+        }
+        first.offset = min(first.offset, from.offset)
+        bytes += access.bytes()
+        places |= (1 << access.bytes()) - 1 << at
+    }
+    // Each byte of a whole word is of one piece.
+    if !(bytes is 2 | 4 | 8) || places != (1 << bytes) - 1 {
+        return None
+    }
+    mut is_plain = true
+    mut is_turned = true
+    for piece in pieces {
+        let Piece(from:, access:, is_turned: is_own_turned, at:, ..) = (*piece)?
+        let own = access.bytes()
+        let past = u64.wrapping_from(i64.from(from.offset) - i64.from(first.offset))
+        is_plain = is_plain && past == at && (own == 1 || !is_own_turned)
+        is_turned = is_turned && past + own + at == bytes && (own == 1 || is_own_turned)
+    }
+    let is_one = is_plain || is_turned
+    is_one.then(|| JoinedLoad(access: Access.raw(bytes), from: first, is_turned:))
+}

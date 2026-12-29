@@ -18,6 +18,7 @@ by 0.3% in cycles and 0.1% in instructions. The size is that of the compiler's o
 | what is known of numbers goes through every operator | 29.11 G | 13.77 G | 134.9 M | 74.8 M | 9,180,520 |
 | a division by a known number is a product | 29.11 G | 13.80 G | 135.6 M | 74.8 M | 9,183,400 |
 | a comparison with a run of ones is a shift | 29.13 G | 13.78 G | 134.8 M | 74.8 M | 9,162,752 |
+| bytes read one by one are a word | 29.13 G | 13.81 G | 135.7 M | 75.6 M | 9,170,112 |
 
 Loads that missed the last cache went from 2.6 M to 3.3 M as bytes were copied by vectors, while the cycles went down. Why is not
 known: wide loads may ask for memory before the processor has fetched it ahead.
@@ -35,6 +36,19 @@ the copy is written as its values.
 - loads that waited for a store before them (`ld_blocks.store_forward`): 165 M to 154 M, by all four changes; most have another cause
 - code of `tests/kernels`: 45,280 to 42,544 bytes on x86-64 with the list growth above, 39,744 to 36,544 on aarch64
 - the ten loops of `tests/kernels`: none moved by more than their noise
+
+## Words read by bytes
+
+The library reads a word of bytes as `u32.from(b[0]) | u32.from(b[1]) << 8 | …`, as Go's does, which was a load, a shift and an `or` for each byte. By `hype bench library/crypto` on one performance core of the x86-64 laptop, the least of two:
+
+| | before | one load |
+|---|---|---|
+| ChaCha20-Poly1305 seals 16 KiB | 58.3 us | 51.7 us |
+| SHA3-256 of 16 KiB | 44.4 us | 41.9 us |
+| SHA-512 of 16 KiB | 37.7 us | 36.2 us |
+| SHA-256 of 16 KiB | 66.5 us | 64.4 us |
+
+The checksum of `zstd` is 108 instructions for 147, and the search of `deflate` 690 for 763; packing and unpacking take as long as before. AES-GCM of 16 KiB went from 5.0 to 5.7 us with the same instructions in its loop, which lies elsewhere now.
 
 ## A build
 

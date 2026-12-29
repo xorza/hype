@@ -27,6 +27,8 @@ local enum Inst {
     Extend(width: Width, extension: Extension, rd: Reg, rn: Reg),
     /// `popcnt`, `lzcnt` and `tzcnt`: the last two give 64 of zero.
     Count(op: CountOp, rd: Reg, rn: Reg),
+    /// `bswap`: the bytes of a register, or of its low 32 bits, in the other order.
+    SwapBytes(size: Size, rd: Reg),
     /// `mov` to a place, of the register's low bytes.
     Store(width: Width, rn: Reg, to: Address),
     /// `mov` to a place, of a number: its low bytes, or 32 bits extended with their sign to 8 bytes.
@@ -526,6 +528,10 @@ impl Inst {
                 let of = Vex(table: Table.X0f3a, prefix: Prefix.XF2, opcode: 0xf0)
                 out.vex(of, size, rd.number, 0, rn.number)
                 out.byte(u8.from(by))
+            },
+            .SwapBytes(size:, rd:) => {
+                out.rex(size == Size.Wide, 0, rd.number, false)
+                out.opcode2(0xc8 + (rd.number & 7))
             },
             .Set(cond:, rd:) => {
                 out.rex(false, 0, rd.number, true)

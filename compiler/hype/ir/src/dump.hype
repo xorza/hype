@@ -202,6 +202,11 @@ impl Dump {
                 self.value(value)
                 self.out.append(", ${by})")
             },
+            .SwapBytes(bytes:, value:) => {
+                self.out.append("SwapBytes[${bytes}](")
+                self.value(value)
+                self.out.append(")")
+            },
             .MulAdd(a:, b:, c:) => {
                 self.out.append("MulAdd(")
                 self.three(a, b, c)

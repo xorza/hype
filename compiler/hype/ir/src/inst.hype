@@ -73,6 +73,8 @@ export enum Op {
     Count(op: UnOp, value: ValueId),
     /// A number of the type, which has no sign and 32 or 64 bits, turned to the left by a count from 1 to below them.
     RotateLeft(ty: IntType, value: ValueId, by: u32),
+    /// The low 2, 4 or 8 bytes of a word in the other order, and zeros above.
+    SwapBytes(bytes: u64, value: ValueId),
     /// 1 where the test holds, else 0.
     Compare(test: Test),
     /// The low bits of a word as a number of the type.
@@ -579,6 +581,7 @@ impl Op {
             .FloatUnary(value:, ..) |
             .Count(value:, ..) |
             .RotateLeft(value:, ..) |
+            .SwapBytes(value:, ..) |
             .Extend(value:, ..) |
             .IntToFloat(value:, ..) |
             .FloatToInt(value:, ..) |
@@ -627,6 +630,7 @@ impl Op {
             .MulAdd(a:, b:, c:) => Op.MulAdd(a: now(a), b: now(b), c: now(c)),
             .Count(op:, value:) => Op.Count(op:, value: now(value)),
             .RotateLeft(ty:, value:, by:) => Op.RotateLeft(ty:, value: now(value), by:),
+            .SwapBytes(bytes:, value:) => Op.SwapBytes(bytes:, value: now(value)),
             .Compare(test) => Op.Compare(test.by(now)),
             .Extend(ty:, value:) => Op.Extend(ty:, value: now(value)),
             .IntToFloat(ty:, value:) => Op.IntToFloat(ty:, value: now(value)),

@@ -427,6 +427,16 @@ impl Machine for X64Assembler {
                 let by = ty.bits() - u64.from(by)
                 self.push(Inst.RotateRight(size:, rd: given(result), rn: word(places[0]), by:))
             },
+            .SwapBytes(bytes:, ..) => {
+                let rd = given(result)
+                self.mov(rd, word(places[0]))
+                let size = if bytes == 8 { Size.Wide } else { Size.Least }
+                self.push(Inst.SwapBytes(size:, rd:))
+                if bytes == 2 {
+                    // They went to the upper half of 32 bits.
+                    self.push(Inst.ShiftImm(op: ShiftOp.Shr, rd:, by: 16))
+                }
+            },
             .Compare(test) => {
                 let holds = self.flags(function, test, places)
                 self.set(given(result), holds)
