@@ -1729,17 +1729,6 @@ batch names what it needs. Whoever addresses an item deletes it, and an empty ba
 
 "Moves" batches change names, paths, imports and visibility alone, and the moved code stays verbatim, but for a method that becomes a function by [1.5](#15-module-layout).
 
-## Batch 39. Measured first
-
-Each has a cost that was not shown. Make the run, and take the item or delete it.
-
-- [ ] `Groups.fill` over a slice (`collections/groups.hype:23`). Count the instructions of a build of the compiler, as `docs/PERF.md` does. If they rise, keep the closure and assert in the second pass that each start ends where the next key's began.
-- [ ] A value on its last read is written to memory for nothing (`codegen/allocate.hype:654`): `farthest` takes a value that is not read again at once, and `take` spills only what is. Drop it under 0.1% of `plan.spilled` over a build of the driver.
-- [ ] A `u32` constant from 2³¹ on takes a register, as both machines ask of its 64 bits (`x86_64/assembler.hype:102`, `aarch64/assembler.hype:127`). Count such steps of 32 bits in a build.
-- [ ] Each row of a debug line walks up all scopes around it (`link/scopes.hype:71`, `object.hype:326`). Time a Windows build of a function of 10,000 `let`s. If it is over a tenth of the build, `ScopeTree.fill` keeps the path of the row before, and the nearest call of each scope.
-- [ ] `dyn_slot` (`sema/types/vtable.hype:260`) makes the list of all slots for one position. Drop it under half a percent of a check of the workspace.
-- [ ] A fetch loads every file of a commit to read its `.hype` and `.hon` (`packages/git.hype:259`). Time `--filter=blob:none` and a fetch of the listed ids against today's, for a repository of source alone and one with 500 MB beside it.
-
 ## Changed
 
 - **Batch 1, a coerced `&mut` and a closure called by its name.** The borrow check makes a loan in two phases a `&mut` at the first use of what holds it, a statement as well as a call (`activate`, `borrowck/loans.hype`), which is rustc's own rule. So the checker keeps `lend` and has no `reserve`: one place holds for every maker of such a loan. The assertion of `pass_statement` would be wrong, as a call of an intrinsic is a statement that takes such a loan. The bootstrap refused the closure already.
@@ -1763,6 +1752,14 @@ Each has a cost that was not shown. Make the run, and take the item or delete it
 - **33, `Frames`**: `are_of_one` stays open, as a flag that nothing else goes with, and `settle` has `is_settled` beside it, as a type that needs work is settled after that work.
 - **Batch 37**: `give_back` gives the end of a run for a result that has no place, by `undefined`, as that is the caller's and not of the block that ran. The arguments of a call are written by `give_args`. The result is one of what is `taken` from the start, so `Placing` has no field for it. A record of the bootstrap that has no run in it says so (`has_no_run`). The nested struct is in `check/err_async_large.hype`, which is where the message is told.
 - **Batch 38**: a try that fails and one that the system did not start are held in one place, `FirstEnd`, whose first counts, and no second list has the errors.
+- **Batch 39, what was measured**: `Groups.fill` keeps its closure, as a list of the items takes 0.3% more instructions of a build of the compiler, and asserts that both of its walks gave the same, for 0.2%. The nearest call of each scope is kept by `Object`, which is asked for the lines before a `ScopeTree` is filled: the walks up the scopes were 64% of a Windows build of a function with 10,000 `let`s, and are under 1%. A fetch leaves out files of over 1 MiB in one question to the server (`blob:limit`), and not every file with the listed ones in a second: 350 MB beside the sources take 2 s for 17, and source alone as long as before, where the second question takes 0.8 s.
+
+
+## Declined
+
+- **Batch 39, a value on its last read that is written to memory**: a build of the compiler for x86-64 and for AArch64 has no instruction less with the fix.
+- **Batch 39, a `u32` constant from 2³¹ on in a register**: 156 steps of the compiler's 1.5 million instructions have one.
+- **Batch 39, `dyn_slot` and its list of all slots**: under 0.05% of a check of the workspace.
 
 
 ## Decisions
