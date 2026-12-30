@@ -132,16 +132,16 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
             });
             continue;
         }
-        // No two packages of a workspace have one name.
-        let mut files = case.files().iter();
-        let manifest = files.position(|&(path, _)| path == MANIFEST).unwrap();
-        let name = format!("Package(name: \"corpus.{mutant_name}\"");
-        let renamed = case.files()[manifest].1.replace(&own_name, &name);
-        let case = case.with_text(manifest, &renamed);
         // One that does not parse keeps every other package from being checked.
         let count = &mut counts[usize::from(mutant.parses)];
         let kind = if mutant.parses { "parsed" } else { "unparsed" };
         let group = format!("{suite}/{kind}_{}", *count / Batch::MEMBERS_MAX);
+        // No two packages of a workspace have one name, and that of a case may be as long as one can be.
+        let mut files = case.files().iter();
+        let manifest = files.position(|&(path, _)| path == MANIFEST).unwrap();
+        let name = format!("Package(name: \"corpus.copy_{count}\"");
+        let renamed = case.files()[manifest].1.replace(&own_name, &name);
+        let case = case.with_text(manifest, &renamed);
         *count += 1;
         let text = Program::given(&format!("{mutant_name}/"), &case);
         let batch = batches.entry(group).or_insert_with_key(|group| Batch {
