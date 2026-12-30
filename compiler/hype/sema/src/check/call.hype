@@ -10,7 +10,6 @@ use check.captures.{out_of_capture, push_move}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.expect.{BeforeDot, Change, Expect, MethodName, Reach, StatedArgs, Use, WrittenArgs}
-use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
@@ -807,7 +806,7 @@ fn boxed_fn(
     expect: Expect,
 ) -> Option<(ty: TyId, fn_ty: FnTy)> {
     // The result is a `Box`, or this says nothing.
-    let expected = operand_hint(checker, expect).ty()?
+    let expected = expect.ty()?
     let expected = resolved(checker, expected)
     let fn_ty = match checker.kind(boxed(checker, expected)?.value) {
         .Fn(fn_ty) => fn_ty,

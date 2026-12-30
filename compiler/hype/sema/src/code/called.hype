@@ -3,7 +3,6 @@
 use code.Code
 use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
-use collections.id.items_of
 use hir.{BindingId, ExprId}
 use program.Program
 use program.def.{DefId, DefKind}
@@ -96,7 +95,7 @@ export fn called(code: &Code, node: NodeId) -> Option<Called> {
     if leaves(&of) ||
             is_kept(&of) ||
             asks_a_bound(&of) ||
-            ends.iter().any(|one| is_wrapped(&of, *one)) {
+            ends.iter().any(|one| is_made_of(&of, *one)) {
         return None
     }
     mut moved = Vec<NodeId>.new(program.heap)
@@ -269,13 +268,7 @@ fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) {
 }
 
 /// Whether `expr`, which a body ends with, is made of the value written there because it is returned.
-fn is_wrapped(code: &Code, expr: ExprId) -> bool {
+fn is_made_of(code: &Code, expr: ExprId) -> bool {
     let hir = &code.body.hir
-    match hir.tables.exprs[expr] {
-        .Chosen(..) => true,
-        .Variant(inits:, ..) => items_of(hir.tables.inits.as_slice(), inits)
-            .iter()
-            .any(|init| hir.tables.nodes[init.value] == hir.tables.nodes[expr]),
-        _ => is_taken_for_another(hir, expr),
-    }
+    hir.tables.exprs[expr] is .Chosen(..) || is_taken_for_another(hir, expr)
 }

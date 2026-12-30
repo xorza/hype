@@ -319,7 +319,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     const Generics stated = stated_by_call(f, g);
     const bool misplaced = c->invalid_hint && want.kind == UNKNOWN;
-    const Type box = boxed_type(n == c->returned_call ? success_type(want) : want);
+    const Type box = boxed_type(want);
     const Type held = boxed_type(f->result);
     const bool bare_array =
         !receiver && site.owner.kind == ARRAY_TYPE && !element_if_any(site.owner);

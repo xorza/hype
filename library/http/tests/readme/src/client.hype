@@ -24,6 +24,7 @@ export async fn get{Clock, Fs, Net, Random, Tasks}(heap: Heap) -> Result<(), Pro
     defer answer.close{Net}()
     let page = answer.body.read_all{Clock, Net, Random, Tasks}(heap, 1_000_000).await()?
     page.drop()
+    Ok(())
 }
 
 export async fn write{Clock, Net, Random, Tasks}(
@@ -46,4 +47,5 @@ export async fn write{Clock, Net, Random, Tasks}(
     let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
     let count = exchange.body().read{Clock, Net, Random, Tasks}(&mut room).await()?
     (head: head.move(), count:).drop()
+    Ok(())
 }

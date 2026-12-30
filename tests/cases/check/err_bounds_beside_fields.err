@@ -34,7 +34,7 @@ struct Pair<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }
 src/main.hype:17:27: error: the field `at` is missing
 fn d(it: Other) { let k = Pair(it: Some(it.move())) }
                           ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:18:50: error: expected `Option<_>`, found `()`
+src/main.hype:18:50: error: expected `Option<_>`, found `()`: write `Some(())`
 fn e(it: Other) { let k = Two(it: it.move(), at: free(1_i32)) }
                                                  ^^^^^^^^^^^
 src/main.hype:19:50: error: `missing` is not declared

@@ -36,6 +36,8 @@ pub enum CheckError {
     /// `header`. `at` is its name.
     MethodOfOther(header: TyId, ty: TyId, at: Location, declared: Location),
     Mismatch(expected: TyId, found: TyId, at: Location),
+    /// A value where an `Option` or a `Result` that holds such a one is `expected`.
+    Unwrapped(expected: TyId, found: TyId, of: FallibleKind, value: ToWrap, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
     /// Fewer arguments than a variadic function's parameters.
@@ -145,7 +147,7 @@ pub enum CheckError {
     /// pattern does not match.
     ElseOfLet(at: Location),
     /// A `return` with no value where `ret` holds a `()`, an `Option` or a `Result`.
-    BareReturn(ret: TyId, at: Location),
+    BareReturn(ret: TyId, of: FallibleKind, at: Location),
     /// `defer f()?`, at the `?`.
     DeferTry(at: Location),
     /// `defer` of what is no call.
@@ -253,6 +255,20 @@ impl CheckError {
                 }
                 let made = if is_text { ", whose text `String.from` makes" } else { "" }
                 let text = String.from(program.heap, "expected ${first}, found ${second}${made}")
+                (message: text.move(), location: at)
+            },
+            .Unwrapped(expected:, found:, of:, value:, at:) => {
+                let written = text_at(program, at)
+                let written = if written.contains('\n') { "…" } else { written }
+                let shown = match value {
+                    .Unit => "()",
+                    .Value | .Place => written,
+                }
+                let given = if value == ToWrap.Place { ".move()" } else { "" }
+                let text = String.from(
+                    program.heap,
+                    "expected ${ty_phrase(program, expected)}, found ${ty_phrase(program, found)}: write `${of.present()}(${shown}${given})`",
+                )
                 (message: text.move(), location: at)
             },
             .DestroyCalled(at) => (
@@ -641,10 +657,10 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .BareReturn(ret:, at:) => (
+            .BareReturn(ret:, of:, at:) => (
                 message: String.from(
                     program.heap,
-                    "expected ${ty_phrase(program, ret)}, found `()`: `return ()` gives one",
+                    "expected ${ty_phrase(program, ret)}, found `()`: write `return ${of.present()}(())`",
                 ),
                 location: at,
             ),
@@ -730,6 +746,25 @@ pub enum FallibleForm { Try, Else, Catch }
 /// The two types that a [`FallibleForm`](FallibleForm) takes apart.
 @derive(Copy, Eq)
 pub enum FallibleKind { OptionTy, ResultTy }
+
+impl FallibleKind {
+    /// The name of the variant that holds a value.
+    fn present(self: Self) -> &Str {
+        match self {
+            .OptionTy => "Some",
+            .ResultTy => "Ok",
+        }
+    }
+}
+
+/// What a value that is not wrapped is.
+@derive(Copy, Eq)
+pub enum ToWrap {
+    Unit,
+    Value,
+    /// A variable or a part of one, which `.move()` gives away.
+    Place,
+}
 
 impl FallibleForm {
     local fn text(self: Self) -> &Str {

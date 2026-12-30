@@ -83,7 +83,7 @@ fn is_inside(at: i64, from: i64, to: i64) -> bool { from <= at && at < to }
 
 @cold fn threaded(at: i64) -> i64 { if is_inside(at, 3, 9) { 1 } else { 2 } }
 
-// An address is never null, so what is wrapped is not asked whether it is there, and what a function is given is.
+// An address is never null, so what a variant holds is not asked whether it is there, and what a function is given is.
 enum Found { Absent, At(row: &Row) }
 
 fn found(row: &Row, is_there: bool) -> Found { if is_there { Found.At(row) } else { Found.Absent } }

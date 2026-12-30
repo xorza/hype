@@ -28,7 +28,7 @@ src/numbers.hype:30:11: error: a number needs a type here: a suffix, as `5_i32`,
 src/numbers.hype:30:14: error: expected an integer, found `()`
     three(7, (), 1)
              ^^
-src/numbers.hype:34:17: error: expected `Option<_>`, found `()`
+src/numbers.hype:34:17: error: expected `Option<_>`, found `()`: write `Some(())`
     three(None, (), None)
                 ^^
 src/numbers.hype:38:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
@@ -49,10 +49,10 @@ src/numbers.hype:46:12: error: a number needs a type here: a suffix, as `5_i32`,
 src/numbers.hype:46:15: error: expected an integer, found `&i32`
     shared(7, &x)
               ^^
-src/numbers.hype:50:18: error: expected `Option<_>`, found `bool`
+src/numbers.hype:50:18: error: expected `Option<_>`, found `bool`: write `Some(true)`
     shared(None, true)
                  ^^^^
-src/numbers.hype:54:18: error: expected `Option<_>`, found an integer
+src/numbers.hype:54:18: error: expected `Option<_>`, found an integer: write `Some(1)`
     shared(None, 1)
                  ^
 src/of_wrong_params.hype:3:12: error: `Rowx` is not declared

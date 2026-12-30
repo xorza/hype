@@ -10,10 +10,10 @@ src/main.hype:12:23: error: this `else` is for the `None` of an `Option`, as `(x
 src/main.hype:13:40: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
     let Mode.On(c) | Mode.On(c) = mode else { return 0 }
                                        ^^^^
-src/main.hype:25:17: error: expected `Result<(), Mode>`, found `()`: `return ()` gives one
+src/main.hype:25:17: error: expected `Result<(), Mode>`, found `()`: write `return Ok(())`
     if n == 0 { return }
                 ^^^^^^
-src/main.hype:30:27: error: expected `Option<()>`, found `()`: `return ()` gives one
+src/main.hype:30:27: error: expected `Option<()>`, found `()`: write `return Some(())`
 fn seen() -> Option<()> { return }
                           ^^^^^^
 src/main.hype:32:36: error: expected `Result<i32, Mode>`, found `()`

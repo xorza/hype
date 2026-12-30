@@ -98,6 +98,14 @@ bool touches_next(const Parser *p, size_t n) {
 Span span_of(const Node *node) {
     return (Span){.start = node->first->span.start, .end = node->last->span.end};
 }
+const char *node_text(Arena *arena, const Syntax *s, const Node *node) {
+    while (node->kind == N_PAREN) {
+        node = required(node, R_INNER);
+    }
+    const Span span = span_of(node);
+    return copy_text(
+        arena, (Text){.data = s->file.text.data + span.start, .length = span.end - span.start});
+}
 static const Field *lookup(const Node *node, Role role, FieldKind kind) {
     size_t i = 0;
     while (i < node->count && (node->fields[i].role != role || node->fields[i].kind != kind)) {

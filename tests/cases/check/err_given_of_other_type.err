@@ -106,7 +106,7 @@ fn dd(held: &Holds) { number(held.crate) }
 src/main.hype:51:29: error: expected `&Crate`, found `Crate`
 fn ee(held: &Holds) { takes(held.crate) }
                             ^^^^^^^^^^
-src/main.hype:52:46: error: expected `Option<Crate>`, found `Crate`
+src/main.hype:52:46: error: expected `Option<Crate>`, found `Crate`: write `Some(held.move())`
 fn ff(held: Crate) { let it: Option<Crate> = held }
                                              ^^^^
 src/main.hype:53:29: error: expected `i32`, found `Crate`

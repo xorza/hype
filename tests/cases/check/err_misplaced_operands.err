@@ -58,7 +58,7 @@ fn compared() { nope(1 == 2) }
 src/main.hype:19:23: error: `nope` is not declared
 fn compared_wrong() { nope(None == 1) }
                       ^^^^
-src/main.hype:19:36: error: expected `Option<_>`, found an integer
+src/main.hype:19:36: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn compared_wrong() { nope(None == 1) }
                                    ^
 src/main.hype:21:20: error: `nope` is not declared

@@ -1,19 +1,19 @@
-//! The forms of `DESIGN.md`'s Errors section: a value wrapped where a function returns an
-//! `Option` or a `Result`, `fail`, `?`, `else` and `catch`. Each that takes a value
-//! apart is a `match` of the library's enum in `Hir`, as rustc lowers `?` to one in its HIR
+//! The forms of `DESIGN.md`'s Errors section, `fail`, `?`, `else` and `catch`, and the error of a value that
+//! is not wrapped. Each form that takes a value apart is a `match` of the library's enum in `Hir`, as rustc
+//! lowers `?` to one in its HIR
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
 
 use check.{Checker, pattern}
 use check.captures.is_in_own_closure
 use check.construct.{has_fields, positional_field}
-use check.expect.{Expect, FieldsOf, Use}
-use check.fit.{Unify, adapted, allowed, coerced, could_be, given, is_open_assoc, known, unify}
+use check.expect.{Expect, FieldsOf, Reach, Use}
+use check.fit.{Unify, adapted, allowed, could_be, given, known, unify}
 use check.generic_args.forget_ty
 use check.overload.{lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
 use check.pending.{is_known_there, note_open}
-use check.place.place
+use check.place.{place, reach}
 use check.resolved.resolved
 use check.statement.{Leaves, arm_of, jump_from_defer, match_of}
 use collections.id.NO_RUN
@@ -21,7 +21,7 @@ use collections.list_pool.no_ids
 use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.def.DefId
 use program.error.SemaError
-use program.error.check_error.{CheckError, FallibleForm, FallibleKind}
+use program.error.check_error.{CheckError, FallibleForm, FallibleKind, ToWrap}
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind}
@@ -29,6 +29,7 @@ use resolve.adts.enum_variants
 use source.location.Location
 use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
+use types.ownership.is_copy
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
 local comptime PRESENT: usize = 0
@@ -92,37 +93,37 @@ fn returned(checker: &mut Checker) -> Option<TyId> {
     Some(resolved(checker, ret))
 }
 
-/// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
-/// `Some` or `Ok` where `expected` is its result's `Option` or `Result` and `found` is no
-/// such type: a value that may be the result is returned as it is, and any other is held to what
-/// that holds, as a value given to a place of its type is, and wrapped once. `None` where it is not
-/// wrapped.
-local fn wrapped(
+/// The error of `expr`, of the type `found`, where its place takes an `Option` or a `Result`, `expected`,
+/// that holds such a value: it is wrapped by hand. `None` where wrapped it would not fit either.
+local fn unwrapped(
     checker: &mut Checker,
     expr: ExprId,
     found: TyId,
     expected: TyId,
-) -> Option<ExprId> {
-    if returned(checker) != Some(expected) {
-        return None
-    }
-    let fallible = fallible(checker, expected)?
-    if is_open_assoc(checker, found) {
-        is_known_there(checker, found, checker.names.at(checker.node(expr))).drop()
-        return None
-    }
-    if could_be(checker, found, fallible.ty) {
-        return None
-    }
-    let node = checker.node(expr)
-    let value = resolved(checker, fallible.value)
-    // Where it is no such value, it is held to the whole result, and what that tried states nothing.
-    let value = if could_be(checker, found, value) {
-        coerced(checker, expr, value)?
+) -> Option<CheckError> {
+    let of = fallible(checker, expected)?
+    let held = resolved(checker, of.value)
+    let lent = if checker.kind(found) is .Ref(mutability: .Mutable, ..) {
+        given(checker, expr, Expect.Ty(held), Borrow.Mutable)
     } else {
-        adapted(checker, expr, value)?
+        expr
     }
-    Some(variant_of(checker, fallible, PRESENT, Some(value), node))
+    let given = checker.ty(lent)
+    // What it would be wrapped as states nothing.
+    if !could_be(checker, given, held) {
+        adapted(checker, lent, held)?.drop()
+    }
+    let is_place = checker.body.hir.exprs[expr] is .Move(_) ||
+        reach(checker, expr) == Some(Reach.Owned)
+    let value = if checker.kind(found) == TyKind.Unit {
+        ToWrap.Unit
+    } else if is_place && !is_copy(checker.names.program, found, checker.names.scope.env) {
+        ToWrap.Place
+    } else {
+        ToWrap.Value
+    }
+    let at = checker.names.at(checker.node(expr))
+    Some(CheckError.Unwrapped(expected:, found:, of: of.kind, value:, at:))
 }
 
 /// Refuses an `Err(…)` written as what the function returns, which `fail` does. In a closure whose error
@@ -141,23 +142,6 @@ local fn refuse_err(checker: &mut Checker, def: DefId, expect: Expect, node: Nod
     if !is_open && checker.kind(ty) is .Adt(def: of, ..) && of == def {
         let at = checker.names.at(node)
         checker.names.error(SemaError.Check(CheckError.ErrReturned(at))).drop()
-    }
-}
-
-/// What the place of an expression states of one that is no `Option` and no `Result` by itself, as an
-/// operator, an array and a closure are none: where the function returns it, what its `Option` or
-/// `Result` holds, as the value is wrapped.
-local fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
-    match expect {
-        .Returned(ty) => match returned(checker) {
-            Some(ret) if ret == resolved(checker, ty) => match fallible(checker, ty) {
-                Some(fallible) => Expect.Ty(fallible.value),
-                None => Expect.Ty(ty),
-            },
-            _ => Expect.Ty(ty),
-        },
-        .Discard => Expect.Anything,
-        _ => expect,
     }
 }
 

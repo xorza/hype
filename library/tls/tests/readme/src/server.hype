@@ -25,4 +25,5 @@ export async fn answer{Clock, Net, Random, Tasks}(
         Duration(ns: 10_000_000_000),
     ).await()?
     defer stream.close{Net}()
+    Ok(())
 }

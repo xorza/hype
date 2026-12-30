@@ -49,13 +49,13 @@ fn h() { let k: Option<Missing> = slice(&1) }
 src/main.hype:13:24: error: `Missing` is not declared
 fn i() { let k: Option<Missing> = opt(1) }
                        ^^^^^^^
-src/main.hype:13:39: error: expected `Option<_>`, found an integer
+src/main.hype:13:39: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn i() { let k: Option<Missing> = opt(1) }
                                       ^
 src/main.hype:14:24: error: `Missing` is not declared
 fn j() { let k: Option<Missing> = opt(true) }
                        ^^^^^^^
-src/main.hype:14:39: error: expected `Option<_>`, found `bool`
+src/main.hype:14:39: error: expected `Option<_>`, found `bool`: write `Some(true)`
 fn j() { let k: Option<Missing> = opt(true) }
                                       ^^^^
 src/main.hype:15:30: error: `Missing` is not declared

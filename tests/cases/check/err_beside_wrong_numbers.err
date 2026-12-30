@@ -16,9 +16,9 @@ fn e() -> &[i32] { &4_u8 }
 src/main.hype:7:20: error: expected `&[i32]`, found `&bool`
 fn f() -> &[i32] { &true }
                    ^^^^^
-src/main.hype:8:22: error: expected `[i32]`, found an integer
+src/main.hype:8:20: error: expected `&[i32]`, found `&{integer}`
 fn g() -> &[i32] { &(4 + 4) }
-                     ^
+                   ^^^^^^^^
 src/main.hype:9:31: error: expected `[i32]`, found an integer
 fn h() -> &[i32] { &if true { 4 } else { 5 } }
                               ^
@@ -43,9 +43,9 @@ fn m() -> &Array<i32, 2> { &4 }
 src/main.hype:15:20: error: expected `bool`, found an integer
 fn n() -> &bool { &4 }
                    ^
-src/main.hype:16:22: error: expected `[i32]`, found an integer
+src/main.hype:16:20: error: expected `&[i32]`, found `&{integer}`
 fn o() -> &[i32] { &!4 }
-                     ^
+                   ^^^
 src/main.hype:17:23: error: expected `[i32]`, found an integer
 fn p() -> &[i32] { &{ 4 } }
                       ^

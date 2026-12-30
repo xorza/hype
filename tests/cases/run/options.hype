@@ -38,7 +38,7 @@ fn code(e: &Error) -> i64 {
     }
 }
 
-// A value wrapped, and an error returned with `fail`.
+// A value, and an error returned with `fail`.
 fn parse(n: i64) -> Result<i64, ParseError> {
     if n > 100 {
         fail ParseError(at: n)

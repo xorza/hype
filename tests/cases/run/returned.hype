@@ -3,7 +3,7 @@ Package(
     name: "corpus.returned",
 )
 //- src/main.hype
-// A returned value is held to what the function's `Option` or `Result` holds, and wrapped then.
+// What is in a returned `Some` or `Ok` is held to what the function's `Option` or `Result` holds.
 use core.marker.Sync
 use std.out.Out
 trait Shape {

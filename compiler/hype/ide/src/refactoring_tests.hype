@@ -703,6 +703,11 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
             written: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    a * 2\n}\n",
         ),
         (
+            text: "fn g(n: u8) -> Option<u8> { Some(n) }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> Option<u8> { Some(n) }\nfn f(a: u8) -> Option<u8> {\n    Some(a)\n}\n",
+        ),
+        (
             text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { g‹›(a + 1) }\n",
             written:
                 "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 {\n    {\n        let n = a + 1\n        n * 2\n    }\n}\n",
@@ -920,7 +925,7 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         "fn g(n: u8) -> u8 { if n == 1 { return 2 }\n    n }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
         "fn g(n: Option<u8>) -> Option<u8> { let m = n?\n    Some(m) }\nfn f(a: Option<u8>) -> Option<u8> { ‹g›(a) }\n",
         // Its result is made of what it ends with.
-        "fn g(n: u8) -> Option<u8> { n }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
+        "fn g(n: &Array<u8, 2>) -> &[u8] { n }\nfn f(a: &Array<u8, 2>) -> usize { ‹g›(a).len() }\n",
         // A name of it is stated by the call alone.
         "fn g<T>(n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
         // It names what is private to its module.

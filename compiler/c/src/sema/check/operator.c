@@ -29,14 +29,14 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     const bool logic = op == V_AND || op == V_OR;
     const bool assign = op >= V_ASSIGN;
     const bool overloaded = !logic && op != V_ASSIGN;
-    Type expected = compare || assign ? unknown_type() : want;
+    Type expected = compare || assign ? unknown_type() : of_operand(c, want);
     if (logic) {
         expected = primitive("bool");
     }
     // Beside a wrong place, which states a number's type, nothing is told of what an operand lacks.
     const bool misplaced = c->invalid_hint && !compare && !logic && !assign;
     const Expect operand = misplaced ? INVALID_HINT : PLACE;
-    Expr *lhs = infer_expression(c, left, of_operand(c, expected), operand);
+    Expr *lhs = infer_expression(c, left, expected, operand);
     if (overloaded && !builtin_operand(lhs->type)) {
         return binary_trait(c, n, lhs);
     }
@@ -97,7 +97,7 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
     const Tag op = tag_of(n, R_OP);
     const Node *operand = required(n, R_OPERAND);
     if (op == V_NEG && (operand->kind == N_INT || operand->kind == N_FLOAT)) {
-        return number_literal(c, n, want, expect, NEGATIVE);
+        return number_literal(c, n, want, NEGATIVE);
     }
     if (op == V_REF || op == V_REF_MUT) {
         Type hint_type = reference(want) || pointer(want) ? *element_of(want) : unknown_type();
@@ -151,7 +151,8 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         return no_value(c, n);
     }
     const Expect usage = c->invalid_hint ? INVALID_HINT : PLACE;
-    Expr *arg = infer_expression(c, operand, of_operand(c, want), usage);
+    want = of_operand(c, want);
+    Expr *arg = infer_expression(c, operand, want, usage);
     if (!builtin_operand(arg->type)) {
         return unary_trait(c, n, arg);
     }

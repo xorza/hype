@@ -70,7 +70,7 @@ fn returns(id: u32) -> Result<i32, u32> {
 
 fn holds(id: u32) -> Option<Result<i32, u32>> { Some(Err(id)) }
 
-// A value of the wrong type wrapped.
+// A value of the wrong type.
 fn wraps(id: u32) -> Option<i32> {
     true
 }

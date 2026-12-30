@@ -63,17 +63,19 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
             delay_type(c, n, want, actual);
             return true;
         }
-        if (unbound_number(want) || unbound_number(actual)) {
+        const bool of_number = unbound_number(want) || unbound_number(actual);
+        if (of_number) {
             mismatch(c, n, want, type_phrase(c->arena, actual));
-            abandon_inference(actual);
-            return false;
         }
         // A mismatch in a nested type already explains why its arguments have no type.
-        if (want.kind != INFER_TYPE) {
+        if (want.kind != INFER_TYPE && !unbound_number(want)) {
             abandon_inference(want);
         }
         if (actual.kind != INFER_TYPE) {
             abandon_inference(actual);
+        }
+        if (of_number) {
+            return false;
         }
     }
     const Type target = without_reference(want);
@@ -461,7 +463,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return make_expr(c, n, LITERAL, unit_type(), NULL);
     case N_INT:
     case N_FLOAT:
-        return number_literal(c, n, want, expect, POSITIVE);
+        return number_literal(c, n, want, POSITIVE);
     case N_CLOSURE:
         return check_closure(c, n, want, NULL);
     case N_STR:
@@ -520,13 +522,6 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return no_value(c, n);
     }
 }
-// Whether what is written so gives no `Option` and no `Result` by itself, so where a function
-// returns one, its place states what that holds.
-static bool is_no_option(NodeKind kind) {
-    return kind == N_INT || kind == N_FLOAT || kind == N_STR || kind == N_CLOSURE ||
-           kind == N_UNARY || kind == N_BINARY || kind == N_RANGE || kind == N_TUPLE ||
-           kind == N_ARRAY;
-}
 Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
     Type inner = want;
     if (expect == RETURNED && same_type(want, result_type(c))) {
@@ -534,9 +529,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
         while (written->kind == N_PAREN) {
             written = required(written, R_INNER);
         }
-        if (is_no_option(written->kind)) {
-            inner = success_type(want);
-        } else if (written->kind == N_CALL) {
+        if (written->kind == N_CALL) {
             c->returned_call = written;
         }
     }
@@ -595,6 +588,22 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return hold_to(c, n, infer_expression(c, n, want, expect), want, expect);
 }
+// `e` as a value of `want`, or NULL where it is none, which is told of at `at`.
+static Expr *fitted(Checker *c, const Node *n, const Node *at, Expr *e, Type want) {
+    Expr *held = coerce(c, n, e, want);
+    if (!could_be(want, held->type)) {
+        const Type found = resolve_type(c->arena, held->type);
+        const char *phrase = type_phrase(c->arena, found);
+        const char *wrapped = wrapped_text(c, n, held, want);
+        if (wrapped) {
+            mismatch(c, at, want, combine(c->arena, phrase, ": write ", wrapped));
+            abandon_inference(resolve_type(c->arena, want));
+            abandon_inference(found);
+            return NULL;
+        }
+    }
+    return require_type(c, at, want, held->type) ? held : NULL;
+}
 // Whether `e`, which is given to a place of the type `want`, is a value that is not copied and is
 // of another type, which is told: `.move()` would not make it fit. A type with no size of its own
 // and a closure where a `fn` is taken are lent, which `given` tells. What a `dyn` asks of the value
@@ -611,10 +620,7 @@ static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Exp
     }
     Expr *tried = NEW(c->arena, Expr, 1);
     *tried = *e;
-    if (expect == RETURNED) {
-        tried = returned(c, n, tried, want);
-    }
-    return !require_type(c, n, want, coerce(c, n, tried, want)->type);
+    return !fitted(c, n, n, tried, want);
 }
 Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     want = resolve_type(c->arena, want);
@@ -658,30 +664,22 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
         e = given(c, e, unknown_type(), expect == INVALID_GIVEN ? GIVEN : RETURNED);
         abandon_inference(type);
     } else if (expect != PLACE && expect != INVALID_HINT) {
-        // A reference is no `Option`, so what the function returns of one is what that holds.
-        const bool wraps = expect == RETURNED && same_type(want, result_type(c));
         if (given_other(c, n, e, want, expect)) {
             set_aside(c, e);
             e->type = unknown_type();
             return e;
         }
-        e = given(c, e, wraps ? success_type(want) : want, expect);
-    }
-    if (expect == RETURNED) {
-        if (unresolved_projection(e->type) && !same_type(want, e->type)) {
-            need_known(c, e->type, n);
-        } else {
-            e = returned(c, n, e, want);
-        }
+        e = given(c, e, want, expect);
     }
     if (expect == PLACE && can_unsize(c->arena, want, e->type)) {
         return e;
     }
-    e = coerce(c, n, e, want);
-    if (!require_type(c, at, want, e->type)) {
-        set_aside(c, e);
-        e->type = unknown_type();
+    Expr *held = fitted(c, n, at, e, want);
+    if (held) {
+        return held;
     }
+    set_aside(c, e);
+    e->type = unknown_type();
     return e;
 }
 Expr *coerce(Checker *c, const Node *n, Expr *e, Type want) {

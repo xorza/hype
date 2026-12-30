@@ -143,7 +143,7 @@ fn main{Out}(heap: Heap) {
         Err(Wrapped(inner:)) => Out.print(named(inner.move())),
     }
 
-    // Success is wrapped once: the inner `Err` is a value.
+    // The inner `Err` is a value.
     let inside: Result<Result<i64, ReadError>, ReadError> = made(|| Ok(Err(ReadError.Empty)))
     Out.print(if inside is Ok(Err(_)) { "a value" } else { "an error" })
 

@@ -20,7 +20,6 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   - Refused: a trait of the integers with an intrinsic behind each, two ways to say what one operator does.
 - **What of a number is written in Hype is one block of `core`, `@lang(integer) impl<T: …> T`**, for every integer, and a block of each float type, so such a function needs no change of a compiler.
   - Refused: a trait for integers, which each file would bring in by `use`, as [`num`](https://docs.rs/num-traits) has it in Rust.
-- **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that binds nothing.
 - **What needs a type that nothing states yet is an error where it asks**: whether a value is copied, whether it is must-close, how a closure is given what it captured. Every name has its type where it is declared, so one statement alone can leave a type open.
   - A name of no known type keeps its variable open to the body's end, so its error shows what a later line would have made of it. What is made of that name says nothing more.
   - Two types stay to be compared at the body's end where an associated type stands in one, as `T.Out == u8` before `T` is known: neither answers for the other until then.

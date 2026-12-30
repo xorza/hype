@@ -58,7 +58,7 @@ typedef struct {
     const Node *unstated_arg;
     const Node *boxed_arg;
     Type boxed_fn;
-    // The call whose value the function returns, where it is what the result may hold.
+    // The call whose value the function returns.
     const Node *returned_call;
     const Called *called;
     // The last first, and those of the innermost call before the others'.
@@ -126,8 +126,11 @@ Type success_type(Type result);
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held);
 // `e` as a value of `want`, as what is taken in the place of one is made it, or as it is.
 Expr *coerce(Checker *c, const Node *n, Expr *e, Type want);
-// `e` where a function returns `want`: what its `Option` or `Result` holds is coerced and wrapped.
-Expr *returned(Checker *c, const Node *n, Expr *e, Type want);
+// How `e` is written for a place of the type `want`, an `Option` or a `Result` that holds such a
+// value, as `` `Some(x)` ``: NULL where it would not fit so either.
+const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want);
+// The name of the variant of `result`, an `Option` or a `Result`, that holds a value.
+const char *wrapper(Type result);
 Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value);
 Expr *split_fallible(Checker *c, const Node *n);
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
@@ -301,7 +304,7 @@ Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect);
 Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect);
 
 typedef enum { POSITIVE, NEGATIVE } Sign;
-Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign sign);
+Expr *number_literal(Checker *c, const Node *n, Type want, Sign sign);
 Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op);
 Builtin builtin_method(Text name);
 // Whether `op` is a method that every number of the kind of `type` has.

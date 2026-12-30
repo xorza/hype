@@ -199,6 +199,7 @@ fn arguments{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, this, &args, None)?
     assert(given.output.as_str() == expected.as_str())
     Out.print("${args.len() - 1} arguments")
+    Ok(())
 }
 
 /// A child has the variables of this program, but for those that are given for it.
@@ -258,6 +259,7 @@ fn variables{Env, Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     assert((stem(found.as_str()) else "") == name)
     assert(find_program{Env, Fs}(heap, "no such program") == Ok(None))
     Out.print("variables")
+    Ok(())
 }
 
 fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
@@ -277,6 +279,7 @@ fn ends{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
         assert(child.wait{Processes}()? == Ended.Killed(13))
     }
     Out.print("each end")
+    Ok(())
 }
 
 /// More than a pipe holds, on both outputs at once.
@@ -289,6 +292,7 @@ fn much{Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let child = start(this, &["much"], None, Streams.Read(&[]))?
     assert(child.wait{Processes}()? == Ended.Exited(0))
     Out.print("more than a pipe holds")
+    Ok(())
 }
 
 fn late{Clock, Out, Processes}(this: &Str) -> Result<(), IoError> {
@@ -314,6 +318,7 @@ fn late{Clock, Out, Processes}(this: &Str) -> Result<(), IoError> {
     assert(read == Ok(ChildRead.Ended))
     assert(ended == Ended.Exited(5))
     Out.print("late, and stopped")
+    Ok(())
 }
 
 fn stopped{Processes}(child: Child) -> Result<Ended, IoError> {
@@ -341,6 +346,7 @@ fn folders{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     let given = run(heap, whole.as_str(), &["folder"], Some("inside"))?
     assert(given.output.as_str().trim() == real.as_str())
     Out.print("a folder of its own")
+    Ok(())
 }
 
 /// A child that leaves one behind, which has its outputs and writes to them.
@@ -351,6 +357,7 @@ fn left_behind{Clock, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoEr
     assert(given.ended == Ended.Exited(101))
     assert(Clock.now() - start_at < Duration.from_s(5))
     Out.print("one that leaves another behind")
+    Ok(())
 }
 
 fn many{Out, Processes, Threads}(heap: Heap, this: &Str) -> Result<(), IoError> {
@@ -364,6 +371,7 @@ fn many{Out, Processes, Threads}(heap: Heap, this: &Str) -> Result<(), IoError> 
     })
     assert(count.load() == 64)
     Out.print("64 at once")
+    Ok(())
 }
 
 fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
@@ -376,6 +384,7 @@ fn nest{Processes}(heap: Heap, this: &Str, left: u64) -> Result<(), IoError> {
     let given = read(heap, child.move(), 4096)?
     inner?
     assert(given.output.as_str().trim() == String.from(heap, "[${left}]").as_str())
+    Ok(())
 }
 
 fn not_started{Out, Processes}(this: &Str) -> Result<(), IoError> {
@@ -395,6 +404,7 @@ fn not_started{Out, Processes}(this: &Str) -> Result<(), IoError> {
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))
     }
     Out.print("each that does not start")
+    Ok(())
 }
 
 /// Starts this program at a path of more units than a call of Windows takes, and in such a folder.
@@ -421,6 +431,7 @@ fn far{Fs, Out, Processes}(heap: Heap, this: &Str) -> Result<(), IoError> {
     }
     Fs.remove_all(heap, "far")?
     Out.print("a path of any length")
+    Ok(())
 }
 
 fn why_not{Processes}(

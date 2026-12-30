@@ -113,7 +113,7 @@ fn chained(heap: Heap) -> u8 {
     x + a[0] + a[1]
 }
 
-/// What is returned is wrapped where its type is what the `Option` holds.
+/// The place in a returned `Some` states what a call infers.
 fn returned(heap: Heap, nth: i32) -> Option<u8> {
     mut v = Vec<u8>.new(heap)
     if nth == 0 {

@@ -3,6 +3,7 @@
 #include "sema/drive/check.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
+#include <string.h>
 
 static bool holds(Type type, Lang lang) {
     if (!is_lang(type, lang)) {
@@ -88,26 +89,33 @@ Expr *fail_expr(Checker *c, const Node *n) {
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }
+const char *wrapper(Type result) {
+    return holds(result, LI_RESULT) ? "Ok" : "Some";
+}
 Type success_type(Type result) {
     if (holds(result, LI_RESULT) || holds(result, LI_OPTION)) {
         return record_of(result)->members[0].type;
     }
     return result;
 }
-Expr *returned(Checker *c, const Node *n, Expr *e, Type want) {
-    if (!same_type(want, result_type(c))) {
-        return e;
-    }
+const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want) {
+    want = resolve_type(c->arena, want);
     const Type inner = success_type(want);
-    if (same_type(want, inner) || could_be(want, e->type)) {
-        return e;
+    if (same_type(want, inner)) {
+        return NULL;
     }
-    Expr *held = coerce(c, n, e, inner);
-    if (held->type.kind != UNKNOWN && could_be(inner, held->type) &&
-        equate(c->arena, inner, held->type)) {
-        return make_variant(c, e->node, resolve_type(c->arena, want), 0, held);
+    const PlaceReach reach = reach_of(c, e);
+    const bool is_given =
+        !copyable(e->type) && (e->kind == TAKE || (is_place(e) && reach.kind == OWNED));
+    const bool is_unit = e->type.kind == UNIT;
+    Expr *lent = e->type.kind == MUT_REF ? given(c, e, inner, GIVEN) : e;
+    const Expr *held = coerce(c, n, lent, inner);
+    if (held->type.kind == UNKNOWN || !could_be(inner, held->type)) {
+        return NULL;
     }
-    return held;
+    const char *text = is_unit ? "()" : node_text(c->arena, c->syntax, e->node);
+    const char *start = combine(c->arena, "`", wrapper(want), "(");
+    return combine(c->arena, start, strchr(text, '\n') ? "…" : text, is_given ? ".move())`" : ")`");
 }
 Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
     const Item *item =

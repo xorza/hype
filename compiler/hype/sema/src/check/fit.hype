@@ -4,7 +4,7 @@ use check.Checker
 use check.captures.{out_of_capture, push_move}
 use check.closure.{closure_as, closure_given, is_fn_taken}
 use check.expect.{Change, Expect, Reach, Use}
-use check.fallible.{operand_hint, wrapped}
+use check.fallible.unwrapped
 use check.generic_args.{forget_args, forget_ty}
 use check.infer.InferTable
 use check.pattern.not_bound
@@ -117,8 +117,7 @@ fn offered(
     let node = checker.node(expr)
     match checker.kind(ty) {
         .Ref(mutability: .Mutable, pointee:) => {
-            // A reference is no `Option`, so what the function returns of one is what that holds.
-            let taken = operand_hint(checker, expect).ty().map(|taken| resolved(checker, taken))
+            let taken = expect.ty().map(|taken| resolved(checker, taken))
             let mutability = match taken.map(|taken| checker.kind(taken)) {
                 Some(.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
@@ -331,21 +330,21 @@ local fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId 
         .Anything => return expr,
         .Ty(expected) | .Returned(expected) | .Boxed(ty: expected, ..) => {
             let expected = resolved(checker, expected)
-            if expect is .Returned(..) && wrapped(checker, expr, found, expected) is Some(wrapped) {
-                return wrapped
-            }
             if coerced(checker, expr, expected) is Some(held) {
                 return held
             }
             let expected = resolved(checker, expected)
             let found = resolved(checker, found)
+            let error = unwrapped(checker, expr, found, expected) else {
+                CheckError.Mismatch(expected:, found:, at: checker.names.at(at))
+            }
             // What the other type would have stated is not told of again. A number that is expected is,
             // as the first operand: it may need a type for the two to be one.
             if !(checker.kind(expected) is .Infer(..)) {
                 forget_ty(checker, expected)
             }
             forget_ty(checker, found)
-            SemaError.Check(CheckError.Mismatch(expected:, found:, at: checker.names.at(at)))
+            SemaError.Check(error)
         },
         .Discard => match checker.kind(found) {
             .Unit | .NeverTy | .Error => return expr,

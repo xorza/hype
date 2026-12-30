@@ -158,7 +158,7 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     }
     let (is_negative:, start:) = sign_of(text)
     comptime if T.name == "f16" {
-        f16_of(parse_f16_bits(text)?)
+        Ok(f16_of(parse_f16_bits(text)?))
     } else if T.name == "f32" {
         let sign = if is_negative { 1_u32 << 31 } else { 0 }
         Ok(float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign))

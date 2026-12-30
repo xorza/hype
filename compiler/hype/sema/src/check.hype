@@ -6,7 +6,7 @@ use check.comptime_value.{comptime_if, comptime_match}
 use check.construct.{array_value, tuple_value}
 use check.effects.with_
 use check.expect.{Expect, FieldName, Names}
-use check.fallible.{catch_, else_, fail_, operand_hint, try_}
+use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.given_to
 use check.flow.Flow
 use check.iteration.{for_, range_value}
@@ -239,7 +239,7 @@ impl Checker {
             .Binary(..) |
             .Range(..) |
             .Tuple(..) |
-            .ArrayLiteral(..) => operand_hint(self, expect),
+            .ArrayLiteral(..) => expect.of_parts(),
             _ => expect,
         }
         match self.names.node(node) {

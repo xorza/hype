@@ -49,7 +49,7 @@ fn deferred() -> Result<(), Error> {
     Ok(())
 }
 
-// A value wrapped, and an error returned with `fail`.
+// A value, and an error returned with `fail`.
 fn parse(empty: bool) -> Result<i32, Error> {
     if empty { fail Error.Empty }
     Ok(42)
@@ -96,7 +96,7 @@ fn owned(p: Option<Player>) -> Option<i32> {
     Some(x.hp)
 }
 
-// A value of a parameter's type wrapped, and of an associated type.
+// A value of a parameter's type, and of an associated type.
 trait Source {
     type Item
     fn first(self: &Self) -> Self.Item
@@ -106,8 +106,8 @@ fn some<T>(x: T) -> Option<T> { Some(x.move()) }
 
 fn first<S: Source>(s: &S) -> Option<S.Item> { Some(s.first()) }
 
-// A value of the result's type returned as it is; the outer `None`, the inner, and an
-// `Option<i32>` wrapped; `fail` for the outer error, and an `Ok` of the inner type wrapped.
+// A value of the result's type; the outer `None`, the inner, and an `Option<i32>` in a `Some`;
+// `fail` for the outer error, and an `Ok` of the inner type in one of the outer.
 fn same(o: Option<i32>) -> Option<i32> { o }
 
 fn nested(n: i32, o: Option<i32>) -> Option<Option<i32>> {
@@ -134,7 +134,7 @@ fn lets(o: Option<(a: i32, b: i32)>, r: Result<i32, bool>, empty: bool) -> i32 {
     parsed + x
 }
 
-// Wrapped where only what a pointer, a `fn` or a nested type is of tells it from the whole.
+// What a call infers is told by the place inside the `Some` or the `Ok`.
 fn cast<T, U>(p: *T) -> *U { cast(p) }
 
 fn part(p: *u8) -> Option<*i32> { Some(cast(p)) }
@@ -152,7 +152,7 @@ trait Shape {
     fn area(self: &Self) -> i32
 }
 
-// What the result holds is coerced, and wrapped then: a slice, a `dyn`, and one of fewer marks.
+// What is in the `Ok` or the `Some` is coerced: a slice, a `dyn`, and one of fewer marks.
 fn view(b: &Array<u8, 4>) -> Option<&[u8]> { Some(b) }
 fn shown<T: Shape>(x: &T) -> Result<&dyn Shape, i32> { Ok(x) }
 fn unmarked(x: &(dyn Shape + Sync)) -> Option<&dyn Shape> { Some(x) }

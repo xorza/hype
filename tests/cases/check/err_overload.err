@@ -27,7 +27,10 @@ src/main.hype:139:19: error: `Point` does not implement `Ord`
                   ^^^^^
 src/main.hype:140:24: error: expected `Point`, found `f64`
     let mixed: Point = 3.0_f64 * p
-                       ^^^^^^^
+                       ^^^^^^^^^^^
+src/main.hype:140:34: error: expected `f64`, found `Point`
+    let mixed: Point = 3.0_f64 * p
+                                 ^
 src/main.hype:141:5: error: `Point` does not implement `Index<{integer}>`
     p[0] = p[1]
     ^^^^

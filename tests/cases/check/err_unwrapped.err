@@ -1,0 +1,96 @@
+src/main.hype:2:38: error: expected `Option<Result<i32, u32>>`, found `Result<_, bool>`
+fn a() -> Option<Result<i32, u32>> { Err(true) }
+                                     ^^^^^^^^^
+src/main.hype:3:38: error: expected `Option<Result<i32, u32>>`, found `Result<bool, _>`
+fn b() -> Option<Result<i32, u32>> { Ok(true) }
+                                     ^^^^^^^^
+src/main.hype:5:38: error: expected `Result<Option<i32>, u32>`, found `Option<bool>`
+fn d() -> Result<Option<i32>, u32> { Some(true) }
+                                     ^^^^^^^^^^
+src/main.hype:15:31: error: expected `Option<P>`, found `P`: write `Some(p.move())`
+fn owned(p: P) -> Option<P> { p }
+                              ^
+src/main.hype:16:37: error: expected `Option<P>`, found `P`: write `Some(p.move())`
+fn given(p: P) { let q: Option<P> = p.move() }
+                                    ^
+src/main.hype:17:33: error: expected `Option<P>`, found `P`: write `Some(h.p.move())`
+fn part(h: Held) -> Option<P> { h.p }
+                                ^^^
+src/main.hype:18:38: error: expected `Option<P>`, found `P`: write `Some(h.p)`
+fn borrowed(h: &Held) -> Option<P> { h.p }
+                                     ^^^
+src/main.hype:19:41: error: expected `Result<i32, u8>`, found `i32`: write `Ok(h.n)`
+fn copied(h: Held) -> Result<i32, u8> { h.n }
+                                        ^^^
+src/main.hype:20:36: error: expected `Option<T>`, found `T`: write `Some(x.move())`
+fn generic<T>(x: T) -> Option<T> { x }
+                                   ^
+src/main.hype:21:54: error: expected `Result<Box<dyn Shape, Heap>, i32>`, found `Box<P, Heap>`: write `Ok(Box.new(heap, P(n: 1)))`
+fn call(heap: Heap) -> Result<Box<dyn Shape>, i32> { Box.new(heap, P(n: 1)) }
+                                                     ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:30: error: expected `Option<&Str>`, found `&Str`: write `Some("a")`
+fn text() -> Option<&Str> { ("a") }
+                             ^^^
+src/main.hype:23:29: error: expected `Option<u8>`, found an integer: write `Some(5)`
+fn number() -> Option<u8> { 5 }
+                            ^
+src/main.hype:24:36: error: expected `Result<f32, u8>`, found a float: write `Ok(-1.5)`
+fn negative() -> Result<f32, u8> { -1.5 }
+                                   ^^^^
+src/main.hype:25:26: error: expected `Option<u8>`, found an integer: write `Some(1 + 2)`
+fn sum() -> Option<u8> { 1 + 2 }
+                         ^^^^^
+src/main.hype:26:32: error: expected `Option<&[u8]>`, found `&Array<{integer}, 1>`: write `Some(&[1])`
+fn sliced() -> Option<&[u8]> { &[1] }
+                               ^^^^
+src/main.hype:27:44: error: expected `Option<&mut i32>`, found `&mut i32`: write `Some(x)`
+fn lent(x: &mut i32) -> Option<&mut i32> { x }
+                                           ^
+src/main.hype:28:42: error: expected `Option<&i32>`, found `&mut i32`: write `Some(x)`
+fn shared(x: &mut i32) -> Option<&i32> { x }
+                                         ^
+src/main.hype:29:42: error: expected `Option<i32>`, found an integer: write `Some(1)`
+fn inner() -> Option<Option<i32>> { Some(1) }
+                                         ^
+src/main.hype:30:47: error: expected `Option<Option<P>>`, found `Option<P>`: write `Some(x.move())`
+fn outer(x: Option<P>) -> Option<Option<P>> { x }
+                                              ^
+src/main.hype:33:14: error: expected `Result<i32, u8>`, found `i32`: write `Ok(n)`
+        1 => n,
+             ^
+src/main.hype:34:14: error: expected `Result<i32, u8>`, found `i32`: write `Ok(…)`
+        _ => P(
+             ^^
+src/main.hype:42:23: error: expected `Option<u8>`, found an integer: write `Some(5)`
+fn argument() { takes(5, || 7) }
+                      ^
+src/main.hype:42:29: error: expected `Result<i32, u8>`, found an integer: write `Ok(7)`
+fn argument() { takes(5, || 7) }
+                            ^
+src/main.hype:44:32: error: expected `Option<bool>`, found `bool`: write `Some(true)`
+fn field() { let _ = Both(one: true) }
+                               ^^^^
+src/main.hype:47:31: error: expected `Result<(), i32>`, found `()`: write `Ok(())`
+fn empty() -> Result<(), i32> { }
+                              ^^^
+src/main.hype:48:42: error: expected `Result<(), i32>`, found `()`: write `Ok(())`
+fn no_else(c: bool) -> Result<(), i32> { if c { takes(None, || Ok(1)) } }
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:49:47: error: expected `Result<(), i32>`, found `()`: write `return Ok(())`
+fn exits(c: bool) -> Result<(), i32> { if c { return } else { return () } }
+                                              ^^^^^^
+src/main.hype:49:70: error: expected `Result<(), i32>`, found `()`: write `Ok(())`
+fn exits(c: bool) -> Result<(), i32> { if c { return } else { return () } }
+                                                                     ^^
+src/main.hype:50:29: error: expected `Option<()>`, found `()`: write `return Some(())`
+fn absent() -> Option<()> { return }
+                            ^^^^^^
+src/main.hype:53:28: error: expected `Option<u8>`, found `&Str`
+fn wrong() -> Option<u8> { "a" }
+                           ^^^
+src/main.hype:54:44: error: expected `Option<&mut i32>`, found `&i32`
+fn stronger(x: &i32) -> Option<&mut i32> { x }
+                                           ^
+src/main.hype:55:43: error: expected `Result<Option<P>, i32>`, found `P`
+fn deep(p: P) -> Result<Option<P>, i32> { p }
+                                          ^

@@ -70,21 +70,14 @@ static bool past_pointer(const Projection *path, size_t first) {
     }
     return false;
 }
-static const char *extract(const Loans *loans, const Node *node) {
-    while (node->kind == N_PAREN) {
-        node = required(node, R_INNER);
-    }
-    const Span span = span_of(node);
-    const char *data = loans->syntax->file.text.data;
-    return copy_text(loans->arena,
-                     (Text){.data = data + span.start, .length = span.end - span.start});
-}
 // What is lent as the source writes it, where that is one line: the place shown under the error
 // has the rest.
 static const char *lent_name(const Loans *loans, const Instruction *loan) {
     const Local *local = loans->locals[loan->args[0].slot].local;
     const Expr *of = loan->at->first;
-    const char *name = of->kind == BOUND && local->name ? local->name : extract(loans, of->node);
+    const char *name = of->kind == BOUND && local->name
+                           ? local->name
+                           : node_text(loans->arena, loans->syntax, of->node);
     return strchr(name, '\n') ? "this value" : combine(loans->arena, "`", name, "`");
 }
 static void message(const Loans *loans, const Instruction *loan, const Node *at, Access how) {

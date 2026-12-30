@@ -42,6 +42,16 @@ impl Expect {
             .Anything | .Discard => None,
         }
     }
+
+    /// What it states of a value that is made of parts, as an operator's, an array and a closure are: none
+    /// of them is what the function returns, or what is dropped.
+    pub fn of_parts(self: Self) -> Expect {
+        match self {
+            .Returned(ty) => Expect.Ty(ty),
+            .Discard => Expect.Anything,
+            _ => self,
+        }
+    }
 }
 
 /// How a place an expression names is reached.

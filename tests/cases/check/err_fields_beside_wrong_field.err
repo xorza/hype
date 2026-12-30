@@ -1,10 +1,10 @@
 src/main.hype:5:61: error: `Missing` is not declared
 struct Worse<T, B: Has<Of = T>> { it: Option<B>, at: Option<Missing> }
                                                             ^^^^^^^
-src/main.hype:7:36: error: expected `Option<_>`, found `Other`
+src/main.hype:7:36: error: expected `Option<_>`, found `Other`: write `Some(it.move())`
 fn m(it: Other) { let k = Bad(it: (it.move()), at: Some(1_i32)) }
                                    ^^
-src/main.hype:8:38: error: expected `Option<_>`, found `Other`
+src/main.hype:8:38: error: expected `Option<_>`, found `Other`: write `Some(it.move())`
 fn n(it: Other) { let k = Worse(it: (it.move()), at: Some(1_i32)) }
                                      ^^
 src/main.hype:9:27: error: `Other` does not implement `Has`
@@ -13,7 +13,7 @@ fn o(it: Other) { let k = Bad(it: Some(it.move()), at: 1) }
 src/main.hype:4:18: note: required by this bound
 struct Bad<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }
                  ^^^^^^^^^^^
-src/main.hype:10:37: error: expected `Option<_>`, found an integer
+src/main.hype:10:37: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn p(it: Other) { let k = Worse(it: 1, at: 1) }
                                     ^
 src/main.hype:11:45: error: `Missing` is not declared
@@ -22,19 +22,19 @@ struct Plain<B> { it: Option<B>, at: Option<Missing> }
 src/main.hype:12:45: error: `Missing` is not declared
 struct Stated { it: Option<i32>, at: Option<Missing> }
                                             ^^^^^^^
-src/main.hype:13:28: error: expected `Option<_>`, found an integer
+src/main.hype:13:28: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn a() { let k = Plain(it: 1, at: Some(1_i32)) }
                            ^
 src/main.hype:14:29: error: expected `Option<i32>`, found `bool`
 fn b() { let k = Stated(it: true, at: Some(1_i32)) }
                             ^^^^
-src/main.hype:15:28: error: expected `Option<_>`, found an integer
+src/main.hype:15:28: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn c() { let k = Worse(it: 1, at: Some(1_i32), no: 1) }
                            ^
 src/main.hype:15:48: error: `Worse` has no field `no`
 fn c() { let k = Worse(it: 1, at: Some(1_i32), no: 1) }
                                                ^^
-src/main.hype:16:33: error: expected `Option<_>`, found an integer
+src/main.hype:16:33: error: expected `Option<_>`, found an integer: write `Some(1)`
 fn d() { let k: i32 = Plain(it: 1, at: Some(1_i32), it: Some(1)) }
                                 ^
 src/main.hype:16:53: error: the field `it` is written twice

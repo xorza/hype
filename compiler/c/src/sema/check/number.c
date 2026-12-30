@@ -42,7 +42,7 @@ bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits) {
     return integer_bits(parsed, sign, type, bits);
 }
 static void convert_number(Checker *c, Expr *e, Number parsed);
-Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign sign) {
+Expr *number_literal(Checker *c, const Node *n, Type want, Sign sign) {
     const Node *token = sign == NEGATIVE ? required(n, R_OPERAND) : n;
     const Number parsed = number(c, token);
     const Type type = parsed.suffix.kind == UNKNOWN ? want : parsed.suffix;
@@ -52,17 +52,14 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (type.kind == UNKNOWN && c->invalid_hint) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    if (type.kind == UNKNOWN || unbound_number(type) || unresolved_projection(type)) {
+    // One whose place states no number's type is told of there.
+    if (floating ? type.kind != FLOAT : !integer(type)) {
         const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
         Expr *e = make_expr(c, n, LITERAL, pending, NULL);
         Number *saved = NEW(c->arena, Number, 1);
         *saved = parsed;
         e->value.number = saved;
         return e;
-    }
-    if (floating ? type.kind != FLOAT : !integer(type)) {
-        mismatch(c, n, expect == RETURNED ? result_type(c) : type, inferred.name);
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, LITERAL, type, NULL);
     convert_number(c, e, parsed);

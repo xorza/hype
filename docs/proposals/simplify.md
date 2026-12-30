@@ -16,7 +16,6 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## The language says one thing in one way
 
-5. **A success value is wrapped by hand**, `Ok(x)`, `Some(x)`, `Ok(())`. By the ends of functions, some 2,100 change, 480 of them to `Ok(())`, and 830 are so today.
 8. **`&Vec<T>` is taken where `&[T]` is stated, and `&String` where `&Str` is**, by `View` and `ViewMut` of `core`, the one name for it that the compiler knows. 3,200 of 5,400 `.as_str()` and `.as_slice()` go; the rest stand before a method, and stay.
 10. **`.Name` stands for a variant wherever the place states the enum**, at some 4,500 places. A statement does not start with it, as such a line continues the one before.
 11. **`let .Trait(at) = parent else { return None }`.** 353 `match`es have one arm that only leaves.
@@ -59,8 +58,8 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-5. **What a line shows**: 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
-6. **What a line may leave out**: 8, 10, 11 and 3. 10 comes after 5, as an `Ok(.Red)` starts no statement with a dot.
+5. **What a line shows**: 12, 13. Each only asks for more or for one spelling, and what a program does stays.
+6. **What a line may leave out**: 8, 10, 11 and 3.
 7. **Compile time**: 20, then 19.
 8. **Effects**: 15.
 9. Two parts that share no source file:
@@ -69,6 +68,8 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
      - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
 
 ## Found
+
+- **"Write the body where it is called" is offered where the place of the call does not state what the body's end needs of it.** `let b = g()` becomes `let b = None`, which has no type, or `Some(n)` of another type, where `g` ends in a `None` or in `Some(n)` of an array taken as a slice.
 
 ## Wrong today, whatever is decided
 
