@@ -929,13 +929,14 @@ pub unsafe fn signal(word: *mut u64) {
     }
 }
 
-/// Waits for a `signal` of `word`. It may end for no reason too, so what is waited for is looked at after.
-pub unsafe fn wait_signal(word: *mut u64) {
+/// Waits for a `signal` of `word`, for `ns` at most, and gives whether they passed. It may end for no reason too, so what is
+/// waited for is looked at after.
+pub unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
     unsafe {
         comptime match target.os {
-            .Linux => linux.wait_signal(word),
-            .Macos => macos.wait_signal(word),
-            .Windows => windows.wait_signal(word),
+            .Linux => linux.wait_signal(word, ns),
+            .Macos => macos.wait_signal(word, ns),
+            .Windows => windows.wait_signal(word, ns),
         }
     }
 }

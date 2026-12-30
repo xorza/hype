@@ -4,9 +4,9 @@ use core.marker.{Copy, Sync}
 use core.sync.Mutex
 use net.family.Family
 use tasks.Stopped
-use tasks.run.end_turn
+use tasks.bell.{Bell, wait_outside}
 use tasks.scheduler.Scheduler
-use tasks.task.{Caller, Task, begin, this_task}
+use tasks.task.{Caller, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.worker.Worker
 
@@ -33,10 +33,8 @@ struct Line {
     is_taken: bool,
     /// Those that wait to have it.
     waiters: Waiters<()>,
-    /// Whether the system told since the last look that there is something to do.
-    is_ready: bool,
-    /// The task that has the side, where it waits for the system.
-    task: Option<*mut Task>,
+    /// Rung where the system told since the last look that there is something to do, for the task that has the side.
+    bell: Bell,
 }
 
 // What threads share of it is behind a lock.
@@ -59,8 +57,8 @@ impl Source {
             (*source).number = number
             (*source).family = family
             (*source).state.lock(|state| {
-                state.read.is_ready = false
-                state.write.is_ready = false
+                state.read.bell.is_rung = false
+                state.write.bell.is_rung = false
             })
         }
     }
@@ -122,25 +120,14 @@ impl Source {
     pub async unsafe fn ready(source: *mut Source, side: Side) -> Result<(), Stopped> {
         let task = this_task().await()
         unsafe {
-            Task.outside(&*task).add(1).drop()
-            defer Task.outside(&*task).sub(1).drop()
-            loop {
-                let (is_ready:, is_stopped:) = (*source).state.lock(|state| unsafe {
-                    let line = state.line(side)
-                    let is_ready = line.is_ready
-                    let is_stopped = Task.is_stopped(task)
-                    line.is_ready = false
-                    line.task = if is_ready || is_stopped { None } else { Some(task) }
-                    (is_ready:, is_stopped:)
+            wait_outside(task, || unsafe {
+                (*source).state.lock(|state| unsafe {
+                    let bell = &mut state.line(side).bell
+                    let waited = bell.look(task)
+                    bell.is_rung = false
+                    waited
                 })
-                if is_stopped {
-                    fail Stopped()
-                }
-                if is_ready {
-                    return Ok(())
-                }
-                end_turn().await()
-            }
+            }).await()
         }
     }
 
@@ -154,10 +141,10 @@ impl Source {
         unsafe {
             (*source).state.lock(|state| unsafe {
                 if is_readable {
-                    state.read.tell(worker)
+                    state.read.bell.ring(Caller.Look(worker))
                 }
                 if is_writable {
-                    state.write.tell(worker)
+                    state.write.bell.ring(Caller.Look(worker))
                 }
             })
         }
@@ -180,13 +167,6 @@ impl State {
 
 impl Line {
     fn new() -> Line {
-        Line(is_taken: false, waiters: Waiters.new(), is_ready: false, task: None)
-    }
-
-    unsafe fn tell(self: &mut Self, worker: *mut Worker) {
-        self.is_ready = true
-        if self.task is Some(task) {
-            unsafe { Task.call(task, Caller.Look(worker)) }
-        }
+        Line(is_taken: false, waiters: Waiters.new(), bell: Bell(is_rung: false, task: None))
     }
 }

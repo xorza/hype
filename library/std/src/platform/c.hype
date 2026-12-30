@@ -19,6 +19,7 @@ local unsafe extern fn dirfd(folder: usize) -> i32
 local unsafe extern fn dispatch_release(object: usize)
 local unsafe extern fn dispatch_semaphore_create(value: isize) -> usize
 local unsafe extern fn dispatch_semaphore_signal(semaphore: usize) -> isize
+local unsafe extern fn dispatch_time(from: u64, ns: i64) -> u64
 local unsafe extern fn dispatch_semaphore_wait(semaphore: usize, until: u64) -> isize
 local unsafe extern fn fchmod(file: i32, mode: u16) -> i32
 pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32

@@ -12,8 +12,8 @@ use core.sync.Mutex
 use core.target.Os
 use platform.{c, posix, system}
 use tasks.Stopped
-use tasks.run.end_turn
-use tasks.task.{Caller, Task, this_task}
+use tasks.bell.{Bell, wait_outside}
+use tasks.task.{Caller, this_task}
 use watch.{WatchError, Where}
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
@@ -94,8 +94,8 @@ struct Told {
     len: usize,
     /// Whether there was no room for something.
     is_lost: bool,
-    /// The one that waits for it.
-    task: Option<*mut Task>,
+    /// Rung while there is something.
+    bell: Bell,
 }
 
 unsafe fn at(number: usize) -> *mut Watched {
@@ -118,7 +118,12 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
             panic("no memory is left to watch a folder")
         }
         let watched: *mut Watched = pages.cast()
-        let told = Told(bytes: pages.add(16384), len: 0, is_lost: false, task: None)
+        let told = Told(
+            bytes: pages.add(16384),
+            len: 0,
+            is_lost: false,
+            bell: Bell(is_rung: false, task: None),
+        )
         let name = "hype.watch\0".as_bytes().as_ptr()
         watched.write(
             Watched(
@@ -184,9 +189,8 @@ extern fn told(
             for nth in 0..count {
                 told.add(root, text_at(paths.add(nth).read()), flags.add(nth).read())
             }
-            if told.task is Some(task) {
-                told.task = None
-                Task.call(task, Caller.Other)
+            if told.len > 0 || told.is_lost {
+                told.bell.ring(Caller.Other)
             }
         })
     }
@@ -248,23 +252,9 @@ local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
     let task = this_task().await()
     unsafe {
         let watched = at(number)
-        Task.outside(&*task).add(1).drop()
-        defer Task.outside(&*task).sub(1).drop()
-        loop {
-            let (is_told:, is_stopped:) = (*watched).told.lock(|told| unsafe {
-                let is_told = told.len > 0 || told.is_lost
-                let is_stopped = Task.is_stopped(task)
-                told.task = if is_told || is_stopped { None } else { Some(task) }
-                (is_told:, is_stopped:)
-            })
-            if is_told {
-                return Ok(())
-            }
-            if is_stopped {
-                fail Stopped()
-            }
-            end_turn().await()
-        }
+        wait_outside(task, || unsafe {
+            (*watched).told.lock(|told| unsafe { told.bell.look(task) })
+        }).await()
     }
 }
 
@@ -288,6 +278,7 @@ local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
             }
             told.len = 0
             told.is_lost = false
+            told.bell.is_rung = false
         })
     }
 }

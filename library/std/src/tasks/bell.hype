@@ -1,0 +1,85 @@
+//! What one task waits for that no task brings about: a socket, a watch, or a thread that runs its job.
+
+use core.panic.assert
+use core.ptr.dangling
+use erased.Erased
+use tasks.Stopped
+use tasks.run.end_turn
+use tasks.task.{Caller, Task, TaskState}
+use tasks.waiters.Waited
+
+/// Each call is under the lock of what it is a part of, which one of `@layout(c)` may be.
+@layout(c)
+pub struct Bell {
+    pub is_rung: bool,
+    /// The one that waits for it.
+    pub task: Option<*mut Task>,
+}
+
+impl Bell {
+    pub unsafe fn ring(self: &mut Self, by: Caller) {
+        self.is_rung = true
+        if self.task is Some(task) {
+            unsafe { Task.call(task, by) }
+        }
+    }
+
+    /// How the wait of `task` stands, which is called later only where that is `NotYet`. What was rung goes before a stop, so that
+    /// none is lost.
+    pub unsafe fn look(self: &mut Self, task: *mut Task) -> Waited {
+        let waited = if self.is_rung {
+            Waited.Done
+        } else if unsafe { Task.is_stopped(task) } {
+            Waited.Stopped
+        } else {
+            Waited.NotYet
+        }
+        self.task = if waited is .NotYet { Some(task) } else { None }
+        waited
+    }
+}
+
+/// Waits until `poll`, which is asked at once and whenever the task goes on, says that it is over. Every wait for what no task brings
+/// about is by this, as it counts them: where each task waits and none is counted the program panics.
+pub async unsafe fn wait_outside(
+    task: *mut Task,
+    poll: &mut fn() -> Waited,
+) -> Result<(), Stopped> {
+    unsafe {
+        Task.outside(&*task).add(1).drop()
+        defer Task.outside(&*task).sub(1).drop()
+        loop {
+            match poll() {
+                .Done => return Ok(()),
+                .Stopped => fail Stopped(),
+                .NotYet => end_turn().await(),
+            }
+        }
+    }
+}
+
+test "what was rung goes before a stop, and a task that waits is called" {
+    unsafe {
+        mut task = Task.new(dangling(), dangling(), Erased.new(""), Some(dangling()), 0)
+        let at: *mut Task = &mut task
+        task.scope = &mut task.whole
+        mut bell = Bell(is_rung: false, task: None)
+        assert(bell.look(at) is .NotYet)
+        assert(bell.task is Some(_))
+        // In its own turn, so that the call puts it in no queue.
+        task.state.store(TaskState.Running)
+        bell.ring(Caller.Other)
+        assert(task.state.load() is .Called)
+        task.whole.is_stopped.store(true)
+        assert(bell.look(at) is .Done)
+        assert(bell.task is None)
+        bell.is_rung = false
+        assert(bell.look(at) is .Stopped)
+        assert(bell.task is None)
+        // Nobody is called, and the next that looks has it.
+        task.state.store(TaskState.Running)
+        bell.ring(Caller.Other)
+        assert(task.state.load() is .Running)
+        assert(bell.look(at) is .Done)
+    }
+}

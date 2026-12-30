@@ -267,6 +267,57 @@ async fn both_kinds{Net, Tasks, Out}() -> Result<(), NetError> {
     Ok(())
 }
 
+comptime SENT = 1000_u32
+
+async fn write_slowly{Net, Tasks}(stream: &TcpStream) -> Result<(), NetError> {
+    Tasks.sleep(SHORT).await().drop()
+    for n in 0..SENT {
+        stream.write{Net}(&[u8.from(n % 251)]).await()?
+        Tasks.sleep(Duration.from_us(20)).await().drop()
+    }
+    stream.finish{Net}()
+}
+
+async fn read_hurried{Net, Tasks}(
+    stream: &TcpStream,
+) -> Result<(count: u32, stopped: u32), NetError> {
+    mut into = [0_u8, 0, 0, 0]
+    mut count = 0_u32
+    mut stopped = 0_u32
+    loop {
+        let len: Result<usize, NetError> = Tasks.timeout(
+            Duration.from_us(20),
+            async || stream.read{Net}(&mut into).await(),
+        ).await()
+        match len {
+            Ok(0) => return Ok((count:, stopped:)),
+            Ok(len) => {
+                for byte in &into[..len] {
+                    assert(*byte == u8.from(count % 251))
+                    count += 1
+                }
+            },
+            Err(.TimedOut) => stopped += 1,
+            Err(error) => fail error,
+        }
+    }
+}
+
+// Each read is stopped at about the time that something comes, by another thread or this one: no byte is lost, and none comes twice.
+async fn hurried{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
+    let (near:, far:) = pair(listener).await()?
+    defer near.close{Net}()
+    defer far.close{Net}()
+    let (left:, right:) = Tasks.join(
+        async || write_slowly(&near).await(),
+        async || read_hurried(&far).await(),
+    ).await()
+    left?
+    let (count:, stopped:) = right?
+    tell("hurried: ${count} bytes, stopped ${stopped > 0}")
+    Ok(())
+}
+
 // What never waits, as there is something to read each time, does not keep a time from passing.
 async fn busy{Net, Tasks, Out}(listener: &TcpListener) -> Result<(), NetError> {
     let (near:, far:) = pair(listener).await()?
@@ -455,6 +506,7 @@ async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     failures(&listener).await()?
     both_kinds().await()?
     busy(&listener).await()?
+    hurried(&listener).await()?
     turns(heap, &listener).await()?
     served(heap, &listener).await()?
     kept_alive(&listener).await()?

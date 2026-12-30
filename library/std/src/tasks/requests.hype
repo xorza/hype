@@ -5,10 +5,11 @@ use core.panic.panic
 use core.sync.{Atomic, Mutex}
 use core.target
 use tasks.Stopped
+use tasks.bell.wait_outside
 use tasks.poller.Poller
 use tasks.requests.{linux, macos, windows}
 use tasks.task.{Caller, Task, begin, this_task}
-use tasks.waiters.{Waiter, Waiters, wait_in_line}
+use tasks.waiters.{Waiter, Waiters}
 
 pub struct Requests {
     /// How many were made while somebody listened. One who listens is asked by each past the number as it began.
@@ -158,9 +159,10 @@ impl Requests {
             if is_made {
                 return Ok(())
             }
-            Task.outside(&*task).add(1).drop()
-            defer Task.outside(&*task).sub(1).drop()
-            wait_in_line(|| self.state.lock(|state| unsafe { state.waiters.poll(at) })).await()
+            wait_outside(
+                task,
+                || self.state.lock(|state| unsafe { state.waiters.poll(at) }),
+            ).await()
         }
     }
 }

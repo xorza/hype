@@ -142,6 +142,8 @@ comptime CONTEXT_STACK = number(432, 160)
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
 comptime FUTEX_WAKE = 129_usize
+/// What a wait gives whose time is up.
+comptime ETIMEDOUT = 110_isize
 /// As the kernel wakes who waits for the end of a thread, with no flag.
 comptime FUTEX_WAIT_SHARED = 0_usize
 
@@ -871,13 +873,19 @@ local unsafe fn signal(word: *mut u64) {
     }
 }
 
-local unsafe fn wait_signal(word: *mut u64) {
+local unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
     unsafe {
         if atomic_swap(word, 0) == 1 {
-            return
+            return false
         }
-        syscall(FUTEX, word.address(), FUTEX_WAIT, 0, 0, 0, 0).drop()
-        atomic_store(word, 0)
+        // A `timespec`: the seconds, then the nanoseconds past them.
+        let time = match ns {
+            Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],
+            None => [0, 0],
+        }
+        let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
+        let given = syscall(FUTEX, word.address(), FUTEX_WAIT, 0, at, 0, 0)
+        atomic_swap(word, 0) == 0 && given == -ETIMEDOUT
     }
 }
 

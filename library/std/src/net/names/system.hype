@@ -17,8 +17,10 @@ use net.family.Family
 use net.names.ADDRESSES_MAX
 use net.net_error.NetError
 use net.raw_address.RawAddress
+use tasks.bell.wait_outside
 use tasks.blocking.{Block, Request}
 use tasks.task.{Task, this_task}
+use tasks.waiters.Waited
 use thread_start.{Placed, PlacedWork}
 
 comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
@@ -93,14 +95,17 @@ local async unsafe fn resolve(heap: Heap, name: &Str) -> Result<Vec<Ip>, NetErro
             ),
         )
         let request: *mut Request = &mut (*lookup).request
-        let pool = &(*(*task).scheduler).pool
+        let pool = &(*(*task).scheduler).lookups
         pool.run(request)
-        let is_done = pool.finish(request, || unsafe {
-            Task.is_stopped(task) && pool.leave(request)
-        }).await()
-        if !is_done {
-            fail NetError.Stopped
-        }
+        wait_outside(task, || unsafe {
+            if pool.is_done(request) {
+                Waited.Done
+            } else if Task.is_stopped(task) && pool.leave(request) {
+                Waited.Stopped
+            } else {
+                Waited.NotYet
+            }
+        }).await()?
         defer block.free()
         if (*lookup).error is Some(error) {
             fail error

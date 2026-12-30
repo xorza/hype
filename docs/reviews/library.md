@@ -14,7 +14,7 @@ Each bug says how it is known:
 The library's core is sound: no memory error was found in the collections, no wrong result in the arithmetic, the codecs or the numbers, no way out of a
 folder by an archive, and no request smuggled past `http`. What is wrong stands at the edges.
 
-**The worst is that input from outside can end a program**, as the JSON `1e999` does. Behind the rest are eight causes, each with a structure that removes it.
+**The worst is that input from outside can end a program**, as the JSON `1e999` does. Each cause behind the rest has a structure that removes it.
 
 What changes, in short: a reader that failed stays failed, and a shared test feeds every reader broken input. Errors keep what the system said. `core` gets the
 few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window and the
@@ -101,25 +101,6 @@ This is the cause of the most bugs. In each row the copies were alike once.
 | `Args` and `Commands` | nothing yet | `Args`, by `Self.is_enum` |
 | 58 functions of `std` for Linux and for macOS | one tries again after a signal, and the other does not; one compares size and time where it means the file | `platform/posix.hype` |
 
-## 1.6 Who runs a task is decided in several places
-
-`Tasks.each` puts each new item where only its own worker may take it, and that worker goes on with the loop. So items that come one at a time and compute run **one
-after another**: six jobs of 100 ms, up to 8 at once, took 605 ms in `main`, and 310 ms beside another task. This is how a server takes its connections.
-
-The threads for `Tasks.blocking` have the same fault in another form. `run` looks for an idle thread, and `not_started`, for when the system refuses one, does not. A
-request may then lie in the line for ever.
-
-```
-before                                              after
-repeat ──> the slot of this worker, nobody is told  repeat ──> the shared queue ──> an idle worker is called
-woken task ──> the slot                             woken task ──> the slot, as the one that wakes it is about to wait
-run ──> idle | new | line                           run, not_started ──> place(request, may_start): idle | new | line,
-not_started ──> line                                                     under one lock
-```
-
-What waits for the outside, a socket, a lookup or a watch, is written four times, each with its own count of who waits. One forgotten count is a false "every task
-waits". It becomes one type, [`Bell`](#std-tasks), and one function that counts.
-
 ## 1.7 Names and paths come out through closures
 
 A folder's names pass through up to five closures between the system and who asked, and `real_path` is a closure that takes a closure, to give one value. The results
@@ -194,17 +175,6 @@ pub unsafe fn next(self: &mut Self) -> Result<Option<(name: &[u8], kind: EntryKi
 // watch.hype
 export enum ChangeKind { Created, Changed, Removed, Unreadable(why: IoError) }
 ```
-
-### `std` tasks
-
-```
-/// What one task waits for that no task brings about. Each call is under the lock of its owner.
-pub struct Bell { is_rung: bool, task: Option<*mut Task> }
-pub unsafe fn ring(self: &mut Self, by: Caller)
-pub unsafe fn look(self: &mut Self, task: *mut Task) -> Waited    // what was rung goes before a stop
-```
-
-A `Source`, a lasting `Operation` and the watch of macOS each hold one. The one function that waits by it also counts, and `Requests` calls it too.
 
 ### `window` `Inbox`
 
@@ -344,25 +314,12 @@ surface of the GPU, whichever the program lets go of last.
 - **`remove_all` goes on past what it cannot take away, and gives the first error**, as Go's [`RemoveAll`](https://github.com/golang/go/blob/master/src/os/removeall_at.go).
 - **A connection from a socket to itself is `Refused`**, by the check that Go has in [`selfConnect`](https://github.com/golang/go/blob/master/src/net/tcpsock_posix.go).
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
-- **`Tasks.each` calls a worker for each item.** The cost is one wake an item at the most, beside the system calls of an `accept`.
 
 # 2. Plan
 
 The batches up to 12 mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
-
-## Batch 6: `std` tasks, threads and signals
-
-- [ ] **run** `tasks/system.hype`: `Tasks.each` runs what comes one at a time one after another (1.6). A test holds it to its number at once.
-- [ ] **read** `tasks/blocking.hype:135`: a request may wait for ever where the system refuses a thread as another goes idle. One function places a request.
-- [ ] **read** `tasks/operation.hype:140`: on Windows, `leave` asks for the cancel after it let go of the lock, when another worker may have given the memory back. Ask within it.
-- [ ] **open** `tasks/poller/macos.hype:62`: a far timer panics, as the system refuses a wait of over some 10^8 s. Hold it to 10^6 s, as [Go](https://github.com/golang/go/blob/master/src/runtime/netpoll_kqueue.go) does. `Tasks.sleep` of the longest `Duration` on a Mac shows it.
-- [ ] **read** `tasks/worker.hype:211`: a worker that takes several tasks of another tells nobody of the rest.
-- [ ] `Bell` (1.9). `Pool.finish` takes a closure that one caller of three needs: `is_done` for all, and each has its loop. The comment on the order of locks names all of them.
-- [ ] `Monitor.look(&T)` reads without asking everyone who waits. `http` reads so at seven places.
-- [ ] The threads for `blocking` end after they were idle for a while, and lookups that were given up do not take all 512.
-- [ ] Tests: a stop against a completion on several threads, by a `receive` under a `timeout` of 20 us; `examples/echo` under `perf`, for the share of the one lock `waits`.
 
 ## Batch 7: `std` files
 

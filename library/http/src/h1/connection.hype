@@ -106,7 +106,7 @@ impl Connection {
     pub async fn answer{Clock, Net, Random, Tasks}(self: &Self) -> Result<AnswerHead, HttpError> {
         self.read_by(async |reader| {
             loop {
-                if self.standing.lock(|standing| standing.written) == Written.Going {
+                if self.standing.look(|standing| standing.written) == Written.Going {
                     let heard = Tasks.race(
                         async || reader.hear(&self.transport).await(),
                         async || self.standing.wait(|standing| {
@@ -196,7 +196,7 @@ impl Connection {
     /// Whether the next request may be read, once the last was handled: what is left of its body is read, where that is little.
     pub async fn is_ready{Clock, Net, Random, Tasks}(self: &Self) -> bool {
         let (limits:, ..) = self.end.serving()
-        let may_go_on = self.standing.lock(|standing| {
+        let may_go_on = self.standing.look(|standing| {
             standing.written == Written.Whole && !standing.is_last && !standing.waits
         })
         may_go_on && self.skip(limits.unread_bytes_max, limits.unread_time).await()
@@ -223,7 +223,7 @@ impl Connection {
     /// nothing is said, which tells the client so.
     pub async fn part{Clock, Net, Random, Tasks}(self: &Self) {
         let (limits:, ..) = self.end.serving()
-        if self.standing.lock(|standing| standing.written) != Written.Whole {
+        if self.standing.look(|standing| standing.written) != Written.Whole {
             return
         }
         self
@@ -333,7 +333,7 @@ impl Connection {
 
     /// Whether it is good for one more message each way.
     pub fn is_free(self: &Self) -> bool {
-        self.standing.lock(|standing| {
+        self.standing.look(|standing| {
             standing.is_read && standing.written == Written.Whole && !standing.is_last
         })
     }

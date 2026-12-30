@@ -1,8 +1,9 @@
 //! What runs the tasks of a program. It has the first thread, and starts others as more tasks are ready
 //! than threads run. Each way for a task that waits to go on ends at `Task.call`.
 //!
-//! A lock is taken inside another in this order alone: the `Pool`'s or a worker's timers, `waits`, what a worker has
-//! ready, `idle`.
+//! A lock is taken inside another in this order alone: a worker's timers; that of what a task waits at, as `waits`, a `Source`, a
+//! `Pool`, `Requests`, a `Monitor`, a `Channel` or a watch, never two of them; what a worker has ready; `idle`. That of `sources` is
+//! taken alone.
 
 use core.cmp.min
 use core.marker.Sync
@@ -17,7 +18,7 @@ use intrinsics.{atomic_compare_swap, atomic_load}
 use net.family.Family
 use platform.system
 use runtime
-use tasks.blocking.{Pool, THREADS_MAX, start_thread}
+use tasks.blocking.{IDLE_NS, LOOKUPS_MAX, Pool, THREADS_MAX, start_thread}
 use tasks.group.Group
 use tasks.idle.{Idle, Look, Standing, Wake}
 use tasks.poller.{EVENTS_SIZE, Poller}
@@ -38,6 +39,8 @@ pub struct Scheduler {
     /// The lock of what links the tasks to each other, their scopes and groups, and of whatever stops one.
     pub waits: Mutex<Waits>,
     pub pool: Pool,
+    /// The threads that ask the system for a name, which nothing stops, so that those nobody waits for any more take none from `pool`.
+    pub lookups: Pool,
     pub poller: Poller,
     pub requests: Requests,
     /// The records of sockets that are of none.
@@ -104,7 +107,8 @@ impl Scheduler {
             worker_count:,
             idle: Mutex.new(idle.move()),
             waits: Mutex.new(Waits(task_count: 0)),
-            pool: Pool.new(THREADS_MAX, start_thread),
+            pool: Pool.new(THREADS_MAX, IDLE_NS, start_thread),
+            lookups: Pool.new(LOOKUPS_MAX, IDLE_NS, start_thread),
             poller: poller.move(),
             requests: Requests.new(),
             sources: Mutex.new(None),
@@ -234,6 +238,17 @@ impl Scheduler {
         }
     }
 
+    /// Has a new task run beside the one that made it, by a worker with nothing to do where there is one. It goes in that one's line: the
+    /// worker of the other would else run it as soon as that waits, and what is of `main` goes on there alone.
+    pub unsafe fn put_new(self: &Self, task: *mut Task) {
+        unsafe {
+            if self.idle.lock(|idle| idle.free_one()) is Some(nth) {
+                (*task).worker = self.workers.add(nth)
+            }
+            self.put(task, Caller.Other)
+        }
+    }
+
     /// Puts two tasks in the line of `worker`, whose running task ends its turn after this: so it runs the first itself, and
     /// another is called for the second alone.
     pub unsafe fn put_two(self: &Self, first: *mut Task, second: *mut Task, worker: *mut Worker) {
@@ -285,13 +300,21 @@ impl Scheduler {
         }
     }
 
+    /// Whether `other` has a task that any worker may run and that is not about to be run: one that was called looks in its own line first,
+    /// so what another gave it is left to it.
+    unsafe fn has_free(self: &Self, other: *mut Worker) -> bool {
+        unsafe {
+            (*other).free_count.load() > 0 &&
+                !self.idle.lock(|idle| unsafe { idle.is_called((*other).nth) })
+        }
+    }
+
     /// Takes half of the tasks of the first worker after `worker` that has some it may take, and gives
     /// whether it left any.
     pub unsafe fn steal(self: &Self, worker: *mut Worker) -> (taken: Queue, is_more: bool) {
-        let started = self.idle.lock(|idle| idle.started)
-        for by in 1..started {
-            let other = unsafe { self.workers.add(((*worker).nth + by) % started) }
-            if unsafe { (*other).free_count.load() } == 0 {
+        for by in 1..self.worker_count {
+            let other = unsafe { self.workers.add(((*worker).nth + by) % self.worker_count) }
+            if !unsafe { self.has_free(other) } {
                 continue
             }
             let stolen = unsafe {
@@ -309,14 +332,13 @@ impl Scheduler {
 
     /// Whether there is a task that `worker` may run.
     pub unsafe fn has_ready(self: &Self, worker: *mut Worker) -> bool {
-        let started = self.idle.lock(|idle| idle.started)
-        for nth in 0..started {
+        for nth in 0..self.worker_count {
             let other = unsafe { self.workers.add(nth) }
             // Its own may have the task of `main`, which counts for no other.
             let has_one = if is_at(Some(other), worker) {
                 unsafe { Worker.with_ready(other, |ready| !ready.is_empty()) }
             } else {
-                unsafe { (*other).free_count.load() > 0 }
+                unsafe { self.has_free(other) }
             }
             if has_one {
                 return true
@@ -352,14 +374,14 @@ impl Scheduler {
         look
     }
 
-    /// Whether a task waits for something that no task does: a timer, a request to the pool or an event. No worker runs a
+    /// Whether a task waits for something that no task does: a timer, or what `wait_outside` counts. No worker runs a
     /// task meanwhile.
     fn may_be_called(self: &Self) -> bool {
         mut outside = 0_i64
         for nth in 0..self.worker_count {
             outside += unsafe { (*self.workers.add(nth)).outside.load() }
         }
-        outside != 0 || self.pool.waited_count.load() != 0 || self.first_ns() != NEVER
+        outside != 0 || self.first_ns() != NEVER
     }
 
     /// Has a worker that is not idle have the poller, and gives whether it does: no other has it.

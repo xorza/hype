@@ -6,15 +6,19 @@ use core.box.Box
 use core.cmp.{max, min}
 use core.marker.Send
 use core.panic.{assert, panic}
+use core.sync.Atomic
 use core.vec.Vec
 use erased.Erased
+use platform.system
 use tasks.{Job, Stopped, Tasks, Until}
+use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.group.Group
 use tasks.run.end_turn
 use tasks.scope.Scope
 use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
+use tasks.waiters.Waited
 use thread_start.Call
 
 /// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.
@@ -104,7 +108,7 @@ impl Tasks for SystemTasks {
                 }
                 let task: *mut Task = &mut *tasks[nth]
                 scheduler.waits.lock(|waits| unsafe { Task.settle(task, waits) })
-                scheduler.put(task, Task.as_caller(parent))
+                scheduler.put_new(task)
             }
             end_group(at).await()
         }
@@ -155,7 +159,9 @@ impl Tasks for SystemTasks {
             let call = Call.new(job)
             mut request = Request.new(&call, task, None)
             pool.run(&mut request)
-            pool.finish(&mut request, || false).await().drop()
+            wait_outside(task, || unsafe {
+                if pool.is_done(&mut request) { Waited.Done } else { Waited.NotYet }
+            }).await().drop()
         }
     }
 
@@ -254,4 +260,49 @@ test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}
     // Windows counts in ticks of 15.6 ms, and one that follows another would end at the next. A system that is busy makes some
     // long, but not each.
     assert(shortest < Duration.from_ms(8))
+}
+
+test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap: Heap) {
+    if unsafe { system.processors() } == 1 {
+        return
+    }
+    let running: Atomic<u32> = Atomic.new(0)
+    mut left = 2_u32
+    let start = Clock.now()
+    Tasks.each(
+        heap,
+        2,
+        async || {
+            if left == 0 {
+                return None
+            }
+            Tasks.sleep(Duration.from_ms(1)).await().drop()
+            left -= 1
+            Some(left)
+        },
+        async |_| {
+            running.add(1).drop()
+            // It computes, so the other one is run beside it or never.
+            while running.load() < 2 {
+                assert(Clock.now() - start < Duration.from_s(10))
+            }
+        },
+    ).await()
+    assert(running.load() == 2)
+}
+
+test "a time further off than the system may wait for is waited for" async fn{Tasks}() {
+    // Nothing else is waited for by a time, so the poller is given this one.
+    let (left:, right: is_late) = Tasks.race(
+        async || Tasks.sleep(Duration.from_s(9_000_000_000)).await(),
+        async || Tasks.blocking(|| unsafe {
+            mut signal = 0_u64
+            system.new_signal(&mut signal)
+            let is_late = system.wait_signal(&mut signal, Some(5_000_000))
+            system.end_signal(&mut signal)
+            is_late
+        }).await(),
+    ).await()
+    assert(left is Err(_))
+    assert(is_late)
 }

@@ -78,6 +78,8 @@ comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 /// The size is of what is set aside for a stack, and not of what it is given at once.
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
 local comptime INFINITE = 0xffffffff_u32
+/// What a wait gives whose time is up.
+comptime WAIT_TIMEOUT = 258_u32
 
 /// The most units of a name.
 comptime NAME_MAX = 255_usize
@@ -959,8 +961,12 @@ local unsafe fn signal(word: *mut u64) {
     unsafe { kernel32.SetEvent(word.cast().read()) }.drop()
 }
 
-local unsafe fn wait_signal(word: *mut u64) {
-    unsafe { kernel32.WaitForSingleObject(word.cast().read(), INFINITE) }.drop()
+local unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
+    let ms = match ns {
+        Some(ns) => u32.from((ns + 999_999) / 1_000_000),
+        None => INFINITE,
+    }
+    unsafe { kernel32.WaitForSingleObject(word.cast().read(), ms) == WAIT_TIMEOUT }
 }
 
 /// How many processors the program may run on.

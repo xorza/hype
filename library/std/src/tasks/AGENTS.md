@@ -11,6 +11,8 @@
   - Refused: a timer like any other, by which one in 128 of them ended before it began.
 - **`Tasks.each` runs a number of tasks that changes, with a bound**, and an item is an argument of its closure, so it may be must-close. Refused, until a program has tasks that differ: a group to start tasks in, as [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning) and Swift's, an allocation a task and [no bound](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0381-task-group-discard-results.md).
 - **Each place of `each` has a copy of the closure, byte for byte**, as a closure runs one call at a time, in the room it has for its run. What it captures is `Sync` and only read, and the copy ends nothing. The next item takes the place of one whose run has ended, so a server asks for memory only as more connections are open at once than ever before.
+- **`each` gives a new item to a worker with nothing to do**, in that one's line, as items that come one at a time and compute would else run one after another. Others leave it there, as that worker is about to run it.
+  - Cost: a wake for each item, [measured](../../../../docs/research/2026-12-23-async.md#an-echo-server-measured).
 - **`Net.serve` is `each` for a library that hands what it has opened to its caller**, as a server does each request. The type of its closure declares `dyn Clock`, `dyn Net`, `dyn Random` and `dyn Tasks`, as what is handed over holds the library's own, which the caller's closure may ask by [no other way](../../../../docs/DESIGN.md#side-effects).
   - Refused: those effects in the type of `each`, by which every closure is called through a table; a closure that makes one for each request, which could capture nothing by reference.
 - **A group of tasks belongs to the scope it was opened in**, so a `timeout` around the `accept` of a server that `each` runs stops that alone, and one around the `each` stops every connection.
@@ -23,13 +25,15 @@
   - Cost: an allocation for each value, and one that is looked for is found by asking each.
 - **A `Monitor` is a value that a task waits at until it is in some state, which the waiting task states as a closure**, as the connection of HTTP/2 that a hundred requests share. Whoever changes the value asks the closures of those that wait, so none misses a change or wakes for nothing, and what is waited for is taken in the same moment. It is Brinch Hansen's [`await`](https://dl.acm.org/doi/10.1145/361932.361937) of a monitor, and Tokio's [`wait_for`](https://docs.rs/tokio/latest/tokio/sync/watch/struct.Receiver.html#method.wait_for), whose waiters each wake to look.
   - Refused: a channel beside a `Mutex` for each task that waits, by which the two are kept in step by hand.
-  - Cost: a change asks each closure there is.
+  - Cost: a change asks each closure there is, and so does a `lock` that changes nothing: what only reads is a `look`.
 - **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not.
   - Refused: one that stops the rest at the first error, as Swift's and Trio's groups.
 - **`sleep` is an operation of `Tasks`.**
   - Refused: of `Clock`, whose file the bootstrap needs, so it can hold nothing `async`.
 - **`Tasks.blocking` has 512 threads at most**, as [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
+- **A thread that ran for `blocking` ends once it had nothing to do for 10 s**, as [Tokio's](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.thread_keep_alive). It is joined by the next that ends, as no thread waits for itself, so one that has ended is kept at the most.
+- **A lookup of a name has threads of its own, 64 at the most**, as the system's cannot be stopped: those that a `timeout` gave up would else have every thread that reads a file. libuv [holds them to half](https://github.com/libuv/libuv/blob/v1.49.2/src/threadpool.c) of its threads for the same reason.
 - **A task goes on on whichever thread is free, and its frame stays where it is.**
   - Refused: a task that stays on its worker, which gives the network one core.
   - Cost: what tasks share holds a `Mutex`.
@@ -45,6 +49,7 @@
 - **One idle worker waits in the `Poller`, for the sockets and the first timer, and the others until they are called**, so an event or a time that is up wakes one. Where every worker is busy, each looks at both every 64 turns, as [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.
 - **A thread that the system refuses is asked for again by the next call for a worker**, and not by the round that follows the refusal, so a limit that is lifted later is no loss for good.
 - **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
+- **A wait for what no task brings about is by `wait_outside`**, which counts it, and mostly at a `Bell`. What has come goes before a stop, so nothing that the system told is lost. A wait that is not counted would be a false "every task waits".
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason does no harm.
 - **A `World` runs tasks in an order left to chance, and its clock jumps to the next timer once all wait**, so a server is tested in a hundred orders by `@cases(100)`, and an hour's timeout takes no time. It is a `Scheduler` with one worker and a loop of its own, which `Random` alone tells what to do: so a failure repeats, and is made smaller towards zeros, the order that the tasks became ready in with nothing late. As [FoundationDB](https://apple.github.io/foundationdb/testing.html) and [turmoil](https://github.com/tokio-rs/turmoil) do.
   - Refused: the clock alone, as Go's [`synctest`](https://pkg.go.dev/testing/synctest), by which nothing decides the order and a server needs a `Net` of each test's.

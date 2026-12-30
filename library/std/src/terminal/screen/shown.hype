@@ -9,9 +9,11 @@ use intrinsics.{heap_alloc, out_of_memory}
 use runtime
 use runtime.Change
 use tasks.Stopped
+use tasks.bell.wait_outside
 use tasks.blocking.Request
 use tasks.scheduler.Scheduler
 use tasks.task.{Task, begin, this_task}
+use tasks.waiters.Waited
 use terminal.Size
 use terminal.event.Event
 use terminal.screen.{OpenError, ScreenOptions}
@@ -125,15 +127,16 @@ impl Shown {
                 let call = Call.new(&mut wait)
                 mut request = Request.new(&call, task, None)
                 scheduler.pool.run(&mut request)
-                scheduler.pool
-                    .finish(&mut request, || unsafe {
-                        // The thread is done with all of this first.
-                        if Task.is_stopped(task) {
-                            Shown.wake()
-                        }
-                        false
-                    }).await()
-                    .drop()
+                wait_outside(task, || unsafe {
+                    if scheduler.pool.is_done(&mut request) {
+                        return Waited.Done
+                    }
+                    // The thread is done with all of this first.
+                    if Task.is_stopped(task) {
+                        Shown.wake()
+                    }
+                    Waited.NotYet
+                }).await().drop()
                 is_all = given == Came.Nothing
                 match given {
                     .Typed(len) => came.push(&shown.bytes.as_slice()[..len]),

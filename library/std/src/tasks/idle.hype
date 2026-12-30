@@ -151,6 +151,29 @@ impl Idle {
         }
     }
 
+    /// Whether one was called, and has found nothing yet.
+    pub fn is_called(self: &Self, nth: usize) -> bool {
+        self.standing(nth) == Standing.Searching
+    }
+
+    /// One with nothing to do, that `call_any` has look for a task or that looks for one already.
+    pub fn free_one(self: &Self) -> Option<usize> {
+        if self.searching > 0 {
+            for nth in 0..self.started {
+                if self.is_called(nth) {
+                    return Some(nth)
+                }
+            }
+        }
+        if self.first is Some(_) {
+            return self.first
+        }
+        if self.keeper is Some(nth) && self.standing(nth) is .Waiting(..) {
+            return Some(nth)
+        }
+        if self.started < self.count { Some(self.started) } else { None }
+    }
+
     /// Has one of those that wait look for a task that was made ready, or starts one where none waits.
     pub fn call_any(self: &mut Self) -> Wake {
         self.call_one(MayStart.Yes)

@@ -47,6 +47,7 @@ comptime CLOCK_UPTIME_RAW = 8_i32
 comptime CLOCK_PROCESS_CPUTIME_ID = 12_i32
 comptime RUSAGE_SELF = 0_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
+comptime DISPATCH_TIME_NOW = 0_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
 /// A thread's full stack gives the first, and the first thread's the second.
@@ -719,8 +720,14 @@ local unsafe fn signal(word: *mut u64) {
     unsafe { c.dispatch_semaphore_signal(usize.from(word.read())) }.drop()
 }
 
-local unsafe fn wait_signal(word: *mut u64) {
-    unsafe { c.dispatch_semaphore_wait(usize.from(word.read()), DISPATCH_TIME_FOREVER).drop() }
+local unsafe fn wait_signal(word: *mut u64, ns: Option<i64>) -> bool {
+    unsafe {
+        let until = match ns {
+            Some(ns) => c.dispatch_time(DISPATCH_TIME_NOW, ns),
+            None => DISPATCH_TIME_FOREVER,
+        }
+        c.dispatch_semaphore_wait(usize.from(word.read()), until) != 0
+    }
 }
 
 /// How many processors the program may run on.

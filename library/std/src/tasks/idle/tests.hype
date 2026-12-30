@@ -52,7 +52,17 @@ impl Workers {
 
     fn make_ready(self: &mut Self) {
         self.ready += 1
+        let free = self.idle.free_one()
         let wake = self.idle.call_any()
+        match wake {
+            .Signal(nth) | .Start(nth) => assert(free == Some(nth)),
+            .Poller => assert(free is Some(_)),
+            .Nobody => if free is Some(nth) {
+                assert(self.idle.is_called(nth))
+            } else {
+                assert(counted(&self.idle).searching == 0)
+            },
+        }
         self.wake(wake)
     }
 

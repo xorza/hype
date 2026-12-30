@@ -94,7 +94,7 @@ impl Mux {
     }
 
     pub fn is_settled(self: &Self) -> bool {
-        self.session.lock(|session| session.is_settled())
+        self.session.look(|session| session.is_settled())
     }
 
     /// Whether more requests may go out over it, as far as was heard of the other end by now.
@@ -109,7 +109,7 @@ impl Mux {
                 fail HttpError.Net(NetError.Stopped)
             }
         }
-        self.session.lock(|session| session.is_open())
+        self.session.look(|session| session.is_open())
     }
 
     pub fn heard_at(self: &Self) -> Instant {
@@ -118,7 +118,7 @@ impl Mux {
 
     /// Whether it takes no more requests, as far as was heard.
     pub fn is_ending(self: &Self) -> bool {
-        self.session.lock(|session| !session.is_open())
+        self.session.look(|session| !session.is_open())
     }
 
     /// Sends the start of a request with the first of its body.
@@ -142,7 +142,7 @@ impl Mux {
         place: usize,
     ) -> Result<AnswerHead, HttpError> {
         loop {
-            let before = self.session.lock(|session| session.progress(place))
+            let before = self.session.look(|session| session.progress(place))
             mut next = |session: &mut Session| match session.answer(place) {
                 Some(Ok(head)) => Some(Ok(Some(head.move()))),
                 Some(Err(error)) => Some(Err(error)),
@@ -229,7 +229,7 @@ impl Mux {
         self: &Self,
         next: Option<(nth: usize, asked: Asked)>,
     ) -> Option<(nth: usize, asked: Asked)> {
-        if self.session.lock(|session| session.is_alone()) {
+        if self.session.look(|session| session.is_alone()) {
             self.reading_pace.restart()
             self.writing_pace.restart()
         }
@@ -299,17 +299,17 @@ impl Mux {
 
     /// Whether the other end may send no more, as what it sent is still unread.
     fn is_held_up(self: &Self) -> bool {
-        self.session.lock(|session| session.is_held_up())
+        self.session.look(|session| session.is_held_up())
     }
 
     /// How many bytes of the body are to be read yet, where that is known.
     pub fn left(self: &Self, place: usize) -> Option<u64> {
-        self.session.lock(|session| session.left(place))
+        self.session.look(|session| session.left(place))
     }
 
     /// The trailers of the body, which was read to its end.
     pub fn trailers(self: &Self, place: usize) -> Headers {
-        self.session.lock(|session| session.trailers(place))
+        self.session.look(|session| session.trailers(place))
     }
 
     /// Writes more of the body.

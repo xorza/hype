@@ -5,7 +5,7 @@ use clock.Duration
 use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.panic.{assert, panic, unreachable}
-use core.sync.Mutex
+use core.sync.{Atomic, Mutex}
 use erased.Erased
 use given.Given
 use random.Random
@@ -39,6 +39,11 @@ impl<T> Monitor<T> {
             unsafe { state.settle(Caller.Other) }
             result.move()
         })
+    }
+
+    /// What `job` gives, which has the value to read alone, so nobody that waits is asked.
+    export fn look<@must_close R>(self: &Self, job: fn(&T) -> R) -> R {
+        self.state.lock(move |state| job(&state.value))
     }
 
     /// Waits until `take` gives something, and gives that. `take` has the value for itself, as in `lock`, and changes it only
@@ -203,6 +208,30 @@ test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap:
         assert(left.right == Ok(()))
         assert(right == Ok(()))
         assert(count.lock(|count| *count) == 7)
+    })
+}
+
+test "who waits is asked by a change and not by a look" fn{Random, Tasks}(heap: Heap) {
+    in_a_world(heap, async || {
+        let count = Monitor.new(0_u32)
+        let asked: Atomic<u32> = Atomic.new(0)
+        let both = Tasks.join(
+            async || count.wait(|count| {
+                asked.add(1).drop()
+                is_seven(count)
+            }).await(),
+            async || {
+                sleep(1).await()
+                assert(asked.load() == 1)
+                assert(count.look(|count| *count + 1) == 1)
+                assert(asked.load() == 1)
+                count.lock(|count| *count = 6)
+                assert(asked.load() == 2)
+                count.lock(|count| *count = 7)
+                assert(asked.load() == 3)
+            },
+        ).await()
+        assert(both.left == Ok(()))
     })
 }
 
