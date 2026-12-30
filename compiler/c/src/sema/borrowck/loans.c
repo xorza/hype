@@ -1,6 +1,5 @@
 #include "loans.h"
 #include "same_regions.h"
-#include "sema/drive/instantiate.h"
 #include "sema/mir/lower.h"
 #include <assert.h>
 #include <string.h>
@@ -405,7 +404,6 @@ void check_loans(const Flow *paths) {
         .arena = arena, .function = f, .syntax = f->module->syntax, .constant = {.slot = SIZE_MAX}};
     loans.tail = &loans.first;
     const size_t before = loans.syntax->error_count;
-    const size_t problems = loans.syntax->problem_count;
     plan_regions(&loans);
     const ArenaMark mark = arena_mark(arena);
     prepare(&loans);
@@ -428,9 +426,6 @@ void check_loans(const Flow *paths) {
     check_kept_pointers(&loans);
     if (loans.syntax->error_count != before) {
         f->invalid = true;
-        if (f->origin) {
-            note_instance(f, problems);
-        }
     } else {
         arena_rewind(arena, mark);
         ClosureFacts *facts = NEW(arena, ClosureFacts, 1);

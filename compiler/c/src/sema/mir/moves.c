@@ -507,6 +507,9 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     if (stage != DROP_CHOSEN) {
         check_loans(&flow);
         note_declaration(f, first);
+        if (f->origin) {
+            note_instance(f, first);
+        }
     }
     if (stage != CHECK_ALTERNATIVES && mir->has_moves && !f->invalid) {
         elaborate_drops(&flow);

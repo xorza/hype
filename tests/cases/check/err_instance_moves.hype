@@ -1,0 +1,27 @@
+//- package.hon
+Package(name: "corpus.err_instance_moves")
+//- src/main.hype
+use core.ops.Destroy
+
+@must_close
+struct File { fd: i32 }
+struct Loud { text: String }
+impl Destroy for Loud { fn destroy(self: &mut Self) { } }
+
+// What an instance alone does with a value is told of with the instance.
+fn left<@must_close T>(x: T) { comptime if T.is_enum { } else { match x { _ => { } } } }
+fn twice<T>(x: T) {
+    comptime if T.is_enum { } else {
+        x.move().drop()
+        x.move().drop()
+    }
+}
+fn apart<T>(x: T) {
+    comptime for f in T.fields { x.field<f.name>().move().drop() }
+}
+
+fn main(heap: Heap) {
+    left(File(fd: 1))
+    twice(String.new(heap))
+    apart(Loud(text: String.new(heap)))
+}

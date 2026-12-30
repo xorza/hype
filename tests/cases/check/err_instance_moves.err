@@ -1,0 +1,21 @@
+src/main.hype:9:88: error: `x` is must-close, and is neither closed nor passed on here
+fn left<@must_close T>(x: T) { comptime if T.is_enum { } else { match x { _ => { } } } }
+                                                                                       ^
+src/main.hype:21:5: note: found in the instance `left<File>`
+    left(File(fd: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:13:9: error: `x` was moved, and holds no value here
+        x.move().drop()
+        ^
+src/main.hype:12:9: note: moved here
+        x.move().drop()
+        ^
+src/main.hype:22:5: note: found in the instance `twice<String<Heap>>`
+    twice(String.new(heap))
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:17:34: error: `Loud` has a destructor, which runs on the whole value, so no part of it is moved out
+    comptime for f in T.fields { x.field<f.name>().move().drop() }
+                                 ^^^^^^^^^^^^^^^^^
+src/main.hype:23:5: note: found in the instance `apart<Loud>`
+    apart(Loud(text: String.new(heap)))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
