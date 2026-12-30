@@ -1,7 +1,7 @@
 //! What is read to its end.
 
 use core.alloc.{Alloc, Heap}
-use core.cmp.min
+use core.cmp.{max, min}
 use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.string.String
@@ -11,18 +11,29 @@ use core.vec.Vec
 comptime MORE_MIN = 4096_usize
 comptime MORE_MAX = 1_048_576_usize
 
+/// The most room that is made at once for what is expected.
+comptime EXPECTED_MAX = 64 * MORE_MAX
+
 /// The least room that is read into: `In.read` takes no less.
 comptime READ_MIN = 4_usize
 
-/// Every byte `read` gives: it fills 4 bytes or more from their start and says of how many, 0 at the end.
+/// Every byte `read` gives: it fills 4 bytes or more from their start and says of how many, 0 at the end. Where as many come as are
+/// expected, there is room for them from the first on.
 pub fn all_bytes<A: Alloc>(
     alloc: A,
+    expected: u64,
     read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
 ) -> Result<Vec<u8, A>, IoError> {
     mut bytes: Vec<u8, A> = Vec.new(alloc.move())
     // Those after `len` are zeros to read into.
     mut len = 0_usize
     mut more = MORE_MIN
+    if expected > 0 {
+        let expected = usize.from(min(expected, u64.from(EXPECTED_MAX)))
+        // And for the read that finds the end.
+        bytes.resize(expected + READ_MIN, 0)
+        more = max(MORE_MIN, min(expected, MORE_MAX))
+    }
     loop {
         if bytes.len() - len < READ_MIN {
             bytes.resize(bytes.len() + more, 0)
@@ -40,20 +51,21 @@ pub fn all_bytes<A: Alloc>(
 /// As `all_bytes`, a text: bytes that are not UTF-8 are an error.
 pub fn all_text<A: Alloc>(
     alloc: A,
+    expected: u64,
     read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
 ) -> Result<String<A>, IoError> {
-    match String.from_bytes(all_bytes(alloc.move(), read)?) {
+    match String.from_bytes(all_bytes(alloc.move(), expected, read)?) {
         Some(text) => Ok(text.move()),
         None => fail IoError.NotUtf8,
     }
 }
 
-/// Reads `whole` by at most `most` bytes a call, and gives what came and how many calls it took.
+/// Reads `whole`, of which `expected` bytes are, by at most `most` bytes a call, and gives what came and how many calls it took.
 @when(test)
-fn read_by(heap: Heap, whole: &[u8], most: usize) -> (bytes: Vec<u8>, calls: usize) {
+fn read_by(heap: Heap, whole: &[u8], expected: u64, most: usize) -> (bytes: Vec<u8>, calls: usize) {
     mut at = 0_usize
     mut calls = 0_usize
-    let bytes = all_bytes(heap, |into| {
+    let bytes = all_bytes(heap, expected, |into| {
         assert(into.len() >= READ_MIN)
         let count = min(min(into.len(), most), whole.len() - at)
         (&mut into[..count]).copy_from(&whole[at..at + count])
@@ -72,16 +84,27 @@ test "what is read is whole, however much comes at once" fn(heap: Heap) {
     let whole = whole.as_slice()
     // The room is 4 KiB, 12, 28 and on to 2 MiB less 4 KiB, which takes 9 calls, 9 more of up to 1 MiB
     // give the rest, and one finds the end.
-    let read = read_by(heap, whole, whole.len())
+    let read = read_by(heap, whole, 0, whole.len())
     assert(read.calls == 19)
+    assert(read.bytes.as_slice() == whole)
+    // One that is told gives it all, and one finds the end.
+    let read = read_by(heap, whole, u64.from(whole.len()), whole.len())
+    assert(read.calls == 2)
+    assert(read.bytes.as_slice() == whole)
+    // 64 MiB of a file of any size: all of this is less.
+    let read = read_by(heap, whole, !0, whole.len())
+    assert(read.calls == 2)
     assert(read.bytes.as_slice() == whole)
     // Nothing, less than the first room, its last bytes, and one more.
     for len in &[0_usize, 1, 4091, 4092, 4093, 4095, 4096, 4097, 12_288] {
         for most in &[1_usize, 3, 4096, 65_536] {
-            let read = read_by(heap, &whole[..*len], *most)
-            assert(read.bytes.as_slice() == &whole[..*len])
+            // It is not told, is as told, and is more or less than that by now.
+            for expected in &[0, u64.from(*len), 4096, 1] {
+                let read = read_by(heap, &whole[..*len], *expected, *most)
+                assert(read.bytes.as_slice() == &whole[..*len])
+            }
         }
     }
     // One at a time takes as many calls and one for the end.
-    assert(read_by(heap, &whole[..12_288], 1).calls == 12_289)
+    assert(read_by(heap, &whole[..12_288], 0, 1).calls == 12_289)
 }

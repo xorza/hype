@@ -22,7 +22,7 @@ use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_si
 use platform.{kernel32, windows_folder, windows_start}
 use platform.utf16.{Units, push_utf8}
 use platform.windows_command.{WideText, is_batch}
-use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go}
+use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go, is_gone}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
@@ -446,13 +446,14 @@ local unsafe fn open_at_last(
         unsafe {
             let file = kernel32.CreateFileW(path, access, SHARE_ALL, 0, disposition, flags, 0)
             let code = last_error()
-            if file != -1 || !is_about_to_go(code) {
+            if file != -1 {
                 return (file:, code:)
             }
-            if disposition == OPEN_EXISTING {
+            if disposition == OPEN_EXISTING && is_about_to_go(code) {
                 return (file:, code: ERROR_FILE_NOT_FOUND)
             }
-            if !moment.is_over(code) {
+            // One that another program holds is told of at once.
+            if code == ERROR_SHARING_VIOLATION || !moment.is_over(code) {
                 return (file:, code:)
             }
         }
@@ -514,6 +515,12 @@ local unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
+        info_of(file)
+    }
+}
+
+local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
+    unsafe {
         // A device or a pipe, which has no more to tell.
         if kernel32.GetFileType(handle(file)) != FILE_TYPE_DISK {
             return Ok(FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0)))
@@ -687,7 +694,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             if len == 0 {
                 let code = last_error()
                 // One that lost its name meanwhile has none, or one in a folder of the disk's own.
-                if is_about_to_go(code) || error(code) == IoError.NotFound {
+                if is_about_to_go(code) || is_gone(code) || error(code) == IoError.NotFound {
                     continue
                 }
                 fail error(code)
@@ -804,16 +811,16 @@ local unsafe fn print(console: isize, bytes: &[u8]) -> Result<(), IoError> {
     })
 }
 
-/// The time since the system started.
+/// It is in `kernelbase.dll`, which is asked by this name, and not in `kernel32.dll`.
+unsafe extern "api-ms-win-core-realtime-l1-1-1.dll" fn QueryUnbiasedInterruptTimePrecise(
+    count: *mut u64,
+)
+
+/// The time that the machine was awake, as on the other systems.
 pub unsafe fn now_ns() -> i64 {
-    mut count = 0_i64
-    mut per_s = 0_i64
-    unsafe {
-        kernel32.QueryPerformanceCounter(&mut count).drop()
-        kernel32.QueryPerformanceFrequency(&mut per_s).drop()
-    }
-    // The whole seconds apart, so nothing is past an `i64`.
-    count / per_s * 1_000_000_000 + count % per_s * 1_000_000_000 / per_s
+    mut count = 0_u64
+    unsafe { QueryUnbiasedInterruptTimePrecise(&mut count) }
+    i64.from(count) * 100
 }
 
 local unsafe fn processor_ns() -> i64 {
@@ -1123,6 +1130,13 @@ test "a file keeps the mark that it is only to be read under its other name" fn{
         assert(Fs.info(one) == Err(IoError.NotFound))
         assert(has_mark(other, FILE_ATTRIBUTE_READONLY))
     }
+
+    // Of two names of one file the other is left.
+    mut wide_other = new_wide_path(other)?
+    mut wide_one = new_wide_path(one)?
+    assert(unsafe { kernel32.CreateHardLinkW(wide_one.start(), wide_other.start(), 0) } != 0)
+    Fs.rename(one, other)?
+    assert(Fs.info(one) == Err(IoError.NotFound))
 
     // One that another holds stays as it is.
     mut wide = new_wide_path(other)?

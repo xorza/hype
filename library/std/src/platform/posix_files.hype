@@ -170,6 +170,10 @@ local unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     Ok(unsafe { stat_at(CURRENT, path.as_bytes(), Links.Followed) }?.info)
 }
 
+local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
+    Ok(unsafe { stat_of(file) }?.info)
+}
+
 local unsafe fn may_run(path: &Str) -> Result<bool, IoError> {
     unsafe { may(path, X_OK) }
 }

@@ -284,6 +284,20 @@ pub unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
     }
 }
 
+/// How many bytes an open file has, or 0 where the system does not tell.
+pub unsafe fn size_of(file: i32) -> u64 {
+    let info = unsafe {
+        comptime match target.os {
+            .Linux | .Macos => posix_files.info_of(file),
+            .Windows => windows.info_of(file),
+        }
+    }
+    match info {
+        Ok(info) if info.kind == FileKind.File => info.size,
+        _ => 0,
+    }
+}
+
 /// Writes every byte, in as many writes as the system takes.
 pub unsafe fn write(file: i32, bytes: &[u8]) -> Result<(), IoError> {
     mut written = 0_usize

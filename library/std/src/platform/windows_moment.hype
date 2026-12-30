@@ -17,6 +17,8 @@ use threads.Threads
 pub comptime ERROR_SHARING_VIOLATION = 32_u32
 /// Of a name whose file goes once nobody holds it. The error that it is told as stands for a right that is lacked too.
 pub comptime STATUS_DELETE_PENDING = -0x3fff_ffaa_i32
+/// Of a file that went as it was opened, or since, told as the same error. Another may have its name.
+comptime STATUS_FILE_DELETED = -0x3fff_fedd_i32
 
 /// How long is waited, at most.
 comptime WAIT_NS = 50_000_000_i64
@@ -30,10 +32,10 @@ impl Moment {
     }
 
     /// Whether to ask again what has just failed with `code`, some time later: another program holds the file, as one that looks
-    /// for viruses does, or a file that is about to go has the name still.
+    /// for viruses does, or one that is about to go has the name still, or it went meanwhile.
     pub unsafe fn is_over(self: &mut Self, code: u32) -> bool {
         unsafe {
-            if code != ERROR_SHARING_VIOLATION && !is_about_to_go(code) {
+            if code != ERROR_SHARING_VIOLATION && !is_about_to_go(code) && !is_gone(code) {
                 return false
             }
             let now = now_ns()
@@ -51,6 +53,11 @@ impl Moment {
 /// Whether the call that has just failed with `code` was refused a file that is about to go.
 pub unsafe fn is_about_to_go(code: u32) -> bool {
     code == ERROR_ACCESS_DENIED && unsafe { ntdll.RtlGetLastNtStatus() } == STATUS_DELETE_PENDING
+}
+
+/// Whether the call that has just failed with `code` was refused a file that is there no more.
+pub unsafe fn is_gone(code: u32) -> bool {
+    code == ERROR_ACCESS_DENIED && unsafe { ntdll.RtlGetLastNtStatus() } == STATUS_FILE_DELETED
 }
 
 /// Opens a file as a program does that shares it as `sharing` says, and holds it.

@@ -7,6 +7,7 @@
 
 use core.io_error.IoError
 use core.mem.size_of
+use core.panic.assert
 use core.target
 use core.target.Os
 use platform.buffer.new_buffer
@@ -18,6 +19,7 @@ use platform.windows.{
 }
 use platform.windows_command.WideText
 use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}
+use threads.Threads
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32
@@ -368,21 +370,26 @@ local unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
 }
 
 local unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
-    mut overlapped = [0_u64, 0, 0, 0]
-    let at = overlapped.as_mut_slice().as_mut_ptr()
     let pipe = handle(pipe)
     let len = u32.from(into.len())
-    mut count = 0_u32
-    unsafe {
-        let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, None, at.address())
-        if is_read != 0 || last_error() == ERROR_IO_PENDING {
-            if kernel32.GetOverlappedResult(pipe, at, &mut count, 1) != 0 {
-                return Ok(usize.from(count))
+    loop {
+        mut overlapped = [0_u64, 0, 0, 0]
+        let at = overlapped.as_mut_slice().as_mut_ptr()
+        mut count = 0_u32
+        unsafe {
+            let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, None, at.address())
+            if is_read == 0 && last_error() != ERROR_IO_PENDING ||
+                    kernel32.GetOverlappedResult(pipe, at, &mut count, 1) == 0 {
+                let code = last_error()
+                return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
             }
         }
+        // A child may write nothing, which [ends a read](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)
+        // and is not the end.
+        if count > 0 || len == 0 {
+            return Ok(usize.from(count))
+        }
     }
-    let code = unsafe { last_error() }
-    if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
 }
 
 /// Waits for the end of a child, whose handle is then closed.
@@ -409,4 +416,35 @@ local unsafe fn kill(process: i64) -> Result<(), IoError> {
         return Ok(())
     }
     fail error(code)
+}
+
+/// Writes nothing, a byte and nothing to a pipe, once a read waits for it.
+@when(test)
+fn write_with_gaps(to: i32) -> Result<(), IoError> {
+    unsafe {
+        kernel32.Sleep(10)
+        windows.write(to, &[])?.drop()
+        kernel32.Sleep(10)
+        windows.write(to, "a".as_bytes())?.drop()
+        windows.write(to, &[])?.drop()
+    }
+}
+
+test "a write of nothing is not the end of what a child writes" fn{
+    Threads,
+}() -> Result<(), IoError> {
+    let pipe = unsafe { new_pipe() }?
+    mut into: Array<u8, 4> = Array.filled(0)
+    let (left:, right:) = Threads.join(
+        || unsafe { read_pipe(pipe.from, &mut into) },
+        || write_with_gaps(pipe.to),
+    )
+    right?
+    assert(left? == 1)
+    assert(into[0] == 0x61)
+    unsafe {
+        windows.close(pipe.to)
+        assert(read_pipe(pipe.from, &mut into)? == 0)
+        windows.close(pipe.from)
+    }
 }

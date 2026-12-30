@@ -266,21 +266,11 @@ surface of the GPU, whichever the program lets go of last.
 
 - **The bugs are mended first, and the new interfaces come with batch 9 of `simplify.md`**, whose [order](../proposals/simplify.md#order) holds each batch here. That batch rewrites
   some 1,000 signatures of the library, so a function that is added before it is written twice.
-- **A name in an open folder is opened by `NtOpenFile` on Windows**, by item 32 of `simplify.md`, and it lands here, in batch 7. That batch writes the walk over a folder anew, and the
-  search for the whole path of each name would be written with it and then deleted.
-- **`Fs.replace` gives the new file the owner and the group of the old one, and is `NoPermission` where it may not**, which is the user's choice. The old file stays as it is, and the new one is
-  taken away. So nobody else comes to read a file, and nothing is lost with no word.
-  - Refused: to keep what may be kept, by which the old group loses its access and no error says so; to write into the old file, as [Vim](https://vimhelp.org/options.txt.html#%27backupcopy%27) may, which is not at once.
-  - Cost: a file that another user owns is not replaced, though it and its folder may be written.
 - **`serve` gives what failed before a handler ran to a function of the program**, which is the user's choice, as Node has [`clientError`](https://nodejs.org/api/http.html#event-clienterror).
   - Refused: a record of `Log`, as Go's `ErrorLog`, by which the library picks a level and a program cannot count.
   - Cost: each call of `serve` has one more argument, and the program bounds what it writes of a flood.
 - **`Pressed` and `Scrolled` have a field `modifiers`**, which is the user's choice, as `KeyPress` has it and Qt's [events](https://doc.qt.io/qt-6/qinputevent.html) do. It is what was held at that moment.
   - Refused: `Session.modifiers()`, which would answer for the last event told and not for now, as events wait in a queue.
-- **`Clock.now` counts no time in which the machine sleeps, on any system**, which is the user's choice. Linux and macOS do so already, and a timeout then measures time in which the
-  program could run. [Go](https://pkg.go.dev/time) and [Rust](https://doc.rust-lang.org/std/time/struct.Instant.html) leave it to the system.
-  - Refused: to count it everywhere, by which every timer fires at waking.
-  - Cost: a connection that ended while the machine slept is found out only once its time is up awake.
 - **A float is read and written by Russ Cox's [unrounded scaling](https://research.swtch.com/fp), with its whole table**, which is the user's choice, as Go has it in
   [`uscale.go`](https://github.com/golang/go/blob/master/src/internal/strconv/uscale.go). One table of 10,960 bytes serves both, and up to 19 digits need no other way. A prototype in Hype, on the small table refused below, gave what `core` gives
   today for 400,000 texts and 399,756 floats. It read `0.1` in 17 ns for 226, `0.30000000000000004` in 42 for 434, and found the digits of a float in 13 ns, where a float is printed in 1.5 us.
@@ -295,7 +285,6 @@ surface of the GPU, whichever the program lets go of last.
 - **`from_le` and `from_be` are functions of the integer**, as Rust's [`from_le_bytes`](https://doc.rust-lang.org/std/primitive.u32.html#method.from_le_bytes), and take a slice, as Go's
   [`binary.BigEndian`](https://pkg.go.dev/encoding/binary#ByteOrder) does, since a format holds its bytes as one.
 - **`utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does.** `Str.from_bytes` stays an `Option`, as most callers need no place.
-- **`remove_all` goes on past what it cannot take away, and gives the first error**, as Go's [`RemoveAll`](https://github.com/golang/go/blob/master/src/os/removeall_at.go).
 - **A connection from a socket to itself is `Refused`**, by the check that Go has in [`selfConnect`](https://github.com/golang/go/blob/master/src/net/tcpsock_posix.go).
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 
@@ -305,18 +294,7 @@ The batches up to 12 mend what is wrong and build the insides. They are part of 
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
 
-## Batch 7: `std` files
-
-- [ ] **open** `platform/windows_child.hype:368`: a child's write of no bytes may end its output. Write `""` and `"a"` to a pipe and read twice.
-- [ ] **open** `platform/linux_child.hype:97`: under `vm.memfd_noexec=2` no child with an input starts. Ask with `MFD_NOEXEC_SEAL`, and without it on `EINVAL`.
-- [ ] **read** `platform/macos.hype:149`: any error of the barrier is taken for "not there", so one of the disk may be hidden. `fs.hype`: a rename of two hard links to one file does nothing on Linux and macOS, and says `Ok`: its documentation says so.
-- [ ] **read** `platform/windows.hype:891`: `Clock.now` counts sleep on Windows alone. [`QueryUnbiasedInterruptTimePrecise`](https://learn.microsoft.com/en-us/windows/win32/api/realtimeapiset/nf-realtimeapiset-queryunbiasedinterrupttimeprecise), in units of 100 ns, and
-  whatever Windows waits by for `sleep` and a `timeout` leaves sleep out too. The page names `kernel32.dll` and links by `mincore.lib`: look which has it.
-- [ ] `reading.hype:18`: 100 MB are read in 110 pieces, with up to 128 MB of copies. Start with the size of the file, 64 MiB at the most, and go on to its end.
-
 ## Batch 8: `std` watch
-
-After batch 7.
 
 - [ ] Design `Known.state` (1.9), by which a path that cannot be read is told and looked at again, and the rest goes on.
 - [ ] **run** `watch/tree.hype:213`: a watched file that a folder replaces never lets `next` return. Of a watched file only its own folder is listed.

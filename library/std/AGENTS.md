@@ -38,7 +38,7 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for good. A panic inside a panic's message finds its own.
 - **A panic's message is written by the library in every executable**, by `runtime_panic`, which the compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is written by the backend, as bytes.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
-- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](src/net/AGENTS.md), and for random numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. The library splits the command line itself.
+- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](src/net/AGENTS.md), for a [name in an open folder](src/fs/AGENTS.md#paths-on-windows) through that too, for its clock through what `kernelbase.dll` alone has, and for random numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. The library splits the command line itself.
   - Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that reads its arguments.
 
 ## Arguments and output
@@ -60,6 +60,9 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 
 - **What passes is an `i64` of nanoseconds**, `Instant` and `Duration` alike, as Go's [`Duration`](https://pkg.go.dev/time#Duration): 292 years.
   - Refused: Rust's unsigned pair, where `a - b` the wrong way round panics.
+- **`Clock.now` counts no time in which the machine sleeps, on any system**, so a timeout measures time in which the program could run. The user's choice, where [Go](https://pkg.go.dev/time) and [Rust](https://doc.rust-lang.org/std/time/struct.Instant.html) leave it to the system.
+  - Refused: to count it everywhere, by which every timer fires at waking.
+  - Cost: a connection that ended while the machine slept is found out only once its time is up awake.
 - **A moment of the world's clock is a `Time`, a type beside `Instant`**, by `Clock.time()`, as the one is set back and the other measures. It is seconds and nanoseconds apart, as Go's [`Time`](https://pkg.go.dev/time#Time) and Java's [`Instant`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Instant.html).
   - Refused: an `i64` of nanoseconds, from 1677 to 2262, where Windows' own zero is of 1601 and a file may be of any year.
 - **A `Date` is in UTC, and its text is RFC 3339's with a `Z`**, one text for each date, written and read.

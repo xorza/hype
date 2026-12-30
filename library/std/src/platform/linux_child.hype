@@ -13,8 +13,8 @@ use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.child.{Pipe, Ready, Started}
 use platform.{linux, posix}
 use platform.linux.{
-    CLONE, IOCTL, KILL, LSEEK, O_CLOEXEC, SIGPIPE, action_of, close, hold_stops, let_through, map,
-    number, on_signal, poll, result, unmap,
+    CLONE, EINVAL, IOCTL, KILL, LSEEK, O_CLOEXEC, SIGPIPE, action_of, close, hold_stops,
+    let_through, map, number, on_signal, poll, result, unmap,
 }
 use platform.posix.{Prepared, SIG_DFL, SIG_IGN, STOPS}
 use process.{ChildFiles, Command, Ended}
@@ -27,6 +27,8 @@ comptime EXECVE = number(221, 59)
 comptime WAIT4 = number(260, 61)
 comptime MEMFD_CREATE = number(279, 319)
 comptime MFD_CLOEXEC = 1_usize
+/// That nobody runs it. A system may be set to give no other.
+comptime MFD_NOEXEC_SEAL = 8_usize
 /// One number for every architecture, as each call since 2019.
 comptime CLOSE_RANGE = 436_usize
 
@@ -89,12 +91,20 @@ fn current_folder() -> Result<Buffer, IoError> {
     Ok(path.move())
 }
 
+unsafe fn new_memory(name: usize, flags: usize) -> Result<i32, IoError> {
+    Ok(i32.from(result(unsafe { syscall(MEMFD_CREATE, name, flags, 0, 0, 0, 0) })?))
+}
+
 /// A file in memory that holds `bytes`, read from its start.
 local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
     unsafe {
         // For a person with many pipes a new one has room for 8192 bytes.
         let name = "input\0".as_bytes().as_ptr().address()
-        let file = i32.from(result(syscall(MEMFD_CREATE, name, MFD_CLOEXEC, 0, 0, 0, 0))?)
+        let file = match new_memory(name, MFD_CLOEXEC | MFD_NOEXEC_SEAL) {
+            // A system from before 6.3 knows no such flag.
+            Err(.Other(code)) if code == EINVAL => new_memory(name, MFD_CLOEXEC)?,
+            file => file?,
+        }
         match linux.write(file, bytes) {
             Ok(count) if count == bytes.len() => {
                 syscall(LSEEK, usize.from(file), 0, 0, 0, 0, 0).drop()

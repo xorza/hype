@@ -127,7 +127,7 @@ comptime FUTEX_WAKE = 129_usize
 comptime ETIMEDOUT = 110_isize
 comptime ENOENT = 2_i32
 comptime EAGAIN = 11_i32
-comptime EINVAL = 22_i32
+local comptime EINVAL = 22_i32
 comptime EOVERFLOW = 75_i32
 /// As the kernel wakes who waits for the end of a thread, with no flag.
 comptime FUTEX_WAIT_SHARED = 0_usize

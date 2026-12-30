@@ -142,7 +142,7 @@ static uint64_t attributes(HostInfo info) {
 }
 static void file_information(System *io, uint64_t file, Word dest) {
     HostInfo info = {0};
-    if (!path_info(io, inspected_path(io, file), &info)) {
+    if (!file_info(io, file, &info)) {
         return;
     }
     unsigned char bytes[52] = {0};
@@ -265,10 +265,6 @@ static bool windows_bool(System *io, External call, Word *result) {
             // All of it is told as the program's own time.
             fill_number(io, a[i], 8, i == 4 ? host_times().processor_ns / 100 : 0);
         }
-    } else if (named(call, "QueryPerformanceCounter", 1)) {
-        fill_number(io, a[0], 8, elapsed_ns(io));
-    } else if (named(call, "QueryPerformanceFrequency", 1)) {
-        fill_number(io, a[0], 8, 1000000000U);
     } else if (named(call, "ReadFile", 5)) {
         fill_number(io, a[3], 4, read_file(io, a));
     } else if (named(call, "WriteFile", 5)) {
@@ -289,6 +285,9 @@ bool windows_call(System *io, External call, Word *result) {
         const Buffer *bytes =
             named(call, "GetCommandLineW", 0) ? &io->command_line : &io->variables;
         *result = give_bytes(io->storage, (Text){.data = bytes->data, .length = bytes->length}, 2);
+    } else if (call.function->result.kind == UNIT &&
+               named(call, "QueryUnbiasedInterruptTimePrecise", 1)) {
+        fill_number(io, a[0], 8, elapsed_ns(io) / 100);
     } else if (call.function->result.kind == UNIT &&
                named(call, "GetSystemTimePreciseAsFileTime", 1)) {
         fill_number(io, a[0], 8, windows_time(wall_clock()));

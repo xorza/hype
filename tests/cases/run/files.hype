@@ -86,6 +86,10 @@ impl Fs for Memory {
         fail IoError.NoPermission
     }
 
+    fn size_of(self: &Self, file: i32) -> u64 {
+        u64.from(self.text.len())
+    }
+
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }

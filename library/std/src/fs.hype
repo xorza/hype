@@ -106,6 +106,9 @@ export effect Fs {
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
     pub fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError>
 
+    /// How many bytes an open file has, as far as that is known before they are read: 0 of a pipe.
+    pub fn size_of(self: &Self, file: i32) -> u64
+
     /// Writes every byte.
     pub fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError>
 
@@ -161,7 +164,8 @@ export effect Fs {
     /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
     /// there, at once: whoever opens the path meanwhile has the one or the other. A folder is
     /// `AlreadyExists` where there is anything, and so is a file where there is a folder. A link is a file, whatever it
-    /// leads to. A path with a separator at its end is a folder's, so a file that is to go there is `NotAFolder`.
+    /// leads to. A path with a separator at its end is a folder's, so a file that is to go there is `NotAFolder`. Of two names of one
+    /// file Linux and macOS leave both, and Windows the second.
     export fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError>
 
     /// The one path of what is at `path`, from the root, with no link in it.
@@ -258,12 +262,12 @@ impl File {
 
     /// The bytes from where the file was read to, to its end.
     export fn read_all<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError> {
-        all_bytes(alloc.move(), |into| self.read(into))
+        all_bytes(alloc.move(), self.fs.size_of(self.number), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<String<A>, IoError> {
-        all_text(alloc.move(), |into| self.read(into))
+        all_text(alloc.move(), self.fs.size_of(self.number), |into| self.read(into))
     }
 
     /// Writes every byte.

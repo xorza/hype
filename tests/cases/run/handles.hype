@@ -60,6 +60,10 @@ impl Fs for Disk {
         fail IoError.NoPermission
     }
 
+    fn size_of(self: &Self, file: i32) -> u64 {
+        0
+    }
+
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }

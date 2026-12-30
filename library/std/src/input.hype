@@ -22,12 +22,12 @@ export effect In {
 impl In {
     /// The bytes that are left of the standard input.
     export fn read_all<A: Alloc>{In}(alloc: A) -> Result<Vec<u8, A>, IoError> {
-        all_bytes(alloc.move(), |into| In.read(into))
+        all_bytes(alloc.move(), 0, |into| In.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{In}(alloc: A) -> Result<String<A>, IoError> {
-        all_text(alloc.move(), |into| In.read(into))
+        all_text(alloc.move(), 0, |into| In.read(into))
     }
 }
 

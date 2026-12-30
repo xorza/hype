@@ -153,14 +153,22 @@ local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
     unsafe { done(c.fchmod(file, mode)) }
 }
 
-/// That it is on the disk before what follows is enough, and `fsync` says less than that here. A disk of a network has no such
-/// order to keep.
+/// That it is on the disk before what follows is enough, and `fsync` says less than that here.
 local unsafe fn flush(file: i32) -> Result<(), IoError> {
-    if posix.whole(|| result(unsafe { isize.from(c.fcntl(file, F_BARRIERFSYNC)) })) is Ok(_) {
-        return Ok(())
+    match posix.whole(|| result(unsafe { isize.from(c.fcntl(file, F_BARRIERFSYNC)) })) {
+        Ok(_) => Ok(()),
+        // A disk of a network has no such order to keep.
+        Err(.Other(code)) if code == ENOTTY || code == EINVAL || code == ENOTSUP => {
+            posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
+            Ok(())
+        },
+        Err(why) => fail why,
     }
-    posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
 }
+
+comptime ENOTTY = 25_i32
+comptime EINVAL = 22_i32
+comptime ENOTSUP = 45_i32
 
 local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     // When it was last read stays.

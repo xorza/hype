@@ -181,8 +181,6 @@ pub unsafe extern fn PostQueuedCompletionStatus(
     key: usize,
     overlapped: usize,
 ) -> i32
-local unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
-local unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
 pub unsafe extern fn ReadConsoleInputW(
     console: isize,
     into: *mut u32,

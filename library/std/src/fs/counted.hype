@@ -94,6 +94,10 @@ impl{Fs} Fs for CountedFs {
         self.fs.flush(file)
     }
 
+    fn size_of(self: &Self, file: i32) -> u64 {
+        self.fs.size_of(file)
+    }
+
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
         self.fs.set_modified(file, time)
     }

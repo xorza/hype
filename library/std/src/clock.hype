@@ -9,7 +9,7 @@ use time.Time
 
 /// The clocks of the system. Its operations are `&Self`, so threads share it.
 export effect Clock {
-    /// Of a clock that never goes back, by which what passes is measured.
+    /// Of a clock that never goes back, by which what passes is measured. What passes while the machine sleeps is not in it.
     export fn now(self: &Self) -> Instant
 
     /// Of the world's, which says the day and the hour, and which people set forwards and back.
