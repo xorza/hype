@@ -1,4 +1,3 @@
-#include "condition.h"
 #include "marker_kind.h"
 #include "sema/check/effects.h"
 #include "sema/check/names.h"
@@ -220,19 +219,6 @@ static size_t declare(Checker *c, Function *f) {
     const size_t written = f->unread_signature ? 0 : f->arity;
     if (intrinsic && !f->unread_signature) {
         check_intrinsic(f, c->checked->program->core);
-        if (f->intrinsic == TARGET_OS || f->intrinsic == TARGET_ARCH) {
-            const Target target = c->checked->program->target;
-            const char *name =
-                f->intrinsic == TARGET_OS ? os_variant(target.os) : arch_variant(target.arch);
-            const Variant *variant = variant_named(record_if_any(f->result), name);
-            if (!variant || variant->count) {
-                diagnose(c->syntax,
-                         (Problem){.span = at->span,
-                                   .text = combine(c->arena, "the target needs the variant `", name,
-                                                   "` without fields")});
-                f->intrinsic = NO_INTRINSIC;
-            }
-        }
     }
     if (external && f->result.kind != UNIT && f->result.kind != NEVER) {
         external_type(c, child(n, R_RET), f->result);

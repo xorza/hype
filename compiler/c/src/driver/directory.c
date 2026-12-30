@@ -112,9 +112,6 @@ void io_reason(Buffer *out, int error) {
     case EISDIR:
         write_string(out, "is a folder");
         break;
-    case ENOTEMPTY:
-        write_string(out, "the folder is not empty");
-        break;
     case ENOSPC:
         write_string(out, "no space left");
         break;

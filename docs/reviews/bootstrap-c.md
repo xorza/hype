@@ -301,7 +301,6 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 `tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 2 to 7, and before the language changes, so the texts that this adds in C are held too.
 
 - [ ] `messages.rs` reads the texts of the C sources by the rule it has for Hype's. What no test can print is listed with why.
-- [ ] `check/format.c:316`, `check/iteration.c:27`, `resolve/declare.c:231`: three errors that the check of the language's items makes unreachable. Trace `read_defaults`, then delete them.
 - [ ] `limits.rs`: `the_deepest_tree_is_checked`, `a_chain_is_as_long_as_the_tree_is_high`, `comptime_values_that_wait_on_one_another_are_as_high_as_one_tree` and
   `a_chain_of_named_types_may_be_longer_than_the_syntax_nests` become `of_both!`, so TinyCC's build and the sanitizers' answer. Time the gate before and after.
 - [ ] A pair of cases, at and past, for the bounds that tell nothing: `ASSOCIATED_BOUNDS_MAX`, `PROJECTIONS_MAX`, `GOALS_MAX`, `ASKED_MAX`. The model is `err_when`.

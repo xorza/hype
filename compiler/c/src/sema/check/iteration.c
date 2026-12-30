@@ -22,11 +22,6 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         return make_expr(c, n, STRUCT, unknown_type(), NULL);
     }
     Record *record = item->value.record;
-    const size_t count = end ? 2 : 1;
-    if (record->count != count || record->generics.count != 1) {
-        check_error(c, n, "the declared range has the wrong shape");
-        return make_expr(c, n, STRUCT, unknown_type(), NULL);
-    }
     Type bound = unknown_type();
     if (!start) {
         bound = primitive("usize");

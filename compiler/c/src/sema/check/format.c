@@ -279,21 +279,6 @@ static Expr *text(Checker *c, const Node *n, Buffer decoded) {
     return e;
 }
 
-static bool valid_shape(Type fmt, Type part) {
-    if (!record_if_any(fmt) || record_of(fmt)->count != 1 || !record_if_any(part) ||
-        record_of(part)->variant_count != P_COUNT) {
-        return false;
-    }
-    for (size_t k = 0; k < P_COUNT; k++) {
-        const Variant *v = &record_of(part)->variants[k];
-        if (v->count != fields_of((PieceKind)k)) {
-            return false;
-        }
-    }
-    const Type last = record_of(part)->members[record_of(part)->variants[P_VALUE].start].type;
-    return last.kind == SHARED_REF && element_of(last)->kind == DYN_TYPE;
-}
-
 Expr *check_string(Checker *c, const Node *n, Type want) {
     const Node *pieces = child(n, R_PIECES);
     bool formatted = is_lang(want, LI_FMT);
@@ -311,10 +296,6 @@ Expr *check_string(Checker *c, const Node *n, Type want) {
         const Item *element = c->checked->lang.items[LI_PIECE];
         if (element) {
             part = declared_type(c, element);
-        }
-        if (!valid_shape(fmt, part)) {
-            check_error(c, n, "the declared format has the wrong shape");
-            return make_expr(c, n, LITERAL, unknown_type(), NULL);
         }
     }
     Buffer decoded = {.arena = c->arena};
