@@ -30,8 +30,20 @@ sys.path.insert(0, str(HERE.parents[2] / "tests/peers"))
 import peers
 
 
+def run(*command):
+    return subprocess.run(command, capture_output=True, encoding="utf-8", errors="replace")
+
+
+def has_room_again(program):
+    """With no validation, which takes a minute for so many textures."""
+    ran = run(program, "--fills-table")
+    if ran.returncode != 0:
+        print(f"with a full table it ended with {ran.returncode}, and says:\n{ran.stderr}")
+    return ran.returncode == 0
+
+
 def is_told(program, wrong, says):
-    ran = subprocess.run([program, "--wrong", wrong], capture_output=True, encoding="utf-8", errors="replace")
+    ran = run(program, "--wrong", wrong)
     if ran.returncode != 0 and says in ran.stderr:
         return True
     print(f"{wrong}: it ended with {ran.returncode}, and says:\n{ran.stderr}")
@@ -64,7 +76,7 @@ def main():
         print(f"it ended with {ran.returncode}")
     is_right = ran.returncode == 0 and said == expected
     are_told = [is_told(program, wrong, says) for wrong, says in WRONG.items()]
-    return 0 if is_right and all(are_told) else 1
+    return 0 if is_right and all(are_told) and has_room_again(program) else 1
 
 
 if __name__ == "__main__":

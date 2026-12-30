@@ -22,6 +22,7 @@ use wrong
 struct Asked {
     @Arg(help: "Have what only some GPUs have be there") whole: bool,
     @Arg(help: "Trace no rays: for a driver that has them and crashes") no_rays: bool,
+    @Arg(help: "Make more textures than there may be at once, and nothing else") fills_table: bool,
     @Arg(help: "Do what is a bug, which is a panic", value: "WHAT") wrong: Option<String>,
 }
 
@@ -38,6 +39,10 @@ fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     let device = Gpu.open(heap)?
     defer device.close{Gpu}()
     let bench = Bench(heap:, device: &device, is_whole: asked.whole)
+    if asked.fills_table {
+        pixels.has_room_again(&bench)?
+        return Ok(0)
+    }
     if asked.wrong.as_ref() is Some(name) {
         wrong.run(&bench, name.as_str())?
         return Ok(0)

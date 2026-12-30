@@ -14,6 +14,7 @@ use gpu.memory.Memory
 use gpu.pipeline.Compare
 use gpu.sampler.{Filter, SamplerIndex, SamplerOptions, Wrap}
 use gpu.shader.Shader
+use gpu.table.TEXTURES_MAX
 use gpu.texture.{Shape, Texture, TextureIndex, TextureOptions, levels_of}
 use platform.surface.Pixels
 use shaders
@@ -365,6 +366,19 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
     let depths = bench.pixels(&texture, &Region(), 4, 0_u32)?
     // 0.5 is 0x3f000000.
     same("depths read back", depths.as_slice(), &[0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000])
+}
+
+/// More than the table of textures holds are made one after another. What each leaves is had back while nothing is submitted, though
+/// the first of them began what makes all of them ready.
+pub fn has_room_again(bench: &Bench) -> Result<(), GpuError> {
+    let options = TextureOptions(
+        label: "let go of",
+        format: Format.R8,
+        size: Pixels(width: 1, height: 1),
+    )
+    for _ in 0..TEXTURES_MAX + 1 {
+        Texture.new(bench.device, options)?.drop()
+    }
 }
 
 fn paints{Gpu}(bench: &Bench) -> Result<(), GpuError> {

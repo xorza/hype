@@ -13,7 +13,6 @@ use gpu_error.GpuError
 use memory.Place
 use picture.{Picture, Samples}
 use platform.surface.Pixels
-use table.TEXTURES_MAX
 
 /// How wide and high a texture may be, how deep where it is a volume, and how many layers it may have, on each device of
 /// Vulkan 1.4.
@@ -187,13 +186,10 @@ impl Texture {
                 }
             }
             device.prepare_image(self)?
-            self.parts.index = device.add_to_table(self.parts.view, options.is_written)
+            let index = device.add_to_table(self.parts.view, options.is_written, self.label)?
+            self.parts.index = Some(index)
         }
-        if self.parts.index is None {
-            panic(
-                "there are ${TEXTURES_MAX} textures, and no more fit: `${self.label}` is one too many",
-            )
-        }
+        Ok(())
     }
 }
 

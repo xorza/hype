@@ -256,7 +256,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] **read** `gpu` `device.hype:179`, `texture.hype:190`, `memory.hype:199`: memory or the table is said to be full while some could be had. One path: collect; submit and wait; end the empty blocks; take a smaller one. `Pools` takes a trait of two functions, so a test needs no GPU.
 - [ ] **open** `gpu`: with a loader and no driver, `Refused(-9)` for `NoDevice`; over 16,384 draws of one list on Metal; `examples/cube` while its window is resized on Windows, which takes its size from the picture.
 - [ ] `gpu`: what is of another `Device` is refused. `Recording` holds the device, the commands and the recorder, which go together everywhere. `Perspective` asserts its `aspect`.
 - [ ] `gpu` `buffer.hype:113`: a picture is written a byte at a time, by a call each. Time 33 MB against one copy.

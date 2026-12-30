@@ -5,12 +5,9 @@ use core.cmp.{Eq, max}
 use core.iter.Iterator
 use core.marker.{Copy, Send, Sync}
 use core.mem
-use core.panic.{assert, unreachable}
+use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use driver.{
-    BlockHandles, BufferHandle, Driver, ImageHandle, ImageNeeds, RayHandle, RayNeeds, RayShape,
-}
-use gpu_error.GpuError
+use driver.{BlockHandles, BufferHandle, MemoryHandle}
 use ranges.{Range, Ranges}
 
 /// Who reads and writes what is there.
@@ -31,6 +28,17 @@ export comptime BUFFER_SIZE_MAX = 1_073_741_824_usize
 comptime UNIT = 256_u64
 /// What is asked of the driver at once. What is larger than a half of it is asked for alone.
 comptime BLOCK_SIZE = 67_108_864_u64
+/// The least, where the driver has no more.
+comptime BLOCK_SIZE_MIN = 8_388_608_u64
+
+/// What a new block is for, and its bytes.
+@derive(Copy, Eq)
+pub enum BlockSize {
+    /// One thing beside another.
+    Shared(bytes: u64),
+    Alone(bytes: u64),
+}
+
 /// Blocks of each kind, one buffer over each of those that hold buffers.
 pub struct Pools {
     heap: Heap,
@@ -98,84 +106,31 @@ impl Pools {
         Pools(heap:, pools: Vec.new(heap))
     }
 
-    /// Gives all of it back to the driver, of which nothing is used any more.
-    pub unsafe fn end(self: &mut Self, driver: &dyn Driver) {
-        while self.pools.pop() is Some(pool) {
-            for block in &pool.blocks {
-                if block is Some(block) {
-                    unsafe { driver.end_block(&block.handles) }
-                }
+    /// Room for `size` bytes in a block that is there. None where one has to be added.
+    pub fn find(self: &mut Self, kind: Kind, size: u64) -> Option<Place> {
+        let units = units_of(size)
+        let at = self.pools.iter().position(|it| it.kind == kind)?
+        let blocks = &mut self.pools[at].blocks
+        for block in 0..blocks.len() {
+            let range = match &mut blocks[block] {
+                Some(Block(ranges: Some(ranges), ..)) => ranges.take(units),
+                _ => None,
+            }
+            if range is Some(_) {
+                return Some(Place(pool: at, block:, range:))
             }
         }
+        None
     }
 
-    pub unsafe fn take_buffer(
+    /// Has the driver's new block, which has room for `size` bytes, and gives its first part.
+    pub fn add(
         self: &mut Self,
-        driver: &dyn Driver,
-        size: u64,
-        memory: Memory,
-    ) -> Result<BufferPlace, GpuError> {
-        let place = unsafe { self.take(driver, Kind.Buffers(memory), size)? }
-        let BlockHandles(buffer:, address:, mapped:, ..) = self.block(place).handles
-        BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(offset_of(place))
-    }
-
-    /// Finds a place for `image`, which is there from then on.
-    pub unsafe fn take_image(
-        self: &mut Self,
-        driver: &dyn Driver,
-        image: ImageHandle,
-    ) -> Result<Place, GpuError> {
-        let ImageNeeds(size:, align:, memory_type:) = unsafe { driver.image_needs(image) }
-        let (place:, offset:) = unsafe {
-            self.take_aligned(driver, Kind.Images(memory_type), size, align)?
-        }
-        let memory = self.block(place).handles.memory
-        if unsafe { driver.place_image(image, memory, offset) } is Err(error) {
-            unsafe { self.give_back(driver, place) }
-            fail error
-        }
-        place
-    }
-
-    pub unsafe fn take_rays(
-        self: &mut Self,
-        driver: &dyn Driver,
-        shape: &RayShape,
-    ) -> Result<(handle: RayHandle, place: Place), GpuError> {
-        let RayNeeds(size:, align:, kind:, ..) = unsafe { driver.ray_needs(shape) }
-        let (place:, offset:) = unsafe { self.take_aligned(driver, kind, size, align)? }
-        let block = self.block(place).handles
-        match unsafe { driver.new_rays(shape, size, &block, offset) } {
-            Ok(handle) => (handle:, place:),
-            Err(error) => {
-                unsafe { self.give_back(driver, place) }
-                fail error
-            },
-        }
-    }
-
-    /// A place, and how far in its block what is there starts.
-    unsafe fn take_aligned(
-        self: &mut Self,
-        driver: &dyn Driver,
         kind: Kind,
+        block_size: BlockSize,
+        handles: BlockHandles,
         size: u64,
-        align: u64,
-    ) -> Result<(place: Place, offset: u64), GpuError> {
-        // Where it has to be aligned to more than a unit, there is room to move it up.
-        let place = unsafe { self.take(driver, kind, size + max(align, UNIT) - UNIT)? }
-        (place:, offset: (offset_of(place) + align - 1) / align * align)
-    }
-
-    unsafe fn take(
-        self: &mut Self,
-        driver: &dyn Driver,
-        kind: Kind,
-        size: u64,
-    ) -> Result<Place, GpuError> {
-        assert(size > 0)
-        let units = u32.from((size + UNIT - 1) / UNIT)
+    ) -> Place {
         let at = match self.pools.iter().position(|it| it.kind == kind) {
             Some(at) => at,
             None => {
@@ -183,29 +138,16 @@ impl Pools {
                 self.pools.len() - 1
             },
         }
-        let is_alone = size > BLOCK_SIZE / 2
-        if !is_alone {
-            let blocks = &mut self.pools[at].blocks
-            for block in 0..blocks.len() {
-                let range = match &mut blocks[block] {
-                    Some(Block(ranges: Some(ranges), ..)) => ranges.take(units),
-                    _ => None,
-                }
-                if range is Some(_) {
-                    return Ok(Place(pool: at, block:, range:))
-                }
-            }
-        }
-        let block_size = if is_alone { u64.from(units) * UNIT } else { BLOCK_SIZE }
-        mut block = Block(handles: unsafe { driver.new_block(kind, block_size)? }, ranges: None)
-        let range = if is_alone {
-            None
-        } else {
-            mut ranges = Ranges.new(self.heap, u32.from(BLOCK_SIZE / UNIT))
-            let range = ranges.take(units)
-            assert(range is Some(_))
-            block.ranges = Some(ranges.move())
-            range
+        mut block = Block(handles:, ranges: None)
+        let range = match block_size {
+            .Alone(_) => None,
+            .Shared(bytes) => {
+                mut ranges = Ranges.new(self.heap, units_of(bytes))
+                let range = ranges.take(units_of(size))
+                assert(range is Some(_))
+                block.ranges = Some(ranges.move())
+                range
+            },
         }
         let blocks = &mut self.pools[at].blocks
         let place = match blocks.iter().position(|it| it is None) {
@@ -221,8 +163,8 @@ impl Pools {
         Place(pool: at, block: place, range:)
     }
 
-    /// Takes back what the GPU is done with.
-    pub unsafe fn give_back(self: &mut Self, driver: &dyn Driver, place: Place) {
+    /// Takes back what the GPU is done with, and gives the block that is to be ended for it.
+    pub fn give_back(self: &mut Self, place: Place) -> Option<BlockHandles> {
         let blocks = &mut self.pools[place.pool].blocks
         let is_unused = match &mut blocks[place.block] {
             Some(Block(ranges: Some(ranges), ..)) => {
@@ -236,27 +178,153 @@ impl Pools {
         // One that is empty is kept, so what comes and goes does not ask the driver each time.
         let is_spare = place.range is Some(_) &&
             !blocks.iter().enumerate().any(|(at:, item:)| at != place.block && match item {
-                Some(Block(ranges: Some(ranges), ..)) => ranges.is_unused(),
-                _ => false,
+                Some(block) => block.is_unused(),
+                None => false,
             })
-        if is_unused && !is_spare {
-            if mem.replace(&mut blocks[place.block], None) is Some(block) {
-                unsafe { driver.end_block(&block.handles) }
-            }
+        if !is_unused || is_spare {
+            return None
         }
+        let block = mem.replace(&mut blocks[place.block], None)?
+        Some(block.handles)
     }
 
-    fn block(self: &Self, place: Place) -> &Block {
+    /// Lets go of a block that nothing is in, which is to be ended.
+    pub fn take_unused(self: &mut Self) -> Option<BlockHandles> {
+        for pool in &mut self.pools {
+            for place in &mut pool.blocks {
+                if place is Some(block) && block.is_unused() {
+                    let block = mem.replace(place, None)?
+                    return Some(block.handles)
+                }
+            }
+        }
+        None
+    }
+
+    /// Lets go of any block, which is to be ended, as nothing is used any more.
+    pub fn take_any(self: &mut Self) -> Option<BlockHandles> {
+        for pool in &mut self.pools {
+            while pool.blocks.pop() is Some(place) {
+                if place.move() is Some(block) {
+                    return Some(block.handles)
+                }
+            }
+        }
+        None
+    }
+
+    pub fn handles(self: &Self, place: Place) -> BlockHandles {
         match &self.pools[place.pool].blocks[place.block] {
-            Some(block) => block,
+            Some(block) => block.handles,
             None => unreachable(),
         }
     }
 }
 
-fn offset_of(place: Place) -> u64 {
-    match place.range {
-        Some(range) => u64.from(range.start) * UNIT,
-        None => 0,
+impl Block {
+    /// What holds one thing alone is there as long as that is.
+    fn is_unused(self: &Self) -> bool {
+        self.ranges.as_ref() is Some(ranges) && ranges.is_unused()
     }
+}
+
+impl BlockSize {
+    /// What to ask the driver for where `size` bytes are needed, once it had no memory for `refused`. As with
+    /// [VMA](https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator), it is half as much three times, and then the bytes
+    /// alone.
+    pub fn next(size: u64, refused: Option<BlockSize>) -> Option<BlockSize> {
+        let shared = match refused {
+            None if size <= BLOCK_SIZE / 2 => BLOCK_SIZE,
+            Some(.Shared(bytes)) if bytes > BLOCK_SIZE_MIN && bytes / 2 >= size => bytes / 2,
+            Some(.Alone(_)) => return None,
+            _ => return Some(BlockSize.Alone(u64.from(units_of(size)) * UNIT)),
+        }
+        Some(BlockSize.Shared(shared))
+    }
+
+    pub fn bytes(self: Self) -> u64 {
+        match self {
+            .Shared(bytes) => bytes,
+            .Alone(bytes) => bytes,
+        }
+    }
+}
+
+impl Place {
+    /// How far in its block it starts.
+    pub fn offset(self: Self) -> u64 {
+        match self.range {
+            Some(range) => u64.from(range.start) * UNIT,
+            None => 0,
+        }
+    }
+
+    /// The first multiple of `align` in it, for which `size_aligned` left room.
+    pub fn offset_aligned(self: Self, align: u64) -> u64 {
+        (self.offset() + align - 1) / align * align
+    }
+}
+
+/// How much to take for `size` bytes that start at a multiple of `align`: each place starts at one of `UNIT`.
+pub fn size_aligned(size: u64, align: u64) -> u64 {
+    size + max(align, UNIT) - UNIT
+}
+
+fn units_of(size: u64) -> u32 {
+    assert(size > 0)
+    u32.from((size + UNIT - 1) / UNIT)
+}
+
+comptime MIB = 1_048_576_u64
+
+test "a block is asked for in smaller sizes, and then as large as what is needed" fn(heap: Heap) {
+    let sizes = |size: u64| {
+        mut sizes: Vec<BlockSize> = Vec.new(heap)
+        mut last = None
+        while BlockSize.next(size, last) is Some(next) {
+            sizes.push(next)
+            last = Some(next)
+        }
+        sizes.move()
+    }
+    let shared = |mib: u64| BlockSize.Shared(mib * MIB)
+    assert(
+        sizes(1).as_slice() ==
+            &[shared(64), shared(32), shared(16), shared(8), BlockSize.Alone(256)],
+    )
+    // Of 16 MiB and a byte there is no room in 16.
+    assert(
+        sizes(16 * MIB + 1).as_slice() ==
+            &[shared(64), shared(32), BlockSize.Alone(16 * MIB + 256)],
+    )
+    assert(sizes(32 * MIB).as_slice() == &[shared(64), shared(32), BlockSize.Alone(32 * MIB)])
+    assert(sizes(32 * MIB + 1).as_slice() == &[BlockSize.Alone(32 * MIB + 256)])
+}
+
+test "one empty block is kept, until there is no memory" fn(heap: Heap) {
+    let kind = Kind.Buffers(Memory.Gpu)
+    let block = |number: u64| BlockHandles(memory: MemoryHandle(number:))
+    let number_of = |handles: Option<BlockHandles>| handles.map(|handles| handles.memory.number)
+    mut pools = Pools.new(heap)
+    assert(pools.find(kind, 1) is None)
+    let first = pools.add(kind, BlockSize.Shared(8 * MIB), block(1), 6 * MIB)
+    assert(first.offset() == 0)
+    // 2 MiB are left there, and none of another kind.
+    assert(pools.find(kind, 3 * MIB) is None)
+    assert(pools.find(Kind.Buffers(Memory.Upload), 1) is None)
+    let beside = pools.find(kind, 300) else { panic("there is room") }
+    assert(beside.offset() == 6 * MIB)
+    assert(beside.offset_aligned(4 * MIB) == 8 * MIB)
+    assert(pools.handles(beside).memory.number == 1)
+    let second = pools.add(kind, BlockSize.Shared(16 * MIB), block(2), 3 * MIB)
+    let alone = pools.add(kind, BlockSize.Alone(40 * MIB), block(3), 40 * MIB)
+    assert(pools.take_unused() is None)
+
+    assert(number_of(pools.give_back(alone)) == Some(3))
+    assert(pools.give_back(first) is None)
+    assert(pools.give_back(beside) is None)
+    assert(number_of(pools.give_back(second)) == Some(2))
+    assert(number_of(pools.take_unused()) == Some(1))
+    assert(pools.take_unused() is None)
+    assert(pools.take_any() is None)
 }
