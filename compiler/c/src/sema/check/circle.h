@@ -11,6 +11,7 @@ typedef struct Circle Circle;
 struct Circle {
     Step first;
     Circle *next;
+    // The value's own body closes it, and none of a value that it names.
     bool direct;
 };
 typedef struct Callee Callee;
@@ -33,11 +34,14 @@ struct Computing {
     size_t errors_elsewhere;
     // The functions that its own body calls: with one that is wrong, nothing is computed.
     Callee *callees;
-    // Whether its own body is being checked, whether that names `needed`, whether it needs a value
-    // around it, which is computed already, whether one through which it needs itself is wrong,
-    // whether its own body names one that is wrong, which is told of there, whether its own body
-    // is and whether that names one that needs itself.
-    bool own_body, named_here, needs_outer, in_doubt, names_wrong, wrong, names_circular;
+    // Its own body is being checked.
+    bool own_body;
+    // It needs a value around it, which is computed already.
+    bool needs_outer;
+    // One through which it needs itself is wrong.
+    bool in_doubt;
+    // Its own body names one that is wrong, which is told of there, or one that needs itself.
+    bool names_wrong, names_circular;
 };
 
 // What an error calls the value `item`: one of a `comptime if` or a `comptime match` has no name.

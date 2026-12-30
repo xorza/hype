@@ -86,7 +86,6 @@ static bool hold_circle(const Checked *checked, Computing *v, Record *record, St
     Circle *held = NEW(checked->program->arena, Circle, 1);
     *held = (Circle){.first = first, .next = v->circles, .direct = v == checked->computing};
     v->circles = held;
-    v->named_here = v->named_here || v == checked->computing;
     return true;
 }
 bool awaits_value(const Checked *checked, const Record *record) {

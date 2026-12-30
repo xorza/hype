@@ -325,12 +325,6 @@ The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of 
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
 
-## Batch 4: one walk for what is reached
-
-`types/instance.c`, `check/`.
-
-- [ ] `check/circle.c`: how a value went wrong is spread over ten flags. One `state`, and one pointer to where it was told.
-
 ## Batch 5: x86-64 past 2 GiB
 
 `codegen/x86.c`, `codegen/image.c`, `compiler/c/tests/encoding_x86.c`
@@ -475,6 +469,7 @@ All of `sema`. After 9. Some 320 functions, 5,300 lines, less what `simplify.md`
 - **The reach of a place has no fourth way of changing it**: what a pattern lends as `&mut` starts the one walk past a `&mut`, by `lent_through`, as Hype does.
 - **The loop that schedules a function's closures before it stays**, as an `async` body that waits for itself is told of from the closure on, in both compilers alike. The borrows of a closure are checked before those of the body around it wherever that is.
 - **The walk of what is reached is `reach_value` and `reach_program`**, over one `Reach`, as `reach(checked, run_by, root)` would take a root that the program has none of, and a checker that only a value has. Either tells of a limit itself, so a caller asks only whether all can run.
+- **How a value went wrong stays a flag for each fact**, less two that others gave: one may name a value that is wrong, name one that needs itself and need one around it at once, and each decides another thing, so one `state` would have to say every mix of them.
 
 ## Declined
 

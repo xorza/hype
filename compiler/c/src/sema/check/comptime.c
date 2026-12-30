@@ -361,7 +361,7 @@ static void check_own_value(Checker *c) {
     computing->own_body = true;
     check_value(c);
     computing->own_body = false;
-    computing->wrong =
+    bool is_wrong =
         computing->names_wrong || syntax->error_count - before > computing->errors_elsewhere;
     if (!computing->needed && computing->layout && body_holds(c, computing->layout)) {
         // The body does not name the struct: what it calls gives it one.
@@ -370,12 +370,16 @@ static void check_own_value(Checker *c) {
     }
     if (computing->needed || computing->needs_outer) {
         for (const Callee *callee = computing->callees; callee; callee = callee->next) {
-            computing->wrong = !check_callee(c->checked, callee->function) || computing->wrong;
+            is_wrong = !check_callee(c->checked, callee->function) || is_wrong;
         }
     }
     if (computing->needed) {
+        bool named_here = false;
+        for (const Circle *circle = computing->circles; circle; circle = circle->next) {
+            named_here = named_here || circle->direct;
+        }
         if (body_holds(c, computing->needed) ||
-            (!computing->wrong && (computing->named_here || !computing->in_doubt))) {
+            (!is_wrong && (named_here || !computing->in_doubt))) {
             for (const Circle *circle = computing->circles; circle; circle = circle->next) {
                 // Beside one that needs itself it is not known what else the body needs.
                 if (!circle->direct || !computing->names_circular) {
@@ -386,8 +390,7 @@ static void check_own_value(Checker *c) {
         c->function->invalid = true;
     }
     if (computing->needs_outer) {
-        computing->outer->in_doubt =
-            computing->outer->in_doubt || computing->wrong || computing->in_doubt;
+        computing->outer->in_doubt = computing->outer->in_doubt || is_wrong || computing->in_doubt;
         c->function->invalid = true;
     }
 }
