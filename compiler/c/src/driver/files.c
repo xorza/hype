@@ -1,5 +1,6 @@
 #include "files.h"
 #include "given.h"
+#include "input.h"
 #include <errno.h>
 #include <string.h>
 
@@ -9,54 +10,55 @@ struct Given {
     GivenFile *files;
 };
 
-// Tells what is wrong with the standard input, or by null what `errno` says.
-static bool refused(Program *program, const char *reason) {
-    Buffer *out = &program->diagnostics;
+bool path_error(Buffer *told, const char *path, const char *reason) {
     const int saved = errno;
-    write_string(out, "<stdin>: error: ");
+    write_path(told, path);
+    write_string(told, ": error: ");
     if (reason) {
-        write_string(out, reason);
+        write_path(told, reason);
     } else {
-        io_reason(out, saved);
+        io_reason(told, saved);
     }
-    write_string(out, "\n");
+    write_string(told, "\n");
+    errno = saved;
     return false;
 }
 
-bool take_given(Program *program) {
-    Arena *arena = program->arena;
-    Buffer input = {.arena = arena};
+bool take_given(Files *files, Buffer *told) {
+    static const char input[] = "<stdin>";
+    Arena *arena = files->arena;
+    Buffer read = {.arena = arena};
     struct Given *given = NEW(arena, struct Given, 1);
     *given = (struct Given){.real = canonical(arena, ".")};
-    ++program->files->looked_up;
+    ++files->counts->looked_up;
     if (!given->real) {
-        return refused(program, NULL);
+        return path_error(told, input, NULL);
     }
-    const InputError error = read_stream(stdin, &input);
+    const InputError error = read_stream(stdin, &read);
     if (error != INPUT_OK) {
-        return refused(program, input_reason(error));
+        return path_error(told, input, input_reason(error));
     }
-    const Text text = {.data = input.data ? input.data : "", .length = input.length};
+    const Text text = {.data = read.data ? read.data : "", .length = read.length};
     if (!utf8_valid(text)) {
-        return refused(program, input_reason(INPUT_UTF8));
+        return path_error(told, input, input_reason(INPUT_UTF8));
     }
     if (!split_files(arena, text, &given->files)) {
-        return refused(program,
-                       "a line `//- ` with a path in the current folder is to start each file");
+        return path_error(told, input,
+                          "a line `//- ` with a path in the current folder is to start each file");
     }
     given->folder = plain_path(arena, given->real);
-    program->given = given;
+    files->given = given;
     return true;
 }
 
 // Where `path` lies in the current folder, which is "" itself. Null where nothing is given, or
 // where it is outside. A `..` undoes the name before it by the names alone, on every system.
-static const char *inside(const Program *program, const char *path) {
-    const struct Given *given = program->given;
+static const char *inside(const Files *files, const char *path) {
+    const struct Given *given = files->given;
     if (!given) {
         return NULL;
     }
-    const char *whole = plain_path(program->arena, join(program->arena, given->real, path));
+    const char *whole = plain_path(files->arena, join(files->arena, given->real, path));
     const size_t length = strlen(given->folder);
     if (strncmp(whole, given->folder, length) != 0) {
         return NULL;
@@ -94,16 +96,16 @@ static PathKind given_kind(const struct Given *given, const char *path, Text *te
     return PATH_MISSING;
 }
 
-InputError source_text(const Program *program, const char *path, Buffer *out) {
-    const char *in = inside(program, path);
+static InputError read_source(const Files *files, const char *path, Buffer *out) {
+    const char *in = inside(files, path);
     if (!in) {
-        ++program->files->opened;
+        ++files->counts->opened;
         const InputError result = read_text(path, out);
-        program->files->read_bytes += out->length;
+        files->counts->read_bytes += out->length;
         return result;
     }
     Text text = {0};
-    const PathKind kind = given_kind(program->given, in, &text);
+    const PathKind kind = given_kind(files->given, in, &text);
     if (kind != PATH_FILE) {
         errno = kind == PATH_DIRECTORY ? EISDIR : ENOENT;
         return INPUT_IO;
@@ -112,46 +114,46 @@ InputError source_text(const Program *program, const char *path, Buffer *out) {
     return INPUT_OK;
 }
 
-PathKind source_kind(const Program *program, const char *path) {
-    const char *in = inside(program, path);
+PathKind source_kind(const Files *files, const char *path) {
+    const char *in = inside(files, path);
     Text text = {0};
     if (in) {
-        return given_kind(program->given, in, &text);
+        return given_kind(files->given, in, &text);
     }
-    ++program->files->looked_up;
-    return path_kind(program->arena, path);
+    ++files->counts->looked_up;
+    return path_kind(files->arena, path);
 }
 
-const char *source_real(const Program *program, const char *path) {
-    const char *in = inside(program, path);
+const char *source_real(const Files *files, const char *path) {
+    const char *in = inside(files, path);
     if (!in) {
-        ++program->files->looked_up;
-        return canonical(program->arena, path);
+        ++files->counts->looked_up;
+        return canonical(files->arena, path);
     }
     Text text = {0};
-    return given_kind(program->given, in, &text) == PATH_MISSING
+    return given_kind(files->given, in, &text) == PATH_MISSING
                ? NULL
-               : join(program->arena, program->given->real, in);
+               : join(files->arena, files->given->real, in);
 }
 
-bool source_folder(const Program *program, const char *path, Directory *dir) {
-    const char *in = inside(program, path);
+bool source_folder(const Files *files, const char *path, Directory *dir) {
+    const char *in = inside(files, path);
     if (!in) {
-        ++program->files->looked_up;
-        return directory_read(program->arena, path, dir);
+        ++files->counts->looked_up;
+        return directory_read(files->arena, path, dir);
     }
     Text text = {0};
-    const PathKind kind = given_kind(program->given, in, &text);
+    const PathKind kind = given_kind(files->given, in, &text);
     if (kind != PATH_DIRECTORY) {
         errno = kind == PATH_FILE ? ENOTDIR : ENOENT;
         return false;
     }
-    for (const GivenFile *file = program->given->files; file; file = file->next) {
+    for (const GivenFile *file = files->given->files; file; file = file->next) {
         const char *name = below(file->path, in);
         if (name) {
             const size_t length = strcspn(name, "/");
-            directory_add(program->arena, dir,
-                          copy_text(program->arena, (Text){.data = name, .length = length}));
+            directory_add(files->arena, dir,
+                          copy_text(files->arena, (Text){.data = name, .length = length}));
         }
     }
     directory_sort(dir);
@@ -164,4 +166,22 @@ bool source_folder(const Program *program, const char *path, Directory *dir) {
     }
     dir->count = count;
     return true;
+}
+
+SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buffer *told) {
+    Arena *arena = files->arena;
+    Buffer input = {.arena = arena};
+    const InputError error = read_source(files, path, &input);
+    if (error != INPUT_OK) {
+        const bool is_missing = error == INPUT_IO && (errno == ENOENT || errno == ENOTDIR);
+        path_error(told, path, input_reason(error));
+        return is_missing ? SOURCE_MISSING : SOURCE_UNREADABLE;
+    }
+    if (!utf8_valid((Text){.data = path, .length = strlen(path)})) {
+        path_error(told, path, "the name is not UTF-8");
+        return SOURCE_UNREADABLE;
+    }
+    const Text text = {.data = input.data ? input.data : "", .length = input.length};
+    *syntax = (Syntax){.arena = arena, .file = source_make(arena, path, text)};
+    return SOURCE_READ;
 }

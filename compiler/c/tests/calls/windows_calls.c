@@ -252,7 +252,7 @@ static uint64_t find_first(System *io, const Word *args) {
     return file;
 }
 static void find_next(System *io, const Word *args) {
-    Folder *folder = opened_folder(io, number(io, args[0]));
+    OpenFolder *folder = opened_folder(io, number(io, args[0]));
     if (!folder) {
         return;
     }

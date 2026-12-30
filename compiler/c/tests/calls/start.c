@@ -75,7 +75,7 @@ static void command_arg(Buffer *line, const char *arg) {
 void start_system(System *io, Cells state) {
     Storage *s = io->storage;
     io->scratch.memory = s->arena->memory;
-    const char *name = io->program->packages->folder;
+    const char *name = io->program->packages->folder.shown;
     char *const *env = io->host.environment;
     const size_t count = (size_t)io->arguments.count;
     if (io->program->target.os == OS_WINDOWS) {

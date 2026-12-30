@@ -435,6 +435,7 @@ bool check_packages(Program *program);
 void check_effect_grants(const Program *program);
 // Reads what the program declares, before its bodies: false where nothing is left to check.
 bool check_declarations(Checked *checked);
-void check_program(Checked *checked);
+// Checks the bodies and lowers them, once `check_declarations` is through.
+void check_all(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

@@ -308,11 +308,7 @@ void reach_program(Checked *checked) {
             instantiate(checked, f);
         }
     }
-    size_t built = 0;
-    for (const Package *p = checked->program->first; p; p = p->following) {
-        built += p->built;
-    }
-    checked->several = built > 1;
+    checked->several = checked->built > 1;
     Reach r = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
     r.tail = &r.first;
     Function **next = &r.first;
@@ -322,7 +318,7 @@ void reach_program(Checked *checked) {
             checked->instance_count = 0;
         }
         for (Function *f = checked->bodies; f; f = f->next_body) {
-            if (f->package->embedded != embedded || (f->enclosing && !f->origin)) {
+            if ((f->package->role == ROLE_EMBEDDED) != embedded || (f->enclosing && !f->origin)) {
                 continue;
             }
             for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {

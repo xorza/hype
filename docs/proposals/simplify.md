@@ -78,7 +78,7 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 2. **What is wrong today**: C4 to C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
    - The two reviews share no source file, only the harness and the cases, so they may go side by side.
    - C8 ends the C compiler's part: it holds each text of an error in C to a test, those of the next batches too. L12 has the examples of each README checked, so none keeps an old form.
-3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `Role` of C7. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
+3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `PackageRole` of the driver in C. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
 4. **Names**: 9, then 23, whose note leaves out the names of the list. In C both go into `read_path`: the list is `PATH_LANG`, and the note is told of a `PATH_UNDECLARED`.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.
 6. **What a line may leave out**: 8, 10, 11 and 3. 10 comes after 5, as an `Ok(.Red)` starts no statement with a dot.
@@ -90,6 +90,12 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
      - Cost: batches 3 to 8 are written into the C compiler as it is laid out today.
 
 ## Found
+
+- `sema/resolve/options.c`: an option that a workspace sets is told of again where the declaration of the option is wrong itself.
+- `compiler/hype/packages`: a member that is a link to another member passes `check` and `build`, which the design refuses.
+- `compiler/hype/driver`: `build --output out`, where `out` is a folder, fails and leaves `out.debug`.
+- Both drivers: `--help` and `--version` that cannot be written end with status 1 and no word.
+- `compiler/hype/packages`: on Windows a path is shown as it was typed, so `check .\a` tells of `.\a\src/main.hype`.
 
 ## Wrong today, whatever is decided
 

@@ -99,18 +99,6 @@ types ──> drive/check.h <── resolve, check, mir     value < program < ty
                                                     three headers go up, by name, in the harness's list
 ```
 
-## 1.8 The driver loads before it knows what there is
-
-`load` reads a manifest, its workspace and its sources in one step. Whoever needs a manifest alone reads it by a way of its own, with other arguments: there are four. So one
-file is right by one way and wrong by another. That is a crash, a build that fails for a member nobody asked for, and errors that Hype tells otherwise.
-
-```
-before                                              after
-open_package, core search, unique_executable,       Graph ── owns Node: a folder, its manifest read once, or why it was not
-member_at ── each reads manifests                   load_packages(program, graph) ── reads sources
-Program ── also the loader's state                  Program ── what sema needs
-```
-
 ## 1.9 Work grows faster than the program
 
 Measured on `check`, in seconds. Both have the second.
@@ -184,7 +172,7 @@ BasicBlock *successor(const Instruction *end, size_t nth);
 Instruction *emit(Builder *b, Instruction value);             // asserts that a block is open
 ```
 
-### Base, source and driver
+### Base, source and code
 
 ```c
 // base/arena.h: `arena_keep` and `kept` go. Only an arena that holds nothing lasting is marked.
@@ -196,22 +184,6 @@ typedef struct { const Source *file; Span span; const char *text; } Note;
 typedef struct { …; Span span; const char *text; const Note *notes; size_t note_count; } Problem;   // `text` is never NULL
 // A sentence stands whole, a `%` for each text. Asserts that there are as many. No `stdarg`.
 #define TEXT(arena, form, ...) text_of(arena, form, (const char *const[]){__VA_ARGS__, NULL})
-
-// driver/files.h: the one way to the disk, and what `--stdin` gave in its place. Was in `Program`.
-typedef struct { Arena *arena; const struct Given *given; FileCounts *counts; } Files;
-// driver/folder.h
-typedef struct { const char *shown, *real; } Folder;          // as a reader is shown it, and its one path
-// program/program.h, in `Package`
-typedef enum { ROLE_BUILT, ROLE_DEPENDENCY, ROLE_PROVEN, ROLE_EMBEDDED } Role;     // ROLE_PROVEN until `std` is embedded
-// driver/graph.h
-struct Node { Folder folder; Workspace *workspace; Manifest manifest; const char *unread; Node *next; };
-typedef struct { Files *files; Workspace *workspaces; Node *nodes; } Graph;
-Node *graph_node(Graph *g, Folder folder);                    // finds it, or reads its manifest, once
-// `hype.core`, and `hype.std` from item 1 of `simplify.md` on: of the workspace, else what is embedded. Decided before any source is read.
-Node *graph_own(Graph *g, const Workspace *ws, const char *name);
-bool load_packages(Program *program, Graph *g, const Request *requests);
-// manifest/manifest.h: set by `read_manifest` alone, so a later error does not change it.
-typedef enum { MANIFEST_UNPARSED, MANIFEST_WRONG, MANIFEST_READ } ManifestState;
 
 // codegen/code.h: what both emitters have, and each rule they share, once.
 typedef struct { size_t data, state, moved, libc_start; size_t *imports; } Sites;   // in one space, the code's
@@ -252,8 +224,7 @@ No ownership is shared.
 
 ```
 bootstrap-c build
-├─ graph_node, graph_own                                          [I/O: manifests]
-├─ load_packages(program, graph, requests) -> bool                [I/O: sources]
+├─ load_packages(program, graph, …) -> bool                       [I/O: manifests, then sources]
 ├─ check_declarations(checked)
 │  └─ a step ── reached(checked, step)
 │     ├─ read_kept -> Type ── compute_item(item)                  asserts has_read(NAMES_READ)
@@ -321,28 +292,9 @@ What goes against the order, each a header that declares these functions and not
 
 # 2. Plan
 
-The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batches 4 to 8 are part of batch 2 of
+The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batch 8 is the last of batch 2 of
 [`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
-
-## Batch 7: the driver
-
-`driver/`, `manifest/`, `program.h`
-
-- [ ] `ManifestState`, set by `read_manifest` alone. **run** `packages.c:62`: a workspace file that is wrong still refuses `unsafe` code.
-- [ ] Design `Graph`: which failure of a member is told, and when.
-- [ ] `Files` out of `Program`, with `given`, `files`, `last` and `proven`.
-- [ ] **run** `program.c:704`: a member named `hype.core` that is wrong only against its workspace leaves no `core`, and the compiler crashes. `graph_own` decides before a source is read.
-- [ ] **run** `program.c:187`: `build` fails for a member that is not there, where Hype builds the others.
-- [ ] **run** `program.c:244`: a workspace whose one member is `"."` gets another error than Hype's. The condition goes.
-- [ ] **run** `program.c:826`, `:326`: the order of the errors of two workspaces, and which of two unreadable modules is told.
-- [ ] **run** `main.c:47`: standard output that cannot be written ends with status 1 and no word.
-- [ ] **run** `command.c:350`: `bootstrap-c foo --help` is an error, and Hype shows the help.
-- [ ] **run** `build --output out/` says "no such file or folder" where Hype says "not a folder".
-- [ ] **read** `prepare.c:77`: a wrong name of a module does not hold back the warning of an unused grant.
-- [ ] **open** `windows.c:114`: a name with half a surrogate pair is changed and not refused; options set through a junction are lost (`program.c:774`); `\` in a path shows in errors. Each needs a run on Windows.
-- [ ] `Role` in place of `built`, `embedded` and `proven`. Packages are ordered once. `check_all` in `drive/` holds the order of the passes of `sema`.
-- [ ] `source/source.c:67`: 33,000 errors in a line take over 30 s. Walk out from the span to what is printed.
 
 ## Batch 8: the harness holds C
 

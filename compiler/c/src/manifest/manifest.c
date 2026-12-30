@@ -534,10 +534,6 @@ static void each_folder_once(Manifest *m) {
     }
 }
 
-bool manifest_valid(const Manifest *manifest) {
-    return !manifest->syntax.error_count;
-}
-
 bool unsafe_refused(const Manifest *manifest) {
     // An invalid manifest has no name or policy. Its own error refuses the build.
     return manifest->name && !manifest->unsafe_code;
@@ -682,7 +678,7 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     }
 }
 
-bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
+void read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
     Syntax *s = &m->syntax;
     const Node *root = parse(s, HON);
     // As of an item of a module, with an error of syntax only that is told.
@@ -690,11 +686,9 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
     if (parsed) {
         read_parts(m, required(root, R_VALUE), standing, workspace);
     }
-    if (!manifest_valid(m)) {
-        // A file with syntax errors stops checking the program. A well-formed manifest with
-        // something wrong in it contributes no settings of the package.
-        *m = (Manifest){.syntax = *s, .parse_failed = !parsed};
-        return false;
+    if (s->error_count) {
+        *m = (Manifest){.syntax = *s, .state = parsed ? MANIFEST_WRONG : MANIFEST_UNPARSED};
+    } else {
+        m->state = MANIFEST_READ;
     }
-    return true;
 }

@@ -60,13 +60,14 @@ static void check_grants(Program *program) {
     size_t *seen = NEW(arena, size_t, program->package_count);
     memset(seen, 0, program->package_count * sizeof(*seen));
     for (Package *root = program->packages; root; root = root->next) {
-        if (!root->built) {
+        if (root->role != ROLE_BUILT) {
             continue;
         }
         Manifest *list = listing(root);
-        bool checked = false;
+        // A file that is wrong states nothing, so nothing is refused by it.
+        bool checked = list->state != MANIFEST_READ;
         for (Package *previous = program->packages; previous != root; previous = previous->next) {
-            if (previous->built && listing(previous) == list) {
+            if (previous->role == ROLE_BUILT && listing(previous) == list) {
                 checked = true;
                 break;
             }
@@ -77,7 +78,7 @@ static void check_grants(Program *program) {
         size_t count = 0;
         const size_t visit = root->index + 1;
         for (Package *p = root; p; p = p->next) {
-            if (p->built && listing(p) == list) {
+            if (p->role == ROLE_BUILT && listing(p) == list) {
                 queue[count++] = p;
                 seen[p->index] = visit;
             }
@@ -190,28 +191,13 @@ static void unused_grants(const Taken *taken) {
 }
 void check_effect_grants(const Program *program) {
     for (const Taken *t = program->taken; t; t = t->next) {
-        if (!t->rules->members && !t->rules->name) {
-            continue;
-        }
         for (const EffectUse *use = t->package->effect_uses; use; use = use->next) {
             check_use(t, use);
         }
     }
     // An incomplete check cannot establish that no body uses an effect.
-    for (const Workspace *w = program->workspaces; w; w = w->next) {
-        if (!manifest_valid(&w->manifest)) {
-            return;
-        }
-    }
-    for (const Package *p = program->packages; p; p = p->next) {
-        if (!manifest_valid(&p->manifest)) {
-            return;
-        }
-        for (const Module *m = p->modules; m; m = m->next) {
-            if (m->syntax->error_count) {
-                return;
-            }
-        }
+    if (program_has_error(program)) {
+        return;
     }
     for (const Taken *t = program->taken; t; t = t->next) {
         unused_grants(t);
@@ -219,12 +205,12 @@ void check_effect_grants(const Program *program) {
 }
 static bool parsed(const Program *program) {
     for (const Workspace *w = program->workspaces; w; w = w->next) {
-        if (w->manifest.parse_failed) {
+        if (w->manifest.state == MANIFEST_UNPARSED) {
             return false;
         }
     }
     for (const Package *p = program->packages; p; p = p->next) {
-        if (p->manifest.parse_failed) {
+        if (p->manifest.state == MANIFEST_UNPARSED) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {
@@ -235,8 +221,46 @@ static bool parsed(const Program *program) {
     }
     return true;
 }
+static void check_module_name(const Module *m) {
+    if (!strcmp(m->name, "core") || !strncmp(m->name, "core/", 5)) {
+        diagnose(m->syntax,
+                 (Problem){.place = AT_FILE,
+                           .text = "`core` starts a path in the package that every other one sees, "
+                                   "so no module of a package's own is named so"});
+        return;
+    }
+    for (const char *name = m->name; *name;) {
+        const size_t n = strcspn(name, "/");
+        const Text part = {.data = name, .length = n};
+        bool valid = n > 0 && keyword(part) == T_IDENT;
+        for (size_t i = 0; i < n; i++) {
+            const char c = name[i];
+            if (c != '_' && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+                !(i && c >= '0' && c <= '9')) {
+                valid = false;
+            }
+        }
+        if (!valid) {
+            Arena *arena = m->syntax->arena;
+            diagnose(m->syntax,
+                     (Problem){.place = AT_FILE,
+                               .text = combine(arena, "`", copy_text(arena, part),
+                                               "` names no module: a file or a folder under `src` "
+                                               "is named as a name is written, and no keyword")});
+        }
+        name += n;
+        if (*name) {
+            name++;
+        }
+    }
+}
 bool check_packages(Program *program) {
     const bool complete = parsed(program);
+    for (const Package *p = program->packages; p; p = p->next) {
+        for (const Module *m = p->modules; m; m = m->next) {
+            check_module_name(m);
+        }
+    }
     declare_options(program);
     for (Package *p = program->packages; p; p = p->next) {
         if (p->manifest.name) {

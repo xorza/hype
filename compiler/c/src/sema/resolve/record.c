@@ -66,7 +66,7 @@ static Type field_type(Checker *c, Member *member) {
 static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, const Node *d,
                            Tag visibility) {
     assert(d->kind == N_FIELD_DECL);
-    if (!c->module->scope->package->embedded) {
+    if (c->module->scope->package->role != ROLE_EMBEDDED) {
         check_markers(c->module, of, d);
     }
     if (!member_markers(c->syntax, d)) {
@@ -495,7 +495,8 @@ void declare_fields(Checker *c, Record *record) {
                                    "and `struct Tag { }` one that only tells two types apart"});
         record->invalid_fields = true;
     }
-    if (!record->invalid_fields && !record->derived && !inner->module->scope->package->embedded) {
+    if (!record->invalid_fields && !record->derived &&
+        inner->module->scope->package->role != ROLE_EMBEDDED) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {
             check_markers(inner->module, n, part);

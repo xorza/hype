@@ -57,7 +57,7 @@ static uint64_t fd_path(System *io, const char *path, Word dest, uint64_t length
     return bytes;
 }
 static uint64_t entries(System *io, uint64_t file, Word dest, uint64_t length) {
-    Folder *folder = opened_folder(io, file);
+    OpenFolder *folder = opened_folder(io, file);
     if (!folder) {
         return 0;
     }

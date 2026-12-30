@@ -155,7 +155,7 @@ void deprecated_blocks(Module *m) {
     }
 }
 static void warn(Module *m, Span at, Text text) {
-    if (!m->scope->package->built) {
+    if (m->scope->package->role != ROLE_BUILT) {
         return;
     }
     for (const Deprecation *d = m->scope->deprecated; d; d = d->next) {
@@ -276,7 +276,7 @@ static void take_read(Unread *unread, Syntax *s, const Node *n) {
 }
 void warn_unread_imports(Module *m) {
     const Scope *scope = m->scope;
-    if (!scope->package->built) {
+    if (scope->package->role != ROLE_BUILT) {
         return;
     }
     Syntax *s = m->syntax;

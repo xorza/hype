@@ -1,8 +1,5 @@
 #include "program.h"
-#include "files.h"
-#include "folder.h"
 #include <assert.h>
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -12,204 +9,16 @@ typedef struct {
 } CoreFile;
 #include "core.inc"
 
+static const char core_name[] = "hype.core";
+
 Text core_version(void) {
     static const char key[] = "\n    version: \"";
-    const char *line = strstr(files[0].text.data, key);
+    const char *line = strstr(core_files[0].text.data, key);
     assert(line);
     const char *start = line + sizeof key - 1;
     const char *end = strchr(start, '"');
     assert(end);
     return (Text){.data = start, .length = (size_t)(end - start)};
-}
-
-static void prefix(Buffer *out, const char *path) {
-    write_path(out, path);
-    write_string(out, ": error: ");
-}
-static bool fail(Program *program, const char *path, const char *reason) {
-    Buffer *out = &program->diagnostics;
-    const int saved = errno;
-    prefix(out, path);
-    if (reason) {
-        write_string(out, reason);
-    } else {
-        io_reason(out, saved);
-    }
-    write_string(out, "\n");
-    return false;
-}
-
-static bool read_file(Program *program, const char *path, Syntax *s) {
-    Buffer input = {.arena = program->arena};
-    const InputError error = source_text(program, path, &input);
-    if (error != INPUT_OK) {
-        return fail(program, path, input_reason(error));
-    }
-    if (!utf8_valid((Text){.data = path, .length = strlen(path)})) {
-        return fail(program, path, "the name is not UTF-8");
-    }
-    *s = (Syntax){
-        .arena = program->arena,
-        .file = source_make(program->arena, path,
-                            (Text){.data = input.data ? input.data : "", .length = input.length})};
-    return true;
-}
-
-static bool workspace_at(Program *program, const char *folder, const char *real,
-                         Workspace **workspace) {
-    for (Workspace *w = program->workspaces; w; w = w->next) {
-        if (!strcmp(w->real, real)) {
-            *workspace = w;
-            return true;
-        }
-    }
-    Workspace *w = NEW(program->arena, Workspace, 1);
-    *w = (Workspace){.folder = folder, .real = real, .next = program->workspaces};
-    const char *path = join(program->arena, folder, "workspace.hon");
-    if (!read_file(program, path, &w->manifest.syntax)) {
-        return false;
-    }
-    read_manifest(&w->manifest, WORKSPACE, NULL);
-    program->workspaces = w;
-    *workspace = w;
-    return true;
-}
-
-static bool workspace_of(Program *program, const char *folder, const char *real,
-                         Workspace **workspace) {
-    Arena *arena = program->arena;
-    const char *above = real;
-    const size_t root = path_root(above).length;
-    const char *base = folder;
-    for (;;) {
-        const char *path = join(arena, above, "workspace.hon");
-        const PathKind kind = source_kind(program, path);
-        if (kind == PATH_ERROR) {
-            return fail(program, path, NULL);
-        }
-        if (kind != PATH_MISSING) {
-            Workspace *found = NULL;
-            if (!workspace_at(program, shorten(program, base, above), above, &found)) {
-                return false;
-            }
-            const char *inner = real + strlen(above);
-            if (*inner == '/') {
-                inner++;
-            }
-            if (!manifest_valid(&found->manifest) ||
-                entry_find(found->manifest.members, *inner ? inner : ".")) {
-                *workspace = found;
-            }
-            return true;
-        }
-        if (strlen(above) <= root) {
-            return true;
-        }
-        above = folder_above(arena, above);
-        base = join(arena, base, "..");
-    }
-}
-static bool member_at(Program *program, const Workspace *ws, const char *member, const char **out) {
-    if (!strcmp(member, ".")) {
-        *out = ws->folder;
-        return true;
-    }
-    const char *path = join(program->arena, ws->folder, member);
-    const char *real = source_real(program, path);
-    if (!real) {
-        return fail(program, path, NULL);
-    }
-    const char *want = join(program->arena, ws->real, member);
-    Workspace *owner = NULL;
-    if (!workspace_of(program, path, real, &owner)) {
-        return false;
-    }
-    if (strcmp(real, want) != 0 || owner != ws) {
-        Buffer *msg = &program->diagnostics;
-        prefix(msg, ws->manifest.syntax.file.path);
-        write_string(msg, "the member `");
-        write_path(msg, member);
-        write_string(msg, "` is behind a link, or in a workspace of its own\n");
-        return false;
-    }
-    *out = path;
-    return true;
-}
-
-bool packages_for(Program *program, const char *path_arg, Selection selection, Request **out) {
-    Arena *arena = program->arena;
-    if (!*path_arg) {
-        return fail(program, path_arg, "no such file or folder");
-    }
-    const char *folder = shown(path_arg);
-    const char *path = join(arena, folder, "workspace.hon");
-    const PathKind kind = source_kind(program, path);
-    if (kind == PATH_ERROR) {
-        return fail(program, path, NULL);
-    }
-    if (kind == PATH_MISSING) {
-        *out = NEW(arena, Request, 1);
-        **out = (Request){.folder = path_arg};
-        return true;
-    }
-    const char *real = source_real(program, folder);
-    if (!real) {
-        return fail(program, folder, NULL);
-    }
-    Workspace *ws = NULL;
-    if (!workspace_at(program, folder, real, &ws)) {
-        return false;
-    }
-    if (!manifest_valid(&ws->manifest)) {
-        report(&ws->manifest.syntax, &program->diagnostics);
-        return false;
-    }
-    Request **tail = out;
-    Request *root = NULL;
-    for (const Entry *e = ws->manifest.members; e; e = e->next) {
-        const char *member = NULL;
-        if (!member_at(program, ws, e->name, &member)) {
-            return false;
-        }
-        if (selection != ALL_PACKAGES &&
-            (e->next || e != ws->manifest.members || strcmp(member, folder) != 0)) {
-            const char *main_path = join(arena, member, "src/main.hype");
-            const PathKind main_kind = source_kind(program, main_path);
-            if (main_kind == PATH_ERROR) {
-                return fail(program, main_path, NULL);
-            }
-            if (main_kind == PATH_MISSING) {
-                continue;
-            }
-        }
-        Request *req = NEW(arena, Request, 1);
-        *req = (Request){.folder = member};
-        if (!strcmp(member, folder)) {
-            root = req;
-        }
-        *tail = req;
-        tail = &req->next;
-    }
-    if (selection != ALL_PACKAGES && !*out) {
-        return fail(program, path, "no member has a `src/main.hype`");
-    }
-    if (selection == ONE_PROGRAM && root) {
-        *out = root;
-        root->next = NULL;
-    }
-    if (selection == ONE_PROGRAM && *out && (*out)->next) {
-        Buffer *msg = &program->diagnostics;
-        prefix(msg, path);
-        write_string(msg, "several members have a program:");
-        for (const Request *r = *out; r; r = r->next) {
-            write_string(msg, r == *out ? " `" : ", `");
-            write_path(msg, r->folder);
-            write_string(msg, "`");
-        }
-        write_string(msg, ": the command takes the folder of one\n");
-        return false;
-    }
-    return true;
 }
 
 static Module **module_add(Module **tail, Syntax syntax, const char *name) {
@@ -222,263 +31,301 @@ static Module **module_add(Module **tail, Syntax syntax, const char *name) {
     return &module->next;
 }
 
-typedef struct Folder Folder;
-struct Folder {
-    const char *path, *real, *name;
-    size_t depth;
-    Folder *next;
-};
-// The one path from the root of `name` in a folder, at `path`. What a link leads to has another, by
-// which an editor and a link beside it know it.
-static const char *real_path_in(Program *program, const Folder *folder, const char *name,
-                                const char *path) {
-    const char *real = source_real(program, path);
+// The packages of a program as their files are read.
+typedef struct {
+    Program *program;
+    Graph *graph;
+    const Request *requests;
+    const char *proven;
+    Package **tail;
+} Loading;
+
+// The one path from the root of `name` in a folder whose own is `folder`, at `path`. Null, which is
+// told, for what a link leads to: that has another, by which an editor and a link beside it know
+// it. Some systems find `src` by a name in letters of another size.
+static const char *real_path_in(const Graph *graph, const char *folder, const char *name,
+                                const char *path, bool any_case) {
+    const char *real = source_real(graph->files, path);
     if (!real) {
-        (void)fail(program, path, NULL);
+        path_error(graph->told, path, NULL);
         return NULL;
     }
-    // Some systems find `src` by a name in letters of another size.
-    const char *want = join(program->arena, folder->real, name);
+    const char *want = join(graph->files->arena, folder, name);
+    const size_t exact = strlen(want) - (any_case ? strlen(name) : 0);
     size_t i = 0;
-    const size_t exact = folder->name ? strlen(want) : strlen(want) - strlen(name);
     while (want[i] && (real[i] == want[i] ||
                        (i >= exact && ((unsigned char)real[i] | 32U) == (unsigned char)want[i]))) {
         i++;
     }
     if (want[i] || real[i]) {
-        (void)fail(
-            program, path,
-            "this is a link, and a module has one path: what two packages share is a package of "
-            "its own");
+        path_error(graph->told, path,
+                   "this is a link, and a module has one path: what two packages share is a "
+                   "package of its own");
         return NULL;
     }
     return real;
 }
-static bool modules(Program *program, Package *package) {
-    Arena *arena = program->arena;
-    const Folder above = {.real = package->real};
-    Folder root = {.path = join(arena, package->folder, "src"), .name = ""};
-    root.real = real_path_in(program, &above, "src", root.path);
-    if (!root.real) {
-        return false;
+
+typedef struct SourceFolder SourceFolder;
+struct SourceFolder {
+    // `name` is the way to it from `src`.
+    const char *path, *real, *name;
+    size_t depth;
+    SourceFolder *next;
+};
+typedef struct SourceFile SourceFile;
+struct SourceFile {
+    const char *path, *name;
+    SourceFile *next;
+};
+
+// Finds what a folder has: its modules, and the folders in it before those that wait already.
+static bool list_folder(const Graph *graph, const SourceFolder *folder, SourceFolder **waiting,
+                        SourceFile ***files) {
+    enum { FOLDER_DEPTH_MAX = 32 };
+    static const char ending[] = ".hype";
+    const size_t end = sizeof ending - 1;
+    Arena *arena = graph->files->arena;
+    Directory dir = {0};
+    if (!source_folder(graph->files, folder->path, &dir)) {
+        return path_error(graph->told, folder->path, NULL);
     }
-    Module **tail = &package->modules;
-    for (const Folder *folder = &root; folder;) {
-        Directory dir = {0};
-        if (!source_folder(program, folder->path, &dir)) {
-            return fail(program, folder->path, NULL);
+    SourceFolder *others = *waiting;
+    for (size_t i = 0; i < dir.count; i++) {
+        const char *name = dir.names[i].text;
+        const char *path = join(arena, folder->path, name);
+        const size_t length = strlen(name);
+        if (!utf8_valid((Text){.data = name, .length = length})) {
+            return path_error(graph->told, path, "the name is not UTF-8");
         }
-        Folder *children = NULL;
-        Folder **end = &children;
-        for (size_t i = 0; i < dir.count; i++) {
-            const char *name = dir.names[i].text;
-            const char *path = join(arena, folder->path, name);
-            const size_t length = strlen(name);
-            if (!utf8_valid((Text){.data = name, .length = length})) {
-                return fail(program, path, "the name is not UTF-8");
-            }
-            const PathKind kind = source_kind(program, path);
-            if (kind == PATH_ERROR || kind == PATH_MISSING) {
-                return fail(program, path, NULL);
-            }
-            if (kind != PATH_DIRECTORY &&
-                (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
-                continue;
-            }
-            if (kind == PATH_DIRECTORY) {
-                if (folder->depth == 32) {
-                    return fail(program, path, "folders are nested too deep");
-                }
-                const char *real = real_path_in(program, folder, name, path);
-                if (!real) {
-                    return false;
-                }
-                *end = NEW(arena, Folder, 1);
-                **end = (Folder){.path = path,
-                                 .real = real,
-                                 .name = join(arena, folder->name, name),
-                                 .depth = folder->depth + 1};
-                end = &(*end)->next;
-                continue;
-            }
-            if (!real_path_in(program, folder, name, path)) {
-                return false;
-            }
-            const char *stem = copy_text(arena, (Text){.data = name, .length = length - 5});
-            Syntax syntax = {0};
-            if (!read_file(program, path, &syntax)) {
-                return false;
-            }
-            tail = module_add(tail, syntax, join(arena, folder->name, stem));
+        const PathKind kind = source_kind(graph->files, path);
+        if (kind == PATH_ERROR || kind == PATH_MISSING) {
+            return path_error(graph->told, path, NULL);
         }
-        *end = folder->next;
-        folder = children;
+        const bool is_module = length > end && !strcmp(name + length - end, ending);
+        if (kind != PATH_DIRECTORY && !is_module) {
+            continue;
+        }
+        if (kind == PATH_DIRECTORY && folder->depth == FOLDER_DEPTH_MAX) {
+            return path_error(graph->told, path, "folders are nested too deep");
+        }
+        const char *real = real_path_in(graph, folder->real, name, path, false);
+        if (!real) {
+            return false;
+        }
+        if (kind == PATH_DIRECTORY) {
+            *waiting = NEW(arena, SourceFolder, 1);
+            **waiting = (SourceFolder){.path = path,
+                                       .real = real,
+                                       .name = join(arena, folder->name, name),
+                                       .depth = folder->depth + 1,
+                                       .next = others};
+            waiting = &(*waiting)->next;
+        } else {
+            const char *stem = copy_text(arena, (Text){.data = name, .length = length - end});
+            **files = NEW(arena, SourceFile, 1);
+            ***files = (SourceFile){.path = path, .name = join(arena, folder->name, stem)};
+            *files = &(**files)->next;
+        }
     }
     return true;
 }
 
+// Reads the modules of a package, once all of them are found.
+static bool read_modules(const Graph *graph, Package *package) {
+    const Files *files = graph->files;
+    const char *path = file_in(files, &package->folder, "src");
+    const char *real = real_path_in(graph, package->folder.real, "src", path, true);
+    if (!real) {
+        return false;
+    }
+    SourceFolder *waiting = NEW(files->arena, SourceFolder, 1);
+    *waiting = (SourceFolder){.path = path, .real = real, .name = ""};
+    SourceFile *found = NULL, **found_tail = &found;
+    while (waiting) {
+        const SourceFolder *folder = waiting;
+        waiting = folder->next;
+        if (!list_folder(graph, folder, &waiting, &found_tail)) {
+            return false;
+        }
+    }
+    Module **tail = &package->modules;
+    for (const SourceFile *f = found; f; f = f->next) {
+        Syntax syntax = {0};
+        if (source_read(files, f->path, &syntax, graph->told) != SOURCE_READ) {
+            return false;
+        }
+        tail = module_add(tail, syntax, f->name);
+    }
+    return true;
+}
+
+static void append_package(Loading *loading, Package *p) {
+    Program *program = loading->program;
+    p->index = program->package_count++;
+    *loading->tail = p;
+    loading->tail = &p->next;
+    if (p->manifest.state == MANIFEST_READ && !strcmp(p->manifest.name, core_name)) {
+        program->core = p;
+    }
+}
+
+static PackageRole role_of(const Loading *loading, const Package *p) {
+    for (const Request *r = loading->requests; r; r = r->next) {
+        if (same_folder(&r->folder, &p->folder)) {
+            return ROLE_BUILT;
+        }
+    }
+    const char *name = p->manifest.name;
+    return name && loading->proven && !strcmp(name, loading->proven) ? ROLE_PROVEN
+                                                                     : ROLE_DEPENDENCY;
+}
+
+static bool read_package(Loading *loading, PackageNode *node) {
+    const Graph *graph = loading->graph;
+    Package *p = &node->package;
+    if (node->unread.length) {
+        append(graph->told, (Text){.data = node->unread.data, .length = node->unread.length});
+        return false;
+    }
+    if (!read_modules(graph, p)) {
+        return false;
+    }
+    p->role = role_of(loading, p);
+    node->loaded = true;
+    append_package(loading, p);
+    return true;
+}
+
+// A package whose dependencies are being read, and the one to read next.
 typedef struct OpenPackage OpenPackage;
 struct OpenPackage {
     Package *package;
-    const Dependency *dependency;
+    const Dependency *next;
     Import **tail;
-    OpenPackage *parent;
+    OpenPackage *outer;
 };
-static bool cycle(Program *program, const OpenPackage *top, const Package *to) {
-    Buffer *msg = &program->diagnostics;
-    prefix(msg, to->manifest.syntax.file.path);
-    write_string(msg, "the package depends on itself: ");
-    Request *chain = NULL;
-    for (const OpenPackage *o = top; o->package != to; o = o->parent) {
-        Request *e = NEW(program->arena, Request, 1);
-        *e = (Request){.folder = o->package->folder, .next = chain};
-        chain = e;
-    }
-    const char *folder = *to->folder ? to->folder : ".";
-    write_path(msg, folder);
-    for (const Request *r = chain; r; r = r->next) {
-        write_string(msg, " -> ");
-        write_path(msg, *r->folder ? r->folder : ".");
-    }
-    write_string(msg, " -> ");
-    write_path(msg, folder);
-    write_string(msg, "\n");
-    return false;
+static OpenPackage *open_package(const Loading *loading, Package *package, OpenPackage *outer) {
+    // How many packages the longest way from it goes through is known once these are read.
+    package->depth = package == loading->program->core ? 0 : 1;
+    OpenPackage *open = NEW(loading->program->arena, OpenPackage, 1);
+    *open = (OpenPackage){.package = package,
+                          .next = package->manifest.dependencies,
+                          .tail = &package->imports,
+                          .outer = outer};
+    return open;
 }
 
-static Package *loaded(const Program *program, const char *real) {
-    for (Package *p = program->packages; p; p = p->next) {
-        if (!strcmp(real, p->real)) {
-            return p;
+// Tells of packages that depend on each other: `top`, and each around it as far as `to`.
+static bool cycle(const Graph *graph, const OpenPackage *top, const Package *to) {
+    typedef struct Step Step;
+    struct Step {
+        const Package *package;
+        const Step *next;
+    };
+    Arena *arena = graph->files->arena;
+    const Step last = {.package = to};
+    const Step *steps = &last;
+    for (const OpenPackage *o = top; o; o = o->package == to ? NULL : o->outer) {
+        Step *step = NEW(arena, Step, 1);
+        *step = (Step){.package = o->package, .next = steps};
+        steps = step;
+    }
+    Buffer reason = {.arena = arena};
+    write_string(&reason, "the package depends on itself: ");
+    for (const Step *s = steps; s; s = s->next) {
+        const char *folder = s->package->folder.shown;
+        write_string(&reason, *folder ? folder : ".");
+        write_string(&reason, s->next ? " -> " : "");
+    }
+    repeat(&reason, 0, 1);
+    return path_error(graph->told, to->manifest.syntax.file.path, reason.data);
+}
+
+// Reads a package that is not read, and what it depends on, depth first in the order that the
+// manifests have, which is the order in which what cannot be read is told.
+static bool load(Loading *loading, PackageNode *node) {
+    if (node->loaded) {
+        return true;
+    }
+    Program *program = loading->program;
+    if (!read_package(loading, node)) {
+        return false;
+    }
+    OpenPackage *open = open_package(loading, &node->package, NULL);
+    while (open) {
+        Package *from = open->package;
+        const Dependency *d = open->next;
+        if (!d) {
+            open = open->outer;
+            if (open && open->package->depth <= from->depth) {
+                open->package->depth = from->depth + 1;
+            }
+            continue;
+        }
+        open->next = d->next;
+        const Folder *base = d->shared ? &from->workspace->folder : &from->folder;
+        PackageNode *needed = graph_reached(loading->graph, base, d->path);
+        Package *to = &needed->package;
+        const bool was_read = needed->loaded;
+        if (was_read) {
+            for (const OpenPackage *o = open; o; o = o->outer) {
+                if (o->package == to) {
+                    return cycle(loading->graph, open, to);
+                }
+            }
+            if (from->depth <= to->depth) {
+                from->depth = to->depth + 1;
+            }
+        } else if (!read_package(loading, needed)) {
+            return false;
+        }
+        Import *import = NEW(program->arena, Import, 1);
+        *import = (Import){.dependency = d, .package = to};
+        *open->tail = import;
+        open->tail = &import->next;
+        if (!was_read) {
+            open = open_package(loading, to, open);
+        }
+    }
+    return true;
+}
+
+static void embed_core(Loading *loading) {
+    Arena *arena = loading->program->arena;
+    Package *p = NEW(arena, Package, 1);
+    *p = (Package){.folder.shown = core_name, .role = ROLE_EMBEDDED};
+    Module **tail = &p->modules;
+    for (size_t i = 0; i < sizeof core_files / sizeof *core_files; i++) {
+        const char *path = core_files[i].path;
+        Syntax syntax = {.arena = arena,
+                         .file =
+                             source_make(arena, join(arena, core_name, path), core_files[i].text)};
+        if (!i) {
+            p->manifest.syntax = syntax;
+            read_manifest(&p->manifest, PACKAGE, NULL);
+        } else {
+            const char *name =
+                copy_text(arena, (Text){.data = path + 4, .length = strlen(path) - 9});
+            tail = module_add(tail, syntax, name);
+        }
+    }
+    append_package(loading, p);
+}
+
+// Those asked for by one command are in one workspace.
+static const Workspace *asked_workspace(Graph *graph, const Request *requests) {
+    for (const Request *r = requests; r; r = r->next) {
+        const Workspace *ws = graph_package(graph, r->folder)->package.workspace;
+        if (ws) {
+            return ws;
         }
     }
     return NULL;
 }
-static const char *executable_name(const Manifest *manifest) {
-    return manifest->executable ? manifest->executable : strchr(manifest->name, '.') + 1;
-}
-static bool unique_executable(Program *program, const Package *package, const char *name) {
-    const Workspace *ws = package->workspace;
-    Arena *arena = program->arena;
-    for (const Entry *member = ws->manifest.members; member; member = member->next) {
-        const char *real = join(arena, ws->real, member->name);
-        if (!strcmp(real, package->real)) {
-            continue;
-        }
-        const char *folder = join(arena, ws->folder, member->name);
-        const char *main_path = join(arena, folder, "src/main.hype");
-        const PathKind kind = source_kind(program, main_path);
-        if (kind == PATH_ERROR) {
-            return fail(program, main_path, NULL);
-        }
-        if (kind == PATH_MISSING) {
-            continue;
-        }
-        const Package *found = loaded(program, real);
-        Manifest other = {0};
-        if (!found) {
-            const char *path = join(arena, folder, "package.hon");
-            if (source_kind(program, path) == PATH_MISSING) {
-                continue;
-            }
-            if (!read_file(program, path, &other.syntax)) {
-                return false;
-            }
-            if (!read_manifest(&other, MEMBER, &ws->manifest)) {
-                continue;
-            }
-        }
-        const Manifest *peer = found ? &found->manifest : &other;
-        if (strcmp(package->manifest.name, peer->name) != 0 &&
-            !strcmp(name, executable_name(peer))) {
-            Buffer *out = &program->diagnostics;
-            prefix(out, ws->manifest.syntax.file.path);
-            write_string(out, "the executables of `");
-            write_string(out, package->manifest.name);
-            write_string(out, "` and `");
-            write_string(out, peer->name);
-            write_string(out, "` are both `");
-            write_string(out, name);
-            write_string(out, "`: an `executable` in the manifest of one names it another way\n");
-            return false;
-        }
-    }
-    return true;
-}
-const char *destination(Program *program, const Package *package) {
-    Arena *arena = program->arena;
-    const char *folder = package->workspace ? package->workspace->folder : package->folder;
-    const char *name = executable_name(&package->manifest);
-    if (package->workspace && !unique_executable(program, package, name)) {
-        return NULL;
-    }
-    if (program->target.os == OS_WINDOWS) {
-        name = combine(arena, name, ".exe", "");
-    }
-    const char *target =
-        combine(arena, target_arch_name(program->target.arch), "-",
-                program->target.libc == MUSL ? "linux-musl" : target_os_name(program->target.os));
-    return join(arena, join(arena, join(arena, folder, "build"), target), name);
-}
-static void append_package(Program *program, Package *p) {
-    p->index = program->package_count++;
-    if (program->last) {
-        program->last->next = p;
-    } else {
-        program->packages = p;
-    }
-    program->last = p;
-    if (manifest_valid(&p->manifest) && p->manifest.name &&
-        !strcmp(p->manifest.name, "hype.core")) {
-        program->core = p;
-    }
-}
-// A folder with no `package.hon` may have a manifest of the form and the name before it.
-static bool told_old_manifest(Program *program, const char *folder) {
-    static const char *const names[] = {"package.hype", "workspace.hype"};
-    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
-        const char *path = join(program->arena, folder, names[i]);
-        if (source_kind(program, path) == PATH_FILE) {
-            fail(program, path,
-                 ("a manifest is a `package.hon` or a `workspace.hon`, as "
-                  "`Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`"));
-            return true;
-        }
-    }
-    return false;
-}
 
-static OpenPackage *open_package(Program *program, const char *folder, const char *real,
-                                 OpenPackage *parent) {
-    Arena *arena = program->arena;
-    Package *p = NEW(arena, Package, 1);
-    *p = (Package){.folder = folder, .real = real, .built = parent == NULL};
-    const char *path = join(arena, folder, "package.hon");
-    if (source_kind(program, path) == PATH_MISSING && told_old_manifest(program, folder)) {
-        return NULL;
-    }
-    if (!read_file(program, path, &p->manifest.syntax) ||
-        !workspace_of(program, folder, real, &p->workspace)) {
-        return NULL;
-    }
-    const Manifest *ws = p->workspace ? &p->workspace->manifest : NULL;
-    read_manifest(&p->manifest, ws ? MEMBER : PACKAGE, ws && manifest_valid(ws) ? ws : NULL);
-    p->proven = program->proven && p->manifest.name && !strcmp(p->manifest.name, program->proven);
-    if (!modules(program, p)) {
-        return NULL;
-    }
-    append_package(program, p);
-    OpenPackage *open = NEW(arena, OpenPackage, 1);
-    *open = (OpenPackage){.package = p,
-                          .dependency = p->manifest.dependencies,
-                          .tail = &p->imports,
-                          .parent = parent};
-    return open;
-}
-
-// The checker visits dependencies in stack order. Reading their manifests still
-// follows declaration order, including which path reports a failure first.
-static bool order_packages(Program *program) {
+// Puts each package after those that it depends on. None depends on itself, as that was told of.
+static void order_packages(Program *program) {
     typedef struct {
         Package *package;
         bool ready;
@@ -506,13 +353,11 @@ static bool order_packages(Program *program) {
         Visit visit = stack[--count];
         Package *p = visit.package;
         State *state = &states[p->index];
+        assert(visit.ready == (*state == OPEN));
         if (visit.ready) {
             *state = DONE;
             *tail = p;
             tail = &p->following;
-        } else if (*state == OPEN) {
-            arena_rewind(program->arena, mark);
-            return false;
         } else if (*state == NEW_PACKAGE) {
             *state = OPEN;
             stack[count++] = (Visit){.package = p, .ready = true};
@@ -523,129 +368,6 @@ static bool order_packages(Program *program) {
     }
     *tail = NULL;
     arena_rewind(program->arena, mark);
-    return true;
-}
-
-static bool load(Program *program, const char *folder) {
-    Arena *arena = program->arena;
-    const char *real = source_real(program, folder);
-    if (!real) {
-        return fail(program, folder, NULL);
-    }
-    Package *known = loaded(program, real);
-    if (known) {
-        known->built = true;
-        return true;
-    }
-    OpenPackage *open = open_package(program, shown(folder), real, NULL);
-    if (!open) {
-        return false;
-    }
-    while (open) {
-        const Dependency *d = open->dependency;
-        if (!d) {
-            open = open->parent;
-            continue;
-        }
-        open->dependency = d->next;
-        const Package *from = open->package;
-        const char *path = join(arena, d->shared ? from->workspace->folder : from->folder, d->path);
-        const char *resolved =
-            folder_at(program, d->shared ? from->workspace->real : from->real, d->path);
-        if (!resolved) {
-            return fail(program, path, NULL);
-        }
-        Package *to = loaded(program, resolved);
-        OpenPackage *next = open;
-        if (to) {
-            for (const OpenPackage *ancestor = open; ancestor; ancestor = ancestor->parent) {
-                if (ancestor->package == to) {
-                    return cycle(program, open, to);
-                }
-            }
-        } else {
-            next = open_package(program, shorten(program, path, resolved), resolved, open);
-            if (!next) {
-                return false;
-            }
-            to = next->package;
-        }
-        Import *import = NEW(arena, Import, 1);
-        *import = (Import){.dependency = d, .package = to, .next = NULL};
-        *open->tail = import;
-        open->tail = &import->next;
-        open = next;
-    }
-    return true;
-}
-
-static void embed_core(Program *program) {
-    Arena *arena = program->arena;
-    Package *p = NEW(arena, Package, 1);
-    *p = (Package){.folder = "hype.core", .real = "hype.core", .embedded = true};
-    Module **tail = &p->modules;
-    for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
-        const char *path = files[i].path;
-        Syntax syntax = {.arena = arena,
-                         .file = source_make(arena, join(arena, p->folder, path), files[i].text)};
-        if (!i) {
-            p->manifest.syntax = syntax;
-            read_manifest(&p->manifest, PACKAGE, NULL);
-        } else {
-            const char *name =
-                copy_text(arena, (Text){.data = path + 4, .length = strlen(path) - 9});
-            tail = module_add(tail, syntax, name);
-        }
-    }
-    append_package(program, p);
-}
-
-static bool load_workspace(Program *program, const Request *requests) {
-    for (const Request *r = requests; r; r = r->next) {
-        if (!load(program, r->folder)) {
-            return false;
-        }
-    }
-    if (program->core) {
-        return true;
-    }
-    for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
-        if (!manifest_valid(&ws->manifest)) {
-            continue;
-        }
-        bool active = false;
-        for (const Package *p = program->packages; p; p = p->next) {
-            if (p->built && p->workspace == ws) {
-                active = true;
-            }
-        }
-        if (!active) {
-            continue;
-        }
-        for (const Entry *m = ws->manifest.members; m; m = m->next) {
-            const char *folder = join(program->arena, ws->folder, m->name);
-            const char *path = join(program->arena, folder, "package.hon");
-            if (source_kind(program, path) == PATH_MISSING) {
-                continue;
-            }
-            Manifest candidate = {0};
-            if (!read_file(program, path, &candidate.syntax)) {
-                return false;
-            }
-            if (read_manifest(&candidate, MEMBER, NULL) && candidate.name &&
-                !strcmp(candidate.name, "hype.core")) {
-                if (!load(program, folder)) {
-                    return false;
-                }
-                if (program->core) {
-                    program->core->built = false;
-                }
-                return true;
-            }
-        }
-    }
-    embed_core(program);
-    return true;
 }
 
 static int by_rank(const void *a, const void *b) {
@@ -668,14 +390,7 @@ static void rank_packages(Program *program) {
     const ArenaMark mark = arena_mark(program->arena);
     Package **ranked = (Package **)NEW(program->arena, Package *, program->package_count);
     size_t count = 0;
-    // Each comes after what it depends on.
-    for (Package *p = program->first; p; p = p->following) {
-        p->depth = p == program->core ? 0 : 1;
-        for (const Import *edge = p->imports; edge; edge = edge->next) {
-            if (edge->package->depth >= p->depth) {
-                p->depth = edge->package->depth + 1;
-            }
-        }
+    for (Package *p = program->packages; p; p = p->next) {
         ranked[count++] = p;
     }
     qsort((void *)ranked, count, sizeof *ranked, by_rank);
@@ -684,83 +399,88 @@ static void rank_packages(Program *program) {
         ranked[i]->index = i;
         *tail = ranked[i];
         tail = &ranked[i]->next;
-        program->last = ranked[i];
     }
     *tail = NULL;
     arena_rewind(program->arena, mark);
 }
 
-bool load_packages(Program *program, const Request *requests) {
-    if (!load_workspace(program, requests)) {
-        return false;
+static bool has_workspace(const Program *program, const Workspace *workspace) {
+    for (const Workspace *ws = program->workspaces; ws; ws = ws->next) {
+        if (ws == workspace) {
+            return true;
+        }
     }
-    for (Workspace *w = program->workspaces; w; w = w->next) {
-        Import **tail = &w->shared;
-        for (const Dependency *d = w->manifest.dependencies; d; d = d->next) {
+    return false;
+}
+
+// The workspaces of the packages, each with those that its file sets options of. An unused
+// dependency need not exist.
+static void take_workspaces(Program *program, Graph *graph) {
+    Workspace **tail = &program->workspaces;
+    for (const Package *p = program->packages; p; p = p->next) {
+        Workspace *ws = p->workspace;
+        if (!ws || has_workspace(program, ws)) {
+            continue;
+        }
+        *tail = ws;
+        tail = &ws->next;
+        Import **shared = &ws->shared;
+        for (const Dependency *d = ws->manifest.dependencies; d; d = d->next) {
             if (!d->options) {
                 continue;
             }
-            // A workspace may configure a package built on its own. An unused
-            // dependency need not exist on disk.
-            const char *path = join(program->arena, w->folder, d->path);
-            const char *real = source_real(program, path);
-            Package *to = real ? loaded(program, real) : NULL;
-            if (to) {
-                *tail = NEW(program->arena, Import, 1);
-                **tail = (Import){.package = to, .dependency = d};
-                tail = &(*tail)->next;
+            PackageNode *node = graph_reached(graph, &ws->folder, d->path);
+            if (node->loaded) {
+                *shared = NEW(program->arena, Import, 1);
+                **shared = (Import){.package = &node->package, .dependency = d};
+                shared = &(*shared)->next;
             }
         }
     }
-    if (!order_packages(program)) {
+}
+
+bool load_packages(Program *program, Graph *graph, const Request *requests, const char *proven) {
+    Loading loading = {.program = program,
+                       .graph = graph,
+                       .requests = requests,
+                       .proven = proven,
+                       .tail = &program->packages};
+    // The package that every other sees is a member of the workspace of what is built, or the one
+    // that this compiler has.
+    PackageNode *core = NULL;
+    const Workspace *ws = asked_workspace(graph, requests);
+    if (ws && !graph_own(graph, ws, core_name, &core)) {
         return false;
     }
+    for (const Request *r = requests; r; r = r->next) {
+        if (!load(&loading, graph_package(graph, r->folder))) {
+            return false;
+        }
+    }
+    if (!program->core) {
+        if (!core) {
+            embed_core(&loading);
+        } else if (!load(&loading, core)) {
+            return false;
+        }
+    }
+    assert(program->core);
     rank_packages(program);
-    return order_packages(program);
+    order_packages(program);
+    take_workspaces(program, graph);
+    return true;
 }
 
-static void module_name(const Module *m) {
-    if (!strcmp(m->name, "core") || !strncmp(m->name, "core/", 5)) {
-        diagnose(m->syntax,
-                 (Problem){.place = AT_FILE,
-                           .text = "`core` starts a path in the package that every other one sees, "
-                                   "so no module of a package's own is named so"});
-        return;
-    }
-    for (const char *name = m->name; *name;) {
-        const size_t n = strcspn(name, "/");
-        const Text part = {.data = name, .length = n};
-        bool valid = n > 0 && keyword(part) == T_IDENT;
-        for (size_t i = 0; i < n; i++) {
-            const char c = name[i];
-            if (c != '_' && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
-                !(i && c >= '0' && c <= '9')) {
-                valid = false;
-            }
-        }
-        if (!valid) {
-            Arena *arena = m->syntax->arena;
-            diagnose(m->syntax,
-                     (Problem){.place = AT_FILE,
-                               .text = combine(arena, "`", copy_text(arena, part),
-                                               "` names no module: a file or a folder under `src` "
-                                               "is named as a name is written, and no keyword")});
-        }
-        name += n;
-        if (*name) {
-            name++;
-        }
-    }
-}
 bool report_errors(Program *program) {
     Buffer *out = &program->diagnostics;
-    for (Workspace *ws = program->workspaces; ws; ws = ws->next) {
-        report(&ws->manifest.syntax, out);
-    }
+    Workspace *ws = program->workspaces;
     for (Package *p = program->packages; p; p = p->next) {
+        if (ws && p->workspace == ws) {
+            report(&ws->manifest.syntax, out);
+            ws = ws->next;
+        }
         report(&p->manifest.syntax, out);
         for (Module *m = p->modules; m; m = m->next) {
-            module_name(m);
             if (m->syntax != &p->manifest.syntax) {
                 report(m->syntax, out);
             }

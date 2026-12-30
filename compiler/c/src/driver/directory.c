@@ -200,6 +200,12 @@ WriteError write_file(Arena *arena, const char *path, Text bytes, FileMode mode,
             return (WriteError){.path = parent, .number = errno};
         }
     }
+    // After a `/` nothing but a folder is named.
+    if (name.data[name.length]) {
+        ++counts->looked_up;
+        return (WriteError){.path = path,
+                            .number = path_kind(arena, path) == PATH_DIRECTORY ? EEXIST : ENOTDIR};
+    }
     ++counts->opened;
     ++counts->changed;
     counts->written_bytes += bytes.length;

@@ -533,8 +533,8 @@ static Function *start_entry(Checked *checked, Function *entry) {
         g.args[j].type = entry->start->implementations[j];
     }
     Function *called = instance(checked, entry, g);
-    if (test &&
-        (!entry->package->built || !test_present(entry) || tag_of(entry->node, R_KIND) != V_TEST)) {
+    if (test && (entry->package->role != ROLE_BUILT || !test_present(entry) ||
+                 tag_of(entry->node, R_KIND) != V_TEST)) {
         return NULL;
     }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
@@ -621,7 +621,7 @@ void start_entries(Checked *checked) {
     for (Package *p = checked->program->packages; p; p = p->next) {
         if (p->entry) {
             p->entry = start_entry(checked, p->entry);
-            if (p->built) {
+            if (p->role == ROLE_BUILT) {
                 checked->entry = p->entry;
             }
         }

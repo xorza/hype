@@ -366,7 +366,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     Item **next = &scope->first;
     for (const Node *n = nodes; n; n = n->next) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
-            if (!package->embedded) {
+            if (package->role != ROLE_EMBEDDED) {
                 check_markers(m, m->root, n);
             }
             continue;
@@ -414,7 +414,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (kind != LI_NONE) {
             lang->items[kind] = item;
         }
-        if (!package->embedded) {
+        if (package->role != ROLE_EMBEDDED) {
             check_markers(m, m->root, n);
         }
         *next = item;
@@ -477,7 +477,7 @@ void resolve(Checked *checked) {
         for (Module *m = p->modules; m; m = m->next) {
             imports(program, m);
             list_traits(m);
-            if (p->built) {
+            if (p->role == ROLE_BUILT) {
                 deprecated_blocks(m);
             }
         }

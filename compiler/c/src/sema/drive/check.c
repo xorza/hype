@@ -1,13 +1,16 @@
 #include "entry.h"
 #include "instantiate.h"
+#include "reach.h"
 #include "sema/borrowck/same_regions.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
+#include "sema/mir/mir.h"
 #include "sema/resolve/condition.h"
 #include "sema/resolve/context.h"
 #include "sema/resolve/traits.h"
+#include "sema/types/frame.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
 #include "sema/types/regions.h"
@@ -57,7 +60,7 @@ static void read_record(Checker *c, Item *item) {
     }
 }
 static void read_name(Checker *c, Item *item) {
-    if (!c->module->scope->package->embedded && type_name(item)) {
+    if (c->module->scope->package->role != ROLE_EMBEDDED && type_name(item)) {
         c->indirect = true;
         (void)named_type(c, item, item->node);
         c->indirect = false;
@@ -118,7 +121,7 @@ static void finish_declaration(Checker *c, Item *item) {
                            .text = combine(c->arena, "`", item->name,
                                            "` is too large: a value has less than 2^63 bytes")});
     }
-    if (!c->module->scope->package->embedded && item->node->kind == N_COMPTIME_LET &&
+    if (c->module->scope->package->role != ROLE_EMBEDDED && item->node->kind == N_COMPTIME_LET &&
         type_name(item)) {
         (void)named_type(c, item, item->node);
     }
@@ -139,7 +142,7 @@ bool check_declarations(Checked *checked) {
     Checker state = {.checked = checked, .arena = program->arena};
     Checker *c = &state;
     for (Package *p = program->packages; p; p = p->next) {
-        if (p->built) {
+        if (p->role == ROLE_BUILT) {
             ++checked->built;
         }
     }
@@ -218,7 +221,7 @@ bool check_declarations(Checked *checked) {
     const Lang builtins[] = {LI_RUNTIME_COPY, LI_PANIC_AT, LI_ASSERT_FAILED_AT, LI_SHOW_PIECE};
     for (size_t i = 0; i < sizeof(builtins) / sizeof(*builtins); i++) {
         const Item *item = checked->lang.items[builtins[i]];
-        if (item && item->module->scope->package->embedded) {
+        if (item && item->module->scope->package->role == ROLE_EMBEDDED) {
             signature(checked, item->value.function);
         }
     }
@@ -234,7 +237,7 @@ bool check_declarations(Checked *checked) {
     }
     return true;
 }
-void check_program(Checked *checked) {
+static void check_program(Checked *checked) {
     Checker state = {.checked = checked, .arena = checked->program->arena};
     Checker *c = &state;
     check_associated_regions(checked);
@@ -352,10 +355,20 @@ void check_body(Checked *checked, Function *f) {
     }
     if (!is_whole || before != c->syntax->error_count || f->calls_misread) {
         f->invalid = true;
-    } else if (!f->reflecting && !f->invalid && f->package->built) {
+    } else if (!f->reflecting && !f->invalid && f->package->role == ROLE_BUILT) {
         warn_unread_results(c);
     }
     f->checking = false;
     note_declaration(f, first);
     finish_body(checked, f);
+}
+void check_all(Checked *checked) {
+    check_program(checked);
+    lower(checked, checked->functions);
+    reach_program(checked);
+    for (Function *f = checked->functions; f; f = f->next) {
+        finalize_mir(checked, f, checked->program->arena);
+    }
+    lay_out_frames(checked);
+    check_effect_grants(checked->program);
 }

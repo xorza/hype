@@ -182,7 +182,7 @@ of_both! {
     a_name_that_is_no_text_is_told,
     a_package_that_cannot_be_read_says_which_file,
     a_name_that_starts_with_a_dot_is_no_module,
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     a_module_whose_name_is_no_text_is_told,
     #[cfg(unix)]
     a_link_is_no_module,
@@ -203,6 +203,8 @@ of_both! {
     a_program_is_found_among_the_members,
     what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path,
     a_member_lies_in_its_workspace,
+    what_no_program_needs_is_not_told_of,
+    what_cannot_be_read_is_told_in_one_order,
     a_manifest_is_read_as_the_format_says,
     a_program_is_the_same_with_a_test_and_without,
 }
@@ -281,6 +283,8 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
             ("pong", "the file exists already"),
             ("", "not a valid path"),
             ("pong/..", "not a valid path"),
+            ("pong/", "the file exists already"),
+            ("new/", "not a folder"),
         ] {
             let run = asked.run(
                 &above,
@@ -455,12 +459,30 @@ fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
 
 /// A file or a folder under `src` whose name is no UTF-8 is told of by the name as it can be shown, whatever the
 /// system gives before it, but one that starts with a `.` is passed over as any such name is.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt as _;
+    use std::ffi::OsString;
+    #[cfg(target_os = "linux")]
+    use std::os::unix::ffi::OsStringExt as _;
+    #[cfg(windows)]
+    use std::os::windows::ffi::OsStringExt as _;
 
-    for (nth, (name, is_folder, told)) in [
+    // Half a pair of surrogates, `H`, is three bytes that are none of UTF-8.
+    #[cfg(windows)]
+    let names = [
+        ("aH.hype", false, Some("src/a\u{fffd}\u{fffd}\u{fffd}.hype")),
+        ("bH", true, Some("src/b\u{fffd}\u{fffd}\u{fffd}")),
+        (".aH.hype", false, None),
+    ]
+    .map(|(name, is_folder, told)| {
+        let units = name.encode_utf16();
+        let units: Vec<u16> = units
+            .map(|it| if it == u16::from(b'H') { 0xd800 } else { it })
+            .collect();
+        (OsString::from_wide(&units), is_folder, told)
+    });
+    #[cfg(target_os = "linux")]
+    let names = [
         (&b"a\xff.hype"[..], false, Some("src/a\u{fffd}.hype")),
         (b"\xffnotes.txt", false, Some("src/\u{fffd}notes.txt")),
         // One for as much of a character as is there, and one for each byte that none starts with.
@@ -473,9 +495,8 @@ fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
         (b"b\xff", true, Some("src/b\u{fffd}")),
         (b".a\xff.hype", false, None),
     ]
-    .into_iter()
-    .enumerate()
-    {
+    .map(|(name, is_folder, told)| (OsString::from_vec(name.to_vec()), is_folder, told));
+    for (nth, (name, is_folder, told)) in names.into_iter().enumerate() {
         let folder = SCRATCH.folder(
             &asked.place(&format!("name_no_text_{nth}")),
             &[
@@ -483,7 +504,7 @@ fn a_module_whose_name_is_no_text_is_told(asked: Compiler) {
                 ("src/main.hype", b"fn main() { }\n"),
             ],
         );
-        let path = folder.join("src").join(OsStr::from_bytes(name));
+        let path = folder.join("src").join(&name);
         if is_folder {
             fs::create_dir(path).unwrap();
         } else {
@@ -851,10 +872,22 @@ fn what_cannot_be_told_is_a_failure(asked: Compiler) {
 
     use crate::run::ended_into;
 
-    let folder = SCRATCH.folder(&asked.place("full"), &[]);
+    let folder = SCRATCH.folder(
+        &asked.place("full"),
+        &[
+            ("package.hon", b"Package(name: \"mona.game\")"),
+            ("src/main.hype", RIGHT),
+        ],
+    );
     let full = || File::options().write(true).open("/dev/full").unwrap();
     let run = ended_into(asked.command().arg("--help"), &folder, full().into());
     assert_eq!(run.end, End::Status(1));
+    let mut dump = asked.command();
+    dump.args(["check", "--dump", "mir"]);
+    assert_eq!(
+        ended_into(&mut dump, &folder, full().into()),
+        gave(1, "", "<stdout>: error: no space left\n")
+    );
 }
 
 /// Has `link` lead to the folder `to`, both under `root`.
@@ -1231,6 +1264,110 @@ fn a_member_lies_in_its_workspace(asked: Compiler) {
     assert_not_loaded(asked, &root, "gone: error: ");
 }
 
+const RIGHT: &[u8] = b"fn main() { }\n";
+
+/// A program goes without what is wrong with a member that it does not take, and `check` takes them all.
+fn what_no_program_needs_is_not_told_of(asked: Compiler) {
+    // `core` is right alone, and takes what its workspace does not have.
+    let root = SCRATCH.folder(
+        &asked.place("not_needed"),
+        &[
+            (
+                "workspace.hon",
+                b"Workspace(members: (gone: \"gone\", a: \"a\", core: \"core\", b: \"b\"))",
+            ),
+            ("a/package.hon", b"Package(name: \"mona.a\")"),
+            ("a/src/main.hype", RIGHT),
+            ("b/package.hon", b"Package(name: \"mona.b\")"),
+            ("b/src/main.hype", RIGHT),
+            (
+                "core/package.hon",
+                b"Package(name: \"hype.core\", dependencies: (z: Workspace))",
+            ),
+            ("core/src/x.hype", b""),
+        ],
+    );
+    let silent = gave(0, "", "");
+    assert_eq!(asked.run(&root, &["build"]), silent);
+    let built = root.join("build").join(*HOST);
+    for package in ["a", "b"] {
+        fs::remove_file(built.join(executable_name(package, *HOST))).unwrap();
+    }
+    assert_eq!(asked.run(&root, &["check", "a"]), silent);
+    assert_not_loaded(asked, &root, "gone: error: ");
+
+    fs::write(
+        root.join("workspace.hon"),
+        "Workspace(members: (a: \"a\", core: \"core\"))",
+    )
+    .unwrap();
+    let wrong = "core/package.hon:1:43: error: ";
+    let run = asked.run(&root, &["check"]);
+    assert!(run.stderr.starts_with(wrong), "{run:?}");
+    assert_eq!(run.end, End::Status(1));
+}
+
+/// Manifests are read along the dependencies, and the modules of a package once all of them are found.
+fn what_cannot_be_read_is_told_in_one_order(asked: Compiler) {
+    let package = |name: &str, rest: &str| format!("Package(name: \"mona.{name}\"{rest})");
+    let root = SCRATCH.folder(
+        &asked.place("unread"),
+        &[
+            (
+                "a/package.hon",
+                package(
+                    "a",
+                    ", dependencies: (c: Path(\"../c\"), b: Path(\"../b\"))",
+                )
+                .as_bytes(),
+            ),
+            ("a/src/a.hype", b"\xff"),
+            ("a/src/in/b.hype", b"\xff"),
+            ("a/src/z.hype", b"\xff"),
+            ("c/package.hon", package("c", "").as_bytes()),
+            ("c/src/c.hype", b"\xff"),
+        ],
+    );
+    for (repaired, told) in [
+        ("a/src/a.hype", "a/src/a.hype: error: not UTF-8\n"),
+        ("a/src/z.hype", "a/src/z.hype: error: not UTF-8\n"),
+        ("a/src/in/b.hype", "a/src/in/b.hype: error: not UTF-8\n"),
+        ("c/src/c.hype", "c/src/c.hype: error: not UTF-8\n"),
+    ] {
+        assert_eq!(asked.run(&root, &["check", "a"]), gave(1, "", told));
+        fs::write(root.join(repaired), "").unwrap();
+    }
+    assert_eq!(
+        asked.run(&root, &["check", "a"]),
+        gave(1, "", "a/../b: error: no such file or folder\n")
+    );
+
+    // The file of a workspace comes before the first package that it lists.
+    let workspace =
+        |field: &str| format!("Workspace(members: (one: \"one\"), {field}: 1)\n").into_bytes();
+    let depends = package("one", ", dependencies: (two: Path(\"../../b/one\"))");
+    let root = SCRATCH.folder(
+        &asked.place("two_workspaces"),
+        &[
+            ("a/workspace.hon", &workspace("x")),
+            ("a/one/package.hon", depends.as_bytes()),
+            ("a/one/src/a.hype", b""),
+            ("b/workspace.hon", &workspace("y")),
+            ("b/one/package.hon", package("two", "").as_bytes()),
+            ("b/one/src/b.hype", b""),
+        ],
+    );
+    let field = |file: &str, name: &str| {
+        format!(
+            "{file}:1:34: error: there is no field of this name\n\
+             Workspace(members: (one: \"one\"), {name}: 1)\n                                 ^\n"
+        )
+    };
+    let run = asked.run(&root, &["check", "a/one"]);
+    let told = field("a/workspace.hon", "x") + &field("b/workspace.hon", "y");
+    assert_eq!(run, gave(1, "", &told));
+}
+
 /// A program holds none of its package's tests.
 fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
     let len = |name: &str, tests: &str| {
@@ -1441,6 +1578,11 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
         help.stdout
     );
     assert_eq!(asked.run(&folder, &["-h"]), help);
+    // It is what was asked for, whatever else the line has.
+    assert_eq!(asked.run(&folder, &["chek", "--help"]), help);
+    let of_check = asked.run(&folder, &["check", "--help"]);
+    assert_eq!(asked.run(&folder, &["chek", "check", "--help"]), of_check);
+    assert_ne!(of_check, help);
     if asked == Compiler::InHype {
         assert_eq!(asked.run(&folder, &["help"]), help);
     } else {

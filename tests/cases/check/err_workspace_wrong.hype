@@ -1,0 +1,16 @@
+//- package.hon
+Package(
+    name: "corpus.err_workspace_wrong",
+    dependencies: (lib: Path("lib")),
+)
+//- workspace.hon
+// What this file allows is not known, so it refuses nothing.
+Workspace(members: (here: "."), title: 1)
+//- src/main.hype
+fn main() { }
+//- lib/package.hon
+Package(
+    name: "corpus.lib",
+    has_unsafe: true,
+)
+//- lib/src/lib.hype

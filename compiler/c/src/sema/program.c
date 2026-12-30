@@ -2,12 +2,12 @@
 
 bool program_has_error(const Program *program) {
     for (const Workspace *ws = program->workspaces; ws; ws = ws->next) {
-        if (!manifest_valid(&ws->manifest)) {
+        if (ws->manifest.syntax.error_count) {
             return true;
         }
     }
     for (const Package *p = program->packages; p; p = p->next) {
-        if (!manifest_valid(&p->manifest)) {
+        if (p->manifest.syntax.error_count) {
             return true;
         }
         for (const Module *m = p->modules; m; m = m->next) {
@@ -19,5 +19,5 @@ bool program_has_error(const Program *program) {
     return false;
 }
 bool is_brought(const Package *package) {
-    return package->embedded || (package->proven && !package->built);
+    return package->role == ROLE_EMBEDDED || package->role == ROLE_PROVEN;
 }

@@ -1,0 +1,13 @@
+//- package.hon
+// A grant that nobody uses is told of where nothing is wrong, and a module here has no path.
+Package(
+    name: "corpus.err_module_names_first",
+    dependencies: (lib: Path("lib")),
+    allow_effects: (Net: ["corpus.lib"]),
+)
+//- src/main.hype
+fn main() { }
+//- src/my-file.hype
+//- lib/package.hon
+Package(name: "corpus.lib")
+//- lib/src/lib.hype

@@ -30,11 +30,7 @@ static char **host_environment(Arena *arena) {
         if (*s == L'=') {
             continue;
         }
-        environment[index] = win_utf8(arena, s);
-        if (!environment[index++]) {
-            FreeEnvironmentStringsW(block);
-            return NULL;
-        }
+        environment[index++] = win_utf8(arena, s);
     }
     FreeEnvironmentStringsW(block);
     environment[index] = NULL;

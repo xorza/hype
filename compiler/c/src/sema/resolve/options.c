@@ -89,7 +89,7 @@ static void set_option(Syntax *s, Package *p, const Entry *option) {
 
 static bool built_workspace(const Program *program, const Workspace *workspace) {
     for (const Package *p = program->packages; p; p = p->next) {
-        if (p->workspace == workspace && p->built) {
+        if (p->workspace == workspace && p->role == ROLE_BUILT) {
             return true;
         }
     }
@@ -104,7 +104,7 @@ void set_options(Program *program) {
             if (d->shared || !d->options) {
                 continue;
             }
-            if (!p->built) {
+            if (p->role != ROLE_BUILT) {
                 diagnose(
                     s,
                     (Problem){

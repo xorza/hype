@@ -199,7 +199,10 @@ const FOLDERS: [(&str, &[&str]); 8] = [
     ("manifest", &["syntax"]),
     ("sema", &["base", "manifest", "syntax", "target"]),
     ("codegen", &["base", "sema", "target"]),
-    ("driver", &["codegen", "sema", "source", "target"]),
+    (
+        "driver",
+        &["codegen", "manifest", "sema", "source", "syntax", "target"],
+    ),
 ];
 
 #[test]

@@ -1,36 +1,42 @@
 #include "command.h"
-#include "files.h"
 #include "prepare.h"
 #include "sema/mir/mir.h"
 #include <stdlib.h>
 
-static bool build(Arena *arena, const Command *command, const Request *requests, const char *output,
-                  Metrics *metrics) {
+static bool build(Memory *memory, const Command *command, const Request *requests,
+                  const char *output, Metrics *metrics) {
     for (const Request *r = requests; r; r = r->next) {
-        Arena own = {.memory = arena->memory};
-        Program program = {.arena = &own,
-                           .files = &metrics->files,
-                           .target = command->target,
-                           .proven = command->proven,
-                           .diagnostics = {.arena = &own}};
-        Checked checked = {.program = &program};
+        // Each is a program of its own, so an executable is the same bytes whether its package is
+        // built alone or with the others.
+        Arena arena = {.memory = memory};
+        Program program = {
+            .arena = &arena, .target = command->target, .diagnostics = {.arena = &arena}};
+        const Files files = {.arena = &arena, .counts = &metrics->files};
+        Graph graph = {.files = &files, .told = &program.diagnostics};
         const Request one = {.folder = r->folder};
-        bool ok = prepare_entry(&checked, &one, metrics);
+        Checked checked = {.program = &program};
+        bool ok = prepare_entry(
+            &checked, &(Asked){.graph = &graph, .requests = &one, .proven = command->proven},
+            metrics);
         if (ok) {
-            const char *path = output ? output : destination(&program, checked.entry->package);
+            const char *path =
+                output ? output : destination(&graph, checked.entry->package, program.target);
             ok = path && write_program(&checked, path, metrics);
         }
         ok = flush(&program.diagnostics) && ok;
-        arena_clear(&own);
+        arena_clear(&arena);
         if (!ok) {
             return false;
         }
     }
     return true;
 }
-static bool check_sources(Program *program, const Request *requests, Dump form, Metrics *metrics) {
+static bool print(Buffer *told, Text text) {
+    return host_write(host_stream(STANDARD_OUTPUT), text) || path_error(told, "<stdout>", NULL);
+}
+static bool check_sources(Program *program, const Asked *asked, Dump form, Metrics *metrics) {
     Checked checked = {.program = program, .discard_mir = form != DUMP_MIR};
-    if (!prepare(&checked, requests, metrics)) {
+    if (!prepare(&checked, asked, metrics)) {
         return false;
     }
     Buffer dump = {.arena = program->arena};
@@ -44,8 +50,7 @@ static bool check_sources(Program *program, const Request *requests, Dump form, 
     case DUMP_NONE:
         return true;
     }
-    return host_write(host_stream(STANDARD_OUTPUT),
-                      (Text){.data = dump.data, .length = dump.length});
+    return print(&program->diagnostics, (Text){.data = dump.data, .length = dump.length});
 }
 static int compile(Arena *arena, HostArguments args) {
     Command command = {0};
@@ -62,11 +67,10 @@ static int compile(Arena *arena, HostArguments args) {
     }
 
     Metrics metrics = metrics_start(arena->memory);
-    Program program = {.arena = arena,
-                       .files = &metrics.files,
-                       .target = command.target,
-                       .proven = command.proven,
-                       .diagnostics = {.arena = arena}};
+    Program program = {.arena = arena, .target = command.target, .diagnostics = {.arena = arena}};
+    Buffer *told = &program.diagnostics;
+    Files files = {.arena = arena, .counts = &metrics.files};
+    Graph graph = {.files = &files, .told = told};
     const char *path = host_path(arena, command.package);
     const char *output = command.kind == COMMAND_BUILD && command.options.output
                              ? host_path(arena, command.options.output)
@@ -76,17 +80,18 @@ static int compile(Arena *arena, HostArguments args) {
                                                               : ALL_PROGRAMS;
     Request *requests = NULL;
     const bool is_given = command.kind == COMMAND_CHECK && command.options.check.is_given;
-    bool ok = !is_given || take_given(&program);
-    ok = ok && packages_for(&program, path, selection, &requests);
+    bool ok = !is_given || take_given(&files, told);
+    ok = ok && packages_for(&graph, path, selection, &requests);
     if (ok) {
+        const Asked asked = {.graph = &graph, .requests = requests, .proven = command.proven};
         ok = command.kind == COMMAND_CHECK
-                 ? check_sources(&program, requests, command.options.check.dump, &metrics)
-                 : build(arena, &command, requests, output, &metrics);
+                 ? check_sources(&program, &asked, command.options.check.dump, &metrics)
+                 : build(arena->memory, &command, requests, output, &metrics);
     }
     if (command.is_measured) {
-        metrics_tell(&metrics, &program.diagnostics);
+        metrics_tell(&metrics, told);
     }
-    return flush(&program.diagnostics) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
+    return flush(told) && ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 int main(int argc, char **argv) {
     return drive(argc, argv, compile);

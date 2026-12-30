@@ -52,66 +52,98 @@ size_t cells(uint32_t code) {
     return 1;
 }
 
-static size_t group(const char *data, size_t *i, size_t end) {
-    const size_t width = cells(scalar(data, i));
-    while (*i < end) {
-        size_t next = *i;
-        if (cells(scalar(data, &next))) {
-            break;
-        }
-        *i = next;
+// What is drawn in one place: a character and those after it that have no cell.
+typedef struct {
+    size_t start, end, cells;
+} Group;
+
+// The group that starts at `at`, which is before the end of the line.
+static Group group_after(const char *data, Span line, size_t at) {
+    Group group = {.start = at};
+    group.cells = cells(scalar(data, &at));
+    group.end = at;
+    while (at < line.end && !cells(scalar(data, &at))) {
+        group.end = at;
     }
-    return width;
+    return group;
 }
 
-static void excerpt(const char *data, Span line, Span span, Buffer *out) {
-    enum { MAX_CELLS = 140, PART = MAX_CELLS - 6 };
-    size_t total = 0, before = 0, marked = 0;
-    for (size_t i = line.start; i < line.end;) {
-        const size_t start = i;
-        const size_t w = group(data, &i, line.end);
-        total += w;
-        if (i <= span.start) {
-            before += w;
-        } else if (start < span.end) {
-            marked += w;
+// The group that ends at `at`, which is after the start of the line.
+static Group group_before(const char *data, Span line, size_t at) {
+    Group group = {.start = at, .end = at};
+    do {
+        do {
+            --group.start;
+        } while (((unsigned char)data[group.start] & 192U) == 128);
+        size_t next = group.start;
+        group.cells = cells(scalar(data, &next));
+    } while (!group.cells && group.start > line.start);
+    return group;
+}
+
+// Shows a line with a caret below each cell of what is marked, or of a long one the part that has
+// it. What is read of the line is no more than prints, as one may have an error in each word.
+static void excerpt(const char *data, Span line, Span marked, Buffer *out) {
+    static const char cut[] = "...";
+    enum { COLUMNS = 140, CUT = sizeof cut - 1, PART = COLUMNS - 2 * CUT };
+    size_t start = marked.start < line.end ? marked.start : line.end;
+    if (start < line.end) {
+        // From within a group, its start.
+        scalar(data, &start);
+        start = group_before(data, line, start).start;
+    }
+    size_t before = 0, after = 0, carets = 0;
+    for (size_t at = start; at > line.start && before <= COLUMNS;) {
+        const Group group = group_before(data, line, at);
+        before += group.cells;
+        at = group.start;
+    }
+    for (size_t at = start; at < line.end && after <= COLUMNS;) {
+        const Group group = group_after(data, line, at);
+        carets += group.start < marked.end ? group.cells : 0;
+        after += group.cells;
+        at = group.end;
+    }
+    // How many cells print on each side of the start of what is marked.
+    size_t left = before, right = after;
+    if (before + after > COLUMNS) {
+        const size_t most = carets < PART ? carets : PART;
+        const size_t gap = (PART - (most ? most : 1)) / 2;
+        const size_t least = after < PART ? PART - after : 0;
+        left = before < gap ? before : gap;
+        left = left > least ? left : least;
+        right = PART - left;
+    }
+    // A character that the part cuts in two is left out.
+    size_t first = start, last = start, lead = 0, shown = 0;
+    while (first > line.start) {
+        const Group group = group_before(data, line, first);
+        if (lead + group.cells > left) {
+            break;
         }
+        lead += group.cells;
+        first = group.start;
     }
-    size_t left = 0, right = total;
-    if (total > MAX_CELLS) {
-        const size_t shown = marked > PART ? PART : (marked ? marked : 1);
-        const size_t gap = (PART - shown) / 2;
-        left = before > gap ? before - gap : 0;
-        if (left > total - PART) {
-            left = total - PART;
+    while (last < line.end) {
+        const Group group = group_after(data, line, last);
+        if (shown + group.cells > right) {
+            break;
         }
-        right = left + PART;
+        shown += group.cells;
+        last = group.end;
     }
-    if (left) {
-        write_string(out, "...");
+    if (before > left) {
+        write_string(out, cut);
+        lead += CUT;
     }
-    size_t first = 0, last = 0, at = 0;
-    for (size_t i = line.start; i < line.end;) {
-        const size_t start = i;
-        const size_t width = group(data, &i, line.end);
-        if (at >= left && at + width <= right) {
-            if (!last) {
-                first = at;
-            }
-            last = at + width;
-            append_visible(out, (Text){.data = data + start, .length = i - start}, TAB);
-        }
-        at += width;
-    }
-    if (right < total) {
-        write_string(out, "...");
+    append_visible(out, (Text){.data = data + first, .length = last - first}, TAB);
+    if (after > right) {
+        write_string(out, cut);
     }
     write_string(out, "\n");
-    repeat(out, ' ', (left ? 3U : 0U) + before - first);
-    if (marked > last - before) {
-        marked = last - before;
-    }
-    repeat(out, '^', marked ? marked : 1);
+    repeat(out, ' ', lead);
+    carets = carets < shown ? carets : shown;
+    repeat(out, '^', carets ? carets : 1);
     write_string(out, "\n");
 }
 

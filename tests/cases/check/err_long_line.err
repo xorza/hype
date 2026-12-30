@@ -1,0 +1,12 @@
+src/lib.hype:4:22: error: `first` is not declared
+fn near() { take("", first, "世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    ...
+                     ^^^^^
+src/lib.hype:5:104: error: `second` is not declared
+...é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    ", second, "世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é...
+                                                                   ^^^^^^
+src/lib.hype:6:141: error: `third` is not declared
+...世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    世́é    ", third, "") }
+                                                                                                                             ^^^^^
+src/lib.hype:7:24: error: `wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww` is not declared
+...wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww...
+   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

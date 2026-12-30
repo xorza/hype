@@ -1,0 +1,3 @@
+workspace.hon:2:33: error: there is no field of this name
+Workspace(members: (here: "."), title: 1)
+                                ^^^^^

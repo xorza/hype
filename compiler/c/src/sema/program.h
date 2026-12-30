@@ -21,23 +21,36 @@ struct Import {
     Package *package;
     Import *next;
 };
+// As a reader is shown it, and its one path from the root, or null where there is no folder.
+typedef struct {
+    const char *shown, *real;
+} Folder;
 typedef struct Workspace Workspace;
 struct Workspace {
-    const char *folder;
-    const char *real;
+    Folder folder;
     Manifest manifest;
     Import *shared;
     Workspace *next;
 };
+// What a package is in a program for.
+typedef enum {
+    ROLE_DEPENDENCY,
+    // It is asked for, so all of it is checked.
+    ROLE_BUILT,
+    // The dependency that `--proven` names.
+    ROLE_PROVEN,
+    // The `core` that the compiler has.
+    ROLE_EMBEDDED
+} PackageRole;
 struct Package {
-    const char *folder, *real;
+    Folder folder;
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
     struct Function *entry;
     struct EffectUse *effect_uses;
     Import *imports;
-    bool built, embedded, proven;
+    PackageRole role;
     size_t index;
     // How many packages the longest way from it goes through, `core` left out.
     size_t depth;
@@ -46,16 +59,13 @@ struct Package {
 typedef struct {
     Arena *arena;
     Target target;
+    // Those that list a package of the program, in the order of the first that each lists.
     Workspace *workspaces;
-    Package *packages, *core, *first, *last;
+    // In the order of their ranks by `next`, and by `following` from `first` on each after those
+    // that it depends on.
+    Package *packages, *core, *first;
     struct Taken *taken;
     size_t package_count;
-    // What `driver/files.c` reads instead of the current folder.
-    const struct Given *given;
-    // What the driver counts of the disk.
-    struct FileCounts *files;
-    // The name of the package that `--proven` gives, or none.
-    const char *proven;
     Buffer diagnostics;
 } Program;
 

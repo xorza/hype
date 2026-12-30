@@ -9,7 +9,7 @@ struct FileSlot {
     union {
         HostFile file;
         const char *path;
-        Folder folder;
+        OpenFolder folder;
     } as;
 };
 
@@ -196,7 +196,7 @@ uint64_t read_folder(System *io, const char *path) {
     if (!slot) {
         return 0;
     }
-    slot->as.folder = (Folder){0};
+    slot->as.folder = (OpenFolder){0};
     if (!directory_entries(&slot->data, path, &slot->as.folder.entries)) {
         path_error(io, path);
         arena_clear(&slot->data);
@@ -205,7 +205,7 @@ uint64_t read_folder(System *io, const char *path) {
     slot->kind = SLOT_FOLDER;
     return descriptor(io, slot);
 }
-Folder *opened_folder(System *io, uint64_t file) {
+OpenFolder *opened_folder(System *io, uint64_t file) {
     FileSlot *slot = opened(io, file);
     if (!slot || slot->kind != SLOT_FOLDER) {
         fail_call(io, IO_NOT_FOLDER);

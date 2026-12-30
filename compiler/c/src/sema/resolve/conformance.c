@@ -160,7 +160,7 @@ static bool already_iterates(Checker *c, const Implementation *impl) {
 
 static void insert_impl(Checker *c, Implementation *impl) {
     Trait *trait = impl->header.trait;
-    if (!impl->module->scope->package->embedded) {
+    if (impl->module->scope->package->role != ROLE_EMBEDDED) {
         check_overlap(c, impl);
     }
     *trait->impl_tail = impl;
@@ -186,7 +186,7 @@ void resolve_impls(Checker *c) {
         Implementation *impl = *link;
         c->module = impl->module;
         c->syntax = impl->module->syntax;
-        if (!impl->module->scope->package->embedded && !allowed(c, impl)) {
+        if (impl->module->scope->package->role != ROLE_EMBEDDED && !allowed(c, impl)) {
             reject_impl(link);
             continue;
         }
@@ -203,7 +203,7 @@ void resolve_impls(Checker *c) {
         if (impl->header.trait->lang == LI_INTO_ITERATOR) {
             c->module = impl->module;
             c->syntax = impl->module->syntax;
-            if (!impl->module->scope->package->embedded && already_iterates(c, impl)) {
+            if (impl->module->scope->package->role != ROLE_EMBEDDED && already_iterates(c, impl)) {
                 reject_impl(link);
                 continue;
             }

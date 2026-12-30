@@ -49,10 +49,12 @@ add_library(compiler OBJECT
     src/driver/files.c
     src/driver/folder.c
     src/driver/given.c
+    src/driver/graph.c
     src/driver/input.c
     src/driver/metrics.c
     src/driver/prepare.c
     src/driver/program.c
+    src/driver/programs.c
     src/manifest/manifest.c
     src/sema/borrowck/access.c
     src/sema/borrowck/kept_pointers.c

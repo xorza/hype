@@ -10,7 +10,7 @@ static void mac_stat(System *io, HostInfo info, Word dest) {
     fill_bytes(io, dest, (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 static void next_entry(System *io, const Word *args) {
-    Folder *folder = opened_folder(io, number(io, args[0]));
+    OpenFolder *folder = opened_folder(io, number(io, args[0]));
     if (!folder) {
         return;
     }

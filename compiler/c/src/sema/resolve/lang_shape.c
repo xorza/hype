@@ -778,7 +778,7 @@ void check_lang_shapes(Checked *checked) {
     bool valid = true;
     for (Lang which = LI_OPTION; which < LI_COUNT; ++which) {
         const Item *item = checked->lang.items[which];
-        if (!item || item->module->scope->package->embedded) {
+        if (!item || item->module->scope->package->role == ROLE_EMBEDDED) {
             continue;
         }
         Syntax *s = item->module->syntax;

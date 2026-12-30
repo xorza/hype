@@ -1,0 +1,10 @@
+//- package.hon
+Package(name: "corpus.err_long_line")
+//- src/lib.hype
+// What is shown of a line is the part around each error, by what a character takes to print.
+fn take(before: &Str, x: u8, after: &Str) { }
+
+fn near() { take("", first, "世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	") }
+fn middle() { take("世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	", second, "世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	") }
+fn far() { take("世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	世́é	", third, "") }
+fn marked() { take("", wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww, "") }

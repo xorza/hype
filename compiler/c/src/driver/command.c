@@ -243,11 +243,11 @@ static void unknown(Line *line, const char *name, const char *prefix, const char
     }
 }
 
-static bool choose(Line *line, const char *word) {
+static void choose(Line *line, const char *word) {
     for (size_t i = 1; i < COMMAND_COUNT; ++i) {
         if (!strcmp(word, commands[i].name)) {
             line->kind = (CommandKind)i;
-            return true;
+            return;
         }
     }
     if (first_error(line)) {
@@ -258,7 +258,6 @@ static bool choose(Line *line, const char *word) {
         }
         unknown(line, word, "", known, count);
     }
-    return false;
 }
 
 static Option named(Line *line, const char *name) {
@@ -347,8 +346,8 @@ static Option read_line(Line *line, int argc, char **argv) {
         if (!is_option(arg)) {
             if (line->kind != COMMAND_NONE) {
                 (void)place(line, arg);
-            } else if (!choose(line, arg)) {
-                return NO_OPTION;
+            } else {
+                choose(line, arg);
             }
             continue;
         }

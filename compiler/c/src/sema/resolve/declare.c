@@ -93,7 +93,7 @@ const char *module_path(Arena *arena, const Module *module) {
 const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
     const Package *package = module->scope->package;
     const char *path = module_path(arena, module);
-    return !package->manifest.name || (checked->built == 1 && package->built)
+    return !package->manifest.name || (checked->built == 1 && package->role == ROLE_BUILT)
                ? path
                : combine(arena, package->manifest.name, "/", path);
 }

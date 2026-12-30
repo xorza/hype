@@ -590,7 +590,7 @@ void dump_bodies(const Dumped *dumped, Buffer *out, DumpBody *dump) {
     Buffer *bodies = NEW(out->arena, Buffer, count);
     count = 0;
     for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (f->package->built ||
+        if (f->package->role == ROLE_BUILT ||
             (f->package != checked->program->core && !is_brought(f->package))) {
             bodies[count] = (Buffer){.arena = out->arena};
             dump(dumped, &bodies[count++], f);
@@ -614,7 +614,7 @@ void write_location(Buffer *out, const Function *f, const Expr *at) {
     for (size_t i = file->lines[line]; i < offset; col++) {
         (void)scalar(file->text.data, &i);
     }
-    if (!f->package->built || f->module->scope->checked->built != 1) {
+    if (f->package->role != ROLE_BUILT || f->module->scope->checked->built != 1) {
         write_string(out, f->package->manifest.name);
         write_string(out, "/");
     }

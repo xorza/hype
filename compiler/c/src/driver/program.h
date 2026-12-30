@@ -1,14 +1,10 @@
 #pragma once
-#include "sema/program.h"
+#include "programs.h"
 
-typedef struct Request Request;
-struct Request {
-    const char *folder;
-    Request *next;
-};
-typedef enum { ALL_PACKAGES, ALL_PROGRAMS, ONE_PROGRAM } Selection;
 Text core_version(void);
-bool packages_for(Program *program, const char *folder, Selection selection, Request **out);
-const char *destination(Program *program, const Package *package);
-bool load_packages(Program *program, const Request *requests);
+// Reads the files of the packages that are asked for and of all that they depend on, `proven` among
+// them, which is known to be right. False where one cannot be read, which is told.
+bool load_packages(Program *program, Graph *graph, const Request *requests, const char *proven);
+// Appends what is wrong in the program, in the order of its files, and says whether that is an
+// error.
 bool report_errors(Program *program);

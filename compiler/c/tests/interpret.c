@@ -6,7 +6,10 @@
 
 static int run(Arena *arena, HostArguments args) {
     Metrics metrics = metrics_start(arena->memory);
-    Program program = {.arena = arena, .files = &metrics.files, .diagnostics = {.arena = arena}};
+    Program program = {.arena = arena, .diagnostics = {.arena = arena}};
+    Files files = {.arena = arena, .counts = &metrics.files};
+    Graph graph = {.files = &files, .told = &program.diagnostics};
+    const char *proven = NULL;
     bool has_target = host_target(&program.target);
     bool is_given = false;
     // One check is of the executable too, which is written where `build` writes it.
@@ -30,13 +33,13 @@ static int run(Arena *arena, HostArguments args) {
         if (is_target) {
             has_target = target_parse(args.values[first], &program.target);
         } else {
-            program.proven = args.values[first];
+            proven = args.values[first];
         }
     }
     if (!has_target) {
         return EXIT_USAGE;
     }
-    if (is_given && !take_given(&program)) {
+    if (is_given && !take_given(&files, graph.told)) {
         return flush(&program.diagnostics) ? EXIT_USAGE : EXIT_FAILURE;
     }
     const char *folder = ".";
@@ -52,9 +55,11 @@ static int run(Arena *arena, HostArguments args) {
     Request *requests = NULL;
     Checked checked = {.program = &program};
     int status = EXIT_FAILURE;
-    if (packages_for(&program, folder, ONE_PROGRAM, &requests) &&
-        prepare_entry(&checked, requests, &metrics)) {
-        const char *path = is_built ? destination(&program, checked.entry->package) : NULL;
+    if (packages_for(&graph, folder, ONE_PROGRAM, &requests) &&
+        prepare_entry(&checked, &(Asked){.graph = &graph, .requests = requests, .proven = proven},
+                      &metrics)) {
+        const char *path =
+            is_built ? destination(&graph, checked.entry->package, program.target) : NULL;
         if (!is_built || (path && write_program(&checked, path, &metrics))) {
             // The program under test must see even arguments that are not UTF-8.
             const HostArguments rest = {.count = args.count - first, .values = args.values + first};

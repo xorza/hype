@@ -112,17 +112,18 @@ bool win_error(DWORD error) {
 }
 
 char *win_utf8(Arena *arena, const wchar_t *str) {
-    const int length = WideCharToMultiByte(CP_UTF8, 0, str, -1, NULL, 0, NULL, NULL);
-    if (!length) {
-        errno = EILSEQ;
-        return NULL;
+    Buffer out = {.arena = arena};
+    for (size_t i = 0; str[i]; i++) {
+        uint32_t code = (uint32_t)str[i];
+        const uint32_t next = (uint32_t)str[i + 1];
+        if ((code & 0xfc00U) == 0xd800 && (next & 0xfc00U) == 0xdc00) {
+            code = 0x10000 + ((code & 0x3ffU) << 10U) + (next & 0x3ffU);
+            i++;
+        }
+        write_scalar(&out, code);
     }
-    char *name = NEW(arena, char, (size_t)length);
-    if (!WideCharToMultiByte(CP_UTF8, 0, str, -1, name, length, NULL, NULL)) {
-        errno = EILSEQ;
-        return NULL;
-    }
-    return name;
+    repeat(&out, 0, 1);
+    return out.data;
 }
 
 HostArguments host_arguments(Arena *arena, int argc, char **argv) {
@@ -138,10 +139,6 @@ HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     char **args = (char **)NEW(arena, char *, (size_t)argc + 1);
     for (int i = 0; i < argc; i++) {
         args[i] = win_utf8(arena, wide[i]);
-        if (!args[i]) {
-            LocalFree((void *)wide);
-            return (HostArguments){0};
-        }
     }
     args[argc] = NULL;
     LocalFree((void *)wide);
@@ -183,25 +180,25 @@ PathRoot path_root(const char *path) {
 // A UNC volume replaces its two leading slashes with \\?\UNC\.
 enum { UNC_EXTRA = 6 };
 
+// Of a text that is UTF-8 or of `win_utf8`.
 static wchar_t *wide_text(Arena *arena, const char *path) {
-    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
-    if (!count) {
-        errno = EILSEQ;
-        return NULL;
+    wchar_t *name = NEW(arena, wchar_t, strlen(path) + 1);
+    size_t count = 0;
+    for (size_t i = 0; path[i];) {
+        const uint32_t code = scalar(path, &i);
+        if (code < 0x10000) {
+            name[count++] = (wchar_t)code;
+        } else {
+            name[count++] = (wchar_t)(0xd800 + ((code - 0x10000) >> 10U));
+            name[count++] = (wchar_t)(0xdc00 + (code & 0x3ffU));
+        }
     }
-    wchar_t *name = NEW(arena, wchar_t, (size_t)count);
-    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, name, count)) {
-        errno = EILSEQ;
-        return NULL;
-    }
+    name[count] = 0;
     return name;
 }
 
 wchar_t *win_full_name(Arena *arena, const char *path) {
     wchar_t *name = wide_text(arena, *path ? path : ".");
-    if (!name) {
-        return NULL;
-    }
     const DWORD size = GetFullPathNameW(name, 0, NULL, NULL);
     if (!size) {
         win_error(GetLastError());
@@ -323,9 +320,7 @@ const char *canonical(Arena *arena, const char *path) {
         result += 4;
     }
     char *text = win_utf8(arena, result);
-    if (text) {
-        normalize(text);
-    }
+    normalize(text);
     return text;
 }
 
@@ -342,12 +337,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     }
     do {
         if (wcscmp(data.cFileName, L".") != 0 && wcscmp(data.cFileName, L"..") != 0) {
-            const char *name = win_utf8(arena, data.cFileName);
-            if (!name) {
-                FindClose(it);
-                return false;
-            }
-            directory_add(arena, dir, name);
+            directory_add(arena, dir, win_utf8(arena, data.cFileName));
         }
     } while (FindNextFileW(it, &data));
     const DWORD error = GetLastError();

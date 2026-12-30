@@ -1,8 +1,7 @@
 #include "prepare.h"
 #include "codegen/image.h"
-#include "sema/drive/reach.h"
 #include "sema/mir/mir.h"
-#include "sema/types/frame.h"
+#include <errno.h>
 #include <stdlib.h>
 
 // For what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.
@@ -56,10 +55,10 @@ static bool told(const Checked *checked) {
     }
     return true;
 }
-bool prepare(Checked *checked, const Request *requests, Metrics *metrics) {
+bool prepare(Checked *checked, const Asked *asked, Metrics *metrics) {
     Program *program = checked->program;
     stage_begin(metrics, STAGE_LOAD);
-    if (!load_packages(program, requests)) {
+    if (!load_packages(program, asked->graph, asked->requests, asked->proven)) {
         return false;
     }
     stage_begin(metrics, STAGE_DECLARE);
@@ -68,28 +67,20 @@ bool prepare(Checked *checked, const Request *requests, Metrics *metrics) {
         return false;
     }
     stage_begin(metrics, STAGE_CHECK);
-    check_program(checked);
-    lower(checked, checked->functions);
-    reach_program(checked);
-    for (Function *f = checked->functions; f; f = f->next) {
-        finalize_mir(checked, f, program->arena);
-    }
-    lay_out_frames(checked);
-    check_effect_grants(program);
+    check_all(checked);
     metrics_checked(metrics, checked);
     return !report_errors(program) && told(checked) && flush(&program->diagnostics);
 }
 
-bool prepare_entry(Checked *checked, const Request *requests, Metrics *metrics) {
-    if (!prepare(checked, requests, metrics)) {
+bool prepare_entry(Checked *checked, const Asked *asked, Metrics *metrics) {
+    if (!prepare(checked, asked, metrics)) {
         return false;
     }
     if (!checked->entry) {
         Program *program = checked->program;
-        write_path(&program->diagnostics,
-                   join(program->arena, program->packages->folder, "src/main.hype"));
-        write_string(&program->diagnostics, ": error: no `fn main`\n");
-        return false;
+        const char *folder = program->packages->folder.shown;
+        return path_error(&program->diagnostics, join(program->arena, folder, "src/main.hype"),
+                          "no `fn main`");
     }
     lower_runs(checked);
     return true;
@@ -98,15 +89,11 @@ bool prepare_entry(Checked *checked, const Request *requests, Metrics *metrics) 
 bool write_program(Checked *checked, const char *path, Metrics *metrics) {
     Program *program = checked->program;
     if (!file_name(path).length) {
-        write_path(&program->diagnostics, path);
-        write_string(&program->diagnostics, ": error: not a valid path\n");
-        return false;
+        return path_error(&program->diagnostics, path, "not a valid path");
     }
     ++metrics->files.looked_up;
     if (path_kind(program->arena, path) == PATH_OTHER) {
-        write_path(&program->diagnostics, path);
-        write_string(&program->diagnostics, ": error: is no file\n");
-        return false;
+        return path_error(&program->diagnostics, path, "is no file");
     }
     Buffer image = {.arena = program->arena};
     stage_begin(metrics, STAGE_ENCODE);
@@ -118,11 +105,8 @@ bool write_program(Checked *checked, const char *path, Metrics *metrics) {
         write_file(program->arena, path, (Text){.data = image.data, .length = image.length},
                    EXECUTABLE_FILE, &metrics->files);
     if (error.path) {
-        write_path(&program->diagnostics, error.path);
-        write_string(&program->diagnostics, ": error: ");
-        io_reason(&program->diagnostics, error.number);
-        write_string(&program->diagnostics, "\n");
-        return false;
+        errno = error.number;
+        return path_error(&program->diagnostics, error.path, NULL);
     }
     return true;
 }

@@ -579,7 +579,7 @@ void lay_out_frames(Checked *checked) {
     if (!right && checked->several) {
         frames.quiet = false;
         for (const Package *p = checked->program->first; p; p = p->following) {
-            if (p->built) {
+            if (p->role == ROLE_BUILT) {
                 forget(&frames);
                 frames.package = p;
                 for (Function *f = walk_package(&frames, p); f; f = f->next_walked) {
