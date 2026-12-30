@@ -504,7 +504,14 @@ impl PackageGraph {
         mut members: Vec<usize> = Vec.new(heap)
         for path in self.member_paths(place) {
             let node = self.reach_from(Stated.Workspace(place), path.as_str())
-            if !(self.nodes[node].file is .Unread(_)) && self.nodes[node].workspace != Some(place) {
+            let own = member_folder(
+                heap,
+                self.workspaces[place].folder.real.as_str(),
+                path.as_str(),
+            )
+            let package = &self.nodes[node]
+            let is_here = package.workspace == Some(place) && package.folder.real == own
+            if !is_here && !(package.file is .Unread(_)) {
                 let workspace = self.workspace_file(place)
                 fail LoadError.StrayMember(workspace: workspace.move(), member: path.move())
             }
@@ -639,6 +646,18 @@ fn old_manifest{Fs}(heap: Heap, folder: &Folder) -> Option<LoadError> {
         }
     }
     None
+}
+
+/// Where the member `inner` of a workspace lies, by the real path of the workspace's folder. It is the real path of the
+/// member too, unless a link leads there.
+fn member_folder(heap: Heap, folder: &Str, inner: &Str) -> String {
+    mut path = String.from(heap, folder)
+    if inner != ROOT {
+        for name in inner.split('/') {
+            path = join(heap, path.as_str(), name)
+        }
+    }
+    path.move()
 }
 
 /// The folder `inner` of `folder`, or `folder` itself where that is empty.

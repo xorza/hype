@@ -1256,6 +1256,19 @@ fn a_member_lies_in_its_workspace(asked: Compiler) {
     assert_eq!(asked.run(&root, &["check", "inner"]), gave(0, "", ""));
     assert_eq!(asked.run(&root, &["check", "inner/lib"]), gave(0, "", ""));
 
+    // By a link beside it a package would be two members.
+    link_folder(&root, "inner/lib", "inner/again");
+    fs::write(
+        root.join("inner/workspace.hon"),
+        "Workspace(members: (lib: \"lib\", again: \"again\"))",
+    )
+    .unwrap();
+    let linked = "inner/workspace.hon: error: the member `again` is behind a link, or in a \
+                  workspace of its own\n";
+    for command in ["check", "build"] {
+        assert_eq!(asked.run(&root, &[command, "inner"]), gave(1, "", linked));
+    }
+
     fs::write(
         root.join("workspace.hon"),
         "Workspace(members: (gone: \"gone\"))",

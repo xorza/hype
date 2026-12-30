@@ -91,7 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- `compiler/hype/packages`: a member that is a link to another member passes `check` and `build`, which the design refuses.
 - `compiler/hype/driver`: `build --output out`, where `out` is a folder, fails and leaves `out.debug`.
 - Both drivers: `--help` and `--version` that cannot be written end with status 1 and no word.
 - `compiler/hype/packages`: on Windows a path is shown as it was typed, so `check .\a` tells of `.\a\src/main.hype`.
