@@ -144,6 +144,10 @@ The files, the functions, their names and their order are those of the sources, 
 - **A message of a handshake whose records take more than 64 KiB is refused**, where rustls says that its buffer is full, and one that is too long is told so by an
   alert.
 - **A label for key material has 249 bytes at most, and a longer one panics**, as in rustls.
+- **A sealed record of a handshake or an alert that holds nothing ends the connection**, as [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-5.4) demands, where rustls
+  takes 32 of them.
+- **A ticket's key opens for as long from the time it was due to be replaced**, where rustls counts from the time that somebody came.
+- **Writing after `finish` is an error of its own**, `Finished`, and a certificate in a folder of the system is an authority only where it says so.
 - **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, an answer of OCSP that a server shows, a log of the keys, compressed
   certificates, a smaller size of records, and each setting by which a program may choose versions, ciphers or groups.
 

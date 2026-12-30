@@ -13,7 +13,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved}
-use msgs.codec.{Codec, Reader}
+use msgs.codec.{CodePoint, Codec, Reader}
 use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
 use msgs.message.PlainMessage
 use msgs.persist.{session, session_of_tls12}
@@ -300,5 +300,180 @@ test "a new key for sending waits for nothing that is received" fn{Random}(heap:
         carried(&mut client, &mut server)
         assert(client.read(&mut room) == 1)
         assert(room[0] == 3)
+    }
+}
+
+test "a record of a handshake or an alert that holds nothing ends the connection" fn{Random}(
+    heap: Heap,
+) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    for typ in &[ContentType.Handshake, ContentType.Alert] {
+        with Clock = NOW {
+            let by_client = ClientConfig.new(heap, &trust)
+            let by_server = cast.server("example.com", 2)
+            mut client = Connection.client(heap, &by_client, name, &[])
+            mut server = Connection.server(heap, &by_server, &[])
+            let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())
+            assert(ends.client == Ok(()))
+            assert(ends.server == Ok(()))
+
+            let common = &mut server.core.common_state
+            // `send_msg` has no record for a message of nothing.
+            common.record_layer.encrypt_outgoing(
+                *typ,
+                ProtocolVersion.Tls12,
+                &[],
+                &mut common.sendable_tls.bytes,
+            )
+            // A header, the type, and 16 bytes to tell a change by.
+            assert(server.sendable().len() == 5 + 1 + 16)
+            let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ())
+            let why = Error.InvalidMessage(InvalidMessage.InvalidEmptyPayload)
+            assert(ends.client == Err(why))
+            let told = Error.AlertReceived(AlertDescription.UnexpectedMessage)
+            assert(ends.server == Err(told))
+            // It stays so.
+            assert(client.process() == Err(why))
+        }
+    }
+}
+
+/// Numbers that are the same in each run, by xorshift.
+struct Numbers { state: u64 }
+
+impl Numbers {
+    /// One below `end`.
+    fn below(self: &mut Self, end: usize) -> usize {
+        self.state ^= self.state << 13
+        self.state ^= self.state >> 7
+        self.state ^= self.state << 17
+        usize.from(self.state % u64.from(end))
+    }
+}
+
+/// Gives `connection` bytes as long as it takes them, and holds it to its first error from then on.
+fn hold_to_error{Clock, Random}(connection: &mut Connection, bytes: &[u8]) {
+    mut first: Option<Error> = None
+    mut done = 0_usize
+    while done < bytes.len() {
+        let room = connection.room() else {
+            // One that goes on has room for more, once what came for the program was read.
+            assert(first is Some(_))
+            return
+        }
+        let count = min(room.len(), bytes.len() - done)
+        (&mut room[..count]).copy_from(&bytes[done..done + count])
+        connection.received(count)
+        done += count
+        let result = connection.process()
+        if first is Some(error) {
+            assert(result == Err(error))
+        } else if result is Err(error) {
+            first = Some(error)
+        }
+        mut read = Array<u8, 16384>.filled(0)
+        while connection.read(&mut read) > 0 { }
+        if connection.is_finished() {
+            return
+        }
+    }
+}
+
+/// A record of `typ` that says `text`, sealed by `server`. By 1.3 the type stands behind the text, and `padding` zeros behind that: all of
+/// it is given as what the record says, whose own type is then one more of the zeros.
+fn seal(
+    heap: Heap,
+    server: &mut Connection,
+    typ: ContentType,
+    text: &[u8],
+    padding: usize,
+    out: &mut Vec<u8>,
+) {
+    mut inner = Vec.from_slice(heap, text)
+    mut outer_typ = typ
+    if padding > 0 {
+        inner.push(typ.number())
+        inner.resize(text.len() + padding, 0)
+        outer_typ = ContentType.Unknown(0)
+    }
+    server.core.common_state.record_layer.encrypt_outgoing(
+        outer_typ,
+        ProtocolVersion.Tls12,
+        inner.as_slice(),
+        out,
+    )
+}
+
+comptime SEALED_TYPES: Array<ContentType, 4> = [
+    ContentType.ChangeCipherSpec,
+    ContentType.Alert,
+    ContentType.Handshake,
+    ContentType.ApplicationData,
+]
+
+test "whatever comes, a connection goes on or keeps its error" fn{Random}(heap: Heap) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    mut numbers = Numbers(state: 1)
+    with Clock = NOW {
+        let by_client = ClientConfig.new(heap, &trust)
+        mut by_server = cast.server("example.com", 2)
+
+        // A byte is changed on its way as they agree on keys.
+        for nth in 0..20_usize {
+            by_server.highest = if nth % 2 == 0 {
+                ProtocolVersion.Tls13
+            } else {
+                ProtocolVersion.Tls12
+            }
+            mut client = Connection.client(heap, &by_client, name, &[])
+            mut server = Connection.server(heap, &by_server, &[])
+            mut left = numbers.below(4)
+            joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec<u8>| {
+                if left == 0 {
+                    let at = numbers.below(bytes.len())
+                    bytes[at] ^= u8.from(1 + numbers.below(255))
+                }
+                left = left.wrapping_sub(1)
+            }).drop()
+            // Whoever failed is given more, and whoever waits is given what is no TLS.
+            let more = Vec.filled(heap, 40_000, u8.from(numbers.below(256)))
+            hold_to_error(&mut client, more.as_slice())
+            hold_to_error(&mut server, more.as_slice())
+        }
+
+        // What is sealed right says anything: a first record of each kind, a long one, and some by chance.
+        for (highest:, padding:) in &[
+            (highest: ProtocolVersion.Tls13, padding: 16_380_usize),
+            (highest: ProtocolVersion.Tls13, padding: 0),
+            (highest: ProtocolVersion.Tls12, padding: 0),
+        ] {
+            by_server.highest = *highest
+            for typ in &SEALED_TYPES {
+                for len in &[0_usize, 1, 4] {
+                    mut client = Connection.client(heap, &by_client, name, &[])
+                    mut server = Connection.server(heap, &by_server, &[])
+                    joined(heap, &mut client, &mut server, &mut |_: &mut Vec<u8>| ()).drop()
+                    mut records = Vec.new(heap)
+                    let first = [0_u8, 0, 0, 0]
+                    seal(heap, &mut server, *typ, &first[..*len], *padding, &mut records)
+                    let long = Vec.filled(heap, 16_000, 0_u8)
+                    let data = ContentType.ApplicationData
+                    seal(heap, &mut server, data, long.as_slice(), 0, &mut records)
+                    for _ in 0..10_usize {
+                        let typ = SEALED_TYPES[numbers.below(4)]
+                        mut text = Vec.filled(heap, numbers.below(300), 0_u8)
+                        for at in 0..min(text.len(), 5) {
+                            text[at] = u8.from([0_usize, 1, 2, 4, 24, 255][numbers.below(6)])
+                        }
+                        seal(heap, &mut server, typ, text.as_slice(), 0, &mut records)
+                    }
+                    hold_to_error(&mut client, records.as_slice())
+                }
+            }
+        }
     }
 }

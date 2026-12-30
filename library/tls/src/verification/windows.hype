@@ -6,11 +6,14 @@
 
 use certificate_error.CertificateError
 use core.alloc.Heap
+use core.cmp.max
 use core.mem.size_of
 use core.ops.Destroy
+use core.panic.assert
 use core.target
 use core.target.Os
 use core.vec.Vec
+use std.clock.Duration
 use std.time.Time
 
 unsafe extern "crypt32.dll" fn CertAddEncodedCertificateToStore(
@@ -59,6 +62,7 @@ unsafe extern "crypt32.dll" fn CertVerifyCertificateChainPolicy(
     status: *mut ChainPolicyStatus,
 ) -> i32
 unsafe extern fn GetLastError() -> i32
+unsafe extern fn GetTickCount64() -> u64
 
 /// `CERT_CHAIN_PARA`.
 @layout(c)
@@ -166,7 +170,9 @@ pub fn verify_certificate(
     host: &Str,
     ocsp_response: &[u8],
     now: Time,
+    network_time: Duration,
 ) -> Result<(), CertificateError> {
+    let network = Network.new(network_time)
     let store = CertificateStore.new()?
     let primary_cert = store.add_cert(end_entity)?
     for cert in intermediates {
@@ -184,7 +190,7 @@ pub fn verify_certificate(
     }
     server.push(0)
 
-    mut cert_chain = store.new_chain_in(&primary_cert, now, None)?
+    mut cert_chain = store.new_chain_in(&primary_cert, now, None, network.left_ms())?
 
     // We only use the status here because it hasn't had verification performed on it.
     let extra_roots_may_needed = cert_chain.error_status() &
@@ -193,7 +199,7 @@ pub fn verify_certificate(
     // new one with the extra roots.
     if extra_roots_may_needed != 0 && extra_roots.len() > 0 {
         let engine = CertEngine.new_with_extra_roots(extra_roots)?
-        cert_chain = store.new_chain_in(&primary_cert, now, Some(engine.at))?
+        cert_chain = store.new_chain_in(&primary_cert, now, Some(engine.at), network.left_ms())?
     }
 
     let error = cert_chain.verify_chain_policy(server.as_slice())?
@@ -212,6 +218,26 @@ pub fn verify_certificate(
         CertificateError.InvalidPurpose
     } else {
         CertificateError.System(error)
+    }
+}
+
+/// How long the system may ask the network, for all the chains of one certificate together. `Clock` is no part of a judgement, whose
+/// time is given, so the system's own is asked.
+struct Network { start_ms: u64, time_ms: u64 }
+
+impl Network {
+    fn new(time: Duration) -> Network {
+        Network(
+            start_ms: unsafe { GetTickCount64() },
+            time_ms: u64.from(max(time.ns, 0)) / 1_000_000,
+        )
+    }
+
+    /// What is left of it, and 1 where nothing is, as 0 has the system take its own 15 seconds.
+    fn left_ms(self: &Self) -> u32 {
+        let passed_ms = unsafe { GetTickCount64() } - self.start_ms
+        let left_ms = if passed_ms < self.time_ms { self.time_ms - passed_ms } else { 1 }
+        u32.from(max(left_ms, 1))
     }
 }
 
@@ -369,6 +395,7 @@ impl CertificateStore {
         certificate: &Certificate,
         now: Time,
         engine: Option<*mut u8>,
+        network_time_ms: u32,
     ) -> Result<CertChain, CertificateError> {
         let server_auth = SERVER_AUTH.as_bytes().as_ptr()
         let identifiers: **u8 = &server_auth
@@ -382,8 +409,7 @@ impl CertificateStore {
                 kind: USAGE_MATCH_TYPE_AND,
                 usage: Usage(count: 0, identifiers: None),
             ),
-            // Lowering URL retrieval timeout from default 15s to 10s to account for higher internet speeds
-            url_retrieval_timeout_ms: 10_000,
+            url_retrieval_timeout_ms: network_time_ms,
             check_revocation_freshness_time: 0,
             revocation_freshness_time: 0,
             cache_resync: 0,
@@ -438,4 +464,14 @@ fn done(is_done: i32) -> Result<(), CertificateError> {
 
 fn last_error() -> CertificateError {
     CertificateError.System(unsafe { GetLastError() })
+}
+
+test "the network is given no time that means the system's own" {
+    // 0 would be 15 seconds.
+    assert(Network.new(Duration(ns: 0)).left_ms() == 1)
+    assert(Network.new(Duration(ns: -5_000_000_000)).left_ms() == 1)
+    // An hour, of which less than one has passed.
+    let left_ms = Network.new(Duration.from_s(7200)).left_ms()
+    assert(left_ms > 3_600_000)
+    assert(left_ms <= 7_200_000)
 }

@@ -31,6 +31,9 @@ export enum Error {
     /// A message could not be encrypted because it is larger than the allowed message size, or no more may be by this key.
     EncryptError,
 
+    /// This end has said that it writes no more, and was given more to write.
+    Finished,
+
     /// What was asked for is there once the handshake is complete.
     HandshakeNotComplete,
 
@@ -288,6 +291,7 @@ impl Show for Error {
             .NoCertificatesPresented => out.put("peer sent no certificates"),
             .DecryptError => out.put("cannot decrypt peer's message"),
             .EncryptError => out.put("cannot encrypt message"),
+            .Finished => out.put("this end has said that it writes no more"),
             .HandshakeNotComplete => out.put("handshake not complete"),
             .ExporterUnavailable => out.put("no keying material without an extended master secret"),
             .PeerIncompatible(error) => out.write("peer is incompatible: ${error}"),

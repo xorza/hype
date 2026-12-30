@@ -7,7 +7,7 @@ use core.cmp.{Eq, min}
 use core.fmt.Show
 use core.marker.Copy
 use core.mem.replace
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_certificate}
@@ -18,7 +18,8 @@ use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName, protocol_n
 use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use provider.kx.KxGroup
-use record_layer.{MessageEncrypter, PreEncryptAction, RecordLayer}
+use record_layer.{MessageEncrypter, OVERHEAD_MAX, PreEncryptAction, RecordLayer}
+use std.usage.Usage
 use suites.SupportedCipherSuite
 use tls12.cipher.Tls12MessageEncrypter
 use tls13.Tls13CipherSuite
@@ -40,9 +41,7 @@ pub struct CommonState {
     pub aligned_handshake: bool,
     pub may_send_application_data: bool,
     pub may_receive_application_data: bool,
-    /// Whether the last alert that there may be was sent: one that is fatal, or that this side closes.
-    sent_fatal_alert: bool,
-    pub has_sent_close_notify: bool,
+    last_alert: Option<LastAlert>,
     pub has_received_close_notify: bool,
     pub peer_certificates: Option<CertificateChain>,
     pub received_plaintext: ByteQueue,
@@ -76,6 +75,10 @@ export enum HandshakeKind {
     /// have previously done a full handshake together, and then remember data about it.
     Resumed,
 }
+
+/// The alert after which this side sends nothing of a program's, with the error of whoever writes then.
+@derive(Copy)
+enum LastAlert { CloseNotify(refusal: Error), Fatal(refusal: Error) }
 
 /// Side of the connection.
 @derive(Copy, Eq)
@@ -112,8 +115,7 @@ impl CommonState {
             aligned_handshake: true,
             may_send_application_data: false,
             may_receive_application_data: false,
-            sent_fatal_alert: false,
-            has_sent_close_notify: false,
+            last_alert: None,
             has_received_close_notify: false,
             peer_certificates: None,
             received_plaintext: ByteQueue.new(heap, MAX_FRAGMENT_LEN),
@@ -166,8 +168,9 @@ impl CommonState {
     /// It ends early, with `refresh_traffic_keys_pending`, where the key has sealed as much as it may. TLS 1.2 has no other key, so
     /// where all of them are too many for it none is sealed, and the connection says that it closes.
     pub fn buffer_plaintext(self: &mut Self, payload: &[u8]) -> Result<usize, Error> {
-        if self.sent_fatal_alert {
-            fail Error.EncryptError
+        match self.last_alert {
+            Some(.CloseNotify(refusal)) | Some(.Fatal(refusal)) => fail refusal,
+            None => { },
         }
         if !self.may_send_application_data {
             return 0
@@ -180,6 +183,7 @@ impl CommonState {
                 fail self.worn_out()
             }
         }
+        self.sendable_tls.bytes.reserve(len + (len / MAX_FRAGMENT_LEN + 1) * OVERHEAD_MAX)
         mut sent = 0_usize
         while sent < len {
             match self.record_layer.pre_encrypt_action(0) {
@@ -204,7 +208,7 @@ impl CommonState {
 
     /// The key for sending is exhausted, so the connection closes to prevent a security failure.
     fn worn_out(self: &mut Self) -> Error {
-        self.send_close_notify()
+        self.send_close_notify(Error.EncryptError)
         Error.EncryptError
     }
 
@@ -294,22 +298,21 @@ impl CommonState {
 
     /// Sends a fatal alert, and gives `err` back.
     pub fn send_fatal_alert(self: &mut Self, desc: AlertDescription, err: Error) -> Error {
-        assert(!self.sent_fatal_alert || self.has_sent_close_notify)
+        assert(!(self.last_alert is Some(.Fatal(_))))
         self.send_msg(&PlainMessage.build_alert(self.heap, AlertLevel.Fatal, desc))
-        self.sent_fatal_alert = true
+        self.last_alert = Some(LastAlert.Fatal(err))
         err
     }
 
     /// Queues a `close_notify` warning alert to be sent in the next `write_tls` call.  This informs the peer that the
     /// connection is being closed.
     ///
-    /// Does nothing if any `close_notify` or fatal alert was already sent.
-    pub fn send_close_notify(self: &mut Self) {
-        if self.sent_fatal_alert {
+    /// Whoever writes after it is given `refusal`. Does nothing if any `close_notify` or fatal alert was already sent.
+    pub fn send_close_notify(self: &mut Self, refusal: Error) {
+        if self.last_alert is Some(_) {
             return
         }
-        self.sent_fatal_alert = true
-        self.has_sent_close_notify = true
+        self.last_alert = Some(LastAlert.CloseNotify(refusal))
         self.send_warning_alert(AlertDescription.CloseNotify)
     }
 
@@ -507,17 +510,22 @@ test "nothing is written before both agreed, and nothing after the end was said"
     assert(common.buffer_plaintext(&[1, 2]) is Ok(2))
     assert(common.sendable_tls.peek() == &[23, 3, 3, 0, 2, 1, 2])
     common.sendable_tls.consume(7)
-    common.send_close_notify()
-    common.send_close_notify()
+    common.send_close_notify(Error.Finished)
+    common.send_close_notify(Error.Finished)
     assert(common.sendable_tls.peek() == &[21, 3, 3, 0, 2, 1, 0])
-    assert(common.buffer_plaintext(&[1]) is Err(.EncryptError))
+    assert(common.buffer_plaintext(&[1]) == Err(Error.Finished))
 }
 
-test "what is written goes in records of 16 KiB, as many as there is room for" fn(heap: Heap) {
+test "what is written goes in records of 16 KiB, as many as there is room for" fn{Usage}(
+    heap: Heap,
+) {
     mut common = CommonState.new(heap, Side.Client, &[])
     common.start_traffic()
     let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)
+    let before = Usage.heap() else panic("a test counts its heap")
     assert(common.buffer_plaintext(payload.as_slice()) is Ok(65536))
+    let after = Usage.heap() else panic("a test counts its heap")
+    assert(after.blocks == before.blocks + 1)
     // Four full ones, each with its header.
     assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)
     assert(&common.sendable_tls.peek()[..5] == &[23, 3, 3, 0x40, 0])

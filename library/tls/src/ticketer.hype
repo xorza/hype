@@ -88,13 +88,15 @@ impl TicketRotatorState {
             return
         }
         let last = replace(&mut self.current, AeadTicketer.new())
-        // Where nobody came for longer, what the last one sealed counts no more.
-        self.previous = if now_s <= self.next_switch_time_s + KEY_LIFETIME_S {
-            Some(last.move())
+        // The last one opens for as long as it sealed from the time that it was due, however late somebody comes.
+        let last_end_s = self.next_switch_time_s + KEY_LIFETIME_S
+        if now_s <= last_end_s {
+            self.previous = Some(last.move())
+            self.next_switch_time_s = last_end_s
         } else {
-            None
+            self.previous = None
+            self.next_switch_time_s = now_s + KEY_LIFETIME_S
         }
-        self.next_switch_time_s = now_s + KEY_LIFETIME_S
     }
 }
 
@@ -177,11 +179,16 @@ test "a ticket is opened by the key that sealed it and until the one after it is
 
     let second = seal_at(KEY_LIFETIME_S + 1)
     assert(&second[..16] != &first[..16])
-    assert(opens_at(&first, 2 * KEY_LIFETIME_S + 1))
-    assert(!opens_at(&first, 2 * KEY_LIFETIME_S + 2))
-    assert(opens_at(&second, 2 * KEY_LIFETIME_S + 2))
+    assert(opens_at(&first, 2 * KEY_LIFETIME_S))
+    assert(!opens_at(&first, 2 * KEY_LIFETIME_S + 1))
+    assert(opens_at(&second, 2 * KEY_LIFETIME_S + 1))
     // Nobody came for longer than a key opens.
     assert(!opens_at(&second, 9 * KEY_LIFETIME_S))
+
+    // That one was due at ten times the lifetime, and somebody comes only as it is about to end.
+    let late = seal_at(9 * KEY_LIFETIME_S)
+    assert(opens_at(&late, 11 * KEY_LIFETIME_S))
+    assert(!opens_at(&late, 11 * KEY_LIFETIME_S + 1))
 }
 
 test "a ticket that another made, or changed, is not opened" fn{Random}(heap: Heap) {

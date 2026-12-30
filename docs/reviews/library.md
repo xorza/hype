@@ -14,8 +14,7 @@ Each bug says how it is known:
 The library's core is sound: no memory error was found in the collections, no wrong result in the arithmetic, the codecs or the numbers, no way out of a
 folder by an archive, and no request smuggled past `http`. What is wrong stands at the edges.
 
-**The worst is that input from outside can end a program.** Two records of TLS end a server before its client has proved anything. A folder named `über` in an
-archive does so too. Behind the rest are eight causes, each with a structure that removes it.
+**The worst is that input from outside can end a program**, as a folder named `über` in an archive does. Behind the rest are eight causes, each with a structure that removes it.
 
 What changes, in short: a reader that failed stays failed, and a shared test feeds every reader broken input. Errors keep what the system said. `core` gets the
 few functions that every format writes by hand. What stands twice gets one owner, above all the state of a window, the drivers of `compress` and the
@@ -23,11 +22,10 @@ swapchains of `gpu`.
 
 ## 1.1 Input from outside reaches a panic
 
-A panic is right for a mistake of the program. Here the other end chooses it. Seven were reproduced:
+A panic is right for a mistake of the program. Here the other end chooses it. Six were reproduced:
 
 | Input | What ends the program |
 |---|---|
-| a sealed handshake record of TLS that holds nothing, then the start of another | `unreachable()` in `tls`, as the buffer is full for good |
 | a connection of HTTP/2 that ends while a request waits for its turn to write | `progress` of a place with no stream |
 | an archive with a folder `über` | a text cut inside a character |
 | any broken Deflate, where the program calls `step` once more | an index past an array |
@@ -379,9 +377,6 @@ surface of the GPU, whichever the program lets go of last.
 - **A connection from a socket to itself is `Refused`**, by the check that Go has in [`selfConnect`](https://github.com/golang/go/blob/master/src/net/tcpsock_posix.go).
 - **`body_rate_min` is 240 bytes a second after 5 seconds**, the numbers of [Kestrel](https://github.com/dotnet/aspnetcore/blob/main/src/Servers/Kestrel/Core/src/KestrelServerLimits.cs), whose limits `http` has
   already. The time that a handler takes does not count.
-- **A record of TLS with no content is refused, unlike in rustls**, as [RFC 8446, 5.4](https://www.rfc-editor.org/rfc/rfc8446#section-5.4) demands `unexpected_message` for one of a handshake or an alert. It
-  joins the README's list of differences.
-- **A certificate of a folder of the system is an authority only where it says so.** `add_der` goes on to take any, as there a person chose it.
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 - **`Tasks.each` calls a worker for each item.** The cost is one wake an item at the most, beside the system calls of an `accept`.
 
@@ -390,23 +385,6 @@ surface of the GPU, whichever the program lets go of last.
 The first twelve batches mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
-
-## Batch 1: `tls`
-
-`conn`, `stream`, `ticketer`, `native_certs`, `trust`, `msgs/deframer`
-
-- [ ] **run** `conn.hype:241`: a sealed handshake record with no content is taken, and its bytes are never let go. After `22` and 16,383 zeros as an inner text, and 2,031 bytes of another record, `room()` is `None` for good,
-  and `stream.hype:180` ends the program, as `:363` does while the two ends still agree on keys, when nobody has shown a certificate. Refuse such a record of a handshake or an alert by `unexpected_message`, and make both `unreachable()` an error.
-- [ ] **read** `stream.hype:239`: `finish` seals its goodbye before it has the turn to write, so a `write` in progress is cut and the other end reads a clean end. Take the turn first. A write after `finish` gets its own error.
-- [ ] **read** `native_certs.hype`, `trust.hype`: each certificate in the system's folder becomes an authority, one with `CA:FALSE` too, as Debian's `ssl-cert` writes. Pass over those of version 3 that do not say they are one.
-- [ ] **read** `ticketer.hype:86`: a ticket opens for 18 hours where 12 are promised, if nobody comes at the time of the switch. Count from the time it was due.
-- [ ] **read** `stream.hype:161`: a refused renegotiation is not told while this end only reads. Send what is left before the wait.
-- [ ] **read** `stream.hype:59`: `connect` may take 10 s more than its `time` where Windows judges the certificate. Hand on what is left of it.
-- [ ] **open** `trust.hype`, `add_extra`: a root whose key the system cannot read is blamed on every server, on macOS and Windows. Test it with a broken key there.
-- [ ] `certificate_error.hype`: an error of Windows is shown as a negative number. In base 16.
-- [ ] `common_state.hype:184`: 64 KiB of writing takes three allocations and moves most of it again. Reserve once for all the records.
-- [ ] `authorities`, `trust`: `add_pem` adds and takes back, in two stores. `certificates_of(heap, text) -> Result<Vec<Vec<u8>>, AddError>` reads first; `Mark`, `cut_to` and `each_certificate` go.
-- [ ] Tests: two writers at once, `finish` beside a write, a stopped write, `InvalidPurpose` by each system's judge, a folder with what is no authority.
 
 ## Batch 2: `http`
 

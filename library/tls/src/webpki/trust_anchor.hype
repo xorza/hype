@@ -39,6 +39,13 @@ pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result<TrustAnchor, Error> {
     )
 }
 
+/// Whether a certificate says that it is an authority's. One of version 1 has no word for that, and counts as one that does.
+pub fn is_authority(cert: &[u8]) -> bool {
+    let cert = Cert.for_trust_anchor(cert) catch error { return error is .UnsupportedCertVersion }
+    mut constraints = Reader.new(cert.basic_constraints else &[])
+    der.read_bool(&mut constraints) is Ok(true)
+}
+
 /// Parses a v1 certificate directly into a TrustAnchor.
 fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result<TrustAnchor, Error> {
     // X.509 Certificate: https://tools.ietf.org/html/rfc5280#section-4.1.

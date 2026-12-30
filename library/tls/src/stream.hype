@@ -5,7 +5,7 @@ use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.Copy
@@ -14,19 +14,21 @@ use core.panic.unreachable
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
-use enums.ProtocolVersion
+use enums.{ContentType, ProtocolVersion}
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
+use msgs.message.PlainMessage
 use server_config.ServerConfig
 use server_name.ServerName
 use state.Traffic
 use std.channel.{Channel, ChannelError}
-use std.clock.{Clock, Duration}
+use std.clock.{Clock, Duration, Instant}
 use std.net.{Net, TcpStream}
 use std.net.address.Address
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.{Tasks, TimedOut}
+use trust.NETWORK_TIME_MAX
 use vecbuf.ByteQueue
 
 /// A connection whose bytes nobody between the two ends reads or changes: what one end writes the other reads. One task may
@@ -92,9 +94,10 @@ impl TlsStream {
         time: Duration,
     ) -> Result<TlsStream, TlsError> from (connection, tcp) {
         mut connection = connection.move()
+        let since = Clock.now()
         let result = Tasks.timeout(
             time,
-            async || shake_hands(&mut connection, &tcp).await(),
+            async || shake_hands(&mut connection, &tcp, since, time).await(),
         ).await()
         result catch error {
             tcp.close{Net}()
@@ -175,9 +178,12 @@ impl TlsStream {
                 .Finished => { return 0 },
                 .NeedsMore(in_handshake) => in_handshake,
             }
+            // As the word that there is no other handshake, for which the other end may wait.
+            self.send_left()
+            // What was handled leaves room: a record has its end within it, and a message whose records take more is refused. It is an
+            // error all the same, as the other end chooses what comes.
             let room = buffer.unfilled(in_handshake) else {
-                // What was handled left room: a record has its end within it, and a message whose records take more is refused.
-                unreachable()
+                fail TlsError.Tls(Error.PeerSentOversizedRecord)
             }
             let count = self.tcp.read{Net}(room).await()?
             if count == 0 {
@@ -236,9 +242,17 @@ impl TlsStream {
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
+    /// It comes after what another task writes now, and a write after it is the error `Finished`.
     export async fn finish{Net}(self: &Self) -> Result<(), TlsError> {
-        self.core.lock(|core| core.common_state.send_close_notify())
-        self.write(&[]).await()?
+        mut queue = self.writing.receive().await()?
+        let result = self.finish_in_turn(&mut queue).await()
+        self.give_back(queue.move())
+        result
+    }
+
+    async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue) -> Result<(), TlsError> {
+        self.core.lock(|core| core.common_state.send_close_notify(Error.Finished))
+        self.write_in_turn(queue, &[]).await()?
         self.tcp.finish{Net}()?
         return ()
     }
@@ -324,6 +338,24 @@ impl TlsStream {
         })
     }
 
+    /// Asks the other end for another handshake, as by TLS 1.2.
+    @when(test)
+    pub async fn ask_for_handshake{Net}(self: &Self) -> Result<(), TlsError> {
+        self.core.lock(|core| {
+            let common = &mut core.common_state
+            // `HelloRequest`, which has nothing but its header.
+            let payload = Vec.from_slice(common.heap, &[0_u8, 0, 0, 0])
+            common.send_msg(
+                &PlainMessage(
+                    typ: ContentType.Handshake,
+                    version: ProtocolVersion.Tls12,
+                    payload: payload.move(),
+                ),
+            )
+        })
+        self.write(&[]).await()
+    }
+
     /// Sends what tells the other end of an error, if it is still there, and gives the error.
     async fn told{Net}(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError {
         self.send(queue).await().drop()
@@ -340,13 +372,15 @@ impl TlsStream {
     }
 }
 
-/// Goes on until both ends agreed on keys, and the other has what it needs to know so.
+/// Goes on until both ends agreed on keys, and the other has what it needs to know so. It has `time` from `since` on.
 async fn shake_hands{Clock, Net, Random, Tasks}(
     connection: &mut Connection,
     tcp: &TcpStream,
+    since: Instant,
+    time: Duration,
 ) -> Result<(), TlsError> {
     loop {
-        let result = shake_on(connection).await()
+        let result = shake_on(connection, since, time).await()
         while !connection.sendable().is_empty() {
             let count = tcp.write_some{Net}(connection.sendable()).await() catch error {
                 // Why the other end is gone is told by what it sent, if that has come.
@@ -360,7 +394,7 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
             return ()
         }
         // As in `read_in_turn`.
-        let room = connection.room() else { unreachable() }
+        let room = connection.room() else { fail TlsError.Tls(Error.PeerSentOversizedRecord) }
         let count = tcp.read{Net}(room).await()?
         if count == 0 {
             fail TlsError.CutOff
@@ -370,11 +404,17 @@ async fn shake_hands{Clock, Net, Random, Tasks}(
 }
 
 /// Handles what has come.
-async fn shake_on{Clock, Random, Tasks}(connection: &mut Connection) -> Result<(), Error> {
+async fn shake_on{Clock, Random, Tasks}(
+    connection: &mut Connection,
+    since: Instant,
+    time: Duration,
+) -> Result<(), Error> {
     connection.process()?
     if connection.is_certificate_awaited() {
         // The system may ask the network, which holds up no other task on a thread of its own.
-        Tasks.blocking(|| connection.verify_certificate()).await()?
+        // Nothing stops it there, so it is told how long it may ask.
+        let left = min(time - (Clock.now() - since), NETWORK_TIME_MAX)
+        Tasks.blocking(|| connection.verify_certificate_within(left)).await()?
         connection.process()?
     }
     return ()

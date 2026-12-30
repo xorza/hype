@@ -12,7 +12,8 @@ use core.path.join
 use core.vec.Vec
 use pki_types.pem.{SectionKind, SliceIter}
 use std.fs.{File, FileKind, Fs, OpenMode}
-use webpki.test_pki.{Party, authority, pem}
+use webpki.test_pki.{Params, Party, authority, certificate, extension, pem}
+use webpki.trust_anchor.is_authority
 
 /// Results from trying to load certificates from the platform's native store.
 pub struct CertificateResult {
@@ -22,13 +23,15 @@ pub struct CertificateResult {
     pub error: Option<IoError>,
 }
 
-/// The certificates of the first of `files` that is there, and those of each of `dirs`. A section that is no certificate, or that
-/// cannot be read, is passed over.
+/// The certificates of the first of `files` that is there, and those of each of `dirs` that say they are an authority's. A section that
+/// is no certificate, or that cannot be read, is passed over.
 pub fn load_native_certs{Fs}(heap: Heap, files: &[&Str], dirs: &[&Str]) -> CertificateResult {
     mut out = CertificateResult(certs: Vec.new(heap), error: None)
     for file in files {
         if exists(*file) {
-            load_pem_certs(heap, *file, &mut out)
+            for cert in load_pem_certs(heap, *file, &mut out) {
+                out.certs.push(cert.move())
+            }
             break
         }
     }
@@ -73,22 +76,31 @@ fn load_pem_certs_from_dir{Fs}(heap: Heap, dir: &Str, out: &mut CertificateResul
             }
             continue
         }
-        if info.kind == FileKind.File {
-            load_pem_certs(heap, path.as_str(), out)
+        if info.kind != FileKind.File {
+            continue
+        }
+        for cert in load_pem_certs(heap, path.as_str(), out) {
+            // A folder has certificates of this machine too, as that which `ssl-cert` of Debian makes for a server.
+            if is_authority(cert.as_slice()) {
+                out.certs.push(cert.move())
+            }
         }
     }
 }
 
-fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) {
+/// The certificates of a file.
+fn load_pem_certs{Fs}(heap: Heap, path: &Str, out: &mut CertificateResult) -> Vec<Vec<u8>> {
+    mut certs = Vec.new(heap)
     let text = read(heap, path) catch error {
         out.failed(error)
-        return
+        return certs
     }
     for section in SliceIter.new(heap, text.as_slice()) {
         if section.move() is Ok(section) && section.kind == SectionKind.Certificate {
-            out.certs.push(section.der.move())
+            certs.push(section.der.move())
         }
     }
+    certs
 }
 
 fn read{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, IoError> {
@@ -131,6 +143,11 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     let two = Party.new(heap, "two", 2)
     let one = authority(heap, &one, &one)
     let two = authority(heap, &two, &two)
+    // One that says nothing of being an authority, and one that says it is none: `cA` is false where it is left out.
+    let someone = Party.new(heap, "someone", 3)
+    let silent = certificate(heap, &someone, &someone, Params.new(&[]))
+    let is_none = extension(heap, 19, &[])
+    let no_authority = certificate(heap, &someone, &someone, Params.new(&[is_none.as_slice()]))
 
     let _ = Fs.remove_all(heap, "build/tls-native-certs")
     Fs.make_folders("build/tls-native-certs/dir/inner")?
@@ -143,6 +160,10 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     write(
         "build/tls-native-certs/dir/broken.pem",
         &["-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n"],
+    )?
+    write(
+        "build/tls-native-certs/dir/ssl-cert-snakeoil.pem",
+        &[pem(heap, silent.as_slice()).as_str(), pem(heap, no_authority.as_slice()).as_str()],
     )?
     let none = "build/tls-native-certs/none"
     let dir = "build/tls-native-certs/dir"
@@ -164,6 +185,10 @@ test "each certificate of a file and of folders is found once" fn{Fs}(
     let folder = load_native_certs(heap, &[none], &[dir])
     assert(folder.certs.len() == 1)
     assert(folder.certs[0] == two)
+
+    // Whoever made the one file of a system chose what is in it.
+    let chosen = load_native_certs(heap, &["build/tls-native-certs/dir/ssl-cert-snakeoil.pem"], &[])
+    assert(chosen.certs.len() == 2)
 
     let nothing = load_native_certs(heap, &[none], &[none])
     assert(nothing.certs.is_empty())

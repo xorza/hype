@@ -2,18 +2,29 @@
 
 use certificate_error.CertificateError
 use core.alloc.Heap
+use core.fmt.Writer
 use core.panic.unreachable
 use core.string.String
 use core.target
 use core.target.Os
 use core.vec.Vec
 use server_name.ServerName
+use std.clock.Duration
 use std.time.Time
 use verification.{apple, windows}
 use webpki.end_entity.EndEntityCert
 
 /// Whether the system has a judgement of its own. A Linux has only a list of authorities.
 pub comptime IS_ASKED: bool = target.os != Os.Linux
+
+/// Writes the number of an error as the system's documents do: in base 16 for Windows, whose errors are negative else.
+pub fn write_code(code: i32, out: &mut Writer) {
+    if target.os == Os.Windows {
+        out.write("0x${u32.wrapping_from(code):x}")
+    } else {
+        out.write("${code}")
+    }
+}
 
 /// Whether `end_entity` is the certificate of `server_name` by who the system trusts, or by the authority of one of `extra_roots`.
 /// Where nobody is asked, it is not to be called.
@@ -25,6 +36,7 @@ pub fn verify_server_cert(
     server_name: ServerName,
     ocsp_response: &[u8],
     now: Time,
+    network_time: Duration,
 ) -> Result<(), CertificateError> {
     mut roots = Vec.new(heap)
     for root in extra_roots {
@@ -51,6 +63,7 @@ pub fn verify_server_cert(
             host,
             ocsp_response,
             now,
+            network_time,
         ),
     }
     result catch error {

@@ -1,6 +1,6 @@
 //! Whom a program trusts to say who a server is.
 
-use authorities.{AddError, Authorities, BAD_PEM, each_certificate}
+use authorities.{AddError, Authorities, BAD_PEM, anchor_of, certificates_of}
 use certificate_error.CertificateError
 use core.alloc.Heap
 use core.cmp.Eq
@@ -14,12 +14,16 @@ use msgs.base.PayloadU24
 use msgs.handshake.CertificateChain
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
 use server_name.ServerName
+use std.clock.Duration
 use std.fs.Fs
 use std.time.Time
 use verification.{system, webpki}
 use webpki.test_pki.{
     IS_CLIENT, IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some,
 }
+
+/// For how long Windows may ask the network of one certificate. It takes 15 s by itself, which networks of today do not need.
+pub comptime NETWORK_TIME_MAX: Duration = Duration.from_s(10)
 
 /// Whom a client trusts to say who a server is. It is made once, and lent to each connection.
 export struct Trust { judge: Judge }
@@ -75,7 +79,10 @@ impl Trust {
     export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
         match &mut self.judge {
             .WebPki(authorities) => authorities.add_der(certificate),
-            .System(heap:, extra_roots:) => add_extra(*heap, extra_roots, certificate),
+            .System(heap:, extra_roots:) => {
+                check_extra(certificate)?
+                extra_roots.push(Vec.from_slice(*heap, certificate))
+            },
         }
     }
 
@@ -85,12 +92,13 @@ impl Trust {
         match &mut self.judge {
             .WebPki(authorities) => authorities.add_pem(text),
             .System(heap:, extra_roots:) => {
-                let before = extra_roots.len()
-                let added = each_certificate(*heap, text, |der| add_extra(*heap, extra_roots, der))
-                if added is Err(_) {
-                    extra_roots.truncate(before)
+                let certificates = certificates_of(*heap, text)?
+                for certificate in &certificates {
+                    check_extra(certificate.as_slice())?
                 }
-                added
+                for certificate in certificates.move() {
+                    extra_roots.push(certificate.move())
+                }
             },
         }
     }
@@ -108,6 +116,28 @@ impl Trust {
         ocsp_response: &[u8],
         now: Time,
     ) -> Result<(), CertificateError> {
+        self.verify_server_within(
+            heap,
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            now,
+            NETWORK_TIME_MAX,
+        )
+    }
+
+    /// The same, where Windows waits for the network no longer than `network_time`. macOS takes no such limit.
+    pub fn verify_server_within(
+        self: &Self,
+        heap: Heap,
+        end_entity: &[u8],
+        intermediates: &[&[u8]],
+        server_name: ServerName,
+        ocsp_response: &[u8],
+        now: Time,
+        network_time: Duration,
+    ) -> Result<(), CertificateError> {
         match &self.judge {
             .WebPki(authorities) => {
                 let roots = &authorities.roots
@@ -122,6 +152,7 @@ impl Trust {
                     server_name,
                     ocsp_response,
                     now,
+                    network_time,
                 )
             },
         }
@@ -140,13 +171,25 @@ impl Show for TrustError {
 }
 
 /// The system would tell of one that it cannot read only as it is asked about another.
-fn add_extra(
-    heap: Heap,
-    extra_roots: &mut Vec<Vec<u8>>,
-    certificate: &[u8],
-) -> Result<(), AddError> {
-    Authorities.new(heap).add_der(certificate)?
-    extra_roots.push(Vec.from_slice(heap, certificate))
+fn check_extra(certificate: &[u8]) -> Result<(), AddError> {
+    anchor_of(certificate)?.drop()
+}
+
+/// The certificate of an authority whose key nobody can read.
+@when(test)
+fn with_broken_key(heap: Heap, party: &Party) -> Vec<u8> {
+    mut certificate = authority(heap, party, party)
+    let spki = party.spki(heap)
+    mut at = 0_usize
+    while &certificate[at..at + spki.len()] != spki.as_slice() {
+        at += 1
+    }
+    // The numbers of the point, 32 bytes each, are the last of it.
+    let end = at + spki.len()
+    for i in end - 64..end {
+        certificate[i] = 0xff
+    }
+    certificate
 }
 
 /// Holds a trust that trusts nobody of the test to who is added to it.
@@ -165,6 +208,13 @@ fn hold(heap: Heap, mut trust: Trust) {
         not_after: "20260101000000Z",
     )
     let of_server = certificate(heap, &server, &middle, params.move())
+    let extensions = [san.as_slice(), &IS_CLIENT]
+    let params = Params(
+        extensions: &extensions,
+        not_before: "20250101000000Z",
+        not_after: "20260101000000Z",
+    )
+    let of_client = certificate(heap, &server, &middle, params.move())
     // What the server says of its being revoked is nothing that can be read, and counts for nothing.
     let verify = |trust: &Trust, end_entity: &[u8], name: &Str, unix_s: i64| {
         let name = some(ServerName.parse(name))
@@ -177,10 +227,15 @@ fn hold(heap: Heap, mut trust: Trust) {
 
     assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
     assert(trust.add_der(&[0x30, 1, 0]) is Err(.Certificate(.BadEncoding)))
+    // An authority whose key is no point of its curve is nobody's, and no other suffers for it.
+    let broken = with_broken_key(heap, &Party.new(heap, "Broken Root", 4))
+    assert(trust.add_der(broken.as_slice()) is Ok(_))
+    assert(verify(&trust, of_server, "example.com", now) is Err(.UnknownIssuer))
     assert(trust.add_der(trusted.as_slice()) is Ok(_))
 
     assert(verify(&trust, of_server, "example.com", now) == Ok(()))
     assert(verify(&trust, of_server, "EXAMPLE.com.", now) == Ok(()))
+    assert(verify(&trust, of_client.as_slice(), "example.com", now) is Err(.InvalidPurpose))
     assert(verify(&trust, of_server, "example.org", now) is Err(.NotValidForName))
     assert(verify(&trust, of_server, "192.0.2.1", now) is Err(.NotValidForName))
     // A second after its end, and one before its start.

@@ -5,7 +5,7 @@
 use authorities.Authorities
 use certificate_error.CertificateError
 use client_config.ClientConfig
-use common_state.HandshakeKind
+use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use core.alloc.Heap
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -19,7 +19,7 @@ use provider.secret.SecretBlock
 use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpStream}
+use std.net.{Net, TcpListener, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
 use std.random.Random
@@ -38,6 +38,9 @@ comptime HOUR_S = 3600_i64
 
 /// For a handshake.
 comptime TIME: Duration = Duration.from_s(10)
+
+/// The longest time there is, for a handshake that nobody bounds.
+comptime FOREVER: Duration = Duration(ns: 0x7fff_ffff_ffff_ffff)
 
 /// What one end saw of a connection.
 struct Seen {
@@ -138,12 +141,17 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
 }
 
 async fn read_all{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<String, TlsError> {
+    let all = read_bytes(heap, tls).await()?
+    String.from_bytes(all.move()) else { panic("no text") }
+}
+
+async fn read_bytes{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<Vec<u8>, TlsError> {
     mut all = Vec.new(heap)
-    mut some = Array<u8, 100>.filled(0)
+    mut some = Array<u8, 4096>.filled(0)
     loop {
         let count = tls.read(&mut some).await()?
         if count == 0 {
-            return String.from_bytes(all.move()) else { panic("no text") }
+            return all
         }
         all.push_all(&some[..count])
     }
@@ -638,6 +646,171 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                         .drop()
                 })
             }
+        }
+    }
+}
+
+/// Both ends of a connection that agreed on keys.
+async fn connected{Clock, Net, Random, Tasks}(
+    heap: Heap,
+    listener: &TcpListener,
+    client: &ClientConfig,
+    server: &ServerConfig,
+) -> (client: TlsStream, server: TlsStream) from (Net, client, listener, server) {
+    let name = some(ServerName.parse("example.com"))
+    let both = Tasks.join(
+        async || {
+            let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+            let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+            TlsStream.connect(heap, tcp.move(), client, name, &[], FOREVER).await()
+        },
+        async || {
+            let tcp = listener.accept{Net}().await() catch why { panic("${why}") }
+            TlsStream.accept(heap, tcp.move(), server, &[], FOREVER).await()
+        },
+    ).await()
+    let (left:, right:) = both.move()
+    let client = left.move() catch why { panic("the client: ${why}") }
+    let server = right.move() catch why { panic("the server: ${why}") }
+    (client: client.move(), server: server.move())
+}
+
+test "who writes, and who says that no more comes, waits for its turn" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
+    let by_server = with Clock = NOW { cast.server("example.com", 2) }
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run{Random}(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.close{Net}()
+                let ends = connected(heap, &listener, &by_client, &by_server).await()
+                let (client:, server:) = ends.move()
+                defer client.close()
+                defer server.close()
+                let ones = Vec.filled(heap, 300_000, 1_u8)
+                let twos = Vec.filled(heap, 200_000, 2_u8)
+                let both = Tasks.join(
+                    async || {
+                        Tasks.join(
+                            async || {
+                                Tasks.join(
+                                    async || client.write(ones.as_slice()).await(),
+                                    async || client.write(twos.as_slice()).await(),
+                                ).await()
+                            },
+                            async || client.finish().await(),
+                        ).await()
+                    },
+                    async || read_bytes(heap, &server).await(),
+                ).await()
+                let all = both.right.move() catch why { panic("${why}") }
+                assert(both.left.left.left == Ok(()))
+                assert(both.left.left.right == Ok(()))
+                assert(both.left.right == Ok(()))
+                // Whoever came first wrote all of its own before the other.
+                assert(all.len() == 500_000)
+                assert(&all[..300_000] == ones.as_slice())
+                assert(&all[300_000..] == twos.as_slice())
+
+                assert(client.write(&[3]).await() == Err(TlsError.Tls(Error.Finished)))
+                assert(client.write_some(&[3]).await() == Err(TlsError.Tls(Error.Finished)))
+                assert(client.finish().await() == Ok(()))
+            })
+        }
+    }
+}
+
+test "what a stopped write sealed goes out before what is written next" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
+    let by_server = with Clock = NOW { cast.server("example.com", 2) }
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run{Random}(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.close{Net}()
+                let ends = connected(heap, &listener, &by_client, &by_server).await()
+                let (client:, server:) = ends.move()
+                defer client.close()
+                defer server.close()
+                // More than there is room for while nobody reads.
+                let ones = Vec.filled(heap, 4_000_000, 1_u8)
+                let stopped = Tasks.timeout(
+                    Duration.from_s(1),
+                    async || client.write(ones.as_slice()).await(),
+                ).await()
+                assert(stopped == Err(TlsError.Net(NetError.TimedOut)))
+                let both = Tasks.join(
+                    async || {
+                        assert(client.write("the rest".as_bytes()).await() == Ok(()))
+                        client.finish().await()
+                    },
+                    async || read_bytes(heap, &server).await(),
+                ).await()
+                assert(both.left == Ok(()))
+                let all = both.right.move() catch why { panic("${why}") }
+                // What was sealed of the first is whole turns of 64 KiB, of which none is lost or comes twice.
+                let count = all.len() - "the rest".len()
+                assert(count > 0)
+                assert(count < ones.len())
+                assert(count % DEFAULT_BUFFER_LIMIT == 0)
+                assert(&all[..count] == &ones[..count])
+                assert(&all[count..] == "the rest".as_bytes())
+            })
+        }
+    }
+}
+
+test "who only reads tells that there is no other handshake" fn{Random, Tasks}(heap: Heap) {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let by_client = with Clock = NOW { ClientConfig.new(heap, &trust) }
+    mut by_server = with Clock = NOW { cast.server("example.com", 2) }
+    by_server.highest = ProtocolVersion.Tls12
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run{Random}(async || {
+                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                defer listener.close{Net}()
+                let ends = connected(heap, &listener, &by_client, &by_server).await()
+                let (client:, server:) = ends.move()
+                defer client.close()
+                defer server.close()
+                Tasks.join(
+                    async || {
+                        mut word = [0_u8]
+                        assert(client.read(&mut word).await() == Ok(1))
+                        assert(word[0] == 7)
+                    },
+                    async || {
+                        server.ask_for_handshake().await() catch why { panic("${why}") }
+                        // An alert, by 1.2: a header, a nonce of 8 bytes, the two that it has, and 16 to tell a change by.
+                        mut record = Array<u8, 31>.filled(0)
+                        mut count = 0_usize
+                        while count < record.len() {
+                            let room = &mut record.as_mut_slice()[count..]
+                            let came = server.beneath().read{Net}(room).await() catch why {
+                                panic("${why}")
+                            }
+                            assert(came > 0)
+                            count += came
+                        }
+                        assert(&record[..5] == &[21, 3, 3, 0, 26])
+                        assert(server.write(&[7]).await() == Ok(()))
+                    },
+                ).await()
+                    .drop()
+            })
         }
     }
 }

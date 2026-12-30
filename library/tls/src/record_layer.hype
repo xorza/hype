@@ -9,7 +9,7 @@ use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use enums.{ContentType, ProtocolVersion}
 use error.Error
-use msgs.message.{MessageSpan, encode_header}
+use msgs.message.{HEADER_SIZE, MessageSpan, encode_header}
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use tls12.cipher.{Tls12MessageDecrypter, Tls12MessageEncrypter}
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
@@ -56,6 +56,9 @@ pub enum PreEncryptAction {
     /// Do not call `encrypt_outgoing` further, it will panic rather than over-use the key.
     Refuse,
 }
+
+/// The most bytes that a record takes beside its text: its header, and of TLS 1.2 a nonce of 8 bytes and a tag of 16.
+pub comptime OVERHEAD_MAX: usize = HEADER_SIZE + 8 + 16
 
 /// If we reach this sequence number, no more messages can be sent or received by the key: 2^16 before the numbers end.
 comptime SEQ_SOFT_LIMIT = 0xffff_ffff_ffff_0000_u64

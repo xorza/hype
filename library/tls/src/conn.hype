@@ -24,12 +24,12 @@ use server.hs.{ExpectClientHello, ServerState}
 use server_config.ServerConfig
 use server_name.ServerName
 use state.{Handler, State, Traffic}
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.random.Random
 use test_clock.At
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 use tls13.key_schedule.LABEL_LEN_MAX
-use trust.Trust
+use trust.{NETWORK_TIME_MAX, Trust}
 
 /// A connection without the bytes that it received.
 pub struct ConnectionCore<S> {
@@ -89,10 +89,14 @@ impl ConnectionCore<State> {
     }
 
     /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
-    fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
+    fn verify_certificate{Clock, Random}(
+        self: &mut Self,
+        network_time: Duration,
+    ) -> Result<(), Error> {
         self.check_error()?
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
-        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
+        let heap = self.common_state.heap
+        self.handle_verdict(awaiting.verify_certificate(heap, Clock.time(), network_time))
     }
 
     pub fn handle_verdict{Clock, Random}(
@@ -241,6 +245,16 @@ impl<S: Handler> ConnectionCore<S> {
             if message.start < message.end {
                 self.seen_consecutive_empty_fragments = 0
             } else {
+                // "Implementations MUST NOT send Handshake and Alert records that have a zero-length TLSInnerPlaintext.content; if
+                // such a message is received, the receiving implementation MUST terminate the connection with an
+                // "unexpected_message" alert."
+                // https://www.rfc-editor.org/rfc/rfc8446#section-5.4
+                if message.typ is .Handshake | .Alert {
+                    fail self.common_state.send_fatal_alert(
+                        AlertDescription.UnexpectedMessage,
+                        Error.InvalidMessage(InvalidMessage.InvalidEmptyPayload),
+                    )
+                }
                 if self.seen_consecutive_empty_fragments ==
                         ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX {
                     fail Error.PeerMisbehaved(PeerMisbehaved.TooManyEmptyFragments)
@@ -310,7 +324,7 @@ impl<S: Handler> ConnectionCore<S> {
         ) catch e { fail self.handle_deframe_error(e) }
         let opened = opened else { return None }
         if opened.want_close_before_decrypt {
-            self.common_state.send_close_notify()
+            self.common_state.send_close_notify(Error.EncryptError)
         }
         let text = opened.plaintext
         Some(
@@ -527,7 +541,15 @@ impl Connection {
 
     /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
     export fn verify_certificate{Clock, Random}(self: &mut Self) -> Result<(), Error> {
-        self.core.verify_certificate()
+        self.verify_certificate_within(NETWORK_TIME_MAX)
+    }
+
+    /// The same, where Windows gives up what it asks the network once that took `time`.
+    pub fn verify_certificate_within{Clock, Random}(
+        self: &mut Self,
+        time: Duration,
+    ) -> Result<(), Error> {
+        self.core.verify_certificate(time)
     }
 
     /// The bytes to send to the other side, of which `sent` tells how many were.
@@ -562,9 +584,9 @@ impl Connection {
         self.core.send_plaintext(bytes)
     }
 
-    /// Says to the other side that no more comes. What is written after that is an error.
+    /// Says to the other side that no more comes. What is written after that is an error, `Finished`.
     export fn finish(self: &mut Self) {
-        self.core.common_state.send_close_notify()
+        self.core.common_state.send_close_notify(Error.Finished)
     }
 
     /// Which sort of handshake there was, once `is_handshaking` is no more.

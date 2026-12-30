@@ -21,7 +21,7 @@ What the package is and what differs from its sources is in its [`README.md`](RE
 - **A read that fails sends why with no wait**, as far as there is room, and where another task has the turn to write that one sends it as it gives the turn back.
   - Refused: the turn waited for, by which a peer that reads nothing holds up who reads.
 - **`TlsStream` has `write_some` too, as `TcpStream` has it.** What it has sealed and not sent stays in it, 64 KiB at most, and whoever writes next sends it first.
-- **`finish` sends that no more comes, and `close` sends nothing**, as it neither waits nor fails. A connection that ends without the other side's word is an error, not an end, as in rustls, or whoever cuts it shortens what is read.
+- **`finish` takes its turn to write and sends that no more comes, and `close` sends nothing**, as it neither waits nor fails. A connection that ends without the other side's word is an error, not an end, as in rustls, or whoever cuts it shortens what is read.
 - **The part with no input or output stops at the certificate and hands it out**, and goes on with the verdict. macOS and Windows are asked in `Tasks.blocking`, as they may ask the network, which would hold up every other task.
 - **There are ALPN, a server's name, resumption, and certificates of a client.** The sessions lie in the client's settings, of 256 names at most, as rustls'. Left out too: early data, which can be sent again by whoever recorded it, a log of the keys, and compressed certificates.
 - **`Trust.of(authorities)` trusts these alone, and webpki judges it on every system**, as an empty [`RootCertStore`](https://docs.rs/rustls/latest/rustls/struct.RootCertStore.html), for a program whose one authority is its own and for a server that asks a client's certificate.
@@ -29,6 +29,7 @@ What the package is and what differs from its sources is in its [`README.md`](RE
 - **`SSL_CERT_FILE` is not read**, as `Trust.system` has `{Fs}` and no `Env`. A program that wants it gives the file to `add_pem`.
   - Cost: Go, OpenSSL and [rustls-native-certs](https://docs.rs/rustls-native-certs/latest/rustls_native_certs/) read it, so a system that sets it for all is not followed.
 - **A Linux with no list of authorities is an error as it is read**, with what to install, and one certificate in it that cannot be read is passed over.
+- **A certificate of a folder of the system is an authority only where it says so**, as such a folder has what the machine made for itself too, like the one of Debian's `ssl-cert`. `add_der` takes any, as a person chose that.
 - **`hype.tls` is held to rustls by the chains of [x509-limbo](https://github.com/C2SP/x509-limbo)**, some 9,800 with BetterTLS's, and by the same with bytes changed, and each has to give the same error. `tests/compare.py` does it, and the peer is a cargo project at the versions translated.
 - **`tests/bogo.py` runs BoringSSL's tests of the protocol**, whose other end is made to do wrong what can be done wrong. Which of them are left out, and what each error is called, is rustls' list with what differs here.
 - **`tests/connect.py` has a client and a server speak with OpenSSL and with Go**, and `tests/timing.py` runs what makes something of a secret under Valgrind, by the script of [`hype.crypto`](../crypto/AGENTS.md).

@@ -2,13 +2,12 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
-use certificate_error.CertificateError
 use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
 use msgs.handshake.DistinguishedName
 use webpki.der
-use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
+use webpki.trust_anchor.TrustAnchor
 
 /// A container for root certificates able to provide a root-of-trust for connection authentication.
 pub struct RootCertStore {
@@ -26,21 +25,14 @@ struct Root {
     name_constraints_end: Option<usize>,
 }
 
-/// How much a store had at some time.
-@derive(Copy)
-pub struct Mark { byte_count: usize, root_count: usize }
-
 impl RootCertStore {
     /// Create a new, empty `RootCertStore`.
     pub fn empty(heap: Heap) -> RootCertStore {
         RootCertStore(bytes: Vec.new(heap), roots: Vec.new(heap))
     }
 
-    /// Add a single DER-encoded certificate to the store.
-    ///
-    /// This is suitable for a small set of root certificates that are expected to parse successfully.
-    pub fn add(self: &mut Self, der: &[u8]) -> Result<(), CertificateError> {
-        let anchor = anchor_from_trusted_cert(der) catch error { fail CertificateError.of(error) }
+    /// Adds a copy of what is trusted of an authority.
+    pub fn add(self: &mut Self, anchor: &TrustAnchor) {
         let start = self.bytes.len()
         self.bytes.push_all(anchor.subject)
         let subject_end = self.bytes.len()
@@ -52,17 +44,6 @@ impl RootCertStore {
             name_constraints_end = Some(self.bytes.len())
         }
         self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
-    }
-
-    /// How much there is, for `cut_to`.
-    pub fn mark(self: &Self) -> Mark {
-        Mark(byte_count: self.bytes.len(), root_count: self.roots.len())
-    }
-
-    /// Takes back what was added after `mark`.
-    pub fn cut_to(self: &mut Self, mark: Mark) {
-        self.bytes.truncate(mark.byte_count)
-        self.roots.truncate(mark.root_count)
     }
 
     /// The number of certificates in the store.
