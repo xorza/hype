@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.err_test_cases",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // What a test that is given values gets wrong: how it states its cases, what it takes and what its

@@ -2,8 +2,6 @@
 Package(
     name: "corpus.methods",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 use shapes.Rect

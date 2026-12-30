@@ -4,7 +4,7 @@
   "has_unsafe": true,
   "macos": 26,
   "allow_unsafe": [
-    "hype.std",
+    "mona.json",
     "mona.audio"
   ]
 }

@@ -50,14 +50,6 @@ impl Compiler {
         }
     }
 
-    /// Has a command of one in C check of `std` what the package that it is asked for reaches, as `hype` does by its cache. That it is right
-    /// is what `the_library_is_right` holds, and to check it whole is most of what a case costs.
-    pub(crate) fn take_library(self, command: &mut Command) {
-        if self != Self::InHype {
-            command.args(["--proven", "hype.std"]);
-        }
-    }
-
     /// A test tool of one in C.
     pub(crate) fn tool(self, name: &str) -> Command {
         Command::new(self.bootstrap().unwrap().tool(name))
@@ -76,7 +68,7 @@ impl Compiler {
         match self {
             Self::InC | Self::Peer => {
                 let mut command = self.tool("interpret");
-                self.take_library(command.args(["--target", target]));
+                command.args(["--target", target]);
                 command
             }
             Self::InHype => {

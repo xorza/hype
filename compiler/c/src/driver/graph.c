@@ -160,8 +160,7 @@ static bool peek(const Graph *graph, const Workspace *workspace, const Folder *f
     return false;
 }
 
-bool graph_own(Graph *graph, const Workspace *workspace, const char *name, PackageNode **own) {
-    *own = NULL;
+bool graph_library(Graph *graph, const Workspace *workspace, PackageNode *own[LIBRARY_COUNT]) {
     for (const Entry *m = workspace->manifest.members; m; m = m->next) {
         const Folder folder = folder_reached(graph->files, &workspace->folder, m->name);
         if (!folder.real) {
@@ -175,9 +174,10 @@ bool graph_own(Graph *graph, const Workspace *workspace, const char *name, Packa
             return false;
         }
         // One that is wrong is none: who asks for it is told.
-        if (manifest.state == MANIFEST_READ && !strcmp(manifest.name, name)) {
-            *own = graph_package(graph, folder);
-            return true;
+        const Library which =
+            manifest.state == MANIFEST_READ ? library_named(manifest.name) : LIBRARY_NONE;
+        if (which != LIBRARY_NONE && !own[which]) {
+            own[which] = graph_package(graph, folder);
         }
     }
     return true;

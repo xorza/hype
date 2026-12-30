@@ -38,7 +38,9 @@ export fn prove(program: &mut Program, proof: PackageProof) {
     let PackageProof(package:, effects:, bodies:) = proof.move()
     let proven = Proven(is_started: false, is_checked_too: false)
     program.sources.packages[package].bodies = BodiesKnown.Proven(proven)
-    if program.editor is None && KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
+    if program.editor is None &&
+            !program.sources.is_ambiguous &&
+            KeptBodies.new(program.heap, bodies.move()) is Some(bodies) {
         program.bodies.taken.insert(package, bodies.move()).drop()
     }
     for ProvenEffect(name:, at:) in &effects {
@@ -94,6 +96,13 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
             wrong.insert(package).drop()
         }
     }
+    // All depend on what is of the library.
+    let is_library_wrong = [program.sources.core, program.sources.std]
+        .iter()
+        .any(|package| *package is Some(package) && wrong.contains(&package))
+    if is_library_wrong {
+        return Vec.new(program.heap)
+    }
     mut right: Set<PackageId> = Set.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.packages[package].bodies == BodiesKnown.Passed &&
@@ -107,9 +116,7 @@ export fn proofs(program: &Program) -> Vec<PackageProof> {
         let next = right.iter().find(|package| {
             program.sources.packages[**package].dependencies.iter().any(|entry| {
                 let needed = *entry.value
-                !right.contains(&needed) &&
-                    !program.sources.packages[needed].is_proven() &&
-                    program.sources.core != Some(needed)
+                !right.contains(&needed) && !program.sources.packages[needed].is_proven()
             })
         })
         let next = *(next else { break })
@@ -371,6 +378,22 @@ test "a package known to be right has what it starts at made where an executable
         check(&mut program)
         assert(program.is_sound())
         assert((program.entry(package) is Some(_)) == (is_started || *checks))
+    }
+}
+
+test "a body that is kept is taken where each package has a name of its own" fn(heap: Heap) {
+    for (other:, is_taken:) in &[
+        (other: "test.other", is_taken: true),
+        (other: "test.lib", is_taken: false),
+        (other: "test.program", is_taken: false),
+    ] {
+        (mut program:, let package:) = dependent_program(heap, "fn main() { }", "fn near() { }")
+        let manifest = String.from(heap, "Package(name: \"${other}\")")
+        add_package(&mut program, manifest.as_str(), Role.Dependency).drop()
+        // The head of the bodies of a package that has none.
+        let bodies = Vec.filled(heap, 12, 0_u8)
+        prove(&mut program, PackageProof(package:, effects: Vec.new(heap), bodies: bodies.move()))
+        assert((program.bodies.taken.get(&package) is Some(_)) == *is_taken)
     }
 }
 

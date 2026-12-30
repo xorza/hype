@@ -51,8 +51,10 @@ pub enum PackageError {
     ModuleName(module: ModuleId, part: Symbol),
     /// A file at the module that the options of its package are.
     OptionsModule(module: ModuleId),
-    /// A module at `core`, or below a folder of that name, which starts a path in the package.
-    CoreModule(module: ModuleId),
+    /// A module at the name of a package of the library, or below a folder of it, which starts a path in that.
+    LibraryModule(module: ModuleId),
+    /// A package that has the name of one of the library, and is not that.
+    LibraryName(package: PackageId),
     /// An option set that `package` does not declare. `at` is its name.
     OptionUnknown(at: Location, package: PackageId),
     /// An option set a second time, by another entry of the same package. `at` is its name.
@@ -151,10 +153,17 @@ impl PackageError {
                 )
                 (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },
-            .CoreModule(module) => {
+            .LibraryName(package) => {
                 let message = String.from(
                     program.heap,
-                    "`core` starts a path in the package that every other one sees, so no module of a package's own is named so",
+                    "the library has this name, and every package has it already: only a member of the workspace of what is built takes its place",
+                )
+                (message: message.move(), place: Place.Span(named(program, package).at))
+            },
+            .LibraryModule(module) => {
+                let message = String.from(
+                    program.heap,
+                    "`core` and `std` start a path in the packages that every other one has, so no module of a package's own is named so",
                 )
                 (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },

@@ -5,12 +5,12 @@ own/package.hon:3:26: error: the workspace has a package of this name, which is 
     dependencies: (json: Path("../json")),
                          ^^^^^^^^^^^^^^^
 other/package.hon:3:20: error: the workspace has no package of this name
-    dependencies: (std: Workspace),
-                   ^^^
+    dependencies: (none: Workspace),
+                   ^^^^
 shared/package.hon:3:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
     allow_unsafe: 1,
     ^^^^^^^^^^^^
-shared/package.hon:3:19: error: expected an array of packages' names, as `["hype.std"]`
+shared/package.hon:3:19: error: expected an array of packages' names, as `["mona.sqlite"]`
     allow_unsafe: 1,
                   ^
 shared/package.hon:4:5: error: a workspace lists this package, and has this field for all it lists, in `workspace.hon`

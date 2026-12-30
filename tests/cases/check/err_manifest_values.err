@@ -22,12 +22,12 @@ package.hon:8:14: error: expected options by their names, as `(audio: false, tra
 package.hon:9:18: error: expected dependencies by their names, each with its options, as `(json: (comments: true))`
     set_options: [audio],
                  ^^^^^^^
-package.hon:10:19: error: expected an array of packages' names, as `["hype.std"]`
-    allow_unsafe: "hype.std",
-                  ^^^^^^^^^^
+package.hon:10:19: error: expected an array of packages' names, as `["mona.sqlite"]`
+    allow_unsafe: "mona.json",
+                  ^^^^^^^^^^^
 package.hon:11:20: error: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
-    allow_effects: ["hype.std"],
-                   ^^^^^^^^^^^^
-package.hon:12:19: error: expected dependencies by their names, as `(std: Path("../std"))`
+    allow_effects: ["mona.json"],
+                   ^^^^^^^^^^^^^
+package.hon:12:19: error: expected dependencies by their names, as `(json: Path("../json"))`
     dependencies: "std",
                   ^^^^^

@@ -2,8 +2,6 @@
 Package(
     name: "corpus.extern_macos",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // An external function reached on macOS is the system library's, and on Linux its branch is

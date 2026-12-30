@@ -1,7 +1,7 @@
 // What the README of `hype.tls` shows, each block of it as it stands there, so that the compiler reads it.
 Package(
     name: "tests.tls_readme",
-    allow_unsafe: ["hype.std", "hype.tls"],
+    allow_unsafe: ["hype.tls"],
     allow_effects: (
         Clock: ["hype.tls"],
         Fs: ["hype.tls"],
@@ -9,5 +9,5 @@ Package(
         Tasks: ["hype.tls"],
         Random: ["hype.crypto", "hype.tls"],
     ),
-    dependencies: (std: Path("../../../std"), tls: Path("../..")),
+    dependencies: (tls: Path("../..")),
 )

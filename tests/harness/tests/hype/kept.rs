@@ -253,24 +253,37 @@ fn a_build_that_is_verified_takes_no_body() {
                 "app/src/main.hype",
                 b"use lib.lib.one\nfn main() { let _ = one() }",
             ),
+            ("none/package.hon", b"Package(name: \"t.none\")"),
+            ("none/src/main.hype", b"fn main() { }"),
         ],
     );
-    let cache = Cache::empty("self/kept/verified/cache");
-    let made = |args: &[&str]| {
+    let known = |name: &str| {
+        let cache = Cache::empty(&format!("self/kept/verified/{name}"));
+        // The first build checks the whole of `std`.
+        assert_eq!(cache.run(&root, &["build", "none"]), printed(""));
+        cache
+    };
+    let made = |cache: &Cache, args: &[&str]| {
         let run = cache.run(&root, &[&["build", "app", "--metrics"], args].concat());
         assert_eq!(run.end, End::Status(0), "{run:?}");
         let told = Told::take_from(&mut run.stderr.into_bytes());
         let programs = told.iter().find(|told| told.of == "programs").unwrap();
         ["proven", "instances"].map(|name| programs.number(name).unwrap())
     };
-    let [proven, checked] = made(&[]);
-    assert_eq!(proven, 0);
-    assert_eq!(made(&["--verify"]), [1, checked]);
+    // Those that the compiler holds.
+    let verified = known("again");
+    let [proven, checked] = made(&verified, &["--verify"]);
+    assert_eq!(proven, 2);
+    assert_eq!(made(&verified, &["--verify"]), [3, checked]);
+
+    let taken = known("taken");
+    let [proven, checked] = made(&taken, &[]);
+    assert_eq!(proven, 2);
     // The value in `one` is in its body, so nothing asks for `TWO` or `two`.
-    let output = root.join("taken");
+    let output = root.join("taken.exe");
     assert_eq!(
-        made(&["--output", output.to_str().unwrap()]),
-        [1, checked - 2]
+        made(&taken, &["--output", output.to_str().unwrap()]),
+        [3, checked - 2]
     );
 }
 
@@ -278,9 +291,7 @@ fn a_build_that_is_verified_takes_no_body() {
 /// laid out for each. What `c` keeps as it waits is more than `b` does.
 const MEMBERS: &str = r#"//- workspace.hon
 Workspace(
-    members: (here: ".", a: "a", b: "b", c: "c"),
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
+    members: (here: ".", a: "a", b: "b", c: "c")
 )
 //- package.hon
 Package(name: "mona.here")
@@ -319,7 +330,7 @@ export async fn twice{dyn Two}() { Two.go().await() }
 export fn quiet_source() -> QuietSource { QuietSource() }
 export fn quiet_two() -> QuietTwo { QuietTwo() }
 //- b/package.hon
-Package(name: "mona.b", dependencies: (a: Workspace, std: Workspace))
+Package(name: "mona.b", dependencies: (a: Workspace))
 //- b/src/b.hype
 use a.a.{Source, Two, again, quiet_source, turns, twice}
 use core.panic.assert
@@ -333,7 +344,7 @@ test "b waits" {
     assert(turns(async || with Two = B() { twice{Two}().await() }) == 2)
 }
 //- c/package.hon
-Package(name: "mona.c", dependencies: (a: Workspace, std: Workspace))
+Package(name: "mona.c", dependencies: (a: Workspace))
 //- c/src/c.hype
 use a.a.{Source, Two, again, quiet_two, turns, twice, waits}
 use core.panic.assert
@@ -379,13 +390,13 @@ fn a_workspace_has_checked_what_an_edit_reaches() {
         (known, String::from_utf8(told).unwrap())
     };
     let silent = |known: Option<u64>| (known, String::new());
-    assert_eq!(check(), silent(Some(0)));
-    assert_eq!(check(), silent(None));
-    // `std`, and the members that do not depend on what is another.
-    write(2, "fn more() { }\n");
-    assert_eq!(check(), silent(Some(4)));
-    write(0, "fn more() { }\n");
     assert_eq!(check(), silent(Some(2)));
+    assert_eq!(check(), silent(None));
+    // `core`, `std`, and the members that do not depend on what is another.
+    write(2, "fn more() { }\n");
+    assert_eq!(check(), silent(Some(5)));
+    write(0, "fn more() { }\n");
+    assert_eq!(check(), silent(Some(3)));
     write(0, "");
     assert_eq!(check(), silent(None));
 
@@ -395,19 +406,19 @@ fn a_workspace_has_checked_what_an_edit_reaches() {
         "@deprecated(\"no\")\nfn old() { }\nfn more() { old() }\n",
     );
     let warned = check();
-    assert_eq!(warned.0, Some(4));
+    assert_eq!(warned.0, Some(5));
     assert_eq!(warned.1.matches(": warning: ").count(), 1, "{}", warned.1);
     assert_eq!(check(), warned);
     write(1, "fn more() -> u8 { true }\n");
     write(2, "");
     let wrong = check();
-    assert_eq!(wrong.0, Some(4));
+    assert_eq!(wrong.0, Some(5));
     assert_eq!(wrong.1.matches(": error: ").count(), 1, "{}", wrong.1);
     write(2, "fn other() { }\n");
-    assert_eq!(check(), (Some(3), wrong.1.clone()));
-    assert_eq!(check(), (Some(3), wrong.1));
+    assert_eq!(check(), (Some(4), wrong.1.clone()));
+    assert_eq!(check(), (Some(4), wrong.1));
     write(1, "");
-    assert_eq!(check(), silent(Some(4)));
+    assert_eq!(check(), silent(Some(5)));
 
     // Each executable has the frames of its own package, also where the other package is known.
     let test = |args: &[&str]| cache.run(&root, &[&["test"][..], args].concat());
@@ -436,8 +447,7 @@ fn a_workspace_has_checked_what_an_edit_reaches() {
 const TESTED: &str = r#"//- package.hon
 Package(
     name: "mona.tested",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std"), lib: Path("lib")),
+    dependencies: (lib: Path("lib")),
 )
 //- src/main.hype
 use core.panic.assert
@@ -546,9 +556,7 @@ fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
 #[cfg(unix)]
 const WAITING: &str = r#"//- package.hon
 Package(
-    name: "mona.waiting",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
+    name: "mona.waiting"
 )
 //- src/main.hype
 use core.panic.assert
@@ -595,8 +603,8 @@ fn a_test_of_a_replaced_executable_is_not_taken_to_pass() {
     assert_eq!(sum().end, End::Status(1));
 }
 
-/// A server goes on to take a dependency for right whose record is gone, and no other in its place. `cache` has the record of the one
-/// that `main` names.
+/// A server goes on to take a dependency for right whose record is gone, and no other in its place. `cache` has the records of `std`
+/// and of the one that `main` names.
 fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str) {
     let path = root.join("app/src/main.hype");
     let mut server = Server::with(&cache.0, "{}");
@@ -614,9 +622,12 @@ fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str
         while !server.next().contains(r#""id":1"#) {}
     };
     ask(2, &opened(root, "app/src/main.hype", main));
-    let record = cache.packages().remove(0);
-    let bytes = fs::read(&record).unwrap();
-    fs::remove_file(&record).unwrap();
+    let records = cache.packages();
+    assert_eq!(records.len(), 2);
+    let kept: Vec<Vec<u8>> = records.iter().map(|it| fs::read(it).unwrap()).collect();
+    for record in &records {
+        fs::remove_file(record).unwrap();
+    }
     let main_uri = uri(&path);
     ask(4, &changed(&main_uri, 3, &format!("{main}// 3\n")));
     assert_eq!(cache.packages(), [""; 0].map(PathBuf::from));
@@ -627,11 +638,13 @@ fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str
     ask(5, &written(&uri(&lib)));
     let packages = cache.packages();
     assert_eq!(packages.len(), 1);
-    assert_ne!(packages[0], record);
+    assert!(!records.contains(&packages[0]));
     server.end();
     fs::write(&lib, text).unwrap();
     fs::remove_file(&packages[0]).unwrap();
-    fs::write(&record, bytes).unwrap();
+    for (record, bytes) in records.iter().zip(kept) {
+        fs::write(record, bytes).unwrap();
+    }
 }
 
 /// One that is right stays so for a server while another member changes, and its record is not asked for again.
@@ -710,7 +723,8 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
         } else {
             Vec::new()
         };
-        assert_eq!(kept.len(), usize::from(is_right), "{name}");
+        // And `std`.
+        assert_eq!(kept.len(), 1 + usize::from(is_right), "{name}");
         assert_eq!(ask(), first);
         if is_right {
             what_one_server_read_is_not_read_again(&root, &cache, main);
@@ -719,6 +733,11 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
         let other = Cache::empty(&format!("self/kept/checked_{name}"));
         let checked = other.run(&root, &["check", "app"]);
         assert_eq!(checked.end == End::Status(0), is_right, "{checked:?}");
+        if !is_right {
+            // It stops at the syntax error, before it comes to `std`.
+            assert!(!other.0.join("made/packages").exists());
+            continue;
+        }
         for of_editor in kept {
             let of_check = other
                 .0

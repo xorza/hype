@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.remove_folder",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // The interpreter takes no folder away, and says so.

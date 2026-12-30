@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.simd_instructions",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 //! Each operation of `core.simd` held to what a loop over the parts gives, for each type and each

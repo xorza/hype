@@ -8,8 +8,8 @@ Package(
     macos: 12,
     options: [audio],
     set_options: [audio],
-    allow_unsafe: "hype.std",
-    allow_effects: ["hype.std"],
+    allow_unsafe: "mona.json",
+    allow_effects: ["mona.json"],
     dependencies: "std",
 )
 //- src/main.hype

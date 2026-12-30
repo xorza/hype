@@ -6,14 +6,13 @@
 typedef struct {
     const char *path;
     Text text;
-} CoreFile;
-#include "core.inc"
+} LibraryFile;
+// The path of each is from the folder of the library, and the manifest of `core` is the first.
+#include "library.inc"
 
-static const char core_name[] = "hype.core";
-
-Text core_version(void) {
+Text library_version(void) {
     static const char key[] = "\n    version: \"";
-    const char *line = strstr(core_files[0].text.data, key);
+    const char *line = strstr(library_files[0].text.data, key);
     assert(line);
     const char *start = line + sizeof key - 1;
     const char *end = strchr(start, '"');
@@ -36,7 +35,8 @@ typedef struct {
     Program *program;
     Graph *graph;
     const Request *requests;
-    const char *proven;
+    // The members that are the library's, or null for what this compiler has.
+    PackageNode *own[LIBRARY_COUNT];
     Package **tail;
 } Loading;
 
@@ -165,8 +165,8 @@ static void append_package(Loading *loading, Package *p) {
     p->index = program->package_count++;
     *loading->tail = p;
     loading->tail = &p->next;
-    if (p->manifest.state == MANIFEST_READ && !strcmp(p->manifest.name, core_name)) {
-        program->core = p;
+    if (p->library != LIBRARY_NONE) {
+        program->library[p->library] = p;
     }
 }
 
@@ -176,9 +176,20 @@ static PackageRole role_of(const Loading *loading, const Package *p) {
             return ROLE_BUILT;
         }
     }
-    const char *name = p->manifest.name;
-    return name && loading->proven && !strcmp(name, loading->proven) ? ROLE_PROVEN
-                                                                     : ROLE_DEPENDENCY;
+    return ROLE_DEPENDENCY;
+}
+
+// Which of the library a package is: one of its name that is asked for, or a member of the
+// workspace of what is. Any other of such a name is told of as an error.
+static Library library_of(const Loading *loading, const PackageNode *node) {
+    const Package *p = &node->package;
+    if (p->manifest.state != MANIFEST_READ) {
+        return LIBRARY_NONE;
+    }
+    const Library which = library_named(p->manifest.name);
+    const bool is_it =
+        !loading->program->library[which] && (loading->own[which] == node || p->role == ROLE_BUILT);
+    return is_it ? which : LIBRARY_NONE;
 }
 
 static bool read_package(Loading *loading, PackageNode *node) {
@@ -192,6 +203,7 @@ static bool read_package(Loading *loading, PackageNode *node) {
         return false;
     }
     p->role = role_of(loading, p);
+    p->library = library_of(loading, node);
     node->loaded = true;
     append_package(loading, p);
     return true;
@@ -205,9 +217,13 @@ struct OpenPackage {
     Import **tail;
     OpenPackage *outer;
 };
+static size_t library_depth(Library library) {
+    return (library == LIBRARY_NONE ? LIBRARY_COUNT : library) - LIBRARY_CORE;
+}
 static OpenPackage *open_package(const Loading *loading, Package *package, OpenPackage *outer) {
-    // How many packages the longest way from it goes through is known once these are read.
-    package->depth = package == loading->program->core ? 0 : 1;
+    // How many packages the longest way from it goes through is known once these are read. Each
+    // goes through the library.
+    package->depth = library_depth(package->library);
     OpenPackage *open = NEW(loading->program->arena, OpenPackage, 1);
     *open = (OpenPackage){.package = package,
                           .next = package->manifest.dependencies,
@@ -291,23 +307,35 @@ static bool load(Loading *loading, PackageNode *node) {
     return true;
 }
 
-static void embed_core(Loading *loading) {
+static void embed_library(Loading *loading, Library library) {
+    static const char manifest[] = "package.hon", folder[] = "src/", ending[] = ".hype";
     Arena *arena = loading->program->arena;
+    const char *name = library_name(library);
     Package *p = NEW(arena, Package, 1);
-    *p = (Package){.folder.shown = core_name, .role = ROLE_EMBEDDED};
+    *p = (Package){.folder.shown = name,
+                   .role = ROLE_EMBEDDED,
+                   .library = library,
+                   .depth = library_depth(library)};
     Module **tail = &p->modules;
-    for (size_t i = 0; i < sizeof core_files / sizeof *core_files; i++) {
-        const char *path = core_files[i].path;
-        Syntax syntax = {.arena = arena,
-                         .file =
-                             source_make(arena, join(arena, core_name, path), core_files[i].text)};
-        if (!i) {
+    for (size_t i = 0; i < sizeof library_files / sizeof *library_files; i++) {
+        const char *path = strchr(library_files[i].path, '/');
+        assert(path);
+        const Text of = {.data = library_files[i].path,
+                         .length = (size_t)(path - library_files[i].path)};
+        if (library_labelled(of) != library) {
+            continue;
+        }
+        ++path;
+        const Syntax syntax = {
+            .arena = arena,
+            .file = source_make(arena, join(arena, name, path), library_files[i].text)};
+        if (!strcmp(path, manifest)) {
             p->manifest.syntax = syntax;
             read_manifest(&p->manifest, PACKAGE, NULL);
         } else {
-            const char *name =
-                copy_text(arena, (Text){.data = path + 4, .length = strlen(path) - 9});
-            tail = module_add(tail, syntax, name);
+            const size_t around = sizeof folder + sizeof ending - 2;
+            const Text module = {.data = path + sizeof folder - 1, .length = strlen(path) - around};
+            tail = module_add(tail, syntax, copy_text(arena, module));
         }
     }
     append_package(loading, p);
@@ -332,7 +360,7 @@ static void order_packages(Program *program) {
     } Visit;
     typedef enum { NEW_PACKAGE, OPEN, DONE } State;
     const ArenaMark mark = arena_mark(program->arena);
-    size_t capacity = program->package_count + 1;
+    size_t capacity = program->package_count + LIBRARY_COUNT;
     for (const Package *p = program->packages; p; p = p->next) {
         for (const Import *edge = p->imports; edge; edge = edge->next) {
             ++capacity;
@@ -345,8 +373,11 @@ static void order_packages(Program *program) {
         states[p->index] = NEW_PACKAGE;
         stack[count - p->index - 1] = (Visit){.package = p};
     }
-    if (program->core) {
-        stack[count++] = (Visit){.package = program->core};
+    // Each of the others depends on these, `std` on `core` too, which no manifest says.
+    for (Library which = LIBRARY_STD; which != LIBRARY_NONE; --which) {
+        if (program->library[which]) {
+            stack[count++] = (Visit){.package = program->library[which]};
+        }
     }
     Package **tail = &program->first;
     while (count) {
@@ -439,17 +470,11 @@ static void take_workspaces(Program *program, Graph *graph) {
     }
 }
 
-bool load_packages(Program *program, Graph *graph, const Request *requests, const char *proven) {
-    Loading loading = {.program = program,
-                       .graph = graph,
-                       .requests = requests,
-                       .proven = proven,
-                       .tail = &program->packages};
-    // The package that every other sees is a member of the workspace of what is built, or the one
-    // that this compiler has.
-    PackageNode *core = NULL;
+bool load_packages(Program *program, Graph *graph, const Request *requests) {
+    Loading loading = {
+        .program = program, .graph = graph, .requests = requests, .tail = &program->packages};
     const Workspace *ws = asked_workspace(graph, requests);
-    if (ws && !graph_own(graph, ws, core_name, &core)) {
+    if (ws && !graph_library(graph, ws, loading.own)) {
         return false;
     }
     for (const Request *r = requests; r; r = r->next) {
@@ -457,14 +482,21 @@ bool load_packages(Program *program, Graph *graph, const Request *requests, cons
             return false;
         }
     }
-    if (!program->core) {
-        if (!core) {
-            embed_core(&loading);
-        } else if (!load(&loading, core)) {
-            return false;
+    for (Library which = LIBRARY_CORE; which < LIBRARY_COUNT; ++which) {
+        if (program->library[which]) {
+            continue;
+        }
+        const Package *core = program->library[LIBRARY_CORE];
+        if (loading.own[which]) {
+            if (!load(&loading, loading.own[which])) {
+                return false;
+            }
+        } else if (!core || core->role == ROLE_EMBEDDED) {
+            // The `std` that this compiler has is written for the `core` that it has.
+            embed_library(&loading, which);
         }
     }
-    assert(program->core);
+    assert(program->library[LIBRARY_CORE]);
     rank_packages(program);
     order_packages(program);
     take_workspaces(program, graph);

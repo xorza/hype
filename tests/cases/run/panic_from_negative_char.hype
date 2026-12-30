@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_from_negative_char",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 use std.out.Out

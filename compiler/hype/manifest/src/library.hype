@@ -1,0 +1,45 @@
+use core.cmp.Eq
+use core.marker.Copy
+
+/// The packages that every other one has and no manifest names, whose text is in the compiler.
+@derive(Copy, Eq)
+export enum Library {
+    /// What is written without the system.
+    Core,
+    /// What asks it.
+    Std,
+}
+
+impl Library {
+    /// The one that declares `name`, `hype.std`.
+    export fn named(name: &Str) -> Option<Library> {
+        match name {
+            "hype.core" => Some(Library.Core),
+            "hype.std" => Some(Library.Std),
+            _ => None,
+        }
+    }
+
+    /// The one that a path starts in by `label`, `std`. Its folder is named so too.
+    export fn labelled(label: &Str) -> Option<Library> {
+        match label {
+            "core" => Some(Library.Core),
+            "std" => Some(Library.Std),
+            _ => None,
+        }
+    }
+
+    export fn name(self: Self) -> &Str {
+        match self {
+            .Core => "hype.core",
+            .Std => "hype.std",
+        }
+    }
+
+    export fn label(self: Self) -> &Str {
+        match self {
+            .Core => "core",
+            .Std => "std",
+        }
+    }
+}

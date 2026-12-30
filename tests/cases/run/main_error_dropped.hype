@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.main_error_dropped",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // The error `main` returns ends after it is printed, which its destructor's panic shows.

@@ -59,11 +59,22 @@ void function_bounds(Checker *c, Function *f) {
     }
 }
 void signature(Checked *checked, Function *f) {
+    if (is_brought(f->package) && f->index == SIZE_MAX && !f->trait && !f->origin) {
+        enqueue(checked, f);
+    }
+    read_signature(checked, f);
+}
+Function *lang_function(Checked *checked, Lang lang) {
+    const Item *item = checked->lang.items[lang];
+    if (!item) {
+        return NULL;
+    }
+    signature(checked, item->value.function);
+    return item->value.function;
+}
+void read_signature(Checked *checked, Function *f) {
     if (f->qualified) {
         return;
-    }
-    if (is_brought(f->package) && !f->trait) {
-        enqueue(checked, f);
     }
     Checker c = signature_context(checked, f);
     const size_t before = c.syntax->error_count;
@@ -218,7 +229,7 @@ static size_t declare(Checker *c, Function *f) {
     c->exposure = V_PRIVATE;
     const size_t written = f->unread_signature ? 0 : f->arity;
     if (intrinsic && !f->unread_signature) {
-        check_intrinsic(f, c->checked->program->core);
+        check_intrinsic(f, c->checked->program->library[LIBRARY_CORE]);
     }
     if (external && f->result.kind != UNIT && f->result.kind != NEVER) {
         external_type(c, child(n, R_RET), f->result);

@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.dyn_args",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A `dyn` of a trait whose arguments hold a type parameter or a reference: made in a generic

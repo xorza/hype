@@ -2,7 +2,7 @@
 
 use core.panic.panic
 use core.vec.Vec
-use manifest.dependency.CORE
+use manifest.library.Library
 use program.cursor.CursorSlot
 use program.error.SemaError
 use program.error.package_error.PackageError
@@ -112,17 +112,17 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
     let last = *(tokens.last() else { panic("a path has a name") })
     let name = *(path.last() else { panic("a path has a name") })
 
-    // A path that starts with a dependency's name, or with `core`, and goes on, is a path in that
-    // package. `core` names its own modules as any other does.
+    // A path that starts with a dependency's name, or with one of the library's, and goes on, is a path in that
+    // package. Each of the library names its own modules as any other does.
     let package = resolver.program.sources.modules[resolver.scope.module].package
-    let is_core = &resolver.program.symbols[path[0]] == CORE &&
-        resolver.program.sources.core != Some(package)
-    let dependency = if is_core && resolver.program.sources.core is Some(core) {
-        Some(core)
-    } else {
-        resolver.program.sources.packages[package].dependencies
-            .get(&path[0])
-            .map(|dependency| *dependency)
+    let sources = &resolver.program.sources
+    let library = match Library.labelled(&resolver.program.symbols[path[0]]) {
+        Some(library) => sources.library_seen(package, library),
+        None => None,
+    }
+    let dependency = match library {
+        Some(library) => Some(library),
+        None => sources.packages[package].dependencies.get(&path[0]).map(|dependency| *dependency),
     }
     let (package:, start:) = match dependency {
         Some(dependency) if path.len() > 1 => { (package: dependency, start: 1_usize) },

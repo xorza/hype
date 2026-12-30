@@ -57,11 +57,10 @@ bool lower_comparison_assertion(Builder *b, const Expr *call) {
         return false;
     }
     const Tag op = tag_of(cond->node, R_OP);
-    const Item *item = b->checked->lang.items[LI_ASSERT_FAILED_AT];
-    if (!item || op < V_EQ || op > V_GE) {
+    Function *fail = lang_function(b->checked, LI_ASSERT_FAILED_AT);
+    if (!fail || op < V_EQ || op > V_GE) {
         return false;
     }
-    Function *fail = item->value.function;
     if (fail->invalid || fail->arity != 4 || !reference(fail->params[2].type) ||
         element_of(fail->params[2].type)->kind != DYN_TYPE) {
         return false;
@@ -135,34 +134,46 @@ static void assert_true(Builder *b, const Expr *at, Operand value, Trap trap) {
         stop_after_never(b);
     }
 }
-static Operand core_files(Builder *b, const Expr *call) {
-    const Package *core = b->checked->program->core;
-    const Type text = *element_of(*element_of(call->type));
-    size_t count = core ? 2U : 0U;
-    for (const Module *m = core ? core->modules : NULL; m; m = m->next) {
-        count += 2;
+typedef struct {
+    const Expr *call;
+    Type text;
+    Expr **tail;
+    size_t count;
+} FileTexts;
+static void add_file(Builder *b, FileTexts *to, const char *path, Text source) {
+    const Text parts[2] = {{.data = path, .length = strlen(path)}, source};
+    for (size_t i = 0; i < 2; i++) {
+        Expr *part = new_expr(b->arena, to->call->node, LITERAL, to->text, NULL);
+        part->value.text = parts[i];
+        *to->tail = part;
+        to->tail = &part->next;
+        ++to->count;
     }
-    Expr *files = NULL, **tail = &files;
-    const Module *module = core ? core->modules : NULL;
-    for (size_t j = 0; j < count; j += 2) {
-        const char *name = "package.hon";
-        Text source = core->manifest.syntax.file.text;
-        if (j) {
-            assert(module);
-            name = combine(b->arena, "src/", module->name, ".hype");
-            source = module->syntax->file.text;
-            module = module->next;
+}
+// The files of the library, the path of each, from the library's folder, before its text.
+static Operand library_files(Builder *b, const Expr *call) {
+    Expr *files = NULL;
+    FileTexts texts = {.call = call, .text = *element_of(*element_of(call->type)), .tail = &files};
+    for (Library which = LIBRARY_CORE; which < LIBRARY_COUNT; ++which) {
+        const Package *p = b->checked->program->library[which];
+        if (!p) {
+            continue;
         }
-        const Text parts[2] = {{.data = name, .length = strlen(name)}, source};
-        for (size_t k = 0; k < 2; k++) {
-            Expr *part = new_expr(b->arena, call->node, LITERAL, text, NULL);
-            part->value.text = parts[k];
-            *tail = part;
-            tail = &part->next;
+        const char *folder = combine(b->arena, library_label(which), "/", "");
+        add_file(b, &texts, combine(b->arena, folder, "package.hon", ""),
+                 p->manifest.syntax.file.text);
+        const char *source = combine(b->arena, folder, "src/", "");
+        for (const Module *m = p->modules; m; m = m->next) {
+            // The options have the file of the manifest.
+            if (m->syntax == &p->manifest.syntax) {
+                continue;
+            }
+            add_file(b, &texts, combine(b->arena, source, m->name, ".hype"), m->syntax->file.text);
         }
     }
-    const Argument length = {.type = primitive("usize"), .bits = count};
-    Expr *array = new_expr(b->arena, call->node, ARRAY, array_of(b->arena, text, length), files);
+    const Argument length = {.type = primitive("usize"), .bits = texts.count};
+    Expr *array =
+        new_expr(b->arena, call->node, ARRAY, array_of(b->arena, texts.text, length), files);
     Expr *lent = new_expr(b->arena, call->node, BORROW,
                           reference_to(b->checked->program->arena, SHARED_REF, array->type), array);
     Expr *slice = new_expr(b->arena, call->node, UNSIZE, call->type, lent);
@@ -181,9 +192,9 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
     Operand computed_value = {.slot = SIZE_MAX};
     Instruction i = {.at = expr, .dest = dest, .args = args};
     switch (op) {
-    case CORE_FILES:
+    case LIBRARY_FILES:
         i.kind = COPY;
-        computed_value = core_files(b, expr);
+        computed_value = library_files(b, expr);
         i.args = &computed_value;
         break;
     case TARGET_OS:
@@ -279,13 +290,8 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         return true;
     }
     case PANIC: {
-        const Item *item = b->checked->lang.items[LI_PANIC_AT];
-        if (!item) {
-            return false;
-        }
-        Function *panic = item->value.function;
-        signature(b->checked, panic);
-        if (panic->invalid || panic->arity != 2) {
+        Function *panic = lang_function(b->checked, LI_PANIC_AT);
+        if (!panic || panic->invalid || panic->arity != 2) {
             return false;
         }
         Operand *params = NEW(b->arena, Operand, 2);

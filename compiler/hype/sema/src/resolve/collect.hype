@@ -74,7 +74,7 @@ impl Collector {
         }
     }
 
-    /// The modules of each package after those of the packages it depends on, `core` first, and
+    /// The modules of each package after those of the packages it depends on, the library first, and
     /// otherwise as they were added.
     fn modules_in_order(self: &Self) -> Vec<ModuleId> {
         let heap = self.program.heap
@@ -84,8 +84,10 @@ impl Collector {
         mut ordered: Vec<ModuleId> = Vec.new(heap)
         mut open: Vec<Open> = Vec.new(heap)
         mut roots: Vec<PackageId> = Vec.new(heap)
-        if self.program.sources.core is Some(core) {
-            roots.push(core)
+        for library in &[self.program.sources.core, self.program.sources.std] {
+            if *library is Some(package) {
+                roots.push(package)
+            }
         }
         for package in packages.ids() {
             roots.push(package)

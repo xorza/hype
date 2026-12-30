@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_unreachable",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // The library's `unreachable` stands where a value of any type does, and prints its fixed text at

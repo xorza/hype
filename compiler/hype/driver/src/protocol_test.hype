@@ -35,8 +35,6 @@ use testing.test_process.{Run, TestPlace, run_to_end}
 comptime MANIFEST = "
     Package(
         name: "mona.app",
-        allow_unsafe: ["hype.std"],
-        dependencies: (std: Path("../../../../../library/std")),
     )
 
 "

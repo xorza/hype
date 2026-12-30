@@ -69,13 +69,9 @@ test "an executable that goes while another package is checked is built by the n
     heap: Heap,
 ) -> Result<(), IoError> {
     Fs.remove_all(heap, FOLDER).drop()
-    write(
-        heap,
-        "workspace.hon",
-        "Workspace(members: (a: \"a\", b: \"b\"), allow_unsafe: [\"hype.std\"], dependencies: (std: Path(\"../../../../../library/std\")))\n",
-    )?
-    write(heap, "a/package.hon", "Package(name: \"t.a\", dependencies: (std: Workspace))\n")?
-    write(heap, "b/package.hon", "Package(name: \"t.b\", dependencies: (std: Workspace))\n")?
+    write(heap, "workspace.hon", "Workspace(members: (a: \"a\", b: \"b\"))\n")?
+    write(heap, "a/package.hon", "Package(name: \"t.a\")\n")?
+    write(heap, "b/package.hon", "Package(name: \"t.b\")\n")?
     write(heap, "a/src/main.hype", "test \"one\" { }\n")?
     write(heap, "b/src/main.hype", "test \"one\" { }\n")?
     let env = ApartEnv(executable: Env.executable(heap)?)

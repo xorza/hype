@@ -26,8 +26,7 @@ impl Program {
     /// `modules` is the text of its `main`, and what other files a case has behind that.
     pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\", allow_unsafe: [\"hype.std\"], \
-             dependencies: (std: Path(\"{{repo}}/library/std\")))\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\")\n\
              //- src/main.hype\n{modules}"
         );
         Self::of_case(group, name, &text)
@@ -124,7 +123,7 @@ impl Program {
     /// Builds it for this machine, with nothing said.
     pub(crate) fn build(&self, asked: Compiler) {
         let mut command = asked.command();
-        asked.take_library(command.args(["build", &self.name]));
+        command.args(["build", &self.name]);
         assert_eq!(ended(&mut command, &self.above), printed(""));
     }
 
@@ -135,7 +134,6 @@ impl Program {
         if asked == Compiler::InHype {
             command.arg("--verify");
         }
-        asked.take_library(&mut command);
         ended(command.args(["--target", target, &self.name]), &self.above)
     }
 

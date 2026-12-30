@@ -21,7 +21,9 @@ use manifest.choice.{Chooser, Fetched}
 use manifest.content_hash.ContentHash
 use manifest.dependency.Dependency
 use manifest.error.ManifestError
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest}
+use manifest.library.Library
+use manifest.package.{MANIFEST_FILE, Manifest}
+use manifest.package_option.SetOptions
 use manifest.release.Origin
 use manifest.root_rules.RootRules
 use manifest.standing.Standing
@@ -49,8 +51,9 @@ export struct PackageGraph {
     export roots: Vec<usize>,
     export nodes: Vec<PackageNode>,
     export workspaces: Vec<WorkspaceNode>,
-    /// The member that is the package every other sees, of a workspace that lists what is asked for.
-    export core: Option<usize>,
+    /// The members that are the library's, of a workspace that lists what is asked for.
+    core: Option<usize>,
+    std: Option<usize>,
     /// By the real paths of their folders.
     places: Map<String, usize>,
     workspace_places: Map<String, usize>,
@@ -126,6 +129,7 @@ impl PackageGraph {
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
             core: None,
+            std: None,
             places: Map.new(heap),
             workspace_places: Map.new(heap),
             kept: Map.new(heap),
@@ -176,7 +180,7 @@ impl PackageGraph {
 
     /// Finds every package that those asked for depend on.
     export fn resolve{Clock, Env, Fs, Out, Processes}(self: &mut Self) -> Result<(), LoadError> {
-        self.core = self.member_core()?
+        self.find_library()?
         mut asked: Vec<Vec<Asked>> = Vec.new(self.heap)
         self.follow_folders(&mut asked)
         let has_pins = self.rules() is Some(rules) && !rules.pins.is_empty()
@@ -193,8 +197,24 @@ impl PackageGraph {
         Ok(())
     }
 
-    /// The node of the member named `hype.core` of a workspace that lists what is asked for.
-    fn member_core{Fs}(self: &mut Self) -> Result<Option<usize>, LoadError> {
+    /// The member that is of the library, of a workspace that lists what is asked for.
+    export fn member_of(self: &Self, library: Library) -> Option<usize> {
+        match library {
+            .Core => self.core,
+            .Std => self.std,
+        }
+    }
+
+    /// Which of the library the package at `node` is: one of its name that is asked for, or a member of the workspace of
+    /// what is. Any other of such a name the check reports.
+    export fn library_of(self: &Self, node: usize) -> Option<Library> {
+        let library = Library.named(self.nodes[node].name()?)?
+        let is_it = self.member_of(library) == Some(node) || self.roots.contains(&node)
+        is_it.then(|| library)
+    }
+
+    /// Finds the members that are of the library.
+    fn find_library{Fs}(self: &mut Self) -> Result<(), LoadError> {
         mut passed: Vec<usize> = Vec.new(self.heap)
         for root in 0..self.roots.len() {
             let place = self.nodes[self.roots[root]].workspace else { continue }
@@ -203,12 +223,17 @@ impl PackageGraph {
             }
             passed.push(place)
             for path in self.member_paths(place) {
-                if self.is_core(path.as_str(), place)? {
-                    return Ok(Some(self.reach_from(Stated.Workspace(place), path.as_str())))
+                let library = self.library_at(path.as_str(), place)? else { continue }
+                if self.member_of(library) is None {
+                    let node = self.reach_from(Stated.Workspace(place), path.as_str())
+                    match library {
+                        .Core => self.core = Some(node),
+                        .Std => self.std = Some(node),
+                    }
                 }
             }
         }
-        Ok(None)
+        Ok(())
     }
 
     /// The folder of each member of a workspace, from its own. One whose file has an error has none, which the check reports.
@@ -223,25 +248,34 @@ impl PackageGraph {
         }
     }
 
-    /// Whether the member of a workspace in its folder `inner` is the package every other sees, by its name. One with
-    /// no manifest, or with one that is wrong, is not: who asks for it is told.
-    fn is_core{Fs}(self: &mut Self, inner: &Str, workspace: usize) -> Result<bool, LoadError> {
+    /// Which of the library the member of a workspace in its folder `inner` is, by its name. One with no manifest, or
+    /// with one that is wrong, is none: who asks for it is told.
+    fn library_at{Fs}(
+        self: &mut Self,
+        inner: &Str,
+        workspace: usize,
+    ) -> Result<Option<Library>, LoadError> {
         let heap = self.heap
         let folder = self.workspaces[workspace].folder.reach(heap, inner, self.reader) catch _ {
-            return Ok(false)
+            return Ok(None)
         }
         if self.places.get(&folder.real) is Some(node) {
-            return Ok(self.nodes[*node].name() == Some(CORE_PACKAGE))
+            return Ok(Library.named(self.nodes[*node].name() else ""))
         }
         let path = folder.file(heap, MANIFEST_FILE).at.move()
         if !exists(heap, path.as_str())? {
-            return Ok(false)
+            return Ok(None)
         }
         let source = read(heap, path.move(), self.reader)?
         Ok(match self.manifest(&source, Some(workspace)) {
-            Ok(manifest) => manifest.name().text.as_str() == CORE_PACKAGE,
-            Err(_) => false,
+            Ok(manifest) => Library.named(manifest.name().text.as_str()),
+            Err(_) => None,
         })
+    }
+
+    /// Whether options are set of `std`, which no list of dependencies has.
+    export fn is_std(self: &Self, set: &SetOptions) -> bool {
+        Library.labelled(&self.symbols[set.name]) == Some(Library.Std)
     }
 
     /// What the text of a dependency's name is.
@@ -757,7 +791,9 @@ test "a manifest is read once, also to find the member that is `core`" fn{
                 Ok(graph) => {
                     mut graph = graph.move()
                     assert(graph.resolve() is Ok(_))
-                    let core = graph.core.map(|node| graph.nodes[node].folder.shown.as_str())
+                    let core = graph
+                        .member_of(Library.Core)
+                        .map(|node| graph.nodes[node].folder.shown.as_str())
                     assert(core == *core_folder)
                 },
                 Err(_) => panic("each is read"),

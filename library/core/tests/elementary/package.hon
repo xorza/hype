@@ -1,5 +1,4 @@
 // Computes with the functions of `core`'s floats what its input asks, for `library/core/tests/elementary.py`.
 Package(
     name: "tests.elementary",
-    dependencies: (std: Workspace),
 )

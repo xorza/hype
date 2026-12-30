@@ -2,5 +2,5 @@
 Package(
     name: "hype.archive",
     version: "0.1.0",
-    dependencies: (std: Workspace, compress: Workspace),
+    dependencies: (compress: Workspace),
 )

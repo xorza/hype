@@ -1,0 +1,3 @@
+std/package.hon:1:42: error: every package depends on this one, so it depends on none
+Package(name: "hype.std", dependencies: (json: Path("../json"), other: Path("../other")))
+                                         ^^^^

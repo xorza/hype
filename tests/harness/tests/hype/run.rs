@@ -388,7 +388,7 @@ fn an_expectation_has_no_line_of_the_library() {
 src/main.hype:7:13: error: a
     let x = \"hype.core/src/a.hype:1:2: b\"
 hype.core/src/sync.hype:13:5: note: declared here
-{repo}/library/std/src/tasks.hype:126:41: note: required by this bound
+hype.std/src/tasks.hype:126:41: note: required by this bound
 library_internals/src/main.hype:8:49: error: c
 hype.core/src/sync.hype:13: d
 ",
@@ -397,7 +397,7 @@ hype.core/src/sync.hype:13: d
 src/main.hype:7:13: error: a
     let x = \"hype.core/src/a.hype:1:2: b\"
 hype.core/src/sync.hype:LL:COL: note: declared here
-{repo}/library/std/src/tasks.hype:LL:COL: note: required by this bound
+hype.std/src/tasks.hype:LL:COL: note: required by this bound
 library_internals/src/main.hype:8:49: error: c
 hype.core/src/sync.hype:13: d
 ";

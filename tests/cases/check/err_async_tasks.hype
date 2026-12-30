@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.err_async_tasks",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // What goes into a task goes to another thread, and what is made in it is not asked.

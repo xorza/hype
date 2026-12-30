@@ -1,6 +1,9 @@
 #pragma once
 #include "syntax/node.h"
 
+// The packages that every other one has and no manifest names, whose text is in the compiler.
+typedef enum { LIBRARY_NONE, LIBRARY_CORE, LIBRARY_STD, LIBRARY_COUNT } Library;
+
 typedef struct Entry Entry;
 struct Entry {
     const char *name;
@@ -40,10 +43,17 @@ typedef struct {
     uint16_t macos;
     Dependency *dependencies;
     EffectList *effects;
-    Entry *members, *allowed, *options;
+    // Those of `std` are what `set_options` has of it, as no list of packages does.
+    Entry *members, *allowed, *options, *std_options;
 } Manifest;
 typedef enum { WORKSPACE, PACKAGE, MEMBER } Standing;
 
+// By what a package declares, as `hype.std`.
+Library library_named(const char *name);
+// By what a path starts with, as `std`.
+Library library_labelled(Text label);
+const char *library_name(Library library);
+const char *library_label(Library library);
 void read_manifest(Manifest *manifest, Standing standing, const Manifest *workspace);
 bool unsafe_refused(const Manifest *manifest);
 const Entry *entry_find(const Entry *entries, const char *name);

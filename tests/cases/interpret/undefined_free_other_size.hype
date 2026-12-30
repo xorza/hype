@@ -2,8 +2,6 @@
 Package(
     name: "corpus.undefined_free_other_size",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A block of the heap freed with another size than it was asked.

@@ -2,8 +2,6 @@
 Package(
     name: "corpus.called_by_system",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 //! Functions that C's rule calls, one for each way that the code of one may write a register that its caller

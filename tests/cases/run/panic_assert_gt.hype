@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_assert_gt",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Two numbers that are equal, where the first is to be greater, after values that hold.

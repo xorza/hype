@@ -58,7 +58,7 @@ static bool told(const Checked *checked) {
 bool prepare(Checked *checked, const Asked *asked, Metrics *metrics) {
     Program *program = checked->program;
     stage_begin(metrics, STAGE_LOAD);
-    if (!load_packages(program, asked->graph, asked->requests, asked->proven)) {
+    if (!load_packages(program, asked->graph, asked->requests)) {
         return false;
     }
     stage_begin(metrics, STAGE_DECLARE);

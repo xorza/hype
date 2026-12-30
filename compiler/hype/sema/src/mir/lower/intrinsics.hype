@@ -5,6 +5,7 @@ use core.panic.{panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use hir.ExprId
+use manifest.library.Library
 use manifest.package.MANIFEST_FILE
 use manifest.source_folder.{EXTENSION, FOLDER}
 use mir.{Measure, Operand, Place, Projection, Rvalue, Step}
@@ -66,8 +67,8 @@ local fn lower_intrinsic(
     if intrinsic is .TargetOs | .TargetArch {
         return target_of(lowerer, intrinsic, lowerer.ty(call))
     }
-    if intrinsic == Intrinsic.CoreFiles {
-        let files = core_files(lowerer.program)
+    if intrinsic == Intrinsic.LibraryFiles {
+        let files = library_files(lowerer.program)
         let ty = lowerer.ty(call)
         let program = &mut *lowerer.program
         let files = program.data.push_texts(
@@ -126,7 +127,7 @@ local fn lower_intrinsic(
         .Address => Rvalue.Address(args[0]),
         .FromAddress => Rvalue.FromAddress(args[0]),
         .Filled => Rvalue.Repeat(ty: lowerer.ty(call), value: args[0]),
-        .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
+        .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
         .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
             panic("what may panic ends its block")
         },
@@ -174,27 +175,30 @@ local fn ty_arg(arg: Arg) -> TyId {
     }
 }
 
-/// The files of `core`, each one's path in the package before its text, the manifest first.
-fn core_files(program: &Program) -> Vec<String> {
+/// The files of the library, each one's path from the folder of it before its text, the manifest first of each package.
+fn library_files(program: &Program) -> Vec<String> {
     let heap = program.heap
     mut files = Vec.new(heap)
-    let core = program.sources.core else { return files }
-    let core = &program.sources.packages[core]
-    files.push(String.from(heap, MANIFEST_FILE))
-    files.push(String.from(heap, program.sources.files()[core.manifest_file].text()))
-    for (key: path, value: module) in &core.modules {
-        mut shown = String.from(heap, FOLDER)
-        for name in &program.paths[*path] {
-            shown.append("/${program.symbols[*name]}")
+    for library in &[Library.Core, Library.Std] {
+        let package = program.sources.library(*library) else { continue }
+        let package = &program.sources.packages[package]
+        let folder = library.label()
+        files.push(String.from(heap, "${folder}/${MANIFEST_FILE}"))
+        files.push(String.from(heap, program.sources.files()[package.manifest_file].text()))
+        for (key: path, value: module) in &package.modules {
+            // The options have the file of the manifest.
+            if package.options == Some(*module) {
+                continue
+            }
+            mut shown = String.from(heap, "${folder}/${FOLDER}")
+            for name in &program.paths[*path] {
+                shown.append("/${program.symbols[*name]}")
+            }
+            shown.append(".${EXTENSION}")
+            files.push(shown.move())
+            let file = program.sources.modules[*module].file
+            files.push(String.from(heap, program.sources.files()[file].text()))
         }
-        shown.append(".${EXTENSION}")
-        files.push(shown.move())
-        files.push(
-            String.from(
-                heap,
-                program.sources.files()[program.sources.modules[*module].file].text(),
-            ),
-        )
     }
     files
 }

@@ -3,5 +3,5 @@ Package(
     version: "0.3.0",
     has_unsafe: true,
     macos: 26,
-    allow_unsafe: ["hype.std", "mona.audio"],
+    allow_unsafe: ["mona.json", "mona.audio"],
 )

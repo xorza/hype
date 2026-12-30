@@ -9,7 +9,7 @@ use std::process::Command;
 use std::thread;
 
 use harness::metrics::told::Told;
-use harness::{remove_folder, repository, with_root};
+use harness::{remove_folder, repository};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
@@ -809,23 +809,29 @@ fn what_a_command_took_is_told(asked: Compiler) {
         told.number(name).unwrap()
     };
 
-    let mut core = files_below(&repository().join("library/core/src"));
-    let manifest = repository().join("library/core/package.hon");
-    core.insert(manifest.clone(), fs::read(manifest).unwrap());
+    let mut library = Vec::new();
+    for package in ["library/core", "library/std"] {
+        let package = repository().join(package);
+        library.push(fs::read(package.join("package.hon")).unwrap());
+        let files = files_below(&package.join("src")).into_iter();
+        // Beside the code are notes.
+        let files = files.filter(|(path, _)| path.extension().is_some_and(|it| it == "hype"));
+        library.extend(files.map(|(_, text)| text));
+    }
     // One that ends in a line end has another line, with nothing in it.
-    let core_lines = core
-        .values()
+    let library_lines = library
+        .iter()
         .map(|text| text.split(|byte| *byte == b'\n').count());
-    let core_lines = core_lines.sum::<usize>();
+    let library_lines = library_lines.sum::<usize>();
     let checked = |own_files: usize| {
         let (end, said, told) = run(&["check", "--metrics", "--dump", "mir"], &built[..3]);
         assert_eq!((end, &*said), (End::Status(0), ""));
-        // With `core`.
-        assert_eq!(number(&told, "programs", "packages"), 2);
-        let sources = (core.len() + own_files) as u64;
+        // With `core` and `std`.
+        assert_eq!(number(&told, "programs", "packages"), 3);
+        let sources = (library.len() + own_files) as u64;
         assert_eq!(number(&told, "programs", "files"), sources);
         // The files here have a line each.
-        let lines = (core_lines + own_files) as u64;
+        let lines = (library_lines + own_files) as u64;
         assert_eq!(number(&told, "programs", "lines"), lines);
         told
     };
@@ -889,9 +895,9 @@ fn what_was_checked_is_counted(asked: Compiler) {
             &folder,
         )
     };
-    let checked = |cache: &str, main: &str, more: &[&str]| {
+    let checked = |cache: &str, main: &str| {
         fs::write(folder.join("app/src/main.hype"), main).unwrap();
-        let run = run(cache, &[&["check", "app", "--metrics"], more].concat());
+        let run = run(cache, &["check", "app", "--metrics"]);
         assert_eq!(run.end, End::Status(0), "{run:?}");
         let told = Told::take_from(&mut run.stderr.into_bytes());
         let programs = told.iter().find(|told| told.of == "programs").unwrap();
@@ -900,9 +906,9 @@ fn what_was_checked_is_counted(asked: Compiler) {
     if asked == Compiler::InHype {
         assert_eq!(run("nothing", &["cache", "--limit", "0"]), printed(""));
     }
-    let [packages, proven, alone] = checked("nothing", "fn main() { }", &[]);
-    // With `core`.
-    assert_eq!((packages, proven), (3, 0));
+    let [packages, proven, alone] = checked("nothing", "fn main() { }");
+    // With `core` and `std`, which are the compiler's own.
+    assert_eq!((packages, proven), (4, 2));
     for (calls, count) in [
         ("", 0),
         ("let _ = same(1_u8)", 1),
@@ -912,19 +918,16 @@ fn what_was_checked_is_counted(asked: Compiler) {
         ),
     ] {
         let main = format!("fn same<T>(x: T) -> T {{ x }}\nfn main() {{ {calls} }}");
-        let told = checked("nothing", &main, &[]);
-        assert_eq!(told, [3, 0, alone + count], "{calls}");
+        let told = checked("nothing", &main);
+        assert_eq!(told, [4, 2, alone + count], "{calls}");
     }
 
-    let known: &[&str] = match asked {
-        Compiler::InC | Compiler::Peer => &["--proven", "mona.lib"],
-        Compiler::InHype => {
-            assert_eq!(checked("kept", "fn main() { }", &[])[..2], [3, 0]);
-            &[]
-        }
-    };
-    let main = "use lib.lib.one\nfn main() { let _ = one() }";
-    assert_eq!(checked("kept", main, known)[..2], [3, 1]);
+    // The one in Hype keeps what it found right.
+    if asked == Compiler::InHype {
+        assert_eq!(checked("kept", "fn main() { }")[..2], [4, 2]);
+        let main = "use lib.lib.one\nfn main() { let _ = one() }";
+        assert_eq!(checked("kept", main)[..2], [4, 3]);
+    }
 }
 
 /// Where nothing can be written, a text that was asked for is not there, and an error is one all the same.
@@ -1137,21 +1140,24 @@ fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
 
 fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) {
     let root = workspace(&asked.place("unsafe_packages"));
-    let stated = with_root(
-        "Workspace(members: (app: \"app\", lib: \"libs/lib\", tool: \"tool\"), \
-         dependencies: (std: Path(\"{repo}/library/std\")))\n",
-    );
+    let stated = "Workspace(members: (app: \"app\", lib: \"libs/lib\", tool: \"tool\"), \
+                  dependencies: (alone: Path(\"alone\")))\n";
     fs::write(root.join("workspace.hon"), stated).unwrap();
     // A member has its own word alone.
     fs::write(
         root.join("libs/lib/package.hon"),
-        "Package(name: \"mona.lib\", has_unsafe: true, dependencies: (std: Workspace))\n",
+        "Package(name: \"mona.lib\", has_unsafe: true, dependencies: (alone: Workspace))\n",
     )
     .unwrap();
-    let refused = "workspace.hon: error: `hype.std` may have `unsafe` code, which this file \
-                   allows only to the packages it lists, as `allow_unsafe: [\"hype.std\"]`\n\
-                   app/package.hon:1:42: note: it is taken here\n\
-                   Package(name: \"mona.app\", dependencies: (std: Workspace, lib: Workspace))\n                                         ^^^\n";
+    fs::write(
+        root.join("alone/package.hon"),
+        "Package(name: \"mona.alone\", has_unsafe: true)\n",
+    )
+    .unwrap();
+    let refused = "workspace.hon: error: `mona.alone` may have `unsafe` code, which this file \
+                   allows only to the packages it lists, as `allow_unsafe: [\"mona.alone\"]`\n\
+                   libs/lib/package.hon:1:60: note: it is taken here\n\
+                   Package(name: \"mona.lib\", has_unsafe: true, dependencies: (alone: Workspace))\n                                                           ^^^^^\n";
     for package in [".", "app"] {
         assert_eq!(
             asked.run(&root, &["check", package]),
@@ -1164,11 +1170,7 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) 
 fn a_program_is_found_among_the_members(asked: Compiler) {
     let root = workspace(&asked.place("one_program"));
     let list = |members: &str| {
-        let std = with_root("Path(\"{repo}/library/std\")");
-        let text = format!(
-            "Workspace(members: ({members}), allow_unsafe: [\"hype.std\"], \
-             dependencies: (std: {std}))\n"
-        );
+        let text = format!("Workspace(members: ({members}))\n");
         fs::write(root.join("workspace.hon"), text).unwrap();
     };
     list("lib: \"libs/lib\", tool: \"tool\"");
@@ -1820,7 +1822,7 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         "dependencies: None",
         "dependencies: (a: Path(1))",
         "dependencies: (a: Path(\"x\"), a: Path(\"y\"))",
-        "dependencies: (std: Path(\"../std\"), json: Path(\"\"))",
+        "dependencies: (b: Path(\"../b\"), json: Path(\"\"))",
         "allow_unsafe: true",
         "allow_unsafe: [1, \"std\", \"a.b\", \"a.b\"]",
         "allow_unsafe: [\"a.b\"]",

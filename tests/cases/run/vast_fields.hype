@@ -2,8 +2,6 @@
 Package(
     name: "corpus.vast_fields",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // What lies more than 2^32 bytes from an address, which no instruction of x86-64 holds. Nothing is as large, so

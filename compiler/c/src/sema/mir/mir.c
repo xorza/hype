@@ -590,8 +590,7 @@ void dump_bodies(const Dumped *dumped, Buffer *out, DumpBody *dump) {
     Buffer *bodies = NEW(out->arena, Buffer, count);
     count = 0;
     for (const Function *f = checked->bodies; f; f = f->next_body) {
-        if (f->package->role == ROLE_BUILT ||
-            (f->package != checked->program->core && !is_brought(f->package))) {
+        if (!is_brought(f->package)) {
             bodies[count] = (Buffer){.arena = out->arena};
             dump(dumped, &bodies[count++], f);
         }

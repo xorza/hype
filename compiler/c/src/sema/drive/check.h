@@ -198,7 +198,16 @@ const char *module_path(Arena *arena, const Module *module);
 const char *qualified_module(Arena *arena, const Checked *checked, const Module *module);
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier);
+// What `f` takes and gives, for one that calls it: the body of one that is brought is checked from
+// here on.
 void signature(Checked *checked, Function *f);
+// The function of the library that `lang` marks, for one that calls it: null where none is.
+Function *lang_function(Checked *checked, Lang lang);
+// The functions of the library that the backend calls, which no source that is checked names.
+enum { OF_BACKEND_COUNT = 15 };
+extern const Lang of_backend[OF_BACKEND_COUNT];
+// As `signature`, for one that calls nothing.
+void read_signature(Checked *checked, Function *f);
 void missing_body(Syntax *syntax, const Node *n);
 void check_body(Checked *checked, Function *f);
 void finish_body(Checked *checked, Function *f);

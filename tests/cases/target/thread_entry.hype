@@ -2,8 +2,6 @@
 Package(
     name: "corpus.thread_entry",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // The function that a system's library starts a thread at, asked for though nothing runs it: Linux has no

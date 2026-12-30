@@ -36,10 +36,13 @@ void metrics_checked(Metrics *metrics, const Checked *checked) {
     }
     for (const Package *p = program->packages; p; p = p->next) {
         ++metrics->programs.packages;
-        metrics->programs.proven += p->role == ROLE_PROVEN ? 1 : 0;
+        metrics->programs.proven += is_brought(p) ? 1 : 0;
         add_file(metrics, &p->manifest.syntax);
         for (const Module *m = p->modules; m; m = m->next) {
-            add_file(metrics, m->syntax);
+            // The options have the file of the manifest.
+            if (m->syntax != &p->manifest.syntax) {
+                add_file(metrics, m->syntax);
+            }
         }
     }
     for (const Function *f = checked->reached; f; f = f->next_reached) {

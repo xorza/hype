@@ -13,7 +13,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use harness::{remove_folder, repository, sha256, with_root};
+use harness::{remove_folder, repository, sha256};
 
 use crate::SCRATCH;
 use crate::beside::copy_library;
@@ -1362,12 +1362,9 @@ fn a_program_names_the_release_that_it_is_built_of() {
     remotes.write(&[
         (
             "workspace.hon",
-            &with_root(
-                "Workspace(members: (app: \"app\", other: \"other\"), allow_unsafe: [\"hype.std\"], \
-                 dependencies: (std: Path(\"{repo}/library/std\")))\n",
-            ),
+            "Workspace(members: (app: \"app\", other: \"other\"))\n",
         ),
-        ("app/package.hon", &app(&format!("{tag}, std: Workspace"), "")),
+        ("app/package.hon", &app(&tag, "")),
         ("app/src/main.hype", MAIN),
         ("other/src/lib.hype", ""),
     ]);
@@ -1654,7 +1651,7 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     refused(
         &["https://example.org/none", "--as", "core"],
         "",
-        "every package has `core` with no entry, and no other dependency is named so",
+        "every package has `core` and `std` with no entry, and no other dependency is named so",
     );
     refused(
         &["https://example.org/untagged"],
@@ -1942,36 +1939,19 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         let (_, version) = manifest.split_once("version: \"").unwrap();
         version.split_once('"').unwrap().0.to_owned()
     };
-    let version = version_of("std");
-    assert_eq!(version_of("crypto"), version);
+    let version = version_of("crypto");
     assert_eq!(version_of("tls"), version);
     remotes.git(&folder, &["init", "--quiet", "--initial-branch=main"]);
     remotes.git(&folder, &["add", "--all"]);
     remotes.git(&folder, &["commit", "--quiet", "-m", "x"]);
     remotes.git(&folder, &["tag", &format!("v{version}")]);
 
-    remotes.write(&[
-        ("app/package.hon", "Package(name: \"mona.app\")\n"),
-        (
-            "app/src/main.hype",
-            "use std.out.Out\n\nfn main{Out}() -> u8 {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
-        ),
-    ]);
-    assert_eq!(
-        remotes.hype_in("app", &["add", "https://example.org/hype", "library/std"]),
-        gave(
-            0,
-            &format!("added std: hype.std v{version} of `https://example.org/hype`\n"),
-            &format!("fetching `https://example.org/hype` v{version}\n")
-        )
-    );
-    let refused = remotes.hype_in("app", &["run"]);
+    remotes.write(&[("app/package.hon", "Package(name: \"mona.app\")\n")]);
+    // Those that every package has are the compiler's.
+    let refused = remotes.hype_in("app", &["add", "https://example.org/hype", "library/std"]);
     assert_eq!(refused.end, End::Status(1));
-    let grant = "allow_unsafe: [\"hype.std\"]";
-    assert!(refused.stderr.contains(grant), "{}", refused.stderr);
-    let added = remotes.read("app/package.hon");
-    remotes.write(&[("app/package.hon", &with_field(&added, grant))]);
-    assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "hello\n", ""));
+    let says = "every package has `core` and `std` with no entry";
+    assert!(refused.stderr.contains(says), "{}", refused.stderr);
 
     let run = remotes.hype_in(
         "app",
@@ -2025,9 +2005,8 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     }
     let grants = remotes
         .read("app/package.hon")
-        .replace("[\"hype.std\"]", "[\"hype.std\", \"hype.tls\"]")
         .replace("[\"hype.crypto\"]", &effects);
-    remotes.write(&[("app/package.hon", &grants)]);
+    remotes.write(&[("app/package.hon", &with_field(&grants, grant))]);
     assert_eq!(
         remotes.hype_in("app", &["run"]),
         gave(0, "example.com\n", "")

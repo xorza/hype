@@ -188,7 +188,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                     "or an effect are in a block with no marker");
         return false;
     }
-    if (builtin && c->module->scope->package != c->checked->program->core) {
+    if (builtin && c->module->scope->package != c->checked->program->library[LIBRARY_CORE]) {
         check_error(
             c, ty,
             "`@lang` marks a block of a built-in type in `hype.core` alone: another package "
@@ -264,7 +264,8 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
             is_free = false;
         }
         Function *f = NEW(c->arena, Function, 1);
-        *f = (Function){.name = combine(c->arena, owner_name, ".", name),
+        *f = (Function){.index = SIZE_MAX,
+                        .name = combine(c->arena, owner_name, ".", name),
                         .generics = c->generics,
                         .impl_count = c->generics.count,
                         .package = c->module->scope->package,
@@ -367,6 +368,22 @@ static void collect_test(Checker *c, Package *p, const Node *n) {
         .name = combine(c->arena, "\"", name, "\""), .package = p, .module = c->module, .node = n};
     enqueue(c->checked, test);
 }
+static void collect_item(const Checker *c, const Package *p, const Node *n) {
+    const Item *item = item_named(c->module, token_text(c->syntax, token_of(n, R_NAME)));
+    if (!item || item->node != n) {
+        return;
+    }
+    if (n->kind != N_COMPTIME_LET) {
+        if (!is_brought(p)) {
+            enqueue(c->checked, item->value.function);
+        }
+        return;
+    }
+    // The value of an option that is set is the program's own.
+    if ((!is_brought(p) || item->value.constant->setting) && !type_name(item)) {
+        collect_constant(c->checked, item);
+    }
+}
 void collect_functions(Checker *c) {
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -392,20 +409,9 @@ void collect_functions(Checker *c) {
                 } else if (n->kind == N_IMPL) {
                     impl_items(c, n);
                     c->generics = (Generics){0};
-                } else if ((n->kind == N_FN || n->kind == N_EXTERN_LET ||
-                            n->kind == N_COMPTIME_LET) &&
-                           !is_brought(p)) {
-                    const char *name = token_text(c->syntax, token_of(n, R_NAME));
-                    const Item *it = item_named(m, name);
-                    if (it && it->node == n) {
-                        if (n->kind == N_COMPTIME_LET) {
-                            if (!type_name(it)) {
-                                collect_constant(c->checked, it);
-                            }
-                        } else {
-                            enqueue(c->checked, it->value.function);
-                        }
-                    }
+                } else if (n->kind == N_FN || n->kind == N_EXTERN_LET ||
+                           n->kind == N_COMPTIME_LET) {
+                    collect_item(c, p, n);
                 }
             }
         }

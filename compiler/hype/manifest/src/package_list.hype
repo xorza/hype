@@ -1,6 +1,7 @@
 use core.cmp.Eq
 use core.vec.Vec
 use error.{Form, ManifestError}
+use library.Library
 use package_name.PackageName
 use reader.Reader
 use source.span.Span
@@ -34,7 +35,9 @@ impl Written for PackageList {
         for item in items {
             let name = PackageName.read(reader, *item) else { continue }
             let at = ast.span(text, *item)
-            if list.contains(&name) {
+            if Library.named(name.text.as_str()) is Some(_) {
+                reader.error(ManifestError.LibraryGrant(at))
+            } else if list.contains(&name) {
                 reader.error(ManifestError.DuplicatePackage(at))
             } else {
                 list.names.push(Listed(name: name.move(), at:))

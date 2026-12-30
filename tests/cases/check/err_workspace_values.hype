@@ -3,7 +3,7 @@ Package(name: "corpus.err_workspace_values")
 //- workspace.hon
 Workspace(
     members: "a",
-    allow_unsafe: ["hype.std", "std", "hype.std", 1],
+    allow_unsafe: ["mona.json", "std", "hype.std", "mona.json", 1],
     allow_effects: (Net: 1, Net: [], ["hype.std"]),
     dependencies: [a],
     set_options: 1,

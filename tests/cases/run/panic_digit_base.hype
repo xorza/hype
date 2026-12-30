@@ -2,8 +2,6 @@
 Package(
     name: "corpus.panic_digit_base",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A base with no digits for all its values.

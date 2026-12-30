@@ -265,11 +265,11 @@ fn read_workspace(
 }
 
 test "a workspace has the pins of its members" fn(heap: Heap) {
-    let text = "Workspace(members: (a: \"a\", here: \".\"), pins: (std: Path(\"../std\")))"
+    let text = "Workspace(members: (a: \"a\", here: \".\"), pins: (json: Path(\"../json\")))"
     mut symbols = StrInterner.new(heap)
     let (workspace:, ..) = read_workspace(heap, text, &mut symbols)
     let workspace = workspace.move() else { panic("a workspace") }
-    let path = Source.Folder(String.from(heap, "../std"))
+    let path = Source.Folder(String.from(heap, "../json"))
     assert(workspace.members().len() == 2)
     assert(workspace.members()[1].path.as_str() == ".")
     let RootRules(allow_unsafe:, allow_effects:, pins:, set_options:) = workspace.rules()
@@ -279,7 +279,7 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
     assert(pins.len() == 1)
     assert(pins[0].source == path)
     // What a workspace with an error shares is not known, so nothing is said of what is taken from it.
-    let text = "Package(name: \"mona.a\", dependencies: (std: Workspace, c: Path(\"../c\")))"
+    let text = "Package(name: \"mona.a\", dependencies: (b: Workspace, c: Path(\"../c\")))"
     let ast = Ast.parse_hon(heap, text)
     mut errors = Vec.new(heap)
     let standing = Standing.Member(None)
@@ -305,8 +305,8 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
         }
     }
     // A pin is of a package, never the word for one of the workspace's own.
-    let (errors:, ..) = read(heap, "pins: (std: Workspace)")
-    let at = Span.new(20, 29)
+    let (errors:, ..) = read(heap, "pins: (json: Workspace)")
+    let at = Span.new(21, 30)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
 }
 
@@ -492,7 +492,7 @@ test "each error says what is written there" fn(heap: Heap) {
         members: this field is set twice
         c: this folder has a name here already, or differs from one that has by its capitals alone
         ["a"]: expected folders by their names, as `(game: "game", std: "library/std")`
-        1: expected an array of packages' names, as `["hype.std"]`
+        1: expected an array of packages' names, as `["mona.sqlite"]`
         b: this name stands here twice
         "a.b": this package is listed twice
         a: a member of the workspace has this name
@@ -526,11 +526,11 @@ test "each error says what is written there" fn(heap: Heap) {
         "1": expected a version of three numbers, as `"1.4.0"`
         1: expected a string on one line, with no substitution
         Fs: this name stands here twice
-        "a.b": expected an array of packages' names, as `["hype.std"]`
+        "a.b": expected an array of packages' names, as `["mona.sqlite"]`
         "a.b": this package is listed twice
         1: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
         2: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
-        1: expected dependencies by their names, as `(std: Path("../std"))`
+        1: expected dependencies by their names, as `(json: Path("../json"))`
         1: expected where the package is, as `Path("../std")`
         Path: expected where the package is, as `Path("../std")`
         Path(folder: "c"): expected where the package is, as `Path("../std")`
@@ -538,7 +538,7 @@ test "each error says what is written there" fn(heap: Heap) {
         Workspace: no workspace lists this package, so it has no dependency to take from one
         Workspace(): expected where the package is, as `Path("../std")`
         a: this name stands here twice
-        core: every package has `core` with no entry, and no other dependency is named so
+        core: every package has `core` and `std` with no entry, and no other dependency is named so
         1: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
         2: expected where the package is, as `Path("../std")`
         b: no dependency has this name

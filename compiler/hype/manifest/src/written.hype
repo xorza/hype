@@ -30,7 +30,7 @@ pub trait Written {
     fn offer(cursor: Cursor, offers: &mut Offers) { }
 }
 
-/// An entry of a list whose names the file chooses: `std: Path("../std")`.
+/// An entry of a list whose names the file chooses: `json: Path("../json")`.
 pub trait Entry {
     /// Reads the entry that `field` is, by `name`. What is wrong with it is reported.
     fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self>

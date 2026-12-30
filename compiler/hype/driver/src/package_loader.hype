@@ -9,8 +9,9 @@ use core.sync.Atomic
 use core.vec.Vec
 use host.host
 use manifest.choice.Chooser
+use manifest.library.Library
 use one_thread.OneThread
-use packages.intrinsics.core_files
+use packages.held_library.held_files
 use packages.listed_fs.ListedFs
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
@@ -18,7 +19,7 @@ use packages.package_texts.{ModuleText, PackageText, PackageTexts}
 use packages.reader.Reader
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
-use sema.program.package.{PackageId, PackagePlace, Role}
+use sema.program.package.{LibraryFrom, PackageId, PackagePlace, Role}
 use source.page.Page
 use source.source_file.FileId
 use std.clock.Clock
@@ -105,18 +106,19 @@ fn declare{Fs}(
     // Of each workspace, whose file the program gets with the first package it lists.
     mut workspaces: Vec<Option<FileId>> = Vec.filled(heap, graph.workspaces.len(), None)
     mut modules = modules.move().into_iter()
-    for PackageText(node:, manifest:, module_count:, ..) in packages.move() {
-        let place = match node {
-            Some(node) => package_place(heap, program, graph, node, &mut workspaces),
-            None => PackagePlace(
+    for PackageText(of:, manifest:, module_count:, ..) in packages.move() {
+        let place = match of {
+            .Node(node) => package_place(heap, program, graph, node, &mut workspaces),
+            .Held(_) => PackagePlace(
                 workspace: None,
                 role: Role.Dependency,
+                library: Some(LibraryFrom.Compiler),
                 chooser: Chooser.Root,
                 release: None,
             ),
         }
         let id = program.add_package(manifest.move(), place)
-        if node is Some(node) {
+        if of is .Node(node) {
             ids[node] = Some(id)
         }
         for _ in 0..module_count {
@@ -155,6 +157,7 @@ fn package_place(
     workspaces: &mut Vec<Option<FileId>>,
 ) -> PackagePlace {
     let role = if graph.roots.contains(&node) { Role.Built } else { Role.Dependency }
+    let library = graph.library_of(node).map(|_| LibraryFrom.Program)
     let node = &graph.nodes[node]
     if node.workspace is Some(place) && workspaces[place] is None {
         workspaces[place] = Some(program.add_workspace(graph.workspaces[place].source.copy(heap)))
@@ -165,6 +168,7 @@ fn package_place(
             None => None,
         },
         role:,
+        library:,
         chooser: node.chooser,
         release: node.origin
             .as_ref()
@@ -183,9 +187,17 @@ fn share{Fs}(
 ) {
     for (at: place, item: file) in workspaces.iter().enumerate() {
         let file = *file else { continue }
+        // By this name it is the library's, whether a member is that or the compiler's own.
+        if program.sources.std is Some(std) {
+            let label = program.symbols.intern(Library.Std.label())
+            program.add_shared(file, label, std)
+        }
         let workspace = &graph.workspaces[place]
         let stated = workspace.stated() else { continue }
         for dependency in stated.with_options(heap) {
+            if Library.labelled(graph.label(dependency)) == Some(Library.Std) {
+                continue
+            }
             let name = graph.shared_name{Fs}(workspace, dependency) else { continue }
             for (at: node, item: id) in ids.iter().enumerate() {
                 if *id is Some(package) && graph.nodes[node].name() == Some(name) {
@@ -256,19 +268,22 @@ test "the files of a program are in the order its packages need each other" fn{
                     panic("it is read")
                 }
                 assert(manifest.name().text.as_str() == "mona.app")
-                mut core_count = 0_usize
+                let held = held_files(heap)
+                let std_count = held.iter().filter(|file| file.library == Library.Std).count()
+                mut held_count = 0_usize
                 for id in program.sources.files().ids() {
                     let name = program.sources.files()[id].name()
-                    if name.starts_with("hype.core/") {
-                        core_count += 1
+                    if name.starts_with("hype.") {
+                        // Those of `core` are the last.
+                        held_count += 1
+                        assert(name.starts_with("hype.std/") == (held_count <= std_count))
                         continue
                     }
-                    // Those of `core` are the last.
-                    assert(core_count == 0)
+                    assert(held_count == 0)
                     told.append(if told.is_empty() { "" } else { " " })
                     told.append(name)
                 }
-                assert(core_count == core_files().len() / 2)
+                assert(held_count == held.len())
             },
             Err(error) => error.report(heap).render(Page(), &mut told),
         }

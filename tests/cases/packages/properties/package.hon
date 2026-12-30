@@ -1,5 +1,3 @@
 Package(
     name: "corpus.properties",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("../../../../library/std")),
 )

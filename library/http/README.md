@@ -101,7 +101,7 @@ serve{Clock, Net, Random, Tasks}(
 It connects, so a program that names this package lets it and `hype.tls`:
 
 ```
-allow_unsafe: ["hype.std", "hype.tls"],
+allow_unsafe: ["hype.tls"],
 allow_effects: (
     Clock: ["hype.http", "hype.tls"],
     Fs: ["hype.tls"],

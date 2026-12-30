@@ -3,6 +3,7 @@ use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.vec.Vec
+use manifest.library.Library
 use manifest.package_option.PackageOption
 use program.Program
 use program.def.DefId
@@ -56,10 +57,15 @@ pub fn set_options(program: &mut Program) {
         mut set = Vec.new(program.heap)
         let rules = manifest.rules() else { continue }
         for one in &rules.set_options {
+            let is_std = Library.labelled(program.text(one.name)) == Some(Library.Std)
             // The driver found no such package, and says so.
-            let to = package.dependencies.get(&one.name) else { continue }
+            let to = if is_std {
+                program.sources.std else { continue }
+            } else {
+                *(package.dependencies.get(&one.name) else { continue })
+            }
             for option in &one.options {
-                set.push((to: *to, option: *option))
+                set.push((to:, option: *option))
             }
         }
         for (to:, option:) in &set {

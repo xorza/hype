@@ -1,0 +1,6 @@
+beside/package.hon:1:15: error: the library has this name, and every package has it already: only a member of the workspace of what is built takes its place
+Package(name: "hype.std")
+              ^^^^^^^^^^
+again/package.hon:1:15: error: the library has this name, and every package has it already: only a member of the workspace of what is built takes its place
+Package(name: "hype.std")
+              ^^^^^^^^^^

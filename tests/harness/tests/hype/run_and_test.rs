@@ -18,8 +18,7 @@ const TESTED: &str = r#"//- package.hon
 Package(
     name: "mona.tested",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std"), lib: Path("../lib")),
+    dependencies: (lib: Path("../lib")),
 )
 //- src/main.hype
 use lib.number.one
@@ -80,8 +79,7 @@ fn tests_of(folder: &Path, args: &[&str]) -> Run {
 const MISTOLD: &str = r#"//- package.hon
 Package(
     name: "mona.mistold",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std"), serial: Path("{repo}/library/serial")),
+    dependencies: (serial: Path("{repo}/library/serial")),
 )
 //- src/main.hype
 use core.alloc.{Alloc, Heap}
@@ -323,9 +321,7 @@ fn a_pipe_is_no_place_for_an_executable() {
 fn a_failure_is_told_where_its_case_is_not_found() {
     const LEAVES: &str = r#"//- package.hon
 Package(
-    name: "mona.leaves",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
+    name: "mona.leaves"
 )
 //- src/main.hype
 use core.panic.panic
@@ -418,9 +414,7 @@ fn a_case_of_a_test_runs_alone() {
 
 const BENCHED: &str = r#"//- package.hon
 Package(
-    name: "mona.benched",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
+    name: "mona.benched"
 )
 //- src/main.hype
 use core.alloc.Heap
@@ -571,8 +565,8 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
             (
                 "package.hon",
                 with_root(
-                    "Package(name: \"mona.app\", allow_unsafe: [\"hype.std\"], \
-                     dependencies: (std: Path(\"{repo}/library/std\"), lib: Path(\"lib\")))",
+                    "Package(name: \"mona.app\", \
+                     dependencies: (lib: Path(\"lib\")))",
                 )
                 .as_bytes(),
             ),
@@ -675,10 +669,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
         root.join("workspace.hon"),
-        with_root(
-            "Workspace(members: (lib: \"libs/lib\"), allow_unsafe: [\"hype.std\"], \
-                   dependencies: (std: Path(\"{repo}/library/std\")))\n",
-        ),
+        with_root("Workspace(members: (lib: \"libs/lib\"))\n"),
     )
     .unwrap();
     let none = "workspace.hon: error: no member has a `src/main.hype`\n";
@@ -716,17 +707,13 @@ test "adds" fn{Threads}(heap: Heap) {
     let allowed = members.map(|name| format!("\"mona.{name}\"")).join(", ");
     let file = format!(
         "Workspace(members: (loads: \"loads\", apart: \"apart\", loads_too: \"loads_too\"), \
-         allow_unsafe: [\"hype.std\", {allowed}], \
-         dependencies: (std: Path(\"{{repo}}/library/std\")))\n"
+         allow_unsafe: [{allowed}])\n"
     );
     fs::write(root.join("workspace.hon"), with_root(&file)).unwrap();
     for name in members {
         let folder = root.join(name);
         fs::create_dir_all(folder.join("src")).unwrap();
-        let package = format!(
-            "Package(name: \"mona.{name}\", has_unsafe: true, \
-                     dependencies: (std: Workspace))\n"
-        );
+        let package = format!("Package(name: \"mona.{name}\", has_unsafe: true)\n");
         fs::write(folder.join("package.hon"), package).unwrap();
         let code = if name == "apart" { APART } else { &loads };
         fs::write(folder.join("src/number.hype"), code).unwrap();
@@ -755,9 +742,7 @@ fn a_program_is_built_and_run() {
 Package(
     name: "corpus.program",
     executable: "greet",
-    has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
+    has_unsafe: true
 )
 //- src/main.hype
 use core.alloc.Heap

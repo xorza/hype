@@ -16,7 +16,7 @@ use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
 use sema.program.module.ModuleId
-use sema.program.package.{PackagePlace, Role}
+use sema.program.package.{LibraryFrom, PackagePlace, Role}
 use source.source_file.file_of
 use source.span.Span
 
@@ -56,6 +56,7 @@ fn add_lib(heap: Heap, program: &mut Program) {
     let place = PackagePlace(
         workspace: None,
         role: Role.Dependency,
+        library: Some(LibraryFrom.Program),
         chooser: Chooser.Root,
         release: None,
     )

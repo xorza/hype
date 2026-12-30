@@ -1,0 +1,16 @@
+//- workspace.hon
+Workspace(members: (here: ".", std: "std"))
+//- package.hon
+Package(name: "corpus.err_library_dependencies")
+//- src/main.hype
+// What takes the place of a package of the library depends on nothing either.
+fn main() { }
+//- std/package.hon
+Package(name: "hype.std", dependencies: (json: Path("../json"), other: Path("../other")))
+//- std/src/a.hype
+//- json/package.hon
+Package(name: "corpus.json")
+//- json/src/a.hype
+//- other/package.hon
+Package(name: "corpus.other")
+//- other/src/a.hype

@@ -1,0 +1,6 @@
+package.hon:3:20: error: this package comes with the compiler, and needs no grant
+    allow_unsafe: ["hype.core"],
+                   ^^^^^^^^^^^
+package.hon:4:26: error: this package comes with the compiler, and needs no grant
+    allow_effects: (Fs: ["hype.std"]),
+                         ^^^^^^^^^^

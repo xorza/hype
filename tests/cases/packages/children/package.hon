@@ -3,6 +3,4 @@ Package(
 
     // One of its children is to end by a signal.
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("../../../../library/std")),
 )

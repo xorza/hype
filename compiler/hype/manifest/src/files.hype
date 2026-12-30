@@ -41,7 +41,7 @@ pub struct Package {
     ) pub options: Vec<PackageOption>,
     @About(
         text:
-            "The packages it uses, by the names its `use` paths start with, as `(std: Path(\"../std\"))`.",
+            "The packages it uses, by the names its `use` paths start with, as `(json: Path(\"../json\"))`.",
     ) pub dependencies: Vec<Asked>,
     @OfRoot @About(text: SET_OPTIONS) pub set_options: Vec<SetOptions>,
     @OfRoot @About(text: PINS) pub pins: Vec<Dependency>,
@@ -54,7 +54,7 @@ comptime SET_OPTIONS =
 comptime PINS =
     "What takes the place of a package in the whole build, as `(json: Path(\"../json\"))`. A name is a label alone."
 comptime ALLOW_UNSAFE =
-    "The packages from outside that may have `unsafe` code, as `[\"hype.std\"]`."
+    "The packages from outside that may have `unsafe` code, as `[\"mona.sqlite\"]`."
 comptime ALLOW_EFFECTS =
     "The packages from outside that may use an effect, by its name, as `(Net: [\"mona.http\"])`."
 

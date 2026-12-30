@@ -1,6 +1,6 @@
 //! What is kept of the repositories that were fetched, by the hash of what they hold: a package that is
 //! here needs no network, and it does not matter where it came from. An editor finds this compiler's
-//! `core` beside them, and what the compiler made is in the [`MadeStore`](made_store.MadeStore). Nothing that was
+//! library beside them, and what the compiler made is in the [`MadeStore`](made_store.MadeStore). Nothing that was
 //! fetched is taken away, and the whole folder may be at any time.
 
 use arriving_fs.ArrivingFs
@@ -8,13 +8,14 @@ use byte_size.ByteSize
 use collections.sha256.digest
 use core.alloc.Heap
 use core.io_error.IoError
+use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, panic}
 use core.path.{join, parent}
 use core.string.String
 use core.vec.Vec
-use intrinsics.core_files
+use held_library.held_files
 use kept.Kept
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
@@ -170,13 +171,13 @@ impl Cache {
         Ok(self.place(CacheKind.Repository, name.as_str()))
     }
 
-    /// The folder of the `core` this compiler holds, whose [`core_hash`] is `hash`. It is written where it is
+    /// The folder of the library this compiler holds, whose [`library_hash`] is `hash`. It is written where it is
     /// not there yet.
-    export fn core{Clock, Fs}(self: &Self, hash: ContentHash) -> Result<String, LoadError> {
+    export fn library{Clock, Fs}(self: &Self, hash: ContentHash) -> Result<String, LoadError> {
         let heap = self.heap
         let folder = self.place(CacheKind.Repository, hash.digits(heap).as_str())
         if !exists(heap, folder.as_str())? {
-            let files = core_contents(heap)
+            let files = library_contents(heap)
             let list = ContentList.of(heap, files.as_slice())
             assert(list.hash == hash)
             self.with_scratch(|scratch| self.keep_files(scratch, &list, files.as_slice()))?.drop()
@@ -293,24 +294,19 @@ impl Cache {
     }
 }
 
-/// The hash of the `core` this compiler holds, which is worked out from all of its text.
-export fn core_hash(heap: Heap) -> ContentHash {
-    ContentList.of(heap, core_contents(heap).as_slice()).hash
+/// The hash of the library this compiler holds, which is worked out from all of its text.
+export fn library_hash(heap: Heap) -> ContentHash {
+    ContentList.of(heap, library_contents(heap).as_slice()).hash
 }
 
-fn core_contents(heap: Heap) -> Vec<ContentFile> {
-    // Each one's path before its text.
-    let files = core_files()
-    mut contents: Vec<ContentFile> = Vec.new(heap)
-    for nth in 0..files.len() / 2 {
-        contents.push(
-            ContentFile(
-                path: String.from(heap, files[nth * 2]),
-                bytes: Vec.from_slice(heap, files[nth * 2 + 1].as_bytes()),
-            ),
-        )
-    }
-    contents
+fn library_contents(heap: Heap) -> Vec<ContentFile> {
+    held_files(heap)
+        .iter()
+        .map(|file| {
+            let bytes = Vec.from_slice(heap, file.text.as_bytes())
+            ContentFile(path: String.from(heap, file.path), bytes: bytes.move())
+        })
+        .collect(heap)
 }
 
 /// The names of what `folder` holds, and none of what another run took away meanwhile.

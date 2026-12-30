@@ -44,7 +44,7 @@ static const char need_options[] =
 static const char need_set_options[] =
     "expected dependencies by their names, each with its options, as `(json: (comments: true))`";
 static const char need_deps[] =
-    "expected dependencies by their names, as `(std: Path(\"../std\"))`";
+    "expected dependencies by their names, as `(json: Path(\"../json\"))`";
 static const char need_effects[] =
     "expected effects by their names, each with the packages that may use it, as "
     "`(Fs: [\"mona.toml\"])`";
@@ -299,9 +299,35 @@ static const char *new_name(Syntax *s, Names *names, const Node *field, const ch
     names->last = made;
     return name;
 }
+static const struct {
+    const char *name, *label;
+} libraries[LIBRARY_COUNT] = {
+    [LIBRARY_CORE] = {.name = "hype.core", .label = "core"},
+    [LIBRARY_STD] = {.name = "hype.std", .label = "std"},
+};
+Library library_named(const char *name) {
+    Library which = LIBRARY_CORE;
+    while (which < LIBRARY_COUNT && strcmp(name, libraries[which].name) != 0) {
+        ++which;
+    }
+    return which < LIBRARY_COUNT ? which : LIBRARY_NONE;
+}
+Library library_labelled(Text label) {
+    Library which = LIBRARY_CORE;
+    while (which < LIBRARY_COUNT && !equals(label, libraries[which].label)) {
+        ++which;
+    }
+    return which < LIBRARY_COUNT ? which : LIBRARY_NONE;
+}
+const char *library_name(Library library) {
+    return libraries[library].name;
+}
+const char *library_label(Library library) {
+    return libraries[library].label;
+}
 static Entry *packages(Syntax *s, const Node *value) {
     if (value->kind != N_ARRAY) {
-        wrong(s, value, "expected an array of packages' names, as `[\"hype.std\"]`");
+        wrong(s, value, "expected an array of packages' names, as `[\"mona.sqlite\"]`");
         return NULL;
     }
     Entry *entries = NULL;
@@ -313,6 +339,8 @@ static Entry *packages(Syntax *s, const Node *value) {
         }
         if (!package_name(text)) {
             wrong(s, it, wrong_name);
+        } else if (library_named(text) != LIBRARY_NONE) {
+            wrong(s, it, "this package comes with the compiler, and needs no grant");
         } else if (entry_find(entries, text)) {
             wrong(s, it, "this package is listed twice");
         } else {
@@ -421,9 +449,10 @@ static void dependencies(Manifest *m, const Node *value, Standing standing) {
             continue;
         }
         const Span at = token_of(f, R_NAME)->span;
-        if (!strcmp(name, "core")) {
+        if (library_labelled((Text){.data = name, .length = strlen(name)}) != LIBRARY_NONE) {
             issue(s, at,
-                  "every package has `core` with no entry, and no other dependency is named so");
+                  "every package has `core` and `std` with no entry, and no other dependency is "
+                  "named so");
             continue;
         }
         const Node *v = required(f, R_VALUE);
@@ -442,7 +471,10 @@ static void dependencies(Manifest *m, const Node *value, Standing standing) {
 static void apply_options(Manifest *m, const Dependency *set) {
     for (; set; set = set->next) {
         Dependency *to = find_dependency(m, set->name);
-        if (to) {
+        if (library_labelled((Text){.data = set->name, .length = strlen(set->name)}) ==
+            LIBRARY_STD) {
+            m->std_options = set->options;
+        } else if (to) {
             to->options = set->options;
         } else {
             issue(&m->syntax, set->at, "no dependency has this name");
@@ -666,6 +698,9 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     // What hangs on several fields is looked at where each is right.
     if (s->error_count) {
         return;
+    }
+    if (m->name && library_named(m->name) != LIBRARY_NONE && m->dependencies) {
+        issue(s, m->dependencies->at, "every package depends on this one, so it depends on none");
     }
     if (ws) {
         no_name_of_a_member(m);

@@ -22,9 +22,7 @@ of_both! {
 const MANIFEST: &str = "\
 Package(
     name: \"corpus.app\",
-    has_unsafe: true,
-    allow_unsafe: [\"hype.std\"],
-    dependencies: (std: Path(\"{repo}/library/std\")),
+    has_unsafe: true
 )
 ";
 

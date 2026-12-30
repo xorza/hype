@@ -1,4 +1,3 @@
 Package(
     name: "examples.tour",
-    dependencies: (std: Workspace),
 )

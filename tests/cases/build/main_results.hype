@@ -2,9 +2,7 @@
 Package(
     name: "corpus.main_results",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
     dependencies: (
-        std: Path("{repo}/library/std"),
         kept: Path("kept"),
         number: Path("number"),
         result: Path("result"),
@@ -19,7 +17,6 @@ fn main() -> Result<(), Silent> { }
 //- kept/package.hon
 Package(
     name: "corpus.kept",
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- kept/src/main.hype
 @must_close
@@ -33,7 +30,6 @@ fn main() -> i32 { 0 }
 //- result/package.hon
 Package(
     name: "corpus.result",
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- result/src/main.hype
 fn main() -> Result<i32, i32> { 0 }

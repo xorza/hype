@@ -1,6 +1,6 @@
 //! What the compiler that builds this one supplies.
 
-/// The files of the `core` that this compiler was built with, each one's path in the package before
-/// its text, the manifest first.
+/// The files of the `core` and the `std` that this compiler was built with, each one's path from the folder of the library,
+/// `core/src/vec.hype`, before its text. The manifest of `core` is the first.
 @intrinsic
-export fn core_files() -> &[&Str]
+export fn library_files() -> &[&Str]

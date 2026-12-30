@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.threads",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Closures run by several threads, of which each gives what it gives one after the other too: `join`

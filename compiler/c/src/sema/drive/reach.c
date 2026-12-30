@@ -131,12 +131,16 @@ static bool admit(Reach *r, Function *caller, Function *callee, const Instructio
         return false;
     }
     if (r->checked->instance_count == INSTANCE_COUNT_MAX) {
-        // Those after the one that is past the limit are for the same cause.
+        // Those after the one that is past the limit are for the same cause, in the walk of any
+        // other value too.
         r->full = true;
-        diagnose(caller->module->syntax,
-                 (Problem){.span = span_of(at->at->node),
-                           .text = "this call makes an instance of a generic function past the "
-                                   "262144 a program may have"});
+        if (!r->checked->is_full_told) {
+            r->checked->is_full_told = true;
+            diagnose(caller->module->syntax,
+                     (Problem){.span = span_of(at->at->node),
+                               .text = "this call makes an instance of a generic function past the "
+                                       "262144 a program may have"});
+        }
         return false;
     }
     enqueue_instance(r->checked, callee);
@@ -299,8 +303,17 @@ bool reach_value(Checker *c) {
     return !r.broken;
 }
 
-// Every concrete body is a root: first those of the program, so that which of its calls is past the
-// bound on instances does not hang on what the backend needs of `core`. New closures created during
+static void schedule_runtime(Reach *r) {
+    for (size_t i = 0; i < OF_BACKEND_COUNT; ++i) {
+        const Item *item = r->checked->lang.items[of_backend[i]];
+        if (item) {
+            schedule(r, item->value.function);
+        }
+    }
+}
+
+// Every concrete body of the program is a root, and then what the backend calls: which call of the
+// program is past the bound on instances does not hang on that. New closures created during
 // specialization join the queue when the table that calls them becomes reachable.
 void reach_program(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
@@ -312,13 +325,14 @@ void reach_program(Checked *checked) {
     Reach r = {.checked = checked, .scratch = {.memory = checked->program->arena->memory}};
     r.tail = &r.first;
     Function **next = &r.first;
-    for (int embedded = 0; embedded < 2; ++embedded) {
-        if (embedded) {
-            // What the backend needs of `core` leaves no program with one too many.
+    for (int is_backend = 0; is_backend < 2; ++is_backend) {
+        if (is_backend) {
+            // What the backend needs of the library leaves no program with one too many.
             checked->instance_count = 0;
+            schedule_runtime(&r);
         }
-        for (Function *f = checked->bodies; f; f = f->next_body) {
-            if ((f->package->role == ROLE_EMBEDDED) != embedded || (f->enclosing && !f->origin)) {
+        for (Function *f = is_backend ? NULL : checked->bodies; f; f = f->next_body) {
+            if (is_brought(f->package) || (f->enclosing && !f->origin)) {
                 continue;
             }
             for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {

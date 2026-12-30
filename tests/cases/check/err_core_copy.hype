@@ -1,0 +1,26 @@
+//- package.hon
+Package(name: "hype.core")
+//- src/main.hype
+// What `Copy` is implemented for, which the package that declares it alone may say of a type of the language, and a test
+// that gives an error where nothing says how one is shown.
+@lang(copy)
+pub trait Copy { }
+
+@lang(result)
+pub enum Result<T, E> { Ok(value: T), Err(error: E) }
+
+impl Copy for i32 { }
+
+impl<T> Copy for [T] { }
+
+@must_close
+struct File { fd: i32 }
+
+impl Copy for File { }
+
+struct Text { }
+
+@derive(Copy)
+struct Holder { text: Text }
+
+test "gives an error" fn() -> Result<(), Text> { }

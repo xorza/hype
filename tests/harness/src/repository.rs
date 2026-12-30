@@ -74,12 +74,12 @@ mod tests {
 
     #[test]
     fn a_case_names_the_repository_by_a_mark() {
-        let case = "Package(dependencies: (std: Path(\"{repo}/library/std\"), b: Path(\"../b\")))";
+        let case = "Package(dependencies: (tls: Path(\"{repo}/library/tls\"), b: Path(\"../b\")))";
         let written = with_root(case);
         let root = written
-            .strip_prefix("Package(dependencies: (std: Path(\"")
+            .strip_prefix("Package(dependencies: (tls: Path(\"")
             .unwrap();
-        let (root, rest) = root.split_once("/library/std\"").unwrap();
+        let (root, rest) = root.split_once("/library/tls\"").unwrap();
         assert_eq!(rest, "), b: Path(\"../b\")))");
         assert!(!root.contains('\\'), "{root}");
         assert_eq!(

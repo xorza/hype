@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use harness::{repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::Compiler;
+use crate::beside::copy_package;
 use crate::bootstrap::UNDER_TEST;
 use crate::host::{HOST, TARGETS, executable_name};
 use crate::run::{End, ended, gave, printed};
@@ -44,19 +45,19 @@ fn a_sanitizer_knows_what_the_arena_gave() {
     }
 }
 
-/// A file of `core` whose name could stand for another in the text that is made of it.
+/// A file of the library whose name could stand for another in the text that is made of it.
 #[test]
-fn a_file_of_core_has_a_plain_name() {
+fn a_file_of_the_library_has_a_plain_name() {
     let folder = SCRATCH.folder("embed", &[]);
     let mut embed = Command::new(UNDER_TEST.tool("embed"));
-    let mut run = ended(embed.args(["core.inc", "src/No.hype"]), &folder);
+    let mut run = ended(embed.args(["library.inc", "src/No.hype"]), &folder);
     // The C library of Windows ends a line so, which `embed` leaves as it is.
     run.stderr = run.stderr.replace("\r\n", "\n");
     let says = "src/No.hype: a name is of small letters, digits, `_`, `.` and `/`\n";
     assert_eq!(run, gave(1, "", says));
 }
 
-/// Whole and for every target, tests and all, on which rests that the cases are asked with `--proven hype.std`.
+/// Whole and for every target, tests and all, as the check of a program that has it says nothing of what is not reached.
 #[test]
 fn the_library_is_right() {
     side_by_side(&TARGETS, |_, (target, _)| {
@@ -65,29 +66,37 @@ fn the_library_is_right() {
     });
 }
 
-/// By `--proven`, which no help names. What is asked for is checked whole whatever it says.
+/// Writes a workspace of `app` and of `std` as it is with one more file, `a.hype`.
+fn with_std_of(name: &str, main: &[u8], std: &[u8]) -> PathBuf {
+    let root = SCRATCH.folder(
+        name,
+        &[
+            (
+                "workspace.hon",
+                b"Workspace(members: (app: \"app\", std: \"std\"))",
+            ),
+            ("app/package.hon", b"Package(name: \"mona.app\")"),
+            ("app/src/main.hype", main),
+        ],
+    );
+    copy_package(&repository().join("library/std"), &root.join("std"));
+    fs::write(root.join("std/src/a.hype"), std).unwrap();
+    root
+}
+
+/// What is asked for is checked whole.
 #[test]
-fn a_proven_dependency_is_checked_as_it_is_reached() {
-    let files: [(&str, &[u8]); 4] = [
-        (
-            "app/package.hon",
-            b"Package(name: \"mona.app\", dependencies: (lib: Path(\"../lib\")))",
-        ),
-        ("app/src/main.hype", b"use lib.a\nfn main() { a.right() }"),
-        ("lib/package.hon", b"Package(name: \"mona.lib\")"),
-        (
-            "lib/src/a.hype",
-            b"export fn right() { }\nexport fn wrong() { 1_u8 }\ntest \"t\" { 2_u8 }",
-        ),
-    ];
-    let above = SCRATCH.folder("proven", &files);
-    let check = |package: &str, proven: &str| {
-        Compiler::InC.run(&above, &["check", package, "--proven", proven])
-    };
+fn the_library_is_checked_as_it_is_reached() {
+    let root = with_std_of(
+        "reached",
+        b"use std.a\nfn main() { a.right() }",
+        b"export fn right() { }\nexport fn wrong() { 1_u8 }\ntest \"t\" { 2_u8 }",
+    );
+    let check = |package: &str| Compiler::InC.run(&root, &["check", package]);
     let told = |lines: &[(&str, &str, &str)]| {
         let lines = lines.iter().map(|(at, line, mark)| {
             let says = "error: this value is not used: `.drop()` discards it";
-            format!("lib/src/a.hype:{at}: {says}\n{line}\n{mark}\n")
+            format!("std/src/a.hype:{at}: {says}\n{line}\n{mark}\n")
         });
         gave(1, "", &lines.collect::<String>())
     };
@@ -97,30 +106,23 @@ fn a_proven_dependency_is_checked_as_it_is_reached() {
         "                    ^^^^",
     );
     let of_test = ("3:12", "test \"t\" { 2_u8 }", "           ^^^^");
-    assert_eq!(check("app", "mona.lib"), printed(""));
-    assert_eq!(check("app", "mona.app"), told(&[wrong, of_test]));
-    assert_eq!(check("lib", "mona.lib"), told(&[wrong, of_test]));
-    // As of `core`, a dump has nothing of it.
-    let args = ["check", "app", "--dump", "mir", "--proven", "mona.lib"];
+    assert_eq!(check("app"), printed(""));
+    assert_eq!(check("std"), told(&[wrong, of_test]));
+    // A dump has nothing of it.
+    let args = ["check", "app", "--dump", "mir"];
     let main =
-        "main.main\n    _0: ()\nbb0:\n    _0 = call mona.lib/a.right() -> bb1\nbb1:\n    return\n";
-    assert_eq!(Compiler::InC.run(&above, &args), printed(main));
-    let main = "use lib.a\nfn main() { a.wrong() }";
-    fs::write(above.join("app/src/main.hype"), main).unwrap();
-    assert_eq!(check("app", "mona.lib"), told(&[wrong]));
+        "main.main\n    _0: ()\nbb0:\n    _0 = call hype.std/a.right() -> bb1\nbb1:\n    return\n";
+    assert_eq!(Compiler::InC.run(&root, &args), printed(main));
+    let main = "use std.a\nfn main() { a.wrong() }";
+    fs::write(root.join("app/src/main.hype"), main).unwrap();
+    assert_eq!(check("app"), told(&[wrong]));
 }
 
-/// A function that a proven dependency only gives by its name, as the system is given a callback, where what names it
-/// is a method that is found as an instance is made. All that it calls and makes is generated with it.
+/// A function that the library only gives by its name, as the system is given a callback, where what names it is a method
+/// that is found as an instance is made. All that it calls and makes is generated with it.
 #[test]
-fn a_callback_of_a_proven_dependency_is_generated() {
-    let std = repository().join("library/std");
-    let manifest = format!(
-        "Package(name: \"mona.app\", allow_unsafe: [\"hype.std\", \"mona.lib\"], dependencies: (std: Path({:?}), lib: \
-         Path(\"../lib\")))",
-        std.to_str().unwrap().replace('\\', "/")
-    );
-    let lib = b"use core.panic.assert
+fn a_callback_of_the_library_is_generated() {
+    let std = b"use core.panic.assert
 
 export trait Starts { fn start(self: &Self) }
 
@@ -139,27 +141,16 @@ fn applied(f: &fn(i32) -> i32) -> i32 { f(3) }
 
 export fn starts<T: Starts>(it: &T) { it.start() }
 ";
-    let files: [(&str, &[u8]); 4] = [
-        ("app/package.hon", manifest.as_bytes()),
-        (
-            "app/src/main.hype",
-            b"use lib.a\nuse lib.a.System\nfn main() { a.starts(&System()) }",
-        ),
-        (
-            "lib/package.hon",
-            b"Package(name: \"mona.lib\", has_unsafe: true)",
-        ),
-        ("lib/src/a.hype", lib),
-    ];
-    let above = SCRATCH.folder("callback", &files);
+    let main = b"use std.a\nuse std.a.System\nfn main() { a.starts(&System()) }";
+    let root = with_std_of("callback", main, std);
     for (target, _) in TARGETS {
-        let args = ["build", "app", "--proven", "mona.lib", "--target", target];
-        assert_eq!(Compiler::InC.run(&above, &args), printed(""), "{target}");
+        let args = ["build", "app", "--target", target];
+        assert_eq!(Compiler::InC.run(&root, &args), printed(""), "{target}");
     }
-    let built = above.join("app/build").join(*HOST);
+    let built = root.join("build").join(*HOST);
     let run = ended(
         &mut Command::new(built.join(executable_name("app", *HOST))),
-        &above,
+        &root,
     );
     assert_eq!(run, printed(""));
 }

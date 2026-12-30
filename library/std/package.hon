@@ -1,4 +1,5 @@
-// The standard library: an ordinary package, which a program names among its dependencies.
+// What asks the system, which every package but `core` sees as `std` and no manifest names. Its text is in
+// the compiler.
 Package(
     name: "hype.std",
     version: "0.1.0",

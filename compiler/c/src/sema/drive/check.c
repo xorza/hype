@@ -218,13 +218,10 @@ bool check_declarations(Checked *checked) {
     verify_traits(c);
     reached(checked, IMPLS_READ);
     check_type_uses(c);
-    const Lang builtins[] = {LI_RUNTIME_COPY, LI_PANIC_AT, LI_ASSERT_FAILED_AT, LI_SHOW_PIECE};
-    for (size_t i = 0; i < sizeof(builtins) / sizeof(*builtins); i++) {
-        const Item *item = checked->lang.items[builtins[i]];
-        if (item && item->module->scope->package->role == ROLE_EMBEDDED) {
-            signature(checked, item->value.function);
-        }
-    }
+    // A body that is lowered calls these, and none names them.
+    (void)lang_function(checked, LI_PANIC_AT);
+    (void)lang_function(checked, LI_ASSERT_FAILED_AT);
+    (void)lang_function(checked, LI_SHOW_PIECE);
     collect_markers(checked);
     compute_conditions(c);
     if (checked->lang.wrong) {
@@ -266,7 +263,10 @@ static void check_program(Checked *checked) {
             check_bodies(checked, f->next);
         }
     }
+    Function **last = checked->tail;
     start_entries(checked);
+    // What a start calls of the library.
+    check_bodies(checked, *last);
 }
 void check_bodies(Checked *checked, Function *first) {
     for (Function *f = first; f; f = f->next) {

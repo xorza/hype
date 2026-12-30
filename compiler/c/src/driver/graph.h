@@ -33,6 +33,6 @@ PackageNode *graph_package(Graph *graph, Folder folder);
 PackageNode *graph_reached(Graph *graph, const Folder *from, const char *path);
 // The workspace whose file is in a folder. Null where that cannot be read, which is `told`.
 Workspace *graph_workspace(Graph *graph, Folder folder, Buffer *told);
-// Finds the member of that name, or null, before a source of any is read. False where the manifest
-// of one before it cannot be read, which is told.
-bool graph_own(Graph *graph, const Workspace *workspace, const char *name, PackageNode **own);
+// Finds the first member that each package of the library is, by its name, before a source of any
+// is read. False where the manifest of one cannot be read, which is told.
+bool graph_library(Graph *graph, const Workspace *workspace, PackageNode *own[LIBRARY_COUNT]);

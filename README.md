@@ -42,20 +42,15 @@ them on, with a comment for each thing it shows.
 `hype build` writes an executable for Linux on aarch64 and x86-64, for macOS on Apple silicon and for Windows on x86-64, from
 any of them.
 
-The compiler holds `core`, with `Option`, `Vec` and what else needs no system. What asks the system, as printing does, is in
-`std`, which is named by the commit the compiler was built from, as `git rev-parse HEAD` tells it
-in this repository:
+The compiler holds `core`, with `Option`, `Vec` and what else needs no system, and `std`, which asks the system, as printing
+does. Every program has both. The other packages of [`library`](library) are named by the commit the compiler was built from,
+as `git rev-parse HEAD` tells it in this repository:
 
 ```
-hype add https://github.com/xorza/hype library/std --at <commit>
+hype add https://github.com/xorza/hype library/linear --at <commit>
 ```
 
-`std` has `unsafe` code, which the program's `package.hon` allows by a field of its own:
-
-```
-allow_unsafe: ["hype.std"],
-```
-
+One that has `unsafe` code is allowed it by a field of the program's `package.hon`, `allow_unsafe: ["hype.platform"]`.
 A package that uses an effect of another one, as the network, is allowed that by name too, `allow_effects: (Net: ["mona.http"])`.
 
 `hype lsp` answers an editor by the [language server protocol](https://microsoft.github.io/language-server-protocol/).

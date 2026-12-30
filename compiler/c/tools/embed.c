@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
         ok = embed(out, argv[i], i);
     }
     if (ok) {
-        ok = fputs("static const CoreFile core_files[]={\n", out) != EOF;
+        ok = fputs("static const LibraryFile library_files[]={\n", out) != EOF;
     }
     for (int i = 2; i < argc && ok; i++) {
         ok = fprintf(out, "{\"%s\",{(const char *)data_%d,sizeof data_%d-1}},\n", argv[i], i, i) >=

@@ -5,5 +5,5 @@ Package(
 
     // Asks macOS and Windows whether a certificate is trusted.
     has_unsafe: true,
-    dependencies: (std: Workspace, crypto: Workspace),
+    dependencies: (crypto: Workspace),
 )

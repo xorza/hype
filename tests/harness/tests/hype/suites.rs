@@ -343,7 +343,7 @@ fn a_case_on_the_standard_input_is_the_one_on_the_disk(asked: Compiler) {
         let args = ["check", "--dump", "mir", "--target", *HOST];
         let check = || {
             let mut check = asked.command();
-            asked.take_library(check.args(args));
+            check.args(args);
             check
         };
         let of_disk = ended(&mut check(), &folder);
@@ -491,32 +491,20 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
     checks.collect()
 }
 
-/// The checks of a suite whose cases have nothing wrong, for the first target: of the programs
-/// with the library as one workspace, which has it checked once, and of every other case alone.
-/// What each lists as `allow_unsafe` is the workspace's to say.
+/// The checks of a suite whose cases have nothing wrong, for the first target: of the packages that say no more than
+/// their names and that they have `unsafe` code as one workspace, which has the library read once, and of every other
+/// alone.
 fn checks_together(suite: Suite) -> Vec<Check> {
     let (together, alone): (Vec<_>, Vec<_>) = cases("self/together", &suite.corpus())
         .into_iter()
-        .partition(|case| case.has_library);
+        .partition(|case| case.is_plain);
     let root = together[0].folder.parent().unwrap();
     let members: Vec<String> = together
         .iter()
         .map(|case| case.folder.file_name().unwrap().to_str().unwrap())
         .map(|name| format!("    case_{name}: \"{name}\",\n"))
         .collect();
-    for case in &together {
-        let path = case.folder.join("package.hon");
-        let manifest = fs::read_to_string(&path).unwrap();
-        let of_member: Vec<&str> = manifest
-            .split_inclusive('\n')
-            .filter(|line| !line.starts_with("    allow_unsafe: "))
-            .collect();
-        fs::write(path, of_member.concat()).unwrap();
-    }
-    let text = format!(
-        "Workspace(members: (\n{}), allow_unsafe: [\"hype.std\"])\n",
-        members.concat()
-    );
+    let text = format!("Workspace(members: (\n{}))\n", members.concat());
     fs::write(root.join("workspace.hon"), text).unwrap();
     let folders = alone.iter().map(|case| case.folder.as_path());
     let checks = folders.chain([root]).map(|folder| Check {

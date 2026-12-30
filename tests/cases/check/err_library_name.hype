@@ -1,0 +1,14 @@
+//- package.hon
+Package(
+    name: "corpus.err_library_name",
+    dependencies: (beside: Path("beside"), again: Path("again")),
+)
+//- src/main.hype
+// A dependency with the name of a package of the library is in the place of none.
+fn main() { }
+//- beside/package.hon
+Package(name: "hype.std")
+//- beside/src/a.hype
+//- again/package.hon
+Package(name: "hype.std")
+//- again/src/a.hype

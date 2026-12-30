@@ -508,9 +508,9 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let (found, _) = found.split_once('"').unwrap();
     let kept = real(&cache.join("repositories"));
     let inner = found.strip_prefix(&*uri(&kept)).unwrap();
-    // `/<hash>/src/cmp.hype`
-    assert_eq!(inner.len(), 1 + 64 + "/src/cmp.hype".len(), "{inner}");
-    assert!(inner.ends_with("/src/cmp.hype"), "{inner}");
+    // `/<hash>/core/src/cmp.hype`
+    assert_eq!(inner.len(), 1 + 64 + "/core/src/cmp.hype".len(), "{inner}");
+    assert!(inner.ends_with("/core/src/cmp.hype"), "{inner}");
     let held = fs::read_to_string(kept.join(&inner[1..])).unwrap();
     let source = repository().join("library/core/src/cmp.hype");
     assert_eq!(held, fs::read_to_string(source).unwrap());

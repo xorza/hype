@@ -244,8 +244,8 @@ pub(crate) fn hold(checks: &[Check]) {
 #[derive(Debug)]
 pub(crate) struct Case {
     pub(crate) folder: PathBuf,
-    /// Whether its manifest names the standard library.
-    pub(crate) has_library: bool,
+    /// Whether its manifest says no more than its name and that it has `unsafe` code, and it is no workspace.
+    pub(crate) is_plain: bool,
 }
 
 impl Case {
@@ -266,7 +266,10 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
         let folder = Program::of_case(&group, file, &text).folder();
         let manifest = fs::read_to_string(folder.join("package.hon")).unwrap();
         Case {
-            has_library: manifest.contains("library/std"),
+            is_plain: !["allow_", "dependencies", "set_options", "Path(", "Git("]
+                .iter()
+                .any(|field| manifest.contains(field))
+                && !folder.join("workspace.hon").exists(),
             folder,
         }
     });

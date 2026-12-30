@@ -9,7 +9,6 @@ static int run(Arena *arena, HostArguments args) {
     Program program = {.arena = arena, .diagnostics = {.arena = arena}};
     Files files = {.arena = arena, .counts = &metrics.files};
     Graph graph = {.files = &files, .told = &program.diagnostics};
-    const char *proven = NULL;
     bool has_target = host_target(&program.target);
     bool is_given = false;
     // One check is of the executable too, which is written where `build` writes it.
@@ -26,15 +25,10 @@ static int run(Arena *arena, HostArguments args) {
             is_built = true;
             continue;
         }
-        const bool is_target = !strcmp(option, "--target");
-        if ((!is_target && strcmp(option, "--proven") != 0) || ++first == args.count) {
+        if (strcmp(option, "--target") != 0 || ++first == args.count) {
             return EXIT_USAGE;
         }
-        if (is_target) {
-            has_target = target_parse(args.values[first], &program.target);
-        } else {
-            proven = args.values[first];
-        }
+        has_target = target_parse(args.values[first], &program.target);
     }
     if (!has_target) {
         return EXIT_USAGE;
@@ -56,8 +50,7 @@ static int run(Arena *arena, HostArguments args) {
     Checked checked = {.program = &program};
     int status = EXIT_FAILURE;
     if (packages_for(&graph, folder, ONE_PROGRAM, &requests) &&
-        prepare_entry(&checked, &(Asked){.graph = &graph, .requests = requests, .proven = proven},
-                      &metrics)) {
+        prepare_entry(&checked, &(Asked){.graph = &graph, .requests = requests}, &metrics)) {
         const char *path =
             is_built ? destination(&graph, checked.entry->package, program.target) : NULL;
         if (!is_built || (path && write_program(&checked, path, &metrics))) {

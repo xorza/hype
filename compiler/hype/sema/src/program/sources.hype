@@ -6,9 +6,10 @@ use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.panic.{assert, panic}
 use core.vec.Vec
+use manifest.library.Library
 use manifest.workspace.Workspace
 use program.module.{Module, ModuleId}
-use program.package.{Package, PackageId, PathId}
+use program.package.{LibraryFrom, Package, PackageId, PathId}
 use program.reported.Reported
 use program.trees.Trees
 use source.source_file.{FileId, SourceFile}
@@ -21,10 +22,16 @@ export struct Sources {
     /// The module each file is the text of: none for a manifest.
     of_files: SideTable<SourceFile, Option<ModuleId>>,
     has_syntax_error: bool,
+    /// Whether two packages declare one name, which is reported. What is [kept](KeptBodies) of a body has other packages by
+    /// their names, so no body is taken then.
+    pub is_ambiguous: bool,
     export modules: Table<Module>,
     export packages: Table<Package>,
-    /// The package that every other one sees by the name `core`: the first of its name.
+    /// The package that every other one sees by the name `core`.
     export core: Option<PackageId>,
+    /// The one that every other but `core` sees by the name `std`. A `core` that takes the place of the compiler's may have
+    /// none beside it.
+    export std: Option<PackageId>,
     /// The workspaces its packages are members of, by their files.
     pub workspaces: Map<FileId, Result<Workspace, Reported>>,
     /// Those of the program this one is read after, less those that are taken.
@@ -38,9 +45,11 @@ impl Sources {
             asts: SideTable.new(heap),
             of_files: SideTable.new(heap),
             has_syntax_error: false,
+            is_ambiguous: false,
             modules: Table.new(heap),
             packages: Table.new(heap),
             core: None,
+            std: None,
             workspaces: Map.new(heap),
             trees: trees.move(),
         )
@@ -72,11 +81,62 @@ impl Sources {
         self.modules.push(Module.new(heap, package, path, parent, file))
     }
 
-    /// Whether what `other` declares may be met in `package`: it is that one, `core`, or one that it depends on by itself or
+    export fn library(self: &Self, library: Library) -> Option<PackageId> {
+        match library {
+            .Core => self.core,
+            .Std => self.std,
+        }
+    }
+
+    /// Which of the library `package` is.
+    export fn library_of(self: &Self, package: PackageId) -> Option<Library> {
+        if self.core == Some(package) {
+            Some(Library.Core)
+        } else if self.std == Some(package) {
+            Some(Library.Std)
+        } else {
+            None
+        }
+    }
+
+    /// The package of the library that `package` has by the name `library` without its manifest saying so.
+    export fn library_seen(self: &Self, package: PackageId, library: Library) -> Option<PackageId> {
+        let is_seen = match self.library_of(package) {
+            Some(.Core) => false,
+            Some(.Std) => library == Library.Core,
+            None => true,
+        }
+        if is_seen { self.library(library) } else { None }
+    }
+
+    /// Whether `package` is of the library and not asked for, so an error in a body of it would be of the compiler and not
+    /// of the program.
+    pub fn is_brought(self: &Self, package: PackageId) -> bool {
+        self.library_of(package) is Some(_) && !self.packages[package].is_built()
+    }
+
+    /// Whether `package` is of the library that the compiler holds.
+    pub fn is_held(self: &Self, package: PackageId) -> bool {
+        self.packages[package].place.library == Some(LibraryFrom.Compiler)
+    }
+
+    /// Whether `package` depends on `other` by itself: its manifest says so, or `other` is of the library.
+    pub fn depends_on(self: &Self, package: PackageId, other: PackageId) -> bool {
+        let is_library = match self.library_of(other) {
+            Some(library) => self.library_seen(package, library) is Some(_),
+            None => false,
+        }
+        is_library || self.packages[package].dependencies.iter().any(|entry| *entry.value == other)
+    }
+
+    /// Whether what `other` declares may be met in `package`: it is that one, of the library, or one that it depends on by itself or
     /// by another. What is met of a package need not be one that is named.
     export fn knows(self: &Self, heap: Heap, package: PackageId, other: PackageId) -> bool {
-        if package == other || self.core == Some(other) {
+        if package == other {
             return true
+        }
+        if self.library_of(other) is Some(library) {
+            return self.library_seen(package, library) is Some(_)
         }
         mut met = Vec.from(heap, [package])
         mut next = 0_usize

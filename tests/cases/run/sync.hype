@@ -2,8 +2,6 @@
 Package(
     name: "corpus.sync",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside

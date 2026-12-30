@@ -7,9 +7,9 @@ use core.iter.Iterator
 use core.map.Map
 use core.panic.{assert, panic}
 use core.vec.Vec
-use manifest.dependency.CORE
 use manifest.error.ManifestError
-use manifest.package.{CORE_PACKAGE, Manifest, UnsafeCode}
+use manifest.library.Library
+use manifest.package.{Manifest, UnsafeCode}
 use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.Mir
@@ -222,7 +222,10 @@ impl Program {
             Ok(manifest) => self.sources.package_named(manifest.name().text.as_str()),
             Err(_) => None,
         }
-        let is_core = &manifest is Ok(manifest) && manifest.name().text.as_str() == CORE_PACKAGE
+        let library = match &manifest {
+            Ok(manifest) => Library.named(manifest.name().text.as_str()),
+            Err(_) => None,
+        }
         let declares_options = &manifest is Ok(manifest) && !manifest.options().is_empty()
         let package = self.sources.packages.push(
             Package(
@@ -238,10 +241,19 @@ impl Program {
                 bodies: BodiesKnown.Unknown,
             ),
         )
-        if first is Some(first) {
+        if library is Some(library) {
+            if place.library is None || self.sources.library(library) is Some(_) {
+                self.sources.is_ambiguous = true
+                self.report(SemaError.Package(PackageError.LibraryName(package))).drop()
+            } else {
+                match library {
+                    .Core => self.sources.core = Some(package),
+                    .Std => self.sources.std = Some(package),
+                }
+            }
+        } else if first is Some(first) {
+            self.sources.is_ambiguous = true
             self.report(SemaError.Package(PackageError.PackageTwice(package:, first:))).drop()
-        } else if is_core {
-            self.sources.core = Some(package)
         }
         if declares_options {
             let path = self.paths.intern(&[self.symbols.intern(OPTIONS)])
@@ -329,8 +341,8 @@ impl Program {
                 self.report(SemaError.Package(PackageError.ModuleName(module:, part:))).drop()
             }
         }
-        if names[0] == CORE {
-            self.report(SemaError.Package(PackageError.CoreModule(module))).drop()
+        if Library.labelled(names[0]) is Some(_) {
+            self.report(SemaError.Package(PackageError.LibraryModule(module))).drop()
         }
         if self.sources.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
@@ -353,13 +365,18 @@ impl Program {
         self.sources.modules[self.defs[def].module].package
     }
 
-    /// Whether `def` is of a `core` that is not what is built, as the compiler brings it, or of a package that is
-    /// [proven](BodiesKnown.Proven): its bodies are checked as they are reached, since an error in one would be of the
-    /// compiler and not of the program, and no dump has them.
+    /// Whether `def` is of a package that is [brought](Sources.is_brought) or [proven](BodiesKnown.Proven): its bodies are
+    /// checked as they are reached, and no dump has them.
     pub fn is_brought(self: &Self, def: DefId) -> bool {
         let package = self.package_of(def)
-        self.sources.core == Some(package) && !self.sources.packages[package].is_built() ||
-            self.is_taken(package)
+        self.sources.is_brought(package) || self.is_taken(package)
+    }
+
+    /// Whether `instance` is of a generic function, or of one of the program's own: what the library runs beside is in no dump
+    /// of the machine's code.
+    export fn is_of_program(self: &Self, instance: InstanceId) -> bool {
+        let Instance(def:, args:) = self.instances[instance]
+        !self.types.args[args].is_empty() || !self.is_brought(def)
     }
 
     /// Whether `package` is [proven](BodiesKnown.Proven), and its check is left at that.
@@ -367,14 +384,16 @@ impl Program {
         self.sources.packages[package].bodies is .Proven(proven) && !proven.is_checked_too
     }
 
-    /// Whether a file is of a `core` that the compiler [brings](Program.is_brought).
+    /// Whether a file is of a package that is [brought](Sources.is_brought).
     export fn is_brought_file(self: &Self, file: FileId) -> bool {
-        let core = self.sources.core else { return false }
-        let is_of_core = match self.sources.module_of(file) {
-            Some(module) => self.sources.modules[module].package == core,
-            None => self.sources.packages[core].manifest_file == file,
-        }
-        is_of_core && !self.sources.packages[core].is_built()
+        [self.sources.core, self.sources.std].iter().any(|package| {
+            let package = *package else { return false }
+            let is_of_it = match self.sources.module_of(file) {
+                Some(module) => self.sources.modules[module].package == package,
+                None => self.sources.packages[package].manifest_file == file,
+            }
+            is_of_it && self.sources.is_brought(package)
+        })
     }
 
     /// Whether `read` of the declarations is, and what comes before it.
@@ -645,8 +664,9 @@ impl Program {
             lines += file.line_count()
         }
         mut proven = 0_usize
-        for package in &self.sources.packages {
-            proven += if package.is_proven() { 1 } else { 0 }
+        for id in self.sources.packages.ids() {
+            let is_known = self.sources.is_brought(id) || self.sources.packages[id].is_proven()
+            proven += if is_known { 1 } else { 0 }
         }
         ProgramSize(
             packages: self.sources.packages.len(),

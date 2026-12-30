@@ -1,6 +1,6 @@
 //- package.hon
 Package(
-    name: "hype.core",
+    name: "corpus.err_tests",
     dependencies: (lib: Path("lib")),
 )
 //- src/main.hype
@@ -52,9 +52,6 @@ test "unknown marker" { }
 test "missing type" fn() -> Missing { }
 
 test "a type as an effect" fn{dyn i32}() { }
-//- src/fmt.hype
-@lang(result)
-pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 //- lib/package.hon
 Package(name: "corpus.lib")
 //- lib/src/main.hype

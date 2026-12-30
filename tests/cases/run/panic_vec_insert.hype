@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.panic_vec_insert",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A value put past the place after the last.

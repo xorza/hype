@@ -8,6 +8,7 @@ Package(
         again: (strict: false),
         plain: (any: true),
         wrong: (size: 1, count: 2_u8),
+        std: (counts_heap: 1, counts: true),
     ),
 )
 //- src/main.hype
@@ -28,7 +29,7 @@ Package(
     name: "corpus.json",
     options: (comments: false, depth_max: 16_u8, strict: false),
     dependencies: (plain: Path("../plain")),
-    set_options: (plain: (any: true)),
+    set_options: (plain: (any: true), std: (counts_heap: true)),
 )
 //- json/src/lib.hype
 use options

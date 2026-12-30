@@ -1,9 +1,11 @@
 //- package.hon
 Package(
     name: "corpus.err_core_dependency",
-    dependencies: (core: Path("core")),
+    dependencies: (core: Path("core"), std: Path("std")),
 )
 //- src/main.hype
 fn main() { }
 //- core/package.hon
 Package(name: "corpus.core")
+//- std/package.hon
+Package(name: "corpus.std")

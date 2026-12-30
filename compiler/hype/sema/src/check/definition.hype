@@ -11,6 +11,7 @@ use check.kept.{leave_body, note_asked, take_body}
 use check.lowering.{keep_lowered, lower_body}
 use check.marker.markers
 use check.pending.settle_body
+use core.iter.Iterator
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -60,7 +61,24 @@ pub fn check_definitions(
         definition(&mut checker, def)
     }
     markers(&mut checker, part)
+    if part is .Built {
+        set_of_brought(&mut checker)
+    }
     None
+}
+
+/// Computes each option that the program sets of a package that is checked as it is [reached](Program.is_brought): the value
+/// is the program's own.
+fn set_of_brought(checker: &mut Checker) {
+    let program = &*checker.names.program
+    let set: Vec<DefId> = program.options.set
+        .iter()
+        .map(|entry| *entry.key)
+        .filter(|def| program.is_brought(*def))
+        .collect(program.heap)
+    for def in &set {
+        definition(checker, *def)
+    }
 }
 
 /// Checks a function that is not checked yet, or computes a `comptime` binding of a module, named or

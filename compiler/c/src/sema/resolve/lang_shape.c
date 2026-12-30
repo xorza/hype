@@ -733,7 +733,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
         return aggregate_shape(record, shape) ? SHAPE_VALID : SHAPE_WRONG;
     }
     Function *f = item->value.function;
-    signature(checked, f);
+    read_signature(checked, f);
     if (f->unread_signature) {
         return SHAPE_UNREAD;
     }
@@ -746,7 +746,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
             return SHAPE_WRONG;
         }
         Function *make = cases->value.function;
-        signature(checked, make);
+        read_signature(checked, make);
         return make->unread_signature ||
                        same_type(*element_of(f->params[f->arity - 1].type), make->result)
                    ? SHAPE_VALID
@@ -755,7 +755,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];
     if (which == LI_RUNTIME_FREE && alloc) {
         Function *get = alloc->value.function;
-        signature(checked, get);
+        read_signature(checked, get);
         return get->invalid || (get->arity && same_type(get->params[0].type, f->params[0].type))
                    ? SHAPE_VALID
                    : SHAPE_WRONG;
@@ -764,7 +764,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     if (which == LI_HASH_NUMBER && hash) {
         Function *method = method_of(hash->value.trait, "hash");
         if (method) {
-            signature(checked, method);
+            read_signature(checked, method);
             // One that takes something else is told of there.
             if (method->arity == 2 && matches(HASHER_MUT, method->params[1].type, 0) &&
                 !same_type(method->params[1].type, f->params[1].type)) {

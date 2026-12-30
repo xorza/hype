@@ -9,5 +9,5 @@ Package(
 
     // The one macOS that this library is written for and tried on.
     macos: 26,
-    dependencies: (std: Workspace, platform: Workspace),
+    dependencies: (platform: Workspace),
 )

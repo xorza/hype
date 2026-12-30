@@ -15,9 +15,7 @@ static bool build(Memory *memory, const Command *command, const Request *request
         Graph graph = {.files = &files, .told = &program.diagnostics};
         const Request one = {.folder = r->folder};
         Checked checked = {.program = &program};
-        bool ok = prepare_entry(
-            &checked, &(Asked){.graph = &graph, .requests = &one, .proven = command->proven},
-            metrics);
+        bool ok = prepare_entry(&checked, &(Asked){.graph = &graph, .requests = &one}, metrics);
         if (ok) {
             const char *path =
                 output ? output : destination(&graph, checked.entry->package, program.target);
@@ -82,7 +80,7 @@ static int compile(Arena *arena, HostArguments args) {
     bool ok = !is_given || take_given(&files, told);
     ok = ok && packages_for(&graph, path, selection, &requests);
     if (ok) {
-        const Asked asked = {.graph = &graph, .requests = requests, .proven = command.proven};
+        const Asked asked = {.graph = &graph, .requests = requests};
         ok = command.kind == COMMAND_CHECK
                  ? check_sources(&program, &asked, command.options.check.dump, &metrics)
                  : build(arena->memory, &command, requests, output, &metrics);

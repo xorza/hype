@@ -9,10 +9,10 @@ use core.path.{name, parent}
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
-use manifest.dependency.CORE
 use manifest.folder_path.is_inward
+use manifest.library.Library
 use manifest.manifest_edit.with_dependency
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
+use manifest.package.MANIFEST_FILE
 use manifest.release.{At, Origin}
 use manifest.repository.Repository
 use manifest.workspace.WORKSPACE_FILE
@@ -200,8 +200,8 @@ fn shared_label{Fs}(
         }
     }
     free(heap, listing, label, by)?
-    if name == CORE_PACKAGE {
-        fail refused(heap, by, EditError.Core)
+    if Library.named(name) is Some(_) {
+        fail refused(heap, by, EditError.Library)
     }
     named(heap, label, by)?
     Ok(None)
@@ -209,8 +209,8 @@ fn shared_label{Fs}(
 
 /// Holds that `label` is a name for a dependency.
 fn named(heap: Heap, label: &Str, by: &Str) -> Result<(), LoadError> {
-    if label == CORE {
-        fail refused(heap, by, EditError.Core)
+    if Library.labelled(label) is Some(_) {
+        fail refused(heap, by, EditError.Library)
     }
     if !is_name(label) {
         fail refused(heap, by, EditError.NoName(String.from(heap, label)))

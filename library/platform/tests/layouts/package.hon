@@ -3,5 +3,5 @@ Package(
 
     // Asks a place in a struct for its address.
     has_unsafe: true,
-    dependencies: (std: Workspace, platform: Workspace),
+    dependencies: (platform: Workspace),
 )

@@ -1,5 +1,5 @@
 // Answers by HTTP and logs each request.
 Package(
     name: "examples.server",
-    dependencies: (std: Workspace, args: Workspace, tls: Workspace, http: Workspace),
+    dependencies: (args: Workspace, tls: Workspace, http: Workspace),
 )

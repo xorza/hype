@@ -1,11 +1,5 @@
 corpus.lib/main."of a dependency"() -> ()
   Block: ()
-fmt.is_test(name: &Str) -> bool
-  Block: bool
-    value: Literal true: bool
-fmt.no_test() -> u8
-  Block: u8
-    value: Literal 1: u8
 main."returns nothing"() -> ()
   Block: ()
 main."same"(Clock: &impl Clock) -> ()

@@ -58,7 +58,7 @@ typedef enum {
     NOT_IMPLEMENTED,
     PANIC,
     ASSERT_TRUE,
-    CORE_FILES,
+    LIBRARY_FILES,
     PANIC_TEXT,
     PANIC_END,
     INTRINSIC_COUNT

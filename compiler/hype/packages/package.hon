@@ -2,7 +2,6 @@
 Package(
     name: "hype.packages",
     dependencies: (
-        std: Workspace,
         args: Workspace,
         collections: Workspace,
         source: Workspace,

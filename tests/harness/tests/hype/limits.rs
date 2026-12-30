@@ -395,8 +395,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
-        "//- package.hon\nPackage(name: \"corpus.far\", allow_unsafe: [\"hype.std\"], \
-         dependencies: (std: Path(\"{repo}/library/std\")))\n\
+        "//- package.hon\nPackage(name: \"corpus.far\")\n\
          //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array<Array<u64, 16>, 16>\n\
          \n@cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
@@ -437,8 +436,7 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
         return;
     }
     let mut text = String::from(
-        "//- package.hon\nPackage(name: \"corpus.long\", has_unsafe: true, \
-         allow_unsafe: [\"hype.std\"], dependencies: (std: Path(\"{repo}/library/std\")))\n\
+        "//- package.hon\nPackage(name: \"corpus.long\", has_unsafe: true)\n\
          //- src/main.hype\nuse core.panic.assert\n\n@intrinsic\n\
          unsafe fn start_run(job: &mut async fn())\n\n@intrinsic\n\
          unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n@intrinsic\n\
@@ -490,8 +488,7 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
     let mut text = String::from(
-        "//- package.hon\nPackage(name: \"corpus.nested\", has_unsafe: true, \
-         allow_unsafe: [\"hype.std\"], dependencies: (std: Path(\"{repo}/library/std\")))\n\
+        "//- package.hon\nPackage(name: \"corpus.nested\", has_unsafe: true)\n\
          //- src/main.hype\nuse core.ops.Destroy\nuse core.panic.assert\n\n\
          struct Ended { told: *mut i32 }\n\
          impl Destroy for Ended {\n    fn destroy(self: &mut Self) { unsafe { *self.told += 1 } }\n}\n\

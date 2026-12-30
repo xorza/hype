@@ -2,7 +2,6 @@
 Package(
     name: "hype.lsp",
     dependencies: (
-        std: Workspace,
         collections: Workspace,
         source: Workspace,
         syntax: Workspace,

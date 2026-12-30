@@ -9,7 +9,6 @@ typedef enum {
     DUMP,
     GIVEN,
     METRICS,
-    PROVEN,
     OUTPUT,
     HELP,
     VERSION,
@@ -28,7 +27,6 @@ static const Named options[] = {
     [DUMP] = {.name = "dump", .value = "dump", .help = NULL},
     [GIVEN] = {.name = "stdin", .value = NULL, .help = NULL},
     [METRICS] = {.name = "metrics", .value = NULL, .help = NULL},
-    [PROVEN] = {.name = "proven", .value = "package", .help = NULL},
     [OUTPUT] =
         {.name = "output",
          .value = "path",
@@ -47,16 +45,16 @@ static const CommandShape commands[] = {
     [COMMAND_NONE] = {.name = "", .says = "The C compiler for Hype", .named = {HELP, VERSION}},
     [COMMAND_CHECK] = {.name = "check",
                        .says = "Report every error in a package",
-                       .named = {TARGET, DUMP, GIVEN, METRICS, PROVEN, HELP}},
+                       .named = {TARGET, DUMP, GIVEN, METRICS, HELP}},
     [COMMAND_BUILD] = {.name = "build",
                        .says = "Compile a package's program to an executable",
-                       .named = {TARGET, METRICS, PROVEN, OUTPUT, HELP}},
+                       .named = {TARGET, METRICS, OUTPUT, HELP}},
 };
 enum { COMMAND_COUNT = sizeof(commands) / sizeof(commands[0]) };
 
 static void version(Buffer *out) {
     write_string(out, "bootstrap-c ");
-    append(out, core_version());
+    append(out, library_version());
     write_string(out, "\n");
 }
 
@@ -420,7 +418,6 @@ static void read_command(Command *command, Line *line) {
     command->kind = line->kind;
     command->package = line->package ? line->package : ".";
     command->is_measured = values[METRICS] != NULL;
-    command->proven = values[PROVEN];
     if (values[TARGET] && !target_parse(values[TARGET], &command->target)) {
         invalid(line, TARGET, "a target, as `aarch64-linux`");
     }

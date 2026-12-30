@@ -2,7 +2,6 @@
 Package(
     name: "hype.ide",
     dependencies: (
-        std: Workspace,
         source: Workspace,
         syntax: Workspace,
         manifest: Workspace,

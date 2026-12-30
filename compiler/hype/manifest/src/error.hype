@@ -20,8 +20,12 @@ export enum ManifestError {
     DuplicateField(at: Span),
     /// A name that stands in a list a second time. `at` is the second.
     DuplicateName(at: Span),
-    /// A dependency by the name `core`. `at` is the name.
-    CoreDependency(at: Span),
+    /// A dependency by the name of one of the library. `at` is the name.
+    LibraryDependency(at: Span),
+    /// A dependency of a package that every other one depends on. `at` is its name.
+    DependencyOfLibrary(at: Span),
+    /// A package of the library in a list of what packages may do. `at` is its name.
+    LibraryGrant(at: Span),
     /// Options set of a name that no dependency has. `at` is the name.
     NoDependency(at: Span),
     /// A dependency of a workspace by the name of one of its members. `at` is the name.
@@ -100,9 +104,17 @@ impl ManifestError {
             .UnknownField(at) => (message: "there is no field of this name", at:),
             .DuplicateField(at) => (message: "this field is set twice", at:),
             .DuplicateName(at) => (message: "this name stands here twice", at:),
-            .CoreDependency(at) => (
+            .LibraryDependency(at) => (
                 message:
-                    "every package has `core` with no entry, and no other dependency is named so",
+                    "every package has `core` and `std` with no entry, and no other dependency is named so",
+                at:,
+            ),
+            .DependencyOfLibrary(at) => (
+                message: "every package depends on this one, so it depends on none",
+                at:,
+            ),
+            .LibraryGrant(at) => (
+                message: "this package comes with the compiler, and needs no grant",
                 at:,
             ),
             .NoDependency(at) => (message: "no dependency has this name", at:),
@@ -149,7 +161,7 @@ impl Form {
             .Bool => "expected `true` or `false`",
             .Text => "expected a string on one line, with no substitution",
             .Dependencies => {
-                "expected dependencies by their names, as `(std: Path(\"../std\"))`"
+                "expected dependencies by their names, as `(json: Path(\"../json\"))`"
             },
             .Source => "expected where the package is, as `Path(\"../std\")`",
             .Git => {
@@ -166,7 +178,7 @@ impl Form {
             .Member => {
                 "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one"
             },
-            .Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
+            .Packages => "expected an array of packages' names, as `[\"mona.sqlite\"]`",
             .Effects => {
                 "expected effects by their names, each with the packages that may use it, as `(Fs: [\"mona.toml\"])`"
             },

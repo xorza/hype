@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.traits",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 use core.cmp.{Eq, Ord, Ordering}

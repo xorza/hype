@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.closures",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Closures run: one that reads what it captures, one that changes it, one that owns it, a

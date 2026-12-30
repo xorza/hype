@@ -10,12 +10,12 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use link.identity.ID_LEN
-use manifest.package.CORE_PACKAGE
+use manifest.library.Library
 use manifest.package_option.SetOptions
 use packages.listed_fs.ListedFs
 use packages.made_key.{Key, KeyWriter}
 use packages.package_graph.PackageGraph
-use packages.package_texts.PackageTexts
+use packages.package_texts.{PackageTexts, TextOf}
 use packages.reader.Reader
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -79,23 +79,15 @@ impl PackageKeys {
     }
 }
 
-/// Where among `texts` the package is that every other sees.
-fn place_of_core(graph: &PackageGraph, texts: &PackageTexts) -> usize {
-    texts.packages.iter().position(|package| match package.node {
-        Some(node) => graph.nodes[node].name() == Some(CORE_PACKAGE),
-        None => true,
-    }) else { panic("each program has it") }
-}
-
 /// Where among `texts` the package of a node is.
 fn place_of(texts: &PackageTexts, node: usize) -> usize {
-    texts.packages.iter().position(|package| package.node == Some(node)) else {
+    texts.packages.iter().position(|package| package.of == TextOf.Node(node)) else {
         panic("what is needed is read")
     }
 }
 
 impl Keying {
-    /// Before any key is made but that of `core`, with every file hashed.
+    /// Before any key is made but those of the library, with every file hashed.
     fn new{Fs, Threads}(
         heap: Heap,
         graph: &PackageGraph,
@@ -110,7 +102,7 @@ impl Keying {
             let modules = &texts.modules[module..module + package.module_count]
             module += package.module_count
             // The one that the compiler holds is known by the compiler.
-            if package.node is Some(_) {
+            if package.node() is Some(_) {
                 files.push(&package.manifest)
                 for module in modules {
                     files.push(&module.file)
@@ -124,16 +116,18 @@ impl Keying {
             texts:,
             build:,
             starts: starts.move(),
-            core: None,
+            library: Vec.new(heap),
             options: set_options(heap, graph, texts),
             keys: Vec.filled(heap, texts.packages.len(), None),
         )
-        let core = place_of_core(graph, texts)
-        // What it depends on sees it too, so its own key is made of theirs without it.
-        let key = keying.key(core)
-        keying.core = Some(key)
-        keying.keys = Vec.filled(heap, texts.packages.len(), None)
-        keying.keys[core] = Some(key)
+        // That of `std` is made of `core`'s.
+        for library in &[Library.Core, Library.Std] {
+            let of = texts.packages.iter().position(|one| one.library(graph) == Some(*library))
+            if of is Some(place) {
+                let key = keying.key(place)
+                keying.library.push(key)
+            }
+        }
         keying
     }
 }
@@ -184,13 +178,17 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
     }
     mut listed: Vec<usize> = Vec.new(heap)
     for package in &texts.packages {
-        if !graph.roots.iter().any(|root| Some(*root) == package.node) {
+        if !graph.roots.iter().any(|root| Some(*root) == package.node()) {
             continue
         }
-        let node = &graph.nodes[package.node else { continue }]
+        let node = &graph.nodes[package.node() else { continue }]
         let manifest = node.manifest() else { continue }
         if manifest.rules() is Some(rules) {
             for set in &rules.set_options {
+                if graph.is_std(set) {
+                    add(set, Some(Library.Std.name()), package.manifest.text())
+                    continue
+                }
                 let place = manifest.dependencies().iter().position(|one| one.name == set.name)
                 let nth = place else { panic("a dependency has the name") }
                 add(set, graph.nodes[node.needs[nth]].name(), package.manifest.text())
@@ -204,6 +202,10 @@ fn set_options{Fs}(heap: Heap, graph: &PackageGraph, texts: &PackageTexts) -> Ve
         let workspace = &graph.workspaces[*place]
         let stated = workspace.stated() else { continue }
         for set in &stated.rules().set_options {
+            if graph.is_std(set) {
+                add(set, Some(Library.Std.name()), workspace.source.text())
+                continue
+            }
             let one = stated.dependencies().iter().find(|one| one.name == set.name)
             let dependency = one else { panic("a dependency has the name") }
             add(set, graph.shared_name{Fs}(workspace, dependency), workspace.source.text())
@@ -220,8 +222,8 @@ struct Keying {
     build: BuildOf,
     /// Where the modules of each package start among all.
     starts: Vec<usize>,
-    /// The key of the package that every other sees, once it is known.
-    core: Option<Key>,
+    /// The keys of the packages that every other one has, once each is known.
+    library: Vec<Key>,
     options: Vec<SetOption>,
     keys: Vec<Option<Key>>,
 }
@@ -231,7 +233,7 @@ impl Keying {
     fn dependencies(self: &mut Self) -> Vec<Option<Key>> {
         mut keys: Vec<Option<Key>> = Vec.new(self.heap)
         for nth in 0..self.texts.packages.len() {
-            let node = self.texts.packages[nth].node
+            let node = self.texts.packages[nth].node()
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == node)
             keys.push(if is_root { None } else { Some(self.key(nth)) })
         }
@@ -246,7 +248,12 @@ impl Keying {
         }
         let package = &self.texts.packages[nth]
         mut writer = self.writer("package")
-        if package.node is Some(node) {
+        for key in &self.library {
+            writer.put(&key.digest)
+        }
+        writer.put_text(package.name(self.graph))
+        self.put_options(package.name(self.graph), &mut writer)
+        if package.node() is Some(node) {
             writer.put(package.manifest.digest())
             writer.put_count(package.module_count)
             let start = self.starts[nth]
@@ -265,13 +272,9 @@ impl Keying {
                 Some(release) => release.as_str(),
                 None => "",
             })
-            self.put_options(node.name(), &mut writer)
             writer.put_count(node.needs.len())
             for need in &node.needs {
                 writer.put(&self.key(place_of(self.texts, *need)).digest)
-            }
-            if self.core is Some(core) {
-                writer.put(&core.digest)
             }
         }
         let key = writer.key()
@@ -280,10 +283,10 @@ impl Keying {
     }
 
     /// Adds what is set of the options of the package `name`.
-    fn put_options(self: &Self, name: Option<&Str>, writer: &mut KeyWriter) {
+    fn put_options(self: &Self, name: &Str, writer: &mut KeyWriter) {
         let set = self.options
             .iter()
-            .filter(|option| Some(option.package.as_str()) == name)
+            .filter(|option| option.package.as_str() == name)
             .collect(self.heap)
         writer.put_count(set.len())
         for option in &set {
@@ -296,7 +299,7 @@ impl Keying {
     fn root(self: &mut Self, place: usize) -> RootKeys {
         let needed = self.key(place)
         let graph = self.graph
-        let node = self.texts.packages[place].node else { panic("it is asked for") }
+        let node = self.texts.packages[place].node() else { panic("it is asked for") }
         mut writer = self.writer("root")
         writer.put(&needed.digest)
         writer.put_text(if graph.roots.len() == 1 { "alone" } else { "" })
@@ -323,8 +326,8 @@ impl Keying {
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let key = self.key(nth)
             writer.put(&key.digest)
-            let node = &self.graph.nodes[package.node else { continue }]
-            let is_root = self.graph.roots.iter().any(|root| Some(*root) == package.node)
+            let node = &self.graph.nodes[package.node() else { continue }]
+            let is_root = self.graph.roots.iter().any(|root| Some(*root) == package.node())
             writer.put_text(if is_root { "root" } else { "" })
             writer.put_count(match node.workspace {
                 Some(place) => place + 1,
@@ -424,12 +427,9 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
         }
         let keys = PackageKeys.of(heap, &graph, &texts, build)
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
-            let name = match package.node {
-                Some(node) => graph.nodes[node].name() else "",
-                None => CORE_PACKAGE,
-            }
+            let name = package.name(&graph)
             let key = keys.dependencies[nth]
-            let root = graph.roots.iter().position(|root| Some(*root) == package.node)
+            let root = graph.roots.iter().position(|root| Some(*root) == package.node())
             if root is Some(root) {
                 mut root_name = String.from(heap, "root:")
                 root_name.append(name)
@@ -462,9 +462,9 @@ test "a key is another where anything that a check of its package reads is" fn{
     let first = keyed(heap, &FILES, "a", "app", "", "", "", build)
     let of_tool = keyed(heap, &FILES, "a", "tool", "", "", "", build)
     let of_all = keyed(heap, &FILES, "a", "", "", "", "", build)
-    assert(first.len() == 6)
-    assert(of_tool.len() == 6)
-    assert(of_all.len() == 8)
+    assert(first.len() == 7)
+    assert(of_tool.len() == 7)
+    assert(of_all.len() == 9)
     // An option of the same value, though by another file.
     assert(first.get("mona.world") == of_tool.get("mona.world"))
     assert(first.get("asked") != of_tool.get("asked"))
@@ -566,18 +566,21 @@ test "a key is another where anything that a check of its package reads is" fn{
     }
 }
 
-test "a key is made of the `core` that is asked for itself" fn{Clock, Env, Out, Processes, Threads}(
+test "a key is made of the library that is asked for itself" fn{
+    Clock,
+    Env,
+    Out,
+    Processes,
+    Threads,
+}(
     heap: Heap,
 ) {
     let files = [
-        (path: "workspace.hon", text: "Workspace(members: (core: \"core\"))\n"),
-        (
-            path: "core/package.hon",
-            text: "Package(name: \"hype.core\", dependencies: (low: Path(\"../low\")))\n",
-        ),
+        (path: "workspace.hon", text: "Workspace(members: (core: \"core\", std: \"std\"))\n"),
+        (path: "core/package.hon", text: "Package(name: \"hype.core\")\n"),
         (path: "core/src/one.hype", text: "export struct One { }\n"),
-        (path: "low/package.hon", text: "Package(name: \"mona.low\")\n"),
-        (path: "low/src/two.hype", text: "export struct Two { }\n"),
+        (path: "std/package.hon", text: "Package(name: \"hype.std\")\n"),
+        (path: "std/src/two.hype", text: "export struct Two { }\n"),
     ]
     let target = Target.from_name("x86_64-linux") else { panic("it is one") }
     let build = BuildOf(compiler: Array.filled(1), target:, tests: None)
@@ -587,4 +590,8 @@ test "a key is made of the `core` that is asked for itself" fn{Clock, Env, Out, 
     for (key: name, value: key) in &other {
         assert(first.get(name.as_str()) != Some(key))
     }
+    // `core` is not made of `std`.
+    let other = keyed(heap, &files, "a", "core", "std/src/two.hype", "Two", "Too", build)
+    assert(first.get("hype.core") == other.get("hype.core"))
+    assert(first.get("hype.std") != other.get("hype.std"))
 }

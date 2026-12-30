@@ -3,7 +3,7 @@
 
 use cache.Cache
 use core.alloc.Heap
-use core.cmp.{Ord, max}
+use core.cmp.{Eq, Ord, max}
 use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
@@ -11,10 +11,11 @@ use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
 use core.vec.Vec
-use intrinsics.core_files
+use held_library.held_files
 use listed_fs.ListedFs
 use load_error.LoadError
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
+use manifest.library.Library
+use manifest.package.MANIFEST_FILE
 use manifest.source_folder.{EXTENSION, FOLDER}
 use package_files
 use package_files.ModuleFile
@@ -36,11 +37,45 @@ export struct PackageTexts {
 }
 
 export struct PackageText {
-    /// `None` of the `core` that this compiler holds, which no graph has.
-    export node: Option<usize>,
+    export of: TextOf,
     export manifest: SourceFile,
     /// How many of the modules are its own, which follow those of the packages before it.
     export module_count: usize,
+}
+
+/// Which package a text is of.
+@derive(Copy, Eq)
+export enum TextOf {
+    /// One of the graph.
+    Node(node: usize),
+    /// One that this compiler holds, which no graph has.
+    Held(library: Library),
+}
+
+impl PackageText {
+    /// `None` of one that this compiler holds.
+    export fn node(self: &Self) -> Option<usize> {
+        match self.of {
+            .Node(node) => Some(node),
+            .Held(_) => None,
+        }
+    }
+
+    /// Which of the library it is.
+    export fn library(self: &Self, graph: &PackageGraph) -> Option<Library> {
+        match self.of {
+            .Node(node) => graph.library_of(node),
+            .Held(library) => Some(library),
+        }
+    }
+
+    /// The name that it declares: nothing where its manifest has an error.
+    export fn name(self: &Self, graph: &PackageGraph) -> &Str from graph {
+        match self.of {
+            .Node(node) => graph.nodes[node].name() else "",
+            .Held(library) => library.name(),
+        }
+    }
 }
 
 export struct ModuleText {
@@ -69,7 +104,7 @@ impl PackageTexts {
         for nth in 0..graph.roots.len() {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
-        reading.read_core(graph)?
+        reading.read_library(graph)?
         Ok(reading.ranked(graph))
     }
 }
@@ -94,51 +129,68 @@ struct Rank { depth: usize, name: String, place: usize }
 struct Open { node: usize, next: usize }
 
 impl Reading {
-    /// Reads the package every other one sees: the member that is it of the workspace of what is
-    /// built, or the one this compiler holds. What is read may be it already.
-    fn read_core{Clock, Env, Fs}(
+    /// Reads the packages that every other one has: each a member of the workspace of what is built, or the one this
+    /// compiler holds. What is read may be it already.
+    fn read_library{Clock, Env, Fs}(
         self: &mut Self,
         graph: &mut PackageGraph,
     ) -> Result<(), LoadError> {
-        let is_read = self.texts.packages.iter().any(|package| {
-            package.node is Some(node) && graph.nodes[node].name() == Some(CORE_PACKAGE)
-        })
-        if is_read {
-            return Ok(())
-        }
-        if graph.core is Some(node) {
-            return self.read_with_dependencies(graph, node)
-        }
-        let heap = self.heap
-        let files = core_files()
-        let folder = core_folder(heap, graph.reader)
-        let manifest = self.held_file(graph.reader, folder.as_str(), files[0], files[1])?
-        self.texts.packages.push(
-            PackageText(node: None, manifest: manifest.move(), module_count: files.len() / 2 - 1),
-        )
-        mut at = 2_usize
-        while at < files.len() {
-            let path = files[at]
-            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
-            let file = self.held_file(graph.reader, folder.as_str(), files[at], files[at + 1])?
-            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))
-            at += 2
+        for library in &[Library.Core, Library.Std] {
+            let read = self.texts.packages.iter().find(|one| one.library(graph) == Some(*library))
+            if read is Some(_) {
+                continue
+            }
+            if graph.member_of(*library) is Some(node) {
+                self.read_with_dependencies(graph, node)?
+                continue
+            }
+            // The `std` that this compiler holds is written for the `core` that it holds.
+            let holds_core = self.texts.packages
+                .iter()
+                .any(|one| one.of == TextOf.Held(Library.Core))
+            if *library == Library.Core || holds_core {
+                self.hold(graph.reader, *library)?
+            }
         }
         Ok(())
     }
 
-    /// The file at `path` of the `core` this compiler holds, `text`, whose files are named in `folder`.
-    fn held_file(
-        self: &Self,
+    /// Takes the package of the library that this compiler holds.
+    fn hold{Clock, Env, Fs}(
+        self: &mut Self,
         reader: Reader,
-        folder: &Str,
-        path: &Str,
-        text: &Str,
-    ) -> Result<SourceFile, LoadError> {
-        let name = String.from(self.heap, "${folder}/${path}")
-        let text = reader.text(self.heap, name.as_str()) else text
-        package_files.source(self.heap, name.move(), String.from(self.heap, text))
+        library: Library,
+    ) -> Result<(), LoadError> {
+        let heap = self.heap
+        let folder = library_folder(heap, reader)
+        mut manifest: Option<SourceFile> = None
+        mut module_count = 0_usize
+        for held in held_files(heap) {
+            if held.library != library {
+                continue
+            }
+            let shown = match &folder {
+                // As the cache has them.
+                Some(folder) => join(heap, folder.as_str(), held.path),
+                None => String.from(heap, "${library.name()}/${held.inner()}"),
+            }
+            let text = reader.text(heap, shown.as_str()) else held.text
+            let file = package_files.source(heap, shown.move(), String.from(heap, text))?
+            if held.inner() == MANIFEST_FILE {
+                manifest = Some(file.move())
+                continue
+            }
+            let path = held.inner()
+            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
+            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
+            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))
+            module_count += 1
+        }
+        let manifest = manifest.move() else { panic("each package has one") }
+        self.texts.packages.push(
+            PackageText(of: TextOf.Held(library), manifest: manifest.move(), module_count:),
+        )
+        Ok(())
     }
 
     /// Reads a package that is not read, and what it depends on. A package that depends on
@@ -160,8 +212,7 @@ impl Reading {
             let innermost = open.len() - 1
             let Open(node:, next:) = open[innermost]
             let wanted = graph.nodes[node].needs.as_slice().get(next) else {
-                // Every other one depends on `core`, which no manifest says.
-                mut depth = if graph.nodes[node].name() == Some(CORE_PACKAGE) { 0_usize } else { 1 }
+                mut depth = library_depth(graph.library_of(node))
                 for need in &graph.nodes[node].needs {
                     depth = max(depth, self.depths[*need] + 1)
                 }
@@ -187,11 +238,11 @@ impl Reading {
         let PackageTexts(packages:, modules:) = texts.move()
         mut ranks: Vec<Rank> = Vec.new(heap)
         for (at: place, item: package) in packages.iter().enumerate() {
-            let (depth:, name:) = match package.node {
-                Some(node) => (depth: depths[node], name: graph.nodes[node].name() else ""),
-                None => (depth: 0, name: CORE_PACKAGE),
+            let depth = match package.of {
+                .Node(node) => depths[node],
+                .Held(library) => library_depth(Some(library)),
             }
-            ranks.push(Rank(depth:, name: String.from(heap, name), place:))
+            ranks.push(Rank(depth:, name: String.from(heap, package.name(graph)), place:))
         }
         ranks.as_mut_slice().sort_by(|a, b| match b.depth.cmp(&a.depth) {
             .Equal => a.name.as_str().cmp(b.name.as_str()),
@@ -247,7 +298,11 @@ impl Reading {
             },
         }
         self.texts.packages.push(
-            PackageText(node: Some(place), manifest: manifest.move(), module_count: modules.len()),
+            PackageText(
+                of: TextOf.Node(place),
+                manifest: manifest.move(),
+                module_count: modules.len(),
+            ),
         )
         for module in modules.move() {
             let ModuleFile(path:, names:, ..) = module.move()
@@ -278,16 +333,26 @@ impl Reading {
     }
 }
 
-/// The folder that the files of the `core` this compiler holds are named in. An editor opens one by its path, and has
+/// How many packages the longest way goes through from one that is `library`, or that depends on nothing but on the library:
+/// no manifest says that each does.
+fn library_depth(library: Option<Library>) -> usize {
+    match library {
+        Some(.Core) => 0,
+        Some(.Std) => 1,
+        None => 2,
+    }
+}
+
+/// The folder that the files of the library this compiler holds are in, for an editor, which opens one by its path, and has
 /// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
 /// program all the same.
-fn core_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> String {
-    if reader is .Editor(core:, ..) &&
+fn library_folder{Clock, Env, Fs}(heap: Heap, reader: Reader) -> Option<String> {
+    if reader is .Editor(library:, ..) &&
             Cache.open(heap) is Ok(cache) &&
-            cache.core(core) is Ok(folder) {
-        return folder.move()
+            cache.library(library) is Ok(folder) {
+        return Some(folder.move())
     }
-    String.from(heap, CORE_PACKAGE)
+    None
 }
 
 test "the packages of a program are in one order, whatever is asked for" fn{
@@ -331,9 +396,12 @@ test "the packages of a program are in one order, whatever is asked for" fn{
     )
     with Fs = &files {
         for (asked:, expected:) in &[
-            (asked: "/w/top", expected: "mona.top mona.a mona.b mona.low hype.core "),
-            (asked: "/w/b", expected: "mona.b mona.low hype.core "),
-            (asked: "/w", expected: "mona.top mona.a mona.b mona.alone mona.low hype.core "),
+            (asked: "/w/top", expected: "mona.top mona.a mona.b mona.low hype.std hype.core "),
+            (asked: "/w/b", expected: "mona.b mona.low hype.std hype.core "),
+            (
+                asked: "/w",
+                expected: "mona.top mona.a mona.b mona.alone mona.low hype.std hype.core ",
+            ),
         ] {
             mut graph = PackageGraph.asked(heap, *asked, Reader.Command) catch _ {
                 panic("each is read")
@@ -342,13 +410,10 @@ test "the packages of a program are in one order, whatever is asked for" fn{
             mut names = String.new(heap)
             mut module_count = 0_usize
             for package in &texts.packages {
-                let name = match package.node {
-                    Some(node) => graph.nodes[node].name() else "",
-                    None => CORE_PACKAGE,
-                }
+                let name = package.name(&graph)
                 names.append("${name} ")
                 // Its files came with it.
-                if package.node is Some(_) {
+                if package.node() is Some(_) {
                     let file = name.strip_prefix("mona.") else { panic("it is of one repository") }
                     assert(package.module_count == 1)
                     assert(texts.modules[module_count].path[0].as_str() == file)

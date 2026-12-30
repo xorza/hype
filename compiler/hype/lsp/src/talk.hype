@@ -20,7 +20,7 @@ use manifest.choice.Chooser
 use messages.start
 use position.Range
 use sema.program.Program
-use sema.program.package.{PackageId, PackagePlace, Role}
+use sema.program.package.{LibraryFrom, PackageId, PackagePlace, Role}
 use sema.program.package_proof.{PackageProof, package_of_file, prove}
 use serial.decode.Decode
 use serial.json
@@ -298,6 +298,7 @@ fn program(
             let place = PackagePlace(
                 workspace: None,
                 role: if packages.is_empty() { Role.Built } else { Role.Dependency },
+                library: Some(LibraryFrom.Program),
                 chooser: Chooser.Root,
                 release: None,
             )

@@ -2,8 +2,6 @@
 Package(
     name: "corpus.layout_c",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A struct under `@layout(c)` lies as C lays it out: each field at the next multiple of its

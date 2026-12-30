@@ -138,10 +138,25 @@ impl Functions {
         Ok(finish_reached(steps, workers.as_mut_slice(), entry, functions.move(), &places))
     }
 
-    /// Appends every function as text.
+    /// Appends as text what the program starts at and each function [of the program](Program.is_of_program) that one of them
+    /// names: neither the runtime nor what it reaches.
     export fn dump(self: &Self, program: &Program, out: &mut String) {
+        mut reached = Reached.of(program.heap, program)
+        if self.list.iter().next() is Some((key: entry, value: _)) {
+            reached.meet(*entry)
+        }
+        mut nth = 0_usize
+        while nth < reached.list.len() {
+            let instance = reached.list[nth]
+            if program.is_of_program(instance) && self.list.get(&instance) is Some(function) {
+                reached.function(function)
+            }
+            nth += 1
+        }
         for (key: instance, value: function) in &self.list {
-            dump(program, *instance, function, out)
+            if reached.places.contains(instance) && program.is_of_program(*instance) {
+                dump(program, *instance, function, out)
+            }
         }
     }
 }
@@ -625,8 +640,12 @@ struct Reached {
 }
 
 impl Reached {
+    fn of(heap: Heap, program: &Program) -> Self {
+        Reached(program:, list: Vec.new(heap), places: Map.new(heap), root_count: 0)
+    }
+
     fn new(heap: Heap, program: &Program, entry: InstanceId) -> Self {
-        mut reached = Reached(program:, list: Vec.new(heap), places: Map.new(heap), root_count: 0)
+        mut reached = Reached.of(heap, program)
         reached.meet(entry)
         if program.runtime_start() is Some(runtime) {
             reached.meet(runtime)

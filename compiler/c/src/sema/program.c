@@ -19,5 +19,10 @@ bool program_has_error(const Program *program) {
     return false;
 }
 bool is_brought(const Package *package) {
-    return package->role == ROLE_EMBEDDED || package->role == ROLE_PROVEN;
+    return package->library != LIBRARY_NONE && package->role != ROLE_BUILT;
+}
+Package *library_seen(const Program *program, const Package *from, Text label) {
+    const Library which = library_labelled(label);
+    const bool is_seen = from->library == LIBRARY_NONE || which < from->library;
+    return is_seen ? program->library[which] : NULL;
 }

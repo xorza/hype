@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.threads_missed",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // An implementation of `Threads` that makes one call of the three it is asked for.

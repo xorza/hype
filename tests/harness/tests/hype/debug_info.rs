@@ -8,7 +8,7 @@ use std::path::Path;
 
 use harness::{
     DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, PdbPlace,
-    PdbVariable, remove_folder, side_by_side,
+    PdbVariable, remove_folder, repository, side_by_side,
 };
 
 use crate::SCRATCH;
@@ -77,20 +77,17 @@ fn check_variables(variables: &[DebugVariable], case: &str) {
     }
 }
 
-/// The files that a program is made of: those of `package`, and of another where the repository, or a copy of it,
-/// at `root` has it.
+/// The files that a program is made of: those of `package`, and of another where the repository has it.
 struct Sources<'p> {
     package: &'p Path,
-    root: &'p Path,
     /// How many characters each line has, of each file read so far.
     lens: HashMap<String, Vec<u32>>,
 }
 
 impl<'p> Sources<'p> {
-    fn new(package: &'p Path, root: &'p Path) -> Self {
+    fn new(package: &'p Path) -> Self {
         Self {
             package,
-            root,
             lens: HashMap::new(),
         }
     }
@@ -106,7 +103,7 @@ impl<'p> Sources<'p> {
                         "args" | "core" | "serial" | "std" => "library",
                         _ => "compiler/hype",
                     };
-                    self.root.join(folder).join(name).join(path)
+                    repository().join(folder).join(name).join(path)
                 }
             };
             let text = fs::read_to_string(file).unwrap_or_else(|error| panic!("{path}: {error}"));
@@ -336,7 +333,7 @@ fn a_step_of_a_body_begins_a_row() {
             ("src/main/t.hype", b"@cold pub fn get() -> i32 { 2 }\n"),
         ],
     );
-    let mut sources = Sources::new(&package, &above);
+    let mut sources = Sources::new(&package);
     // The lines of each function's code, as `STEPS` has them, and one more in the file.
     let steps: [(&str, &[u32]); 3] = [
         // The frame and the parameters, the sum, the return at the brace, and the panic, which
@@ -415,7 +412,7 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
             let path = built_for(target);
             let pdb = Pdb::read(&debug_file(path, target));
             let package = root.join(PACKAGE);
-            let mut sources = Sources::new(&package, root);
+            let mut sources = Sources::new(&package);
             check_pdb(
                 &executable(path, mark),
                 &pdb,
@@ -435,7 +432,7 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
         let file = executable(&path, mark);
         let debug = debug_file(&path, target);
         let package = root.join(TOUR);
-        let mut sources = Sources::new(&package, root);
+        let mut sources = Sources::new(&package);
         let info = DebugInfo::read(&Executable::read(&debug));
         check_dwarf(&file, &info, &mut sources, target);
         let mut names = HashSet::new();
@@ -492,6 +489,7 @@ fn main() {
         .functions
         .iter()
         .filter_map(|it| Some((it.name.as_str(), it.declared.as_ref()?.0.as_str())))
+        .filter(|(name, _)| !name.starts_with("hype."))
         .collect();
     assert_eq!(
         functions,
@@ -962,15 +960,20 @@ pub fn twice(of: i64) -> i64 {
         let path = package.join("a.exe");
         let file = executable(&path, mark(target));
         let debug = debug_file(&path, target);
-        let mut sources = Sources::new(&package, &package);
-        let functions = ["_start", "main.main", "main.both", "panic"];
+        let mut sources = Sources::new(&package);
+        let functions = ["main.main", "main.both"];
         let mut calls = Vec::new();
         if target == WINDOWS {
             let pdb = Pdb::read(&debug);
             check_pdb(&file, &pdb, "a.pdb", &mut sources, target);
-            let names: Vec<&str> = pdb.functions.iter().map(|it| it.name.as_str()).collect();
+            let own: Vec<_> = pdb
+                .functions
+                .iter()
+                .filter(|it| it.name.starts_with("main."))
+                .collect();
+            let names: Vec<&str> = own.iter().map(|it| it.name.as_str()).collect();
             assert_eq!(names, functions);
-            told_of_pdb(&pdb.functions[2].calls, 0, &mut calls);
+            told_of_pdb(&own[1].calls, 0, &mut calls);
             // A sum has a run of its own for its panic, and so has what it is in.
             assert_eq!(
                 calls,
@@ -985,9 +988,14 @@ pub fn twice(of: i64) -> i64 {
         }
         let info = DebugInfo::read(&Executable::read(&debug));
         check_dwarf(&file, &info, &mut sources, target);
-        let names: Vec<&str> = info.functions.iter().map(|it| it.name.as_str()).collect();
+        let own: Vec<_> = info
+            .functions
+            .iter()
+            .filter(|it| it.name.starts_with("main."))
+            .collect();
+        let names: Vec<&str> = own.iter().map(|it| it.name.as_str()).collect();
         assert_eq!(names, functions, "{target}");
-        told(&info.functions[2].calls, 0, &mut calls);
+        told(&own[1].calls, 0, &mut calls);
         assert_eq!(
             calls,
             [

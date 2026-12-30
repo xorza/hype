@@ -1,16 +1,14 @@
 //- package.hon
 Package(
-    name: "hype.core",
+    name: "corpus.err_traits",
     dependencies: (other: Path("other")),
 )
 //- src/main.hype
+use core.marker.Copy
 use ops.Mul
 use vec.Vec2
 use other.things.Show
 use other.things.Thing
-
-@lang(copy)
-pub trait Copy { }
 
 trait Eq {
     fn eq(self: &Self, other: &Self) -> bool
@@ -130,8 +128,6 @@ impl<T> Eq for Text {
 
 fn missing_assoc<T: Eq>(x: T) -> T.Size { loop { } }
 
-impl Copy for i32 { }
-
 @must_close
 struct File { fd: i32 }
 
@@ -186,8 +182,6 @@ impl HasSize for Str { }
 trait Unsized { fn take(self: Self) -> i64 }
 
 impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
-
-impl<T> Copy for [T] { }
 
 // A tuple with fields has no trait and no method, behind a `&` too. `()` has none and may.
 impl Named for (a: i32) { }

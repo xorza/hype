@@ -5,5 +5,4 @@ Package(
 
     // All of it is functions of libraries, and what they are given.
     has_unsafe: true,
-    dependencies: (std: Workspace),
 )

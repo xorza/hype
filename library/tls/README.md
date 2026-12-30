@@ -88,7 +88,7 @@ defer stream.close{Net}()
 It connects, and reads files on a Linux, so a program that names this package lets it:
 
 ```
-allow_unsafe: ["hype.std", "hype.tls"],
+allow_unsafe: ["hype.tls"],
 allow_effects: (
     Clock: ["hype.tls"],
     Fs: ["hype.tls"],

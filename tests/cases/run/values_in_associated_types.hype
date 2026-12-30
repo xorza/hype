@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.values_in_associated_types",
-    dependencies: (std: Path("{repo}/library/std")),
-    allow_unsafe: ["hype.std"],
 )
 //- src/main.hype
 // What an `impl` gives for a type names a value that needs the size of a struct, so it is computed after every

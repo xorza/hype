@@ -7,7 +7,7 @@ use core.panic.panic
 use manifest.choice.Chooser
 use sema.drive.check
 use sema.program.Program
-use sema.program.package.{PackagePlace, Role}
+use sema.program.package.{LibraryFrom, PackagePlace, Role}
 use source.source_file.{FileId, file_of}
 use target.platform.Target
 
@@ -32,6 +32,7 @@ impl TestProgram {
         let place = PackagePlace(
             workspace: None,
             role: Role.Built,
+            library: Some(LibraryFrom.Program),
             chooser: Chooser.Root,
             release: None,
         )
@@ -46,6 +47,7 @@ impl TestProgram {
             let place = PackagePlace(
                 workspace: None,
                 role: Role.Dependency,
+                library: Some(LibraryFrom.Program),
                 chooser: Chooser.Root,
                 release: None,
             )

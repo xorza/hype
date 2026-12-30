@@ -1,5 +1,5 @@
 // Unpacks and writes with `hype.archive` what each line of its input asks, for `library/archive/tests/compare.py`.
 Package(
     name: "tests.archive",
-    dependencies: (std: Workspace, archive: Workspace, compress: Workspace),
+    dependencies: (archive: Workspace, compress: Workspace),
 )

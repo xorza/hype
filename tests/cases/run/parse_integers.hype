@@ -2,8 +2,6 @@
 Package(
     name: "corpus.parse_integers",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // An integer read from its text: both ends of a type and one past each, and what is no integer.

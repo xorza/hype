@@ -65,7 +65,7 @@ static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
 }
 
 static void value_is_made(Checker *c, const Node *param, Type type) {
-    const Function *make = c->checked->lang.items[LI_MADE_VALUE]->value.function;
+    const Function *make = lang_function(c->checked, LI_MADE_VALUE);
     if (make->unread_signature || make->generics.count != 1) {
         return;
     }
@@ -83,7 +83,8 @@ static void value_is_made(Checker *c, const Node *param, Type type) {
     }
 }
 
-static bool defaults(Checker *c, const Function *f, const char *entry, Span at, const Item *cases) {
+static bool defaults(Checker *c, const Function *f, const char *entry, Span at,
+                     const Function *cases) {
     Start *start = f->start;
     start->implementations = NEW(c->arena, Type, f->effects.count);
     bool whole = true;
@@ -101,7 +102,7 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at, 
             continue;
         }
         if (cases) {
-            const Type type = cases->value.function->result;
+            const Type type = cases->result;
             const Bound goal = goal_for(c->arena, use->trait, type);
             if (select_impl(c->arena, &goal).kind != MISSING) {
                 start->implementations[i] = type;
@@ -135,7 +136,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
         f->package->entry = f;
     }
     const LangItems *lang = &c->checked->lang;
-    const Item *timer = bench ? lang->items[LI_BENCH_OF] : NULL;
+    const Function *timer = bench ? lang_function(c->checked, LI_BENCH_OF) : NULL;
     if (bench && !timer) {
         // Of the program, and so told once, whatever the bench is.
         if (!c->checked->untimed) {
@@ -164,7 +165,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     size_t timers = 0, heaps = 0;
     for (size_t i = 0; i < f->arity; ++i) {
         const Type ty = f->params[i].type;
-        if (timer && same_type(ty, timer->value.function->result)) {
+        if (timer && same_type(ty, timer->result)) {
             ++timers;
         } else if (is_lang(ty, LI_HEAP)) {
             ++heaps;
@@ -190,7 +191,7 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     if (ends && result) {
         entry_error(c, entry, at->span, record_of(f->result)->members[1].type);
     }
-    const Item *cases = !main && !bench ? lang->items[LI_TEST_CASES] : NULL;
+    const Function *cases = !main && !bench ? lang_function(c->checked, LI_TEST_CASES) : NULL;
     if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {
         return;
     }
@@ -350,8 +351,8 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
     const char *name = combine(checked->program->arena, entry->name, ".cases", "");
     Builder b = {0};
     Function *all = begin(&b, checked, entry, name, primitive("u8"));
-    Function *make = checked->lang.items[LI_TEST_CASES]->value.function;
-    Function *more = checked->lang.items[LI_NEXT_CASE]->value.function;
+    Function *make = lang_function(checked, LI_TEST_CASES);
+    Function *more = lang_function(checked, LI_NEXT_CASE);
     const Operand held = storage(&b, make->result);
     Operand changed = moved_storage(&b, more->params[0].type);
     const Operand lent = storage(&b, once->params[0].type);
@@ -394,7 +395,6 @@ static Function *start_cases(Checked *checked, Function *entry, Function *once) 
 }
 
 static void start_call(Builder *b, Function *called, Operand cases, Operand value) {
-    const LangItems *lang = &b->checked->lang;
     Operand *args = NEW(b->arena, Operand, called->arity);
     for (size_t j = 0; j < called->arity; j++) {
         const Binding *param = &called->params[j];
@@ -410,7 +410,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
             Function *make = NULL;
             Operand *given = NULL;
             if (cases.slot != SIZE_MAX) {
-                Function *maker = lang->items[LI_MADE_VALUE]->value.function;
+                Function *maker = lang_function(b->checked, LI_MADE_VALUE);
                 Generics types = fresh_arguments(b->arena, maker->generics);
                 types.args[0].type = type;
                 make = instance(b->checked, maker, types);
@@ -418,7 +418,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
                 given[1] = text_arg(b, param->name, make->params[1].type);
                 given[2] = cases;
             } else {
-                make = lang->items[LI_BENCH_OF]->value.function;
+                make = lang_function(b->checked, LI_BENCH_OF);
                 given = NEW(b->arena, Operand, 1);
             }
             given[0] = moved_storage(b, make->params[0].type);
@@ -435,7 +435,7 @@ static void start_call(Builder *b, Function *called, Operand cases, Operand valu
 static Operand start_job(Builder *b, Function *entry, Operand *cases) {
     Arena *arena = b->arena;
     Checked *checked = b->checked;
-    Function *runtime = checked->lang.items[LI_RUNTIME_RUN]->value.function;
+    Function *runtime = lang_function(checked, LI_RUNTIME_RUN);
     const Type status_type = primitive("u8");
     const Type lent_status = reference_to(arena, MUT_REF, status_type);
     Builder body = {0};
@@ -514,12 +514,8 @@ static Function *start_entry(Checked *checked, Function *entry) {
     }
     Function *failed = NULL;
     if (result) {
-        const Item *item = checked->lang.items[LI_MAIN_FAILED];
-        if (!item) {
-            return NULL;
-        }
-        failed = item->value.function;
-        if (failed->arity != 1 || !reference(failed->params[0].type) ||
+        failed = lang_function(checked, LI_MAIN_FAILED);
+        if (!failed || failed->arity != 1 || !reference(failed->params[0].type) ||
             element_of(failed->params[0].type)->kind != DYN_TYPE) {
             return NULL;
         }
@@ -547,7 +543,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
         Test *run = &entry->start->test;
         run->name = combine(arena, module, ": ", copy_text(arena, text));
         if (run->count || run->draws) {
-            const Type type = checked->lang.items[LI_MADE_VALUE]->value.function->params[2].type;
+            const Type type = lang_function(checked, LI_MADE_VALUE)->params[2].type;
             cases = storage(&b, type);
             start->arity = 1;
             start->params = NEW(arena, Binding, 1);
@@ -580,15 +576,15 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
     const Lang needed[] = {LI_IS_TEST, LI_NO_TEST};
     for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
         if (!checked->lang.items[needed[i]]) {
-            if (first->package != checked->program->core) {
+            if (first->package->library != LIBRARY_CORE) {
                 (void)require_lang(first->module->syntax, &checked->lang, needed[i], span,
                                    "a run of the tests calls");
             }
             return;
         }
     }
-    Function *select = checked->lang.items[LI_IS_TEST]->value.function;
-    Function *missing = checked->lang.items[LI_NO_TEST]->value.function;
+    Function *select = lang_function(checked, LI_IS_TEST);
+    Function *missing = lang_function(checked, LI_NO_TEST);
     if (select->arity != 1 || missing->arity) {
         return;
     }
@@ -617,10 +613,18 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
 static bool test_definition(const Function *f) {
     return f->node->kind == N_TEST && !f->origin && !f->mir;
 }
+const Lang of_backend[OF_BACKEND_COUNT] = {
+    LI_RUNTIME_START,        LI_RUNTIME_PANIC_LOCK,  LI_RUNTIME_PANIC,      LI_RUNTIME_FAULT,
+    LI_RUNTIME_LOCK,         LI_RUNTIME_UNLOCK,      LI_RUNTIME_ALLOC,      LI_RUNTIME_FREE,
+    LI_RUNTIME_COPY,         LI_RUNTIME_RANDOM,      LI_RUNTIME_THREAD,     LI_RUNTIME_CHILD,
+    LI_RUNTIME_START_THREAD, LI_START_LINKED_THREAD, LI_WAIT_LINKED_THREAD,
+};
 void start_entries(Checked *checked) {
+    bool is_started = false;
     for (Package *p = checked->program->packages; p; p = p->next) {
         if (p->entry) {
             p->entry = start_entry(checked, p->entry);
+            is_started = true;
             if (p->role == ROLE_BUILT) {
                 checked->entry = p->entry;
             }
@@ -643,6 +647,11 @@ void start_entries(Checked *checked) {
         const size_t first = total;
         total += packages[i].count;
         packages[i] = (TestRuns){.first = first};
+    }
+    if (is_started || total) {
+        for (size_t i = 0; i < OF_BACKEND_COUNT; ++i) {
+            (void)lang_function(checked, of_backend[i]);
+        }
     }
     if (!total) {
         return;

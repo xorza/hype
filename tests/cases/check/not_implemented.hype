@@ -1,14 +1,14 @@
 //- package.hon
 Package(
-    name: "hype.core",
+    name: "corpus.not_implemented",
     dependencies: (lib: Path("lib")),
 )
 //- src/main.hype
 // Each call in the package being built is told, once however many instances its body has, and in a
 // test too; no `use` is, nor what is deprecated, nor a call in a dependency.
 use lib.work.later
-use panic
-use panic.{not_implemented, unreachable}
+use core.panic
+use core.panic.{not_implemented, unreachable}
 
 fn load(path: &Str) -> i32 { not_implemented() }
 
@@ -29,22 +29,9 @@ fn calls(n: i32) -> i32 {
 fn read() -> i32 { not_implemented() }
 
 test "loads" { not_implemented() }
-//- src/panic.hype
-@intrinsic
-pub fn unreachable() -> Never
-
-@intrinsic
-pub fn not_implemented() -> Never
-//- src/fmt.hype
-@lang(is_test)
-fn is_test(name: &Str) -> bool { true }
-
-@lang(no_test)
-fn no_test() -> u8 { 1 }
 //- lib/package.hon
 Package(name: "corpus.lib")
 //- lib/src/work.hype
-@intrinsic
-fn not_implemented() -> Never
+use core.panic.not_implemented
 
 export fn later() -> i32 { not_implemented() }

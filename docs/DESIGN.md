@@ -908,9 +908,10 @@ hype update                               # every entry with a tag to the newest
 - **Every package sees both by those names, and no manifest names them.** A dependency or a module at the top of `src/` named so is an error, and their `unsafe` code and their effects need no grant, as the compiler needs none. Their text is in the compiler, as Go has [its library in the toolchain](https://go.dev/doc/toolchain), so all of it always fits.
   - Refused: an entry in each manifest, whose version can miss the compiler's; a package fetched at the compiler's version, by which the first build needs a network and each new compiler a change of every manifest.
   - Cost: a fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
+- **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.
 - **A name of the library has one home**, `core.vec.Vec`, and `std` exports none of `core` again.
   - Refused: `std.vec.Vec` beside it, as in [Rust](https://doc.rust-lang.org/core/), two spellings that a linter then [tells apart](https://rust-lang.github.io/rust-clippy/master/index.html#std_instead_of_core).
-- **A package named `hype.core` or `hype.std` in the workspace of what is built takes the place of the compiler's**, so each is changed and tested with no compiler built in between, and another package can stand in for `std`. Nowhere else is one replaced.
+- **A package named `hype.core` or `hype.std` in the workspace of what is built takes the place of the compiler's**, so each is changed and tested with no compiler built in between, and another package can stand in for `std`. Nowhere else is one replaced. The compiler's `std` comes with the compiler's `core` alone, whose items it is written with: a workspace with a `core` of its own brings a `std` too, or has none.
 
 **What a package says of itself**
 

@@ -257,8 +257,9 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
     const char *name = full;
     if (slash) {
         const Text first = {.data = full, .length = (size_t)(slash - full)};
-        if (p != program->core && equals(first, "core")) {
-            p = program->core;
+        Package *library = library_seen(program, p, first);
+        if (library) {
+            p = library;
             name = slash + 1;
         } else {
             for (const Import *edge = p->imports; edge; edge = edge->next) {
@@ -422,7 +423,8 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         next = &item->next;
         if (n->kind == N_FN || n->kind == N_EXTERN_LET) {
             Function *fn = NEW(arena, Function, 1);
-            *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
+            *fn = (Function){
+                .index = SIZE_MAX, .name = item->name, .package = package, .module = m, .node = n};
             item->value.function = fn;
         } else if (n->kind == N_COMPTIME_LET) {
             Constant *value = NEW(arena, Constant, 1);

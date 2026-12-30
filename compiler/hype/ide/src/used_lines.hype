@@ -8,6 +8,7 @@ use core.vec.Vec
 use declared_text.docs_of
 use fmt.format_tree
 use fmt.use_run.UseRun
+use manifest.library.Library
 use program_of_tests.TestProgram
 use sema.program.Program
 use sema.program.module.ModuleId
@@ -106,14 +107,16 @@ impl UsedLines {
     }
 }
 
-/// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and `core`.
+/// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and the library's.
 pub fn packages_named(program: &Program, own: PackageId) -> Vec<(name: &Str, package: PackageId)> {
     mut packages: Vec<(name: &Str, package: PackageId)> = Vec.new(program.heap)
     for (key: name, value: package) in &program.sources.packages[own].dependencies {
         packages.push((name: program.text(*name), package: *package))
     }
-    if program.sources.core is Some(core) && core != own {
-        packages.push((name: "core", package: core))
+    for library in &[Library.Core, Library.Std] {
+        if program.sources.library_seen(own, *library) is Some(package) {
+            packages.push((name: library.label(), package:))
+        }
     }
     packages
 }

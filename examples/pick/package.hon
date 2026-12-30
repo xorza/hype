@@ -1,5 +1,5 @@
 // Picks one of the words it is given, by the keys of a terminal.
 Package(
     name: "examples.pick",
-    dependencies: (std: Workspace, args: Workspace),
+    dependencies: (args: Workspace),
 )

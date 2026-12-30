@@ -1,7 +1,7 @@
 // What the README of `hype.http` shows, each block of it as it stands there, so that the compiler reads it.
 Package(
     name: "tests.http_readme",
-    allow_unsafe: ["hype.std", "hype.tls"],
+    allow_unsafe: ["hype.tls"],
     allow_effects: (
         Clock: ["hype.http", "hype.tls"],
         Fs: ["hype.tls"],
@@ -9,5 +9,5 @@ Package(
         Tasks: ["hype.http", "hype.tls"],
         Random: ["hype.crypto", "hype.http", "hype.tls"],
     ),
-    dependencies: (std: Path("../../../std"), tls: Path("../../../tls"), http: Path("../..")),
+    dependencies: (tls: Path("../../../tls"), http: Path("../..")),
 )

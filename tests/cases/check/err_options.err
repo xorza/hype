@@ -25,6 +25,12 @@ package.hon:6:60: note: the first is here
 package.hon:8:17: error: `corpus.plain` has no option `any`
         plain: (any: true),
                 ^^^
+package.hon:10:28: error: expected `bool`, found an integer
+        std: (counts_heap: 1, counts: true),
+                           ^
+package.hon:10:31: error: `hype.std` has no option `counts`
+        std: (counts_heap: 1, counts: true),
+                              ^^^^^^
 src/main.hype:6:5: error: `skip_comment` is there only where `options.comments` holds, which is not known here
     skip_comment()
     ^^^^^^^^^^^^
@@ -45,7 +51,7 @@ export fn skip_comment() { }
           ^^^^^^^^^^^^
 src/options.hype: error: the module `options` is the options that `package.hon` declares, so no file is it too
 json/package.hon:5:27: error: the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are
-    set_options: (plain: (any: true)),
+    set_options: (plain: (any: true), std: (counts_heap: true)),
                           ^^^
 wrong/package.hon:2:47: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 Package(name: "corpus.wrong", options: (size: 0, count: 300_u8))

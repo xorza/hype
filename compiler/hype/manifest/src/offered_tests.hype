@@ -60,7 +60,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         ),
         (text: "Package(pins: (std: |))", names: of_source),
         (
-            text: "Package(dependencies: (std: Path(\"a\"), json: Git(name: \"a.b\", |)))",
+            text: "Package(dependencies: (lib: Path(\"a\"), json: Git(name: \"a.b\", |)))",
             names: "url:Field at:Field folder:Field hash:Field",
         ),
         (text: "Package(pins: (json: Git(at: |)))", names: "Tag:Fields Commit:Fields"),
@@ -71,7 +71,7 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Package(name: \"a.b\", // na|\n)", names: ""),
         (text: "Package(macos: |)", names: ""),
         (text: "Package(dependencies: (|))", names: ""),
-        (text: "Package(dependencies: (std: Path(|)))", names: ""),
+        (text: "Package(dependencies: (lib: Path(|)))", names: ""),
         (text: "Package(pins: (json: Git(at: Tag(|))))", names: ""),
         (text: "Package(allow_unsafe: [|])", names: ""),
         // No field, no value and no type of these names.

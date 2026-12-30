@@ -1,5 +1,5 @@
 // Computes with `hype.crypto` what each line of its input asks, for `library/crypto/tests/compare.py`.
 Package(
     name: "tests.crypto",
-    dependencies: (std: Workspace, crypto: Workspace),
+    dependencies: (crypto: Workspace),
 )

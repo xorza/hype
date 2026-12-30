@@ -11,31 +11,31 @@ library_internals/src/main.hype:15:16: note: found in the instance `look<Mutex<i
 library_internals/src/main.hype:21:21: error: `now_ns` is private to its package
     let now = clock.now_ns()
                     ^^^^^^
-{repo}/library/std/src/platform/clock.hype:LL:COL: note: declared here
+hype.std/src/platform/clock.hype:LL:COL: note: declared here
 pub unsafe fn now_ns() -> i64 {
               ^^^^^^
 library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
     let same = linux.now_ns()
                      ^^^^^^
-{repo}/library/std/src/platform/linux.hype:LL:COL: note: declared here
+hype.std/src/platform/linux.hype:LL:COL: note: declared here
 local unsafe fn now_ns() -> i64 {
                 ^^^^^^
 library_internals/src/main.hype:23:13: error: `shared_word` is private to its package
     program.shared_word(program.FREE).add(1).drop()
             ^^^^^^^^^^^
-{repo}/library/std/src/platform/program.hype:LL:COL: note: declared here
+hype.std/src/platform/program.hype:LL:COL: note: declared here
 pub unsafe fn shared_word(which: usize) -> *mut u64 {
               ^^^^^^^^^^^
 library_internals/src/main.hype:23:33: error: `FREE` is private to its package
     program.shared_word(program.FREE).add(1).drop()
                                 ^^^^
-{repo}/library/std/src/platform/program.hype:LL:COL: note: declared here
+hype.std/src/platform/program.hype:LL:COL: note: declared here
 pub comptime FREE = 5_usize
              ^^^^
 library_internals/src/main.hype:24:23: error: `is_same_variable` is private to its package
     let has = program.is_same_variable("a".as_bytes(), "b".as_bytes())
                       ^^^^^^^^^^^^^^^^
-{repo}/library/std/src/platform/program.hype:LL:COL: note: declared here
+hype.std/src/platform/program.hype:LL:COL: note: declared here
 pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
        ^^^^^^^^^^^^^^^^
 --- status 1

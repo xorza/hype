@@ -1,0 +1,24 @@
+src/main.hype:9:6: error: `Copy` is implemented for a struct or an enum: the language decides whether `i32` is copied
+impl Copy for i32 { }
+     ^^^^
+src/main.hype:11:9: error: `Copy` is implemented for a struct or an enum: the language decides whether `[T]` is copied
+impl<T> Copy for [T] { }
+        ^^^^
+src/main.hype:11:9: error: `[T]` has no size of its own, and `Copy` takes no such type: a trait that does is marked `@unsized`
+impl<T> Copy for [T] { }
+        ^^^^
+src/main.hype:4:11: note: the trait is declared here
+pub trait Copy { }
+          ^^^^
+src/main.hype:16:6: error: `File` is must-close, and a must-close value is not copied
+impl Copy for File { }
+     ^^^^
+src/main.hype:20:9: error: `Copy` is implemented where every field is copied, and `Text` is not
+@derive(Copy)
+        ^^^^
+src/main.hype:21:17: note: this field
+struct Holder { text: Text }
+                ^^^^
+src/main.hype:23:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
+test "gives an error" fn() -> Result<(), Text> { }
+      ^^^^^^^^^^^^^^

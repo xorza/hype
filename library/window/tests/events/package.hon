@@ -4,5 +4,5 @@ Package(
 
     // Moves a gamepad by the functions of the system.
     has_unsafe: true,
-    dependencies: (std: Workspace, args: Workspace, platform: Workspace, window: Workspace),
+    dependencies: (args: Workspace, platform: Workspace, window: Workspace),
 )

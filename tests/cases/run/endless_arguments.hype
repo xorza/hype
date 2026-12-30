@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.endless_arguments",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // An argument that no value holds may lead to types without an end: nothing asks what they hold.

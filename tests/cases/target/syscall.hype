@@ -2,8 +2,6 @@
 Package(
     name: "corpus.syscall",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A system call reached though it never runs: Linux takes it, and macOS is asked through its

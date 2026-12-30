@@ -14,9 +14,9 @@ export enum Reader {
     /// The formatter: a command whose files are read without a byte order mark at their start.
     Formatter,
     /// An editor: every file is named by its one path from the root, and nothing is fetched. `texts` are
-    /// those of its open files, by the URIs of these paths, and stand for what is on the disk. `core` is the
-    /// hash of the `core` this compiler holds, by which the cache has it.
-    Editor(texts: &Map<String, String>, core: ContentHash),
+    /// those of its open files, by the URIs of these paths, and stand for what is on the disk. `library` is
+    /// the hash of the library this compiler holds, by which the cache has it.
+    Editor(texts: &Map<String, String>, library: ContentHash),
 }
 
 impl Reader {

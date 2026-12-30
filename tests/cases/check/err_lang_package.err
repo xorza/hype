@@ -1,6 +1,6 @@
-src/main.hype:6:6: error: `Option` is already declared
+std/src/a.hype:6:6: error: `Option` is already declared
 enum Option<T> { Some(value: T), None }
      ^^^^^^
-json/src/none.hype:2:13: note: the first is here
+core/src/none.hype:2:13: note: the first is here
 export enum Option<T> { Some(value: T), None }
             ^^^^^^

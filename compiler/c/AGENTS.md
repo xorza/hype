@@ -23,13 +23,13 @@
 - **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype) and the [rounding interval](../../library/core/src/float_text.hype) for output as in core.
 - **Keep a single MIR for each async body through checking.** Lay out what survives each wait before turning waits into ordinary instructions for the interpreter and both emitters. This keeps the [shared MIR](../../tests/AGENTS.md) independent of the machine and gives every execution the same frame.
 - **A check releases a concrete body after checking its calls.** Keep the templates, the bodies that determine frame layouts and what the interpreter needs. The [memory limits](../../tests/harness/tests/hype/limits.rs) cover a check of the whole library.
-- **Embed only the source bytes of `core` at build time.** Use the library in the checkout so changes reach the executable without keeping another copy.
+- **Embed only the source bytes of `core` and `std` at build time.** Use the library in the checkout so changes reach the executable without keeping another copy.
 - **Use UTF-8 inside the driver.** The [Windows argument list](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw) and file names cross the host boundary as UTF-16 so a source path need not fit a code page.
 - **Write the executable in memory.** Sign a Mach-O file with an [ad hoc CodeDirectory](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h) so a cross build requires no host signing tool.
 - **Lower checked expressions once for execution and code generation.** Using the same basic blocks keeps evaluation order and cleanup independent of the target. `interpret` runs a whole program on them, answering the calls it makes of the system, which holds the backend to the checker's meaning.
 - **An interpreted program has 8 MiB of stack, as a built one**, so one that calls itself without end is told of by both.
   - Cost: a program that is near the end of its stack may pass the one and not the other, as their frames differ in size.
-- **`--proven <package>`, which no help names, has what a dependency of that name reaches checked, and no more of it**, as `core` is and as the compiler in Hype has it for a [dependency that is known to be right](../hype/driver/AGENTS.md#what-the-compiler-made). The [harness](../../tests/harness/AGENTS.md) asks it of `hype.std` for its cases, most of whose cost was a check of it whole. The compiler takes nobody's word but the caller's, keeps nothing and knows no name.
+- **The bodies of `core` and `std` are checked as they are reached** where nobody asks for the two, as the compiler in Hype has it for a [dependency that is known to be right](../hype/driver/AGENTS.md#what-the-compiler-made). An error in one would be of the compiler. To read what a function takes and gives reaches nothing: a call does, and what the backend needs of the runtime where there is a program to start.
   - Refused: a cache, by which this compiler would no longer start from source.
 
 ## Verification

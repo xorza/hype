@@ -112,7 +112,7 @@ fn panic_end()
 unsafe fn start_data() -> *mut Array<usize, 8>
 
 @intrinsic
-fn core_files() -> &[u8]
+fn library_files() -> &[u8]
 
 @intrinsic
 fn from_address<T>(address: usize) -> *T

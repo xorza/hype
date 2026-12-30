@@ -5,6 +5,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use error.{Form, ManifestError}
+use library.Library
 use offered.{Cursor, OfferedForm, Offers}
 use reader.{NamedField, Reader}
 use release.{Git, Release}
@@ -13,7 +14,7 @@ use standing.Standing
 use syntax.node.NodeId
 use written.{Entry, Fields, Written}
 
-/// A package another depends on, as `dependencies` names it, `std: Path("../std")`, or a pin, which
+/// A package another depends on, as `dependencies` names it, `json: Path("../json")`, or a pin, which
 /// is written as one.
 @derive(Eq)
 export struct Dependency {
@@ -53,12 +54,9 @@ enum AskedOf {
     Source(source: Source),
 }
 
-/// What every package calls [`CORE_PACKAGE`](package.CORE_PACKAGE) with no entry.
-export comptime CORE: &Str = "core"
-
 impl Entry for Dependency {
     fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
-        not_core(reader, field)?
+        not_library(reader, field)?
         let source = Source.read(reader, field.value)?
         let at = field.name_at
         Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Itself, at:))
@@ -75,7 +73,7 @@ impl Entry for Dependency {
 
 impl Entry for Asked {
     fn read_entry(reader: &mut Reader, name: Id<Str>, field: &NamedField) -> Option<Self> {
-        not_core(reader, field)?
+        not_library(reader, field)?
         let from = if reader.is_name(field.value, "Workspace") {
             AskedOf.Workspace
         } else {
@@ -98,10 +96,10 @@ impl Entry for Asked {
     }
 }
 
-/// Reports an entry with the name that every package has with none.
-fn not_core(reader: &mut Reader, field: &NamedField) -> Option<()> {
-    if reader.text_at(field.name_at) == CORE {
-        reader.error(ManifestError.CoreDependency(field.name_at))
+/// Reports an entry with a name that every package has with none.
+fn not_library(reader: &mut Reader, field: &NamedField) -> Option<()> {
+    if Library.labelled(reader.text_at(field.name_at)) is Some(_) {
+        reader.error(ManifestError.LibraryDependency(field.name_at))
         return None
     }
     Some(())

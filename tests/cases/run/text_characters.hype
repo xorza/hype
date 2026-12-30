@@ -2,8 +2,6 @@
 Package(
     name: "corpus.text_characters",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // The characters of a text from both ends, and what each is.

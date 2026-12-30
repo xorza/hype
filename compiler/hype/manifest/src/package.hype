@@ -10,6 +10,7 @@ use core.vec.Vec
 use dependency.Dependency
 use error.{Form, ManifestError}
 use files.Package
+use library.Library
 use package_name.PackageName
 use package_option.PackageOption
 use reader.Reader
@@ -24,9 +25,6 @@ use written.{Fields, Stated, Written}
 
 /// The name of a package's manifest.
 export comptime MANIFEST_FILE: &Str = "package.hon"
-
-/// The name of the package that every other one sees and no manifest names.
-export comptime CORE_PACKAGE: &Str = "hype.core"
 
 /// The macOS that each program needs, which the linker states where nothing else does.
 comptime MACOS_OF_ALL = 12_u64
@@ -131,6 +129,10 @@ impl Manifest {
             }
         }
         each_is_named(&mut reader, &set_options, dependencies.as_slice())
+        if Library.named(name.of.text.as_str()) is Some(_) &&
+                dependencies.as_slice().get(0) is Some(dependency) {
+            reader.error(ManifestError.DependencyOfLibrary(dependency.at))
+        }
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),
             allow_effects: allow_effects.move(),

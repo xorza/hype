@@ -91,9 +91,9 @@ fn panic_end()
 src/main.hype:106:11: error: the compiler supplies `start_data` as `unsafe fn start_data() -> *mut Array<usize, 10>`
 unsafe fn start_data() -> *mut Array<usize, 8>
           ^^^^^^^^^^
-src/main.hype:109:4: error: the compiler supplies `core_files` as `fn core_files() -> &[&Str]`
-fn core_files() -> &[u8]
-   ^^^^^^^^^^
+src/main.hype:109:4: error: the compiler supplies `library_files` as `fn library_files() -> &[&Str]`
+fn library_files() -> &[u8]
+   ^^^^^^^^^^^^^
 src/main.hype:112:4: error: the compiler supplies `from_address` as `fn from_address<T>(address: usize) -> Option<*mut T>`
 fn from_address<T>(address: usize) -> *T
    ^^^^^^^^^^^^

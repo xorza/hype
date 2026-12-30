@@ -1,9 +1,9 @@
 none/package.hon:1:1: error: a package states its name, as `Package(name: "mona.game")`
 Package(version: "1.0.0")
 ^^^^^^^
-name/package.hon:1:67: error: expected dependencies by their names, as `(std: Path("../std"))`
-Package(name: "corpus.name", dependencies: (std: Path("../json"), Path("../json")))
-                                                                  ^^^^^^^^^^^^^^^
+name/package.hon:1:68: error: expected dependencies by their names, as `(json: Path("../json"))`
+Package(name: "corpus.name", dependencies: (text: Path("../json"), Path("../json")))
+                                                                   ^^^^^^^^^^^^^^^
 number/package.hon:3:26: error: expected where the package is, as `Path("../std")`
     dependencies: (json: 1),
                          ^

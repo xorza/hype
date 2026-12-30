@@ -12,8 +12,6 @@ typedef struct {
     Target target;
     // What the command took is told.
     bool is_measured;
-    // The name of a package that is right where it is a dependency.
-    const char *proven;
     union {
         struct {
             Dump dump;

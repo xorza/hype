@@ -1,16 +1,19 @@
 workspace.hon:2:14: error: expected folders by their names, as `(game: "game", std: "library/std")`
     members: "a",
              ^^^
-workspace.hon:3:32: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
-    allow_unsafe: ["hype.std", "std", "hype.std", 1],
-                               ^^^^^
-workspace.hon:3:39: error: this package is listed twice
-    allow_unsafe: ["hype.std", "std", "hype.std", 1],
-                                      ^^^^^^^^^^
-workspace.hon:3:51: error: expected a string on one line, with no substitution
-    allow_unsafe: ["hype.std", "std", "hype.std", 1],
-                                                  ^
-workspace.hon:4:26: error: expected an array of packages' names, as `["hype.std"]`
+workspace.hon:3:33: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+    allow_unsafe: ["mona.json", "std", "hype.std", "mona.json", 1],
+                                ^^^^^
+workspace.hon:3:40: error: this package comes with the compiler, and needs no grant
+    allow_unsafe: ["mona.json", "std", "hype.std", "mona.json", 1],
+                                       ^^^^^^^^^^
+workspace.hon:3:52: error: this package is listed twice
+    allow_unsafe: ["mona.json", "std", "hype.std", "mona.json", 1],
+                                                   ^^^^^^^^^^^
+workspace.hon:3:65: error: expected a string on one line, with no substitution
+    allow_unsafe: ["mona.json", "std", "hype.std", "mona.json", 1],
+                                                                ^
+workspace.hon:4:26: error: expected an array of packages' names, as `["mona.sqlite"]`
     allow_effects: (Net: 1, Net: [], ["hype.std"]),
                          ^
 workspace.hon:4:29: error: this name stands here twice
@@ -19,7 +22,7 @@ workspace.hon:4:29: error: this name stands here twice
 workspace.hon:4:38: error: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
     allow_effects: (Net: 1, Net: [], ["hype.std"]),
                                      ^^^^^^^^^^^^
-workspace.hon:5:19: error: expected dependencies by their names, as `(std: Path("../std"))`
+workspace.hon:5:19: error: expected dependencies by their names, as `(json: Path("../json"))`
     dependencies: [a],
                   ^^^
 workspace.hon:6:18: error: expected dependencies by their names, each with its options, as `(json: (comments: true))`

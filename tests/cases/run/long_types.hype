@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.long_types",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // Two types that differ far inside have each an instance of its own, however a message writes them.

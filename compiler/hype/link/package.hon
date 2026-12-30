@@ -1,4 +1,4 @@
 Package(
     name: "hype.link",
-    dependencies: (std: Workspace, collections: Workspace, target: Workspace),
+    dependencies: (collections: Workspace, target: Workspace),
 )

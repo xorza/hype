@@ -58,12 +58,23 @@ pub struct Proven {
     pub is_checked_too: bool,
 }
 
+/// Where a package of the library comes from.
+@derive(Copy, Eq)
+export enum LibraryFrom {
+    /// It is asked for, or the workspace of what is lists it.
+    Program,
+    /// The compiler holds it, and it is right.
+    Compiler,
+}
+
 /// What lists a package, and why it is in the program: what its files do not say.
 @derive(Copy)
 export struct PackagePlace {
     /// The file of the workspace that lists it, where one does.
     export workspace: Option<FileId>,
     export role: Role,
+    /// Where it comes from as one of the library, whose name it has: any other of such a name is an error.
+    export library: Option<LibraryFrom>,
     export chooser: Chooser,
     /// Which release it is, `v1.4.0`, where it is one.
     export release: Option<Symbol>,

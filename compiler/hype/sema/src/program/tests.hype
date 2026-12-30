@@ -10,7 +10,7 @@ use manifest.choice.Chooser
 use program.Program
 use program.diagnostics.diagnostics
 use program.limits.{Limits, RUN}
-use program.package.{PackageId, PackagePlace, Role}
+use program.package.{LibraryFrom, PackageId, PackagePlace, Role}
 use source.page.Page
 use source.source_file.file_of
 use target.platform.Target
@@ -43,7 +43,13 @@ pub fn dependent_program(
 }
 
 pub fn add_package(program: &mut Program, manifest: &Str, role: Role) -> PackageId {
-    let place = PackagePlace(workspace: None, role:, chooser: Chooser.Root, release: None)
+    let place = PackagePlace(
+        workspace: None,
+        role:,
+        library: Some(LibraryFrom.Program),
+        chooser: Chooser.Root,
+        release: None,
+    )
     program.add_package(file_of(program.heap, "package.hon", manifest), place)
 }
 

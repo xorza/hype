@@ -87,6 +87,26 @@ static void set_option(Syntax *s, Package *p, const Entry *option) {
     value->setting = setting;
 }
 
+static void not_built(Syntax *s, const Entry *options) {
+    diagnose(s, (Problem){.span = options->value->first->span,
+                          .text = "the options of a dependency are set by the package that is "
+                                  "built, or by its workspace: another one takes them as they "
+                                  "are"});
+}
+
+// What `p` sets first of another package, by where it stands.
+static const Entry *first_set(const Program *program, const Package *p) {
+    const Entry *first = program->library[LIBRARY_STD] ? p->manifest.std_options : NULL;
+    for (const Import *edge = p->imports; edge; edge = edge->next) {
+        const Dependency *d = edge->dependency;
+        if (!d->shared && d->options &&
+            (!first || span_of(d->options->value).start < span_of(first->value).start)) {
+            first = d->options;
+        }
+    }
+    return first;
+}
+
 static bool built_workspace(const Program *program, const Workspace *workspace) {
     for (const Package *p = program->packages; p; p = p->next) {
         if (p->workspace == workspace && p->role == ROLE_BUILT) {
@@ -96,25 +116,30 @@ static bool built_workspace(const Program *program, const Workspace *workspace) 
     return false;
 }
 
+static void set_all(Syntax *s, Package *p, const Entry *options) {
+    for (const Entry *e = options; e; e = e->next) {
+        set_option(s, p, e);
+    }
+}
+
 void set_options(Program *program) {
+    Package *std = program->library[LIBRARY_STD];
     for (Package *p = program->packages; p; p = p->next) {
         Syntax *s = &p->manifest.syntax;
+        if (p->role != ROLE_BUILT) {
+            const Entry *first = first_set(program, p);
+            if (first) {
+                not_built(s, first);
+            }
+            continue;
+        }
+        if (std) {
+            set_all(s, std, p->manifest.std_options);
+        }
         for (const Import *edge = p->imports; edge; edge = edge->next) {
             const Dependency *d = edge->dependency;
-            if (d->shared || !d->options) {
-                continue;
-            }
-            if (p->role != ROLE_BUILT) {
-                diagnose(
-                    s,
-                    (Problem){
-                        .span = d->options->value->first->span,
-                        .text = "the options of a dependency are set by the package that is built, "
-                                "or by its workspace: another one takes them as they are"});
-                break;
-            }
-            for (const Entry *e = d->options; e; e = e->next) {
-                set_option(s, edge->package, e);
+            if (!d->shared) {
+                set_all(s, edge->package, d->options);
             }
         }
     }
@@ -122,10 +147,11 @@ void set_options(Program *program) {
         if (!built_workspace(program, w)) {
             continue;
         }
+        if (std) {
+            set_all(&w->manifest.syntax, std, w->manifest.std_options);
+        }
         for (const Import *edge = w->shared; edge; edge = edge->next) {
-            for (const Entry *e = edge->dependency->options; e; e = e->next) {
-                set_option(&w->manifest.syntax, edge->package, e);
-            }
+            set_all(&w->manifest.syntax, edge->package, edge->dependency->options);
         }
     }
 }

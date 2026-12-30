@@ -21,22 +21,15 @@ pub(crate) fn copy_library(to: &Path) {
     }
 }
 
-fn copy_package(from: &Path, to: &Path) {
+pub(crate) fn copy_package(from: &Path, to: &Path) {
     copy_tree(&from.join("src"), &to.join("src"), 0);
     fs::copy(from.join("package.hon"), to.join("package.hon")).unwrap();
 }
 
-/// Copies the package `name` of `tests/cases/packages` to `group`, where it names the library by a path from there.
-/// Returns its folder.
+/// Copies the package `name` of `tests/cases/packages` to `group`. Returns its folder.
 pub(crate) fn package_beside(group: &str, name: &str) -> PathBuf {
     let package = SCRATCH.folder(&format!("{group}/{name}"), &[]);
     copy_tree(&packages().join(name), &package, 0);
-    let manifest = package.join("package.hon");
-    let text = fs::read_to_string(&manifest).unwrap();
-    let from_there = "\"../../../../library/";
-    assert!(text.contains(from_there), "{text}");
-    let text = with_root(&text.replace(from_there, "\"{repo}/library/"));
-    fs::write(manifest, text).unwrap();
     package
 }
 
@@ -100,24 +93,19 @@ pub(crate) fn workspace(group: &str) -> PathBuf {
             (
                 "workspace.hon",
                 with_root(
-                    "Workspace(members: (app: \"app\", lib: \"libs/lib\", tool: \"tool\"), \
-                     allow_unsafe: [\"hype.std\"], \
-                     dependencies: (std: Path(\"{repo}/library/std\")))\n",
+                    "Workspace(members: (app: \"app\", lib: \"libs/lib\", tool: \"tool\"))\n",
                 )
                 .as_bytes(),
             ),
             (
                 "app/package.hon",
-                b"Package(name: \"mona.app\", dependencies: (std: Workspace, lib: Workspace))\n",
+                b"Package(name: \"mona.app\", dependencies: (lib: Workspace))\n",
             ),
             (
                 "app/src/main.hype",
                 b"use lib.number.one\n\nfn main() -> u8 {\n    one()\n}\n\ntest \"runs\" { }\n",
             ),
-            (
-                "libs/lib/package.hon",
-                b"Package(name: \"mona.lib\", dependencies: (std: Workspace))\n",
-            ),
+            ("libs/lib/package.hon", b"Package(name: \"mona.lib\")\n"),
             (
                 "libs/lib/src/number.hype",
                 b"export fn one() -> u8 {\n    1\n}\n\ntest \"counts\" { }\n",
@@ -143,8 +131,7 @@ pub(crate) fn std_and_a_program(group: &str) -> PathBuf {
         &[
             (
                 "workspace.hon",
-                b"Workspace(members: (std: \"library/std\", game: \"game\"), \
-                  allow_unsafe: [\"hype.std\"])\n",
+                b"Workspace(members: (std: \"library/std\", game: \"game\"))\n",
             ),
             ("game/package.hon", b"Package(name: \"mona.game\")"),
             ("game/src/main.hype", b"fn main() { }"),

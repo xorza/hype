@@ -2,7 +2,7 @@
 
 A programming language, its compilers and its standard library. [`DESIGN.md`](docs/DESIGN.md) is the language, and what it states is decided. A semantic question the document does not answer goes to the user, never into code as a guess.
 
-A compiler is one executable with its own backend and no LLVM. It holds the text of `core` and `std`, which every program has, and no other library. That of `std` is decided and [not built](docs/proposals/simplify.md): until it is, a manifest lists `std` as any other package.
+A compiler is one executable with its own backend and no LLVM. It holds the text of `core` and `std`, which every program has, and no other library.
 
 Where the code and `DESIGN.md` differ, look in the [roadmap](docs/roadmap.md) first: what is decided and not built is there, and is written in the code as it is today until its item is taken.
 

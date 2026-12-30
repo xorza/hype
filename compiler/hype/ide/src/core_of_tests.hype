@@ -6,27 +6,28 @@ use core.iter.Iterator
 use core.string.String
 use manifest.choice.Chooser
 use sema.program.Program
-use sema.program.package.{PackagePlace, Role}
+use sema.program.package.{LibraryFrom, PackagePlace, Role}
 use source.source_file.file_of
 
-/// Each file's path in the package before its text, the manifest first.
+/// The path of each file, from the folder of the library, before its text: the manifest of `core` first, and what is of `std`
+/// last.
 @intrinsic
-fn core_files() -> &[&Str]
+fn library_files() -> &[&Str]
 
 /// Adds it to a program that has no `core`.
 pub fn add_core(program: &mut Program) {
     let heap = program.heap
-    let files = core_files()
+    let files = library_files()
     let place = PackagePlace(
         workspace: None,
         role: Role.Dependency,
+        library: Some(LibraryFrom.Program),
         chooser: Chooser.Root,
         release: None,
     )
     let core = program.add_package(file_of(heap, "/core/package.hon", files[1]), place)
     mut at = 2_usize
-    while at < files.len() {
-        let path = files[at]
+    while files[at].strip_prefix("core/") is Some(path) {
         let names = path["src/".len()..path.len() - ".hype".len()].split('/').collect(heap)
         let path = String.from(heap, "/core/${path}")
         program

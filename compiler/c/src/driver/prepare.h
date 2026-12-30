@@ -12,8 +12,6 @@ bool flush(Buffer *told);
 typedef struct {
     Graph *graph;
     const Request *requests;
-    // The name of a dependency that is known to be right, or null.
-    const char *proven;
 } Asked;
 // Reads and checks a program, and tells what is wrong with it. False where that is an error.
 bool prepare(Checked *checked, const Asked *asked, Metrics *metrics);

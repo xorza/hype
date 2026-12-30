@@ -25,7 +25,7 @@ fn main() { }
 Package(version: "1.0.0")
 //- none/src/lib.hype
 //- name/package.hon
-Package(name: "corpus.name", dependencies: (std: Path("../json"), Path("../json")))
+Package(name: "corpus.name", dependencies: (text: Path("../json"), Path("../json")))
 //- name/src/lib.hype
 //- number/package.hon
 Package(

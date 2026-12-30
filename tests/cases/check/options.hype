@@ -3,10 +3,10 @@ Package(
     name: "corpus.options",
     options: (audio: false, rows_max: 8_usize, low: -5_i8, ratio: 0.5_f32),
     dependencies: (json: Path("json")),
-    set_options: (json: (comments: true, depth_max: 64)),
+    set_options: (std: (counts_heap: true), json: (comments: true, depth_max: 64)),
 )
 //- src/main.hype
-// A package's options are its module `options`, and the values set of a dependency are its own.
+// A package's options are its module `options`, and the values set of a dependency, or of `std`, are its own.
 use json.lib.{depth_of, skip_comment}
 use json.options.{comments, depth_max}
 use options

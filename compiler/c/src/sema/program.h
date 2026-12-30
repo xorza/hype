@@ -37,9 +37,7 @@ typedef enum {
     ROLE_DEPENDENCY,
     // It is asked for, so all of it is checked.
     ROLE_BUILT,
-    // The dependency that `--proven` names.
-    ROLE_PROVEN,
-    // The `core` that the compiler has.
+    // It is of the library, with the text that the compiler has.
     ROLE_EMBEDDED
 } PackageRole;
 struct Package {
@@ -51,8 +49,9 @@ struct Package {
     struct EffectUse *effect_uses;
     Import *imports;
     PackageRole role;
+    Library library;
     size_t index;
-    // How many packages the longest way from it goes through, `core` left out.
+    // How many packages the longest way from it goes through.
     size_t depth;
     Package *next, *following;
 };
@@ -63,13 +62,18 @@ typedef struct {
     Workspace *workspaces;
     // In the order of their ranks by `next`, and by `following` from `first` on each after those
     // that it depends on.
-    Package *packages, *core, *first;
+    Package *packages, *first;
+    // `core`, and `std` where the program has one.
+    Package *library[LIBRARY_COUNT];
     struct Taken *taken;
     size_t package_count;
     Buffer diagnostics;
 } Program;
 
 bool program_has_error(const Program *program);
-// Whether its bodies are checked as they are reached, as all of them are right: those of the `core`
-// that the compiler has, and of a dependency that is proven.
+// Whether its bodies are checked as they are reached, as an error in one would be of the compiler
+// and not of the program: those of the library, where it is not asked for.
 bool is_brought(const Package *package);
+// The package of the library that a path of `from` starts in by `label`, or null: each of the two
+// sees those that come before it.
+Package *library_seen(const Program *program, const Package *from, Text label);

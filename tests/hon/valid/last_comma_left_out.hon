@@ -2,7 +2,7 @@ Package(
     name: "mona.game",
     version: "0.3.0",
     allow_unsafe: [
-        "hype.std",
+        "mona.json",
         "mona.audio"
     ]
 )

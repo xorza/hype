@@ -2,8 +2,6 @@
 Package(
     name: "corpus.dyn_upcasts",
     has_unsafe: true,
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/main.hype
 // A `dyn` of a trait taken as one of a trait it builds on: by `&`, `&mut` and in a `Box`, one trait

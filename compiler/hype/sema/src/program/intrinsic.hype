@@ -126,9 +126,9 @@ export enum Intrinsic {
     /// Panics where it is called and `holds` is false. The library's `@lang(assert_failed_at)`, given the
     /// place, prints the sides of a comparison.
     Assert,
-    /// The files of the `core` the program is compiled with, each one's path in the package before its text,
-    /// the manifest first.
-    CoreFiles,
+    /// The files of the library the program is compiled with, each one's path from the folder of the library before its text, the
+    /// manifest first of each package.
+    LibraryFiles,
     /// A part of what a panic prints, on the standard error.
     PanicText,
     /// Ends the line `panic_text` wrote, and the program.

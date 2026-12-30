@@ -3,7 +3,7 @@ Package(
     name: "corpus.\u{4d}",
     version: "1.\u{71}",
     executable: "a\0b",
-    dependencies: (std: Path("..\u{2f}none")),
+    dependencies: (json: Path("..\u{2f}none")),
 )
 //- src/main.hype
 fn main() { }

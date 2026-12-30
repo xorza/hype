@@ -21,7 +21,7 @@ use manifest.folder_path.is_inward
 use manifest.release.At
 use manifest.repository.Repository
 use packages.byte_size.ByteSize
-use packages.intrinsics.core_files
+use packages.intrinsics.library_files
 use target.platform.Target
 use testing.test_run.TestOptions
 
@@ -376,7 +376,7 @@ comptime MORE: &Str = "
 pub fn about() -> About {
     About(
         name: "hype",
-        version: version(core_files()[1]),
+        version: version(library_files()[1]),
         says: "The compiler of Hype, and its tools",
         more: MORE,
     )

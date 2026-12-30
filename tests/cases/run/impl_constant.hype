@@ -1,8 +1,6 @@
 //- package.hon
 Package(
     name: "corpus.impl_constant",
-    allow_unsafe: ["hype.std"],
-    dependencies: (std: Path("{repo}/library/std")),
 )
 //- src/shapes.hype
 export struct Point { pub x: i32 }

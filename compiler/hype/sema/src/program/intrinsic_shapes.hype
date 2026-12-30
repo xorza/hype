@@ -145,7 +145,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) {
     shapes.supplied(Intrinsic.Assert, module, "assert", SAFE, &[], &holds, LangTy.Unit)
     let texts = LangTy.Slice(shapes.push_ty(text))
     let texts = shapes.reference(Mutability.Shared, texts)
-    shapes.supplied(Intrinsic.CoreFiles, module, "core_files", SAFE, &[], &[], texts)
+    shapes.supplied(Intrinsic.LibraryFiles, module, "library_files", SAFE, &[], &[], texts)
     let part = [stated("text", text)]
     shapes.supplied(Intrinsic.PanicText, module, "panic_text", UNSAFE, &[], &part, LangTy.Unit)
     shapes.supplied(Intrinsic.PanicEnd, module, "panic_end", SAFE, &[], &[], never)

@@ -83,7 +83,12 @@ export fn read_program(program: &mut Program, limits: Limits) {
         return
     }
     let left = in_order(program, |package| {
-        Some(package) != program.sources.core &&
+        // The compiler's `std` is checked whole where that leaves its bodies for the programs after this one. Nothing is told of
+        // it, so the errors are the same where nothing is left.
+        let is_left = program.sources.std == Some(package) &&
+            program.sources.is_held(package) &&
+            program.bodies.left is Some(_)
+        (is_left || !program.sources.is_brought(package)) &&
             !program.sources.packages[package].is_built() &&
             !program.is_taken(package)
     })
@@ -109,7 +114,7 @@ local fn in_order(program: &Program, is_left: &mut fn(PackageId) -> bool) -> Vec
 }
 
 fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
-    program.sources.packages[package].dependencies.iter().any(|entry| *entry.value == other)
+    program.sources.depends_on(package, other)
 }
 
 /// Reads what every module declares, and says which structs hold others, each after those it

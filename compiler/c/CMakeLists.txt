@@ -12,28 +12,29 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 include(cmake/checks.cmake)
 
-set(core "${CMAKE_CURRENT_SOURCE_DIR}/../../library/core")
-file(GLOB_RECURSE modules RELATIVE "${core}" CONFIGURE_DEPENDS "${core}/src/*.hype")
-set(sources)
-foreach(module IN LISTS modules)
-    list(APPEND sources "${core}/${module}")
+set(library "${CMAKE_CURRENT_SOURCE_DIR}/../../library")
+set(library_files)
+foreach(package core std)
+    file(GLOB_RECURSE modules RELATIVE "${library}" CONFIGURE_DEPENDS "${library}/${package}/src/*.hype")
+    list(APPEND library_files "${package}/package.hon" ${modules})
 endforeach()
+list(TRANSFORM library_files PREPEND "${library}/" OUTPUT_VARIABLE sources)
 add_executable(embed tools/embed.c)
 target_link_libraries(embed PRIVATE checks)
 if(WIN32)
     # The C library of Windows marks `fopen` as deprecated for a function that no other system has.
     target_compile_definitions(embed PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
-add_custom_command(OUTPUT core.inc
-    COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/core.inc" package.hon ${modules}
-    WORKING_DIRECTORY "${core}"
-    DEPENDS embed "${core}/package.hon" ${sources}
+add_custom_command(OUTPUT library.inc
+    COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/library.inc" ${library_files}
+    WORKING_DIRECTORY "${library}"
+    DEPENDS embed ${sources}
     VERBATIM)
 
 # All but the command line, which each tool of `tests` links whole. No library stands for a folder of `src`, as a linker holds
 # none to what it names: the harness does.
 add_library(compiler OBJECT
-    core.inc
+    library.inc
     src/base/arena.c
     src/base/bytes.c
     src/base/intern.c

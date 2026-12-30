@@ -1,0 +1,39 @@
+//! The `core` and the `std` that this compiler holds.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use intrinsics.library_files
+use manifest.library.Library
+
+/// A file of the library.
+@derive(Copy)
+export struct HeldFile {
+    export library: Library,
+    /// From the folder of the library, `core/src/vec.hype`.
+    export path: &Str,
+    export text: &Str,
+}
+
+impl HeldFile {
+    /// Its path in its package, `src/vec.hype`.
+    export fn inner(self: &Self) -> &Str {
+        &self.path[self.library.label().len() + 1..]
+    }
+}
+
+/// All of them: those of `core` and then those of `std`, the manifest first of each.
+export fn held_files(heap: Heap) -> Vec<HeldFile> {
+    let files = library_files()
+    mut held: Vec<HeldFile> = Vec.new(heap)
+    for nth in 0..files.len() / 2 {
+        let path = files[nth * 2]
+        let library = Library.labelled(path.split('/').next() else "") else {
+            panic("each is of one of the two")
+        }
+        held.push(HeldFile(library:, path:, text: files[nth * 2 + 1]))
+    }
+    held
+}

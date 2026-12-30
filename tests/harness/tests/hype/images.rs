@@ -206,9 +206,7 @@ fn main{Env, Out}(heap: Heap) {
     for (name, target, declared, call) in programs {
         let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true, \
-             allow_unsafe: [\"hype.std\"], \
-             dependencies: (std: Path(\"{{repo}}/library/std\")))\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true)\n\
              //- src/main.hype\n{text}"
         );
         let program = Program::of_case(group, name, &text);
@@ -240,9 +238,7 @@ fn an_executable_loads_the_libraries_its_functions_name(asked: Compiler) {
 //- package.hon
 Package(
     name: \"mona.sockets\",
-    has_unsafe: true,
-    allow_unsafe: [\"hype.std\"],
-    dependencies: (std: Path(\"{repo}/library/std\")),
+    has_unsafe: true
 )
 //- src/main.hype
 unsafe extern \"ws2_32.dll\" fn WSASetLastError(error: i32)

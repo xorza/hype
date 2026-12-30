@@ -98,11 +98,10 @@ static PieceKind piece_kind(Type type) {
 }
 bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     Function *f = call->data.call->callee;
-    const Item *show = checked->lang.items[LI_SHOW_PIECE];
-    if (!show || call->data.call->arity != 2 || f->arity != 2 || !reference(f->params[0].type)) {
+    Function *render = lang_function(checked, LI_SHOW_PIECE);
+    if (!render || call->data.call->arity != 2 || f->arity != 2 || !reference(f->params[0].type)) {
         return false;
     }
-    Function *render = show->value.function;
     if (render->invalid || render->arity != 2 || !reference(render->params[0].type)) {
         return false;
     }

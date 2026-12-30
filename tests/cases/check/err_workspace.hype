@@ -20,7 +20,7 @@ Package(
 //- other/package.hon
 Package(
     name: "corpus.other",
-    dependencies: (std: Workspace),
+    dependencies: (none: Workspace),
 )
 //- other/src/lib.hype
 //- shared/package.hon

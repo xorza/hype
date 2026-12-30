@@ -13,9 +13,11 @@ It keeps what it found right, built and saw pass, and takes it again where nothi
 
 What is kept:
 
-- **A dependency that is known to be right has its bodies checked as they are reached**, as those of `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
+- **A dependency that is known to be right has its bodies checked as they are reached**, as those of the compiler's `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
 - **The record of a dependency has its bodies as they were checked, and a build [takes them](../sema/AGENTS.md#the-bodies-of-a-dependency-that-is-right) in place of a check.** The editor leaves them too, as the build after it finds the record there. Read whole, by a thread for each package, as its checksum is of all of it.
   - Cost: 1.7 MB for `std`, 5.6 for the largest package here.
+- **The compiler's `std` is checked whole once, where what is found is kept**, and with no cache as it is reached: a build of a program is no place to look for its errors, and later ones take its bodies.
+- **Nothing kept is taken where two packages declare one name**, as a kept body has other packages by their names. The program has that error in any case.
 - **A package is recorded only where its check is whole and tells nothing**: every body, every default and every instance its own bodies reach, with no error and no warning. So nothing is kept of what was told, and what is wrong is told each time.
 - **One that is asked for and one that is a dependency have two records**, as the warnings of a dependency are told to nobody. Each that is asked for has its own, so an edit of a member of a workspace checks it and those that depend on it: [a tenth to a half](../../../docs/research/2026-12-29-records-of-packages.md) of what a check of all takes here, but for `std`. All of them together have one more, by which a check that has nothing to do reads no other. The key of one says beside its files what its workspace's file does and whether it is asked for alone, by which it is named.
   - Cost: beside an error anywhere none of these is recorded, as what an instance has wrong may be told in another package than the one that asks for it.

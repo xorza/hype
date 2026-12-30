@@ -2,5 +2,4 @@
 Package(
     name: "hype.crypto",
     version: "0.1.0",
-    dependencies: (std: Workspace),
 )
