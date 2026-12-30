@@ -172,9 +172,6 @@ void lower(Checked *checked, Function *first);
 bool lower_show(Checked *checked, Mir *mir, Instruction *call);
 void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
-void note_instance(const Function *f, size_t first);
-// Whether it is made: an instance that holds a type past the limit is not.
-bool instantiate_body(Checked *checked, Function *f);
 void prepare_frame(Function *f, Arena *arena);
 void finalize_mir(Checked *checked, Function *f, Arena *storage);
 size_t first_method(const Checked *checked);

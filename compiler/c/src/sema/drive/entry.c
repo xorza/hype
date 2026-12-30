@@ -1,4 +1,5 @@
 #include "entry.h"
+#include "instantiate.h"
 #include "sema/mir/lower.h"
 #include "sema/resolve/condition.h"
 #include "sema/resolve/marker_kind.h"

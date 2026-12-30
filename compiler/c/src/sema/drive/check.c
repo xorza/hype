@@ -1,4 +1,5 @@
 #include "entry.h"
+#include "instantiate.h"
 #include "sema/borrowck/same_regions.h"
 #include "sema/check/circle.h"
 #include "sema/check/comptime.h"

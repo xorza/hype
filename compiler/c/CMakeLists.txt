@@ -91,7 +91,8 @@ add_library(compiler OBJECT
     src/sema/drive/check.c
     src/sema/drive/entry.c
     src/sema/drive/frame.c
-    src/sema/drive/specialize.c
+    src/sema/drive/instantiate.c
+    src/sema/drive/reach.c
     src/sema/hir/hir.c
     src/sema/machine/interpret.c
     src/sema/machine/operands.c

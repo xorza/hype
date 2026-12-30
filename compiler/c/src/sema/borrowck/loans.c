@@ -1,5 +1,6 @@
 #include "loans.h"
 #include "same_regions.h"
+#include "sema/drive/instantiate.h"
 #include "sema/mir/lower.h"
 #include <assert.h>
 #include <string.h>

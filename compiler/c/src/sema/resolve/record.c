@@ -3,6 +3,7 @@
 #include "sema/check/comptime.h"
 #include "sema/check/inference.h"
 #include "sema/check/reflection.h"
+#include "sema/drive/instantiate.h"
 #include "sema/types/instance.h"
 #include "sema/types/named_values.h"
 #include "sema/types/regions.h"

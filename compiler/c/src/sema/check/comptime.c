@@ -2,6 +2,7 @@
 #include "circle.h"
 #include "inference.h"
 #include "reflection.h"
+#include "sema/drive/instantiate.h"
 #include "sema/machine/interpret.h"
 #include "sema/resolve/condition.h"
 #include "sema/resolve/traits.h"
