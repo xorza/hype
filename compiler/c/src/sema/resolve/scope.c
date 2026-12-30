@@ -415,6 +415,9 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             }
             continue;
         }
+        if (n->kind == N_COMPTIME_CHECK) {
+            continue;
+        }
         if (n->kind == N_LET) {
             diagnose(s, (Problem){.span = span_of(n),
                                   .text = "a binding outside a function is `comptime`: a program "

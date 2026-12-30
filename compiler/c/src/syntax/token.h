@@ -156,6 +156,7 @@ typedef enum {
     ERR_GENERIC_EFFECT,
     ERR_COMPTIME_FN,
     ERR_COMPTIME_PARAM,
+    ERR_COMPTIME_IN_ANGLES,
     ERR_TYPES_IN_BRACKETS,
     ERR_EMPTY_TYPES,
     ERR_EMPTY_EFFECTS,
@@ -245,3 +246,5 @@ void lex(Syntax *s);
 // Whether a line may end after `k`, which ends a statement there.
 bool ends_statement(Kind k);
 bool is_local(const Syntax *s, const Token *at);
+// Whether `suffix` names an integer type, `u8` or `isize`.
+bool int_suffix(Text suffix);

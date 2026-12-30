@@ -105,7 +105,7 @@ impl Value for bool {
 
 impl<T: Value> Value for Option<T> {
     fn read(heap: Heap, text: &Str) -> Option<Option<T>> {
-        comptime ONCE: () = held_once<T>()
+        comptime _ = held_once<T>()
         Some(Some(T.read(heap, text)?))
     }
 
@@ -163,7 +163,7 @@ impl<T: Value> Value for Vec<T> {
     }
 
     fn read_all(heap: Heap, texts: &[&Str]) -> Result<Vec<T>, usize> {
-        comptime ONCE: () = held_once<T>()
+        comptime _ = held_once<T>()
         mut values = Vec<String>.new(heap)
         for (at:, item: text) in texts.iter().enumerate() {
             values.push(T.read(heap, *text) else { fail at })

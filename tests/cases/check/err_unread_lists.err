@@ -19,6 +19,12 @@ src/main.hype:31:9: error: the field `b` is missing
 src/main.hype:31:18: error: `Pair` has no field `c`
     let Pair(a:, c:) = *held
                  ^
-src/main.hype:35:23: error: a value parameter is of an integer type, or a `&Str` of a function
-fn values<comptime N: usizes>() {
-                      ^^^^^^
+src/main.hype:35:14: error: `usizes` is not declared
+fn values<N: usizes>() {
+             ^^^^^^
+src/main.hype:37:17: error: expected a value
+    let first = N[1]
+                ^
+src/main.hype:38:21: error: expected a value
+    let held: i32 = N
+                    ^

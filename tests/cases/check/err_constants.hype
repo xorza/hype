@@ -8,7 +8,7 @@ enum Shape { Dot, Circle(r: i32), Rect(w: i32, h: i32) }
 
 // A name in a pattern is a new one, so it cannot be a constant's: of the module, of another, of the
 // body, or a `comptime` parameter.
-fn names<comptime N: usize>(n: Option<i32>, size: Option<usize>, shape: Shape) {
+fn names<N: usize>(n: Option<i32>, size: Option<usize>, shape: Shape) {
     match n {
         Some(LIMIT) => { },
         Some(mut LOCAL) => { },
@@ -38,7 +38,7 @@ fn variants<E>(e: E) {
 
 // Another name, a guard that compares, a name for a type, which is no value, and a `let` or a
 // parameter that is the name alone and tests nothing.
-fn right<comptime N: usize>(n: Option<i32>, size: usize, LIMIT: i32) -> bool {
+fn right<N: usize>(n: Option<i32>, size: usize, LIMIT: i32) -> bool {
     let limit = 3_i32
     let limit = limit + 1
     let LOCAL = 1_i32

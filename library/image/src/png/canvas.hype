@@ -186,12 +186,7 @@ impl Sample for u8 {
     }
 }
 
-fn put_colors<comptime COUNT: usize>(
-    layout: &Layout,
-    row: &[u8],
-    width: usize,
-    into: &mut Vec<u8>,
-) {
+fn put_colors<COUNT: usize>(layout: &Layout, row: &[u8], width: usize, into: &mut Vec<u8>) {
     let depth = usize.from(layout.header.depth)
     let start = into.len()
     into.resize(start + width * COUNT, 0)

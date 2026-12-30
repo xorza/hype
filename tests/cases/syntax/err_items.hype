@@ -27,12 +27,13 @@ unsafe pub impl V { }
 impl unsafe W { }
 
 // A value parameter takes no marker.
-struct Marked<@must_close comptime N: usize> { }
+struct Marked<@must_close N: usize> { }
+struct Worded<comptime N: usize, @must_close comptime T: Eq> { }
 fn f{impl Out, dyn Net, impl std.io.In}() { }
 fn g(f: &fn{impl Out}()) { }
 
 // An effect has no parameters, and what follows is read.
-pub effect Choose<T, comptime N: usize> { fn choose(self: &Self, value: T) -> T }
+pub effect Choose<T, N: usize> { fn choose(self: &Self, value: T) -> T }
 effect None<> { fn none(self: &Self) }
 
 unsafe extern "" fn unnamed()
@@ -81,3 +82,10 @@ effect Bare = Out
 effect Lone =
 effect Sized<T> = {Out, Fs}
 effect Called = {Out, Fs}()
+
+// `comptime _` names nothing, so it is shown to none and has no type.
+pub comptime _ = check()
+@deprecated("x")
+comptime _ = check()
+comptime _: () = check()
+comptime _

@@ -94,11 +94,11 @@ impl<T> Copy for FieldNames<T> { }
 pub struct VariantNames<T> { comptime for v in T.variants { pub v.name: Name } }
 
 /// The name of each field of its variant at `N`.
-pub struct FieldNamesOf<T, comptime N: usize> { comptime for v in T.variants {
+pub struct FieldNamesOf<T, N: usize> { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
 } }
 
-impl<T, comptime N: usize> Copy for FieldNamesOf<T, N> { }
+impl<T, N: usize> Copy for FieldNamesOf<T, N> { }
 
 /// What the markers of a field or a variant say of its name.
 @derive(Copy)
@@ -106,9 +106,9 @@ struct Given { own: &Str, spelling: Option<Spelling>, json: &Str, was: &Str }
 
 /// A name as it is spelled in JSON.
 @derive(Copy)
-struct Spelled<comptime N: usize> { bytes: Array<u8, N> }
+struct Spelled<N: usize> { bytes: Array<u8, N> }
 
-impl<comptime N: usize> Spelled<N> {
+impl<N: usize> Spelled<N> {
     fn as_str(self: &Self) -> &Str {
         Str.from_bytes(&self.bytes) else { panic("the letters of ASCII alone change") }
     }
@@ -123,7 +123,7 @@ impl Given {
         spelled_len(self.was, self.spelling)
     }
 
-    fn json<comptime N: usize>(self: &Self) -> Spelled<N> {
+    fn json<N: usize>(self: &Self) -> Spelled<N> {
         if self.json.is_empty() {
             spelled(self.own, self.spelling)
         } else {
@@ -131,7 +131,7 @@ impl Given {
         }
     }
 
-    fn json_was<comptime N: usize>(self: &Self) -> Spelled<N> {
+    fn json_was<N: usize>(self: &Self) -> Spelled<N> {
         spelled(self.was, self.spelling)
     }
 
@@ -146,7 +146,7 @@ fn spelled_len(name: &Str, spelling: Option<Spelling>) -> usize {
     len
 }
 
-fn spelled<comptime N: usize>(name: &Str, spelling: Option<Spelling>) -> Spelled<N> {
+fn spelled<N: usize>(name: &Str, spelling: Option<Spelling>) -> Spelled<N> {
     mut bytes = Array<u8, N>.filled(0)
     mut len = 0_usize
     spell(name, spelling, |byte| {
@@ -272,7 +272,7 @@ pub fn variant_names<T>() -> VariantNames<T> {
     names
 }
 
-pub fn field_names_of<T, comptime N: usize>() -> FieldNamesOf<T, N> {
+pub fn field_names_of<T, N: usize>() -> FieldNamesOf<T, N> {
     comptime SPELLING: Option<Spelling> = spelling_of<T>()
     let names = FieldNamesOf<T, N>(comptime for v in T.variants {
         comptime if v.index == N {
@@ -311,9 +311,9 @@ pub fn field_names_of<T, comptime N: usize>() -> FieldNamesOf<T, N> {
 }
 
 /// The names that stand beside each other. Two that a reader could not tell apart are an error as the program is compiled.
-struct AllNames<comptime N: usize> { names: Array<Option<&Name>, N>, len: usize }
+struct AllNames<N: usize> { names: Array<Option<&Name>, N>, len: usize }
 
-impl<comptime N: usize> AllNames<N> {
+impl<N: usize> AllNames<N> {
     fn new() -> Self {
         AllNames(names: Array.filled(None), len: 0)
     }

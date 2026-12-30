@@ -253,6 +253,8 @@ static void check_value(Checker *c) {
             c->exposure = exposed_by(c->module, n, exposure_of_member(f));
             f->result = read_type(c, type);
             c->exposure = V_PRIVATE;
+        } else if (n->kind == N_COMPTIME_CHECK) {
+            f->result = unit_type();
         }
     }
     if (f->generics.count && !f->origin && reflects(c, value)) {
@@ -636,6 +638,10 @@ Expr *local_constant(Checker *c, const Node *n) {
         Constant *value = local_value(c, n, id);
         bind_name(c, id, value->value ? value->type : unknown_type())->constant = value;
     }
+    return make_expr(c, n, LITERAL, unit_type(), NULL);
+}
+Expr *local_check(Checker *c, const Node *n) {
+    (void)local_value(c, n, token_of(n, R_NAME));
     return make_expr(c, n, LITERAL, unit_type(), NULL);
 }
 // Whether `f`, a constant of the type `owner`, may be named by `n`, which leaves no argument of

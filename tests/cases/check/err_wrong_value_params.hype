@@ -5,9 +5,9 @@ Package(name: "corpus.err_wrong_value_params")
 // beside it.
 fn main() { }
 //- src/stated.hype
-struct Buffer<comptime N: usizex> { used: usize }
+struct Buffer<N: bool> { used: usize }
 
-struct B2<comptime N: bool> { used: usize }
+struct B2<N: bool> { used: usize }
 
 fn a(b: &Buffer<4>) { }
 
@@ -23,7 +23,7 @@ fn f(b: &B2<CAP>) { }
 
 fn g(b: &Buffer<Missing>) { }
 
-fn t<comptime N: Nope>() { }
+fn t<N: bool>() { }
 
 fn h() {
     t<CAP>()
@@ -31,9 +31,9 @@ fn h() {
     t<i32>()
 }
 //- src/called.hype
-fn t<comptime N: Missing>() { }
+fn t<N: bool>() { }
 
-fn u<comptime N: Missing>(a: i32) -> i32 {
+fn u<N: bool>(a: i32) -> i32 {
     1
 }
 
@@ -43,9 +43,9 @@ impl<A> P<A> {
     fn new() -> P<A> {
         P.new()
     }
-    fn sized<comptime N: Missing>(self: &Self) { }
+    fn sized<N: bool>(self: &Self) { }
     fn wr(self: &Self, a: Missing) { }
-    fn un<comptime N: Missing>(a: i32) { }
+    fn un<N: bool>(a: i32) { }
 }
 
 fn a(p: P<u8>, q: P<u8>) {
@@ -70,11 +70,11 @@ fn b() {
     P.new().un()
 }
 //- src/of_owner.hype
-fn t<comptime N: Missing>(a: i32, a: i32) { }
+fn t<N: bool>(a: i32, a: i32) { }
 
-struct B<comptime N: Missing> { a: Array<u8, N> }
+struct B<N: bool> { a: Array<u8, N> }
 
-impl<comptime N: Missing> B<N> {
+impl<N: bool> B<N> {
     fn new() -> i32 {
         1
     }
@@ -93,19 +93,19 @@ fn a(b: &B<4>) {
 }
 //- src/of_trait.hype
 trait T {
-    fn a<comptime N: nope>(self: &Self)
-    fn b<comptime N: u8>(self: &Self)
-    fn c<comptime N: nope>(x: i32)
-    fn d<comptime N: u8>(x: i32) -> i32
-    fn e<comptime N: nope>(x: i32)
-    fn f<comptime N: u8, comptime M: u8>(x: i32)
+    fn a<N: bool>(self: &Self)
+    fn b<N: u8>(self: &Self)
+    fn c<N: bool>(x: i32)
+    fn d<N: u8>(x: i32) -> i32
+    fn e<N: bool>(x: i32)
+    fn f<N: u8, M: u8>(x: i32)
 }
 
 impl T for i32 {
-    fn a<comptime N: u8>(self: Self) { }
-    fn b<comptime N: nope>(self: Self) { }
-    fn c<comptime N: u8>(x: bool) { }
-    fn d<comptime N: nope>(x: i32) { }
-    fn e<comptime N: u8>(x: i32, y: i32) { }
-    fn f<comptime N: nope, comptime M: u16>(x: i32) { }
+    fn a<N: u8>(self: Self) { }
+    fn b<N: bool>(self: Self) { }
+    fn c<N: u8>(x: bool) { }
+    fn d<N: bool>(x: i32) { }
+    fn e<N: u8>(x: i32, y: i32) { }
+    fn f<N: bool, M: u16>(x: i32) { }
 }

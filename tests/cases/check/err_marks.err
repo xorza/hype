@@ -11,22 +11,22 @@ src/main.hype:10:8: note: declared here
     fn read<@unsized T>(self: &Self, value: &T)
        ^^^^
 src/main.hype:31:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
-    fn plain<comptime N: usize>(self: &Self, value: usize) { }
+    fn plain<N: usize>(self: &Self, value: usize) { }
        ^^^^^
 src/main.hype:11:8: note: declared here
     fn plain<T>(self: &Self, value: T)
        ^^^^^
 src/main.hype:32:8: error: `sized` is not of the shape its trait declares, with the impl's arguments put in
-    fn sized<comptime N: u8>(self: &Self) { }
+    fn sized<N: u8>(self: &Self) { }
        ^^^^^
 src/main.hype:12:8: note: declared here
-    fn sized<comptime N: usize>(self: &Self)
+    fn sized<N: usize>(self: &Self)
        ^^^^^
 src/main.hype:41:8: error: `sized` is not of the shape its trait declares, with the impl's arguments put in
     fn sized<T>(self: &Self) { }
        ^^^^^
 src/main.hype:12:8: note: declared here
-    fn sized<comptime N: usize>(self: &Self)
+    fn sized<N: usize>(self: &Self)
        ^^^^^
 src/main.hype:71:5: error: `&Str` does not implement `Look`
     looks(text)

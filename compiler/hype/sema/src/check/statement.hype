@@ -2,7 +2,7 @@
 
 use check.{Checker, pattern}
 use check.branches.Branches
-use check.comptime_value.comptime_let
+use check.comptime_value.{comptime_check, comptime_let}
 use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
@@ -122,6 +122,7 @@ fn statement(checker: &mut Checker, node: NodeId) -> ExprId {
         .Let(pattern:, ty:, value:) => let_(checker, pattern, ty, value, marks, node),
         .Defer(value) => defer_(checker, value, node),
         .ComptimeLet(..) => comptime_let(checker, node),
+        .ComptimeCheck(name:, ..) => comptime_check(checker, node, name),
         _ => checker.expr(node, .Discard),
     }
     settle(checker, marks)

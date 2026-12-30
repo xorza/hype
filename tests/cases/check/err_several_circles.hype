@@ -39,7 +39,7 @@ struct Row { first: Array<u8, ROWS>, rest: Array<Array<u8, WIDTH>, HEIGHT> }
 comptime HEIGHT = size_of<Table>()
 comptime Table = Grid<Row, 3>
 comptime WIDTH = size_of<Table>()
-struct Grid<T, comptime N: usize> { cells: Array<T, N> }
+struct Grid<T, N: usize> { cells: Array<T, N> }
 
 // A struct is in a circle by one field and has a length that is no value in another.
 comptime WHOLE = size_of<Whole>()

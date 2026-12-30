@@ -41,7 +41,7 @@ impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
 fn main() { }
 
 // A type that is wrong may be what names a parameter.
-impl<X, comptime N: usize> Held<u8> for Array<absent, N> { }
+impl<X, N: usize> Held<u8> for Array<absent, N> { }
 
 // A trait has no constant that is named through it.
 struct Counted { a: Array<u8, Held.M> }

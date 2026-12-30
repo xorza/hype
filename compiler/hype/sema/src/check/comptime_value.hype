@@ -42,6 +42,7 @@ use resolve.type_names.{head, is_wrong_type_name}
 use source.location.Location
 use std.lossy
 use syntax.node.{NodeId, NodeList, TestKind}
+use syntax.token.TokenId
 use types.ownership.is_copy
 use types.reflects.reflects
 use types.subst.subst
@@ -242,6 +243,7 @@ fn comptime_body(
             None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
             None, None => None,
         }),
+        .ComptimeCheck(value:, ..) => (value:, stated: Some(checker.unit)),
         .Comptime(inner) => match checker.names.node(inner) {
             .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
             .Match(..) => (value: inner, stated: Some(checker.usize_ty)),
@@ -514,6 +516,18 @@ local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     if checker.names.declarable(name) is Ok(_) {
         checker.names.scope.declare_local(symbol, .Comptime(def))
     }
+    constant(checker, .Unit, checker.unit, node)
+}
+
+/// `comptime _ = value`, at `node`, whose `_` is `name`.
+local fn comptime_check(checker: &mut Checker, node: NodeId, name: TokenId) -> ExprId {
+    let owner = checker.body.function else { panic("a body is being checked") }
+    let symbol = checker.names.symbol(name)
+    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)
+    let at = checker.names.at_token(name)
+    checker.names.scope.outer_scope(&mut checker.scope)
+    // What is wrong with it is reported.
+    let _ = comptime_of(checker.names.program, def, at, &checker.scope)
     constant(checker, .Unit, checker.unit, node)
 }
 

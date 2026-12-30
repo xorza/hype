@@ -49,3 +49,4 @@ Expr *computed(Checker *c, Constant *constant, const Node *at);
 Expr *pick_value(Checker *c, const Node *n);
 Expr *comptime_expr(Checker *c, const Node *n, Type want, Expect expect);
 Expr *local_constant(Checker *c, const Node *n);
+Expr *local_check(Checker *c, const Node *n);

@@ -403,7 +403,7 @@
           ]
         },
         {
-          "match": "\\b(comptime)\\s+(?!(?:if|for|match)\\b)([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(comptime)\\s+(?!(?:if|for|match|_)\\b)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.modifier.hype"
@@ -503,7 +503,7 @@
           "name": "support.constant.hype"
         },
         {
-          "match": "\\b[A-Z][A-Z0-9_]+\\b",
+          "match": "\\b[A-Z][A-Z0-9_]+\\b|\\b[A-Z]\\b(?=\\s*:\\s*(?:&|(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never)\\b))",
           "name": "variable.other.constant.hype"
         },
         {

@@ -5,7 +5,7 @@ Package(name: "corpus.err_type_name_lengths")
 // more, wherever it stands and whatever is computed first.
 trait T1 { fn a() }
 trait Of<X> { fn b() }
-struct Grid<X, comptime N: usize> { x: Array<X, N> }
+struct Grid<X, N: usize> { x: Array<X, N> }
 comptime Named = missing
 comptime Right = Array<u8, 3>
 comptime Late = Array<u8, SMALL>

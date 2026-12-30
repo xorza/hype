@@ -33,7 +33,7 @@ export trait Commands {
 
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Shape {
-        comptime CHECKED: () = hold(flaw_of_variants<Self>())
+        comptime _ = hold(flaw_of_variants<Self>())
         mut commands = Vec<Command>.new(heap)
         comptime for v in Self.variants {
             comptime if v.has<Arg>() {

@@ -443,6 +443,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         return comptime_expr(c, n, want, expect);
     case N_COMPTIME_LET:
         return local_constant(c, n);
+    case N_COMPTIME_CHECK:
+        return local_check(c, n);
     case N_LET:
         return let_statement(c, n);
     case N_ARRAY:

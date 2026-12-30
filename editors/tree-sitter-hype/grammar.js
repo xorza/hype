@@ -91,6 +91,24 @@ function visibility() {
   return optional(field("visibility", level));
 }
 
+// Those that a value parameter may be told from a type parameter by.
+const LANGUAGE_TYPES = [
+  "bool",
+  "char",
+  "Never",
+  "Str",
+  "f16",
+  "f32",
+  "f64",
+  "isize",
+  "usize",
+  ...Array.from({ length: 64 }, (_, i) => [`i${i + 1}`, `u${i + 1}`]).flat(),
+];
+
+function comptimeCheck($) {
+  return seq("comptime", field("name", $.wildcard), "=", field("value", $._expression));
+}
+
 function comptimeBinding($) {
   return seq(
     "comptime",
@@ -178,6 +196,7 @@ module.exports = grammar({
         $.use,
         $.let,
         alias($._item_comptime_let, $.comptime_let),
+        alias($._item_comptime_check, $.comptime_check),
       ),
 
     _attributes: ($) =>
@@ -303,7 +322,18 @@ module.exports = grammar({
         ),
       ),
 
-    value_param: ($) => seq("comptime", field("name", $.name), ":", field("ty", $._type)),
+    // Above a type parameter: what no trait is spelled as, a type of the language or a reference, is that of a value.
+    value_param: ($) =>
+      prec(
+        2,
+        seq(
+          field("name", $.name),
+          ":",
+          field("ty", choice(alias($._language_type, $.name), alias($._type_unary, $.unary))),
+        ),
+      ),
+
+    _language_type: (_) => choice(...LANGUAGE_TYPES),
 
     // `from` is a word after the type of a result alone.
     _from: ($) =>
@@ -470,7 +500,7 @@ module.exports = grammar({
 
     _use_field: ($) => seq(field("base", $._use_path), ".", field("name", $.name)),
 
-    _statement: ($) => choice($.let, $.comptime_let, $.defer, $._expression),
+    _statement: ($) => choice($.let, $.comptime_let, $.comptime_check, $.defer, $._expression),
 
     // Above an expression that starts with `mut name`, and above an assignment to what holds
     // values, which is none: a statement that does is a binding.
@@ -491,6 +521,11 @@ module.exports = grammar({
     _split: ($) => prec(1, choice($.tuple, $.call, $.binary)),
 
     comptime_let: ($) => comptimeBinding($),
+
+    // It names nothing.
+    comptime_check: ($) => comptimeCheck($),
+
+    _item_comptime_check: ($) => seq(optional($._above), comptimeCheck($)),
 
     _item_comptime_let: ($) =>
       seq(optional($._above), visibility(), comptimeBinding($)),

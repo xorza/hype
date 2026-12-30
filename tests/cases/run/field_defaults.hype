@@ -62,7 +62,7 @@ impl Named for u8 {
 }
 
 // By the bounds of the struct, and by what an argument is.
-struct Tagged<T: Named, comptime N: usize> {
+struct Tagged<T: Named, N: usize> {
     id: i32 = T.id(),
     text: &Str = T.name,
     room: Array<u8, N> = Array.filled(7),

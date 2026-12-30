@@ -7,9 +7,9 @@ impl<T> Make for Missing<T> {
 src/main.hype:19:6: error: `Missing` is not declared
 impl Missing for Pair {
      ^^^^^^^
-src/main.hype:25:26: error: a value parameter is of an integer type, or a `&Str` of a function
-struct Wrong<comptime N: Missing> { used: usize }
-                         ^^^^^^^
+src/main.hype:25:17: error: a value parameter is of an integer type, or a `&Str` of a function
+struct Wrong<N: bool> { used: usize }
+                ^^^^
 src/main.hype:27:18: error: the field `used` is missing
 fn a() -> Pair { Buffer(first: 1, second: 2) }
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^

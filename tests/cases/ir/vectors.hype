@@ -74,42 +74,42 @@ fn main() {
 
 @lang(simd)
 @derive(Copy)
-pub struct Simd<T: Copy, comptime N: usize> { parts: Array<T, N> }
+pub struct Simd<T: Copy, N: usize> { parts: Array<T, N> }
 
 @intrinsic
-fn simd_filled<T: Copy, comptime N: usize>(part: T) -> Simd<T, N> {
+fn simd_filled<T: Copy, N: usize>(part: T) -> Simd<T, N> {
     simd_filled<T, N>(part)
 }
 
 @intrinsic
-fn simd_add<T: Copy, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
+fn simd_add<T: Copy, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
 
 @intrinsic
-fn simd_mul<T: Copy, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
+fn simd_mul<T: Copy, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
 
 @intrinsic
-fn simd_sum<T: Copy, comptime N: usize>(a: Simd<T, N>) -> T { a.parts[0] }
+fn simd_sum<T: Copy, N: usize>(a: Simd<T, N>) -> T { a.parts[0] }
 
 @intrinsic
-fn simd_mul_add<T: Copy, comptime N: usize>(
+fn simd_mul_add<T: Copy, N: usize>(
     a: Simd<T, N>,
     b: Simd<T, N>,
     c: Simd<T, N>,
 ) -> Simd<T, N> { a }
 
 @intrinsic
-fn simd_converted<T: Copy, U: Copy, comptime N: usize>(a: Simd<U, N>) -> Simd<T, N> {
+fn simd_converted<T: Copy, U: Copy, N: usize>(a: Simd<U, N>) -> Simd<T, N> {
     simd_converted<T, U, N>(a)
 }
 
 @intrinsic
-fn simd_to_bits<T: Copy, comptime N: usize>(a: Simd<T, N>) -> u64 { 0 }
+fn simd_to_bits<T: Copy, N: usize>(a: Simd<T, N>) -> u64 { 0 }
 
 @intrinsic
-fn simd_rotated<T: Copy, comptime N: usize, comptime BY: usize>(a: Simd<T, N>) -> Simd<T, N> { a }
+fn simd_rotated<T: Copy, N: usize, BY: usize>(a: Simd<T, N>) -> Simd<T, N> { a }
 
 @intrinsic
-fn simd_reversed<T: Copy, comptime N: usize>(a: Simd<T, N>) -> Simd<T, N> { a }
+fn simd_reversed<T: Copy, N: usize>(a: Simd<T, N>) -> Simd<T, N> { a }
 
 @lang(copy)
 pub trait Copy { }

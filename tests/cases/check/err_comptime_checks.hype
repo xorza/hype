@@ -1,0 +1,33 @@
+//- package.hon
+Package(name: "corpus.err_comptime_checks")
+//- src/main.hype
+use core.mem.size_of
+use core.target
+use std.out.Out
+comptime LEN = 40_usize
+
+// `comptime _` gives no value, and has no name to be told by. A function's is computed for each instance.
+comptime _ = assert(LEN < 4)
+comptime _ = 5_i32
+comptime _ = LEN
+comptime _ = Pair
+comptime _ = missing(1)
+comptime _ = assert(true)
+comptime _ = Out.print("x")
+comptime _ = { fail 1_i32 }
+// As any `comptime` value, it is computed in every build.
+@when(target.os == .Windows || target.os != .Windows)
+comptime _ = assert(LEN == 1)
+@when(target.os == .Windows)
+comptime _ = assert(LEN == 2)
+struct Pair { a: i32, b: i32 }
+impl Pair { comptime _ = assert(true) }
+trait T { comptime _ = assert(true) }
+impl T for Pair { comptime _ = assert(true) }
+fn small<T>(x: &T) { comptime _ = assert(size_of<T>() <= 8) }
+fn main() {
+    small(&[1_i64, 2])
+    comptime _ = 3_u8
+    comptime _ = Pair
+    comptime _ = assert(false)
+}

@@ -131,6 +131,8 @@ export enum SyntaxErrorKind {
     ComptimeFn,
     /// `comptime` before a parameter in `( )`.
     ComptimeParam,
+    /// A `comptime` before a generic parameter.
+    ComptimeInAngles,
     /// Types in `[ ]`, at the `[` or at the comma after the first.
     TypesInBrackets,
     /// `<>`.
@@ -284,7 +286,9 @@ impl SyntaxErrorKind {
             .ComptimeFn =>
                 "any function may run as the program is compiled, so `comptime` stands before none",
             .ComptimeParam =>
-                "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
+                "a parameter for compile time stands in `< >`, as in `fn f<N: usize>()`",
+            .ComptimeInAngles =>
+                "what stands in `< >` is known as the program is compiled, so it takes no `comptime`",
             .TypesInBrackets => "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
             .EmptyEffects => "`{}` with no effect in it is left out",
             .EmptyTypes => "`<>` with nothing in it is left out",

@@ -214,23 +214,37 @@ static Node *use_path(Parser *p, const Token *start) {
     return MAKE(p, start, USE, CHILD_OF(PATH, path), LIST_OF(NAMES, names));
 }
 
+// Whether what `n` spells is a type and never a trait: one of the language's names, which no
+// program declares, or a form that no name has. A name that a program gave a type looks as a
+// trait's does.
+static bool no_trait(const Parser *p, const Node *n) {
+    if (n->kind == N_NAME) {
+        const Text name = spelling(p->s, n->first);
+        return equals(name, "bool") || equals(name, "char") || equals(name, "Str") ||
+               equals(name, "Never") || equals(name, "f16") || equals(name, "f32") ||
+               equals(name, "f64") || int_suffix(name);
+    }
+    return n->kind != N_FIELD && n->kind != N_GENERIC && n->kind != N_BINARY &&
+           n->kind != N_PAREN && n->kind != N_ERROR;
+}
 static Node *generic(Parser *p) {
     const Token *start = p->at;
     Node *attrs = attributes_only(p);
-    if (attrs && peek(p) == T_COMPTIME) {
-        problem(p, p->at, ERR_UNMARKABLE);
+    if (peek(p) == T_COMPTIME) {
+        problem(p, p->at, ERR_COMPTIME_IN_ANGLES);
+        bump(p);
     }
-    const bool value = eat(p, T_COMPTIME);
     const Token *id = name(p);
     if (!id) {
         return leaf(p, start, N_ERROR);
     }
-    if (value) {
-        expect(p, T_COLON);
-        Node *type = ty(p);
-        return MAKE(p, start, VALUE_PARAM, TOKEN_OF(NAME, id), CHILD_OF(TY, type));
-    }
     Node *bound = eat(p, T_COLON) ? ty(p) : NULL;
+    if (bound && no_trait(p, bound)) {
+        if (attrs) {
+            problem(p, id, ERR_UNMARKABLE);
+        }
+        return MAKE(p, start, VALUE_PARAM, TOKEN_OF(NAME, id), CHILD_OF(TY, bound));
+    }
     Node *def = eat(p, T_EQ) ? ty(p) : NULL;
     return MAKE(p, start, TYPE_PARAM, LIST_OF(ATTRIBUTES, attrs), TOKEN_OF(NAME, id),
                 CHILD_OF(BOUND, bound), CHILD_OF(DEFAULT, def));
@@ -557,6 +571,17 @@ static Node *constant(Parser *p, const Token *start, Marks m, Tag visible) {
     if (peek(p) == T_FN) {
         problem(p, p->at, ERR_COMPTIME_FN);
         return error_line(p, start);
+    }
+    if (peek(p) == T_BLANK) {
+        // Nothing names it, so none is told of it.
+        if (visible != V_PRIVATE || m.attributes) {
+            problem(p, p->at, ERR_UNMARKABLE);
+        }
+        const Token *blank = bump(p);
+        expect(p, T_EQ);
+        Node *value = expression(p);
+        return MAKE(p, start, COMPTIME_CHECK, LIST_OF(DOCS, m.docs), CHILD_OF(WHEN, m.when),
+                    TOKEN_OF(NAME, blank), CHILD_OF(VALUE, value));
     }
     const Token *id = name(p);
     if (!id) {

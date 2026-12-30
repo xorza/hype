@@ -40,7 +40,7 @@ struct Holder<T> { value: T }
 fn need<T: Has<i32>>(value: T) { }
 fn use_derived() { need(Holder(value: 5_u32)) }
 
-fn brackets<T, comptime N: usize>() {
+fn brackets<T, N: usize>() {
     i32[0] = 4
     let a = Array
     let b = Array<bool, 2>

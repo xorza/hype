@@ -34,9 +34,7 @@ impl Grid<u8> {
 }
 
 // A number for one parameter, and a parameter that stands for two.
-struct Matrix<T, comptime ROWS: usize, comptime COLUMNS: usize> {
-    rows: Array<Array<T, COLUMNS>, ROWS>,
-}
+struct Matrix<T, ROWS: usize, COLUMNS: usize> { rows: Array<Array<T, COLUMNS>, ROWS> }
 
 impl<T: Copy> Matrix<T, 2, 2> {
     fn corner(self: &Self) -> T {
@@ -44,7 +42,7 @@ impl<T: Copy> Matrix<T, 2, 2> {
     }
 }
 
-impl<T: Copy, comptime N: usize> Matrix<T, N, N> {
+impl<T: Copy, N: usize> Matrix<T, N, N> {
     fn size(self: &Self) -> usize {
         N
     }

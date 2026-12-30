@@ -22,9 +22,9 @@ fn f() { let k = once(|| &put).lock(|x| x) }
 src/main.hype:13:10: error: `Array` is the language's name, and a program cannot declare it
 struct P<Array> { a: Array<u8, 3> }
          ^^^^^
-src/main.hype:14:19: error: `Array` is the language's name, and a program cannot declare it
-struct Q<comptime Array: usize> { a: Array<u8, 3> }
-                  ^^^^^
+src/main.hype:14:10: error: `Array` is the language's name, and a program cannot declare it
+struct Q<Array: usize> { a: Array<u8, 3> }
+         ^^^^^
 src/main.hype:15:10: error: `Option` is the language's name, and a program cannot declare it
 struct R<Option> { a: Option<u8> }
          ^^^^^^

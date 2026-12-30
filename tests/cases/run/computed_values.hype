@@ -44,9 +44,9 @@ fn pending<T>() -> Pending<T> {
     Pending()
 }
 
-struct Scale<comptime N: usize> { }
+struct Scale<N: usize> { }
 
-impl<comptime N: usize> Scale<N> {
+impl<N: usize> Scale<N> {
     comptime FACTOR = N * 2
     comptime PAIR = [N, Self.FACTOR]
     fn second() -> usize {

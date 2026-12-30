@@ -263,7 +263,7 @@ impl<T: Made> Made for Option<T> {
 
 impl<T: Made, E: Made> Made for Result<T, E> { }
 
-impl<T: Made, comptime N: usize> Made for Array<T, N> {
+impl<T: Made, N: usize> Made for Array<T, N> {
     fn made{Random}(heap: Heap) -> Array<T, N> {
         comptime SIZE = size_of<Array<T, N>>()
         comptime ALIGN = align_of<Array<T, N>>()

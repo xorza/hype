@@ -25,7 +25,7 @@ impl Made {
     }
 }
 
-fn some_integers<T: IntegerPart, comptime N: usize>(made: &mut Made) -> Array<T, N> {
+fn some_integers<T: IntegerPart, N: usize>(made: &mut Made) -> Array<T, N> {
     comptime ZERO: T = T.wrapping_from(0_u8)
     let highest = 1_u64 << 8 * u64.from(size_of<T>()) - 1
     mut numbers = Array<T, N>.filled(ZERO)
@@ -44,7 +44,7 @@ fn some_integers<T: IntegerPart, comptime N: usize>(made: &mut Made) -> Array<T,
     numbers
 }
 
-fn some_floats<T: FloatPart, comptime N: usize>(made: &mut Made) -> Array<T, N> {
+fn some_floats<T: FloatPart, N: usize>(made: &mut Made) -> Array<T, N> {
     comptime ZERO: T = T.from(0_u8)
     comptime ONE: T = T.from(1_u8)
     mut numbers = Array<T, N>.filled(ZERO)
@@ -80,7 +80,7 @@ fn is_negative<T: FloatPart>(a: T) -> bool {
 }
 
 /// Holds each part of `got` to what `of` gives of its place.
-fn holds<T: Part, comptime N: usize>(name: &Str, got: Simd<T, N>, of: &fn(usize) -> T) {
+fn holds<T: Part, N: usize>(name: &Str, got: Simd<T, N>, of: &fn(usize) -> T) {
     let got = got.to_array()
     for nth in 0..N {
         if !is_same(got[nth], of(nth)) {
@@ -89,7 +89,7 @@ fn holds<T: Part, comptime N: usize>(name: &Str, got: Simd<T, N>, of: &fn(usize)
     }
 }
 
-fn holds_mask<T: Part, comptime N: usize>(name: &Str, got: Mask<T, N>, of: &fn(usize) -> bool) {
+fn holds_mask<T: Part, N: usize>(name: &Str, got: Mask<T, N>, of: &fn(usize) -> bool) {
     let bits = got.to_bits()
     mut count = 0_usize
     for nth in 0..N {
@@ -105,7 +105,7 @@ fn holds_mask<T: Part, comptime N: usize>(name: &Str, got: Mask<T, N>, of: &fn(u
     }
 }
 
-fn orders<T: Part, comptime N: usize>(of: Array<T, N>) {
+fn orders<T: Part, N: usize>(of: Array<T, N>) {
     comptime HALF = N / 2
     comptime LAST = N - 1
     let a = Simd.of(of)
@@ -137,7 +137,7 @@ fn limit<T: IntegerPart>(a: T) -> T {
     }
 }
 
-fn integers_of<T: IntegerPart, comptime N: usize>(made: &mut Made) {
+fn integers_of<T: IntegerPart, N: usize>(made: &mut Made) {
     comptime BITS: u32 = 8 * u32.from(size_of<T>())
     comptime ZERO: T = T.wrapping_from(0_u8)
     comptime IS_SIGNED = T.wrapping_from(-1_i8) < ZERO
@@ -195,7 +195,7 @@ fn integers_of<T: IntegerPart, comptime N: usize>(made: &mut Made) {
     }
 }
 
-fn floats_of<T: FloatPart, comptime N: usize>(made: &mut Made) {
+fn floats_of<T: FloatPart, N: usize>(made: &mut Made) {
     for _ in 0..max(64 / N, 2) {
         let x = some_floats<T, N>(made)
         mut y = some_floats<T, N>(made)
@@ -236,7 +236,7 @@ fn floats_of<T: FloatPart, comptime N: usize>(made: &mut Made) {
 
 /// The lesser one, a NaN where either is one, and `-0.0` of the two zeros.
 fn least<T: FloatPart>(a: T, b: T) -> T {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     if a != a || b != b {
         return a + b
     }
@@ -247,7 +247,7 @@ fn least<T: FloatPart>(a: T, b: T) -> T {
 }
 
 /// `f16` as `f32` and back, and what lies between two `f16`.
-fn halves_of<comptime N: usize>(made: &mut Made) {
+fn halves_of<N: usize>(made: &mut Made) {
     for _ in 0..max(256 / N, 4) {
         let x = some_floats<f16, N>(made)
         holds("widened", Simd<f32, N>.from_each(Simd.of(x)), |nth| f32.from(x[nth]))
@@ -272,7 +272,7 @@ fn halves_of<comptime N: usize>(made: &mut Made) {
 }
 
 /// A product that lies in the middle of two `f16` or at one, and so little added to it that an `f32` loses it.
-fn rounded_once<comptime N: usize>(made: &mut Made) {
+fn rounded_once<N: usize>(made: &mut Made) {
     for _ in 0..4096_usize {
         mut a = Array<f16, N>.filled(0.0)
         mut b = a
@@ -293,7 +293,7 @@ fn rounded_once<comptime N: usize>(made: &mut Made) {
     }
 }
 
-fn lookups<comptime N: usize>(made: &mut Made) {
+fn lookups<N: usize>(made: &mut Made) {
     let table = some_integers<u8, 16>(made)
     let places = some_integers<u8, N>(made)
     holds("lookup", Simd.of(table).lookup(Simd.of(places)), |nth| {

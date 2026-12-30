@@ -1,4 +1,4 @@
-fn  map < K , V:Eq+Hash = u8 , @must_close W,comptime N:usize , > (x:Map < K,Vec< V > >)->Map<K,Vec<V>>from x {
+fn  map < K , V:Eq+Hash = u8 , @must_close W,N:usize , > (x:Map < K,Vec< V > >)->Map<K,Vec<V>>from x {
     let a:Vec<Vec<u8>>=Vec<Vec<u8>>.new(heap)
     let b = size_of<Map<K , V>>( )+ x.get< u8 , > ().len()
     let c = i<n&&a>b||a>=b

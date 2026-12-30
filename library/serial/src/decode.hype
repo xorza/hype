@@ -139,7 +139,7 @@ export trait Decode {
     }
 
     /// The items of an array of `N`, which starts at `at`.
-    fn decode_array<S: Source, comptime N: usize>(
+    fn decode_array<S: Source, N: usize>(
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
@@ -221,7 +221,7 @@ export fn shape_of<T: Decode, A: Alloc>(to: &mut Shapes<A>) -> Shape {
 struct Slots<T> { comptime for f in T.fields { f.name: Option<f.type> } }
 
 /// Those of its variant at `N`.
-struct VariantSlots<T, comptime N: usize> { comptime for v in T.variants {
+struct VariantSlots<T, N: usize> { comptime for v in T.variants {
     comptime if v.index == N { comptime for f in v.fields { f.name: Option<f.type> } }
 } }
 
@@ -324,7 +324,7 @@ impl Decode for f32 {
         Ok(list.move())
     }
 
-    fn decode_array<S: Source, comptime N: usize>(
+    fn decode_array<S: Source, N: usize>(
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
@@ -352,7 +352,7 @@ impl Decode for f64 {
         Ok(list.move())
     }
 
-    fn decode_array<S: Source, comptime N: usize>(
+    fn decode_array<S: Source, N: usize>(
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
@@ -382,7 +382,7 @@ impl Decode for u8 {
         Ok(Vec.from_slice(heap, bytes))
     }
 
-    fn decode_array<S: Source, comptime N: usize>(
+    fn decode_array<S: Source, N: usize>(
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
@@ -576,7 +576,7 @@ impl<T: Decode> Decode for Box<T> {
 
 impl<T: Decode> Decode for Option<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        comptime CHECKED: () = hold_option(T.is_like_none())
+        comptime _ = hold_option(T.is_like_none())
         if !from.is_some()? {
             return Ok(None)
         }
@@ -628,7 +628,7 @@ impl<T: Decode> Decode for Deque<T> {
     }
 }
 
-impl<T: Decode, comptime N: usize> Decode for Array<T, N> {
+impl<T: Decode, N: usize> Decode for Array<T, N> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         from.array(N)?
@@ -663,7 +663,7 @@ impl<T: Decode + Hash + Eq> Decode for Set<T> {
 
 impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
+        comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = Map<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
@@ -688,7 +688,7 @@ impl<K: Decode + Hash + Eq, V: Decode> Decode for Map<K, V> {
 
 impl<K: Decode + Ord, V: Decode> Decode for OrderedMap<K, V> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        comptime CHECKED: () = hold_key(!S.has_text_keys() || K.is_key())
+        comptime _ = hold_key(!S.has_text_keys() || K.is_key())
         let len = from.map()?
         mut map = OrderedMap<K, V>.new(from.heap())
         while from.has_key(map.len(), len)? {
@@ -721,7 +721,7 @@ fn each_item<T: Decode, S: Source>(from: &mut S, len: usize) -> Result<Vec<T>, R
     Ok(list.move())
 }
 
-fn each_of_array<T: Decode, S: Source, comptime N: usize>(
+fn each_of_array<T: Decode, S: Source, N: usize>(
     from: &mut S,
     at: usize,
 ) -> Result<Array<T, N>, ReadError> {

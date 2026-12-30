@@ -7,7 +7,7 @@ use std.out.Out
 
 // A number divided by one that the compiler knows, held to a division by the same one out of memory.
 
-fn holds64<comptime BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
+fn holds64<BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
     divisors.push(BY)
     let by = divisors[divisors.len() - 1]
     mut sum = 0_u64
@@ -24,7 +24,7 @@ fn holds64<comptime BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 
     sum
 }
 
-fn holds32<comptime BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
+fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 {
     divisors.push(u64.from(BY))
     let by = u32.wrapping_from(divisors[divisors.len() - 1])
     mut sum = 0_u64
@@ -37,7 +37,7 @@ fn holds32<comptime BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> u64 
     sum
 }
 
-fn holds8<comptime BY: u8>(divisors: &mut Vec<u64>) -> u64 {
+fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> u64 {
     divisors.push(u64.from(BY))
     let by = u8.wrapping_from(divisors[divisors.len() - 1])
     mut sum = 0_u64

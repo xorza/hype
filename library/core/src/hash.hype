@@ -175,7 +175,7 @@ impl<T: Hash> Hash for [T] {
     }
 }
 
-impl<T: Hash, comptime N: usize> Hash for Array<T, N> {
+impl<T: Hash, N: usize> Hash for Array<T, N> {
     fn hash(self: &Self, into: &mut Hasher) {
         self.as_slice().hash(into)
     }

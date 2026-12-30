@@ -34,9 +34,9 @@ fn or<T>(maybe: Maybe<T>, other: T) -> T {
 }
 
 // A value parameter, read as a value in each instance.
-struct Buffer<comptime N: i64> { used: i64 }
+struct Buffer<N: i64> { used: i64 }
 
-fn left<comptime N: i64>(buffer: &Buffer<N>) -> i64 {
+fn left<N: i64>(buffer: &Buffer<N>) -> i64 {
     N - buffer.used
 }
 
@@ -69,7 +69,7 @@ fn pass_on<@must_close T>(value: T) -> T {
 }
 
 /// What is read of a parameter that is a value.
-fn ones<comptime N: u8>() -> u32 {
+fn ones<N: u8>() -> u32 {
     N.count_ones()
 }
 

@@ -248,6 +248,15 @@
           },
           "named": true,
           "value": "comptime_let"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_item_comptime_check"
+          },
+          "named": true,
+          "value": "comptime_check"
         }
       ]
     },
@@ -1158,31 +1167,603 @@
       }
     },
     "value_param": {
-      "type": "SEQ",
+      "type": "PREC",
+      "value": 2,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "name"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": ":"
+          },
+          {
+            "type": "FIELD",
+            "name": "ty",
+            "content": {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_language_type"
+                  },
+                  "named": true,
+                  "value": "name"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_type_unary"
+                  },
+                  "named": true,
+                  "value": "unary"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "_language_type": {
+      "type": "CHOICE",
       "members": [
         {
           "type": "STRING",
-          "value": "comptime"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "name"
-          }
+          "value": "bool"
         },
         {
           "type": "STRING",
-          "value": ":"
+          "value": "char"
         },
         {
-          "type": "FIELD",
-          "name": "ty",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type"
-          }
+          "type": "STRING",
+          "value": "Never"
+        },
+        {
+          "type": "STRING",
+          "value": "Str"
+        },
+        {
+          "type": "STRING",
+          "value": "f16"
+        },
+        {
+          "type": "STRING",
+          "value": "f32"
+        },
+        {
+          "type": "STRING",
+          "value": "f64"
+        },
+        {
+          "type": "STRING",
+          "value": "isize"
+        },
+        {
+          "type": "STRING",
+          "value": "usize"
+        },
+        {
+          "type": "STRING",
+          "value": "i1"
+        },
+        {
+          "type": "STRING",
+          "value": "u1"
+        },
+        {
+          "type": "STRING",
+          "value": "i2"
+        },
+        {
+          "type": "STRING",
+          "value": "u2"
+        },
+        {
+          "type": "STRING",
+          "value": "i3"
+        },
+        {
+          "type": "STRING",
+          "value": "u3"
+        },
+        {
+          "type": "STRING",
+          "value": "i4"
+        },
+        {
+          "type": "STRING",
+          "value": "u4"
+        },
+        {
+          "type": "STRING",
+          "value": "i5"
+        },
+        {
+          "type": "STRING",
+          "value": "u5"
+        },
+        {
+          "type": "STRING",
+          "value": "i6"
+        },
+        {
+          "type": "STRING",
+          "value": "u6"
+        },
+        {
+          "type": "STRING",
+          "value": "i7"
+        },
+        {
+          "type": "STRING",
+          "value": "u7"
+        },
+        {
+          "type": "STRING",
+          "value": "i8"
+        },
+        {
+          "type": "STRING",
+          "value": "u8"
+        },
+        {
+          "type": "STRING",
+          "value": "i9"
+        },
+        {
+          "type": "STRING",
+          "value": "u9"
+        },
+        {
+          "type": "STRING",
+          "value": "i10"
+        },
+        {
+          "type": "STRING",
+          "value": "u10"
+        },
+        {
+          "type": "STRING",
+          "value": "i11"
+        },
+        {
+          "type": "STRING",
+          "value": "u11"
+        },
+        {
+          "type": "STRING",
+          "value": "i12"
+        },
+        {
+          "type": "STRING",
+          "value": "u12"
+        },
+        {
+          "type": "STRING",
+          "value": "i13"
+        },
+        {
+          "type": "STRING",
+          "value": "u13"
+        },
+        {
+          "type": "STRING",
+          "value": "i14"
+        },
+        {
+          "type": "STRING",
+          "value": "u14"
+        },
+        {
+          "type": "STRING",
+          "value": "i15"
+        },
+        {
+          "type": "STRING",
+          "value": "u15"
+        },
+        {
+          "type": "STRING",
+          "value": "i16"
+        },
+        {
+          "type": "STRING",
+          "value": "u16"
+        },
+        {
+          "type": "STRING",
+          "value": "i17"
+        },
+        {
+          "type": "STRING",
+          "value": "u17"
+        },
+        {
+          "type": "STRING",
+          "value": "i18"
+        },
+        {
+          "type": "STRING",
+          "value": "u18"
+        },
+        {
+          "type": "STRING",
+          "value": "i19"
+        },
+        {
+          "type": "STRING",
+          "value": "u19"
+        },
+        {
+          "type": "STRING",
+          "value": "i20"
+        },
+        {
+          "type": "STRING",
+          "value": "u20"
+        },
+        {
+          "type": "STRING",
+          "value": "i21"
+        },
+        {
+          "type": "STRING",
+          "value": "u21"
+        },
+        {
+          "type": "STRING",
+          "value": "i22"
+        },
+        {
+          "type": "STRING",
+          "value": "u22"
+        },
+        {
+          "type": "STRING",
+          "value": "i23"
+        },
+        {
+          "type": "STRING",
+          "value": "u23"
+        },
+        {
+          "type": "STRING",
+          "value": "i24"
+        },
+        {
+          "type": "STRING",
+          "value": "u24"
+        },
+        {
+          "type": "STRING",
+          "value": "i25"
+        },
+        {
+          "type": "STRING",
+          "value": "u25"
+        },
+        {
+          "type": "STRING",
+          "value": "i26"
+        },
+        {
+          "type": "STRING",
+          "value": "u26"
+        },
+        {
+          "type": "STRING",
+          "value": "i27"
+        },
+        {
+          "type": "STRING",
+          "value": "u27"
+        },
+        {
+          "type": "STRING",
+          "value": "i28"
+        },
+        {
+          "type": "STRING",
+          "value": "u28"
+        },
+        {
+          "type": "STRING",
+          "value": "i29"
+        },
+        {
+          "type": "STRING",
+          "value": "u29"
+        },
+        {
+          "type": "STRING",
+          "value": "i30"
+        },
+        {
+          "type": "STRING",
+          "value": "u30"
+        },
+        {
+          "type": "STRING",
+          "value": "i31"
+        },
+        {
+          "type": "STRING",
+          "value": "u31"
+        },
+        {
+          "type": "STRING",
+          "value": "i32"
+        },
+        {
+          "type": "STRING",
+          "value": "u32"
+        },
+        {
+          "type": "STRING",
+          "value": "i33"
+        },
+        {
+          "type": "STRING",
+          "value": "u33"
+        },
+        {
+          "type": "STRING",
+          "value": "i34"
+        },
+        {
+          "type": "STRING",
+          "value": "u34"
+        },
+        {
+          "type": "STRING",
+          "value": "i35"
+        },
+        {
+          "type": "STRING",
+          "value": "u35"
+        },
+        {
+          "type": "STRING",
+          "value": "i36"
+        },
+        {
+          "type": "STRING",
+          "value": "u36"
+        },
+        {
+          "type": "STRING",
+          "value": "i37"
+        },
+        {
+          "type": "STRING",
+          "value": "u37"
+        },
+        {
+          "type": "STRING",
+          "value": "i38"
+        },
+        {
+          "type": "STRING",
+          "value": "u38"
+        },
+        {
+          "type": "STRING",
+          "value": "i39"
+        },
+        {
+          "type": "STRING",
+          "value": "u39"
+        },
+        {
+          "type": "STRING",
+          "value": "i40"
+        },
+        {
+          "type": "STRING",
+          "value": "u40"
+        },
+        {
+          "type": "STRING",
+          "value": "i41"
+        },
+        {
+          "type": "STRING",
+          "value": "u41"
+        },
+        {
+          "type": "STRING",
+          "value": "i42"
+        },
+        {
+          "type": "STRING",
+          "value": "u42"
+        },
+        {
+          "type": "STRING",
+          "value": "i43"
+        },
+        {
+          "type": "STRING",
+          "value": "u43"
+        },
+        {
+          "type": "STRING",
+          "value": "i44"
+        },
+        {
+          "type": "STRING",
+          "value": "u44"
+        },
+        {
+          "type": "STRING",
+          "value": "i45"
+        },
+        {
+          "type": "STRING",
+          "value": "u45"
+        },
+        {
+          "type": "STRING",
+          "value": "i46"
+        },
+        {
+          "type": "STRING",
+          "value": "u46"
+        },
+        {
+          "type": "STRING",
+          "value": "i47"
+        },
+        {
+          "type": "STRING",
+          "value": "u47"
+        },
+        {
+          "type": "STRING",
+          "value": "i48"
+        },
+        {
+          "type": "STRING",
+          "value": "u48"
+        },
+        {
+          "type": "STRING",
+          "value": "i49"
+        },
+        {
+          "type": "STRING",
+          "value": "u49"
+        },
+        {
+          "type": "STRING",
+          "value": "i50"
+        },
+        {
+          "type": "STRING",
+          "value": "u50"
+        },
+        {
+          "type": "STRING",
+          "value": "i51"
+        },
+        {
+          "type": "STRING",
+          "value": "u51"
+        },
+        {
+          "type": "STRING",
+          "value": "i52"
+        },
+        {
+          "type": "STRING",
+          "value": "u52"
+        },
+        {
+          "type": "STRING",
+          "value": "i53"
+        },
+        {
+          "type": "STRING",
+          "value": "u53"
+        },
+        {
+          "type": "STRING",
+          "value": "i54"
+        },
+        {
+          "type": "STRING",
+          "value": "u54"
+        },
+        {
+          "type": "STRING",
+          "value": "i55"
+        },
+        {
+          "type": "STRING",
+          "value": "u55"
+        },
+        {
+          "type": "STRING",
+          "value": "i56"
+        },
+        {
+          "type": "STRING",
+          "value": "u56"
+        },
+        {
+          "type": "STRING",
+          "value": "i57"
+        },
+        {
+          "type": "STRING",
+          "value": "u57"
+        },
+        {
+          "type": "STRING",
+          "value": "i58"
+        },
+        {
+          "type": "STRING",
+          "value": "u58"
+        },
+        {
+          "type": "STRING",
+          "value": "i59"
+        },
+        {
+          "type": "STRING",
+          "value": "u59"
+        },
+        {
+          "type": "STRING",
+          "value": "i60"
+        },
+        {
+          "type": "STRING",
+          "value": "u60"
+        },
+        {
+          "type": "STRING",
+          "value": "i61"
+        },
+        {
+          "type": "STRING",
+          "value": "u61"
+        },
+        {
+          "type": "STRING",
+          "value": "i62"
+        },
+        {
+          "type": "STRING",
+          "value": "u62"
+        },
+        {
+          "type": "STRING",
+          "value": "i63"
+        },
+        {
+          "type": "STRING",
+          "value": "u63"
+        },
+        {
+          "type": "STRING",
+          "value": "i64"
+        },
+        {
+          "type": "STRING",
+          "value": "u64"
         }
       ]
     },
@@ -2768,6 +3349,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "comptime_check"
+        },
+        {
+          "type": "SYMBOL",
           "name": "defer"
         },
         {
@@ -2955,6 +3540,81 @@
               }
             ]
           }
+        }
+      ]
+    },
+    "comptime_check": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "comptime"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "SYMBOL",
+            "name": "wildcard"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "="
+        },
+        {
+          "type": "FIELD",
+          "name": "value",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_expression"
+          }
+        }
+      ]
+    },
+    "_item_comptime_check": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_above"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "comptime"
+            },
+            {
+              "type": "FIELD",
+              "name": "name",
+              "content": {
+                "type": "SYMBOL",
+                "name": "wildcard"
+              }
+            },
+            {
+              "type": "STRING",
+              "value": "="
+            },
+            {
+              "type": "FIELD",
+              "name": "value",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_expression"
+              }
+            }
+          ]
         }
       ]
     },

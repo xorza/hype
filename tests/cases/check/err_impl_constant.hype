@@ -65,9 +65,9 @@ fn old() -> u8 { Player.OLD }
 
 struct Holds { cells: Array<u8, Point.HIDDEN> }
 
-struct Grid<T, comptime N: usize> { cells: Array<T, N> }
+struct Grid<T, N: usize> { cells: Array<T, N> }
 
-impl<T, comptime N: usize> Grid<T, N> {
+impl<T, N: usize> Grid<T, N> {
     comptime BYTES = N * size_of<T>()
 
     // It asks what `T` is, and states no type.

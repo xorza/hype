@@ -38,7 +38,7 @@ fn matched() {
 }
 @when(test)
 fn of_tests() { }
-fn counted<comptime N: usize>() {
+fn counted<N: usize>() {
     let size = N
     // What the body declares is no other place's.
     comptime if size > 8 { of_rows() }
@@ -54,7 +54,7 @@ fn hiding() {
     comptime BIG = true
     comptime if BIG { big() }
 }
-fn taking<comptime ROWS_MAX: i32>() {
+fn taking<ROWS_MAX: i32>() {
     comptime if ROWS_MAX > 8 { large() }
     comptime if ROWS_MAX > 8 && test { of_tests() } else { shipped() }
     comptime if ROWS_MAX > 8 || test { of_tests() } else { shipped() }

@@ -29,6 +29,7 @@ static const char *const nodes[] = {
     [N_USE] = "Use",
     [N_LET] = "Let",
     [N_COMPTIME_LET] = "ComptimeLet",
+    [N_COMPTIME_CHECK] = "ComptimeCheck",
     [N_DEFER] = "Defer",
     [N_NAME] = "Name",
     [N_INT] = "Int",

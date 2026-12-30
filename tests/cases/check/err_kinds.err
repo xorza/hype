@@ -28,9 +28,6 @@ src/main.hype:19:12: error: expected a type
 src/main.hype:20:13: error: expected a function
     let n = map.LIMIT(1_i32)
             ^^^^^^^^^
-src/main.hype:26:18: error: expected a trait
-fn restricted<T: i32, U: Reads, V: Point<i32>>() { }
-                 ^^^
 src/main.hype:26:26: error: expected a trait
 fn restricted<T: i32, U: Reads, V: Point<i32>>() { }
                          ^^^^^

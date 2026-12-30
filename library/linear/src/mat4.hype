@@ -151,7 +151,7 @@ impl<T: FloatPart> Products<T> {
     }
 
     fn determinant(self: &Self) -> T {
-        comptime HELD: () = assert(T.is_number)
+        comptime _ = assert(T.is_number)
         self.ab.dot(self.v) + self.cd.dot(self.u)
     }
 }

@@ -38,7 +38,7 @@ fn local() -> &Array<i32, 2> {
     let n = 2_i32
     &[1, n]
 }
-fn length<comptime N: usize>() -> &usize { &N }
+fn length<N: usize>() -> &usize { &N }
 fn of_generic<T>(t: T) -> &Of<T> { &Of(value: t.move()) }
 fn mutable() -> &mut Array<i32, 2> { &mut [1, 2] }
 fn in_branch(is_it: bool) -> &i64 {
@@ -53,7 +53,7 @@ impl Change for Plain { fn change(self: &mut Self) { self.x = 1 } }
 
 fn takes(n: &mut i64) { *n = 1 }
 
-fn changed<comptime N: i64>() {
+fn changed<N: i64>() {
     let a = &mut POINT
     let b = &mut POINT.x
     let c = &mut TABLE[0]

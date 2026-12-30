@@ -1,0 +1,57 @@
+src/main.hype:7:10: error: computing `_` panicked: assertion `left < right` failed, left:  40, right: 4
+comptime _ = assert(LEN < 4)
+         ^
+src/main.hype:7:14: note: panicked here
+comptime _ = assert(LEN < 4)
+             ^^^^^^^^^^^^^^^
+src/main.hype:8:14: error: expected `()`, found `i32`
+comptime _ = 5_i32
+             ^^^^^
+src/main.hype:9:14: error: expected `()`, found `usize`
+comptime _ = LEN
+             ^^^
+src/main.hype:10:14: error: expected a value
+comptime _ = Pair
+             ^^^^
+src/main.hype:11:14: error: `missing` is not declared
+comptime _ = missing(1)
+             ^^^^^^^
+src/main.hype:13:14: error: `Out.print` uses `Out`, and what is computed as the program is compiled has no effects
+comptime _ = Out.print("x")
+             ^^^^^^^^^^^^^^
+src/main.hype:14:16: error: `fail` returns an error, and what it leaves returns no `Result`
+comptime _ = { fail 1_i32 }
+               ^^^^
+src/main.hype:17:10: error: computing `_` panicked: assertion `left == right` failed, left:  40, right: 1
+comptime _ = assert(LEN == 1)
+         ^
+src/main.hype:17:14: note: panicked here
+comptime _ = assert(LEN == 1)
+             ^^^^^^^^^^^^^^^^
+src/main.hype:19:10: error: computing `_` panicked: assertion `left == right` failed, left:  40, right: 2
+comptime _ = assert(LEN == 2)
+         ^
+src/main.hype:19:14: note: panicked here
+comptime _ = assert(LEN == 2)
+             ^^^^^^^^^^^^^^^^
+src/main.hype:21:13: error: an `impl` block of no trait holds functions and `comptime` values alone
+impl Pair { comptime _ = assert(true) }
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:11: error: a trait holds functions and associated types alone
+trait T { comptime _ = assert(true) }
+          ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:23:19: error: an impl of a trait holds the functions and the associated types of the trait
+impl T for Pair { comptime _ = assert(true) }
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:27:18: error: expected `()`, found `u8`
+    comptime _ = 3_u8
+                 ^^^^
+src/main.hype:28:18: error: expected a value
+    comptime _ = Pair
+                 ^^^^
+src/main.hype:29:14: error: computing `_` panicked: assertion failed
+    comptime _ = assert(false)
+             ^
+src/main.hype:29:18: note: panicked here
+    comptime _ = assert(false)
+                 ^^^^^^^^^^^^^

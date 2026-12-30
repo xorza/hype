@@ -170,6 +170,10 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                 return same_type(formal, actual) ? selected
                                                  : substitute(c->arena, c->generics, selected);
             }
+            if (param) {
+                check_error(c, root, "expected a type");
+                return unknown_type();
+            }
             if (read_path(c, root).kind == PATH_BODY) {
                 no_module(c->syntax, required(base, R_BASE));
                 return unknown_type();

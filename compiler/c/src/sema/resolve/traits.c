@@ -2,6 +2,7 @@
 #include "context.h"
 #include "marker_kind.h"
 #include "path.h"
+#include "sema/check/comptime.h"
 #include "sema/check/effects.h"
 #include "sema/types/dynamic.h"
 #include "sema/types/instance.h"
@@ -72,7 +73,10 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     }
     if (!item || !((item->node->kind == N_TRAIT && use != EFFECT_ONLY) ||
                    (item->node->kind == N_EFFECT && !is_trait))) {
-        const char *expected = is_trait             ? "expected a trait"
+        const char *expected = use == OF_PARAMETER && item && type_name(item)
+                                   ? "expected a trait, and this names a type: a value parameter "
+                                     "has the language's own name after its colon, as `N: u32`"
+                               : is_trait           ? "expected a trait"
                                : use == EFFECT_ONLY ? "expected an effect"
                                                     : "expected a trait or an effect";
         check_error(c, name, expected);

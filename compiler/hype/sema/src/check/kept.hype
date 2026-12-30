@@ -409,8 +409,8 @@ test "a body that another program checked is as one that is checked" fn(heap: He
         }
         comptime WIDE: Pair<i64> = Pair(a: -3, b: 4)
         comptime TABLE = [1_u16, 2, 3]
-        struct Row<comptime N: usize> { items: Array<i64, N> }
-        impl<comptime N: usize> Row<N> {
+        struct Row<N: usize> { items: Array<i64, N> }
+        impl<N: usize> Row<N> {
             comptime TWICE: usize = N * 2
             comptime ENDS: Pair<usize> = Pair(a: 0, b: N)
             fn twice(self: &Self) -> usize { Self.TWICE + Self.ENDS.b }

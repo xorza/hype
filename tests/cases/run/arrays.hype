@@ -34,7 +34,7 @@ fn keep<T>(value: T) -> T {
 }
 
 // The last value, at a position each instance states.
-fn last<comptime N: usize>(xs: &Array<i64, N>) -> i64 {
+fn last<N: usize>(xs: &Array<i64, N>) -> i64 {
     xs[N - 1]
 }
 

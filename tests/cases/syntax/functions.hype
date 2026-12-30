@@ -8,7 +8,7 @@ pub fn load{Fs, dyn Net}(path: &Str) -> Result<Config, Error> {
 
 fn total<T: Shape, A>(xs: &[T]) -> f32
 
-fn fill<T, comptime N: usize>(buf: &mut Array<T, N>)
+fn fill<T, N: usize>(buf: &mut Array<T, N>)
 
 unsafe extern fn write{Out, std.io.Err}(fd: i32, buf: *u8, len: usize) -> isize
 
@@ -46,7 +46,7 @@ pub async unsafe extern fn wait(fd: i32) -> i32
 
 /// Each part a function may have.
 @inline
-pub async unsafe extern fn whole<T: Shape, comptime N: usize>{Net, dyn Out}(a: &T, mut b: i32, ...) -> &T from (a, b) {
+pub async unsafe extern fn whole<T: Shape, N: usize>{Net, dyn Out}(a: &T, mut b: i32, ...) -> &T from (a, b) {
     a
 }
 

@@ -54,7 +54,7 @@ fn of_one() -> i32 { Lone<i32>.code() }
 
 fn of_none() -> i32 { Lone<i64>.code() }
 
-struct Row<T, comptime N: usize> { cells: Array<T, N> }
+struct Row<T, N: usize> { cells: Array<T, N> }
 
 impl Coded for Row<u8, 2> { fn code() -> i32 { 2 } }
 

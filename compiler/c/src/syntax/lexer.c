@@ -202,7 +202,7 @@ static Kind character(Lexer *l) {
     return T_CHAR;
 }
 
-static bool int_suffix(Text suffix) {
+bool int_suffix(Text suffix) {
     if (equals(suffix, "isize") || equals(suffix, "usize")) {
         return true;
     }

@@ -2,11 +2,11 @@
 
 /// A whole number below `2^(32 * N)`, its lowest word first. A result that is not below it is a
 /// panic.
-pub struct Big<comptime N: usize> { words: Array<u32, N>, len: usize }
+pub struct Big<N: usize> { words: Array<u32, N>, len: usize }
 
-impl<comptime N: usize> Copy for Big<N> { }
+impl<N: usize> Copy for Big<N> { }
 
-impl<comptime N: usize> Big<N> {
+impl<N: usize> Big<N> {
     pub fn new(value: u64) -> Big<N> {
         mut big = Big<N>(words: Array.filled(0), len: 2)
         big.words[0] = u32.wrapping_from(value)

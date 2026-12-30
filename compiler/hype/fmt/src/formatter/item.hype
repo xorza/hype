@@ -228,6 +228,13 @@ local fn item(f: &mut Formatter, id: NodeId) {
             f.space()
             assigned(f, .Eq, inner).drop()
         },
+        .ComptimeCheck(docs:, when:, value: inner, ..) => {
+            write_docs(f, docs)
+            write_attributes(f, NO_NODES, when)
+            f.word(.KwComptime)
+            f.word(.Underscore)
+            assigned(f, .Eq, inner).drop()
+        },
         .ExternLet(docs:, attributes:, when:, visibility:, ty:, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes, when)
@@ -329,7 +336,6 @@ local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
             }
         },
         .ValueParam(ty:, ..) => {
-            f.word(.KwComptime)
             f.take(.Ident)
             annotation(f, Some(ty))
         },

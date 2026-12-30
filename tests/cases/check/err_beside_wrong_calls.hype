@@ -47,7 +47,7 @@ fn part(cells: &Array<u8, 4>, none: &Array<Never, 4>) -> &[i64] from cells {
     &cells[1..3]
 }
 
-fn filled<T: Copy, comptime N: usize>(value: T) -> Array<T, N> { panic("") }
+fn filled<T: Copy, N: usize>(value: T) -> Array<T, N> { panic("") }
 
 fn copied<T: Copy>(value: T) { }
 

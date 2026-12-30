@@ -42,7 +42,7 @@ impl<T> [T] {
 
     /// The same values, where they are numbers of the type `U`, for a generic body that has one way for them and another for the rest.
     export fn as_numbers<U>(self: &Self) -> Option<&[U]> {
-        comptime HELD: () = held_number(U.is_number)
+        comptime _ = held_number(U.is_number)
         if T.id != U.id {
             return None
         }
@@ -163,14 +163,14 @@ fn held_number(is_number: bool) {
 }
 
 @lang
-impl<T: Copy, comptime N: usize> Array<T, N> {
+impl<T: Copy, N: usize> Array<T, N> {
     /// An array whose every value is `value`.
     @intrinsic
     export fn filled(value: T) -> Self
 }
 
 @lang
-impl<T, comptime N: usize> Array<T, N> {
+impl<T, N: usize> Array<T, N> {
     export fn len(self: &Self) -> usize {
         N
     }

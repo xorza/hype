@@ -62,113 +62,131 @@ err_items.hype:27:13: error: expected `{`, found a name
 impl unsafe W { }
             ^
 err_items.hype:30:27: error: an attribute, `local`, `pub` or `export` cannot stand before this
-struct Marked<@must_close comptime N: usize> { }
-                          ^^^^^^^^
-err_items.hype:31:6: error: an effect stands alone, as `{Out}`, or after `dyn`
+struct Marked<@must_close N: usize> { }
+                          ^
+err_items.hype:31:15: error: what stands in `< >` is known as the program is compiled, so it takes no `comptime`
+struct Worded<comptime N: usize, @must_close comptime T: Eq> { }
+              ^^^^^^^^
+err_items.hype:31:46: error: what stands in `< >` is known as the program is compiled, so it takes no `comptime`
+struct Worded<comptime N: usize, @must_close comptime T: Eq> { }
+                                             ^^^^^^^^
+err_items.hype:32:6: error: an effect stands alone, as `{Out}`, or after `dyn`
 fn f{impl Out, dyn Net, impl std.io.In}() { }
      ^^^^
-err_items.hype:31:25: error: an effect stands alone, as `{Out}`, or after `dyn`
+err_items.hype:32:25: error: an effect stands alone, as `{Out}`, or after `dyn`
 fn f{impl Out, dyn Net, impl std.io.In}() { }
                         ^^^^
-err_items.hype:32:13: error: an effect stands alone, as `{Out}`, or after `dyn`
+err_items.hype:33:13: error: an effect stands alone, as `{Out}`, or after `dyn`
 fn g(f: &fn{impl Out}()) { }
             ^^^^
-err_items.hype:35:18: error: an effect takes no generic parameters, as its name alone stands for what implements it
-pub effect Choose<T, comptime N: usize> { fn choose(self: &Self, value: T) -> T }
+err_items.hype:36:18: error: an effect takes no generic parameters, as its name alone stands for what implements it
+pub effect Choose<T, N: usize> { fn choose(self: &Self, value: T) -> T }
                  ^
-err_items.hype:36:12: error: an effect takes no generic parameters, as its name alone stands for what implements it
+err_items.hype:37:12: error: an effect takes no generic parameters, as its name alone stands for what implements it
 effect None<> { fn none(self: &Self) }
            ^
-err_items.hype:38:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+err_items.hype:39:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
 unsafe extern "" fn unnamed()
               ^
-err_items.hype:40:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+err_items.hype:41:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
 unsafe extern "a${b}" fn put() -> i32
               ^
-err_items.hype:42:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+err_items.hype:43:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
 unsafe extern "a\n" fn escaped()
               ^
-err_items.hype:44:12: error: expected `fn`, found `struct`
+err_items.hype:45:12: error: expected `fn`, found `struct`
 extern "a" struct Q { }
            ^^^^^^
-err_items.hype:46:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+err_items.hype:47:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
 extern unsafe "a" fn misplaced()
        ^^^^^^
-err_items.hype:46:15: error: expected `fn`, found a string
+err_items.hype:47:15: error: expected `fn`, found a string
 extern unsafe "a" fn misplaced()
               ^
-err_items.hype:48:30: error: expected `:`, found the end of the line
+err_items.hype:49:30: error: expected `:`, found the end of the line
 unsafe extern "a" let untyped
                              ^
-err_items.hype:50:35: error: expected the end of the line, found `=`
+err_items.hype:51:35: error: expected the end of the line, found `=`
 unsafe extern "a" let valued: i32 = 1
                                   ^
-err_items.hype:52:22: error: expected a name, found `:`
+err_items.hype:53:22: error: expected a name, found `:`
 unsafe extern "a" mut: i32
                      ^
-err_items.hype:54:25: error: expected `fn`, found `let`
+err_items.hype:55:25: error: expected `fn`, found `let`
 async unsafe extern "a" let waited: i32
                         ^^^
-err_items.hype:56:1: error: expected an item, found `unsafe`
+err_items.hype:57:1: error: expected an item, found `unsafe`
 unsafe let own: i32
 ^^^^^^
-err_items.hype:58:22: error: expected `fn`, found `(`
+err_items.hype:59:22: error: expected `fn`, found `(`
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                      ^
-err_items.hype:58:28: error: expected `,` or `)`, found `->`
+err_items.hype:59:28: error: expected `,` or `)`, found `->`
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                            ^^
-err_items.hype:58:49: error: expected `(`, found a name
+err_items.hype:59:49: error: expected `(`, found a name
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                                                 ^^^
-err_items.hype:58:68: error: expected `,` or `)`, found `:`
+err_items.hype:59:68: error: expected `,` or `)`, found `:`
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                                                                    ^
-err_items.hype:58:94: error: a function that returns nothing has no `-> ()`
+err_items.hype:59:94: error: a function that returns nothing has no `-> ()`
 fn takes_c(a: extern (i32) -> i32, b: extern fn i32, c: extern fn(x: i32), d: extern fn() -> ())
                                                                                              ^
-err_items.hype:63:10: error: a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`
+err_items.hype:64:10: error: a parameter for compile time stands in `< >`, as in `fn f<N: usize>()`
 fn known(comptime n: usize, comptime mut m: i32) { }
          ^^^^^^^^
-err_items.hype:63:29: error: a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`
+err_items.hype:64:29: error: a parameter for compile time stands in `< >`, as in `fn f<N: usize>()`
 fn known(comptime n: usize, comptime mut m: i32) { }
                             ^^^^^^^^
-err_items.hype:65:10: error: any function may run as the program is compiled, so `comptime` stands before none
+err_items.hype:66:10: error: any function may run as the program is compiled, so `comptime` stands before none
 comptime fn computed() { }
          ^^
-err_items.hype:68:14: error: any function may run as the program is compiled, so `comptime` stands before none
+err_items.hype:69:14: error: any function may run as the program is compiled, so `comptime` stands before none
     comptime fn computed() { }
              ^^
-err_items.hype:72:14: error: any function may run as the program is compiled, so `comptime` stands before none
+err_items.hype:73:14: error: any function may run as the program is compiled, so `comptime` stands before none
     comptime fn computed()
              ^^
-err_items.hype:74:4: error: expected a name, found `drop`
+err_items.hype:75:4: error: expected a name, found `drop`
 fn drop() { }
    ^^^^
-err_items.hype:75:12: error: expected an expression, found `drop`
+err_items.hype:76:12: error: expected an expression, found `drop`
 struct H { drop: i32 }
            ^^^^
-err_items.hype:76:6: error: expected a name, found `move`
+err_items.hype:77:6: error: expected a name, found `move`
 fn e(move: i32) { drop() }
      ^^^^
-err_items.hype:76:19: error: expected an expression, found `drop`
+err_items.hype:77:19: error: expected an expression, found `drop`
 fn e(move: i32) { drop() }
                   ^^^^
-err_items.hype:79:16: error: `{}` with no effect in it is left out
+err_items.hype:80:16: error: `{}` with no effect in it is left out
 effect Empty = {}
                ^
-err_items.hype:80:15: error: expected `{`, found a name
+err_items.hype:81:15: error: expected `{`, found a name
 effect Bare = Out
               ^^^
-err_items.hype:82:1: error: expected `{`, found `effect`
+err_items.hype:83:1: error: expected `{`, found `effect`
 effect Sized<T> = {Out, Fs}
 ^^^^^^
-err_items.hype:82:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
+err_items.hype:83:13: error: an effect takes no generic parameters, as its name alone stands for what implements it
 effect Sized<T> = {Out, Fs}
             ^
-err_items.hype:83:26: error: expected the end of the line, found `(`
+err_items.hype:84:26: error: expected the end of the line, found `(`
 effect Called = {Out, Fs}()
                          ^
+err_items.hype:87:14: error: an attribute, `local`, `pub` or `export` cannot stand before this
+pub comptime _ = check()
+             ^
+err_items.hype:89:10: error: an attribute, `local`, `pub` or `export` cannot stand before this
+comptime _ = check()
+         ^
+err_items.hype:90:11: error: expected `=`, found `:`
+comptime _: () = check()
+          ^
+err_items.hype:91:11: error: expected `=`, found the end of the line
+comptime _
+          ^
 
 File
   items:
@@ -238,6 +256,15 @@ File
       generics:
         ValueParam name=N
           ty: Name usize
+    Struct visibility=Private name=Worded
+      generics:
+        ValueParam name=N
+          ty: Name usize
+        TypeParam name=T
+          attributes:
+            Attribute
+              value: Name must_close
+          bound: Name Eq
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       effects:
         UsedEffect form=Plain
@@ -348,3 +375,13 @@ File
           effect: Name Out
         UsedEffect form=Plain
           effect: Name Fs
+    ComptimeCheck name=_
+      value: Call
+        callee: Name check
+    ComptimeCheck name=_
+      value: Call
+        callee: Name check
+    ComptimeCheck name=_
+      value: Error :
+    ComptimeCheck name=_
+      value: Error

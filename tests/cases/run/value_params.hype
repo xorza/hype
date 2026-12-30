@@ -14,21 +14,21 @@ comptime NAMES: Array<&Str, 2> = ["ab", "xcd"]
 comptime PART = &NAMES[1][1..]
 comptime EMPTY = &"abcd"[2..2]
 
-fn said<comptime T: &Str>() -> &Str {
+fn said<T: &Str>() -> &Str {
     T
 }
 
-fn number<comptime N: usize>() -> usize {
+fn number<N: usize>() -> usize {
     N
 }
 
 // What is read of a parameter is read of its value.
-fn read_of<comptime T: &Str, comptime N: u8>(heap: Heap) -> String {
+fn read_of<T: &Str, N: u8>(heap: Heap) -> String {
     comptime LEN = T.len()
     String.from(heap, "${T} ${T.len()} ${LEN} ${T.as_bytes()[0]} ${N.count_ones()} ${said<T>()}")
 }
 
-fn is_b<comptime T: &Str>() -> bool {
+fn is_b<T: &Str>() -> bool {
     match T {
         "b" => true,
         _ => T == "B",
@@ -48,22 +48,22 @@ fn variants<E>{Out}() {
 }
 
 // One function for one text, so that this one names itself.
-fn down<comptime T: &Str>(left: i32) -> &Str {
+fn down<T: &Str>(left: i32) -> &Str {
     if left == 0 { T } else { down<"cd">(left - 1) }
 }
 
 trait Tells {
-    fn tell<comptime T: &Str>(self: &Self) -> &Str
+    fn tell<T: &Str>(self: &Self) -> &Str
 }
 
 impl Player {
-    fn named<comptime T: &Str>(self: &Self) -> &Str {
+    fn named<T: &Str>(self: &Self) -> &Str {
         T
     }
 }
 
 impl Tells for Player {
-    fn tell<comptime T: &Str>(self: &Self) -> &Str {
+    fn tell<T: &Str>(self: &Self) -> &Str {
         T
     }
 }

@@ -1,6 +1,6 @@
 // A `<` after a name opens a list of types where a `>` closes one and no operand follows.
 
-fn map<T: Eq + Hash, U = Heap, @must_close V, comptime N: usize>(
+fn map<T: Eq + Hash, U = Heap, @must_close V, N: usize>(
     x: Map<K, V>,
     each: fn(K) -> Map<K, V> from x,
     slice: &[Map<K, V>],

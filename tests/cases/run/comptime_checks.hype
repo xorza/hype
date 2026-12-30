@@ -1,0 +1,37 @@
+//- package.hon
+Package(
+    name: "corpus.comptime_checks",
+)
+//- src/main.hype
+use core.mem.size_of
+use core.target
+use std.out.Out
+comptime LEN = 40_usize
+/// Two of one module, of which neither has a name.
+comptime _ = assert(LEN < 64)
+comptime _ = assert(size_of<Pair>() == 8)
+@when(target.os == .Windows)
+comptime _ = assert(size_of<Handle>() == 4)
+@when(target.os == .Windows)
+struct Handle { id: i32 }
+@when(target.os == .Linux)
+comptime _ = { assert(LEN == 40) }
+struct Pair { a: i32, b: i32 }
+fn small<T>(x: &T) {
+    comptime _ = assert(size_of<T>() <= 8)
+    comptime _ = assert(size_of<T>() > 1)
+}
+impl<T> Row<T> {
+    // One with no name beside another.
+    fn width(self: &Self) -> usize {
+        comptime _ = assert(size_of<T>() == 4)
+        comptime _ = assert(size_of<Self>() == 8)
+        size_of<Self>()
+    }
+}
+struct Row<T> { a: T, b: T }
+fn main{Out}() {
+    Out.print(Row(a: 1_i32, b: 2).width())
+    small(&5_i64)
+    small(&2_u16)
+}

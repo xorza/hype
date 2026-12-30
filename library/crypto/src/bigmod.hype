@@ -14,7 +14,7 @@ use test_data.{hex, some, unhex}
 /// It has an announced length, which is the number of limbs it has stored. Operations on this number are allowed to leak
 /// this length, but will not leak any information about the values contained in those limbs.
 @derive(Copy)
-pub struct Nat<comptime N: usize> {
+pub struct Nat<N: usize> {
     // Little-endian in base 2⁶⁴, zeros from `len` on.
     limbs: Array<u64, N>,
     len: usize,
@@ -31,7 +31,7 @@ fn ct_eq(x: u64, y: u64) -> u64 {
     (sub_64(x, y, 0).borrow_out | sub_64(y, x, 0).borrow_out) ^ 1
 }
 
-impl<comptime N: usize> Nat<N> {
+impl<N: usize> Nat<N> {
     /// 0, in `len` limbs.
     fn zero(len: usize) -> Nat<N> {
         assert(len <= N)
@@ -497,7 +497,7 @@ fn add_mul_vvw(z: &mut [u64], x: &[u64], y: u64) -> u64 {
 /// A Modulus can leak the exact number of bits needed to store its value and is stored without padding. Its actual value
 /// is still kept secret.
 @derive(Copy)
-pub struct Modulus<comptime N: usize> {
+pub struct Modulus<N: usize> {
     nat: Nat<N>,
     /// -nat.limbs[0]⁻¹ mod 2⁶⁴, and 0 where the modulus is even.
     m0inv: u64,
@@ -505,7 +505,7 @@ pub struct Modulus<comptime N: usize> {
     rr: Nat<N>,
 }
 
-impl<comptime N: usize> Modulus<N> {
+impl<N: usize> Modulus<N> {
     /// The big-endian number `b`, or `None` where it is not above 1 or has more than `N` limbs.
     ///
     /// The number of significant bits and whether the modulus is even is leaked through timing side-channels.
@@ -543,7 +543,7 @@ impl<comptime N: usize> Modulus<N> {
 }
 
 /// R*R with R = 2^(64 * n) and n the length of `m`.
-fn rr<comptime N: usize>(m: &Modulus<N>) -> Nat<N> {
+fn rr<N: usize>(m: &Modulus<N>) -> Nat<N> {
     mut rr = Nat<N>.zero(m.nat.len)
     let n = m.nat.len
     let m_len = m.bit_len()

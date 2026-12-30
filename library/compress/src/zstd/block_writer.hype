@@ -45,10 +45,7 @@ comptime AS_BEFORE = 3_u64
 comptime RUN_SYMBOLS: Array<u8, 64> = symbols(&RUN_MEANINGS, 0)
 comptime LEN_SYMBOLS: Array<u8, 128> = symbols(&LEN_MEANINGS, 3)
 
-fn symbols<comptime N: usize, comptime M: usize>(
-    meanings: &Array<State, M>,
-    first: u64,
-) -> Array<u8, N> {
+fn symbols<N: usize, M: usize>(meanings: &Array<State, M>, first: u64) -> Array<u8, N> {
     mut symbols = Array<u8, N>.filled(0)
     mut symbol = 0_usize
     for number in 0..N {

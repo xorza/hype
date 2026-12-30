@@ -3,7 +3,7 @@ Package(
     name: "corpus.repeat_value",
 )
 //- src/main.hype
-fn copies<T: Copy, comptime N: usize>(value: T) -> Array<T, N> {
+fn copies<T: Copy, N: usize>(value: T) -> Array<T, N> {
     Array.filled(value)
 }
 

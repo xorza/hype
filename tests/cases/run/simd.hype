@@ -13,7 +13,7 @@ comptime DOT = u8.from(u32.from('.'))
 
 struct Particle { kind: u8, at: Simd<f32, 4>, is_live: bool }
 
-fn dot<T: FloatPart, comptime N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> T {
+fn dot<T: FloatPart, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> T {
     (a * b).sum()
 }
 

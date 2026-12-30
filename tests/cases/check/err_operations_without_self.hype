@@ -87,8 +87,8 @@ fn external3() -> i64 {
 struct S { a: i32 }
 
 impl S {
-    fn sized<comptime N: Missing>(selfx: &Self) { }
-    fn sized2<comptime N: usize>(selfx: &Self) { }
+    fn sized<N: bool>(selfx: &Self) { }
+    fn sized2<N: usize>(selfx: &Self) { }
     fn sized3<T: Missing>(selfx: &Self) { }
     fn sized4(selfx: &Missing) { }
 }

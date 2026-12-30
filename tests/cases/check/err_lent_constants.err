@@ -68,12 +68,12 @@ src/main.hype:36:5: error: the result refers to `[1, n]`, which ends with the ca
 src/main.hype:36:5: note: a value in no place ends with its statement
     &[1, n]
     ^^^^^^^
-src/main.hype:38:44: error: the result refers to `N`, which ends with the call
-fn length<comptime N: usize>() -> &usize { &N }
-                                           ^^
-src/main.hype:38:44: note: a value in no place ends with its statement
-fn length<comptime N: usize>() -> &usize { &N }
-                                           ^^
+src/main.hype:38:35: error: the result refers to `N`, which ends with the call
+fn length<N: usize>() -> &usize { &N }
+                                  ^^
+src/main.hype:38:35: note: a value in no place ends with its statement
+fn length<N: usize>() -> &usize { &N }
+                                  ^^
 src/main.hype:39:36: error: the result refers to `Of(value: t.move())`, which ends with the call
 fn of_generic<T>(t: T) -> &Of<T> { &Of(value: t.move()) }
                                    ^^^^^^^^^^^^^^^^^^^^

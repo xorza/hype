@@ -18,7 +18,7 @@ struct Tagged<T> { tag: T }
 impl Destroy for Tagged<i64> { fn destroy(self: &mut Self) { } }
 struct Kept<T, A = i64> { held: T, by: A }
 impl<T> Destroy for Kept<T> { fn destroy(self: &mut Self) { } }
-struct Block<comptime N: usize> { bytes: Array<u8, N> }
+struct Block<N: usize> { bytes: Array<u8, N> }
 impl Destroy for Block<4> { fn destroy(self: &mut Self) { } }
 
 // It asks more than its type: a bound, a trait that builds on the one stated, fewer types.
@@ -32,8 +32,8 @@ struct Wide<@unsized T> { value: &T }
 impl<T> Destroy for Wide<T> { fn destroy(self: &mut Self) { } }
 
 // It asks what its type states, by other names and in another order, or less.
-struct Named<A: Title, B, comptime N: usize> { first: A, second: B, bytes: Array<u8, N> }
-impl<comptime M: usize, S, T: Title + Name> Destroy for Named<T, S, M> {
+struct Named<A: Title, B, N: usize> { first: A, second: B, bytes: Array<u8, N> }
+impl<M: usize, S, T: Title + Name> Destroy for Named<T, S, M> {
     fn destroy(self: &mut Self) { }
 }
 

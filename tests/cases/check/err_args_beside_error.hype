@@ -7,7 +7,7 @@ struct Pair<T, E> { a: T, e: Option<E> }
 
 fn pair<T, E>(a: T) -> Pair<T, E> { Pair(a: a.move(), e: None) }
 
-fn first<T, comptime N: usize>(of: Array<T, N>) -> Option<T> {
+fn first<T, N: usize>(of: Array<T, N>) -> Option<T> {
     of.drop()
     None
 }

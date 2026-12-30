@@ -75,9 +75,9 @@ impl Log {
 }
 
 // One for each list of arguments.
-struct Grid<T, comptime N: usize> { cells: Array<T, N> }
+struct Grid<T, N: usize> { cells: Array<T, N> }
 
-impl<T: Copy, comptime N: usize> Grid<T, N> {
+impl<T: Copy, N: usize> Grid<T, N> {
     pub comptime CELLS = N * N
 
     comptime BYTES: usize = Self.CELLS * size_of<T>()
@@ -140,7 +140,7 @@ impl Grid<u8, 1> {
     comptime ONLY = 7_u8
 }
 
-fn of_any<T: Copy, comptime N: usize>(grid: &Grid<T, N>) -> usize {
+fn of_any<T: Copy, N: usize>(grid: &Grid<T, N>) -> usize {
     Grid<T, N>.CELLS + grid.bytes()
 }
 

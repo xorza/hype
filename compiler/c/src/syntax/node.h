@@ -29,6 +29,7 @@ typedef enum {
     N_USE,
     N_LET,
     N_COMPTIME_LET,
+    N_COMPTIME_CHECK,
     N_DEFER,
     N_NAME,
     N_INT,

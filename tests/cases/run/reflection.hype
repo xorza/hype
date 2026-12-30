@@ -280,10 +280,10 @@ impl<A, B> Pair<A, B> {
 }
 
 /// Hands its own arguments on, where it is read for each type.
-fn numbers_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
+fn numbers_of<T, N: usize>(a: &Array<T, N>) -> usize {
     if T.is_number { count_of<T, N>(a) } else { 0 }
 }
-fn count_of<T, comptime N: usize>(a: &Array<T, N>) -> usize {
+fn count_of<T, N: usize>(a: &Array<T, N>) -> usize {
     N
 }
 fn each{dyn Out}(f: &fn{dyn Out}(i32)) {

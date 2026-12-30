@@ -130,15 +130,15 @@ impl<T> Cast<bool> for Pair<T, T> { }
 src/main.hype:106:9: error: this impl of `Steps` overlaps another: some type fits both
 impl<T> Steps for Pair<Array<T, 3>, u8> { }
         ^^^^^
-src/main.hype:105:25: note: the other impl
-impl<comptime N: usize> Steps for Pair<Array<i32, N>, u8> { }
-                        ^^^^^
+src/main.hype:105:16: note: the other impl
+impl<N: usize> Steps for Pair<Array<i32, N>, u8> { }
+               ^^^^^
 src/main.hype:110:9: error: this impl of `Count<7>` overlaps another: some type fits both
 impl<T> Count<7> for Pair<u8, T> { }
         ^^^^^^^^
-src/main.hype:109:25: note: the other impl
-impl<comptime N: usize> Count<N> for Pair<u8, bool> { }
-                        ^^^^^^^^
+src/main.hype:109:16: note: the other impl
+impl<N: usize> Count<N> for Pair<u8, bool> { }
+               ^^^^^^^^
 src/main.hype:120:9: error: this impl of `Every` overlaps another: some type fits both
 impl<T> Every for T { }
         ^^^^^

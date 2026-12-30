@@ -20,9 +20,9 @@ struct Cells { cells: Array<u8, WIDE>, tail: u8 }
 struct Nested { raw: Array<u8, BYTES>, grid: Grid<u16, HIGH>, more: Array<Grid<u8, WIDE>, SUM> }
 
 @derive(Copy, Eq)
-struct Grid<T, comptime N: usize> { cells: Array<T, N> }
+struct Grid<T, N: usize> { cells: Array<T, N> }
 
-impl<T, comptime N: usize> Grid<T, N> {
+impl<T, N: usize> Grid<T, N> {
     fn count(self: &Self) -> usize {
         N
     }

@@ -43,7 +43,7 @@ impl QuickFinder {
         }
     }
 
-    fn look<comptime TABLES: usize>(
+    fn look<TABLES: usize>(
         self: &mut Self,
         bytes: &[u8],
         start: usize,

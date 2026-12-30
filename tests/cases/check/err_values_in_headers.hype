@@ -42,7 +42,7 @@ impl Show for Array<u32, Late> { }
 fn of_good<A: Into<Array<u16, Good>>>(x: A) { }
 
 // Each argument is read, whatever is wrong with one before it.
-struct Grid<T, comptime N: usize> { x: Array<T, N> }
+struct Grid<T, N: usize> { x: Array<T, N> }
 trait Two<A, B> { }
 impl Show for Grid<Missing, FINE> { }
 impl Show for (a: Missing, b: Array<u8, FINE>) { }
@@ -51,13 +51,13 @@ impl Grid<Missing, FINE> { }
 fn of_missing<T: Into<Grid<Missing, FINE>>>(x: T) { }
 trait Has: Into<Right> { type Item: Into<Again> }
 //- src/other.hype
-pub struct Other<comptime N: usize> { a: Array<u8, N> }
+pub struct Other<N: usize> { a: Array<u8, N> }
 //- src/blocks.hype
 use other.Other
 use other
 // A block with no trait is for a struct or an enum of its module, whatever values the type it is for names.
 struct S { }
-struct V<comptime N: usize> { a: Array<u8, N> }
+struct V<N: usize> { a: Array<u8, N> }
 comptime LEN = 3_usize
 comptime SMALL = 3_i32
 comptime Name = Array<u8, LEN>

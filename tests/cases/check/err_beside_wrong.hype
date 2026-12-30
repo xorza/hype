@@ -23,13 +23,13 @@ impl Missing for Pair {
     fn make<P: Into<Self>>(self: &Self, p: P) -> Self { loop { } }
 }
 
-struct Buffer<comptime N: usize> { used: usize }
+struct Buffer<N: usize> { used: usize }
 
-struct Wrong<comptime N: Missing> { used: usize }
+struct Wrong<N: bool> { used: usize }
 
 fn a() -> Pair { Buffer(first: 1, second: 2) }
 
-fn k<comptime N: usize>(x: &Wrong<N>) { }
+fn k<N: usize>(x: &Wrong<N>) { }
 
 fn l(x: &Wrong<8>) { k(x) }
 

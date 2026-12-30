@@ -12,7 +12,7 @@ trait Keep {
     fn keep<@must_close T>(self: &Self, value: T, f: fn(T))
     fn read<@unsized T>(self: &Self, value: &T)
     fn plain<T>(self: &Self, value: T)
-    fn sized<comptime N: usize>(self: &Self)
+    fn sized<N: usize>(self: &Self)
 }
 
 struct Same { }
@@ -22,7 +22,7 @@ impl Keep for Same {
     fn read<@unsized T>(self: &Self, value: &T) { }
     // One that takes more is one of the trait's too.
     fn plain<@must_close T>(self: &Self, value: T) { loop { } }
-    fn sized<comptime N: usize>(self: &Self) { }
+    fn sized<N: usize>(self: &Self) { }
 }
 
 struct Fewer { }
@@ -31,8 +31,8 @@ struct Fewer { }
 impl Keep for Fewer {
     fn keep<T>(self: &Self, value: T, f: fn(T)) { }
     fn read<T>(self: &Self, value: &T) { }
-    fn plain<comptime N: usize>(self: &Self, value: usize) { }
-    fn sized<comptime N: u8>(self: &Self) { }
+    fn plain<N: usize>(self: &Self, value: usize) { }
+    fn sized<N: u8>(self: &Self) { }
 }
 
 struct Kinds { }

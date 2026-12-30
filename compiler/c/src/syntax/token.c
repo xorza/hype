@@ -332,7 +332,9 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_COMPTIME_FN] =
             "any function may run as the program is compiled, so `comptime` stands before none",
         [ERR_COMPTIME_PARAM] =
-            "a parameter for compile time stands in `< >`, as in `fn f<comptime n: usize>()`",
+            "a parameter for compile time stands in `< >`, as in `fn f<N: usize>()`",
+        [ERR_COMPTIME_IN_ANGLES] =
+            "what stands in `< >` is known as the program is compiled, so it takes no `comptime`",
         [ERR_TYPES_IN_BRACKETS] = "types stand in `< >`, as `Vec<u8>`: in `[ ]` stands one index",
         [ERR_EMPTY_EFFECTS] = "`{}` with no effect in it is left out",
         [ERR_EMPTY_TYPES] = "`<>` with nothing in it is left out",

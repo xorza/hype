@@ -25,9 +25,9 @@ src/called.hype:36:18: error: expected `i64`, found `extern fn() -> i64`
 src/called.hype:37:6: error: expected `i64`, found `extern fn() -> i64`
     (time)
      ^^^^
-src/called.hype:43:26: error: a value parameter is of an integer type, or a `&Str` of a function
-    fn sized<comptime N: Missing>(selfx: &Self) { }
-                         ^^^^^^^
+src/called.hype:43:17: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn sized<N: bool>(selfx: &Self) { }
+                ^^^^
 src/called.hype:45:18: error: `Missing` is not declared
     fn sized3<T: Missing>(selfx: &Self) { }
                  ^^^^^^^
@@ -38,7 +38,7 @@ src/called.hype:52:7: error: `sized2` takes no `self`: it is called on the type,
     s.sized2()
       ^^^^^^
 src/called.hype:44:8: note: declared here
-    fn sized2<comptime N: usize>(selfx: &Self) { }
+    fn sized2<N: usize>(selfx: &Self) { }
        ^^^^^^
 src/called.hype:53:7: error: `sized3` takes no `self`: it is called on the type, and on no value
     s.sized3()

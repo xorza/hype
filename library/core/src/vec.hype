@@ -74,7 +74,7 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
-    export fn from<comptime N: usize>(alloc: A, values: Array<T, N>) -> Vec<T, A> {
+    export fn from<N: usize>(alloc: A, values: Array<T, N>) -> Vec<T, A> {
         mut list = Vec<T, A>.new(alloc.move())
         list.reserve(N)
         // The array's bytes are its values', one after another.
@@ -214,7 +214,7 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     /// The values as an array of as many, and `None` where they are more or fewer, which drops them.
-    export fn into_array<comptime N: usize>(self: Self) -> Option<Array<T, N>> {
+    export fn into_array<N: usize>(self: Self) -> Option<Array<T, N>> {
         mut list = self.move()
         if list.len != N {
             return None

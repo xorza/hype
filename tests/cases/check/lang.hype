@@ -49,7 +49,7 @@ impl bool {
 }
 
 @lang
-impl<T, comptime N: usize> Array<T, N> {
+impl<T, N: usize> Array<T, N> {
     pub fn len(self: &Self) -> usize { N }
     pub fn first(self: &Self) -> &T { &self[0] }
 }

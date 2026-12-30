@@ -18,7 +18,7 @@ fn main() {
 }
 
 // Two lengths, two instances.
-fn last<comptime N: usize>(xs: &Array<u8, N>) -> u8 { xs[N - 1] }
+fn last<N: usize>(xs: &Array<u8, N>) -> u8 { xs[N - 1] }
 
 fn lasts() -> u8 { last(&[1, 2]) + last(&[1, 2, 3]) }
 

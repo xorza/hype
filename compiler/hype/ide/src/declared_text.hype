@@ -21,6 +21,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .Impl(docs:, ..) |
         .AssocType(docs:, ..) |
         .ComptimeLet(docs:, ..) |
+        .ComptimeCheck(docs:, ..) |
         .ExternLet(docs:, ..) |
         .FieldDecl(docs:, ..) => docs,
         .Doc |

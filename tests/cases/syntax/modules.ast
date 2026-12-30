@@ -44,6 +44,23 @@ File
           Param mutability=Shared name=heap
             ty: Name Heap
         ret: Name usize
+    ComptimeCheck name=_
+      docs:
+        Doc /// It has no name.
+      when: When
+        condition: Name LINUX
+      value: Call
+        callee: Name check
+        args:
+          Name LIMIT
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=checks
+      body: Block
+        statements:
+          ComptimeCheck name=_
+            value: Call
+              callee: Name check
+              args:
+                Name MAX_PLAYERS
     Let
       pattern: MutBind name=counter
       value: Int 0_i32

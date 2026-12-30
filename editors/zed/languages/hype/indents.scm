@@ -5,6 +5,7 @@
   (range)
   (let)
   (comptime_let)
+  (comptime_check)
 ] @indent
 
 (_

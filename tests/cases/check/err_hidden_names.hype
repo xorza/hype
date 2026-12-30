@@ -22,7 +22,7 @@ fn params<shapes, Local>(a: shapes.Seen, b: Local) {
     let f = Local(a: 1)
     match 1_i32 { shapes.LIMIT => { }, Local(a: 1) => { }, _ => { } }
 }
-fn values<comptime N: usize>() {
+fn values<N: usize>() {
     N.foo()
     let a = N<i32>
     let b = N[1]

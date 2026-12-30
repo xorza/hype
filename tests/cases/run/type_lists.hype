@@ -27,7 +27,7 @@ impl<A: Copy, B: Copy> Pair<A, B> {
 
 enum Tree<T> { Leaf(value: T), Bare }
 
-struct Grid<T, comptime N: usize> { rows: Array<Array<T, N>, 2> }
+struct Grid<T, N: usize> { rows: Array<Array<T, N>, 2> }
 
 fn same<T>(x: T) -> T {
     x
@@ -98,7 +98,7 @@ fn main{Out}(heap: Heap) {
 //! Another module's.
 use core.ops.Add
 
-pub fn plus<T: Add<T, Output = T> + Copy + Of, comptime N: i32>(x: T) -> T {
+pub fn plus<T: Add<T, Output = T> + Copy + Of, N: i32>(x: T) -> T {
     x + T.of(N)
 }
 

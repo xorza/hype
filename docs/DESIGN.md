@@ -1852,11 +1852,12 @@ struct Matrix<T, R: usize, C: usize> { ... }
 - **`comptime` appears in only four positions: a binding, `if`, `for` and `match`.**
 - **A `comptime` value can be used in types, and a `let` value cannot.** The type of a field names any, as that of a parameter does: `cells: Array<u8, WIDE>`, and `size_of<Header>()` as well as a number. One that needs the size of the struct it is a field of is an error, as it needs its own value.
   - Refused: only a value that names no function and no type, by which a constant works and the same constant computed by a call does not.
-- **`comptime _ = assert(size_of<Node>() == 32)` checks as the program is compiled, and names nothing.**
+- **`comptime _ = assert(size_of<Node>() == 32)` checks as the program is compiled, and names nothing.** It stands in a module or a body, gives no value, and in a generic body is computed for each instance. As any `comptime` value it is computed in every build, so an `@when` lets it name what is there under the condition, and does not leave it out.
 
 **What stands in `< >`**
 
 - **A parameter there with a type after its colon is a value, and one with a trait a type**, `struct Matrix<T: Copy, R: usize>`, with no word, as all in `< >` is known as the program is compiled.
+  - A value's type is written by the language's own name for it, `R: usize` or `P: &Str`, which no trait has. A name that a program gave a type, `R: Rows`, reads as a bound and is an error that says so.
   - Refused: `comptime R: usize`, as Rust's `const R: usize`, a word that says it again.
 - **A value parameter is of an integer type, or, of a function, a text**, `fn embed_text<PATH: &Str>()`. Two texts are one argument where their bytes are.
   - Refused, until something needs it: a text as the parameter of a type; a parameter of any type that is compared, as Zig has it.

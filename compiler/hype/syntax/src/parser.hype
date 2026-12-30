@@ -8,6 +8,7 @@ use node.{
     Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,
     Visibility,
 }
+use number_type.NumberType
 use parser.expression
 use parser.type_lists.TypeLists
 use parser.unclosed.Unclosed
@@ -1250,7 +1251,7 @@ impl Parser {
         ends_so.then(|| comma)
     }
 
-    /// `<T, A: Bound = Heap, @must_close U, comptime N: usize>`, or nothing.
+    /// `<T, A: Bound = Heap, @must_close U, N: usize>`, or nothing.
     fn generics(self: &mut Self) -> NodeList {
         self.types(|parser| parser.generic_param())
     }
@@ -1277,20 +1278,34 @@ impl Parser {
     fn generic_param(self: &mut Self) -> NodeId {
         let start = self.pos
         let attributes = self.attributes()
-        // A value parameter takes no marker.
-        if !attributes.is_empty() && self.at(.KwComptime) {
-            self.error(.Unmarkable)
+        if self.at(.KwComptime) {
+            self.error(.ComptimeInAngles)
+            self.skip()
         }
-        let is_value = self.eat(.KwComptime)
         let name = self.name() else { return self.finish(start, .Error) }
-        if is_value {
-            self.expect(.Colon).drop()
-            let ty = expression.ty(self)
+        let bound = self.ty_after(.Colon)
+        if bound is Some(ty) && self.is_no_trait(ty) {
+            // A value parameter takes no marker.
+            if !attributes.is_empty() {
+                self.error_at(name, .Unmarkable)
+            }
             return self.finish(start, .ValueParam(name:, ty:))
         }
-        let bound = self.ty_after(.Colon)
         let default = self.ty_after(.Eq)
         self.finish(start, .TypeParam(attributes:, name:, bound:, default:))
+    }
+
+    /// Whether what `node` spells is a type and never a trait: one of the language's names, which no program
+    /// declares, or a form that no name has. A name that a program gave a type looks as a trait's does.
+    fn is_no_trait(self: &Self, node: NodeId) -> bool {
+        match self.node(node) {
+            .Name => {
+                let name = self.word(self.first_token(node).index())
+                name is "bool" | "char" | "Str" | "Never" || NumberType.from_name(name) is Some(_)
+            },
+            .Field(..) | .Generic(..) | .Binary(..) | .Paren(..) | .Error => false,
+            _ => true,
+        }
     }
 
     /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
@@ -1560,7 +1575,7 @@ impl Parser {
         self.finish(start, .Variant(docs:, attributes:, name:, fields:))
     }
 
-    /// `comptime name: ty = value`, at the `comptime`.
+    /// `comptime name: ty = value` or `comptime _ = value`, at the `comptime`.
     pub fn comptime_let(
         self: &mut Self,
         start: usize,
@@ -1571,6 +1586,19 @@ impl Parser {
         if self.at(.KwFn) {
             self.error(.ComptimeFn)
             return self.error_line(start)
+        }
+        if self.at(.Underscore) {
+            // Nothing names it, so none is told of it.
+            if visibility != .Private || !marks.attributes.is_empty() {
+                self.error(.Unmarkable)
+            }
+            let name = self.bump()
+            self.expect(.Eq).drop()
+            let value = expression.expression(self)
+            return self.finish(
+                start,
+                .ComptimeCheck(docs: marks.docs, when: marks.when, name:, value:),
+            )
         }
         let name = self.name() else { return self.error_line(start) }
         let ty = self.ty_after(.Colon)

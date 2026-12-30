@@ -97,7 +97,7 @@ impl Turn {
     }
 
     /// The same of `COUNT` numbers a pixel, block by block: where the rows are columns, one row takes a pixel of every row there is, more than a cache keeps.
-    fn turned<comptime COUNT: usize, T: Copy>(
+    fn turned<COUNT: usize, T: Copy>(
         self: Self,
         heap: Heap,
         samples: &[T],

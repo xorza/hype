@@ -16,7 +16,7 @@ Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     start_names(c, &names, statements);
     for (const Node *stmt = statements; stmt; stmt = stmt->next) {
         const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_COMPTIME_LET &&
-                           stmt->kind != N_DEFER;
+                           stmt->kind != N_COMPTIME_CHECK && stmt->kind != N_DEFER;
         const Expect usage = !value                                 ? DISCARD
                              : expect == RETURNED && told_result(c) ? INVALID_RETURNED
                                                                     : expect;

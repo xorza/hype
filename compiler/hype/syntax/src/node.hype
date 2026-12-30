@@ -383,7 +383,7 @@ export enum Node {
     /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
     /// that is a type: `bound` is what follows the colon, traits joined by `+`.
     TypeParam(attributes: NodeList, name: TokenId, bound: Option<NodeId>, default: Option<NodeId>),
-    /// `comptime N: usize`, a generic parameter that is a value.
+    /// `N: usize`, a generic parameter that is a value.
     ValueParam(name: TokenId, ty: NodeId),
     Struct(
         docs: NodeList,
@@ -500,6 +500,8 @@ export enum Node {
         ty: Option<NodeId>,
         value: NodeId,
     ),
+    /// `comptime _ = assert(LEN < 64)`: computed as the program is compiled, under no name. `name` is the `_`.
+    ComptimeCheck(docs: NodeList, when: Option<NodeId>, name: TokenId, value: NodeId),
     Defer(value: NodeId),
 
     /// A name.
@@ -651,6 +653,7 @@ impl Node {
                 .AssocType(..) |
                 .Use(..) |
                 .ComptimeLet(..) |
+                .ComptimeCheck(..) |
                 .ExternLet(..)
     }
 

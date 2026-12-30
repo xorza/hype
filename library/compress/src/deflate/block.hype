@@ -23,7 +23,7 @@ pub struct Block {
 struct LenRun { symbol: u8, more: u8 }
 
 /// A code for each symbol, its first bit the lowest, and how long it is.
-struct Codes<comptime N: usize> { bits: Array<u16, N>, lens: Array<u8, N> }
+struct Codes<N: usize> { bits: Array<u16, N>, lens: Array<u8, N> }
 
 comptime END = 256_usize
 
@@ -69,7 +69,7 @@ fn symbol_of_distance(distance: usize) -> Symbol {
     )
 }
 
-impl<comptime N: usize> Codes<N> {
+impl<N: usize> Codes<N> {
     fn of(lens: Array<u8, N>) -> Codes<N> {
         mut counts = Array<u16, 17>.filled(0)
         for len in &lens {

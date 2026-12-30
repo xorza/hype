@@ -1894,6 +1894,10 @@
             "named": true
           },
           {
+            "type": "comptime_check",
+            "named": true
+          },
+          {
             "type": "comptime_let",
             "named": true
           },
@@ -3141,6 +3145,230 @@
     }
   },
   {
+    "type": "comptime_check",
+    "named": true,
+    "fields": {
+      "attributes": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "attribute",
+            "named": true
+          }
+        ]
+      },
+      "docs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "doc",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "wildcard",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "catch",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "else",
+            "named": true
+          },
+          {
+            "type": "extern_fn_type",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "generic",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "index",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "comptime_fn",
     "named": true,
     "fields": {
@@ -3938,6 +4166,10 @@
         "types": [
           {
             "type": "assoc_type",
+            "named": true
+          },
+          {
+            "type": "comptime_check",
             "named": true
           },
           {
@@ -6328,6 +6560,10 @@
             "named": true
           },
           {
+            "type": "comptime_check",
+            "named": true
+          },
+          {
             "type": "comptime_let",
             "named": true
           },
@@ -8209,6 +8445,10 @@
         "types": [
           {
             "type": "assoc_type",
+            "named": true
+          },
+          {
+            "type": "comptime_check",
             "named": true
           },
           {
@@ -11907,6 +12147,10 @@
             "named": true
           },
           {
+            "type": "comptime_check",
+            "named": true
+          },
+          {
             "type": "comptime_let",
             "named": true
           },
@@ -13090,147 +13334,11 @@
         "required": true,
         "types": [
           {
-            "type": "array",
-            "named": true
-          },
-          {
-            "type": "await",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block",
-            "named": true
-          },
-          {
-            "type": "break",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "char",
-            "named": true
-          },
-          {
-            "type": "comptime",
-            "named": true
-          },
-          {
-            "type": "continue",
-            "named": true
-          },
-          {
-            "type": "dyn",
-            "named": true
-          },
-          {
-            "type": "extern_fn_type",
-            "named": true
-          },
-          {
-            "type": "false",
-            "named": true
-          },
-          {
-            "type": "field",
-            "named": true
-          },
-          {
-            "type": "float",
-            "named": true
-          },
-          {
-            "type": "fn_type",
-            "named": true
-          },
-          {
-            "type": "for",
-            "named": true
-          },
-          {
-            "type": "generic",
-            "named": true
-          },
-          {
-            "type": "if",
-            "named": true
-          },
-          {
-            "type": "index",
-            "named": true
-          },
-          {
-            "type": "int",
-            "named": true
-          },
-          {
-            "type": "loop",
-            "named": true
-          },
-          {
-            "type": "match",
-            "named": true
-          },
-          {
-            "type": "mut_bind",
-            "named": true
-          },
-          {
             "type": "name",
             "named": true
           },
           {
-            "type": "paren",
-            "named": true
-          },
-          {
-            "type": "str",
-            "named": true
-          },
-          {
-            "type": "true",
-            "named": true
-          },
-          {
-            "type": "try",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
             "type": "unary",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "unsafe",
-            "named": true
-          },
-          {
-            "type": "variant_name",
-            "named": true
-          },
-          {
-            "type": "while",
-            "named": true
-          },
-          {
-            "type": "wildcard",
-            "named": true
-          },
-          {
-            "type": "with",
             "named": true
           }
         ]
@@ -14185,6 +14293,14 @@
     "named": false
   },
   {
+    "type": "Never",
+    "named": false
+  },
+  {
+    "type": "Str",
+    "named": false
+  },
+  {
     "type": "[",
     "named": false
   },
@@ -14217,11 +14333,19 @@
     "named": false
   },
   {
+    "type": "bool",
+    "named": false
+  },
+  {
     "type": "break",
     "named": true
   },
   {
     "type": "catch",
+    "named": false
+  },
+  {
+    "type": "char",
     "named": false
   },
   {
@@ -14278,6 +14402,18 @@
     "named": false
   },
   {
+    "type": "f16",
+    "named": false
+  },
+  {
+    "type": "f32",
+    "named": false
+  },
+  {
+    "type": "f64",
+    "named": false
+  },
+  {
     "type": "fail",
     "named": false
   },
@@ -14306,6 +14442,262 @@
     "named": false
   },
   {
+    "type": "i1",
+    "named": false
+  },
+  {
+    "type": "i10",
+    "named": false
+  },
+  {
+    "type": "i11",
+    "named": false
+  },
+  {
+    "type": "i12",
+    "named": false
+  },
+  {
+    "type": "i13",
+    "named": false
+  },
+  {
+    "type": "i14",
+    "named": false
+  },
+  {
+    "type": "i15",
+    "named": false
+  },
+  {
+    "type": "i16",
+    "named": false
+  },
+  {
+    "type": "i17",
+    "named": false
+  },
+  {
+    "type": "i18",
+    "named": false
+  },
+  {
+    "type": "i19",
+    "named": false
+  },
+  {
+    "type": "i2",
+    "named": false
+  },
+  {
+    "type": "i20",
+    "named": false
+  },
+  {
+    "type": "i21",
+    "named": false
+  },
+  {
+    "type": "i22",
+    "named": false
+  },
+  {
+    "type": "i23",
+    "named": false
+  },
+  {
+    "type": "i24",
+    "named": false
+  },
+  {
+    "type": "i25",
+    "named": false
+  },
+  {
+    "type": "i26",
+    "named": false
+  },
+  {
+    "type": "i27",
+    "named": false
+  },
+  {
+    "type": "i28",
+    "named": false
+  },
+  {
+    "type": "i29",
+    "named": false
+  },
+  {
+    "type": "i3",
+    "named": false
+  },
+  {
+    "type": "i30",
+    "named": false
+  },
+  {
+    "type": "i31",
+    "named": false
+  },
+  {
+    "type": "i32",
+    "named": false
+  },
+  {
+    "type": "i33",
+    "named": false
+  },
+  {
+    "type": "i34",
+    "named": false
+  },
+  {
+    "type": "i35",
+    "named": false
+  },
+  {
+    "type": "i36",
+    "named": false
+  },
+  {
+    "type": "i37",
+    "named": false
+  },
+  {
+    "type": "i38",
+    "named": false
+  },
+  {
+    "type": "i39",
+    "named": false
+  },
+  {
+    "type": "i4",
+    "named": false
+  },
+  {
+    "type": "i40",
+    "named": false
+  },
+  {
+    "type": "i41",
+    "named": false
+  },
+  {
+    "type": "i42",
+    "named": false
+  },
+  {
+    "type": "i43",
+    "named": false
+  },
+  {
+    "type": "i44",
+    "named": false
+  },
+  {
+    "type": "i45",
+    "named": false
+  },
+  {
+    "type": "i46",
+    "named": false
+  },
+  {
+    "type": "i47",
+    "named": false
+  },
+  {
+    "type": "i48",
+    "named": false
+  },
+  {
+    "type": "i49",
+    "named": false
+  },
+  {
+    "type": "i5",
+    "named": false
+  },
+  {
+    "type": "i50",
+    "named": false
+  },
+  {
+    "type": "i51",
+    "named": false
+  },
+  {
+    "type": "i52",
+    "named": false
+  },
+  {
+    "type": "i53",
+    "named": false
+  },
+  {
+    "type": "i54",
+    "named": false
+  },
+  {
+    "type": "i55",
+    "named": false
+  },
+  {
+    "type": "i56",
+    "named": false
+  },
+  {
+    "type": "i57",
+    "named": false
+  },
+  {
+    "type": "i58",
+    "named": false
+  },
+  {
+    "type": "i59",
+    "named": false
+  },
+  {
+    "type": "i6",
+    "named": false
+  },
+  {
+    "type": "i60",
+    "named": false
+  },
+  {
+    "type": "i61",
+    "named": false
+  },
+  {
+    "type": "i62",
+    "named": false
+  },
+  {
+    "type": "i63",
+    "named": false
+  },
+  {
+    "type": "i64",
+    "named": false
+  },
+  {
+    "type": "i7",
+    "named": false
+  },
+  {
+    "type": "i8",
+    "named": false
+  },
+  {
+    "type": "i9",
+    "named": false
+  },
+  {
     "type": "if",
     "named": false
   },
@@ -14327,6 +14719,10 @@
   },
   {
     "type": "is",
+    "named": false
+  },
+  {
+    "type": "isize",
     "named": false
   },
   {
@@ -14394,11 +14790,271 @@
     "named": false
   },
   {
+    "type": "u1",
+    "named": false
+  },
+  {
+    "type": "u10",
+    "named": false
+  },
+  {
+    "type": "u11",
+    "named": false
+  },
+  {
+    "type": "u12",
+    "named": false
+  },
+  {
+    "type": "u13",
+    "named": false
+  },
+  {
+    "type": "u14",
+    "named": false
+  },
+  {
+    "type": "u15",
+    "named": false
+  },
+  {
+    "type": "u16",
+    "named": false
+  },
+  {
+    "type": "u17",
+    "named": false
+  },
+  {
+    "type": "u18",
+    "named": false
+  },
+  {
+    "type": "u19",
+    "named": false
+  },
+  {
+    "type": "u2",
+    "named": false
+  },
+  {
+    "type": "u20",
+    "named": false
+  },
+  {
+    "type": "u21",
+    "named": false
+  },
+  {
+    "type": "u22",
+    "named": false
+  },
+  {
+    "type": "u23",
+    "named": false
+  },
+  {
+    "type": "u24",
+    "named": false
+  },
+  {
+    "type": "u25",
+    "named": false
+  },
+  {
+    "type": "u26",
+    "named": false
+  },
+  {
+    "type": "u27",
+    "named": false
+  },
+  {
+    "type": "u28",
+    "named": false
+  },
+  {
+    "type": "u29",
+    "named": false
+  },
+  {
+    "type": "u3",
+    "named": false
+  },
+  {
+    "type": "u30",
+    "named": false
+  },
+  {
+    "type": "u31",
+    "named": false
+  },
+  {
+    "type": "u32",
+    "named": false
+  },
+  {
+    "type": "u33",
+    "named": false
+  },
+  {
+    "type": "u34",
+    "named": false
+  },
+  {
+    "type": "u35",
+    "named": false
+  },
+  {
+    "type": "u36",
+    "named": false
+  },
+  {
+    "type": "u37",
+    "named": false
+  },
+  {
+    "type": "u38",
+    "named": false
+  },
+  {
+    "type": "u39",
+    "named": false
+  },
+  {
+    "type": "u4",
+    "named": false
+  },
+  {
+    "type": "u40",
+    "named": false
+  },
+  {
+    "type": "u41",
+    "named": false
+  },
+  {
+    "type": "u42",
+    "named": false
+  },
+  {
+    "type": "u43",
+    "named": false
+  },
+  {
+    "type": "u44",
+    "named": false
+  },
+  {
+    "type": "u45",
+    "named": false
+  },
+  {
+    "type": "u46",
+    "named": false
+  },
+  {
+    "type": "u47",
+    "named": false
+  },
+  {
+    "type": "u48",
+    "named": false
+  },
+  {
+    "type": "u49",
+    "named": false
+  },
+  {
+    "type": "u5",
+    "named": false
+  },
+  {
+    "type": "u50",
+    "named": false
+  },
+  {
+    "type": "u51",
+    "named": false
+  },
+  {
+    "type": "u52",
+    "named": false
+  },
+  {
+    "type": "u53",
+    "named": false
+  },
+  {
+    "type": "u54",
+    "named": false
+  },
+  {
+    "type": "u55",
+    "named": false
+  },
+  {
+    "type": "u56",
+    "named": false
+  },
+  {
+    "type": "u57",
+    "named": false
+  },
+  {
+    "type": "u58",
+    "named": false
+  },
+  {
+    "type": "u59",
+    "named": false
+  },
+  {
+    "type": "u6",
+    "named": false
+  },
+  {
+    "type": "u60",
+    "named": false
+  },
+  {
+    "type": "u61",
+    "named": false
+  },
+  {
+    "type": "u62",
+    "named": false
+  },
+  {
+    "type": "u63",
+    "named": false
+  },
+  {
+    "type": "u64",
+    "named": false
+  },
+  {
+    "type": "u7",
+    "named": false
+  },
+  {
+    "type": "u8",
+    "named": false
+  },
+  {
+    "type": "u9",
+    "named": false
+  },
+  {
     "type": "unsafe",
     "named": false
   },
   {
     "type": "use",
+    "named": false
+  },
+  {
+    "type": "usize",
     "named": false
   },
   {

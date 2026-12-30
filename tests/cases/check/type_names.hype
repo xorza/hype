@@ -8,7 +8,7 @@ use shapes.{Marks, Shape}
 
 struct Id<T> { index: u32 }
 struct Player { id: PlayerId, next: Option<PlayerRef>, shape: Shape }
-struct Ring<T, comptime N: usize> { items: Array<T, N> }
+struct Ring<T, N: usize> { items: Array<T, N> }
 struct Pair<A, B = A> { a: A, b: B }
 
 // A name of a name, declared before it.
@@ -49,7 +49,7 @@ impl<T> Id<T> {
 }
 
 // A parameter of the block is a value, as one of a module is.
-impl<T, comptime N: usize> Ring<T, N> {
+impl<T, N: usize> Ring<T, N> {
     pub comptime CAPACITY = N
 }
 comptime RING_CAPACITY: usize = Ring<u8, 4>.CAPACITY

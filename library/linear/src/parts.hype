@@ -113,7 +113,7 @@ pub fn number<T: Part>(n: i8) -> T {
 }
 
 fn number_from<T: Part, U: Part>(from: U) -> T {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     T.from(from)
 }
 
@@ -129,23 +129,23 @@ fn greater<T: Part>(a: T, b: T) -> T {
 /// `a * b - c * d`, rounded about once: where the two are close, what is left is right to the last digit or two,
 /// and `0` where they are equal. As by [Kahan](https://people.eecs.berkeley.edu/~wkahan/Qdrtcs.pdf).
 pub fn difference<T: FloatPart>(a: T, b: T, c: T, d: T) -> T {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     let less = c * d
     a.mul_add(b, -less) + (-c).mul_add(d, less)
 }
 
 fn root<T: Part>(of: T) -> T {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     of.sqrt()
 }
 
 fn product<T: Part>(a: T, b: T) -> T {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     a * b
 }
 
 pub fn is_above<T: Part>(a: T, b: T) -> bool {
-    comptime HELD: () = assert(T.is_number)
+    comptime _ = assert(T.is_number)
     a > b
 }
 

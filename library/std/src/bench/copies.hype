@@ -6,7 +6,7 @@ use bench.{Bench, hidden}
 
 comptime COUNT: usize = 64
 
-fn copies<comptime SIZE: usize>(heap: Heap, bench: Bench, distance: usize) {
+fn copies<SIZE: usize>(heap: Heap, bench: Bench, distance: usize) {
     let item = Array<u8, SIZE>.filled(7)
     mut items = Vec.filled(heap, COUNT + distance, item)
     bench.move().run(|| {

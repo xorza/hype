@@ -37,27 +37,27 @@ src/main.hype:23:1: error: `@default` marks an impl of an effect for a struct wi
 src/main.hype:24:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
 @default impl E for Lost { fn n(self: &Self) { } }
 ^^^^^^^^
-src/main.hype:28:23: error: a value parameter is of an integer type, or a `&Str` of a function
-    fn of<comptime N: nope>(self: &Self)
-                      ^^^^
-src/main.hype:33:23: error: a value parameter is of an integer type, or a `&Str` of a function
-    fn at<comptime N: nope>(self: &Self) { }
-                      ^^^^
+src/main.hype:28:14: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn of<N: bool>(self: &Self)
+             ^^^^
+src/main.hype:33:14: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn at<N: bool>(self: &Self) { }
+             ^^^^
 src/main.hype:36:8: error: `of` is not of the shape its trait declares, with the impl's arguments put in
     fn of<T>(self: &Self) { }
        ^^
 src/main.hype:28:8: note: declared here
-    fn of<comptime N: nope>(self: &Self)
+    fn of<N: bool>(self: &Self)
        ^^
 src/main.hype:37:8: error: `at` is not of the shape its trait declares, with the impl's arguments put in
-    fn at<comptime N: u16>(self: &Self) { }
+    fn at<N: u16>(self: &Self) { }
        ^^
 src/main.hype:29:8: note: declared here
-    fn at<comptime N: u8>(self: &Self)
+    fn at<N: u8>(self: &Self)
        ^^
-src/main.hype:39:25: error: a value parameter is of an integer type, or a `&Str` of a function
-trait Count<comptime N: Nope> { }
-                        ^^^^
+src/main.hype:39:16: error: a value parameter is of an integer type, or a `&Str` of a function
+trait Count<N: bool> { }
+               ^^^^
 src/main.hype:42:14: error: `Nope` is not declared
 trait Two<T: Nope> { }
              ^^^^

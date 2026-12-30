@@ -7,17 +7,17 @@ use core.cmp.Ordering
 use core.iter.IntoIterator
 use core.ops.{Add, AddAssign, Neg}
 
-trait Amount<comptime N: usize> {
+trait Amount<N: usize> {
     fn amount(self: &Self) -> usize
 }
 
-impl<comptime N: usize> Amount<N> for u8 {
+impl<N: usize> Amount<N> for u8 {
     fn amount(self: &Self) -> usize {
         N
     }
 }
 
-fn amount<comptime N: usize, T: Amount<N>>(n: &T) -> usize {
+fn amount<N: usize, T: Amount<N>>(n: &T) -> usize {
     n.amount()
 }
 
@@ -244,7 +244,7 @@ impl<T> Coded for Lone<T, u16> {
     }
 }
 
-struct Row<T, comptime N: usize> { cells: Array<T, N> }
+struct Row<T, N: usize> { cells: Array<T, N> }
 
 impl Coded for Row<u8, 3> {
     fn code() -> u8 {

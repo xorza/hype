@@ -28,9 +28,9 @@ fn or<T>(maybe: Maybe<T>, other: T) -> T {
 }
 
 // A value parameter, its argument a literal, and the value of it a body names.
-struct Buffer<comptime N: usize> { used: usize }
+struct Buffer<N: usize> { used: usize }
 
-fn capacity<comptime N: usize>(buffer: &Buffer<N>) -> usize { N - buffer.used }
+fn capacity<N: usize>(buffer: &Buffer<N>) -> usize { N - buffer.used }
 
 // A default, taken where the type is written without the argument, and another argument
 // written in its place; an expression infers it, never takes it.

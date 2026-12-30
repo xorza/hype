@@ -104,6 +104,10 @@ pub trait Ord : Eq+Show { @unsized type Key :Eq+Show
   fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less } }
 trait Marker {}
 effect Net { async fn get(self: &mut Self, path: &Str) -> Result<String, NetError> }
+comptime   _=assert( LEN<64 )
+/// Of a build.
+@when( LINUX ) comptime _  = { assert(LEN_OF_THE_FIRST_PART + LEN_OF_THE_SECOND_PART < LEN_OF_BOTH_PARTS_TOGETHER_AND_MORE) }
+fn checked<T>() { comptime _=assert( T.is_number ) }
 effect   Web={Clock ,std.net.Net}
 /// Of several lines.
 @when( LINUX ) pub effect Every={std.fs.Fs, std.clock.Clock, std.random.Random, std.net.Net, std.out.Out}
@@ -123,7 +127,7 @@ fn with_comment() {
     // nothing yet
 
 }
-pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>{Fs, dyn Net}(mut a: i32, b: &mut [T],) -> Array<T, N> { a }
+pub async unsafe fn all<N: usize, @unsized T: Eq + Show = Str>{Fs, dyn Net}(mut a: i32, b: &mut [T],) -> Array<T, N> { a }
 unsafe extern fn printf(format:*u8,...)->i32
 unsafe extern fn a_long_name_of_a_function(first: *u8, second: *u8, third: *mut u8, fourth: usize, ...) -> i32
 fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result<i32, E1> {}

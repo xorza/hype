@@ -408,6 +408,9 @@ void collect_functions(Checker *c) {
                     }
                 } else if (n->kind == N_TEST && !is_brought(p)) {
                     collect_test(c, p, n);
+                } else if (n->kind == N_COMPTIME_CHECK && !is_brought(p)) {
+                    collect_constant(c->checked,
+                                     constant_definition(c, n, token_of(n, R_NAME), "_")->item);
                 } else if (n->kind == N_IMPL) {
                     impl_items(c, n);
                     c->generics = (Generics){0};

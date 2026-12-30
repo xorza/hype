@@ -82,6 +82,12 @@ local fn trait_written(
     }
     let def = match item_at(resolver, path)? {
         Some(.Def(def)) if is_wanted(resolver, def, wanted) => def,
+        Some(.Def(def)) if wanted == .Trait &&
+                stating == .Allowed &&
+                resolver.program.defs[def].kind == .TypeName => {
+            let at = resolver.at(path)
+            fail resolver.error(.Resolve(.TypeAsBound(at)))
+        },
         _ => {
             let what = match wanted {
                 .Trait => Expected.Trait,

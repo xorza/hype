@@ -117,6 +117,7 @@ impl Open {
             .Range(..) |
             .Let(..) |
             .ComptimeLet(..) |
+            .ComptimeCheck(..) |
             .Defer(_) |
             .ComptimeFn(..) |
             .Error => .Type,

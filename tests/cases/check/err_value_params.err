@@ -1,117 +1,120 @@
-src/main.hype:5:22: error: a `&Str` is a value parameter of a function alone, and none of a type
-struct Q<comptime T: &Str> { a: i32 }
-                     ^^^^
-src/main.hype:6:20: error: a `&Str` is a value parameter of a function alone, and none of a type
-enum R<comptime T: &Str> { A }
-                   ^^^^
-src/main.hype:7:25: error: a `&Str` is a value parameter of a function alone, and none of a type
-trait Named<comptime T: &Str> { }
-                        ^^^^
-src/main.hype:8:6: error: `comptime T: &Str` is a parameter of the impl that its header does not name
-impl<comptime T: &Str> P { }
-     ^^^^^^^^^^^^^^^^
-src/main.hype:8:18: error: a `&Str` is a value parameter of a function alone, and none of a type
-impl<comptime T: &Str> P { }
-                 ^^^^
-src/main.hype:10:27: error: a value parameter is of an integer type, or a `&Str` of a function
-fn str_itself<comptime T: Str>() { }
-                          ^^^
-src/main.hype:11:24: error: a value parameter is of an integer type, or a `&Str` of a function
-fn changed<comptime T: &mut Str>() { }
-                       ^^^^^^^^
-src/main.hype:12:22: error: a value parameter is of an integer type, or a `&Str` of a function
-fn bytes<comptime T: &[u8]>() { }
-                     ^^^^^
-src/main.hype:13:21: error: a value parameter is of an integer type, or a `&Str` of a function
-fn real<comptime T: f32>() { }
-                    ^^^
-src/main.hype:20:10: error: `run` is no comptime value: it is known only as the program runs
+src/main.hype:5:13: error: a `&Str` is a value parameter of a function alone, and none of a type
+struct Q<T: &Str> { a: i32 }
+            ^^^^
+src/main.hype:6:11: error: a `&Str` is a value parameter of a function alone, and none of a type
+enum R<T: &Str> { A }
+          ^^^^
+src/main.hype:7:16: error: a `&Str` is a value parameter of a function alone, and none of a type
+trait Named<T: &Str> { }
+               ^^^^
+src/main.hype:8:6: error: `T: &Str` is a parameter of the impl that its header does not name
+impl<T: &Str> P { }
+     ^^^^^^^
+src/main.hype:8:9: error: a `&Str` is a value parameter of a function alone, and none of a type
+impl<T: &Str> P { }
+        ^^^^
+src/main.hype:10:18: error: a value parameter is of an integer type, or a `&Str` of a function
+fn str_itself<T: Str>() { }
+                 ^^^
+src/main.hype:11:15: error: a value parameter is of an integer type, or a `&Str` of a function
+fn changed<T: &mut Str>() { }
+              ^^^^^^^^
+src/main.hype:12:13: error: a value parameter is of an integer type, or a `&Str` of a function
+fn bytes<T: &[u8]>() { }
+            ^^^^^
+src/main.hype:13:12: error: a value parameter is of an integer type, or a `&Str` of a function
+fn real<T: f32>() { }
+           ^^^
+src/main.hype:14:15: error: expected a trait, and this names a type: a value parameter has the language's own name after its colon, as `N: u32`
+fn by_name<N: Count>() { }
+              ^^^^^
+src/main.hype:22:10: error: `run` is no comptime value: it is known only as the program runs
     said<run>().drop()
          ^^^
-src/main.hype:21:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:23:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<3>().drop()
          ^
-src/main.hype:22:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:24:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<3_u8>().drop()
          ^^^^
-src/main.hype:23:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:25:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<COUNT>().drop()
          ^^^^^
-src/main.hype:24:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:26:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<(NAME)>().drop()
          ^^^^^^
-src/main.hype:25:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:27:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<"a${3_i32}">().drop()
          ^^^^^^^^^^^
-src/main.hype:26:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:28:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<P>().drop()
          ^
-src/main.hype:27:10: error: `missing` is not declared
+src/main.hype:29:10: error: `missing` is not declared
     said<missing>().drop()
          ^^^^^^^
-src/main.hype:28:5: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:30:5: error: nothing here states the argument of `T`: a call states it in `< >`
     said().drop()
     ^^^^
-src/main.hype:30:5: error: `nothing` takes 1 generic argument, and 2 are written
+src/main.hype:32:5: error: `nothing` takes 1 generic argument, and 2 are written
     nothing<"a", "b">()
     ^^^^^^^^^^^^^^^^^
-src/main.hype:31:35: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:33:35: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     let of_number: fn() = nothing<3_i32>
                                   ^^^^^
-src/main.hype:34:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:36:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     sized<"3">().drop()
           ^^^
-src/main.hype:35:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:37:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     sized<NAME>().drop()
           ^^^^
-src/main.hype:38:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:40:10: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
     said<M>().drop()
          ^
-src/main.hype:39:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:41:11: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     sized<T>().drop()
           ^
-src/main.hype:40:5: error: `T` is known at compile time and never changes: `mut copy = T` makes a value that does
+src/main.hype:42:5: error: `T` is known at compile time and never changes: `mut copy = T` makes a value that does
     T = "x"
     ^
-src/main.hype:42:7: error: `Str` has no method `missing`
+src/main.hype:44:7: error: `Str` has no method `missing`
     T.missing()
       ^^^^^^^
-src/main.hype:46:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:48:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
         said<f>().drop()
              ^
-src/main.hype:64:5: note: found in the instance `fields<P>`
+src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^
-src/main.hype:47:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:49:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
         said<f.type>().drop()
              ^^^^^^
-src/main.hype:64:5: note: found in the instance `fields<P>`
+src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^
-src/main.hype:48:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+src/main.hype:50:14: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
         said<f.has_default>().drop()
              ^^^^^^^^^^^^^
-src/main.hype:64:5: note: found in the instance `fields<P>`
+src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^
-src/main.hype:49:15: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:51:15: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
         sized<f.name>().drop()
               ^^^^^^
-src/main.hype:64:5: note: found in the instance `fields<P>`
+src/main.hype:66:5: note: found in the instance `fields<P>`
     fields<P>()
     ^^^^^^^^^^^
-src/main.hype:55:5: error: expected a value
+src/main.hype:57:5: error: expected a value
     T().drop()
     ^
-src/main.hype:56:5: error: expected a function
+src/main.hype:58:5: error: expected a function
     N().drop()
     ^
-src/main.hype:57:5: error: expected a value
+src/main.hype:59:5: error: expected a value
     T<u8>().drop()
     ^
-src/main.hype:58:5: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
+src/main.hype:60:5: error: a value takes no types in `< >`: a comparison before a comma stands in parentheses, as `(a < b)`
     N<u8>().drop()
     ^^^^^
-src/main.hype:59:7: error: `usize` has no method `missing`
+src/main.hype:61:7: error: `usize` has no method `missing`
     N.missing()
       ^^^^^^^

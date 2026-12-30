@@ -48,7 +48,7 @@ fn values() {
 }
 
 // A default for the last parameters, which a bound may come before.
-struct Vec<T, A: Alloc = Heap, comptime N: usize> { first: T }
+struct Vec<T, A: Alloc = Heap, N: usize> { first: T }
 
 // A type parameter marked to take a must-close type.
 enum Maybe<@must_close T> { Just(value: T), Nothing }

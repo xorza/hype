@@ -42,7 +42,7 @@ impl Clock for SystemClock {
 impl{Fs, std.net.Net} Log for FileLog {
 }
 
-impl<T, comptime N: usize> Index<usize> for Array<T, N> {
+impl<T, N: usize> Index<usize> for Array<T, N> {
 }
 
 unsafe impl Send for Arena {}

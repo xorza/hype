@@ -5,19 +5,21 @@ comptime NAME = "b"
 comptime COUNT = 3_usize
 struct P { hp: i32 }
 
-struct Q<comptime T: &Str> { a: i32 }
-enum R<comptime T: &Str> { A }
-trait Named<comptime T: &Str> { }
-impl<comptime T: &Str> P { }
+struct Q<T: &Str> { a: i32 }
+enum R<T: &Str> { A }
+trait Named<T: &Str> { }
+impl<T: &Str> P { }
 
-fn str_itself<comptime T: Str>() { }
-fn changed<comptime T: &mut Str>() { }
-fn bytes<comptime T: &[u8]>() { }
-fn real<comptime T: f32>() { }
+fn str_itself<T: Str>() { }
+fn changed<T: &mut Str>() { }
+fn bytes<T: &[u8]>() { }
+fn real<T: f32>() { }
+fn by_name<N: Count>() { }
+comptime Count = u32
 
-fn said<comptime T: &Str>() -> &Str { T }
-fn sized<comptime N: usize>() -> usize { N }
-fn nothing<comptime T: &Str>() { }
+fn said<T: &Str>() -> &Str { T }
+fn sized<N: usize>() -> usize { N }
+fn nothing<T: &Str>() { }
 
 fn texts(run: &Str) {
     said<run>().drop()
@@ -37,7 +39,7 @@ fn numbers() {
     sized<"3">().drop()
     sized<NAME>().drop()
 }
-fn params<comptime M: usize, comptime T: &Str>() {
+fn params<M: usize, T: &Str>() {
     said<M>().drop()
     sized<T>().drop()
     T = "x"
@@ -54,7 +56,7 @@ fn fields<T>() {
 }
 
 // A parameter is a value, or a type, wherever it stands.
-fn called<T, comptime N: usize>() {
+fn called<T, N: usize>() {
     T().drop()
     N().drop()
     T<u8>().drop()

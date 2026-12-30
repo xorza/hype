@@ -103,9 +103,9 @@ impl<I: Iterator> Held<I.Item> { }
 src/main.hype:140:15: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 @derive(Holds<I.Item>)
               ^^^^^^
-src/main.hype:144:25: error: a value parameter is of an integer type, or a `&Str` of a function
-trait Sized<comptime N: Missing> {
-                        ^^^^^^^
+src/main.hype:144:16: error: a value parameter is of an integer type, or a `&Str` of a function
+trait Sized<N: bool> {
+               ^^^^
 src/main.hype:154:44: error: expected `Self.Out`, found an integer
     fn standing(self: &Self) -> Self.Out { 1 }
                                            ^

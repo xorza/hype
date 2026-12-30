@@ -113,6 +113,8 @@ pub enum ResolveError {
     DefaultNotLast(at: Location, default: Location),
     /// A value parameter whose type is no integer type. `at` is the type.
     ValueParamType(at: Location),
+    /// A name that a program gave a type, as a bound.
+    TypeAsBound(at: Location),
     /// A `&Str` as the value parameter of anything but a function.
     TextParam(at: Location),
     /// An expression whose type has more than [`NODES_MAX`] nodes.
@@ -535,6 +537,13 @@ impl ResolveError {
                     location: at,
                 )
             },
+            .TypeAsBound(at) => (
+                message: String.from(
+                    program.heap,
+                    "expected a trait, and this names a type: a value parameter has the language's own name after its colon, as `N: u32`",
+                ),
+                location: at,
+            ),
             .ValueParamType(at) => (
                 message: String.from(
                     program.heap,

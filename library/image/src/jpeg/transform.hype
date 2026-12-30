@@ -54,7 +54,7 @@ pub fn put_flat(first: i16, step: i32, into: &mut [u8], stride: usize) {
 }
 
 /// Transforms each column, and leaves out `DROPPED` bits.
-fn pass<comptime DROPPED: u32>(rows: &mut Array<Row, 8>) {
+fn pass<DROPPED: u32>(rows: &mut Array<Row, 8>) {
     let by = |row: Row, number: i32| row.wrapping_mul(Row.filled(number))
     let both = by(rows[2].wrapping_add(rows[6]), 4433)
     let even_2 = both.wrapping_sub(by(rows[6], 15_137))
@@ -97,7 +97,7 @@ pub fn turn(rows: &mut Array<Row, 8>) {
 }
 
 /// `BY` and `BACK` are 8 together, and `firsts` is all ones where a place is of a first half.
-fn swap<comptime BY: usize, comptime BACK: usize>(rows: &mut Array<Row, 8>, firsts: Row) {
+fn swap<BY: usize, BACK: usize>(rows: &mut Array<Row, 8>, firsts: Row) {
     for y in 0..8_usize {
         if y & BY == 0 {
             let upper = rows[y]

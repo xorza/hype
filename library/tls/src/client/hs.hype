@@ -163,7 +163,7 @@ pub comptime COOKIE_SIZE_MAX = 16 * 1024_usize
 /// All else that this side writes among the extensions of a hello, whose length has two bytes. The shares of keys are most of it.
 comptime OTHER_EXTENSIONS_SIZE_MAX = 2 * 1024_usize
 
-comptime HELD: () = assert(COOKIE_SIZE_MAX + SESSION_SIZE_MAX + OTHER_EXTENSIONS_SIZE_MAX <= 0xffff)
+comptime _ = assert(COOKIE_SIZE_MAX + SESSION_SIZE_MAX + OTHER_EXTENSIONS_SIZE_MAX <= 0xffff)
 
 /// Waits for the hello of the server.
 pub struct ExpectServerHello {

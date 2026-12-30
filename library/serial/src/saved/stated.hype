@@ -21,7 +21,7 @@ impl Sizes {
 }
 
 /// The schema of a type, which is made as the program is compiled and is there as long as it runs.
-pub struct Stated<comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize> {
+pub struct Stated<NODES: usize, MEMBERS: usize, LEN: usize> {
     root: usize,
     nodes: Array<Node, NODES>,
     members: Array<Member, MEMBERS>,
@@ -29,17 +29,9 @@ pub struct Stated<comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: 
     bytes: Array<u8, LEN>,
 }
 
-impl<comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize> Copy for Stated<
-    NODES,
-    MEMBERS,
-    LEN,
-> { }
+impl<NODES: usize, MEMBERS: usize, LEN: usize> Copy for Stated<NODES, MEMBERS, LEN> { }
 
-impl<comptime NODES: usize, comptime MEMBERS: usize, comptime LEN: usize> Stated<
-    NODES,
-    MEMBERS,
-    LEN,
-> {
+impl<NODES: usize, MEMBERS: usize, LEN: usize> Stated<NODES, MEMBERS, LEN> {
     /// The schema of the type that `tell` tells, where the sizes are those that `Sizes.of` gives for it.
     pub fn of(heap: Heap, tell: &fn(&mut Shapes<Heap>) -> Shape) -> Self {
         mut shapes = Shapes.new(heap)

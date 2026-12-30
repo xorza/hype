@@ -557,7 +557,7 @@ test "a head ends at the body" fn(heap: Heap) {
 
 test "a node that declares something says its name" fn(heap: Heap) {
     let text = "
-        struct S<T, comptime N: u8> { a: T }
+        struct S<T, N: u8> { a: T }
         enum E { V(b: u8) }
         trait I { type O }
         effect F { fn g() }
@@ -592,14 +592,14 @@ test "a node that declares something says its name" fn(heap: Heap) {
         Test t
 
     ")
-    // The first item is from 0 to 36, and the second starts at 37.
+    // The first item is from 0 to 27, and the second starts at 28.
     let items = ast.items()
     assert(items.len() == 8)
     for (start:, end:, item:) in &[
-        (start: 0_usize, end: 36_usize, item: Some(items[0])),
-        (start: 37, end: 37, item: Some(items[1])),
-        (start: 36, end: 37, item: None),
-        (start: 30, end: 40, item: None),
+        (start: 0_usize, end: 27_usize, item: Some(items[0])),
+        (start: 28, end: 28, item: Some(items[1])),
+        (start: 27, end: 28, item: None),
+        (start: 21, end: 31, item: None),
     ] {
         assert(ast.item_at(text, Span.new(*start, *end)) == *item)
     }

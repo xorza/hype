@@ -76,8 +76,7 @@ impl<T: Copy> T {
     /// The product of two `u64`, which has up to 128 bits: `high` is how often 2^64 goes into it, and `low`
     /// what remains. It takes the same time for all numbers.
     export fn mul_wide(self: Self, by: T) -> (high: u64, low: u64) {
-        comptime HELD: () = assert(T.name == "u64")
-        HELD
+        comptime _ = assert(T.name == "u64")
         mul_wide(u64.from(self), u64.from(by))
     }
 }

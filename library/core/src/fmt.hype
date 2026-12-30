@@ -257,7 +257,7 @@ impl<T: Show> Show for [T] {
     }
 }
 
-impl<T: Show, comptime N: usize> Show for Array<T, N> {
+impl<T: Show, N: usize> Show for Array<T, N> {
     fn show(self: &Self, out: &mut Writer) {
         self.as_slice().show(out)
     }

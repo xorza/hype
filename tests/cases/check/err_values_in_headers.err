@@ -26,19 +26,19 @@ src/blocks.hype:19:6: error: the functions of a type or an effect are written in
 impl Other<LEN> { }
      ^^^^^^^^^^
 src/other.hype:1:12: note: declared here
-pub struct Other<comptime N: usize> { a: Array<u8, N> }
+pub struct Other<N: usize> { a: Array<u8, N> }
            ^^^^^
 src/blocks.hype:20:6: error: the functions of a type or an effect are written in the module that declares it, and `Other` is declared in another
 impl other.Other<LEN> { }
      ^^^^^^^^^^^^^^^^
 src/other.hype:1:12: note: declared here
-pub struct Other<comptime N: usize> { a: Array<u8, N> }
+pub struct Other<N: usize> { a: Array<u8, N> }
            ^^^^^
 src/blocks.hype:21:6: error: the functions of a type or an effect are written in the module that declares it, and `Other` is declared in another
 impl Elsewhere { }
      ^^^^^^^^^
 src/other.hype:1:12: note: declared here
-pub struct Other<comptime N: usize> { a: Array<u8, N> }
+pub struct Other<N: usize> { a: Array<u8, N> }
            ^^^^^
 src/blocks.hype:23:12: error: `Missing` is not declared
 impl Array<Missing, 3> { }

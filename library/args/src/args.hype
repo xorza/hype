@@ -36,7 +36,7 @@ export trait Args {
 
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Shape {
-        comptime CHECKED: () = hold(flaw_of_fields<Self>())
+        comptime _ = hold(flaw_of_fields<Self>())
         mut parts = Vec<Part>.new(heap)
         mut commands = Vec<Command>.new(heap)
         comptime for f in Self.fields {

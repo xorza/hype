@@ -80,6 +80,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Effect(when:, ..) |
         .EffectSet(when:, ..) |
         .ComptimeLet(when:, ..) |
+        .ComptimeCheck(when:, ..) |
         .ExternLet(when:, ..) => when,
         _ => None,
     }

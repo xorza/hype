@@ -85,7 +85,8 @@ bool reflects(Checker *c, const Node *node) {
         type_property(spelling(c->syntax, token_of(node, R_NAME)))) {
         return true;
     }
-    if ((node->kind == N_COMPTIME_LET && names_parameter(c, node)) ||
+    if (((node->kind == N_COMPTIME_LET || node->kind == N_COMPTIME_CHECK) &&
+         names_parameter(c, node)) ||
         (node->kind == N_COMPTIME && chooses_instance(c, required(node, R_INNER)))) {
         return true;
     }

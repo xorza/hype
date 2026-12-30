@@ -70,7 +70,7 @@ fn divided(row: Row, shares: Floats) -> Row {
 
 /// Transforms each column, and leaves out `DROPPED` bits. The first two sums have no fraction: `WHOLE_DROPPED` are left out of them, and with none of these `KEPT` are
 /// put in.
-fn pass<comptime DROPPED: u32, comptime WHOLE_DROPPED: u32>(rows: &mut Array<Row, 8>) {
+fn pass<DROPPED: u32, WHOLE_DROPPED: u32>(rows: &mut Array<Row, 8>) {
     let by = |row: Row, number: i32| row.wrapping_mul(Row.filled(number))
     let less = |row: Row| row.wrapping_add(Row.filled(1 << i32.from(DROPPED) - 1)) >> DROPPED
     let whole = |row: Row| {

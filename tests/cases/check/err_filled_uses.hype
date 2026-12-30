@@ -55,5 +55,5 @@ fn missing(name: Name) {
     let names: Array<Missing, 2> = Array.filled(name)
 }
 
-fn empty<T, comptime N: usize>() -> Array<T, N> { loop { } }
+fn empty<T, N: usize>() -> Array<T, N> { loop { } }
 fn neither() { let values = empty() }

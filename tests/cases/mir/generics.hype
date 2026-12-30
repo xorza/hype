@@ -17,9 +17,9 @@ fn second<A, B>(pair: Pair<A, B>) -> B {
 
 fn both<T>(x: T, y: T) -> Pair<T, T> { pair(x.move(), y.move()) }
 
-struct Buffer<comptime N: usize> { used: usize }
+struct Buffer<N: usize> { used: usize }
 
-fn left<comptime N: usize>(buffer: Buffer<N>) -> usize { N - buffer.used }
+fn left<N: usize>(buffer: Buffer<N>) -> usize { N - buffer.used }
 
 // What a constant computes is each instance's, and is named here with the parameters of the body.
 impl<A, B> Pair<A, B> {

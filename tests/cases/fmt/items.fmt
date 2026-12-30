@@ -158,6 +158,15 @@ trait Marker { }
 effect Net {
     async fn get(self: &mut Self, path: &Str) -> Result<String, NetError>
 }
+comptime _ = assert(LEN < 64)
+/// Of a build.
+@when(LINUX)
+comptime _ = {
+    assert(LEN_OF_THE_FIRST_PART + LEN_OF_THE_SECOND_PART < LEN_OF_BOTH_PARTS_TOGETHER_AND_MORE)
+}
+fn checked<T>() {
+    comptime _ = assert(T.is_number)
+}
 effect Web = {Clock, std.net.Net}
 /// Of several lines.
 @when(LINUX)
@@ -182,7 +191,7 @@ fn none() { }
 fn with_comment() {
     // nothing yet
 }
-pub async unsafe fn all<comptime N: usize, @unsized T: Eq + Show = Str>{Fs, dyn Net}(
+pub async unsafe fn all<N: usize, @unsized T: Eq + Show = Str>{Fs, dyn Net}(
     mut a: i32,
     b: &mut [T],
 ) -> Array<T, N> {

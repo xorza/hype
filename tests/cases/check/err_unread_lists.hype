@@ -35,7 +35,7 @@ fn behind(held: &&mut Pair) {
     *a = 1
 }
 // What a parameter of a wrong type is, is not known.
-fn values<comptime N: usizes>() {
+fn values<N: usizes>() {
     N.foo()
     let first = N[1]
     let held: i32 = N

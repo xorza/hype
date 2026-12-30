@@ -101,7 +101,7 @@ impl<T: FloatPart> Mul<Quat<T>> for Quat<T> {
     type Output = Self
 
     fn mul(self: Self, b: Self) -> Self {
-        comptime HELD: () = assert(T.is_number)
+        comptime _ = assert(T.is_number)
         Quat(
             x: self.w * b.x + self.x * b.w + self.y * b.z - self.z * b.y,
             y: self.w * b.y - self.x * b.z + self.y * b.w + self.z * b.x,

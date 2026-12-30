@@ -594,7 +594,7 @@ impl Taken {
         }
     }
 
-    fn edit<comptime N: usize>(self: &Self, at: Span, pieces: Array<Piece, N>) -> Option<Edit> {
+    fn edit<N: usize>(self: &Self, at: Span, pieces: Array<Piece, N>) -> Option<Edit> {
         Some(Edit(at:, pieces: Vec.from(self.program.heap, pieces.move())))
     }
 

@@ -33,7 +33,7 @@ impl Request {
     }
 
     /// The bytes, where they are `N`.
-    pub fn array<comptime N: usize>(self: &Self, at: usize) -> Option<Array<u8, N>> {
+    pub fn array<N: usize>(self: &Self, at: usize) -> Option<Array<u8, N>> {
         let bytes = self.bytes(at)
         if bytes.len() != N {
             return None

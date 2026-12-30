@@ -1,9 +1,9 @@
 //! Text on its way to where it goes, some hundred bytes at a time and not piece by piece.
 
 /// Text on its way to where it goes, `N` bytes at most at a time.
-struct TextBuffer<comptime N: usize> { bytes: Array<u8, N>, len: usize }
+struct TextBuffer<N: usize> { bytes: Array<u8, N>, len: usize }
 
-impl<comptime N: usize> TextBuffer<N> {
+impl<N: usize> TextBuffer<N> {
     fn new() -> TextBuffer<N> {
         TextBuffer(bytes: Array.filled(0), len: 0)
     }
@@ -27,7 +27,7 @@ export fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
 }
 
 /// As `show_buffered`, and in one piece where it has no more than `N` bytes.
-export fn show_whole<comptime N: usize>(text: Fmt, sink: &mut fn(&Str)) {
+export fn show_whole<N: usize>(text: Fmt, sink: &mut fn(&Str)) {
     mut buffer = TextBuffer<N>.new()
     text.show(
         &mut Writer.new(|piece| {

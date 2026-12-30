@@ -95,7 +95,7 @@ impl<T: Eq> Eq for [T] {
     }
 }
 
-impl<T: Eq, comptime N: usize> Eq for Array<T, N> {
+impl<T: Eq, N: usize> Eq for Array<T, N> {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_slice().eq(other)
     }
@@ -228,7 +228,7 @@ impl<T: Ord> Ord for [T] {
     }
 }
 
-impl<T: Ord, comptime N: usize> Ord for Array<T, N> {
+impl<T: Ord, N: usize> Ord for Array<T, N> {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.as_slice().cmp(other)
     }

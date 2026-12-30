@@ -67,12 +67,12 @@ src/main.hype:50:14: error: `T` has no associated type `B` of its bounds
 src/main.hype:53:41: error: `T` is not copyable: `.move()` gives it away
 impl<T> S<T> { fn new(a: T) -> Self { S(a:) } }
                                         ^
-src/main.hype:54:14: error: expected a trait
-fn within<N: usize>(x: Array<u8, N>) {
-             ^^^^^
-src/main.hype:54:34: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn within<N: usize>(x: Array<u8, N>) {
-                                 ^
+src/main.hype:55:12: error: expected a type
+    let a: N.x = 1
+           ^
+src/main.hype:56:12: error: expected a type
+    let b: N.x.y = 1
+           ^
 src/main.hype:57:15: error: `x` is not declared
     let c = S<x>.new(1)
               ^

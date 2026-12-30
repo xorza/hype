@@ -210,6 +210,23 @@ impl Collector {
                 check_markers(self.program, file, attributes, .Test(kind))
                 self.test(module, item, name)
             },
+            .ComptimeCheck(name:, ..) => {
+                let tokens = self.program.sources.ast(file).tokens()
+                let text = self.program.sources.files()[file].text()
+                let name = self.program.symbols.intern(token_text(tokens, text, name))
+                self.program
+                    .push_def(
+                        Def(
+                            kind: .Comptime,
+                            name:,
+                            module:,
+                            node: item,
+                            visibility: .Private,
+                            parent: .Module,
+                        ),
+                    )
+                    .drop()
+            },
             // An associated type stands in a trait or in an impl of one.
             .AssocType(..) => self.misplaced(.Module, module, item),
             _ => self.declare(module, item, .Module),

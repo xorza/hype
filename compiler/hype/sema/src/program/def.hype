@@ -86,6 +86,7 @@ impl Def {
         match ast.node(self.node) {
             .Comptime(..) | .If(..) => ast.first_token(self.node),
             .Attribute(value) | .When(value) => ast.first_token(value),
+            .ComptimeCheck(name:, ..) => name,
             node => ast.declared_name(self.node) else { panic("${node.name()} declares no name") },
         }
     }

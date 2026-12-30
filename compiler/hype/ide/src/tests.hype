@@ -78,7 +78,7 @@ test "each name is declared at one place" fn(heap: Heap) {
             fn area(self: &Self) -> u8 { self.at.sum() }
         }
         fn first<T>(a: &T, b: &T) -> &T from a { a }
-        fn grown<comptime N: u8>{Log}(by: u8) -> u8 {
+        fn grown<N: u8>{Log}(by: u8) -> u8 {
             Log.add(by)
             N + SIZE
         }
@@ -121,9 +121,9 @@ test "each name is declared at one place" fn(heap: Heap) {
         8: type -, Unit 8:10, u8 -,
         9: area 9:8, self 9:13, Self 6:8, u8 -, self 9:13, at 6:18, sum shapes 3:12,
         11: first 11:4, T 11:10, a 11:13, T 11:10, b 11:20, T 11:10, T 11:10, from -, a 11:13, a 11:13,
-        12: grown 12:4, N 12:19, u8 -, Log 5:8, by 12:31, u8 -, u8 -,
-        13: Log 5:8, add 5:17, by 12:31,
-        14: N 12:19, SIZE 3:10,
+        12: grown 12:4, N 12:10, u8 -, Log 5:8, by 12:22, u8 -, u8 -,
+        13: Log 5:8, add 5:17, by 12:22,
+        14: N 12:10, SIZE 3:10,
         16: made 16:4, x 16:9, u8 -, y 16:16, u8 -, Spot 4:10, shapes shapes 1:1, Point shapes 1:12, x shapes 1:24 16:9, y shapes 1:35, y 16:16,
         17: twice 17:4, of 17:10, u8 -, u8 -, n 17:29, u8 -, u8 -, of 17:10, of 17:10, n 17:29,
         18: unit 18:4, A 18:9, Area shapes 6:11, unit 18:18, A 18:9, Unit shapes 7:10, unit 18:18,
@@ -172,7 +172,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
     "
     let main = "
         use shapes.{Area, Point}
-        fn f<comptime N: u8>(mut at: Point, on: &Point) {
+        fn f<N: u8>(mut at: Point, on: &Point) {
             let m = at.go(on.x) + N
             Point(x: 1)
             let x = 1_u8
@@ -202,7 +202,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         (part: "on.x", after: 0, shown: "```hype\non: &Point\n```"),
         (part: "on.x", after: 3, shown: "```hype\npub x: u8\n```\n\nAcross."),
         (part: "m =", after: 0, shown: "```hype\nm: u8\n```"),
-        (part: "N\n", after: 0, shown: "```hype\ncomptime N: u8\n```"),
+        (part: "N\n", after: 0, shown: "```hype\nN: u8\n```"),
         (part: "go", after: 0, shown: "
             ```hype
             pub fn go(
@@ -392,7 +392,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
     let main = "
         use shapes
         use shapes.{Alias, Area, COUNT, Log, Point, Shape, free}
-        fn f<T: Area, comptime N: u8>{Log}(p: Point, t: T.Unit) {
+        fn f<T: Area, N: u8>{Log}(p: Point, t: T.Unit) {
             let Point(x:, ..) = p
             free(x + COUNT + N)
             Log.add()

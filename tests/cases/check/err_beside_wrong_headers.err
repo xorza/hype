@@ -46,9 +46,9 @@ src/main.hype:33:5: error: a trait holds functions and associated types alone
 src/main.hype:36:15: error: `@lang` stands on an item of a module, and on an `impl` block of a built-in type
 impl Player { @lang(runtime_start) fn runtime_start() -> u8 { 0 } }
               ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:41:47: error: `absent` is not declared
-impl<X, comptime N: usize> Held<u8> for Array<absent, N> { }
-                                              ^^^^^^
+src/main.hype:41:38: error: `absent` is not declared
+impl<X, N: usize> Held<u8> for Array<absent, N> { }
+                                     ^^^^^^
 src/main.hype:44:31: error: `Held` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 struct Counted { a: Array<u8, Held.M> }
                               ^^^^

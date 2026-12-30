@@ -663,7 +663,7 @@ fn main() {
     shown<\"a&b\">(2).drop()
 }
 
-@cold fn shown<comptime T: &Str>(n: i32) -> i32 {
+@cold fn shown<T: &Str>(n: i32) -> i32 {
     let add = Some(|x: i32| x + n)
     match add.move() {
         Some(add) => add(1),

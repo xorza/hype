@@ -41,7 +41,7 @@ impl<T, U> Pair<T, i32> { fn unused(self: &Self) { } }
 
 comptime WIDE = 2_usize
 
-struct Row<comptime N: usize> { cells: Array<u8, N> }
+struct Row<N: usize> { cells: Array<u8, N> }
 
 impl Row<WIDE> { fn wide(self: &Self) { } }
 

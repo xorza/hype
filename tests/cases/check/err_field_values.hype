@@ -30,7 +30,7 @@ struct Default<T = Array<u8, SMALL>> { value: T }
 
 struct Tree { kids: Array<Tree, WIDE> }
 
-struct Grid<T, comptime N: usize> { cells: Array<T, N> }
+struct Grid<T, N: usize> { cells: Array<T, N> }
 
 trait Show {
     fn show(self: &Self) -> Array<u8, WIDE>

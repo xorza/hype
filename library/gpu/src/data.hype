@@ -369,7 +369,7 @@ impl GpuData for f64 {
     }
 }
 
-impl<T: GpuData, comptime N: usize> GpuData for Array<T, N> {
+impl<T: GpuData, N: usize> GpuData for Array<T, N> {
     fn layout() -> Layout {
         if N == 0 {
             panic("a `GpuData` has no empty array, as a shader has none")

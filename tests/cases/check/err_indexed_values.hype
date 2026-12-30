@@ -37,6 +37,6 @@ fn of_k() { Alias[u8].new() }
 fn of_l() { nope[u8].new() }
 fn of_m() { nope[u8][1](a: 1) }
 fn of_n<T>() { T[0].drop() }
-fn of_o<comptime N: usize>() { N[0].drop() }
+fn of_o<N: usize>() { N[0].drop() }
 impl Pair<u8> { fn of_p() { Self[0].drop() } }
 fn main() { }

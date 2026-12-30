@@ -105,15 +105,15 @@ impl<T> Fixed for Pair<T, T> { }
 impl Fixed for Pair<i32, u8> { }
 
 trait Steps { }
-impl<comptime N: usize> Steps for Pair<Array<i32, N>, u8> { }
+impl<N: usize> Steps for Pair<Array<i32, N>, u8> { }
 impl<T> Steps for Pair<Array<T, 3>, u8> { }
 
-trait Count<comptime N: usize> { }
-impl<comptime N: usize> Count<N> for Pair<u8, bool> { }
+trait Count<N: usize> { }
+impl<N: usize> Count<N> for Pair<u8, bool> { }
 impl<T> Count<7> for Pair<u8, T> { }
 
 trait Repeated { }
-impl<comptime N: usize> Repeated for Pair<Array<i32, N>, Array<u8, N>> { }
+impl<N: usize> Repeated for Pair<Array<i32, N>, Array<u8, N>> { }
 impl Repeated for Pair<Array<i32, 3>, Array<u8, 4>> { }
 
 // An impl for any type overlaps one of every head, whichever comes first, and the first overlapped is told.
