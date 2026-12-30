@@ -3,7 +3,7 @@
 
     library/gpu/tests/numbers.py <hype> <folder> [--without gpu,layers,rays]
 
-The GPU has to have what only some have. Vulkan's validation layer is on, and prints what it finds among what the program says.
+The GPU has to have what only some have. The validation of Vulkan and of Metal is on, and prints what it finds among what the program says.
 """
 
 import difflib
@@ -31,9 +31,14 @@ def main():
         expected.remove("rays: ok")
     environment = dict(os.environ)
     if "layers" not in given.without:
-        environment |= {"VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_validation", "VK_VALIDATION_VALIDATE_SYNC": "1"}
+        environment |= {
+            "VK_INSTANCE_LAYERS": "VK_LAYER_KHRONOS_validation",
+            "VK_VALIDATION_VALIDATE_SYNC": "1",
+            "MTL_DEBUG_LAYER": "1",
+        }
     ran = subprocess.run(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
-    said = ran.stdout.splitlines()
+    # Metal says by itself that its layer is on.
+    said = [line for line in ran.stdout.splitlines() if not line.endswith(" Metal API Validation Enabled")]
     print("\n".join(difflib.unified_diff(expected, said, "expected.txt", "what it says", lineterm="") if said != expected else said))
     if ran.returncode != 0:
         print(f"it ended with {ran.returncode}")

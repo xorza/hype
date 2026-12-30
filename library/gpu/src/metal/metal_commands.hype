@@ -425,7 +425,7 @@ impl MetalCommands {
         self.encoder = Encoder.Closed
     }
 
-    /// Has `encoder` wait for all encoders before it, in what was submitted before too.
+    /// Has `encoder` and all after it wait for all encoders before it, in what was submitted before too.
     unsafe fn wait_for_earlier(self: &mut Self, driver: &MetalDriver, encoder: Id) {
         if self.has_waited {
             return

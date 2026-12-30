@@ -19,7 +19,12 @@ use std.threads.Threads
 struct ScaleRoot { from: Address<u32>, to: Address<u32>, count: u32, factor: u32 }
 
 @derive(Copy, GpuData)
-struct StepRoot { from: Address<u32>, to: Address<u32>, count: u32, rounds: u32 }
+pub struct StepRoot {
+    pub from: Address<u32>,
+    pub to: Address<u32>,
+    pub count: u32,
+    pub rounds: u32,
+}
 
 pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     let scale = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.SCALE_COMP) })?
@@ -188,7 +193,8 @@ fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> 
     same("what is after both", bench.values(&last, 64, 0)?.as_slice(), wants[2].as_slice())
 }
 
-comptime ROUNDS = 200_000_u32
+/// So many take the GPU long.
+pub comptime ROUNDS = 200_000_u32
 
 /// What `step.comp` makes of a number.
 fn stepped(number: u32, rounds: u32) -> u32 {

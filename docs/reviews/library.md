@@ -250,12 +250,15 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 - **What is being composed stays with each system's method of input**, and is not of `Inbox`: each says it in its own words and at its own time, and nothing of it is the same.
 - **ECDSA by a fixed number takes the name of a hash too**, as both paddings of RSA, so a signature names its hash in one way.
 
+## Declined
+
+- **Each pass of what overlaps waits for what came before, on Metal too**, though only the first has a barrier: one holds for [every later encoder of the queue](https://developer.apple.com/documentation/metal/mtl4commandencoder/barrier(afterqueuestages:beforestages:visibilityoptions:)). A dispatch and three passes at once now test it, which fail without the barrier.
+
 ## Batch 11: `window`, `gpu` and `linear`
 
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.
 - [ ] **read** `gpu` `vulkan/recording.hype:123`: `Clear` writes the bits of a float to a picture of integers.
 - [ ] **read** `gpu` `device.hype:179`, `texture.hype:190`, `memory.hype:199`: memory or the table is said to be full while some could be had. One path: collect; submit and wait; end the empty blocks; take a smaller one. `Pools` takes a trait of two functions, so a test needs no GPU.
-- [ ] **open** `gpu` `metal/metal_commands.hype:257`: of what overlaps, only the first pass waits for what came before. A dispatch, then two passes that read what it wrote, under `MTL_DEBUG_LAYER`, which `numbers.py` sets by itself.
 - [ ] **open** `gpu`: with a loader and no driver, `Refused(-9)` for `NoDevice`; over 16,384 draws of one list on Metal; `examples/cube` while its window is resized on Windows, which takes its size from the picture.
 - [ ] `gpu`: what is of another `Device` is refused. `Recording` holds the device, the commands and the recorder, which go together everywhere. `Perspective` asserts its `aspect`.
 - [ ] `gpu` `buffer.hype:113`: a picture is written a byte at a time, by a call each. Time 33 MB against one copy.
