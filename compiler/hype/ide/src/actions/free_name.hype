@@ -1,6 +1,4 @@
 use actions.is_named_in.is_named_in
-use core.iter.Iterator
-use core.string.String
 use sema.program.Program
 use source.location.Location
 

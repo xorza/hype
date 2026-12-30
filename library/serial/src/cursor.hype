@@ -1,9 +1,5 @@
 //! A text that is read from its start to its end.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use read_error.{ReadError, ReadErrorKind}
 

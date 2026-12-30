@@ -1,7 +1,6 @@
 //! A fault of the program, by which a full stack is told, asked one way whichever the system is.
 
 use core.cmp.{max, min}
-use core.panic.panic
 use core.target
 use core.target.Os
 use intrinsics.fault_entry

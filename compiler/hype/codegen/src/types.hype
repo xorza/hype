@@ -1,14 +1,6 @@
 //! The types of what a debugger shows, in the object once each, and those that they name.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use link.object.Object
 use link.types.{Encoding, Field, Tag, Type, TypeKind, Variant}
 use sema.program.Program

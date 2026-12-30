@@ -6,15 +6,9 @@ Package(
 //- src/main.hype
 // A tag that lies in a value the payload cannot take: the size of each kind, and each written,
 // read, matched, changed in place and kept from compile time.
-use core.box.Box
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use core.mem.{replace, size_of}
 use core.ops.Destroy
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use std.out.Out
 
 @derive(Copy, Eq, Show)

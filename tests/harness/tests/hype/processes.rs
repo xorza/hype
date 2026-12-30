@@ -253,8 +253,7 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 }
 
 fn a_program_reads_its_input(asked: Compiler) {
-    const PROGRAM: &str = r#"use core.alloc.Heap
-use std.input.In
+    const PROGRAM: &str = r#"use std.input.In
 use core.io_error.IoError
 use std.out.Out
 
@@ -484,7 +483,6 @@ fn main{Env, Out, Threads}() {
 fn a_large_frame_steps_over_no_guard_page(asked: Compiler) {
     const PROGRAM: &str = r#"
 use core.cmp.{max, min}
-use core.panic.assert
 use std.out.Out
 use std.threads.Threads
 

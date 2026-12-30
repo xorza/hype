@@ -1,8 +1,3 @@
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.vec.Vec
-
 /// What the numbers of a picture mean, as its file says it.
 export enum Color {
     /// [IEC 61966-2-1](https://www.w3.org/TR/css-color-4/#predefined-sRGB), as a program that knows of no other takes every picture to be.

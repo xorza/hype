@@ -2,10 +2,7 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/mod.rs
 
-use core.cmp.Eq
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
-use core.panic.assert
+use core.iter.DoubleEndedIterator
 use webpki.der
 use webpki.error.Error
 use webpki.reader.Reader

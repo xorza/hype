@@ -2,9 +2,6 @@
 Package(name: "corpus.err_args_at_wrong_places")
 //- src/main.hype
 // An argument is held to its parameter also where the call gives what its place, a wrong type, does not say.
-use core.alloc.Heap
-use core.panic.panic
-use core.vec.Vec
 fn gives<T>(it: &T) -> T { panic("") }
 fn slice<T>(it: &[T]) -> T { panic("") }
 fn opt<T>(it: Option<T>) -> T { panic("") }

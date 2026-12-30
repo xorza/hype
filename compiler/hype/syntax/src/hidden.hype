@@ -1,11 +1,5 @@
 //! The characters nobody sees, where a source text holds one.
 
-use core.alloc.Heap
-use core.fmt.Writer
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use source.hidden_char.{BYTE_ORDER_MARK, put_code}
 use std.terminal.width.cells_of
 

@@ -3,8 +3,6 @@ Package(
     name: "corpus.match_references",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.string.String
 use std.out.Out
 struct Vec2 { x: f32, y: f32 }
 enum Either { Is(n: &i32), In(n: &(n: i32)) }

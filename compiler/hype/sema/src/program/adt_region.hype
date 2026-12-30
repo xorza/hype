@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use program.Program
 use program.adt.captures
 use program.ty.{Arg, AssocTy, DynTy, FnTy, TyId}

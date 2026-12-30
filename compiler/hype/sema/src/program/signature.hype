@@ -1,7 +1,4 @@
 use collections.id.Id
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use program.Program
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{PositionsId, TyId, TysId}

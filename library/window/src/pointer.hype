@@ -1,9 +1,5 @@
 //! What a person does with a mouse, a touchpad or a finger, and what the pointer looks like.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 /// A place in a window, in points to the right and down from its upper left corner.
 @derive(Copy, Eq, Show)
 export struct Place { export x: f64, export y: f64 }

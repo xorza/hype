@@ -1,7 +1,6 @@
 //! What each `impl` block is for, and the place of its functions under that.
 
 use collections.id.Run
-use core.panic.panic
 use program.audience.Audience
 use program.def.Def
 use program.error.SemaError

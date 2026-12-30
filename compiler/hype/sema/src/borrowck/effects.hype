@@ -8,10 +8,6 @@ use borrowck.Borrowck
 use borrowck.constraints.TypedPlace
 use borrowck.regions.PlaceRegions
 use borrowck.sources.Sources
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use mir.{ENTRY, Point}
 use mir.lowered.{Given, Implementation}
 use program.Program

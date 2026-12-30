@@ -3,10 +3,6 @@
 @when(test) module
 
 use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, Rank, completion}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
 use core_of_tests.add_core
 use manifest.choice.Chooser
 use parameters.parameters

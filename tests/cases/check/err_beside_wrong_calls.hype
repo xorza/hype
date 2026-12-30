@@ -2,9 +2,6 @@
 Package(name: "corpus.err_beside_wrong_calls")
 //- src/main.hype
 // What is told of a call and of an operand beside what is wrong.
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 
 struct Pair<A, B> { a: A, b: B }
 

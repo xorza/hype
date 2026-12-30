@@ -6,7 +6,6 @@ Package(
 //- src/main.hype
 // A block of the heap freed twice.
 use core.alloc.Alloc
-use core.alloc.Heap
 
 fn main(heap: Heap) {
     let block = heap.alloc(16, 8)

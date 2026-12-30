@@ -2,9 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
 use core.sync.Atomic
 use core.target
 use core.target.Os

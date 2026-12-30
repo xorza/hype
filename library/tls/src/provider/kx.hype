@@ -5,12 +5,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/hybrid.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/mlkem.rs
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
-use core.vec.Vec
 use crypto.{ecdh, mlkem}
 use crypto.ecdh.Curve
 use crypto.mlkem.{DecapsulationKey, SharedKey}

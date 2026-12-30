@@ -21,13 +21,7 @@ use check.statement.let_beside
 use check.walk.Called
 use collections.id.Run
 use collections.list_pool.IdList
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use hir.{
     Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Init, Role,
     is_misread,

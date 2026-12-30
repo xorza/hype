@@ -2,8 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/edwards25519.go
 
-use core.marker.Copy
-use core.panic.panic
 use edwards25519.field.Element
 
 // Point types.

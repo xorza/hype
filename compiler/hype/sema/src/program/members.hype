@@ -1,14 +1,6 @@
 //! What is found by a name in a type, a trait or an impl.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.assert
-use core.set.Set
-use core.vec.Vec
 use program.def.{Def, DefId, DefKind}
 use program.defs.Defs
 use program.impl_block.{ImplId, Owner}

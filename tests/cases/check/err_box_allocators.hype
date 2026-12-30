@@ -3,9 +3,8 @@ Package(name: "corpus.err_box_allocators")
 //- src/main.hype
 // A `Box` is taken as one of a `dyn` where both are of one allocator: that of the place is taken where
 // nothing states it, and one of another is no such `Box`, whether it is given away or not.
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.arena.Arena
-use core.box.Box
 
 trait Told { fn told(self: &Self) -> i32 }
 

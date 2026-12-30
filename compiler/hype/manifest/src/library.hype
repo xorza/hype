@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-
 /// The packages that every other one has and no manifest names, whose text is in the compiler.
 @derive(Copy, Eq)
 export enum Library {

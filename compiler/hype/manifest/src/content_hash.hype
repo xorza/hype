@@ -1,12 +1,4 @@
 use collections.sha256.{DIGEST_LEN, digest}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use std.hex
 
 /// The hash of what a repository holds at one commit, `h2:` and 64 digits: that of the text of its

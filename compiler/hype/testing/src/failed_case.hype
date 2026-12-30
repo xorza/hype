@@ -1,16 +1,10 @@
 //! What is found of a test that fails in one of its cases: which it is, and the least that fails as it does.
 
 use case_search.{CaseSearch, Numbers, Stop, Tried}
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use outcome.{Outcome, Tail}
 use std.clock.{Clock, Duration, Instant}
 use std.process.{Command, Ended, Processes}

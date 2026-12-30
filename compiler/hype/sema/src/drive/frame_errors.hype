@@ -1,10 +1,6 @@
 //! What keeps the frames of a program from being laid out.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.set.Set
-use core.vec.Vec
 use program.Program
 use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}

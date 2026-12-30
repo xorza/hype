@@ -2,7 +2,6 @@
 Package(name: "corpus.err_slot_map_loans")
 //- src/main.hype
 // What reads a map keeps it from being changed.
-use core.alloc.Heap
 use core.side_table.SideTable
 use core.slot_map.SlotMap
 

@@ -1,10 +1,6 @@
 //! What goes out over a connection of HTTP/1.1, message by message.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use error.HttpError
 use h1.head.{Version, put_header, put_headers, put_shown}
 use headers.Headers

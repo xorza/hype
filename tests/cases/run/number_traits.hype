@@ -5,8 +5,7 @@ Package(
 //- src/main.hype
 // A number and a `bool` have the trait of each operator they take, with no impl: generic
 // code runs the operator itself.
-use core.cmp.{Eq, Ord, Ordering}
-use core.marker.Copy
+use core.cmp.Ordering
 use core.ops.{Add, AddAssign, Neg, Rem}
 use std.out.Out
 

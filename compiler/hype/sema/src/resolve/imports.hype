@@ -1,7 +1,5 @@
 //! What each `use` of a module names.
 
-use core.panic.panic
-use core.vec.Vec
 use manifest.library.Library
 use program.cursor.CursorSlot
 use program.error.SemaError

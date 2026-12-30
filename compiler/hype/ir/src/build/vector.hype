@@ -1,7 +1,6 @@
 //! The operations of `core.simd` as instructions, in place of calls of their bodies.
 
 use build.{Building, float, half_vector}
-use core.panic.panic
 use inst.{Class, Op, ValueId}
 use lanes.{Lanes, VectorOp}
 use sema.mir.{Operand, Place}

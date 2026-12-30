@@ -1,10 +1,5 @@
 //! The characters nobody sees, by which a text reads as another than it is.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.panic.assert
-use core.string.String
-
 /// In UTF-8 three bytes.
 export comptime BYTE_ORDER_MARK: char = '\u{feff}'
 

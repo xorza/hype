@@ -1,8 +1,5 @@
 //! Runs each function that takes a secret, with the secret marked.
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use crypto.aead.Aead
 use crypto.aes.gcm.AesGcm
 use crypto.chacha20poly1305.ChaCha20Poly1305

@@ -2,7 +2,6 @@
 Package(name: "corpus.err_beside_errors")
 //- src/main.hype
 // What a program that is wrong once has beside it is checked, and no compiler ends at it.
-use core.iter.Iterator
 use map
 
 // A type with a wrong field, which holds itself by what an `impl` gives.

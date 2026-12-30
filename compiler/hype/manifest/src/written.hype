@@ -3,9 +3,6 @@
 
 use collections.id.Id
 use content_hash.ContentHash
-use core.alloc.Heap
-use core.cmp.Eq
-use core.vec.Vec
 use error.{Form, ManifestError}
 use offered.{About, Cursor, OfferedForm, Offers}
 use reader.{Named, NamedField, Reader}

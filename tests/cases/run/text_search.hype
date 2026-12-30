@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // Where a text or a character is in a text, and what stands around it.
-use core.panic.assert
 
 fn main() {
     let text = "naïve, né 😀 né"

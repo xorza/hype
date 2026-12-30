@@ -1,9 +1,6 @@
 //! Where bytes stood before.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.assert
-use core.vec.Vec
 
 /// The places that have the same hash, the last one first, as far back as a window. A place is its low 32 bits.
 pub struct Chains {

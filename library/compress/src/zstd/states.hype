@@ -1,7 +1,5 @@
 //! The tables of states by which zstd packs numbers, [FSE](https://www.rfc-editor.org/rfc/rfc8878#section-4.1).
 
-use core.marker.Copy
-
 /// What a state gives and which one follows, in one word:
 /// - bits 0 to 7: how many bits are read and added to the next state
 /// - bits 8 to 15: how many are read and added to the number

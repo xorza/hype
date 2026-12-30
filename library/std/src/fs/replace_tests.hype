@@ -2,17 +2,11 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.path.{join, parent}
-use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.{File, FileKind, Fs, OpenMode}
 use fs.tests.{make_empty, names_in, read_whole, write_text}
 use platform.{files, folders}

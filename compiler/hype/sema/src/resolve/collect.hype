@@ -1,9 +1,5 @@
 use collections.bit_set.BitSet
 use collections.id.Run
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use manifest.library.Library
 use program.Program
 use program.builtin.Builtin

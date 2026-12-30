@@ -1,8 +1,6 @@
 //! Values in the memory of the GPU.
 
-use core.marker.Copy
 use core.ops.Destroy
-use core.panic.panic
 use core.slice
 use data.{Address, GpuData}
 use device.{Device, Garbage}

@@ -3,7 +3,6 @@
 use core.cmp.max
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
-use core.panic.assert
 use core.sync.Atomic
 use intrinsics.{heap_alloc, heap_free, start_thread}
 use platform.threads

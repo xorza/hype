@@ -1,7 +1,5 @@
 //! [`xz`](https://tukaani.org/xz/xz-file-format.txt), as in a file `.xz`, of LZMA2 and no other filter.
 
-use core.alloc.Heap
-use core.vec.Vec
 use step.Step
 use unpack_error.UnpackError
 use unpacking.Unpacking

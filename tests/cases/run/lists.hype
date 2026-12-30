@@ -4,13 +4,8 @@ Package(
 )
 //- src/main.hype
 // What a list and a slice are asked, and what an iterator answers of the values left in it.
-use core.alloc.Heap
 use core.{cmp, float}
-use core.cmp.{Eq, Ord, Ordering}
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
+use core.cmp.Ordering
 use std.out.Out
 
 struct Named { rank: i32, name: &Str }

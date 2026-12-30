@@ -1,12 +1,9 @@
 //! The network. What waits is `async`, with no plain twin.
 
 use clock.{Clock, Duration}
-use core.alloc.Heap
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use erased.Erased
 use monitor.Monitor
 use net.address.{Address, Ip}

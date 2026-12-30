@@ -3,7 +3,6 @@
 
 use bodies.{advance, energy, sun_and_planets}
 use bytes.{bytes, sum_of}
-use core.alloc.Heap
 use fannkuch.flips_of
 use fib.fib
 use heap_sort.{heap_sort, unsorted}

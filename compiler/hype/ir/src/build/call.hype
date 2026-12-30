@@ -4,8 +4,6 @@ use build.{Building, bodied, whole}
 use build.wait.{TASK, begin, resume}
 use c_rules.{Way, words}
 use collections.id.Run
-use core.iter.Iterator
-use core.panic.panic
 use error.Unbuilt
 use inst.{Access, Callee, Class, Op, ValueId}
 use leaves.Passed

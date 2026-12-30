@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // The references that a computed value keeps, which a constant that has it inside keeps too. A compiler that
 // looks for each among all is at it for seconds.
-use core.marker.Copy
 use std.out.Out
 
 comptime COUNT: usize = 80_000

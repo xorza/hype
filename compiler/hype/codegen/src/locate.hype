@@ -9,10 +9,6 @@
 use checks.Check
 use collections.groups.Groups
 use collections.id.Id
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use frame.Frame
 use ir.function.{ENTRY, Function}
 use ir.variable.{Bytes, Reach, Variable}

@@ -1,8 +1,5 @@
 //! The impls of a trait, and which one is of given arguments.
 
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.goal.self_arg

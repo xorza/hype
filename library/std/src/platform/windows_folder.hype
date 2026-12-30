@@ -6,8 +6,6 @@
 
 use core.cmp.min
 use core.io_error.IoError
-use core.marker.Copy
-use core.panic.assert
 use core.path.name
 use core.{slice, target}
 use core.target.Os

@@ -1,8 +1,5 @@
 //! How a declaration and its documentation are shown.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.string.String
 use sema.program.Program
 use source.source_file.FileId
 use syntax.ast.Ast

@@ -2,7 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use frame.Caller
 use object.Object
 use parts.FunctionId

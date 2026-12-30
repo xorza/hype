@@ -4,9 +4,6 @@
 
 use build.{Building, Where, variables, whole}
 use collections.id.{NO_RUN, Run}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use function.{BlockId, End, OWN}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM

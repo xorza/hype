@@ -6,12 +6,6 @@ Package(
 // A `dyn` that states its associated types: an iterator behind one, called by hand and by a generic
 // that knows of no `dyn`, one taken as a `dyn` of a trait it builds on, in a `Box`, held in a generic
 // struct, and in a value that is computed.
-use core.alloc.Heap
-use core.box.Box
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use std.out.Out
 
 fn total(it: &mut dyn Iterator<Item = i32>) -> i32 {

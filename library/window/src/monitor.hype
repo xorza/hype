@@ -1,9 +1,5 @@
 //! The monitors there are.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.string.String
 use platform.surface.Pixels
 
 /// Which monitor, as long as it is plugged in.

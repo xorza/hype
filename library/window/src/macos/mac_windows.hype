@@ -2,15 +2,10 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
-use core.box.Box
-use core.iter.Iterator
 use core.mem.replace
 use core.ops.Destroy
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event

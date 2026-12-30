@@ -1,8 +1,6 @@
 //! The terminal of an open `Screen`: what is typed there as bytes, and the way it was before.
 
-use core.cmp.Eq
 use core.io_error.IoError
-use core.marker.Copy
 use core.target
 use core.target.Os
 use platform.contract.Mode

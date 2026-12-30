@@ -1,12 +1,7 @@
 use any_reg.{AnyReg, kind_of}
 use arguments.{ArgLoc, Arguments}
 use collections.id.Run
-use core.alloc.Heap
 use core.cmp.max
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use ir.c_rules.Way
 use ir.function.{BlockId, ENTRY, Function, OWN}
 use ir.inst.{Access, Address, Callee, Class, Op, Operands, Scaled, ValueId}

@@ -1,11 +1,6 @@
 //! The 512 bytes before each file, as [POSIX](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html#tag_20_94_13_06) and
 //! [GNU](https://www.gnu.org/software/tar/manual/html_node/Standard.html) have them.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
-
 pub comptime BLOCK: usize = 512
 
 /// A place in the head, of so many bytes.

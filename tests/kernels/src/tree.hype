@@ -1,8 +1,5 @@
 //! Steps from one place in memory to another, by what is there.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use mixed.mixed
 use std.bench.{Bench, hidden}
 

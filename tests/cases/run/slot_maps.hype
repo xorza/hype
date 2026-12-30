@@ -5,11 +5,9 @@ Package(
 //- src/main.hype
 // Values named by ids, and more about some of them in a table of its own. What both do at their ends is tested where
 // they are written.
-use core.alloc.Heap
 use core.arena.Arena
 use core.side_table.SideTable
 use core.slot_map.{Id, SlotMap}
-use core.string.String
 use std.out.Out
 
 struct Item { name: String, health: i32, holder: Option<Id<Item>> }

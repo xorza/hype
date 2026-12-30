@@ -2,12 +2,6 @@ use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.effort.Effort
 use compress.zstd
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use entry.{Entry, without_end}
 use zip.listed.LINK_MAX
 use zip.written.{Written, write_end}

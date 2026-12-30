@@ -1,8 +1,5 @@
 //! A window, as the program holds it.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use cursor.Cursor
 use file_dialog.FileDialog
 use geometry.Points

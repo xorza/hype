@@ -1,13 +1,6 @@
 //! What a `check` or a `build` takes, which `--metrics` tells.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use sema.program.Program
 use sema.program.program_size.ProgramSize
 use std.clock.{Clock, Duration, Instant}

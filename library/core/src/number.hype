@@ -1,15 +1,9 @@
 //! What every number does, and a number read from its text.
 
-use alloc.Heap
-use cmp.{Eq, Ord}
 use decimal
 use float
-use fmt.Show
 use half.f16_of
-use marker.Copy
 use ops.{Mul, Neg}
-use panic.assert
-use string.String
 
 /// A value read from the whole of a text. Every number has it, given by the language.
 ///

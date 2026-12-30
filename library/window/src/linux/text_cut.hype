@@ -2,10 +2,7 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
 

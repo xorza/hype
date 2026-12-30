@@ -1,10 +1,7 @@
 //! What the server can do, as it tells an editor that starts it.
 
 use client.Client
-use core.alloc.Heap
 use core.ordered_map.OrderedMap
-use core.string.String
-use core.vec.Vec
 use drawn.{COLOR_OPTIONS, SemanticTokensOptions}
 use ide.actions.ACTION_KINDS
 use protocol.action_kind

@@ -1,16 +1,6 @@
 //! The checked bodies of packages, as one program leaves them to another.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.convert.From
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.set.Set
-use core.vec.Vec
 use program.comptime_value.GlobalId
 use program.def.DefId
 use program.instance.{Instance, InstanceId}

@@ -10,7 +10,6 @@ Package(
 use core.io_error.IoError
 use std.fs.{FileKind, Fs}
 use std.out.Out
-use core.panic.assert
 use core.target
 use core.target.Os
 

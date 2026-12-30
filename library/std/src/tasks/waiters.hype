@@ -1,6 +1,5 @@
 //! Tasks that wait in a line, each served in the order it came.
 
-use core.marker.Copy
 use tasks.Stopped
 use tasks.run.end_turn
 use tasks.task.{Caller, Task}

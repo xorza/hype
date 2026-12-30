@@ -2,14 +2,8 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.convert.From
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 
 /// Each value is written after as many zeros as bring it to a multiple of its size, so this starts at a multiple of 8 of a message.
 pub struct Writer { pub bytes: Vec<u8> }

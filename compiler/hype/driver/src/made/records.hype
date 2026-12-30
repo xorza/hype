@@ -1,10 +1,6 @@
 //! What is kept on the disk of what a command made.
 
 use built_program.BuiltFiles
-use core.convert.From
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use sema.program.entry.TestRuns
 use serial.decode.Decode
 use serial.encode.Encode

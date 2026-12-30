@@ -1,11 +1,6 @@
 //! What each format takes for the log of a web server and for a mesh.
 @when(bench) module
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use hon

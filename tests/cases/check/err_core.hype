@@ -5,7 +5,6 @@ Package(name: "corpus.err_core")
 use core.nothing.Thing
 use core.option.Missing
 use core.vec
-use core.vec.Vec
 
 fn held(items: &Vec<u8>) -> usize {
     items.len()

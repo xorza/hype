@@ -1,11 +1,6 @@
 //! The symbols in that of a function: what a debugger shows where it stands in one.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Ord
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use file.{File, put_u32_at}
 use object.Object
 use parts.Function

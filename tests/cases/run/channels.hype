@@ -4,11 +4,7 @@ Package(
 )
 //- src/main.hype
 // Tasks that hand values to each other, and a number of them that changes.
-use core.alloc.Heap
-use core.convert.From
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use std.channel.{Channel, ChannelError}
 use std.clock.Duration
 use std.out.Out

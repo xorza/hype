@@ -4,11 +4,7 @@ Package(
 )
 //- src/main.hype
 //! Types in `< >` after a name, and `<` and `>` between values.
-use core.alloc.Heap
-use core.marker.Copy
 use core.mem.size_of
-use core.panic.assert
-use core.vec.Vec
 use shapes
 use std.out.Out
 
@@ -100,7 +96,6 @@ fn main{Out}(heap: Heap) {
 }
 //- src/shapes.hype
 //! Another module's.
-use core.marker.Copy
 use core.ops.Add
 
 pub fn plus<T: Add<T, Output = T> + Copy + Of, comptime N: i32>(x: T) -> T {

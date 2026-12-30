@@ -1,10 +1,5 @@
 //! What every check needs: to run commands to their end, and to compare.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.panic.panic
-use core.vec.Vec
 use gpu.buffer.{Buffer, BufferOptions}
 use gpu.commands.{Commands, Region}
 use gpu.data.GpuData

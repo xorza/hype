@@ -2,10 +2,6 @@
 //! `library/tls/tests/timing.py`.
 
 use common_state.{CommonState, Side}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 use crypto.mlkem
 use crypto.subtle.constant_time_compare
 use enums.{ContentType, ProtocolVersion}

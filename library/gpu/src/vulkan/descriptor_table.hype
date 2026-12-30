@@ -1,6 +1,5 @@
 //! The descriptor set by which shaders find every texture and sampler.
 
-use core.marker.Copy
 use gpu_error.{GpuError, check}
 use pipeline.Compare
 use platform.vulkan

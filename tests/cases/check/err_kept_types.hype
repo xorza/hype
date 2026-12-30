@@ -3,7 +3,6 @@ Package(name: "corpus.err_kept_types")
 //- src/main.hype
 // Of a type with a name that is wrong itself, or of a default, that a header names a value by it is not told
 // too; that it names an associated type is.
-use core.iter.Iterator
 
 comptime WIDE = 3_usize
 comptime Row = Array<u8, WIDE>

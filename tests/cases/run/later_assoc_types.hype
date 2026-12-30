@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // A call that asks for a type of a trait whose implementer is known by a later line alone.
-use core.alloc.Heap
-use core.vec.Vec
 use std.out.Out
 
 trait Holds {

@@ -10,8 +10,6 @@ use check.fit.known
 use check.flow.LoopFrame
 use check.literal.{constant, usize_constant}
 use check.place.{box_get, field_of, place, through_references}
-use core.marker.Copy
-use core.panic.panic
 use hir.{BindingId, Expr, ExprId}
 use program.adt.field
 use program.error.SemaError

@@ -1,8 +1,6 @@
 use collections.table.Table
-use core.alloc.Heap
 use core.iter.DoubleEndedIterator
 use core.mem.replace
-use core.vec.Vec
 use function.{Block, BlockId, ENTRY, Function}
 
 /// Puts the blocks of a function in order again, after its ends were changed.

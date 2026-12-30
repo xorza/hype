@@ -1,9 +1,5 @@
 //! What the server says: the messages, and the parts that more than one of them has.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.panic.panic
-use core.string.String
 use framing.write_message
 use ide.text_edit.TextEdit
 use position.{Encoding, Range, range}

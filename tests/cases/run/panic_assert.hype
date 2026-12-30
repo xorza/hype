@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // An `assert` that does not hold is where the program calls it.
-use core.panic.assert
 
 fn main() {
     let two = 2_i32

@@ -1,12 +1,7 @@
 //! What a program asks of its files, counted.
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in, read_whole, write_text}
 use random.Random

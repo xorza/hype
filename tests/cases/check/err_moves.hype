@@ -1,8 +1,6 @@
 //- package.hon
 Package(name: "corpus.err_moves")
 //- src/main.hype
-use core.marker.Copy
-
 struct Pack { weight: u32 }
 struct Player { hp: i32, pack: Pack }
 struct Wrap { inner: Player }

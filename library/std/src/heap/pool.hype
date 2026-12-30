@@ -1,11 +1,8 @@
 //! A pool cuts blocks up to 4 KiB from 64 KiB runs. Empty runs and larger blocks up to 1 MiB
 //! share one limit on the bytes kept for reuse.
 
-use core.alloc.Heap
 use core.cmp.max
 use core.mem.size_of
-use core.panic.{assert, panic}
-use core.vec.Vec
 use platform.memory
 
 /// What maps pages and unmaps them: a system, or a test.

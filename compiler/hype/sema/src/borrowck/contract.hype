@@ -6,13 +6,7 @@ use borrowck.same_regions.Same
 use collections.bit_set.BitSet
 use collections.groups.Groups
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
+use core.cmp.min
 use drive.check
 use program.Program
 use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}

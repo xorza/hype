@@ -1,6 +1,5 @@
 //! Whether a `dyn` a program writes is of a trait that has one, and states types that its trait takes.
 
-use core.vec.Vec
 use program.def.Parent
 use program.error.SemaError
 use program.error.trait_error.TraitError

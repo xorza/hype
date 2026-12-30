@@ -1,6 +1,4 @@
-use core.alloc.Heap
 use core.cmp.max
-use core.vec.Vec
 use jpeg.transform.Steps
 
 /// The size of a picture and what it is made of, by [B.2.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard.

@@ -2,11 +2,8 @@
 
 use channel.Channel
 use clock.{Clock, Duration, Instant}
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use core.ordered_map.OrderedMap
-use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased

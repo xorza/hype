@@ -1,7 +1,5 @@
 //! What the type of a file was made of.
 
-use core.alloc.Heap
-use core.vec.Vec
 use decode.Decode
 use packed.byte_source.ByteSource
 use read_error.{ReadError, ReadErrorKind}

@@ -1,6 +1,5 @@
 //! A thread that runs tasks: those that are ready of its own, then half of another's, then it waits.
 
-use core.panic.assert
 use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased

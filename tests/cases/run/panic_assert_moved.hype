@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // A side that is given away is shown too, as it is given to the comparison alone.
-use core.panic.assert
 
 fn main() {
     let two = 2_i64

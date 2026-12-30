@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // A range past the last of a `Vec`.
-use core.alloc.Heap
-use core.vec.Vec
 use std.out.Out
 
 fn main{Out}(heap: Heap) {

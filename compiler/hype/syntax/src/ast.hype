@@ -3,13 +3,6 @@
 use collections.id.Run
 use collections.list_pool.ListPool
 use collections.table.Ids
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use error.{SyntaxError, SyntaxErrorKind}
 use node.{Node, NodeId, NodeList, Visibility}
 use parser.Parser

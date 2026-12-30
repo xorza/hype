@@ -4,7 +4,6 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/hmac/hmac.go
 
 use core.mem.Secret
-use core.panic.assert
 use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
 use sha256
 use subtle.constant_time_compare

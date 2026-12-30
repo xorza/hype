@@ -1,13 +1,6 @@
 //! What may be written in a manifest where a cursor stands. It goes by the tokens, as a file that is being written has seldom
 //! a whole tree, and by the structs that the files are read as.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use files.{Package, Workspace}
 use package.MANIFEST_FILE
 use source.span.Span

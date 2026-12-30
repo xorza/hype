@@ -1,12 +1,4 @@
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use error.Form
 use reader.Reader
 use syntax.node.NodeId

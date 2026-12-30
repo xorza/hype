@@ -3,9 +3,6 @@
 use add_run.Wanted
 use args.commands.Commands
 use command.{Command, Dump, Formatted, about, folder, target, text, texts}
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use format_run.FormatMode
 use manifest.release.{At, CommitId}
 use manifest.repository.Repository

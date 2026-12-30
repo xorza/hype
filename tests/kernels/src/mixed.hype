@@ -1,7 +1,5 @@
 //! Numbers in no order, the same each time.
 
-use core.panic.assert
-
 /// The number after `state`, which is not 0, by [xorshift64*](https://vigna.di.unimi.it/ftp/papers/xorshift.pdf) with no product.
 pub fn mixed(state: u64) -> u64 {
     mut next = state

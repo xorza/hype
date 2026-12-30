@@ -1,14 +1,9 @@
 //! One run of a test, in a process of its own.
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.{Copy, Sync}
+use core.marker.Sync
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use outcome.{Outcome, Tail}
 use packages.child.end
 use std.clock.{Clock, Instant}

@@ -1,6 +1,5 @@
 //! How a program ends whose `main` returns an error.
 
-use core.fmt.Show
 use core.text_buffer.show_buffered
 use platform.terminal
 

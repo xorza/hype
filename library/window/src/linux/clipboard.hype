@@ -3,13 +3,10 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.cmp.min
 use core.deque.Deque
 use core.{mem, target}
-use core.string.String
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use linux.offer.{KINDS, Offer}
 use linux.pipe.{End, File, Reading, TURN_LEN, is_later}

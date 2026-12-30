@@ -5,13 +5,8 @@ use allocate.Allocator
 use any_reg.AnyReg
 use check_plan.{Fault, check}
 use collections.id.{Run, items_of}
-use core.alloc.Heap
 use core.cmp.max
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use draft.{Chosen, Draft, chosen}
 use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Class, Cond, Op, ValueId}

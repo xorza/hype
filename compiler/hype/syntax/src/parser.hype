@@ -1,13 +1,8 @@
 //! Tokens to a tree.
 
 use ast.{Ast, Unreadable}
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use error.{DEPTH_MAX, Expected, HEIGHT_MAX, SyntaxError, SyntaxErrorKind}
 use node.{
     Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,

@@ -2,14 +2,8 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/server_name.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.{Hash, Hasher}
-use core.marker.Copy
+use core.hash.Hasher
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use std.net.address.Ip
 
 /// Encodes ways a client can know the expected name of the server.

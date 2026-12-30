@@ -6,9 +6,6 @@ Package(
 //- src/main.hype
 // How many bytes a run takes, by what it holds while it waits. A `Large` is lent: its address is given to the run,
 // which keeps the 8 bytes of it only where it is read after a wait.
-use core.alloc.Heap
-use core.box.Box
-use core.marker.Copy
 use std.out.Out
 
 @intrinsic

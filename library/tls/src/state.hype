@@ -6,7 +6,6 @@ use certificate_error.CertificateError
 use client.common.{AwaitedVerdict, Sessions}
 use client.hs.ClientState
 use common_state.CommonState
-use core.panic.unreachable
 use error.Error
 use msgs.message.Message
 use server.hs.ServerState

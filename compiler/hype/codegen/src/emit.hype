@@ -1,10 +1,6 @@
 use checks.Checks
 use code.Label
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}

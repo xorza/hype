@@ -1,6 +1,6 @@
 //! Memory given back at once.
 
-use alloc.{Alloc, Heap}
+use alloc.Alloc
 use cmp.{max, min}
 use marker.Send
 use mem.{align_of, size_of}

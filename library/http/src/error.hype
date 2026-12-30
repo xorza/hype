@@ -1,10 +1,5 @@
 //! Why a request, or its answer, did not come through.
 
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.{assert, unreachable}
 use status.Status
 use std.channel.ChannelError
 use std.net.net_error.NetError

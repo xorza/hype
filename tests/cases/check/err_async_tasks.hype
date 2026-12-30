@@ -4,9 +4,7 @@ Package(
 )
 //- src/main.hype
 // What goes into a task goes to another thread, and what is made in it is not asked.
-use core.alloc.Heap
 use core.arena.Arena
-use core.box.Box
 use core.sync.Mutex
 use std.channel.Channel
 use std.clock.Duration

@@ -2,13 +2,8 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 
 comptime CP_UTF8 = 65001_u32
 

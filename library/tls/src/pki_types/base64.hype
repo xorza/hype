@@ -2,10 +2,6 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/base64.rs
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
-
 /// Decode base64 `input`, writing the result into `output`, and give how many bytes they are.
 ///
 /// `input` is treated as secret, so efforts are made to avoid branching or indexing on its bytes. What characters there are and

@@ -2,15 +2,8 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use linux.bus.reader.Reader
 use linux.bus.writer.{Writer, shown}
 

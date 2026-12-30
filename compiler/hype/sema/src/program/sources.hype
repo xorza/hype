@@ -1,11 +1,7 @@
 //! What a program is read from: its files, and the modules and the packages they make.
 
 use collections.table.{SideTable, Table}
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
-use core.map.Map
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.iter.IntoIterator
 use manifest.library.Library
 use manifest.workspace.Workspace
 use program.def.DefId

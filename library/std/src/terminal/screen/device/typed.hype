@@ -1,8 +1,5 @@
 //! What is typed at a console of Windows, by the events that it gives. It asks nothing of the system, so its tests run on any.
 
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
 use platform.console_text.{is_first, write_characters}
 
 comptime KEY_EVENT = 1_u32

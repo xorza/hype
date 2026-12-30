@@ -1,11 +1,9 @@
 //! A growing list whose values never move, for the containers of `core` that grow with no pause.
 
-use alloc.{Alloc, Heap, free_room}
-use iter.Iterator
+use alloc.{Alloc, free_room}
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
 use ops.{Destroy, Index, IndexMut}
-use panic.{assert, unreachable}
 
 /// The number of the first value, and how many the first run has room for. Each run has room for twice as many
 /// as the one before it, so the highest bit of a value's number says its run, and the bits below its place there.

@@ -6,10 +6,6 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/bigmod/nat.go
 
 use bits.{add_64, sub_64}
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use std.bench.Bench
 use test_data.{hex, some, unhex}
 

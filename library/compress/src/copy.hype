@@ -1,7 +1,6 @@
 //! Bytes read, copied and compared several at a time.
 
 use core.cmp.min
-use core.panic.assert
 use core.simd.Simd
 
 /// How many bytes have to stand before and after those that are read, of any value, as several are read at a time.

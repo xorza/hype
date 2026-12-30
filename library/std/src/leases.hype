@@ -1,12 +1,9 @@
 //! What is kept open and used by several at once.
 
-use core.alloc.{Alloc, Heap}
-use core.cmp.Ord
+use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
-use core.panic.{assert, panic}
 use core.sync.Mutex
-use core.vec.Vec
 
 /// Values that must be closed, as the connections of a client, kept behind a `&` for whoever needs one. A `Lease` is the use
 /// of a value, by one or by several, and it stays where it is until none has one.

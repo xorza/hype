@@ -1,10 +1,5 @@
 //! Why there are no windows.
 
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-
 @derive(Copy, Eq)
 @non_exhaustive
 export enum DesktopError {

@@ -1,11 +1,6 @@
 use archive_error.{ArchiveError, Unsupported}
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem
-use core.string.String
-use core.vec.Vec
 use entry.{Entry, EntryKind, text_of, without_end}
 use std.time.Time
 use tar.extended.Extended

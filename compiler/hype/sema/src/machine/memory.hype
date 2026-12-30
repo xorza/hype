@@ -2,13 +2,9 @@
 
 use collections.id.Run
 use collections.table.Table
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.map.Map
+use core.iter.DoubleEndedIterator
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use machine.allocation.{Allocation, AllocationId, Buffer, Mark, POINTER_SIZE, Slot, SlotId}
 use machine.pointer.{Base, Pointer}
 use machine.stack.{Full, Stack}

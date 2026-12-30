@@ -1,8 +1,4 @@
 use collections.id.Id
-use core.cmp.Eq
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.{note, text_at, told}

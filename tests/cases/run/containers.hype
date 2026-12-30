@@ -6,12 +6,10 @@ Package(
 //- src/main.hype
 // The library's containers: a `Vec` grows past its room, gives its values back, lends them
 // and ends each once; a `String` appends; an `Arena` holds what several of them ask for.
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.arena.Arena
 use core.mem.size_of
 use core.ops.Destroy
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function

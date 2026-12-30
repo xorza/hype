@@ -4,10 +4,7 @@ Package(
 )
 //- src/main.hype
 // What the values of numbers have beside the operators: computed as the program runs, and before.
-use core.alloc.Heap
 use core.float.{f32_bits, f64_bits, f64_of}
-use core.panic.assert
-use core.string.String
 use std.out.Out
 
 /// A number that is not known before the program runs.

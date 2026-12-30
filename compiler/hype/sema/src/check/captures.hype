@@ -7,12 +7,7 @@ use check.expect.{Reach, Use}
 use check.fit.{allowed, taken}
 use check.pending.{OpenEnv, PutOffQuestion, Question}
 use check.resolved.resolved
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId}
 use program.closures.ClosureEffect
 use program.error.SemaError

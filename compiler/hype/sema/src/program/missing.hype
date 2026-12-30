@@ -1,10 +1,5 @@
 //! What is not written where the check finds an error by that, for an editor that offers to write it.
 
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.diagnostics.broken_names

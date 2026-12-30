@@ -1,13 +1,6 @@
 //! The authorities that a program lists by itself.
 
 use certificate_error.CertificateError
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
 use msgs.handshake.{CertificateChain, DistinguishedName}
 use pki_types.pem.{Error, SectionKind, SliceIter}

@@ -1,14 +1,7 @@
 //! What a package is named by in the cache: a hash of all that a check of it reads.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.path.join
-use core.string.String
-use core.vec.Vec
 use link.identity.ID_LEN
 use manifest.library.Library
 use manifest.package_option.SetOptions

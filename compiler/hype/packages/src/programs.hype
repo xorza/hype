@@ -1,10 +1,5 @@
 //! The programs among the packages that a command takes, and the names of their executables.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use listed_fs.ListedFs
 use load_error.LoadError
 use package_files.has_program

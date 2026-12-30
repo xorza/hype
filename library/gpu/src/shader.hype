@@ -1,8 +1,5 @@
 //! What the GPU runs for a pipeline.
 
-use core.marker.Copy
-use core.panic.panic
-
 comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
 comptime HEADER_LEN = 5_usize

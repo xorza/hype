@@ -1,6 +1,5 @@
 //! Written by `library/platform/scripts/vulkan.py`: not to be changed by hand.
 
-use core.alloc.Heap
 use layout.print_layout
 use platform.vulkan
 use std.out.Out

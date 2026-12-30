@@ -1,7 +1,6 @@
 //! A number as the sum of two floats, the second below the last place of the first.
 
 use float.f64_bits
-use marker.Copy
 
 @derive(Copy)
 pub struct Pair { pub high: f64, pub low: f64 }

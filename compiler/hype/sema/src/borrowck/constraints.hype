@@ -4,11 +4,6 @@ use borrowck.checked_body.CheckedBody
 use borrowck.regions.{CONSTANT, PlaceRegions, RegionId, Regions}
 use collections.id.Id
 use collections.table.Table
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.Borrow
 use mir.{LocalId, Place, Point, Projection}
 use program.adt.{captures, variant_field_index}

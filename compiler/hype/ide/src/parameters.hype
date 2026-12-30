@@ -1,7 +1,5 @@
 //! What a call that is written takes.
 
-use core.string.String
-use core.vec.Vec
 use declared_text.{docs_of, docs_text}
 use names.{def_of, definitions, named}
 use one_line.in_one_line

@@ -1,12 +1,6 @@
 //! What a function in the form does, an instruction at a time.
 
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use function.{Origin, Slot}
 use lanes.{Lanes, VectorOp}
 use name.Name

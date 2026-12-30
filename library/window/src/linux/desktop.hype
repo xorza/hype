@@ -2,16 +2,10 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.box.Box
 use core.cmp.min
-use core.iter.Iterator
 use core.{mem, target}
 use core.ops.Destroy
-use core.panic.{assert, panic}
-use core.string.String
 use core.target.Os
-use core.vec.Vec
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event

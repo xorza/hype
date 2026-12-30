@@ -1,9 +1,5 @@
 //! Values that are written as JSON.
 
-use core.alloc.Heap
-use core.fmt.Show
-use core.iter.Iterator
-use core.string.String
 use json.NotFinite
 use json.value.Json
 use layout.Layout

@@ -1,7 +1,5 @@
 //! What has one name over a whole program.
 
-use core.set.Set
-use core.vec.Vec
 use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}

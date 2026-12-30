@@ -182,7 +182,6 @@ def jpeg_suite(folder):
     print("""//! JPEG files, by `scripts/test_data.py`: `cjpeg` of libjpeg-turbo wrote them, and each is to be what its `djpeg` makes of it.
 @when(test) module
 
-use core.marker.Copy
 use suite.Case
 
 /// A picture of PngSuite, and the Adler-32 of the file that `cjpeg -baseline -optimize` makes of it.

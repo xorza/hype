@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
 use core.target
 use core.target.Os
 use layout.print_layout

@@ -1,10 +1,6 @@
 //! The numbers of a value whose type nothing in it states.
 
 use code.Code
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use hir.{Expr, ExprId}
 use program.def.DefId
 use program.ty.{Arg, TyId}

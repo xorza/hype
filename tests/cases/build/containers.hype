@@ -4,12 +4,8 @@ Package(
 )
 //- src/main.hype
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.
-use core.alloc.Heap
 use core.arena.Arena
-use core.iter.Iterator
 use core.mem.size_of
-use core.string.String
-use core.vec.Vec
 
 @must_close
 struct File { fd: i32 }

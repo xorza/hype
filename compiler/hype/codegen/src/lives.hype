@@ -1,9 +1,6 @@
 use collections.groups.Groups
 use collections.id.items_of
-use core.alloc.Heap
 use core.cmp.max
-use core.marker.Copy
-use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.ValueId
 use ir.preds.Preds

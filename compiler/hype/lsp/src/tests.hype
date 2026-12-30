@@ -2,11 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
 use messages.{ask, ask_as, ask_at, change, open, result, search, start, tell}

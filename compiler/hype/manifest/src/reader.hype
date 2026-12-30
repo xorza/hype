@@ -1,9 +1,4 @@
 use collections.interner.StrInterner
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use error.{Form, ManifestError}
 use source.span.Span
 use syntax.ast.Ast

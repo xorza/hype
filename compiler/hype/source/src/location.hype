@@ -1,9 +1,6 @@
 //! Places in the files of a program.
 
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.Show
-use core.hash.Hash
-use core.marker.Copy
+use core.cmp.Ordering
 use source_file.FileId
 use span.Span
 

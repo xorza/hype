@@ -4,10 +4,6 @@ Package(
 )
 //- src/main.hype
 // A returned value is held to what the function's `Option` or `Result` holds, and wrapped then.
-use core.alloc.Heap
-use core.box.Box
-use core.fmt.Show
-use core.iter.Iterator
 use core.marker.Sync
 use std.out.Out
 trait Shape {

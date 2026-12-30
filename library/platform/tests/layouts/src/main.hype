@@ -1,5 +1,4 @@
 // Prints how each struct that `hype.platform` declares lies in memory, for `layouts.py`.
-use core.alloc.Heap
 use core.target
 use core.target.Os
 use layout.print_layout

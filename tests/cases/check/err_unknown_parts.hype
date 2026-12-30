@@ -2,10 +2,6 @@
 Package(name: "corpus.err_unknown_parts")
 //- src/main.hype
 // What is wrong with a type is told of once, where it is written, and a body that has a value of it says nothing more.
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
-use core.vec.Vec
 
 struct Small { code: i32 }
 struct Big { code: i32 }

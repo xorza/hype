@@ -1,9 +1,6 @@
 //! The bounds of every definition and block, and what each trait builds on.
 
 use collections.id.Run
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind, Parent}

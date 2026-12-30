@@ -3,13 +3,9 @@
 use built_program.{BuiltFiles, BuiltProgram}
 use codegen.compile.compile
 use codegen.error.CodegenError
-use core.alloc.Heap
 use core.io_error.IoError
 use core.mem.replace
-use core.panic.{assert, panic}
 use core.path
-use core.string.String
-use core.vec.Vec
 use host.host
 use ir.forms.Forms
 use ir.program.Functions

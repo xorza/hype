@@ -4,10 +4,6 @@ Package(
 )
 //- src/main.hype
 // `return`, `?` and `fail` leave the closure they are written in, and the function around it goes on.
-use core.alloc.Heap
-use core.convert.From
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 enum ReadError { Empty, Negative(value: i64) }

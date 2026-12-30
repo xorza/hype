@@ -1,6 +1,5 @@
 //! That no two impls are of one type, and that each stands where its trait or its type does.
 
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.SemaError

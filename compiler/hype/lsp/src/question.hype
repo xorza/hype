@@ -5,10 +5,6 @@ use asked.{
     OfSearch, PickedAction, TextDocument, params,
 }
 use checked.{Checked, Reach}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.string.String
-use core.vec.Vec
 use documents.Documents
 use drawn.{drawn_colors, drawn_hints}
 use ide.actions.{ActionKind, actions}

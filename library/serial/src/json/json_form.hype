@@ -1,7 +1,3 @@
-use core.alloc.Heap
-use core.fmt.Writer
-use core.panic.panic
-use core.string.String
 use encode.Encode
 use json
 use layout.Layout

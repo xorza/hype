@@ -1,6 +1,5 @@
 //! What a file of a zip says beside its head, each under a number of its own.
 
-use core.marker.Copy
 use std.time.Time
 use zip.number.number
 

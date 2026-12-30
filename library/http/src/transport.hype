@@ -1,9 +1,6 @@
 //! What a connection's bytes go over.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.vec.Vec
 use error.HttpError
 use pace.Pace
 use std.clock.{Clock, Duration}

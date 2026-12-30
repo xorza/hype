@@ -1,7 +1,6 @@
 //! What a struct, an enum and a tuple are made of.
 
 use collections.id.{Run, items_of}
-use core.panic.panic
 use program.{Program, adt}
 use program.def.{DefId, DefKind}
 use program.field.Field

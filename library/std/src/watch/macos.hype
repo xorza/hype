@@ -2,12 +2,8 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
-use core.convert.From
-use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.{slice, target}
-use core.string.String
 use core.sync.Mutex
 use core.target.Os
 use platform.{c, memory, posix}

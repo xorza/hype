@@ -1,7 +1,6 @@
 //! What each row was made smaller by, by [9.2](https://www.w3.org/TR/png-3/#9Filter-types).
 
 use core.cmp.min
-use core.panic.assert
 use core.simd.Simd
 
 /// How many bytes each of the rows has after its last, which are read and written with it.

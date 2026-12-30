@@ -3,13 +3,8 @@
 //! seconds from 1970 and in nanoseconds past that. A certificate is in base 16, several are parted by commas, and `-` is none. The
 //! answer is `Ok`, the name of the error, or `error` where a certificate has an odd number of digits.
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
 use core.number.Parse
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use std.hex
 use std.input.In
 use std.out.Out

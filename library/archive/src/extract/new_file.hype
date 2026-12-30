@@ -1,5 +1,3 @@
-use core.alloc.Heap
-use core.string.String
 use extract_error.ExtractError
 use std.fs.{File, Fs}
 use std.time.Time

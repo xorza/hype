@@ -2,8 +2,6 @@
 //! that goes into another grows by it.
 
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
-use core.vec.Vec
 use function.{Block, BlockId, End, Function, Origin}
 use halves.Halves
 use inst.{Class, Cond, Inst, Op, Test, ValueId}

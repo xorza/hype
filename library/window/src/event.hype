@@ -1,9 +1,5 @@
 //! What a program is told of.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.string.String
-use core.vec.Vec
 use keyboard.{KeyPress, Modifiers}
 use pad.{PadAxis, PadButton, PadId}
 use platform.surface.Pixels

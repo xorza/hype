@@ -1,9 +1,5 @@
-use core.cmp.{Eq, min}
+use core.cmp.min
 use core.float.{f32_bits, f64_bits, f64_of}
-use core.fmt.Show
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, float_of, half, int}
 use value.nan.one_nan

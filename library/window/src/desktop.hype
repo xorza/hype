@@ -1,8 +1,5 @@
 //! The effect by which a program has windows.
 
-use core.alloc.Heap
-use core.box.Box
-use core.convert.From
 use desktop_error.DesktopError
 use session.Session
 use system

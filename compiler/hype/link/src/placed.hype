@@ -1,11 +1,7 @@
 //! Where the code and the data of an object are in memory, and each address written into them.
 
 use collections.id.items_of
-use core.alloc.Heap
 use core.cmp.max
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, put_u64_at, u32_at}
 use object.Object

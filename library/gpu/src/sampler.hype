@@ -1,7 +1,5 @@
 //! How a shader reads between the pixels of a texture, and past its edge.
 
-use core.cmp.Eq
-use core.marker.Copy
 use data.GpuData
 use device.Device
 use gpu_error.GpuError

@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // A network that a package makes, by what the library exports alone.
-use core.alloc.Heap
-use core.vec.Vec
 use std.net.Net
 use std.net.address.{Address, Ip}
 use std.net.keep_alive.KeepAlive

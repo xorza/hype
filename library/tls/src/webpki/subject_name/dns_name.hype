@@ -2,9 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/dns_name.rs
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.panic
 use server_name.DnsName
 use webpki.error.Error
 use webpki.reader.Reader

@@ -1,9 +1,5 @@
 //! Where a value comes from, piece by piece.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.string.String
 use json.value.Json
 use name.{Names, TypeName}
 use read_error.{ReadError, ReadErrorKind}

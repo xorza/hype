@@ -3,12 +3,8 @@
 @when(target.os == Os.Macos) module
 
 use commands.Targets
-use core.iter.Iterator
-use core.marker.Copy
 use core.{mem, target}
-use core.panic.unreachable
 use core.target.Os
-use core.vec.Vec
 use driver.{CommandsHandle, PassPart, RecorderHandles}
 use gpu_error.GpuError
 use metal.indirect_draws.IndirectDraws

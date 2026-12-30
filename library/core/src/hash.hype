@@ -1,8 +1,6 @@
 //! A number made of a value, by which a `Map` finds it.
 
 use intrinsics.copy_bytes
-use marker.Copy
-use panic.assert
 
 /// What a value is made one number by: rustc's [FxHash](https://github.com/rust-lang/rustc-hash)
 /// of its first form, which is fast, and no defence against keys someone chose to be slow. A `Map` that

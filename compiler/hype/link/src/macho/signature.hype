@@ -1,10 +1,7 @@
 //! The signature of the executable, which the system asks for before it runs it.
 
 use collections.sha256.{DIGEST_LEN, digest}
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.assert
-use core.vec.Vec
 use file.{File, next_multiple}
 use macho.commands.bits_of
 use std.threads.Threads

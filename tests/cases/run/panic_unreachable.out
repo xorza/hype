@@ -3,5 +3,5 @@ none
 3
 1.0
 --- stderr
-src/main.hype:12:14: panic: reached unreachable code
+src/main.hype:11:14: panic: reached unreachable code
 --- status 101

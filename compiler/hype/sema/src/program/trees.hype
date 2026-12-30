@@ -1,8 +1,4 @@
-use core.alloc.Heap
-use core.map.Map
 use core.mem.replace
-use core.panic.assert
-use core.string.String
 use drive.check
 use program.Program
 use program.tests.{empty_program, rendered}

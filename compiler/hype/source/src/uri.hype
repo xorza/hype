@@ -1,8 +1,5 @@
 //! The names an editor has for files, `file:///a/b%20c.hype`.
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
 use std.percent

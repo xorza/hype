@@ -3,8 +3,6 @@
 @when(test) module
 
 use collections.id.Id
-use core.alloc.Heap
-use core.panic.panic
 use ir.function.{BlockId, End, Function, Origin}
 use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
 use machine.Machine

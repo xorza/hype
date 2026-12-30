@@ -8,7 +8,6 @@ use aarch64.reg.{FP, LR, X0, X1, X19, X2, X20, X5, X9}
 use aarch64.runtime.{linux, macos}
 use any_reg.AnyReg
 use collections.id.Id
-use core.panic.panic
 use extension.Extension
 use machine.{Machine, Mem, Start}
 use names.{Named, Names}

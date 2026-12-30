@@ -5,8 +5,6 @@
 @when(target.os == Os.Linux) module
 
 use core.cmp.min
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.{ptr, slice, target}
 use core.target.Os
 use linux.wayland_protocol.{Object, WlRegistry}

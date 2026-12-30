@@ -4,11 +4,6 @@
 
 use collections.interner.StrInterner
 use content_hash.ContentHash
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use dependency.{Source, StatedBy}
 use error.{Form, ManifestError}
 use package.Manifest

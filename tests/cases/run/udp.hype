@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // Messages over UDP, between sockets of the program's own on one machine, where none is lost.
-use core.alloc.Heap
-use core.fmt.Show
-use core.vec.Vec
 use std.clock.Duration
 use std.net.{Net, UdpSocket}
 use std.net.address.{Address, Ip}

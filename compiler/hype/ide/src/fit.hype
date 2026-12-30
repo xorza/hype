@@ -1,11 +1,5 @@
 //! How well a name has the letters that are asked for.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-
 /// How a name has the letters asked for, the best first.
 @derive(Copy, Eq, Show)
 pub enum Fit {

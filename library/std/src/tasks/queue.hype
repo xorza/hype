@@ -1,10 +1,7 @@
 //! The tasks that are ready to go on, first come first served.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
 use core.ptr.{dangling, from_address}
-use core.vec.Vec
 use erased.Erased
 use tasks.task.Task
 

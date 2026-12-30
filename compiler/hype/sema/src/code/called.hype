@@ -4,10 +4,6 @@ use code.Code
 use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
 use collections.id.items_of
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use hir.{BindingId, ExprId}
 use program.Program
 use program.def.{DefId, DefKind}

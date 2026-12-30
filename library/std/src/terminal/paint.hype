@@ -1,12 +1,5 @@
 //! Text in color, or without where nobody sees it.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use terminal.color.{Code, Color}
 use terminal.colors.Colors
 

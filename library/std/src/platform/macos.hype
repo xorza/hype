@@ -3,11 +3,9 @@
 @when(target.os == Os.Macos) module
 
 use core.io_error.IoError
-use core.panic.assert
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.FileInfo
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}

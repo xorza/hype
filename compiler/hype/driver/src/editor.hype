@@ -1,11 +1,6 @@
 //! What the server of an editor asks of the disk. `reader` is the editor's.
 
-use core.alloc.Heap
-use core.map.Map
 use core.path.{join, name, parent}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed

@@ -3,9 +3,6 @@ use check.effects.InForce
 use check.named_effects.AskedEffect
 use check.pattern.{OrFrame, OrName, PatName}
 use collections.id.Run
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use hir.{Arm, ExprId, Init, PatId}
 use program.ty.{Arg, TupleField, TyId}
 use syntax.node.NodeId

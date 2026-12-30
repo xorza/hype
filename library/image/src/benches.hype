@@ -2,9 +2,6 @@
 @when(bench) module
 
 use compress.effort.Effort
-use core.alloc.Heap
-use core.panic.panic
-use core.vec.Vec
 use image.{Channels, Image, Samples}
 use jpeg
 use png

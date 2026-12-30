@@ -13,12 +13,6 @@ use borrowck.regions.{PlaceRegions, RegionId}
 use borrowck.sources.Sources
 use collections.bit_set.BitSet
 use collections.id.Run
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use mir.{Local, Mir, Operand, Place, Point}
 use mir.lowered.Implementation
 use program.Program

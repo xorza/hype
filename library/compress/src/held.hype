@@ -1,9 +1,7 @@
 //! What is read whole and comes piece by piece.
 
 use copy.PAD
-use core.alloc.Heap
 use core.cmp.min
-use core.vec.Vec
 
 pub struct Held { bytes: Vec<u8>, count: usize }
 

@@ -3,7 +3,6 @@ Package(name: "corpus.err_late_places")
 //- src/main.hype
 // `index_mut` is called last where the compiler writes the call, and lends no later than the program where that does.
 use core.ops.IndexMut
-use core.vec.Vec
 
 struct Item { x: i64 }
 

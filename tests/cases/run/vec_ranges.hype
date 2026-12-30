@@ -5,9 +5,7 @@ Package(
 //- src/main.hype
 // A range of a `Vec` is a slice of it, by a loan of the list, and a `for` of an iterator gives what a
 // loop over its `into_iter()` does.
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
-use core.vec.Vec
+use core.iter.IntoIterator
 use std.out.Out
 
 fn sum(xs: &[i64]) -> i64 {

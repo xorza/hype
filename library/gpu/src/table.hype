@@ -1,7 +1,5 @@
 //! The one table by which shaders name textures and samplers, each by its number there.
 
-use core.alloc.Heap
-use core.vec.Vec
 use driver.{Driver, SamplerHandle, ViewHandle}
 use gpu_error.GpuError
 use sampler.SamplerOptions

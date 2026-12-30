@@ -3,8 +3,7 @@ Package(
     name: "corpus.overload",
 )
 //- src/main.hype
-use core.cmp.{Eq, Ord, Ordering}
-use core.marker.Copy
+use core.cmp.Ordering
 use core.ops.{
     Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Index, IndexMut,
     Mul, MulAssign, Neg, Not, Shl, ShlAssign, Shr, ShrAssign,

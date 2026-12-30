@@ -3,25 +3,23 @@ Package(name: "corpus.unread_imports")
 //- src/main.hype
 //! A name of a `use` that nothing in the file reads is told of, wherever a reader stands.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.{Copy, Send}
+use core.deque.Deque
+use core.iter.IntoIterator
+use core.marker.Send
 use core.mem.{align_of, size_of}
 use core.ops.{Add, Index}
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
 use world
 use world.map
 use world.map.{Grid, Held, Kept, Named, Tile, near, size}
 
-/// A [`String`] that a comment names and a text. A field that has the name of a function is taken to read it.
+/// A [`Deque`] that a comment names and a text. A field that has the name of a function is taken to read it.
 struct Place { near: u8 }
 
 fn text(place: &Place) -> bool {
     let sum = place.near.add(1_u8)
-    "String" == "near" && sum == 2
+    "Deque" == "near" && sum == 2
 }
 
 // Another target reads it.

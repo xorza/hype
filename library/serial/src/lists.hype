@@ -1,8 +1,5 @@
 //! In which order lists go to bytes.
 
-use core.cmp.Eq
-use core.marker.Copy
-
 /// How a list of structs goes to bytes.
 @derive(Copy, Eq)
 export enum Lists {

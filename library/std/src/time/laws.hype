@@ -3,10 +3,7 @@
 @when(test) module
 
 use clock.Duration
-use core.alloc.Heap
 use core.number.Parse
-use core.panic.assert
-use core.string.String
 use date.Date
 use time.Time
 

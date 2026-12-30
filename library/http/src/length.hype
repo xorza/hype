@@ -1,8 +1,5 @@
 //! How long a body is.
 
-use core.cmp.Eq
-use core.marker.Copy
-
 /// What is known of the length of a body before it is written. There is no third case.
 @derive(Copy, Eq)
 export enum Length {

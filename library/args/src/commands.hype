@@ -1,10 +1,6 @@
 use about.About
 use arg.Arg
 use args.{Args, args_of_env}
-use core.alloc.Heap
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use flaw.{flaw_of_variants, hold}
 use line.Line
 use name.Typed

@@ -1,12 +1,8 @@
 //! A device of the machine, and what all that is made of it shares.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.{Copy, Send, Sync}
+use core.marker.{Send, Sync}
 use core.mem
-use core.panic.{assert, panic}
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use driver.{
     BlockHandles, CommandsHandle, Driver, FrameSync, ImageHandle, ImageNeeds, PipelineHandle,
     RayHandle, RayNeeds, RayShape, ViewHandle,

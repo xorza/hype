@@ -1,9 +1,7 @@
 //! The components of a few rows of a picture, as they are to be transformed.
 
-use core.alloc.Heap
 use core.cmp.min
 use core.simd.Simd
-use core.vec.Vec
 use image.{Image, of_wide}
 
 comptime Four = Simd<i32, 4>

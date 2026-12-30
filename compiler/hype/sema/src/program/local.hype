@@ -1,7 +1,5 @@
 //! What a name in a body stands for.
 
-use core.cmp.Eq
-use core.marker.Copy
 use hir.BindingId
 use program.def.DefId
 use program.reflected.{FieldsIn, Reflected}

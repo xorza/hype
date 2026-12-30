@@ -1,9 +1,7 @@
 //! What the modules of the systems and those that ask them share, so that neither names the other: `linux`, `macos` and `windows` are asked by `files`,
 //! `threads` and the like, one for each subject, which alone tell the systems apart.
 
-use core.cmp.Eq
 use core.io_error.IoError
-use core.marker.Copy
 use core.{slice, target}
 use core.target.Os
 use fs.Seen

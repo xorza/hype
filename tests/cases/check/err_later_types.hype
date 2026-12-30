@@ -3,8 +3,6 @@ Package(name: "corpus.err_later_types")
 //- src/main.hype
 // An associated type of a type that no line before states is held to its place at the end of the
 // function, and what has to be known at once says that it is not, once.
-use core.alloc.Heap
-use core.vec.Vec
 
 struct Kept<T> { value: T }
 

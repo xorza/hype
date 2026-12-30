@@ -2,11 +2,7 @@
 //! that held on the way there.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.{max, min}
 use function.Function
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp

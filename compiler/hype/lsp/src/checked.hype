@@ -1,7 +1,5 @@
 //! What is known of a file before a question about it is answered.
 
-use core.cmp.Eq
-use core.marker.Copy
 use sema.program.Program
 use source.source_file.FileId
 

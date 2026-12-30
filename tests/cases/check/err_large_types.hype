@@ -3,7 +3,7 @@ Package(name: "corpus.err_large_types")
 //- src/main.hype
 //! A type written with more than 65,536 types: each here doubles until it is one.
 
-use core.marker.{Copy, Send}
+use core.marker.Send
 use core.mem.size_of
 
 fn grow<T: Copy>(x: T) { grow((a: x, b: x)) }

@@ -3,7 +3,6 @@ Package(
     name: "corpus.computed_values",
 )
 //- src/main.hype
-use core.marker.Copy
 use core.mem.size_of
 use core.target
 use core.target.{Arch, Os}

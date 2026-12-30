@@ -1,8 +1,6 @@
 //! A function as text. A constant and an address stand where they are read, as each use makes its own.
 
 use collections.id.Run
-use core.panic.panic
-use core.string.String
 use function.{BlockId, Function}
 use inst.{Address, Class, Test, ValueId}
 use name.Name

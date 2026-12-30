@@ -3,12 +3,7 @@
 @when(test) module
 
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.Map
-use core.panic.{assert, panic}
 use core.sync.Once
-use core.vec.Vec
 use function.{Function, Slot}
 use hoist.Hoister
 use inline.{Facts, Finished, Going, Inliner, Made}

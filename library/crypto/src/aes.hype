@@ -7,9 +7,7 @@
 
 use bits.rotate_left_32
 use byteorder.{be_put_u32, be_u32}
-use core.alloc.Heap
 use core.mem.Secret
-use core.panic.assert
 use core.simd.Simd
 use test_data.{array, hex, unhex}
 

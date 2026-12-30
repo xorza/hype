@@ -5,8 +5,6 @@ Package(
 //- src/main.hype
 // A panic while the message of one is written: what was not written yet is lost, and the
 // line is the second's.
-use core.fmt.{Show, Writer}
-use core.panic.panic
 
 struct Broken { by: i32 }
 

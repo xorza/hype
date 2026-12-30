@@ -4,9 +4,6 @@
 //! puts the value in the name's place, once one may be computed.
 
 use check.comptime_value.value_of
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
 use program.comptime_value.Comptime

@@ -1,8 +1,5 @@
 //! What a pass draws to.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use device.DeviceId
 use driver.ViewHandle
 use format.Format

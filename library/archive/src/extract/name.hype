@@ -1,9 +1,5 @@
 //! Which names of an archive stay in its folder, by their text alone.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
 use core.target.Os
 
 /// Where in the folder an entry of this name is, with a `/` between names: nothing for the folder itself, and `None` where it leads out or

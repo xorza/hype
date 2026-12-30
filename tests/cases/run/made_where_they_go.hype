@@ -3,7 +3,6 @@ Package(
     name: "corpus.made_where_they_go",
 )
 //- src/main.hype
-use core.marker.Copy
 use core.ops.Destroy
 use std.out.Out
 

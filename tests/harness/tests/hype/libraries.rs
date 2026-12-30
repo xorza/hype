@@ -470,7 +470,6 @@ pub extern \"C\" fn foo_pick(some: bool) -> Option<extern \"C\" fn(i32) -> i32> 
 ";
     const PROGRAM: &str = "\
 use core.mem.size_of
-use core.panic.assert
 use core.simd.Simd
 use std.out.Out
 

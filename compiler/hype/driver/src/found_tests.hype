@@ -2,12 +2,8 @@
 
 use built_program.BuiltProgram
 use checked_packages.{CheckedPackages, ReadPackages}
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
+use core.iter.IntoIterator
 use core.mem.replace
-use core.panic.{panic, unreachable}
-use core.string.String
-use core.vec.Vec
 use destination
 use host.host
 use ir.forms.Forms

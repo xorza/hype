@@ -2,9 +2,6 @@
 
 use buffer.Buffer
 use commands.{DispatchArguments, GROUPS_MAX}
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.panic
 use data.{Address, GpuData}
 use device.Device
 use driver.{Driver, Indices, ListPlaces}

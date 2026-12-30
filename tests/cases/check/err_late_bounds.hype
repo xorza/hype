@@ -3,8 +3,6 @@ Package(name: "corpus.err_late_bounds")
 //- src/main.hype
 // A bound of a type that a later line states is asked at the end of the function, by a `with` and by
 // what is taken as a `dyn`.
-use core.alloc.Heap
-use core.box.Box
 use core.marker.Sync
 
 effect Turn { fn turn(self: &Self) -> i32 }

@@ -1,7 +1,5 @@
 //! Conditions, with what their `is` bind, and `&&` and `||`.
 
-use core.alloc.Heap
-use core.vec.Vec
 use hir.{ExprId, LogicOp}
 use mir.{BlockId, Case, Operand, Place, Rvalue, Terminator}
 use mir.lower.{Dest, Lowerer}

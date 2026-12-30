@@ -8,8 +8,6 @@ fn here() { f() }
 @when(SIZE == Size(width: 3))
 fn width() -> i32 { 1 }
 //- src/sizes.hype
-use core.marker.Copy
-use core.cmp.Eq
 @derive(Copy, Eq)
 export struct Size { export width: i32 }
 export comptime SIZE = Size(width: 3)

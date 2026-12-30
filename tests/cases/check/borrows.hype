@@ -2,7 +2,6 @@
 Package(name: "corpus.borrows")
 //- src/main.hype
 use core.ops.Destroy
-use core.panic.panic
 
 // `Buf` stands in for a `Vec`: it owns what it holds.
 struct Buf { first: i64, len: i64 }

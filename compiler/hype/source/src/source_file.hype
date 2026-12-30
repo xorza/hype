@@ -2,15 +2,7 @@
 
 use collections.id.Id
 use collections.sha256
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Once
-use core.vec.Vec
 use hidden_char.Untrusted
 use span.Span
 

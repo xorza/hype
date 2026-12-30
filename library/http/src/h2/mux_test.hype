@@ -5,13 +5,9 @@
 
 use client.{Client, Exchange}
 use client_test.slowly_asked
-use core.alloc.Heap
 use core.cmp.min
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use error.HttpError
 use h2.frame.{FrameHeader, HEADER_LENGTH, PREFACE}
 use h2.wire.Wire

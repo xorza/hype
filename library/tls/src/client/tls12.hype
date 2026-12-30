@@ -9,8 +9,6 @@ use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
 use core.mem.replace
-use core.panic.unreachable
-use core.vec.Vec
 use enums.AlertDescription
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use hash_hs.HandshakeHash

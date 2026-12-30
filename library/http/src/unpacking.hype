@@ -4,10 +4,7 @@ use compress.{deflate, zstd}
 use compress.deflate.Format
 use compress.step.Step
 use compress.unpack_error.UnpackError
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.vec.Vec
 use error.{HttpError, Malformed}
 use message.PIECE_MAX
 use std.channel.Channel

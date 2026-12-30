@@ -1,6 +1,4 @@
-use core.iter.Iterator
 use core.mem.replace
-use core.vec.Vec
 use program.Program
 use program.named_values.NamedType
 use resolve.Resolver

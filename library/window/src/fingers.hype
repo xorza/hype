@@ -1,11 +1,6 @@
 //! The fingers on a screen, as the windows are told of them.
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use event.Event
 use pointer.{Place, TouchPhase}
 use window.WindowId

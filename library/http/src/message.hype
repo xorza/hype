@@ -1,7 +1,5 @@
 //! What a request and its answer are made of, in whichever version.
 
-use core.iter.Iterator
-use core.string.String
 use date.HttpDate
 use error.Malformed
 use headers.Headers

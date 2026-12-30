@@ -2,10 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use hash.{Hash, SIZE_MAX}
 use hmac.Hmac
 use std.hex.{of, read}

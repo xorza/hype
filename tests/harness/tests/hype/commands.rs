@@ -1467,7 +1467,7 @@ fn what_cannot_be_read_is_told_in_one_order(asked: Compiler) {
 /// A program holds none of its package's tests.
 fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
     let len = |name: &str, tests: &str| {
-        let main = "use core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+        let main = "fn main() { assert(1_i32 == 1) }\n";
         let program = Program::new(
             &asked.place("tests-left-out"),
             name,

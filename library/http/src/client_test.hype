@@ -6,14 +6,9 @@ use answer_head.AnswerHead
 use client.{Answer, Client, Exchange}
 use compress.deflate.Format
 use compress.effort.Effort
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
 use core.marker.Send
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.Headers
 use length.Length

@@ -2,13 +2,7 @@
 //! it waits.
 
 use clock.Duration
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.{Copy, Send, Sync}
-use core.panic.panic
-use core.vec.Vec
+use core.marker.{Send, Sync}
 use erased.Erased
 use given.Given
 use tasks.place.{Handed, Original, Place}

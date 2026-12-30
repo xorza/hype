@@ -4,10 +4,6 @@
 
 use actions.rewrite.Rewrite
 use actions_tests.Asked
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use edit.Piece
 use program_of_tests.{MAIN, TestProgram}
 use source.location.Location
@@ -16,7 +12,6 @@ use source.span.Span
 comptime SHAPES: &Str = "
     use core.cmp
     use core.ops.Destroy
-    use core.vec.Vec
     comptime LIMIT: u8 = 9
     pub effect Said { pub fn say(self: &Self, n: u8) }
     pub struct Kept { }
@@ -165,10 +160,9 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
                 "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => 6,\n    }\n    seen(value)\n}\n",
         ),
         (
-            text:
-                "use core.panic.panic\nfn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => { panic(\"\") } }›) }\n",
+            text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => { panic(\"\") } }›) }\n",
             written:
-                "use core.panic.panic\nfn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => { panic(\"\") },\n    }\n    seen(value)\n}\n",
+                "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => { panic(\"\") },\n    }\n    seen(value)\n}\n",
         ),
         (
             text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => a }›) }\n",
@@ -251,9 +245,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
     let cases = [
         // The type of an argument that is `I.Item` does not say what `I` is.
         (
-            text: "use core.iter.Iterator\nfn f<I: Iterator>(x: I.Item) { ‹x.drop()› }\n",
+            text: "fn f<I: Iterator>(x: I.Item) { ‹x.drop()› }\n",
             written:
-                "use core.iter.Iterator\nfn f<I: Iterator>(x: I.Item) {\n    taken_out<I>(x.move())\n}\n\nfn taken_out<I: Iterator>(x: I.Item) {\n    x.drop()\n}\n",
+                "fn f<I: Iterator>(x: I.Item) {\n    taken_out<I>(x.move())\n}\n\nfn taken_out<I: Iterator>(x: I.Item) {\n    x.drop()\n}\n",
         ),
         // A value, whose names are copied.
         (
@@ -383,9 +377,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // What is only read of a `&mut`, and what ends by giving memory back.
         (
             text:
-                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize { ‹let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()›\n    a.n = 1\n    len }\n",
+                "fn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize { ‹let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()›\n    a.n = 1\n    len }\n",
             written:
-                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize {\n    let len = taken_out(heap, a, &v)\n    a.n = 1\n    len\n}\n\nfn taken_out(heap: Heap, a: &Part, v: &Vec<u8>) -> usize {\n    let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()\n    len\n}\n",
+                "fn f(heap: Heap, a: &mut Part, v: Vec<u8>) -> usize {\n    let len = taken_out(heap, a, &v)\n    a.n = 1\n    len\n}\n\nfn taken_out(heap: Heap, a: &Part, v: &Vec<u8>) -> usize {\n    let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()\n    len\n}\n",
         ),
         (
             text:
@@ -396,16 +390,16 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // Outside of the `impl` of a trait.
         (
             text:
-                "use core.cmp.Eq\nstruct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool { let a = self.n\n        let b = &other.t\n        ‹a == 1 && *b == *b› }\n}\n",
+                "struct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool { let a = self.n\n        let b = &other.t\n        ‹a == 1 && *b == *b› }\n}\n",
             written:
-                "use core.cmp.Eq\nstruct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool {\n        let a = self.n\n        let b = &other.t\n        taken_out(a, b)\n    }\n}\n\nfn taken_out<T: Eq>(a: u8, b: &T) -> bool {\n    a == 1 && *b == *b\n}\n",
+                "struct Dot<T> { n: u8, t: T }\nimpl<T: Eq> Eq for Dot<T> {\n    fn eq(self: &Self, other: &Self) -> bool {\n        let a = self.n\n        let b = &other.t\n        taken_out(a, b)\n    }\n}\n\nfn taken_out<T: Eq>(a: u8, b: &T) -> bool {\n    a == 1 && *b == *b\n}\n",
         ),
         // What its generic parameters are, which nothing given to it says.
         (
             text:
-                "use core.cmp.Ord\nuse core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize { ‹size_of<U>() + 1› }\n",
+                "use core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize { ‹size_of<U>() + 1› }\n",
             written:
-                "use core.cmp.Ord\nuse core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize {\n    taken_out<U>()\n}\n\nfn taken_out<U: Ord>() -> usize {\n    size_of<U>() + 1\n}\n",
+                "use core.mem.size_of\nfn f<T, U: Ord>(a: &T, b: U) -> usize {\n    taken_out<U>()\n}\n\nfn taken_out<U: Ord>() -> usize {\n    size_of<U>() + 1\n}\n",
         ),
         // A result that refers to what it is given.
         (
@@ -469,7 +463,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
         "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
         // What it binds would end sooner, and so would what it is given.
-        "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap) { ‹let e = Vec.from(heap, [ends()])›\n    seen(1).drop() }\n",
+        "fn f(heap: Heap) { ‹let e = Vec.from(heap, [ends()])›\n    seen(1).drop() }\n",
         "fn f() { ‹let e = ends()›\n    seen(1).drop() }\n",
         "fn f(e: Ends, a: bool) { ‹if a { e.drop() }›\n    seen(1).drop() }\n",
         "fn f() -> u8 { seen(‹ends().n›) }\n",
@@ -489,7 +483,7 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         "fn f(a: u8) -> u8 { match a { ‹1 => 2›, _ => 3 } }\n",
         // Of a trait's own.
         "trait Say { fn say(self: &Self) -> u8 { ‹seen(1) + 1› } }\n",
-        "use core.cmp.Eq\nstruct Dot { n: u8 }\nimpl Eq for Dot { fn eq(self: &Self, other: &Self) -> bool { ‹self.n == other.n› } }\n",
+        "struct Dot { n: u8 }\nimpl Eq for Dot { fn eq(self: &Self, other: &Self) -> bool { ‹self.n == other.n› } }\n",
         // A body that asks what a type is.
         "fn f<T>() -> u8 { comptime if T.is_number { ‹seen(1) + 1› } else { 1 } }\n",
         // A branch in it that was not checked reads more.
@@ -611,9 +605,9 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         ),
         (
             text:
-                "use core.marker.Copy\nuse shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) { let ‹b› = *k\n    with Said = b { told(1) } }\n",
+                "use shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) { let ‹b› = *k\n    with Said = b { told(1) } }\n",
             written:
-                "use core.marker.Copy\nuse shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) {\n    with Said = *k { told(1) }\n}\n",
+                "use shapes.{Said, told}\n@derive(Copy)\nstruct Loud { }\nimpl Said for Loud { fn say(self: &Self, n: u8) { } }\nfn f(k: &Loud) {\n    with Said = *k { told(1) }\n}\n",
         ),
         // Each number whose type the `let` says.
         (

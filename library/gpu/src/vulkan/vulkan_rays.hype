@@ -1,10 +1,7 @@
 //! What rays are sent against, by `VK_KHR_acceleration_structure`.
 
 use core.cmp.max
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.size_of
-use core.panic.{assert, unreachable}
 use data.GpuData
 use draw_pass.IndexSize
 use driver.{

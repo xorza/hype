@@ -1,6 +1,4 @@
 use collections.id.{Run, items_of}
-use core.cmp.Ord
-use core.panic.panic
 use hir.{ExprId, Hir, Init}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}

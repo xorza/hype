@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, U8}
 use value.int.named
 use value.layout.POINTER

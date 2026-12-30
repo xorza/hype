@@ -1,10 +1,5 @@
 //! The line that brings in a name of another module.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use declared_text.docs_of
 use fmt.format_tree
 use fmt.use_run.UseRun

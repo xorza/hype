@@ -5,14 +5,9 @@ use args.about.About
 use args.arg.{Arg, Place}
 use args.args.Args
 use args.value.Value
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use core.number.Parse
-use core.panic.panic
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use http.body.Body
 use http.client.{Client, Exchange}
 use http.error.HttpError

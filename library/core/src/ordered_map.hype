@@ -1,17 +1,12 @@
 //! Values found by a key, in the order of the keys.
 
-use alloc.{Alloc, Heap}
-use box.Box
-use cmp.{Eq, Ord, Ordering}
-use fmt.{Show, Writer}
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use alloc.Alloc
+use cmp.Ordering
+use iter.{DoubleEndedIterator, IntoIterator}
 use map.show_pair
-use marker.{Copy, Send, Sync}
+use marker.{Send, Sync}
 use mem.{align_of, replace, size_of}
 use ops.Destroy
-use panic.assert
-use string.String
-use vec.Vec
 
 /// A key as an `OrderedMap` is searched by: one of `String` is searched by a `&Str`. It stands among
 /// the keys where the one it stands for does.

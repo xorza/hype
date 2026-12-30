@@ -7,7 +7,6 @@ use check.effects.pass_pair
 use check.expect.{Change, Expect}
 use check.fit.{given, known, taken}
 use check.place.{box_get, changeable}
-use core.panic.panic
 use hir.{Borrow, Expr, ExprId}
 use program.error.SemaError
 use program.error.check_error.CheckError

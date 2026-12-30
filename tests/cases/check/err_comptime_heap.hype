@@ -5,11 +5,9 @@ Package(
 )
 //- src/main.hype
 // The function of a `comptime` value takes the heap and nothing else, in a module and in a body.
-use core.alloc.{Alloc, Heap}
-use core.box.Box
+use core.alloc.Alloc
 use core.sync.Atomic
-use core.vec.Vec
-use core.marker.{Copy, Send}
+use core.marker.Send
 
 comptime NOTHING = fn() -> i32 { 1 }
 comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }

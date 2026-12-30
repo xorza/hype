@@ -9,13 +9,6 @@
 //! ended, and in memory on the next 64 KiB page at the same place in it, as the loader asks: so the file has no
 //! padding between them, and every page size a kernel runs keeps them apart.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use crc32
 use elf.debug_file
 use elf.dynamic.{Dynamic, Tables, Written}

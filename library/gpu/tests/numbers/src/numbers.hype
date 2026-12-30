@@ -1,8 +1,6 @@
 //! Buffers, what shaders compute in them, and in which order.
 
 use checks.{Bench, same}
-use core.marker.Copy
-use core.vec.Vec
 use gpu.buffer.Buffer
 use gpu.commands.{Commands, DispatchArguments}
 use gpu.compute_pipeline.ComputePipeline

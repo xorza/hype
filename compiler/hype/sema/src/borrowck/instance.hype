@@ -5,7 +5,6 @@
 
 use borrowck.checked_body.{Body, CheckedBody}
 use collections.id.Run
-use core.panic.panic
 use mir.{LocalId, RESULT}
 use program.Program
 use program.adt_region.DeclaredRegion

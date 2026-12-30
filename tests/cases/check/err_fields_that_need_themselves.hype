@@ -2,7 +2,6 @@
 Package(name: "corpus.a")
 //- src/main.hype
 use core.mem.size_of
-use core.panic.panic
 
 // What says which fields a struct has asks in turn for the fields: as it holds one, or something that
 // holds one, as it measures one, and as it gives one to a parameter that takes no must-close type.

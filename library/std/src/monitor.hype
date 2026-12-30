@@ -2,9 +2,7 @@
 
 use channel.{Channel, ChannelError}
 use clock.Duration
-use core.alloc.Heap
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic, unreachable}
 use core.sync.{Atomic, Mutex}
 use erased.Erased
 use given.Given

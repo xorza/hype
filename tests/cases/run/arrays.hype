@@ -3,8 +3,6 @@ Package(
     name: "corpus.arrays",
 )
 //- src/main.hype
-use core.convert.From
-use core.marker.Copy
 use std.out.Out
 
 fn say{Out}(x: i64) {

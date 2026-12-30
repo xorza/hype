@@ -1,5 +1,5 @@
 --- stderr
-src/main.hype:20:5: panic: assertion `left == right` failed
+src/main.hype:18:5: panic: assertion `left == right` failed
   left:  `Point`, which has no `Show`
   right: `Point`, which has no `Show`
 --- status 101

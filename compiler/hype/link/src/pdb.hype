@@ -6,10 +6,6 @@
 //! address, the [types](types) and the [rules](rules) by which a debugger shows them. The layouts are those
 //! LLVM [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.vec.Vec
 use error.LinkError
 use file.File
 use identity.DebugFile

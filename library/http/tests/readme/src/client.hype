@@ -1,4 +1,3 @@
-use core.alloc.Heap
 use http.client.Client
 use http.error.HttpError
 use http.headers.Headers

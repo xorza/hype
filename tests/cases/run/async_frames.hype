@@ -5,12 +5,7 @@ Package(
 )
 //- src/main.hype
 // What a function that waits keeps while it does, run a turn at a time.
-use core.alloc.Heap
-use core.box.Box
-use core.marker.Copy
 use core.ops.Destroy
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 @intrinsic

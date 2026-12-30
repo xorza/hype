@@ -1,10 +1,6 @@
 //! Reads the conditions items stand under, and what a condition of a body makes known.
 
-use core.cmp.{Eq, max}
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
+use core.cmp.max
 use program.condition.{
     ALWAYS, ConditionId, ConditionSplit, Fact, Followed, StatedCondition, Under, condition_of,
     condition_of_impl,

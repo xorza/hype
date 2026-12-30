@@ -1,8 +1,5 @@
 //! An object made into the two files of its target.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
 use elf
 use error.LinkError
 use fixture.started

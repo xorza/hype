@@ -1,10 +1,7 @@
 //! What a block becomes: runs of literals, and copies of what was before.
 
 use copy.{PAD, put}
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.vec.Vec
 use zstd.block.BLOCK_MAX
 
 pub struct Steps {

@@ -1,11 +1,6 @@
 //! Folders named from one above them: the members of a workspace, and a package in its repository.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
 use core.path.join
-use core.string.String
-use core.vec.Vec
 use portable_name.is_portable
 
 /// Whether `path` is names with a `/` between them: it stays in the folder it is read from, is written

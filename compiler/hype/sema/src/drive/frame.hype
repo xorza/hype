@@ -3,13 +3,7 @@
 
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.{Ord, max}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.set.Set
-use core.vec.Vec
+use core.cmp.max
 use drive.check
 use drive.frame_errors.FrameErrors
 use drive.placing.{Placing, Room, RoomOf, TakenBy}

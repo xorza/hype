@@ -1,9 +1,5 @@
 //! What the check of a closure's body found for the body it is written in, which is checked after it.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use program.def.DefId
 use syntax.node.NodeId
 use value.symbol.Symbol

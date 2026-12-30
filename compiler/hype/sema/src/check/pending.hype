@@ -14,12 +14,7 @@ use check.matched.{Matched, settle_matched}
 use check.resolved.{resolved, resolved_args}
 use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
 use check.written_names.note_bindings
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, unreachable}
-use core.vec.Vec
 use hir.{Env, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError

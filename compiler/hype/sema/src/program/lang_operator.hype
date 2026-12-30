@@ -1,11 +1,5 @@
 //! The functions of the library's traits that the compiler supplies for its own types.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
 use syntax.number_type.{FloatType, IntType}

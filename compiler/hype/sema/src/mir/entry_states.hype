@@ -4,12 +4,7 @@ use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.min
 use mir.{Block, BlockId, ENTRY, Mir}
 use mir.test_graph.graph
 

@@ -1,6 +1,5 @@
 //! A loop of floats in registers, left by what they are.
 
-use core.panic.assert
 use std.bench.{Bench, hidden}
 
 /// The turns after which a point that has not left counts as one that stays.

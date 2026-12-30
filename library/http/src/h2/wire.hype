@@ -6,11 +6,7 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use core.number.Parse
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use h2.frame.{
     ACK, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PREFACE, PRIORITY,
     number_of, put_number,

@@ -3,10 +3,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls12.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/cipher.rs
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}
 use enums.{ContentType, ProtocolVersion}
 use error.Error

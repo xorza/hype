@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // Connections to a path, each to a listener of the program's own.
-use core.alloc.Heap
-use core.fmt.Show
-use core.vec.Vec
 use std.clock.Duration
 use std.fs.Fs
 use std.net.{Net, UnixListener, UnixStream}

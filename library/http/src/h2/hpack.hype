@@ -1,11 +1,6 @@
 //! The headers of HTTP/2 as they are sent, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541).
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
+use core.cmp.min
 use h2.huffman
 use h2.table.{TABLE_MAX, Table}
 use headers.COUNTED_MORE

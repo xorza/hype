@@ -4,7 +4,6 @@
 
 use core.cmp.max
 use core.mem.replace
-use core.panic.panic
 use core.target
 use core.target.Os
 use device.Device

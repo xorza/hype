@@ -1,9 +1,6 @@
 //! How what is unpacked is given, whole or piece by piece, whatever it is packed by.
 
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.marker.Copy
-use core.vec.Vec
 use place.Place
 use step.Step
 use unpack_error.UnpackError

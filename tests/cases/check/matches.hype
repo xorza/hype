@@ -6,9 +6,6 @@ Package(
 //- shapes/package.hon
 Package(name: "corpus.shapes")
 //- shapes/src/main.hype
-use core.cmp.Eq
-use core.fmt.Show
-
 @non_exhaustive
 @derive(Eq, Show)
 export enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
@@ -20,8 +17,6 @@ export fn is_round(shape: &Shape) -> bool {
     match shape { .Circle(_) => true, .Rect(..) | .Empty => false }
 }
 //- src/main.hype
-use core.alloc.Heap
-use core.string.String
 use shapes.main.{Shape, Size}
 
 enum Sign { Below, Zero, Above }

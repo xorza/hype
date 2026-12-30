@@ -319,8 +319,6 @@ fn k(x: Missing) {
     call(|| { x = 1 })
 }
 //- src/called_once.hype
-use core.box.Box
-
 struct Later<T> { f: fn() -> T }
 
 impl<T> Later<T> {

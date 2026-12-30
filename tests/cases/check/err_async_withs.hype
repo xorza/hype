@@ -5,8 +5,6 @@ Package(
 //- src/main.hype
 // A `with` answers for what is made under it where the library runs the closure: under a lock, in a
 // box, in a thread and in a task. What is made there is as right as anywhere.
-use core.alloc.Heap
-use core.box.Box
 use core.sync.Mutex
 use std.tasks.Tasks
 use std.threads.Threads

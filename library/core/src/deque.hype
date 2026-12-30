@@ -1,15 +1,13 @@
 //! A run of values that grows and shrinks at both ends.
 
-use alloc.{Alloc, Heap, free_room}
-use cmp.{Eq, Ord, Ordering}
+use alloc.{Alloc, free_room}
+use cmp.Ordering
 use copy.copy_values
-use fmt.{Show, Writer}
-use hash.{Hash, Hasher}
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use hash.Hasher
+use iter.{DoubleEndedIterator, IntoIterator}
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
 use ops.{Destroy, Index, IndexMut}
-use panic.assert
 use ptr
 
 /// The first room a deque takes, which it doubles where it is full: a power of two, as each room is.

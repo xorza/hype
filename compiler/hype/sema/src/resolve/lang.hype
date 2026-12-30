@@ -1,8 +1,6 @@
 //! The items the compiler finds in a library, held to the shape it needs of each.
 
 use collections.id.items_of
-use core.iter.Iterator
-use core.vec.Vec
 use program.{Program, adt}
 use program.adt.{adt_fields, fields, variants}
 use program.builtin.Builtin

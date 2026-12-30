@@ -4,8 +4,6 @@ use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.selected.Selected
 use actions.type_text.type_text
-use core.string.String
-use core.vec.Vec
 use edit.Piece
 use sema.code.Named
 use sema.code.open_numbers.open_numbers

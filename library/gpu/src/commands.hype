@@ -2,11 +2,9 @@
 
 use buffer.Buffer
 use compute_pipeline.ComputePipeline
-use core.marker.{Copy, Sync}
+use core.marker.Sync
 use core.mem
 use core.ops.Destroy
-use core.panic.panic
-use core.vec.Vec
 use data.{Address, GpuData}
 use device.{Device, Garbage}
 use draw_pass.{DrawPass, Index}

@@ -2,8 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.iter.Iterator
-use core.marker.Copy
 use core.target
 use core.target.Os
 use data.GpuData

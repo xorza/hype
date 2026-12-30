@@ -1,11 +1,6 @@
 //! What some rows of a table have.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use id.Id
 
 /// What some rows of a `Table<T>` have, a `V` each, in no order that means anything. Whatever is

@@ -8,12 +8,8 @@ use borrowck.contract.{ContractScratch, Signed, SignedValue, Stated, state_contr
 use borrowck.regions.{CONSTANT, PlaceRegions, RegionId}
 use borrowck.same_regions.{Erased, Same, made_by}
 use collections.id.Run
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.map.Map
+use core.iter.DoubleEndedIterator
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.Borrow
 use mir.{Callee, ENTRY, Operand, OperandsId, Place, Point, Projection, Statement, WHOLE}
 use program.adt_region.{TypeRegion, Variance, given_regions, region_count, regions_of_type}

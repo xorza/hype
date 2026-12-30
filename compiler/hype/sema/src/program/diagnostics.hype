@@ -1,9 +1,5 @@
 //! Every error and every warning of a program, as a reader sees them.
 
-use core.iter.Iterator
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use program.Program
 use program.instance.{Instance, InstanceId}
 use program.names.{args_text, item_name}

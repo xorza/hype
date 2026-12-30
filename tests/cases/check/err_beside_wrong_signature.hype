@@ -43,7 +43,6 @@ fn of_wrong_result() -> Missing {
 fn small() -> u8 { 1 }
 
 // The function of a constant is read whatever is wrong with what it gives.
-use core.alloc.Heap
 
 comptime MADE = fn(heap: Heap) -> &Missing { Absent.new(heap) }
 

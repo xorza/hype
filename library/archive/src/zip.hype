@@ -2,11 +2,6 @@ use archive_error.{ArchiveError, Unsupported}
 use compress.crc32.Crc32
 use compress.deflate.Format
 use compress.zstd
-use core.alloc.Heap
-use core.cmp.Ord
-use core.map.Map
-use core.string.String
-use core.vec.Vec
 use entry.{Entry, EntryKind, text_of, without_end}
 use zip.end.End
 use zip.listed.{LINK_MAX, Listed}

@@ -3,9 +3,7 @@ Package(
     name: "corpus.traits",
 )
 //- src/main.hype
-use core.cmp.{Eq, Ord, Ordering}
-use core.iter.Iterator
-use core.marker.Copy
+use core.cmp.Ordering
 use core.ops.Mul
 use std.out.Out
 

@@ -1,4 +1,3 @@
-use core.marker.Copy
 use core.simd.FloatPart
 use mat3.Mat3
 use mat4.Mat4

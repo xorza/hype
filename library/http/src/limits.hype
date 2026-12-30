@@ -1,7 +1,5 @@
 //! What the other end may have this one hold or wait for, each a number of its own.
 
-use core.cmp.Eq
-use core.marker.Copy
 use std.clock.Duration
 
 /// How long a message may be, and how long this end waits for it to go on. They are those of

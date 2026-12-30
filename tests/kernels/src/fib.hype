@@ -1,6 +1,5 @@
 //! Calls, and little else.
 
-use core.panic.assert
 use std.bench.{Bench, hidden}
 
 pub fn fib(n: i64) -> i64 {

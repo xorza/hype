@@ -1,10 +1,5 @@
 //! Values that are read as those of a later type.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use form.Form
 use name.{NAMELESS, TypeName}
 use packed.byte_source.ByteSource

@@ -10,7 +10,6 @@ export trait Plain { fn plain(self: &Self) -> i32 }
 //- src/main.hype
 // The generic arguments after the name of a function that follows a dot are the function's own, and
 // those of a trait that it is called by the name of are the trait's.
-use core.iter.Iterator
 use traits
 use traits.{Conv, Plain}
 

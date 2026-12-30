@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // A text split by nothing.
-use core.iter.Iterator
 
 fn main() {
     ("abc".split("").next() is Some(_)).drop()

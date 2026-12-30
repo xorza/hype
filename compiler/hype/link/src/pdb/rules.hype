@@ -3,9 +3,6 @@
 //! holds itself: an enum as the variant it is, a text as a text and a slice as a list.
 
 use collections.id.items_of
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
 use object.Object
 use pdb.types.TAG
 use types.Variant

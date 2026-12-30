@@ -1,10 +1,6 @@
 //! What a person does on a keyboard. What is typed is an `Event.Text`, whatever keys it took: a `KeyPress` is for what is
 //! done by keys.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.assert
 use core.target
 
 /// A key that went down or up, or repeats as it is held.

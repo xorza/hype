@@ -2,15 +2,7 @@
 
 use check.Checker
 use check.definition.{check_definitions, definition}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic, unreachable}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use drive.entry.entries
 use drive.frame.{lay_out_frames, leave_out_frames}
 use drive.instantiate.check_defaults

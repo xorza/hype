@@ -1,9 +1,5 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.{Ord, max, min}
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.cmp.{max, min}
 use ir.function.{Function, Slot}
 use ir.inst.ValueId
 use needs.{Loaded, Needs}

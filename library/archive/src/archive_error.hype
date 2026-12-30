@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 /// Why bytes are no archive that is read here.
 @derive(Copy, Eq, Show)
 @non_exhaustive

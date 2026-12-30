@@ -1,11 +1,7 @@
 //! Where a variable is as its scope's code runs, made of what is known of each part of it.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.{max, min}
 use frame.Caller
 use object.Object
 use parts.Function

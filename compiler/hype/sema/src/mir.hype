@@ -2,13 +2,6 @@ use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.slices.Slices
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.Borrow
 use mir.body_builder.BodyBuilder
 use mir.destroy.Destroyer

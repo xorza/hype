@@ -19,7 +19,6 @@ const DEPTH_MAX: u32 = 3;
 /// What each module declares beside its functions, some of it put in the place of its calls and some
 /// not.
 const PRELUDE: &str = "\
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

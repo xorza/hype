@@ -1,15 +1,8 @@
 //! What a run of benches prints: a line a bench, how long a call takes and how many blocks it asks the heap
 //! for, and what an older build gave.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ordering}
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
+use core.cmp.Ordering
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use std.terminal.width.cells
 
 /// How many turns a bench has in each build.

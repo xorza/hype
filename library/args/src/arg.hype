@@ -1,7 +1,5 @@
 //! What a program says of a field or a command beside its type, by markers.
 
-use core.marker.Copy
-
 /// What the help says of an option, a place or a command. Each field and each variant has one.
 @derive(Copy)
 export struct Arg {

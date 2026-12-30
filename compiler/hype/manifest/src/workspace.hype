@@ -1,10 +1,5 @@
 use collections.id.Id
 use collections.interner.StrInterner
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use dependency.{Dependency, Source, StatedBy}
 use error.{Form, ManifestError}
 use files

@@ -5,12 +5,6 @@ use borrowck.checked_body.ClosureEnv
 use borrowck.constraints.{Loan, LoanId}
 use borrowck.regions.{CONSTANT, RegionId}
 use borrowck.used.Use
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use mir.{LocalId, Mir, Place, Point, RESULT}
 use mir.lowered.Given
 use program.adt.captures

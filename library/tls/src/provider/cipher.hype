@@ -2,10 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/cipher.rs
 
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use crypto.aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
 use crypto.aes.gcm.AesGcm
 use crypto.chacha20poly1305.ChaCha20Poly1305

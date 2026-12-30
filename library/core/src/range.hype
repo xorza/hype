@@ -1,8 +1,6 @@
 //! The values from one to another.
 
-use cmp.Ord
-use iter.{DoubleEndedIterator, Iterator}
-use marker.Copy
+use iter.DoubleEndedIterator
 use ops.Rem
 
 /// `start..end`: from `start`, and before `end`.

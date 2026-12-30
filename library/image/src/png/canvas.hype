@@ -1,10 +1,6 @@
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use core.simd.Simd
-use core.vec.Vec
 use png.filter
 use png.filter.SPARE
 use png.layout.Layout

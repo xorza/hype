@@ -1,10 +1,6 @@
 //! An executable that was built, known by what was written and not by where it is.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.path.{join, parent}
-use core.string.String
 use serial.decode.Decode
 use serial.encode.Encode
 use std.fs.{FileInfo, Fs}

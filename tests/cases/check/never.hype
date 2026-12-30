@@ -3,7 +3,6 @@ Package(name: "corpus.never")
 //- src/main.hype
 // No value of `Never` is made, so a pattern of one is held to no type, and each part of it is of
 // `Never` too.
-use core.panic.panic
 
 struct Point { x: i32, y: i32 }
 

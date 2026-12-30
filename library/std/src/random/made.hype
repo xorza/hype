@@ -1,16 +1,10 @@
 //! Values made of numbers left to chance: what a test that takes a value is given.
 
-use core.alloc.{Alloc, Heap}
-use core.box.Box
+use core.alloc.Alloc
 use core.deque.Deque
 use core.float.{f32_of, f64_of}
-use core.fmt.Show
 use core.half.f16_of
-use core.iter.Iterator
 use core.mem.{align_of, size_of}
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 

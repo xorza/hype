@@ -1,7 +1,5 @@
 //! What the solver goes by, and what it found.
 
-use core.alloc.Heap
-use core.map.Map
 use program.goal.{AssocGoal, AssocWalk, Goal, NO_WALK, Source, Unmet}
 use program.impl_index.ImplIndex
 use program.ty.TyId

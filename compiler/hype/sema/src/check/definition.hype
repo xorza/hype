@@ -11,10 +11,7 @@ use check.kept.{leave_body, note_asked, take_body}
 use check.lowering.{keep_lowered, lower_body}
 use check.marker.markers
 use check.pending.settle_body
-use core.iter.Iterator
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.{BindingId, ExprId}
 use program.Program
 use program.body_state.BodyState

@@ -2,11 +2,6 @@
 //! `workspace.hon`, each read from its tree once.
 
 use collections.interner.StrInterner
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use dependency.Dependency
 use error.{Form, ManifestError}
 use files.Package

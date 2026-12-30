@@ -1,5 +1,4 @@
 use collections.groups.Groups
-use core.alloc.Heap
 use function.{BlockId, Function}
 
 /// The blocks that lead to each block of a function, one twice where it does by either way.

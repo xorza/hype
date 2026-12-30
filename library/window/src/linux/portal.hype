@@ -2,14 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use file_dialog.{FileDialog, FileFilter}
 use linux.bus.connection.Connection

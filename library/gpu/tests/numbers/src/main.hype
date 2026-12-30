@@ -4,8 +4,6 @@ use args.about.About
 use args.arg.Arg
 use args.args.Args
 use checks.Bench
-use core.alloc.Heap
-use core.string.String
 use draws
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError

@@ -1,9 +1,5 @@
 //! What stands around the bytes that Deflate packed.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use deflate.pack.pack
 use deflate.stream.Stream
 use effort.Effort

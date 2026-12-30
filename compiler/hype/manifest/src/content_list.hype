@@ -1,10 +1,4 @@
 use content_hash.ContentHash
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 
 /// A file of a repository.
 export struct ContentFile {

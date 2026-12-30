@@ -1,11 +1,5 @@
 //! Why what is read is no value of its type.
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.string.String
 use form.Form
 
 /// It is one pointer, as each value that is read comes back beside one, as serde_json's.

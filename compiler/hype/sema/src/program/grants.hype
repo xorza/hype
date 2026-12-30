@@ -1,12 +1,7 @@
 //! What the packages of a build may do: what its own do, by their own word, and what any other does where the file of what
 //! is built allows it, by `allow_unsafe` and `allow_effects`.
 
-use core.cmp.Ord
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
+use core.iter.IntoIterator
 use manifest.package_list.PackageList
 use manifest.root_rules.RootRules
 use program.Program

@@ -4,12 +4,8 @@
 //! native_certs 4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899: src/unix.rs
 //! openssl_probe f5964f9e8994251dea150d3e82fcabca8433731c: src/lib.rs
 
-use core.alloc.Heap
-use core.cmp.Ord
 use core.io_error.IoError
-use core.panic.assert
 use core.path.join
-use core.vec.Vec
 use pki_types.pem.{SectionKind, SliceIter}
 use std.fs.{File, FileKind, Fs, OpenMode}
 use webpki.test_pki.{Params, Party, authority, certificate, extension, pem}

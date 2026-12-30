@@ -1,8 +1,5 @@
 //! How a struct or an enum holds its parameters, found once every declaration is read.
 
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.{Program, adt}
 use program.adt.adt_fields
 use program.adt_region.{AdtRegion, Variance, is_in_doubt, regions_of_type}

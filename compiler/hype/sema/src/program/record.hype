@@ -1,12 +1,5 @@
 //! What the check of a program found of the names in its files, written down for an editor.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.map.Map
-use core.marker.Copy
-use core.set.Set
-use core.vec.Vec
 use hir.Hir
 use program.def.DefId
 use program.member_key.NodeKey

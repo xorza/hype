@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // The value of an id that is gone, whose slot another one has.
-use core.alloc.Heap
 use core.slot_map.SlotMap
 use std.out.Out
 

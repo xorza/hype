@@ -2,11 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.deque.Deque
 use core.{mem, target}
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use linux.clipboard.Clipboard
 use linux.drag.Drag

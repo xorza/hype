@@ -1,9 +1,5 @@
 //! Why a network did not do what a program asked of it.
 
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use tasks.{Stopped, TimedOut}
 
 @derive(Copy, Eq)

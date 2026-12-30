@@ -1,7 +1,5 @@
 use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
-use core.cmp.Eq
-use core.marker.Copy
 use ir.function.Function
 use ir.inst.ValueId
 use reg_set.{NO_REGS, RegSet}

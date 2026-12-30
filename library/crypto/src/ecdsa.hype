@@ -4,11 +4,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdsa/ecdsa.go
 
 use bigmod.{Modulus, Nat}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.{assert, panic}
 use cryptobyte.{SEQUENCE, String, add_asn1_int_bytes}
 use ecdsa.hmacdrbg.HmacDrbg
 use hash.Hash

@@ -4,12 +4,8 @@ Package(
 )
 //- src/main.hype
 // A reference to a value of no bytes has an address that is not 0, which is `None`.
-use core.alloc.Heap
-use core.marker.Copy
 use core.mem.size_of
 use core.ptr.{dangling, from_address}
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 @derive(Copy)

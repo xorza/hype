@@ -2,8 +2,6 @@
 //! holds, `I.Item` is what it states, and who takes a type for `I` holds the type's own to it.
 
 use collections.id.Run
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.def.Parent
 use program.goal.{Bounds, StatedPair, self_arg}

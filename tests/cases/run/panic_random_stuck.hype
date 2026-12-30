@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // A source of one number for ever has none below an end that passes it over.
-use core.panic.assert
 use std.random.Random
 
 struct Stuck { }

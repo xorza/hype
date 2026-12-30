@@ -3,9 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/md5/md5.go
 
 use byteorder.{le_put_u32, le_put_u64}
-use core.alloc.Heap
 use core.mem.{Secret, wipe}
-use core.panic.assert
 use hash.Hash
 use legacy.md5.md5block.block
 use slices.copy

@@ -1,7 +1,5 @@
 //! What the frame of an `async` function takes of a type.
 
-use core.iter.Iterator
-use core.panic.panic
 use program.Program
 use program.ty.{ArgsId, ClosureTy, TyId}
 use types.layouts.known_layout

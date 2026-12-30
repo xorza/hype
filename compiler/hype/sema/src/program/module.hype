@@ -1,8 +1,4 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
 use program.def.DefId
 use program.package.{PackageId, PathId}
 use program.reported.Reported

@@ -1,10 +1,6 @@
 //! How a camera was held.
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.min
 
 /// What brings a picture upright, as Exif's `Orientation` says it.
 @derive(Copy, Eq)

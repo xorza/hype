@@ -1,10 +1,7 @@
 //! The files of the system. `platform` names what `fs` has, so what asks it stands here.
 
-use core.alloc.Heap
 use core.io_error.IoError
 use core.path
-use core.string.String
-use core.vec.Vec
 use fs.{FileInfo, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
 use platform.{contract, files, folders}

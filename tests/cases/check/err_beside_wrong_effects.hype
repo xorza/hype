@@ -2,7 +2,6 @@
 Package(name: "corpus.err_beside_wrong_effects")
 //- src/main.hype
 // A function of an effect that is wrong is told of there, and not at what calls it.
-use core.alloc.Heap
 effect Fs { fn read(self: &Self) -> i32 }
 effect Log { fn note(self: &Never, x: i32) }
 effect Two { fn note(self: &Missing, x: i32) }

@@ -1,7 +1,5 @@
 //! How tightly each operator holds what is on its sides.
 
-use core.cmp.{Eq, Ord}
-use core.marker.Copy
 use node.BinaryOp
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between

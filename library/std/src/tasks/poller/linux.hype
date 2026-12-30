@@ -3,7 +3,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.{Arch, Os}

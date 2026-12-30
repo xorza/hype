@@ -1,9 +1,5 @@
 //! Which `<` after a name opens a list of types, and which is "less than".
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use token.TokenKind
 use tokens.Tokens
 

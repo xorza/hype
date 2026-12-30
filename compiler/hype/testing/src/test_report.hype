@@ -2,15 +2,8 @@
 //! fails what it wrote.
 
 use case_search.{SMALLER_S, Stop}
-use core.alloc.Heap
-use core.cmp.Eq
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use outcome.{Outcome, Tail, outcome}
 use std.process.Ended
 

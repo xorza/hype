@@ -3,9 +3,7 @@
 use args.about.About
 use args.arg.Arg
 use args.args.Args
-use core.alloc.Heap
 use core.mem.replace
-use core.string.String
 use core.target
 use core.target.Os
 use pad_hand

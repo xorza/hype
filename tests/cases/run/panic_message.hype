@@ -5,8 +5,6 @@ Package(
 //- src/main.hype
 // The library's `panic`, with a message of more than one write and of values shown, and its
 // `assert`, which goes on where it holds. A panic stands where any value does.
-use core.fmt.{Show, Writer}
-use core.panic.{assert, panic}
 use std.out.Out
 
 struct Level { number: i32 }

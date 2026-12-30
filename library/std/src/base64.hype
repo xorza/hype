@@ -1,12 +1,6 @@
 //! Bytes in base 64, four letters for each three, by [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648). It is not for secrets: how long it takes may tell of them.
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.cmp.min
 use text_error.TextError
 
 /// The letters, and whether `=` fills the last four.

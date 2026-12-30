@@ -2,8 +2,6 @@
 
 use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
-use core.alloc.Heap
-use core.panic.assert
 use draft.Draft
 use ir.function.{BlockId, ENTRY, End}
 use ir.inst.{Class, Cond, ValueId}

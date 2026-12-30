@@ -1,11 +1,7 @@
 //! A terminal that gives each key as it is pressed. It is an effect of its own beside `Terminal`, as who asks for a width does not
 //! take the keys.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
 use core.io_error.IoError
-use core.marker.Copy
 use tasks.Stopped
 use terminal.event.Event
 use terminal.screen.shown.Shown

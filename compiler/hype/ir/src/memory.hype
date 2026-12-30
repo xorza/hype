@@ -3,11 +3,7 @@
 //! end all that is known, so a read may be done once for several.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.cmp.min
 use function.{Function, Slot}
 use inst.{Access, Address, Class, Inst, Op, Scaled, ValueId}
 use leaves.LEAVES_MAX

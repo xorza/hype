@@ -1,21 +1,21 @@
-src/main.hype:7:16: error: expected a trait
+src/main.hype:6:16: error: expected a trait
 struct Late<T: Two> { from: T }
                ^^^
-src/main.hype:11:9: error: a destructor runs for every `Later`, which does not state that `T` implements `Copy`
+src/main.hype:10:9: error: a destructor runs for every `Later`, which does not state that `T` implements `Copy`
 impl<T: Copy> Destroy for Later<T> { fn destroy(self: &mut Self) { } }
         ^^^^
-src/main.hype:10:8: note: declared here
+src/main.hype:9:8: note: declared here
 struct Later<T> { from: T }
        ^^^^^
-src/main.hype:13:16: error: expected a trait
+src/main.hype:12:16: error: expected a trait
 struct Both<T: Two, U> { from: T, to: U }
                ^^^
-src/main.hype:14:18: error: a destructor runs for every `Both`, which does not state that `U` implements `Copy`
+src/main.hype:13:18: error: a destructor runs for every `Both`, which does not state that `U` implements `Copy`
 impl<T: Copy, U: Copy> Destroy for Both<T, U> { fn destroy(self: &mut Self) { } }
                  ^^^^
-src/main.hype:13:8: note: declared here
+src/main.hype:12:8: note: declared here
 struct Both<T: Two, U> { from: T, to: U }
        ^^^^
-src/main.hype:17:16: error: expected a trait
+src/main.hype:16:16: error: expected a trait
 struct Runs<R: Two> { it: R }
                ^^^

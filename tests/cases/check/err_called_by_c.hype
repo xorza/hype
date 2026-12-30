@@ -4,8 +4,6 @@ Package(
     has_unsafe: true,
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.box.Box
 effect Out { fn print(self: &Self, n: i32) }
 struct Quiet { }
 impl Out for Quiet { fn print(self: &Self, n: i32) { } }

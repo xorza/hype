@@ -1,10 +1,7 @@
 //! A [block](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.2), written the shortest of the ways that there are.
 
 use bit_writer.BitWriter
-use core.alloc.Heap
-use core.box.Box
 use core.cmp.min
-use core.vec.Vec
 use zstd.block.{LEN_MEANINGS, RUN_MEANINGS, USUAL_DISTANCES, USUAL_LENS, USUAL_RUNS}
 use zstd.literal_codes.LiteralCodes
 use zstd.state_codes.{StateCodes, cost_of, put_shares, share_out}

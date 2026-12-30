@@ -1,9 +1,5 @@
 //! What a pixel is made of.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 /// The channels of a pixel, in the order they have in memory, and their bits. One in `Srgb` is encoded: a shader reads and writes the
 /// linear value of it. Those in `Bc` are compressed, in blocks of 4 pixels by 4.
 @derive(Copy, Eq, Show)

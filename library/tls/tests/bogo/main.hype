@@ -10,10 +10,7 @@ use client.handy.ClientSessionMemoryCache
 use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
-use core.alloc.Heap
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.vec.Vec
 use enums.{ProtocolVersion, SignatureScheme}
 use error.Error
 use msgs.codec.CodePoint

@@ -2,11 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/persist.rs
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use enums.CipherSuite
 use error.InvalidMessage
 use msgs.base.{MaybeEmpty, PayloadU8}

@@ -1,9 +1,8 @@
 //! One value in memory of its own.
 
-use alloc.{Alloc, Heap}
-use cmp.{Eq, Ord, Ordering}
-use fmt.{Show, Writer}
-use hash.{Hash, Hasher}
+use alloc.Alloc
+use cmp.Ordering
+use hash.Hasher
 use marker.{Send, Sync}
 use mem.{align_of, forget, size_of}
 use ops.Destroy

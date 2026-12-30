@@ -2,7 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/trust_anchor.rs
 
-use core.marker.Copy
 use webpki.cert.{Cert, lenient_certificate_serial_number}
 use webpki.der
 use webpki.error.Error

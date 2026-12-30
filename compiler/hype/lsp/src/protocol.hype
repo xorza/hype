@@ -1,7 +1,6 @@
 //! The numbers and the words of the
 //! [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 
-use core.marker.Copy
 use ide.actions.ActionKind
 use ide.completion.ItemKind
 use ide.folding.FoldKind

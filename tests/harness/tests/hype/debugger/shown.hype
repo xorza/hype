@@ -1,8 +1,5 @@
 //! What a debugger shows: a value of each kind of type, and variables that move as the code runs.
 
-use core.alloc.Heap
-use core.vec.Vec
-
 struct Point { x: i32, y: f32 }
 
 enum Shape { Circle(radius: f64), Rect(w: u16, h: u16), Empty }

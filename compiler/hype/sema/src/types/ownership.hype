@@ -1,12 +1,6 @@
 //! What the end of a value of a type runs, and whether one is copied.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.vec.Vec
 use program.{Program, adt}
 use program.adt.{adt_fields, captures}
 use program.def.DefId

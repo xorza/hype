@@ -1,11 +1,4 @@
 use color.Color
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 
 /// A picture, upright. By `Image.new`, or as a file of one is read.
 export struct Image {

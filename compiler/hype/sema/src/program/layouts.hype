@@ -2,12 +2,6 @@
 
 use collections.id.{Id, Run}
 use collections.table.{SideTable, Table}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.map.Map
-use core.marker.Copy
-use core.vec.Vec
 use program.ty.{TyId, TyKind}
 use program.types.Types
 use value.layout.Layout

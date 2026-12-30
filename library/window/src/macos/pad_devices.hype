@@ -2,15 +2,10 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
 use core.mem.size_of
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use macos.session_state.State
 use pad.PadId

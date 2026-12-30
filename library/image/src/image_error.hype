@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 /// Why bytes give no picture. Nothing is given of one that is broken in part.
 @derive(Copy, Eq, Show)
 export enum ImageError {

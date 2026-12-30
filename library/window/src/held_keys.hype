@@ -1,7 +1,5 @@
 //! Which keys went down in the window that has them, and which of those the program was told of.
 
-use core.marker.Copy
-use core.panic.assert
 use keyboard.KeyState
 
 /// As many numbers as Linux has for keys. Windows has 512, by the scan code, and a Mac 128.

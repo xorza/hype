@@ -2,12 +2,6 @@
 
 use collections.bit_set.BitSet
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use mir.{Local, LocalId, RESULT}
 use mir.held.{Held, HeldAt}
 use types.frame.STATE

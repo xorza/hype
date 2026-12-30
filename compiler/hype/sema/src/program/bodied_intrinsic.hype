@@ -1,7 +1,5 @@
 //! The functions of `core` that a backend may have instructions for.
 
-use core.cmp.Eq
-use core.marker.Copy
 use program.vector_intrinsic.VectorIntrinsic
 
 /// A function of `core` marked `@intrinsic` that has a body, which says what it gives: a backend may write

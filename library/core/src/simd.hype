@@ -1,16 +1,12 @@
 //! Several numbers in one value, worked on together by the processor.
 
-use cmp.{Eq, Ord, max, min}
-use convert.From
-use fmt.{Show, Writer}
+use cmp.{max, min}
 use intrinsics.copy_bytes
-use marker.Copy
 use mem.size_of
 use ops.{
     Add, AddAssign, BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Div, DivAssign,
     Mul, MulAssign, Neg, Not, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign,
 }
-use panic.{assert, panic}
 
 /// What the parts of a `Simd` may be: the integers of 8, 16, 32 and 64 bits, `usize`, `isize` and the
 /// floats.

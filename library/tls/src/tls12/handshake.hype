@@ -5,8 +5,6 @@
 
 use check.inappropriate_message
 use common_state.CommonState
-use core.alloc.Heap
-use core.vec.Vec
 use crypto.subtle.constant_time_compare
 use enums.{AlertDescription, ProtocolVersion}
 use error.Error

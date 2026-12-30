@@ -1352,7 +1352,7 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_names_the_release_that_it_is_built_of() {
     let remotes = Remotes::new("named");
-    let ends = "use core.panic.panic\nexport fn number() -> u8 { panic(\"no number\") }\n";
+    let ends = "export fn number() -> u8 { panic(\"no number\") }\n";
     let files = [
         ("package.hon", &*manifest("a", "1.0.0", "")),
         ("src/number.hype", ends),

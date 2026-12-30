@@ -1,11 +1,8 @@
 //! Typed ids, and the 32 bits an index, a count or an offset is stored in.
 
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.{Show, Writer}
-use core.hash.{Hash, Hasher}
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.Ordering
+use core.hash.Hasher
+use core.iter.IntoIterator
 
 /// The index of one `T` in the table that holds it.
 export struct Id<@unsized T> { index: u32 }

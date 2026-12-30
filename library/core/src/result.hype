@@ -1,10 +1,5 @@
 //! A value, or the error that stood in its way.
 
-use cmp.{Eq, Ord}
-use fmt.Show
-use hash.Hash
-use marker.Copy
-
 /// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close.
 @lang(result)
 export enum Result<@must_close T, @must_close E> { Ok(value: T), Err(error: E) }

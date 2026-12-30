@@ -2,10 +2,6 @@
 //! whose implementations it refers to.
 
 use collections.id.Id
-use core.cmp.Ord
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use program.adt_region.surely_refers
 use program.def.DefId
 use program.error.SemaError

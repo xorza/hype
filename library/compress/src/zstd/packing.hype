@@ -2,9 +2,7 @@
 
 use chains.bits_of
 use copy.same_len
-use core.alloc.Heap
 use core.cmp.min
-use core.vec.Vec
 use effort.Effort
 use zstd.block.BLOCK_MAX
 use zstd.block_writer.{BlockWriter, put_head}

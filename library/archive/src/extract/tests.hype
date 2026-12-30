@@ -6,14 +6,10 @@ use compress.deflate.Format
 use compress.effort.Effort
 use compress.unpack_error.UnpackError
 use compress.{xz, zstd}
-use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.{path, target}
-use core.string.String
 use core.target.Os
-use core.vec.Vec
 use entry.{Entry, EntryKind}
 use extract.{ExtractLimits, extract}
 use extract.test_data.TAR_XZ

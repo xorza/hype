@@ -3,7 +3,6 @@
 @when(test) module
 
 use collections.id.Id
-use core.alloc.Heap
 use function.{BlockId, End, Function, OWN, Origin}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp

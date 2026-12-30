@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.panic.panic
 use core.target
 use core.target.Os
 use desktop_error.{DesktopError, Need}

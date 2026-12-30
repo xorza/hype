@@ -2,10 +2,6 @@
 
 use check.Checker
 use check.resolved.resolved_args
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.ExprId
 use program.audience.Audience
 use program.def.DefId

@@ -1,11 +1,8 @@
 //! A text that owns its bytes and grows.
 
-use alloc.{Alloc, Heap}
-use box.Box
-use cmp.{Eq, Ord, Ordering}
-use fmt.{Show, Writer}
-use hash.{Hash, Hasher}
-use vec.Vec
+use alloc.Alloc
+use cmp.Ordering
+use hash.Hasher
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
 @prelude

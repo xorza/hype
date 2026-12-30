@@ -1,8 +1,6 @@
 //! Which package uses an effect of another package, and where it does first.
 
-use core.cmp.{Eq, Ord, Ordering}
-use core.hash.Hash
-use core.marker.Copy
+use core.cmp.Ordering
 use program.Program
 use program.def.{Def, DefId}
 use program.package.PackageId

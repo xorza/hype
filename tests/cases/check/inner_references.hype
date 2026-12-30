@@ -2,7 +2,7 @@
 Package(name: "corpus.inner_references")
 //- src/main.hype
 // What a value refers to where a type says it, and what it does not.
-use core.iter.{IntoIterator, Iterator}
+use core.iter.IntoIterator
 use core.mem.forget
 
 struct Refs<T> { of: T }

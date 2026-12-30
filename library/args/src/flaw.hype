@@ -2,11 +2,6 @@
 
 use arg.{Arg, Place, Rest, Sub}
 use args.times_of
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 use name.Typed
 use value.Value
 

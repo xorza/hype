@@ -6,10 +6,6 @@ use actions.selected.has_comment
 use actions.slot.{Parents, Slot, is_value}
 use actions.stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use actions.type_text.type_text
-use core.cmp.Ord
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use edit.{Edit, NewName, Piece, splice}
 use names.{FileNames, Named, binding_word, def_of, named_whole, past_modules}
 use references.trait_of

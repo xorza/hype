@@ -1,7 +1,6 @@
 //! Who answers requests.
 
-use core.alloc.Heap
-use core.marker.{Copy, Send, Sync}
+use core.marker.{Send, Sync}
 use end.End
 use error.HttpError
 use h1.connection.Connection

@@ -1,9 +1,4 @@
 use collections.id.Id
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.panic
 use program.def.DefId
 use program.result_source.ResultSource
 use syntax.node.{Asyncness, Mutability}

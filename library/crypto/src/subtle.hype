@@ -6,7 +6,6 @@
 
 use bits.sub_64
 use byteorder.be_u64
-use core.panic.assert
 
 /// `x` if `v` is 1 and `y` if it is 0.
 pub fn select(v: u64, x: u64, y: u64) -> u64 {

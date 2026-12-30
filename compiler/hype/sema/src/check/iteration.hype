@@ -14,8 +14,6 @@ use check.matched.Matched
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.statement.{arm_of, held, let_apart, loop_body, match_of}
-use core.marker.Copy
-use core.panic.panic
 use hir.{BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
 use program.error.SemaError

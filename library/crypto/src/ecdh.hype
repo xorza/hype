@@ -6,11 +6,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdh/x25519.go
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ecdh/ecdh.go
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use edwards25519.field.Element
 use key_bytes.KeyBytes
 use nistec.Point

@@ -5,15 +5,6 @@
 use choice.conflict.{Conflict, NODES_MAX}
 use choice.roots.{Fixed, Roots}
 use choice.settled.{Settled, SettledRelease, Taken}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use folder_path.within
 use package.Manifest
 use package_name.PackageName

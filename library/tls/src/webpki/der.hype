@@ -2,9 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/der.rs
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use webpki.error.Error
 use webpki.reader.Reader
 

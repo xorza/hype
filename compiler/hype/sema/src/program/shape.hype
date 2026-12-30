@@ -1,9 +1,5 @@
 //! The fields and variants of one type of a derived struct.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use program.def.DefId
 
 /// The fields of one type of a derived struct.

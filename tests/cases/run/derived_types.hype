@@ -3,9 +3,7 @@ Package(
     name: "corpus.derived_types",
 )
 //- src/main.hype
-use core.alloc.Heap
 use core.ops.Destroy
-use core.vec.Vec
 use std.out.Out
 
 struct Vec2 { x: f32, y: f32 }

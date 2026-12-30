@@ -1,8 +1,5 @@
 //! Reads what a program declares, once, after which its bodies are checked.
 
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 use drive.settle.{compute_conditions, settle_values, tell_circular}
 use program.Program
 use program.def.DefId

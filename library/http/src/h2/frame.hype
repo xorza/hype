@@ -1,10 +1,5 @@
 //! What HTTP/2 is sent in, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-4).
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
-
 /// What a client says first, before its settings.
 pub comptime PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 

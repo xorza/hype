@@ -5,11 +5,8 @@ Package(
 //- src/main.hype
 // Folders over the system, from the folder above the package: made, listed in order, told from files,
 // and where they really are. What is wrong is the same error on every system.
-use core.alloc.Heap
 use core.io_error.IoError
 use core.path
-use core.string.String
-use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out

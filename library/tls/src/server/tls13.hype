@@ -5,8 +5,6 @@
 use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
-use core.string.String
-use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion, SignatureScheme}
 use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
 use hash_hs.HandshakeHash

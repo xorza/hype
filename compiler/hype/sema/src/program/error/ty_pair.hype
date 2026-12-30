@@ -1,7 +1,5 @@
 //! Two types that differ, as an error names both.
 
-use core.marker.Copy
-use core.string.String
 use program.Program
 use program.names.{ty_path, ty_phrase}
 use program.ty.{ArgsId, TyId, TysId}

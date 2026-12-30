@@ -1,6 +1,5 @@
 //! The checks of an index and of a range.
 
-use core.panic.panic
 use mir.{Case, LocalId, Operand, Place, Projection, Rvalue, Terminator}
 use mir.lower.Lowerer
 use mir.lower.scopes.temp

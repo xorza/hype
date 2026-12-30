@@ -1,9 +1,5 @@
 //! Bytes that are to be a text and may be none, as a person is shown them: U+FFFD stands for what is no UTF-8.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
-
 /// What bytes hold from one place on: a character, or U+FFFD for bytes that are none, and where it ends.
 pub struct Shown { pub text: &Str, pub end: usize }
 

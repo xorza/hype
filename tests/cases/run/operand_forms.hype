@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // What an operand, a receiver and a branch are of is asked of what they give, however they are
 // written, and never guessed of how they look.
-use core.marker.Copy
 use core.ops.{Index, Mul, MulAssign, Neg, Not}
 use std.out.Out
 

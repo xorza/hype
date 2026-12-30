@@ -1,10 +1,5 @@
 //! A program of Windows that is started with no standard streams, as a service is.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
-
 unsafe extern fn CloseHandle(handle: isize) -> i32
 unsafe extern fn CreateProcessW(
     program: usize,

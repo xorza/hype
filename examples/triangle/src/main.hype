@@ -4,11 +4,7 @@
 //     hype run
 //
 // It ends as the window is closed.
-use core.alloc.Heap
 use core.cmp.min
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use gpu.commands.{ColorTarget, Commands, Load, Targets}
 use gpu.data.GpuData
 use gpu.device.Device

@@ -1,21 +1,9 @@
 //! What each type is written as, to the letter, and how it comes back.
 @when(test) module
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
 use core.deque.Deque
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
 use core.ordered_map.OrderedMap
-use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use json

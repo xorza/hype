@@ -2,12 +2,7 @@
 @when(test) module
 
 use compress.adler32.Adler32
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use entry.{Entry, EntryKind}
 use std.time.Time
 use suite.{Case, change, show}

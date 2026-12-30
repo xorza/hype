@@ -2,12 +2,8 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.target
 use core.target.Os
-use core.vec.Vec
 use inbox.Inbox
 use linux.title_bar.{Press, Zone}
 use linux.toplevel.{Toplevel, zone_of}

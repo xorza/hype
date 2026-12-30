@@ -1,6 +1,5 @@
 //! How a program ends where it went wrong.
 
-use fmt.Show
 use intrinsics.{panic_end, panic_text}
 use text_buffer.show_buffered
 

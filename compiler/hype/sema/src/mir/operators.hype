@@ -1,9 +1,4 @@
 use collections.variant_index.VariantIndex
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.Borrow
 use mir.{BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
 use mir.body_builder.BodyBuilder

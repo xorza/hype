@@ -54,7 +54,7 @@ bb2:
     StorageLive(_10)
     _10 = Erase(_9 as dyn Show)
     StorageLive(_11)
-    _11 = call hype.core/panic.assert_failed_at("src/main.hype:15:28: panic: ", "==", _7, _10) -> bb3
+    _11 = call hype.core/panic.assert_failed_at("src/main.hype:14:28: panic: ", "==", _7, _10) -> bb3
 bb3:
     StorageDead(_11)
     StorageDead(_10)

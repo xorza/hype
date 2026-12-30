@@ -1,9 +1,5 @@
 //! The bytes that a key, a coordinate or a signature is written as.
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
-
 /// The bytes of the longest, a signature by P-384 with its headers.
 comptime LEN_MAX = 104_usize
 

@@ -2,13 +2,8 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use file_dialog.FileDialog
 use platform.windows.ole32.{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IID_IOleWindow, IOleWindow, S_OK,

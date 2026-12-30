@@ -1,9 +1,6 @@
 //! What is one for the sockets of every system: how one is opened and closed. One is named by the
 //! address of its `Source`.
 
-use core.convert.From
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os

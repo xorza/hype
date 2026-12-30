@@ -2,12 +2,9 @@
 
 @when(target.os == Os.Macos) module
 
-use core.marker.Copy
 use core.mem.{replace, size_of}
-use core.panic.assert
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use file_dialog.FileDialog
 use macos.drag.paths_of

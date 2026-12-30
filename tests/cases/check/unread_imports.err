@@ -1,21 +1,18 @@
-src/main.hype:4:15: warning: nothing in this file reads `Iterator`
-use core.iter.Iterator
-              ^^^^^^^^
-src/main.hype:5:24: warning: nothing in this file reads `Send`
-use core.marker.{Copy, Send}
-                       ^^^^
+src/main.hype:3:16: warning: nothing in this file reads `Deque`
+use core.deque.Deque
+               ^^^^^
+src/main.hype:4:15: warning: nothing in this file reads `IntoIterator`
+use core.iter.IntoIterator
+              ^^^^^^^^^^^^
+src/main.hype:5:17: warning: nothing in this file reads `Send`
+use core.marker.Send
+                ^^^^
 src/main.hype:6:15: warning: nothing in this file reads `align_of`
 use core.mem.{align_of, size_of}
               ^^^^^^^^
-src/main.hype:8:25: warning: nothing in this file reads `panic`
-use core.panic.{assert, panic}
-                        ^^^^^
-src/main.hype:9:17: warning: nothing in this file reads `String`
-use core.string.String
-                ^^^^^^
-src/main.hype:13:11: warning: nothing in this file reads `map`
+src/main.hype:11:11: warning: nothing in this file reads `map`
 use world.map
           ^^^
-src/main.hype:14:34: warning: nothing in this file reads `Named`
+src/main.hype:12:34: warning: nothing in this file reads `Named`
 use world.map.{Grid, Held, Kept, Named, Tile, near, size}
                                  ^^^^^

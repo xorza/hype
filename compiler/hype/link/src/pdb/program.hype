@@ -1,8 +1,5 @@
 //! What the program is made of, the stream every other but the id's is found from.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
 use file.{File, next_multiple}
 use object.Object
 use pdb.module.Module

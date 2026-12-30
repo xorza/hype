@@ -3,9 +3,6 @@ Package(
     name: "corpus.options",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.convert.From
-use core.string.String
 use std.out.Out
 
 fn say{Out}(x: i64) {

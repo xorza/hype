@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.panic.assert
 use core.target
 use core.target.Os
 use keyboard.{KeyCode, NamedKey}

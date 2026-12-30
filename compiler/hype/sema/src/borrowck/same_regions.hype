@@ -5,15 +5,8 @@
 
 use borrowck.regions.RegionId
 use collections.id.{NO_RUN, Run}
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, max, min}
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
+use core.cmp.{max, min}
 use core.mem.replace
-use core.panic.panic
-use core.vec.Vec
 use mir.{Mir, Statement}
 use program.Program
 use program.adt_region.region_count

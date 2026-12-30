@@ -4,11 +4,7 @@ Package(
 )
 //- src/main.hype
 // Slices put in order: equal values stay as they came, whatever the length.
-use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
+use core.cmp.Ordering
 use std.out.Out
 
 @derive(Copy)

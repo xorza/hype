@@ -1,10 +1,5 @@
 //! Items in runs by a key.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
-
 /// The items of each key below a count, in one buffer, those of one key in the order they came in.
 export struct Groups<T> {
     items: Vec<T>,

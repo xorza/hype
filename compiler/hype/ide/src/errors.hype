@@ -1,9 +1,5 @@
 //! What is wrong with a program, before a change of it and after.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use source.diagnostic.Severity

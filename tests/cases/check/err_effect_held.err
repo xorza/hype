@@ -1,21 +1,21 @@
-src/main.hype:11:47: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:9:47: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
 fn wrapped{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| wraps(n)) }
                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:12:44: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:10:44: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
 fn made{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| unsafe { says(n) }) }
                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:13:46: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:11:46: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
 fn nested{Out}(heap: Heap) -> Box<fn(i32)> { Box.new(heap, |n| run(|| unsafe { says(n) })) }
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:14:59: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
+src/main.hype:12:59: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
 fn lent{Out}(heap: Heap, out: &dyn Out) -> Box<fn(i32)> { Box.new(heap, move |n| out.print(n)) }
                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:33:9: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
+src/main.hype:31:9: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
         Box.new(heap, |n| unsafe { says(n) })
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:33:36: error: the result refers to `says(n)`, which ends with the call
+src/main.hype:31:36: error: the result refers to `says(n)`, which ends with the call
         Box.new(heap, |n| unsafe { says(n) })
                                    ^^^^^^^
-src/main.hype:34:5: note: it ends here
+src/main.hype:32:5: note: it ends here
     }
     ^

@@ -1,141 +1,138 @@
-src/main.hype:3:16: warning: nothing in this file reads `Heap`
-use core.alloc.Heap
-               ^^^^
-src/main.hype:14:10: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
+src/main.hype:12:10: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
     once(f) }
          ^
-src/main.hype:16:10: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
+src/main.hype:14:10: error: a closure is not copyable: `&` lends it, and `.move()` gives it away
     lend(f) }
          ^
-src/main.hype:18:18: error: expected `i32`, found a closure
+src/main.hype:16:18: error: expected `i32`, found a closure
     let x: i32 = f }
                  ^
-src/main.hype:19:29: error: `Box<Crate, Heap>` is not copyable: `.move()` gives it away
+src/main.hype:17:29: error: `Box<Crate, Heap>` is not copyable: `.move()` gives it away
 fn d(b: Box<Crate>) { shown(b) }
                             ^
-src/main.hype:20:29: error: `Box<Holds, Heap>` is not copyable: `.move()` gives it away
+src/main.hype:18:29: error: `Box<Holds, Heap>` is not copyable: `.move()` gives it away
 fn e(b: Box<Holds>) { shown(b) }
                             ^
-src/main.hype:21:40: error: `Box<Array<Crate, 2>, Heap>` is not copyable: `.move()` gives it away
+src/main.hype:19:40: error: `Box<Array<Crate, 2>, Heap>` is not copyable: `.move()` gives it away
 fn f(b: Box<Array<Crate, 2>>) { sliced(b) }
                                        ^
-src/main.hype:22:38: error: expected `Box<[Crate], Heap>`, found `Box<Array<i32, 2>, Heap>`
+src/main.hype:20:38: error: expected `Box<[Crate], Heap>`, found `Box<Array<i32, 2>, Heap>`
 fn g(b: Box<Array<i32, 2>>) { sliced(b) }
                                      ^
-src/main.hype:24:39: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:22:39: error: this is behind a reference, and what is not copyable is not moved out of one
 fn i(held: &Holds) -> Option<Crate> { held.crate }
                                       ^^^^^^^^^^
-src/main.hype:25:37: error: expected `Option<i32>`, found `Crate`
+src/main.hype:23:37: error: expected `Option<i32>`, found `Crate`
 fn j(held: &Holds) -> Option<i32> { held.crate }
                                     ^^^^^^^^^^
-src/main.hype:27:9: error: expected `i32`, found `Crate`
+src/main.hype:25:9: error: expected `i32`, found `Crate`
     n = held }
         ^^^^
-src/main.hype:29:9: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:27:9: error: `Crate` is not copyable: `.move()` gives it away
     n = held }
         ^^^^
-src/main.hype:30:34: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:28:34: error: `Crate` is not copyable: `.move()` gives it away
 fn m(held: Crate) { Holds(crate: held, n: held).drop() }
                                  ^^^^
-src/main.hype:30:43: error: expected `i32`, found `Crate`
+src/main.hype:28:43: error: expected `i32`, found `Crate`
 fn m(held: Crate) { Holds(crate: held, n: held).drop() }
                                           ^^^^
-src/main.hype:31:54: error: expected `usize`, found `Crate`
+src/main.hype:29:54: error: expected `usize`, found `Crate`
 fn n(held: Crate, all: &Array<i32, 2>) { let x = all[held] }
                                                      ^^^^
-src/main.hype:33:10: error: expected `i32`, found `Crate`
+src/main.hype:31:10: error: expected `i32`, found `Crate`
     n += held }
          ^^^^
-src/main.hype:34:33: error: expected `i32`, found `T`
+src/main.hype:32:33: error: expected `i32`, found `T`
 fn p<T>(held: T) { let x: i32 = held }
                                 ^^^^
-src/main.hype:35:36: error: the closure captures `held` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:33:36: error: the closure captures `held` by reference, and nothing is moved out of one: `move` captures it by value
 fn q<T>(held: T) -> T { let f = || held
                                    ^^^^
-src/main.hype:37:38: error: expected `Crate`, found `Box<Crate, Heap>`
+src/main.hype:35:38: error: expected `Crate`, found `Box<Crate, Heap>`
 fn r(b: Box<Crate>) { let x: Crate = b }
                                      ^
-src/main.hype:38:27: error: expected `fn()`, found `Box<fn(), Heap>`
+src/main.hype:36:27: error: expected `fn()`, found `Box<fn(), Heap>`
 fn s(b: Box<fn()>) { once(b) }
                           ^
-src/main.hype:39:28: error: `Nope` is not declared
+src/main.hype:37:28: error: `Nope` is not declared
 fn t(held: Crate) { let x: Nope = held }
                            ^^^^
-src/main.hype:39:35: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:37:35: error: `Crate` is not copyable: `.move()` gives it away
 fn t(held: Crate) { let x: Nope = held }
                                   ^^^^
-src/main.hype:40:35: error: `Nope` is not declared
+src/main.hype:38:35: error: `Nope` is not declared
 fn u(held: Crate) { let x: Option<Nope> = held }
                                   ^^^^
-src/main.hype:40:43: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:38:43: error: `Crate` is not copyable: `.move()` gives it away
 fn u(held: Crate) { let x: Option<Nope> = held }
                                           ^^^^
-src/main.hype:42:48: error: expected `i32`, found `Crate`
+src/main.hype:40:48: error: expected `i32`, found `Crate`
 fn w(held: Crate) -> Result<Crate, i32> { fail held }
                                                ^^^^
-src/main.hype:43:51: error: this is behind a reference, and what is not copyable is not moved out of one
+src/main.hype:41:51: error: this is behind a reference, and what is not copyable is not moved out of one
 fn x(held: &Holds) -> Result<Crate, Crate> { fail held.crate }
                                                   ^^^^^^^^^^
-src/main.hype:44:42: error: expected `i32`, found `Crate`
+src/main.hype:42:42: error: expected `i32`, found `Crate`
 fn y(held: Option<Crate>) { let x: i32 = held else 1 }
                                          ^^^^^^^^^^^
-src/main.hype:44:47: error: `Crate` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:42:47: error: `Crate` is not copyable, and is taken out only of a value given with `.move()`
 fn y(held: Option<Crate>) { let x: i32 = held else 1 }
                                               ^^^^
-src/main.hype:44:52: error: expected `Crate`, found an integer
+src/main.hype:42:52: error: expected `Crate`, found an integer
 fn y(held: Option<Crate>) { let x: i32 = held else 1 }
                                                    ^
-src/main.hype:45:46: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:43:46: error: `Crate` is not copyable: `.move()` gives it away
 fn z(held: Crate) { let f: Crate = if true { held } else { held } }
                                              ^^^^
-src/main.hype:45:60: error: `Crate` is not copyable: `.move()` gives it away
+src/main.hype:43:60: error: `Crate` is not copyable: `.move()` gives it away
 fn z(held: Crate) { let f: Crate = if true { held } else { held } }
                                                            ^^^^
-src/main.hype:48:36: error: expected `i32`, found `Crate`
+src/main.hype:46:36: error: expected `i32`, found `Crate`
 fn aa(held: Crate) { let it: i32 = held }
                                    ^^^^
-src/main.hype:49:28: error: expected `&Crate`, found `Crate`
+src/main.hype:47:28: error: expected `&Crate`, found `Crate`
 fn bb(held: Crate) { takes(held) }
                            ^^^^
-src/main.hype:50:29: error: expected `i32`, found `Crate`
+src/main.hype:48:29: error: expected `i32`, found `Crate`
 fn cc(held: Crate) { number(held) }
                             ^^^^
-src/main.hype:51:30: error: expected `i32`, found `Crate`
+src/main.hype:49:30: error: expected `i32`, found `Crate`
 fn dd(held: &Holds) { number(held.crate) }
                              ^^^^^^^^^^
-src/main.hype:52:29: error: expected `&Crate`, found `Crate`
+src/main.hype:50:29: error: expected `&Crate`, found `Crate`
 fn ee(held: &Holds) { takes(held.crate) }
                             ^^^^^^^^^^
-src/main.hype:53:46: error: expected `Option<Crate>`, found `Crate`
+src/main.hype:51:46: error: expected `Option<Crate>`, found `Crate`
 fn ff(held: Crate) { let it: Option<Crate> = held }
                                              ^^^^
-src/main.hype:54:29: error: expected `i32`, found `Crate`
+src/main.hype:52:29: error: expected `i32`, found `Crate`
 fn gg(held: Crate) -> i32 { held }
                             ^^^^
-src/main.hype:55:39: error: expected `i32`, found `Crate`
+src/main.hype:53:39: error: expected `i32`, found `Crate`
 fn hh(all: &Array<Crate, 2>) { number(all[0]) }
                                       ^^^^^^
-src/main.hype:56:28: error: a `Str` is reached through a reference alone, as `&text[i..j]`
+src/main.hype:54:28: error: a `Str` is reached through a reference alone, as `&text[i..j]`
 fn ii(text: &Str) { number(text[0..1]) }
                            ^^^^^^^^^^
-src/main.hype:57:40: error: expected `i32`, found `Crate`
+src/main.hype:55:40: error: expected `i32`, found `Crate`
 fn jj(held: Crate) { let f = || number(held) }
                                        ^^^^
-src/main.hype:58:30: error: expected `i32`, found `Crate`
+src/main.hype:56:30: error: expected `i32`, found `Crate`
 fn kk(held: &Holds) -> i32 { held.crate }
                              ^^^^^^^^^^
-src/main.hype:59:51: error: expected `Crate`, found an integer
+src/main.hype:57:51: error: expected `Crate`, found an integer
 fn ll(held: Crate) { let it: Holds = Holds(crate: 1, n: 1)
                                                   ^
-src/main.hype:60:21: error: expected `Holds`, found `Crate`
+src/main.hype:58:21: error: expected `Holds`, found `Crate`
     let of: Holds = held }
                     ^^^^
-src/main.hype:61:51: error: expected `i32`, found `Crate`
+src/main.hype:59:51: error: expected `i32`, found `Crate`
 fn mm(held: Crate) { let all: Array<i32, 2> = [1, held] }
                                                   ^^^^
-src/main.hype:62:38: error: expected `i32`, found `Crate`
+src/main.hype:60:38: error: expected `i32`, found `Crate`
 fn nn(held: Crate) { let x = 1_i32 + held }
                                      ^^^^
-src/main.hype:63:59: error: expected `i32`, found `Crate`
+src/main.hype:61:59: error: expected `i32`, found `Crate`
 fn oo(held: Crate, is_so: bool) { let x: i32 = if is_so { held } else { 1 } }
                                                           ^^^^

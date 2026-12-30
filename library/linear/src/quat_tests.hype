@@ -1,6 +1,5 @@
 //! The turns, each held to what a turn by hand gives.
 
-use core.panic.{assert, panic}
 use mat3.Mat3
 use quat.Quat
 use vec3.Vec3

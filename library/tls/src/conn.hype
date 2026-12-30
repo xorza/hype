@@ -8,10 +8,6 @@ use client.common.Sessions
 use client.hs.ClientHelloInput
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind, Side}
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_message}
 use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer, MAX_HANDSHAKE_SIZE}

@@ -1,11 +1,7 @@
 //! Names that nobody else gives, by [RFC 9562](https://www.rfc-editor.org/rfc/rfc9562).
 
 use clock.Clock
-use core.cmp.{Eq, Ord, Ordering, max, min}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
+use core.cmp.{Ordering, max, min}
 use core.number.Parse
 use hex
 use random.Random

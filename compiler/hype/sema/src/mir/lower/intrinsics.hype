@@ -1,9 +1,6 @@
 //! What the compiler does in place of a call.
 
 use collections.variant_index.VariantIndex
-use core.panic.{panic, unreachable}
-use core.string.String
-use core.vec.Vec
 use hir.ExprId
 use manifest.library.Library
 use manifest.package.MANIFEST_FILE

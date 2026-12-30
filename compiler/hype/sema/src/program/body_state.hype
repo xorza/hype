@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-
 /// What came of the check of a body that has no error.
 @derive(Copy, Eq)
 pub enum BodyState {

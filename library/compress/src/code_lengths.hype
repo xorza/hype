@@ -1,12 +1,5 @@
 //! How long the code of each symbol is, so that all of them together are the shortest.
 
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
-
 /// What finds them, over and over.
 pub struct CodeLengths {
     /// The symbols that are used, the rarest first.

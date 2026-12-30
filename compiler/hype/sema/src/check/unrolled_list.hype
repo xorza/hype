@@ -4,10 +4,7 @@ use check.Checker
 use check.comptime_value.{Picked, picked}
 use check.flow.LoopFrame
 use check.reflection.{each_turn, holds_items}
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.vec.Vec
 use program.condition.ConditionId
 use program.local.Local
 use syntax.node.{NodeId, NodeList}

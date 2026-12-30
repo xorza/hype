@@ -1,12 +1,8 @@
 //! The parts of a path: names, with a `/` between, and on Windows a `/` or a `\`. No file is asked
 //! for: a path's parts are its text's. On Windows it may start with a drive, `C:`, or a share, `//server/share`.
 
-use alloc.{Alloc, Heap}
+use alloc.Alloc
 use cmp.min
-use iter.Iterator
-use marker.Copy
-use panic.assert
-use string.String
 use target
 use target.Os
 

@@ -1,7 +1,4 @@
 use aarch64.reg.{LR, ZR, fp, or_sp, or_zr}
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.inst

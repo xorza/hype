@@ -4,10 +4,6 @@ use any_reg.AnyReg
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.panic
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test}
 use names.{Named, Names}

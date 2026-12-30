@@ -1,7 +1,6 @@
 //! Uses that are bugs, each of which is a panic that says so. `numbers.py` has what each of them says.
 
 use checks.Bench
-use core.panic.panic
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline

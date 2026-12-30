@@ -1,10 +1,5 @@
 use client.Client
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.Eq
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use documents.Documents
 use position.{Range, range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}

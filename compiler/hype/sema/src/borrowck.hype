@@ -19,9 +19,6 @@ use borrowck.signature.{check_same, check_signature, given_ties}
 use borrowck.solved.Solved
 use borrowck.withs.check_withs
 use collections.bit_set.BitSet
-use core.map.Map
-use core.panic.panic
-use core.vec.Vec
 use mir.{Block, Operand, Place, WHOLE}
 use mir.lowered.Lowered
 use program.Program

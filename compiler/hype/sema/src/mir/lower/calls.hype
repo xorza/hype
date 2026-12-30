@@ -1,7 +1,5 @@
 //! Calls.
 
-use core.alloc.Heap
-use core.panic.panic
 use hir.ExprId
 use mir.{Callee, Operand, Place, Rvalue, Terminator}
 use mir.lower.{Dest, Lowerer}

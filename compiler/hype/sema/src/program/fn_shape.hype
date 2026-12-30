@@ -1,10 +1,6 @@
 //! How a function is declared that the compiler calls in the library, or supplies to it.
 
 use collections.id.{Id, Run}
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
 use program.Program
 use program.def.DefKind
 use program.impl_block.Owner

@@ -1,10 +1,5 @@
 //! The table of the addresses that the loader fills in.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use file.{File, next_multiple, put_u32_at, put_u64_at, u32_at, u64_at}
 use macho.commands.{BASE, Loaded, PAGE_SIZE, Part, Segment, put_c_name}
 use macho.libraries.Libraries

@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.string.String
-
 /// Why a command line is none. Each name is as it is typed: `--jobs`, and `<package>` of a place.
 @derive(Eq)
 @non_exhaustive

@@ -49,34 +49,34 @@ src/by_wrong_patterns.hype:30:10: error: the closure changes `pair`, and is take
 src/by_wrong_patterns.hype:30:18: error: `Missing` is not declared
         (b:, ax: Missing(_)) => { b.hp += 1 },
                  ^^^^^^^
-src/called_once.hype:7:10: error: this is behind a reference, and what is not copyable is not moved out of one
+src/called_once.hype:5:10: error: this is behind a reference, and what is not copyable is not moved out of one
         (self.f)()
          ^^^^^^
-src/called_once.hype:17:6: error: this is behind a reference, and what is not copyable is not moved out of one
+src/called_once.hype:15:6: error: this is behind a reference, and what is not copyable is not moved out of one
     (l.f)()
      ^^^
-src/called_once.hype:25:16: error: `l.f` was moved, and holds no value here
+src/called_once.hype:23:16: error: `l.f` was moved, and holds no value here
     (l.f)() + (l.f)()
                ^^^
-src/called_once.hype:25:6: note: moved here
+src/called_once.hype:23:6: note: moved here
     (l.f)() + (l.f)()
      ^^^
-src/called_once.hype:28:10: error: `fn() -> i32` has no size of its own, and an array's values each have one: it holds references to such values
+src/called_once.hype:26:10: error: `fn() -> i32` has no size of its own, and an array's values each have one: it holds references to such values
 fn d(l: &[fn() -> i32]) -> i32 {
          ^^^^^^^^^^^^^
-src/called_once.hype:29:6: error: this is a value of an array, and what is not copyable is not moved out of one
+src/called_once.hype:27:6: error: this is a value of an array, and what is not copyable is not moved out of one
     (l[0])()
      ^^^^
-src/called_once.hype:33:11: error: `f` was moved, and holds no value here
+src/called_once.hype:31:11: error: `f` was moved, and holds no value here
     f() + f()
           ^
-src/called_once.hype:33:5: note: moved here
+src/called_once.hype:31:5: note: moved here
     f() + f()
     ^
-src/called_once.hype:41:6: error: this is behind a pointer, and what is not copyable is not moved out of one
+src/called_once.hype:39:6: error: this is behind a pointer, and what is not copyable is not moved out of one
     ((*l).f)()
      ^^^^^^
-src/called_once.hype:41:7: error: what a pointer points to is read and written in an `unsafe` block
+src/called_once.hype:39:7: error: what a pointer points to is read and written in an `unsafe` block
     ((*l).f)()
       ^
 src/given_away.hype:14:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference

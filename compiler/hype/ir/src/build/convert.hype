@@ -1,10 +1,7 @@
 //! A number made one of another type, or tested to be one.
 
 use build.{Building, Read, float}
-use core.cmp.Eq
 use core.float.{f32_bits, f64_bits, f64_of}
-use core.marker.Copy
-use core.panic.{assert, panic}
 use inst.{Class, Cond, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}

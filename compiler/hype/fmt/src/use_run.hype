@@ -1,10 +1,5 @@
 //! A name put among `use` lines that are in the one style, without the rest of them written again.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use format_tree.format
 use syntax.ast.Ast
 use used_names.used_names

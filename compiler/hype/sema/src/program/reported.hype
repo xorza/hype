@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
-
 /// Stands where a result is missing because of an error the user is already told about: in a
 /// tree's own errors or in [`Told`](program.told.Told). So whoever meets it reports nothing more, as
 /// rustc's [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html).

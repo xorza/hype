@@ -2,8 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.assert
 use draft.{Chosen, Draft, chosen}
 use ir.function.{BlockId, End}
 use ir.inst.{Class, Cond, ValueId}

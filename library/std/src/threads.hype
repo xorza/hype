@@ -1,12 +1,7 @@
 //! Work done by several threads at once.
 
-use core.alloc.Heap
-use core.box.Box
-use core.iter.Iterator
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
 use core.sync.{Atomic, Mutex, Once}
-use core.vec.Vec
 use given.Given
 use thread_start.{Call, ThreadWork}
 

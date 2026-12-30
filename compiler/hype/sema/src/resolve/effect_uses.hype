@@ -2,11 +2,6 @@
 //! the implementations a program starts with.
 
 use collections.id.Run
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.audience.Audience
 use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}

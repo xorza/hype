@@ -6,10 +6,8 @@ Package(
 //- src/main.hype
 // `print`, `String.from` and `append` of a value of its own text and of a text with values in
 // it, and how much of a long one is written at once.
-use core.alloc.Heap
 use core.io_error.IoError
 use core.marker.Sync
-use core.string.String
 use std.out.Out
 
 struct Written { count: *mut usize, longest: *mut usize }

@@ -4,18 +4,12 @@ Package(
 )
 //- src/main.hype
 // A `Set`, a `Deque` and an `OrderedMap`, each held to what a list says, and each value ended once.
-use core.alloc.Heap
 use core.deque.Deque
-use core.hash.{Hash, Hasher}
-use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
-use core.map.Map
+use core.hash.Hasher
+use core.iter.{DoubleEndedIterator, IntoIterator}
 use core.ops.Destroy
 use core.ordered_map.OrderedMap
-use core.panic.assert
-use core.set.Set
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.out.Out
 
 struct Counted { ended: &Atomic<i64>, by: i64 }

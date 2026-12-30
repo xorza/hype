@@ -1,17 +1,8 @@
 //! Values that go to any format.
 
 use core.alloc.Alloc
-use core.box.Box
-use core.cmp.{Eq, Ord}
 use core.deque.Deque
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
 use core.ordered_map.OrderedMap
-use core.panic.panic
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use form.Form
 use name.{
     FieldNames, FieldNamesOf, JsonOmit, TypeName, VariantNames, field_names, field_names_of, tag_of,

@@ -3,9 +3,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.convert.From
-use core.iter.Iterator
-use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os

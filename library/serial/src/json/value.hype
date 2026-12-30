@@ -1,12 +1,8 @@
 //! A value of JSON of any shape.
 
-use core.alloc.{Alloc, Heap}
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
+use core.alloc.Alloc
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use core.string.String
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use form.Form

@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // What a bench may take, use and return: what `main` does, and once what times it.
-use core.alloc.Heap
 use std.bench.{Bench, hidden}
 use std.random.Random
 

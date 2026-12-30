@@ -2,8 +2,6 @@
 
 use character.encode
 use float_text
-use iter.Iterator
-use marker.Copy
 
 /// A type whose values have a text for people to read. By `@derive(Show)` a struct's is
 /// `Vec2(x: 1.0, y: 2.0)`, each field by its own, and an enum's `Rect(w: 1.0, h: 2.0)`,

@@ -2,7 +2,6 @@
 
 use copy.repeat
 use core.cmp.min
-use core.marker.Copy
 
 /// Where the room is written, and what of it was before.
 @derive(Copy)

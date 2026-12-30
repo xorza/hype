@@ -1,11 +1,5 @@
 //! In which parts a struct goes to C and comes from it, by the rules of each target.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use inst.{Access, Class, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program

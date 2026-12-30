@@ -1,14 +1,6 @@
 //! The headers of a message, and its trailers.
 
-use core.alloc.Heap
 use core.character.encode
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
-use core.string.String
-use core.vec.Vec
 use std.bench.{Bench, hidden}
 use syntax.{is_of_value, is_token, to_lower, trimmed}
 

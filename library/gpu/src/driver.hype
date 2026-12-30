@@ -1,9 +1,6 @@
 //! What the driver of a system is asked, the same of each: the one thing that tells them apart.
 
 use commands.Targets
-use core.box.Box
-use core.cmp.Eq
-use core.marker.Copy
 use device.Device
 use draw_pass.{Draw, IndexSize, IndexedDraw}
 use format.Format

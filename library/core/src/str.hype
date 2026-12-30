@@ -3,13 +3,11 @@
 
 use alloc.Alloc
 use chars.Chars
-use iter.{DoubleEndedIterator, Iterator}
+use iter.DoubleEndedIterator
 use letter_case
-use panic.{assert, panic}
 use pattern
 use pattern.{Pattern, text_of}
 use split.{Lines, Split, Words}
-use string.String
 use words.{HIGHEST, WORD, word_at}
 
 @lang

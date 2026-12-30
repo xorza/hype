@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.iter.Iterator
-use core.vec.Vec
 use dependency.Dependency
 use effect_lists.EffectLists
 use error.ManifestError

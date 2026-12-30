@@ -8,12 +8,8 @@ use checked_packages.{CheckedPackages, ReadPackages}
 use collections.table.Table
 use command
 use command.{Command, Dump, text}
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
-use core.panic.assert
+use core.iter.IntoIterator
 use core.path
-use core.string.String
-use core.vec.Vec
 use destination
 use executable
 use format_run.{format_input, format_packages}

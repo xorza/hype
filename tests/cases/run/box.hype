@@ -5,12 +5,9 @@ Package(
 )
 //- src/main.hype
 // The library's `Box`: of a value, and of one whose type a `dyn`, a `fn` or a slice hides.
-use core.alloc.{Alloc, Heap}
-use core.box.Box
+use core.alloc.Alloc
 use core.mem.forget
 use core.ops.Destroy
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 // The heap, with the bytes it gave and has not had back.

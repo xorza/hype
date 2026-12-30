@@ -1,120 +1,120 @@
-src/main.hype:9:23: error: expected a type
+src/main.hype:6:23: error: expected a type
     fn literal(self: &1_i32) { }
                       ^^^^^
-src/main.hype:11:22: error: `Missing` is not declared
+src/main.hype:8:22: error: `Missing` is not declared
     fn unknown(self: Missing) { }
                      ^^^^^^^
-src/main.hype:13:30: error: `Missing` is not declared
+src/main.hype:10:30: error: `Missing` is not declared
     fn sound(self: &Self, x: Missing) { }
                              ^^^^^^^
-src/main.hype:18:10: error: `literal` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
+src/main.hype:15:10: error: `literal` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.literal()
          ^^^^^^^
-src/main.hype:9:8: note: declared here
+src/main.hype:6:8: note: declared here
     fn literal(self: &1_i32) { }
        ^^^^^^^
-src/main.hype:19:10: error: `unknown` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
+src/main.hype:16:10: error: `unknown` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.unknown()
          ^^^^^^^
-src/main.hype:11:8: note: declared here
+src/main.hype:8:8: note: declared here
     fn unknown(self: Missing) { }
        ^^^^^^^
-src/main.hype:20:10: error: `sound` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
+src/main.hype:17:10: error: `sound` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.sound(1)
          ^^^^^
-src/main.hype:13:8: note: declared here
+src/main.hype:10:8: note: declared here
     fn sound(self: &Self, x: Missing) { }
        ^^^^^
-src/main.hype:25:33: error: a `char` is made of its number, an integer, and this is `f64`
+src/main.hype:22:33: error: a `char` is made of its number, an integer, and this is `f64`
     let a = char.from(char.from(x))
                                 ^
-src/main.hype:26:31: error: a `char` becomes a number by `u32.from` alone
+src/main.hype:23:31: error: a `char` becomes a number by `u32.from` alone
     let b = char.from(u8.from(c))
                               ^
-src/main.hype:27:40: error: `wrapping_from` keeps the low bits of an integer, and `f64` is a float
+src/main.hype:24:40: error: `wrapping_from` keeps the low bits of an integer, and `f64` is a float
     let d = char.from(u8.wrapping_from(x))
                                        ^
-src/main.hype:28:33: error: `checked_from` converts a number, and this is `&Str`
+src/main.hype:25:33: error: `checked_from` converts a number, and this is `&Str`
     let e: u8 = u8.checked_from(text)
                                 ^^^^
-src/main.hype:29:30: error: `wrapping_from` converts a number, and this is `&Str`
+src/main.hype:26:30: error: `wrapping_from` converts a number, and this is `&Str`
     let f = u8.wrapping_from(text)
                              ^^^^
-src/main.hype:32:20: error: `Missing` is not declared
+src/main.hype:29:20: error: `Missing` is not declared
 struct Column { x: Missing, y: u8 }
                    ^^^^^^^
-src/main.hype:35:19: error: `Lost` is not declared
+src/main.hype:32:19: error: `Lost` is not declared
 fn places(column: Lost, other: Column) {
                   ^^^^
-src/main.hype:39:18: error: `column` is not declared `mut`
+src/main.hype:36:18: error: `column` is not declared `mut`
     let b = &mut column
                  ^^^^^^
-src/main.hype:35:11: note: declared here
+src/main.hype:32:11: note: declared here
 fn places(column: Lost, other: Column) {
           ^^^^^^
-src/main.hype:41:18: error: `u8` is no array or slice, and has no values to index
+src/main.hype:38:18: error: `u8` is no array or slice, and has no values to index
     let e = &mut other.y[0]
                  ^^^^^^^^^^
-src/main.hype:42:5: error: `other` is not declared `mut`
+src/main.hype:39:5: error: `other` is not declared `mut`
     other.x = 1
     ^^^^^^^
-src/main.hype:35:25: note: declared here
+src/main.hype:32:25: note: declared here
 fn places(column: Lost, other: Column) {
                         ^^^^^
-src/main.hype:46:21: error: expected `&[i64]`, found `&[Never]`
+src/main.hype:43:21: error: expected `&[i64]`, found `&[Never]`
     let a: &[i64] = &none[1..3]
                     ^^^^^^^^^^^
-src/main.hype:47:5: error: expected `&[i64]`, found `&[u8]`
+src/main.hype:44:5: error: expected `&[i64]`, found `&[u8]`
     &cells[1..3]
     ^^^^^^^^^^^^
-src/main.hype:56:12: error: `Missing` is not declared
+src/main.hype:53:12: error: `Missing` is not declared
 fn held<M: Missing>(a: M) { }
            ^^^^^^^
-src/main.hype:59:13: error: nothing here states the argument of `N`: a call states it in `< >`
+src/main.hype:56:13: error: nothing here states the argument of `N`: a call states it in `< >`
     let a = filled(functions)
             ^^^^^^
-src/main.hype:60:5: error: a closure does not implement `Copy`
+src/main.hype:57:5: error: a closure does not implement `Copy`
     copied(functions)
     ^^^^^^^^^^^^^^^^^
-src/main.hype:52:14: note: required by this bound
+src/main.hype:49:14: note: required by this bound
 fn copied<T: Copy>(value: T) { }
              ^^^^
-src/main.hype:61:13: error: nothing here states the argument of `I`: a call states it in `< >`
+src/main.hype:58:13: error: nothing here states the argument of `I`: a call states it in `< >`
     let b = put
             ^^^
-src/main.hype:63:17: error: expected `u8`, found a closure
+src/main.hype:60:17: error: expected `u8`, found a closure
     let e: u8 = held
                 ^^^^
-src/main.hype:69:12: error: `Missing` is not declared
+src/main.hype:66:12: error: `Missing` is not declared
     let a: Missing = run(|| {
            ^^^^^^^
-src/main.hype:74:15: error: `Pair` takes 2 generic arguments, and 1 is written
+src/main.hype:71:15: error: `Pair` takes 2 generic arguments, and 1 is written
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
               ^^^^^^^^^^^^^
-src/main.hype:74:20: error: `Missing` is not declared
+src/main.hype:71:20: error: `Missing` is not declared
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                    ^^^^^^^
-src/main.hype:74:33: error: `Pair` takes 2 generic arguments, and 1 is written
+src/main.hype:71:33: error: `Pair` takes 2 generic arguments, and 1 is written
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                 ^^^^^^^^
-src/main.hype:74:46: error: `Pair` takes 2 generic arguments, and 3 are written
+src/main.hype:71:46: error: `Pair` takes 2 generic arguments, and 3 are written
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                              ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:74:79: error: `T` has no method `go`
+src/main.hype:71:79: error: `T` has no method `go`
 fn late<T>(a: Pair<Missing>, b: Pair<u8>, c: Pair<Missing, u8, u8>, t: T) { T.go() }
                                                                               ^^
-src/main.hype:79:5: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
+src/main.hype:76:5: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
     unsafe { (*p).a.move() }
     ^^^^^^
-src/main.hype:79:14: error: `.move()` and `.drop()` end a place, and this one is behind a pointer
+src/main.hype:76:14: error: `.move()` and `.drop()` end a place, and this one is behind a pointer
     unsafe { (*p).a.move() }
              ^^^^^^
-src/main.hype:80:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/main.hype:77:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference
     q.a.move()
     ^^^
-src/main.hype:83:20: error: `Unread` is not declared
+src/main.hype:80:20: error: `Unread` is not declared
 struct Fields { x: Unread }
                    ^^^^^^
-src/main.hype:93:17: error: `Uncompared` does not implement `Eq`
+src/main.hype:90:17: error: `Uncompared` does not implement `Eq`
 comptime SAME = Uncompared(x: 1) == Uncompared(x: 2)
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

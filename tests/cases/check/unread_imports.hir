@@ -34,7 +34,7 @@ main.text(place: &Place) -> bool
     value: And: bool
       Call Eq.eq<&Str>: bool
         Ref: &&Str
-          Literal "String": &Str
+          Literal "Deque": &Str
         Ref: &&Str
           Literal "near": &Str
       Eq: bool

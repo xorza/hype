@@ -3,10 +3,7 @@
 use build.Builder
 use c_rules.{CRules, Way}
 use collections.id.{NO_RUN, Run}
-use core.alloc.Heap
 use core.cmp.max
-use core.panic.{assert, panic}
-use core.vec.Vec
 use function.{ENTRY, End, Function}
 use inst.{Callee, Class, Inst, Op, ValueId}
 use leaves.Leaves

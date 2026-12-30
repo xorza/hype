@@ -1,8 +1,6 @@
 //- package.hon
 Package(name: "corpus.a")
 //- src/main.hype
-use core.panic.panic
-
 // What is wrong with a declaration is told of it alone, though an instance is the first to need it.
 struct Net<T> {
     comptime if checked() { a: i32 }

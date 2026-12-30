@@ -4,8 +4,6 @@ use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
 use actions.slot.{Parents, Slot, is_value}
-use core.string.String
-use core.vec.Vec
 use edit.Piece
 use sema.code.Code
 use sema.program.Program

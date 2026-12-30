@@ -1,9 +1,6 @@
 //! A value that no pattern matches, written for a reader and as the arm that would.
 
 use check.usefulness.{Ctor, Usefulness}
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use program.Program
 use program.adt.{field_name, variant_fields, variant_name}
 use program.def.DefId

@@ -1,11 +1,6 @@
 use archive_error.ArchiveError
 use compress.unpack_error.UnpackError
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.Show
 use core.io_error.IoError
-use core.string.String
 
 /// Why an archive was not unpacked to its end. The folder holds what came before.
 @derive(Eq, Show)

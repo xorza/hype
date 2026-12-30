@@ -1,10 +1,7 @@
 //! One request and its answer, of the many that a connection of HTTP/2 has.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.frame.WINDOW_MAX
 use headers.Headers

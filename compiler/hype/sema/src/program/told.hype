@@ -1,11 +1,6 @@
 //! What a program is told to be wrong, and what is told beside it.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.map.Map
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use program.effect_packages.EffectUse
 use program.error.SemaError
 use program.error.instance_error.RingStep

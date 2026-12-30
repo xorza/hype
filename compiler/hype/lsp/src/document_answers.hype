@@ -1,8 +1,5 @@
 //! What is answered of a text alone, whatever its program is.
 
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use document.Document
 use ide.folding.folds
 use ide.outline.{Symbol, outline}

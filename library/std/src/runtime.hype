@@ -2,7 +2,6 @@
 //! their own.
 
 use core.mem.size_of
-use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.Os

@@ -1,7 +1,6 @@
 //! The end of a zip, which says where its directory is.
 
 use archive_error.{ArchiveError, Unsupported}
-use core.marker.Copy
 use zip.number.{ALL_OF_2, ALL_OF_4, is_at, number}
 
 pub comptime END: u64 = 0x0605_4b50

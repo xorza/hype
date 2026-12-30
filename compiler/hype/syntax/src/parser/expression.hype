@@ -2,7 +2,6 @@
 
 use ast.Unreadable
 use core.mem.replace
-use core.panic.panic
 use error.{Expected, SyntaxErrorKind}
 use node.{
     Asyncness, BinaryOp, Capture, Mutability, NO_NODES, Node, NodeId, NodeList, RangeLimits,

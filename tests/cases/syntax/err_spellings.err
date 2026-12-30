@@ -1,7 +1,7 @@
-err_spellings.hype:2:12: error: one name is used with no braces, as `use core.vec.Vec`
+err_spellings.hype:2:12: error: one name is used with no braces, as `use core.deque.Deque`
 use player.{Player}
            ^
-err_spellings.hype:3:11: error: one name is used with no braces, as `use core.vec.Vec`
+err_spellings.hype:3:11: error: one name is used with no braces, as `use core.deque.Deque`
 use world.{
           ^
 err_spellings.hype:7:17: error: a function that returns nothing has no `-> ()`

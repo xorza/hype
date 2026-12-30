@@ -1,13 +1,7 @@
 //! Values that are read from JSON.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use core.string.String
-use core.vec.Vec
 use cursor.{Cursor, Rules, is_digit}
 use json.value.{Json, JsonNumber}
 use name.{Names, TypeName}

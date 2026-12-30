@@ -1,14 +1,8 @@
 //! What is wrong with a text, as a reader sees it.
 
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering, max, min}
-use core.fmt.{Show, Writer}
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
+use core.cmp.{Ordering, max, min}
+use core.iter.DoubleEndedIterator
 use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
 use location.Location
 use page.Page

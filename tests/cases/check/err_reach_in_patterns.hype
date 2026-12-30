@@ -4,7 +4,6 @@ Package(name: "corpus.err_reach_in_patterns", has_unsafe: true)
 // What a pattern binds of a place is refused by how the place is reached: what is not copied where it
 // is taken, and what is lent as `&mut` where a `&` or a `*T` leads to it.
 use core.ops.Destroy
-use core.panic.panic
 
 struct Q { n: i32 }
 

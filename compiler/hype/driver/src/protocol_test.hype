@@ -3,12 +3,7 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use destination
 use executable
 use host.host
@@ -40,8 +35,6 @@ comptime MANIFEST = "
 "
 
 comptime PROGRAM = "
-    use core.alloc.Heap
-    use core.vec.Vec
     use std.bench.Bench
 
     @cases(5)

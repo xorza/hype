@@ -6,9 +6,6 @@ Package(
 // A `dyn` of a trait whose arguments hold a type parameter or a reference: made in a generic
 // function and held in a generic struct, called for each type put in, taken as one of a trait it
 // builds on, in a `Box`, and in a value that is computed.
-use core.alloc.Heap
-use core.box.Box
-use core.marker.Copy
 use core.ops.Destroy
 use std.out.Out
 

@@ -1,54 +1,54 @@
-src/main.hype:22:5: error: `Str` does not implement `Copy`
+src/main.hype:21:5: error: `Str` does not implement `Copy`
     copied<Str>("a", true)
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:19:14: note: required by this bound
+src/main.hype:18:14: note: required by this bound
 fn copied<T: Copy>(value: &T, is_told: bool) { }
              ^^^^
-src/main.hype:22:12: error: `Str` has no size of its own, and `T` of `copied` takes no such type: a parameter marked `@unsized` does
+src/main.hype:21:12: error: `Str` has no size of its own, and `T` of `copied` takes no such type: a parameter marked `@unsized` does
     copied<Str>("a", true)
            ^^^
-src/main.hype:23:10: error: `Str` has no size of its own, and `T` of `Slot` takes no such type: a parameter marked `@unsized` does
+src/main.hype:22:10: error: `Str` has no size of its own, and `T` of `Slot` takes no such type: a parameter marked `@unsized` does
     Slot<Str>.new()
          ^^^
-src/main.hype:24:23: error: `Str` has no size of its own, and `U` of `Slot.of` takes no such type: a parameter marked `@unsized` does
+src/main.hype:23:23: error: `Str` has no size of its own, and `U` of `Slot.of` takes no such type: a parameter marked `@unsized` does
     Slot(it: 1_u8).of<Str>()
                       ^^^
-src/main.hype:25:5: error: `i32` does not implement `Conv<Str>`
+src/main.hype:24:5: error: `i32` does not implement `Conv<Str>`
     Conv<Str>.conv(&1_i32)
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:25:10: error: `Str` has no size of its own, and `A` of `Conv` takes no such type: a parameter marked `@unsized` does
+src/main.hype:24:10: error: `Str` has no size of its own, and `A` of `Conv` takes no such type: a parameter marked `@unsized` does
     Conv<Str>.conv(&1_i32)
          ^^^
-src/main.hype:29:5: error: `Str` has no size of its own, and `T` of `copied` takes no such type: a parameter marked `@unsized` does
+src/main.hype:28:5: error: `Str` has no size of its own, and `T` of `copied` takes no such type: a parameter marked `@unsized` does
     copied("a", true)
     ^^^^^^
-src/main.hype:29:5: error: `Str` does not implement `Copy`
+src/main.hype:28:5: error: `Str` does not implement `Copy`
     copied("a", true)
     ^^^^^^^^^^^^^^^^^
-src/main.hype:19:14: note: required by this bound
+src/main.hype:18:14: note: required by this bound
 fn copied<T: Copy>(value: &T, is_told: bool) { }
              ^^^^
-src/main.hype:30:5: error: `Own` does not implement `Copy`
+src/main.hype:29:5: error: `Own` does not implement `Copy`
     copied(&Own(n: 1), 5)
     ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:19:14: note: required by this bound
+src/main.hype:18:14: note: required by this bound
 fn copied<T: Copy>(value: &T, is_told: bool) { }
              ^^^^
-src/main.hype:30:24: error: expected `bool`, found an integer
+src/main.hype:29:24: error: expected `bool`, found an integer
     copied(&Own(n: 1), 5)
                        ^
-src/main.hype:31:5: error: `Own` does not implement `Copy`
+src/main.hype:30:5: error: `Own` does not implement `Copy`
     copied<Own>(&Own(n: 1), 5)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:19:14: note: required by this bound
+src/main.hype:18:14: note: required by this bound
 fn copied<T: Copy>(value: &T, is_told: bool) { }
              ^^^^
-src/main.hype:31:29: error: expected `bool`, found an integer
+src/main.hype:30:29: error: expected `bool`, found an integer
     copied<Own>(&Own(n: 1), 5)
                             ^
-src/main.hype:37:30: error: expected `u8`, found a closure
+src/main.hype:36:30: error: expected `u8`, found a closure
 fn unstated() -> u8 { 1_u8 / round }
                              ^^^^^
-src/main.hype:37:30: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:36:30: error: nothing here states the argument of `T`: a call states it in `< >`
 fn unstated() -> u8 { 1_u8 / round }
                              ^^^^^

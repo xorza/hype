@@ -1,5 +1,4 @@
-use core.fmt.{Show, Writer}
-use core.marker.{Copy, Sync}
+use core.marker.Sync
 use log.Record
 use log.log_line.LogLine
 use terminal.{Stream, Terminal}

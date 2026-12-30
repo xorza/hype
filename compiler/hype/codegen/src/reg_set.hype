@@ -1,8 +1,4 @@
 use any_reg.{AnyReg, REGS_MAX}
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
 use reg.{FpReg, Reg}
 
 /// A set of registers.

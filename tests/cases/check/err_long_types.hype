@@ -3,8 +3,6 @@ Package(name: "corpus.err_long_types")
 //- src/main.hype
 use a
 use b
-use core.iter.Iterator
-use core.marker.Copy
 
 // A part of a type is written where it is made of 256 types at most, and as `…` where of more.
 struct Of<T> { it: T }
@@ -71,14 +69,9 @@ fn paths(one: a.Tile, other: b.Tile, row: b.Row) {
 }
 fn main() { }
 //- src/a.hype
-use core.marker.Copy
-
 @derive(Copy)
 pub struct Tile { }
 //- src/b.hype
-use core.iter.Iterator
-use core.marker.Copy
-
 @derive(Copy)
 pub struct Tile { }
 

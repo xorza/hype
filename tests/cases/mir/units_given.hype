@@ -3,7 +3,6 @@ Package(name: "corpus.units_given", has_unsafe: true)
 //- src/main.hype
 // The `()` of a call that writes none is one all the same, on each way to where it is read.
 use core.mem.forget
-use core.panic.assert
 
 fn none() { }
 

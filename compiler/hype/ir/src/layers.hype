@@ -1,8 +1,4 @@
-use core.alloc.Heap
-use core.cmp.{Ord, max, min}
-use core.iter.Iterator
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.{max, min}
 
 /// The order functions are finished in, so that each has those it calls ready: layer by layer, where
 /// one calls only what is in the layers before its own, and itself or others of its ring.

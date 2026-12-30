@@ -227,8 +227,6 @@ HEAD = """\
 
 @when(target.os == Os.Linux) module
 
-use core.marker.Copy
-use core.panic.unreachable
 use core.target
 use core.target.Os
 use linux.wayland.{{WL_MARSHAL_FLAG_DESTROY, interface, made, message, some, to_fixed}}

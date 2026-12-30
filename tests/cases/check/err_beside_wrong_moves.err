@@ -1,60 +1,60 @@
-src/main.hype:4:55: error: `text` ends while a reference to it is still used
+src/main.hype:2:55: error: `text` ends while a reference to it is still used
 fn held(vec: &mut Vec<&Str>, text: String) { vec.push(text.move().as_str()) }
                                                       ^^^^^^^^^^^
-src/main.hype:4:46: note: a value in no place ends with its statement
+src/main.hype:2:46: note: a value in no place ends with its statement
 fn held(vec: &mut Vec<&Str>, text: String) { vec.push(text.move().as_str()) }
                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:5:56: error: `text` ends while a reference to it is still used
+src/main.hype:3:56: error: `text` ends while a reference to it is still used
 fn held2(vec: &mut Vec<&Str>, text: String) { vec.push(text.as_str()) }
                                                        ^^^^
-src/main.hype:5:71: note: it ends here
+src/main.hype:3:71: note: it ends here
 fn held2(vec: &mut Vec<&Str>, text: String) { vec.push(text.as_str()) }
                                                                       ^
-src/main.hype:6:34: error: the result refers to `text`, which ends with the call
+src/main.hype:4:34: error: the result refers to `text`, which ends with the call
 fn gives(text: String) -> &Str { text.move().as_str() }
                                  ^^^^^^^^^^^
-src/main.hype:6:34: note: a value in no place ends with its statement
+src/main.hype:4:34: note: a value in no place ends with its statement
 fn gives(text: String) -> &Str { text.move().as_str() }
                                  ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:8:13: error: `text` ends while a reference to it is still used
+src/main.hype:6:13: error: `text` ends while a reference to it is still used
     let a = text.move().as_str()
             ^^^^^^^^^^^
-src/main.hype:8:5: note: a value in no place ends with its statement
+src/main.hype:6:5: note: a value in no place ends with its statement
     let a = text.move().as_str()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:12:13: error: `text` ends while a reference to it is still used
+src/main.hype:10:13: error: `text` ends while a reference to it is still used
     let a = &text.move()
             ^^^^^^^^^^^^
-src/main.hype:12:5: note: a value in no place ends with its statement
+src/main.hype:10:5: note: a value in no place ends with its statement
     let a = &text.move()
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:17:5: error: `text` was moved, and holds no value here
+src/main.hype:15:5: error: `text` was moved, and holds no value here
     text.move().len() + text.move().len()
     ^^^^
-src/main.hype:16:13: note: moved here
+src/main.hype:14:13: note: moved here
     let a = text.move()
             ^^^^
-src/main.hype:17:25: error: `text` was moved, and holds no value here
+src/main.hype:15:25: error: `text` was moved, and holds no value here
     text.move().len() + text.move().len()
                         ^^^^
-src/main.hype:17:5: note: moved here
+src/main.hype:15:5: note: moved here
     text.move().len() + text.move().len()
     ^^^^
-src/main.hype:20:5: error: the result refers to `pair.a`, which ends with the call
+src/main.hype:18:5: error: the result refers to `pair.a`, which ends with the call
     pair.a.move().as_str()
     ^^^^^^^^^^^^^
-src/main.hype:20:5: note: a value in no place ends with its statement
+src/main.hype:18:5: note: a value in no place ends with its statement
     pair.a.move().as_str()
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:29:14: error: `row` ends while a reference to it is still used
+src/main.hype:27:14: error: `row` ends while a reference to it is still used
     let a = &row.move()[0]
              ^^^
-src/main.hype:29:5: note: a value in no place ends with its statement
+src/main.hype:27:5: note: a value in no place ends with its statement
     let a = &row.move()[0]
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:33:30: error: the result refers to `row.move().at`, which ends with the call
+src/main.hype:31:30: error: the result refers to `row.move().at`, which ends with the call
 fn field(row: Row) -> &i32 { &row.move().at }
                              ^^^^^^^^^^^^^^
-src/main.hype:33:30: note: a value in no place ends with its statement
+src/main.hype:31:30: note: a value in no place ends with its statement
 fn field(row: Row) -> &i32 { &row.move().at }
                              ^^^^^^^^^^^^^^

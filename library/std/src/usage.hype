@@ -1,7 +1,6 @@
 //! What the program took of the machine up to now.
 
 use clock.Duration
-use core.marker.Copy
 
 /// Asked of the system, and of the program's own heap. Its operations are `&Self`, so threads share it.
 export effect Usage {

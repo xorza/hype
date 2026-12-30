@@ -5,8 +5,6 @@ Package(
 )
 //- src/main.hype
 // Where a call waits, and what takes a function or a closure that does.
-use core.alloc.Heap
-use core.box.Box
 
 async fn one(n: i32) -> i32 { n + 1 }
 

@@ -6,12 +6,6 @@ use borrowck.constraints.{Loan, LoanId}
 use borrowck.used.{Depth, Use, UseKind}
 use collections.bit_set.BitSet
 use collections.sparse_map.SparseMap
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.Borrow
 use mir.{BlockId, LocalId, Mir, Operand, Place, Point, Projection, Statement}
 use mir.entry_states.EntryStates

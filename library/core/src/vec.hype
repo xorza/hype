@@ -1,16 +1,13 @@
 //! A growing run of values of one type.
 
-use alloc.{Alloc, Heap, free_room}
-use box.Box
-use cmp.{Eq, Ord, Ordering, max, min}
+use alloc.{Alloc, free_room}
+use cmp.{Ordering, max, min}
 use copy.{copy_values, copy_values_down, copy_values_up}
-use fmt.{Show, Writer}
-use hash.{Hash, Hasher}
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
-use marker.{Copy, Send, Sync}
+use hash.Hasher
+use iter.{DoubleEndedIterator, IntoIterator}
+use marker.{Send, Sync}
 use mem.{align_of, forget, size_of}
 use ops.{Destroy, Index, IndexMut}
-use panic.assert
 use ptr
 use range.{Range, RangeFrom, RangeInclusive}
 use slice

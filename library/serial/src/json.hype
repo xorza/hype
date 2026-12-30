@@ -3,11 +3,6 @@
 //! A struct is an object, and a variant `{"Potion": {"heals": 20}}`, or `"Key"` where it has no field. `None` is `null`. A map is an object
 //! too, whose keys are texts, whole numbers or variants with no field.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.string.String
 use decode.Decode
 use encode.Encode
 use json.json_sink.JsonSink

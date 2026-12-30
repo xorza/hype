@@ -5,10 +5,8 @@
 //! out in. Who is stopped leaves what is not written to whoever writes next.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
 use core.marker.Send
 use core.sync.Atomic
-use core.vec.Vec
 use end.End
 use error.HttpError
 use h2.frame.{HEADER_LENGTH, PAYLOAD_MAX}

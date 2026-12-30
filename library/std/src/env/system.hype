@@ -1,14 +1,10 @@
 //! What the system started the program with.
 
-use core.alloc.Heap
 use core.io_error.IoError
 use core.mem.{align_of, size_of}
-use core.panic.{assert, panic}
 use core.path.{is_absolute, name}
 use core.{ptr, slice}
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use env.{ArgsError, Env, VarError}
 use fs.{FileKind, Fs}
 use fs.system.{path_of, real_path_of}

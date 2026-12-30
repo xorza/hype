@@ -3,11 +3,8 @@
 
 use collections.id.Id
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.{Ord, max, min}
+use core.cmp.{max, min}
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.vec.Vec
 use ir.function.Function
 use ir.variable.Variable
 use rows.{CodeCall, CodePlace, Rows}

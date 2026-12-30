@@ -3,8 +3,6 @@ Package(
     name: "corpus.repeat_value",
 )
 //- src/main.hype
-use core.marker.Copy
-
 fn copies<T: Copy, comptime N: usize>(value: T) -> Array<T, N> {
     Array.filled(value)
 }

@@ -2,8 +2,6 @@
 Package(name: "corpus.err_async_frames")
 //- src/main.hype
 // What the state of a function that waits has no end for.
-use core.alloc.Heap
-use core.box.Box
 
 async fn itself(n: u32) -> u32 { if n == 0 { 0 } else { itself(n - 1).await() + 1 } }
 

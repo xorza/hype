@@ -1,8 +1,5 @@
 //! What the program writes for the GPU, against one copy of the same bytes.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use data.GpuData
 use linear.vec3.Vec3
 use std.bench.Bench

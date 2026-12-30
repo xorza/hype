@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // Texts inside a substitution, which hold substitutions of their own.
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.string.String
 use std.out.Out
 
 struct Point { x: i32, y: i32 }

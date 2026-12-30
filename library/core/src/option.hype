@@ -1,9 +1,6 @@
 //! A value that may be absent.
 
-use cmp.{Eq, Ord, Ordering}
-use fmt.Show
-use hash.Hash
-use marker.Copy
+use cmp.Ordering
 
 /// `Some(x)` or `None`, which a file names with no `use`. It holds a must-close value too.
 @lang(option)

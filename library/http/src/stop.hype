@@ -1,6 +1,5 @@
 //! Word to many tasks that a server takes no more.
 
-use core.alloc.Heap
 use core.sync.Atomic
 use std.channel.Channel
 

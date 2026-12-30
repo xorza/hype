@@ -1,6 +1,5 @@
 //! What one task waits for that no task brings about: a socket, a watch, or a thread that runs its job.
 
-use core.panic.assert
 use core.ptr.dangling
 use erased.Erased
 use tasks.Stopped

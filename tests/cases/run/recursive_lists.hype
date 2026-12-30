@@ -3,10 +3,6 @@ Package(
     name: "corpus.recursive_lists",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
-
 // What a list of the struct that has the list holds is as large as the struct in it: a tuple, an
 // enum, another struct.
 struct Shape { n: i32, all: Vec<(name: &Str, shape: Shape)> }

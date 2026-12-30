@@ -2,9 +2,6 @@
 
 use collections.id.items_of
 use collections.list_pool.IdList
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use hir.{Expr, ExprId, Hir}
 
 /// How often a part is evaluated as what holds it is.

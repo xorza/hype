@@ -1,11 +1,7 @@
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use collections.table.{Ids, Table}
-use core.alloc.Heap
-use core.cmp.{Ord, max}
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
+use core.cmp.max
 use ir.function.{BlockId, ENTRY}
 use ir.variable.{Bytes, Variable}
 use locate.Known

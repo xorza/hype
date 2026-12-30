@@ -1,7 +1,5 @@
 //! Which of its two ends a connection has here.
 
-use core.marker.Copy
-use core.panic.panic
 use limits.{MessageLimits, ServerLimits}
 use pace.Pace
 use stop.Stop

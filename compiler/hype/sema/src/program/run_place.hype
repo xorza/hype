@@ -1,10 +1,5 @@
 //! How a line of a run names a file and a place of the program.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
 use manifest.source_folder.{EXTENSION, FOLDER}
 use program.Program
 use program.module.ModuleId

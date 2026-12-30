@@ -1,10 +1,6 @@
 //! What a file starts with: its header and the commands that say where its parts are.
 
-use core.alloc.Heap
 use core.cmp.max
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use file.{File, next_multiple, put_u32_at}
 use identity.ID_LEN
 use macho.libraries.Libraries

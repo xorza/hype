@@ -5,7 +5,6 @@
 
 use bits.add_64
 use byteorder.{le_put_u64, le_u64}
-use core.marker.Copy
 use subtle.{bytes_eq, select}
 
 /// An element of the field GF(2²⁵⁵-19). Note that this is not a cryptographically secure group, and should only be used

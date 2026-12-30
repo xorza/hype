@@ -3,10 +3,6 @@
 @when(test) module
 
 use any_reg.AnyReg
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use ir.inst.{Class, ValueId}
 use moves.{From, Moves, Scratch, To}
 use plan.Action

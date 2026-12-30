@@ -2,10 +2,6 @@
 
 use collections.id.Run
 use core.cmp.max
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, option_inner, variant_field_index, variants_of}
 use program.def.DefId

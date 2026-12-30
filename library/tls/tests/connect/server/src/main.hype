@@ -5,10 +5,6 @@
 use args.about.About
 use args.arg.{Arg, Place}
 use args.args.Args
-use core.alloc.Heap
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.Fs

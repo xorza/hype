@@ -8,7 +8,6 @@ use check.pending.Inferred
 use check.resolved.resolved
 use collections.id.Run
 use core.cmp.min
-use core.panic.{assert, panic}
 use program.audience.Audience
 use program.def.{DefId, DefKind}
 use program.error.SemaError

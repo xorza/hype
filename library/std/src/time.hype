@@ -1,12 +1,7 @@
 //! Moments of the world's clock.
 
 use clock.Duration
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
 use core.ops.{Add, Sub}
-use core.panic.assert
 use date.Date
 
 /// A moment of the world's clock in UTC, as every computer has it: a file keeps one, and another program

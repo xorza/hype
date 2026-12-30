@@ -1,8 +1,6 @@
 //! How far the check of a program is.
 
 use collections.bit_set.BitSet
-use core.marker.Copy
-use core.vec.Vec
 use drive.reach.{Reach, RunBy}
 use program.Program
 use program.module.Module

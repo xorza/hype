@@ -6,9 +6,7 @@
 use check.inappropriate_message
 use client.handy.MAX_TLS13_TICKETS_PER_SERVER
 use common_state.CommonState
-use core.alloc.Heap
 use core.deque.Deque
-use core.vec.Vec
 use error.Error
 use msgs.enums.KeyUpdateRequest
 use msgs.handshake.{NewSessionTicketPayloadTls13, clone_chain}

@@ -1,8 +1,6 @@
 //! What a program is compiled for: `target.os` and `target.arch`, known as it is compiled.
 
-use cmp.Eq
 use intrinsics.{target_arch, target_os}
-use marker.Copy
 
 /// `comptime match target.os { .Linux => ..., .Macos => ..., .Windows => ... }`.
 export comptime os: Os = target_os()

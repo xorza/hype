@@ -1,8 +1,5 @@
 //! What some functions add to the sections, before the parts are put together.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use file.File
 
 /// The bytes that some functions add to each section.

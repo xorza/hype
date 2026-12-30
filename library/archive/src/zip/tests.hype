@@ -4,10 +4,6 @@
 use archive_error.ArchiveError
 use compress.adler32.Adler32
 use compress.effort.Effort
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use entry.Entry
 use std.time.Time
 use suite.{change, show}

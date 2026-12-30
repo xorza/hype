@@ -3,8 +3,6 @@ Package(
     name: "corpus.value_params",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.string.String
 use std.out.Out
 
 struct Player { hp: i32, mp: i32 }

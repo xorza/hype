@@ -4,8 +4,7 @@ Package(
     has_unsafe: true,
 )
 //- src/main.hype
-use core.alloc.{Alloc, Heap}
-use core.panic.assert
+use core.alloc.Alloc
 use std.out.Out
 
 struct Node { value: i64, next: Option<*mut Node> }

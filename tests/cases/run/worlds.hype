@@ -4,10 +4,7 @@ Package(
 )
 //- src/main.hype
 // How a world ends that cannot go on, each made of a child: this program itself, by the name of what it is to do.
-use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.{assert, panic}
-use core.vec.Vec
 use std.channel.Channel
 use std.clock.Clock
 use std.env.Env

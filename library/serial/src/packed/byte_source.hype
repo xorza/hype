@@ -1,11 +1,7 @@
 //! Values that are read from bytes.
 
-use core.alloc.Heap
 use core.float.{f32_of, f64_of}
-use core.marker.Copy
 use core.mem.replace
-use core.string.String
-use core.vec.Vec
 use lists.Lists
 use name.TypeName
 use number_bytes.{more_of, number_of, of_zigzag, u32_at, u64_at}

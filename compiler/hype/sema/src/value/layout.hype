@@ -1,6 +1,4 @@
-use core.cmp.{Eq, max}
-use core.marker.Copy
-use core.panic.{assert, panic}
+use core.cmp.max
 use syntax.number_type.{FloatType, IntType, NumberType}
 
 /// How a type's values lie in memory.

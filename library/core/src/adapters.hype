@@ -1,7 +1,7 @@
 //! The iterators over another one, each made by the method of `Iterator` that is named for it.
 
 use cmp.min
-use iter.{DoubleEndedIterator, Iterator}
+use iter.DoubleEndedIterator
 
 /// What `Iterator.map` gives.
 export struct Mapped<I: Iterator, R> { pub iter: I, pub f: &mut fn(I.Item) -> R }

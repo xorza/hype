@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.{assert, panic}
 use ir.inst.Class
 use link.frame.RegKind
 use reg.{FpReg, Reg}

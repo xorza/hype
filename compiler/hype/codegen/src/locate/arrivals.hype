@@ -1,11 +1,6 @@
 use collections.groups.Groups
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.{Eq, max}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.cmp.max
 use ir.dominators.Dominators
 use ir.function.{BlockId, ENTRY, Function}
 use ir.variable.{Home, Mark, Variable}

@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.marker.Copy
 use core.target
 use core.target.Os
 

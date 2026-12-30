@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.fmt.Show
-use core.hash.Hash
-use core.marker.Copy
 use core.ops.{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign}
 use core.simd.{FloatPart, Part}
 use parts.{Parts, number}

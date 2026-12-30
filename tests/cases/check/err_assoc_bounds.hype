@@ -3,7 +3,6 @@ Package(name: "corpus.err_assoc_bounds")
 //- src/main.hype
 // What an impl gives for an associated type is held to the bounds the trait states of it for
 // any reference, and a call by the impl to what they say of the references of its header.
-use core.marker.Copy
 
 trait Put<T> { fn put(self: &mut Self, x: T) }
 

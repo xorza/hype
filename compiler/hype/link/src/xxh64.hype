@@ -1,7 +1,6 @@
 //! [XXH64](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description) with the seed 0: a hash
 //! that tells apart what differs by accident, and not what someone makes to be alike.
 
-use core.panic.assert
 use file.{u32_at, u64_at}
 
 comptime P1 = 0x9e37_79b1_85eb_ca87_u64

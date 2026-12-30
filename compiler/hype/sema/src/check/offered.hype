@@ -9,11 +9,6 @@ use check.name.module_before_dot
 use check.place.{box_get, place}
 use check.resolved.{behind_references, resolved}
 use check.traits.{Sought, is_in_scope, traits_of}
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}

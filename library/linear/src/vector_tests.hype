@@ -1,6 +1,5 @@
 //! The vectors, held to numbers worked out by hand.
 
-use core.panic.{assert, panic}
 use vec2.Vec2
 use vec3.Vec3
 use vec4.Vec4

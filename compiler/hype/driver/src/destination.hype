@@ -1,9 +1,6 @@
 //! Where an executable goes when no path is named.
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
 use core.path.join
-use core.string.String
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph
 use packages.programs.executable_name

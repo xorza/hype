@@ -1,14 +1,6 @@
 use collections.id.{Id, Run}
 use collections.list_pool.{IdList, ListPool}
 use collections.table.{SideTable, Table}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use program.Program
 use program.comptime_value.GlobalId
 use program.def.DefId

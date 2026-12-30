@@ -1,11 +1,8 @@
 //! What a program on Windows starts another with: its command line and its environment, as texts of
 //! UTF-16. It asks nothing of the system, so its tests run on any.
 
-use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
-use core.iter.Iterator
+use core.cmp.Ordering
 use core.ops.Destroy
-use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use platform.contract.bytes_at
 use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units}

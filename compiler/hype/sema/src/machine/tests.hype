@@ -3,9 +3,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use drive.check
 use machine.{Machine, Outcome}
 use program.Program

@@ -5,9 +5,6 @@ use borrowck.Borrowck
 use borrowck.blame.kept_past_end
 use borrowck.constraints.{Loan, LoanId}
 use collections.bit_set.BitSet
-use core.alloc.Heap
-use core.iter.Iterator
-use core.vec.Vec
 use mir.{LocalId, Operand, Place, Point, Projection, RESULT, Rvalue, Statement, WHOLE}
 use program.error.SemaError
 

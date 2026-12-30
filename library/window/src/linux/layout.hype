@@ -2,12 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.ops.Destroy
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use keyboard.{Key, KeyPress, KeyState, Modifiers}
 use linux.keys.{code_of, key_of}
 use platform.linux.{system, xkbcommon}

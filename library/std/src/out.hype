@@ -1,8 +1,6 @@
 //! What a program prints.
 
-use core.fmt.Show
 use core.io_error.IoError
-use core.panic.panic
 use core.text_buffer.show_buffered
 use platform.terminal
 

@@ -1,6 +1,4 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.panic.assert
 use ir.function.Function
 use ir.inst.{Class, Cond, Inst, Op, Test, ValueId}
 use ir.simplify.constant

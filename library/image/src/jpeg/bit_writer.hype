@@ -1,5 +1,4 @@
 use core.cmp.min
-use core.vec.Vec
 
 /// Writes the bits of a scan, the highest of each byte first.
 pub struct BitWriter {

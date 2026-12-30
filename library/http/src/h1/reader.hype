@@ -1,12 +1,7 @@
 //! What comes over a connection of HTTP/1.1, message by message.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use h1.head.{
     Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,

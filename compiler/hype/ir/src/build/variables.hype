@@ -2,8 +2,6 @@
 
 use build.{Building, Where}
 use collections.id.Id
-use core.marker.Copy
-use core.panic.panic
 use function.{ENTRY, Slot}
 use inst.{Access, ValueId}
 use sema.mir.{LocalId, Place}

@@ -1,8 +1,6 @@
 //! How values lie in memory.
 
-use marker.Copy
 use ops.Destroy
-use panic.assert
 
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
 @intrinsic

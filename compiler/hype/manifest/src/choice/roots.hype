@@ -1,9 +1,4 @@
 use choice.conflict.Conflict
-use core.alloc.Heap
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.string.String
 use package.Manifest
 use release.Release
 use version.Version

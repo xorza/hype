@@ -3,11 +3,8 @@
 use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
-use core.alloc.Heap
 use core.marker.Sync
-use core.panic.{assert, panic}
 use core.sync.Atomic
-use core.vec.Vec
 use net.{Net, TcpListener, TcpStream}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.keep_alive.{KeepAlive, Times}

@@ -1,6 +1,5 @@
 //! What an editor asks of the check of its program.
 
-use core.alloc.Heap
 use program.cursor.Cursor
 use program.record.Record
 

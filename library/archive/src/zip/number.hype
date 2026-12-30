@@ -1,7 +1,5 @@
 //! Numbers of a zip, of which the lowest byte stands first.
 
-use core.vec.Vec
-
 /// That of the `len` bytes at `at`, which are there, up to 8.
 pub fn number(bytes: &[u8], at: usize, len: usize) -> u64 {
     mut number = 0_u64

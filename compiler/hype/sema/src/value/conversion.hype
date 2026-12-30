@@ -1,9 +1,4 @@
-use core.cmp.Eq
 use core.float.{f32_bits, f64_bits}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit
 use value.{float_of, half, int}

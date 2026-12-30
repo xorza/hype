@@ -25,9 +25,7 @@
 //! - 17, a struct or the fields of a variant: how many there are, and of each the text of its name and its type. 18, an enum, in the same way: the
 //!   names of its variants, and the type of the fields of each.
 
-use core.alloc.Heap
 use core.mem.replace
-use core.vec.Vec
 use decode
 use decode.Decode
 use encode

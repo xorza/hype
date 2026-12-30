@@ -2,9 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.panic
-use core.vec.Vec
 use std.net.address.Address
 use test_world.HOME
 use tls.authorities.Authorities

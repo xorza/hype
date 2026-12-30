@@ -1,10 +1,5 @@
 //! The connections that a client keeps open.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use end.End
 use error.HttpError
 use h1.connection.Connection

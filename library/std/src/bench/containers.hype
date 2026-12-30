@@ -3,14 +3,9 @@
 @when(bench) module
 
 use bench.Bench
-use core.alloc.Heap
-use core.map.Map
-use core.marker.Copy
 use core.ordered_map.OrderedMap
 use core.side_table.SideTable
 use core.slot_map.{Id, SlotMap}
-use core.string.String
-use core.vec.Vec
 
 comptime COUNT = 100_000_u64
 

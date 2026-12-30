@@ -2,7 +2,7 @@
 Package(name: "corpus.err_missing_assoc")
 //- src/main.hype
 // What uses an associated type that its impl lacks, or that is not declared, is not told of again.
-use core.iter.{IntoIterator, Iterator}
+use core.iter.IntoIterator
 use core.ops.Add
 
 struct Its { at: i64 }

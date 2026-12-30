@@ -1,7 +1,5 @@
 //! Where the driver has memory for the GPU, and what of it is the best for each use.
 
-use core.iter.Iterator
-use core.panic.{assert, unreachable}
 use core.ptr
 use driver.{BlockHandles, BufferHandle, MemoryHandle}
 use gpu_error.{GpuError, check}

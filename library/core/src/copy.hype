@@ -2,9 +2,7 @@
 
 use cmp.min
 use intrinsics.copy_bytes
-use marker.Copy
 use mem.size_of
-use panic.assert
 use simd.Simd
 
 /// Copies `count` values from one place to another that shares no byte with it. The bytes are copied

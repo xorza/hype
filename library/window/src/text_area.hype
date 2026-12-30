@@ -1,8 +1,5 @@
 //! Where a person types, for the methods of input that write what a keyboard has no keys for.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use geometry.Points
 use pointer.Place
 

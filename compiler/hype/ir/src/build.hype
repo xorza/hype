@@ -9,13 +9,9 @@ use build.within.{Made, Within}
 use c_rules.{CRules, Way}
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
 use core.cmp.{max, min}
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use error.Unbuilt
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}

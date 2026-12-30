@@ -9,11 +9,7 @@ use check.overload.borrowed
 use check.resolved.{behind_references, resolved}
 use collections.id.NO_RUN
 use collections.variant_index.VariantIndex
-use core.cmp.Eq
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FormatPart}

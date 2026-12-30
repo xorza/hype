@@ -1,7 +1,4 @@
-use core.alloc.Heap
 use core.iter.DoubleEndedIterator
-use core.panic.assert
-use core.vec.Vec
 use error.LinkError
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every

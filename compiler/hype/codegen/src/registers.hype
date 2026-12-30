@@ -1,6 +1,5 @@
 use any_reg.AnyReg
 use arguments.Convention
-use core.vec.Vec
 use link.frame.RegKind
 use reg_set.RegSet
 use syntax.node.Linkage

@@ -3,7 +3,6 @@ Package(name: "corpus.err_inner_references")
 //- src/main.hype
 // What a reference refers to outlives the reference, in every value of a type that has a place for
 // one: a body goes by it, so what calls the body is held to it.
-use core.iter.Iterator
 
 struct Linked<T> { kept: &i64, link: Option<&T>, held: T }
 fn store(s: &mut Linked<&i64>) { s.kept = s.held }

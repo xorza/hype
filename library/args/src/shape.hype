@@ -1,13 +1,6 @@
 //! What a command line may hold, read off the types of a program once.
 
 use arg.Arg
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use value.Times
 
 /// Of a struct with `Args`, or of an enum with `Commands`, which has commands alone. The library's own: a program sees it in the

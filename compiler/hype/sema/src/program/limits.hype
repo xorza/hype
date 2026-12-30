@@ -1,7 +1,5 @@
 //! How far a check goes before it stops with an error.
 
-use core.cmp.Eq
-use core.marker.Copy
 use syntax.error.HEIGHT_MAX
 
 /// How many bytes the calls that run take together: the locals of each, and 16 bytes

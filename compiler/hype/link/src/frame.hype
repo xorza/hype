@@ -1,9 +1,6 @@
 //! How a function finds its caller and what the caller's registers held, which a debugger reads to show a value of
 //! the caller's.
 
-use core.cmp.Eq
-use core.marker.Copy
-
 /// What is above a function on the stack.
 @derive(Copy, Eq)
 export enum Caller {

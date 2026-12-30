@@ -21,7 +21,6 @@ Package(
 )
 //- src/main.hype
 use lib.number.one
-use core.panic.assert
 
 test "counts" {
     mut n = 0_u64
@@ -81,11 +80,9 @@ Package(
     dependencies: (serial: Path("{repo}/library/serial")),
 )
 //- src/main.hype
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use core.panic.panic
-use core.vec.Vec
 use serial.encode
 use serial.encode.Encode
 use serial.lists.Lists
@@ -168,11 +165,11 @@ fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
     let expected = "\
 test main: counts ... ok
 test main: is not equal ... failed
-    src/main.hype:10:23: panic: assertion `left == right` failed
+    src/main.hype:9:23: panic: assertion `left == right` failed
       left:  2
       right: 3
 test main: overflows ... failed
-    src/main.hype:14:5: panic: integer overflow
+    src/main.hype:13:5: panic: integer overflow
 test world.map: fails ... failed
     error: 7
 test world.map: finds the file of its package ... ok
@@ -205,7 +202,7 @@ test world.wait: waits and fails ... failed
         gave(
             101,
             "",
-            "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
+            "src/main.hype:9:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
         )
     );
     let none = "error: an executable of tests takes the name of a test\n";
@@ -263,7 +260,7 @@ fn a_failure_is_made_smaller() {
     let expected = "\
 test main: a list is empty ... failed at case 2 of 100
     list: [0]
-    src/main.hype:121:5: panic: assertion failed
+    src/main.hype:113:5: panic: assertion failed
 ";
     ran("is empty", &[], expected);
     ran("is empty", &["--jobs", "1"], expected);
@@ -271,13 +268,13 @@ test main: a list is empty ... failed at case 2 of 100
     let expected = "\
 test main: a wait passes ... failed at case 4 of 100 with --seed 1
     is_long: true
-    src/main.hype:106:5: panic: assertion failed
+    src/main.hype:98:5: panic: assertion failed
 ";
     ran("a wait", &["--seed", "1", "--times", "2"], expected);
     // One with no cases is printed as it was found.
     let expected = "\
 test main: a throw is the same in each run ... failed
-    src/main.hype:116:5: panic: assertion `left == right` failed
+    src/main.hype:108:5: panic: assertion `left == right` failed
       left:  16028005419543033415
       right: 0
 ";
@@ -323,7 +320,6 @@ Package(
     name: "mona.leaves"
 )
 //- src/main.hype
-use core.panic.panic
 use std.env.Env
 use std.fs.Fs
 
@@ -337,7 +333,7 @@ test "leaves" fn{Env, Fs}(a: u8) {
     let folder = Program::of_case("leaves", "leaves", LEAVES).folder();
     let expected = "\
 test main: leaves ... failed
-    src/main.hype:9:5: panic: with no executable
+    src/main.hype:8:5: panic: with no executable
     which case it is was not found: no such file or folder
 
 1 of 1 test failed
@@ -370,7 +366,7 @@ fn a_case_of_a_test_runs_alone() {
     let found = gave(
         101,
         "list: [12, 10, 20, 0, 119]\n",
-        "src/main.hype:67:5: panic: assertion `left == right` failed\n  \
+        "src/main.hype:59:5: panic: assertion `left == right` failed\n  \
          left:  [12, 10, 20, 0, 119]\n  right: [119, 0, 20, 10, 12]\n",
     );
     assert_eq!(case(list, &["7", "3", "4"]), found);
@@ -416,8 +412,6 @@ Package(
     name: "mona.benched"
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.vec.Vec
 use std.bench.Bench
 
 bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
@@ -538,7 +532,6 @@ fn a_wrong_manifest_is_told_as_a_check_tells_it() {
 fn a_condition_knows_whether_the_tests_are_built() {
     const MAIN: &str = r#"use lib.kind.kind
 use std.out.Out
-use core.panic.assert
 
 comptime ROWS: i32 = comptime if test { 7 } else { 1 }
 
@@ -624,7 +617,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let code = fs::read_to_string(&app).unwrap();
     let failing = "\n@cases(100)\ntest \"not all\" fn(a: bool, b: bool, c: bool, d: bool) {\n    \
                    assert(!(a && b && c && d))\n}\n";
-    fs::write(&app, format!("use core.panic.assert\n{code}{failing}")).unwrap();
+    fs::write(&app, format!("{code}{failing}")).unwrap();
     let [alone, among] = [(".", "mona.app/"), ("app", "")].map(|(folder, package)| {
         let run = tests_of(&root, &[folder, "--only", "not all"]);
         assert_eq!(run.end, End::Status(1));
@@ -679,9 +672,7 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_tests_of_a_package_are_built_the_same_alone_and_beside_others() {
-    const APART: &str = r#"use core.alloc.Heap
-use core.panic.assert
-use core.sync.Atomic
+    const APART: &str = r#"use core.sync.Atomic
 use std.threads.Threads
 
 test "adds" fn{Threads}(heap: Heap) {
@@ -748,11 +739,9 @@ Package(
     has_unsafe: true
 )
 //- src/main.hype
-use core.alloc.Heap
 use std.env.Env
 use std.input.In
 use std.out.Out
-use core.panic.panic
 use core.ptr.dangling
 
 fn main{Env, In, Out}(heap: Heap) -> u8 {

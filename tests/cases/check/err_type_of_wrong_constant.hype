@@ -1,8 +1,6 @@
 //- package.hon
 Package(name: "corpus.err_type_of_wrong_constant")
 //- src/main.hype
-use core.panic.panic
-
 // A constant of a block with parameters has its type whatever is wrong with its value, as a function
 // has the type that it gives.
 struct G<T> { it: Option<T> }

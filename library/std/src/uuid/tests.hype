@@ -1,10 +1,7 @@
 @when(test) module
 
 use clock.{Clock, Instant}
-use core.alloc.Heap
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use random.Random
 use text_error.TextError
 use time.Time

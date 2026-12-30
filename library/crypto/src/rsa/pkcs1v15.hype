@@ -2,7 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/rsa/pkcs1v15.go
 
-use core.panic.assert
 use hash_name.HashName
 
 comptime PREFIX_LEN = 19_usize

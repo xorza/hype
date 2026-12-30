@@ -10,10 +10,6 @@ use check.pattern.constructor
 use check.reflection.Asked
 use check.traits.has_bound_method
 use collections.id.NO_RUN
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use hir.ExprId
 use program.adt.{field, variant_fields, variants_of}
 use program.audience.Audience

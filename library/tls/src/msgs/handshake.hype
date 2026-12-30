@@ -3,13 +3,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/handshake.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/macros.rs
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.marker.Copy
-use core.panic.assert
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use enums.{CipherSuite, HandshakeType, ProtocolVersion, SignatureScheme}
 use error.InvalidMessage
 use msgs.base.{MaybeEmpty, NonEmpty, Payload, PayloadU16, PayloadU24, PayloadU8}

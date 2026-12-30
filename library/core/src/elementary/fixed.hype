@@ -3,7 +3,6 @@
 
 use elementary.pair.Pair
 use float.f64_bits
-use marker.Copy
 
 /// The words of 32 bits, the lowest first: ten after the point and one before it.
 comptime COUNT: usize = 11

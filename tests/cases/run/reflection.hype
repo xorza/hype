@@ -3,8 +3,6 @@ Package(
     name: "corpus.reflection",
 )
 //- src/main.hype
-use core.fmt.{Show, Writer}
-use core.panic.panic
 use kept.Kept
 use members
 use std.out.Out
@@ -234,8 +232,6 @@ impl Kept {
     }
 }
 //- src/members.hype
-use core.box.Box
-use core.cmp.Eq
 use std.out.Out
 
 trait Same {

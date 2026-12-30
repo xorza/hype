@@ -2,7 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/time.rs
 
-use core.panic.{assert, panic}
 use std.date.Date
 use std.time.Time
 use webpki.der

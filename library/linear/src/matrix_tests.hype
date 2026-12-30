@@ -1,8 +1,5 @@
 //! The matrices, held to numbers worked out by hand.
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use mat3.Mat3
 use mat4.Mat4
 use placement.Placement

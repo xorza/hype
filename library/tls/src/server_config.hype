@@ -5,11 +5,7 @@
 
 use authorities.Authorities
 use certified_key.CertifiedKey
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.wipe
-use core.vec.Vec
 use enums.{ProtocolVersion, SignatureScheme}
 use msgs.codec.Codec
 use msgs.persist.ServerSessionValue

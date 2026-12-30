@@ -4,9 +4,6 @@ Package(name: "corpus.closure_values")
 // A closure as a value of its own type: what its body does with its captures says whether a call
 // lends it as `&fn`, as `&mut fn` or gives it away, and so may what takes it. One given as a `fn`
 // that its body does not make one is held by another, which calls it.
-use core.alloc.Heap
-use core.box.Box
-use core.vec.Vec
 
 struct Player { hp: i32 }
 

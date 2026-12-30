@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // What a constant's data holds, however it is reached.
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

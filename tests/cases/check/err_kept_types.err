@@ -1,33 +1,33 @@
-src/main.hype:7:24: error: `Missing` is not declared
+src/main.hype:6:24: error: `Missing` is not declared
 comptime Wrong = Array<Missing, WIDE>
                        ^^^^^^^
-src/main.hype:8:27: error: expected a type
+src/main.hype:7:27: error: expected a type
 comptime WrongToo = Array<WIDE, WIDE>
                           ^^^^
-src/main.hype:11:15: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/main.hype:10:15: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Show for Row { }
               ^^^
-src/main.hype:14:21: error: `Missing` is not declared
+src/main.hype:13:21: error: `Missing` is not declared
 impl Show for Array<Missing, WIDE> { }
                     ^^^^^^^
-src/main.hype:14:30: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/main.hype:13:30: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Show for Array<Missing, WIDE> { }
                              ^^^^
-src/main.hype:17:26: error: `Missing` is not declared
+src/main.hype:16:26: error: `Missing` is not declared
 struct Lost<T, U = Array<Missing, WIDE>> { a: T, b: U }
                          ^^^^^^^
-src/main.hype:18:46: error: `Missing` is not declared
+src/main.hype:17:46: error: `Missing` is not declared
 struct Gives<I: Iterator, U = (a: I.Item, b: Missing)> { a: I, b: U }
                                              ^^^^^^^
-src/main.hype:21:10: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/main.hype:20:10: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Put<Held<u8>> for u8 { }
          ^^^^^^^^
-src/main.hype:23:30: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:22:30: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 fn gives<I: Iterator, T: Put<Gives<I>>>(t: T) { }
                              ^^^^^^^^
-src/main.hype:26:26: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:25:26: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 struct Of { a: Array<u8, Row> }
                          ^^^
-src/main.hype:27:25: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:26:25: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 impl Show for Array<u8, Row> { }
                         ^^^

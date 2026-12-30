@@ -2,10 +2,8 @@
 
 @when(test) module
 
-use alloc.{Alloc, Heap}
-use iter.Iterator
+use alloc.Alloc
 use ops.Destroy
-use panic.assert
 use runs.Runs
 use sync.Atomic
 

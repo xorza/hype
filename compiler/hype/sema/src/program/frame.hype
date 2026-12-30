@@ -1,9 +1,6 @@
 //! What an `async` function keeps while it waits.
 
 use collections.id.{Run, items_of}
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use mir.{BlockId, LocalId}
 use program.instance.InstanceId
 use program.ty.DynTy

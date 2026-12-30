@@ -1,14 +1,11 @@
 //! Values that come and go, each named by an id that is never taken for another's.
 
-use alloc.{Alloc, Heap}
-use cmp.Eq
-use fmt.{Show, Writer}
-use hash.{Hash, Hasher}
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
-use marker.{Copy, Send, Sync}
+use alloc.Alloc
+use hash.Hasher
+use iter.{DoubleEndedIterator, IntoIterator}
+use marker.{Send, Sync}
 use mem.replace
 use ops.{Index, IndexMut}
-use panic.{assert, panic, unreachable}
 use ptr
 use runs.{FIRST, Runs}
 

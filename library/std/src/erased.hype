@@ -1,8 +1,6 @@
 //! A reference to a `dyn` or a `fn` that is kept where no signature can say what it refers to.
 
-use core.marker.Copy
 use core.mem.size_of
-use core.panic.assert
 
 /// Its two words. Who keeps it answers for what it refers to being there still.
 @derive(Copy)

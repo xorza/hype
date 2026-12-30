@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.panic.panic
 use core.target
 use core.target.Os
 use platform.macos.core_foundation.{

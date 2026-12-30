@@ -1,7 +1,5 @@
 //! Why the GPU does not do what it was asked.
 
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use platform.vulkan
 use platform.vulkan_loader.LoadError
 

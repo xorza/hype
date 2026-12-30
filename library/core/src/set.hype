@@ -1,13 +1,9 @@
 //! Values each held once.
 
-use alloc.{Alloc, Heap}
-use cmp.Eq
-use fmt.{Show, Writer}
-use hash.Hash
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use alloc.Alloc
+use iter.{DoubleEndedIterator, IntoIterator}
 use map
-use map.{KeyOf, Map}
-use marker.Copy
+use map.KeyOf
 
 /// Values, no two of them equal, which are gone through in the order they first came in: the keys of
 /// a `Map`, found as those are.

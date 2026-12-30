@@ -13,10 +13,6 @@ use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_m
 use check.reflection.reflected_value
 use check.resolved.{behind_references, resolved}
 use collections.list_pool.no_ids
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt
 use program.adt.adt_fields

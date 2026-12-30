@@ -1,9 +1,5 @@
 //! The system's own windows in which a person picks files.
 
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-
 /// Two for one window at a time.
 pub comptime ASKED = "a window that has a dialog for files is asked for another"
 

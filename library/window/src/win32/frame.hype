@@ -3,7 +3,6 @@
 @when(target.os == Os.Windows) module
 
 use core.cmp.max
-use core.marker.Copy
 use core.target
 use core.target.Os
 use cursor.Cursor

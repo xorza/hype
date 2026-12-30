@@ -1,14 +1,10 @@
 //! Upper and lower case, by the rules of Unicode that are of no one language.
 
-use alloc.{Alloc, Heap}
+use alloc.Alloc
 use character.encode
 use chars.Chars
-use iter.{DoubleEndedIterator, Iterator}
-use marker.Copy
-use panic.assert
-use string.String
+use iter.DoubleEndedIterator
 use unicode
-use vec.Vec
 
 /// The characters that one is in another case.
 export struct CaseChars { chars: Array<char, 3>, at: usize, len: usize }

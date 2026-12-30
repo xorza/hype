@@ -1,8 +1,5 @@
 //! One run of the compiler over a program.
 
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use package_loader
 use packages.load_error.LoadError
 use packages.package_graph.PackageGraph

@@ -1,6 +1,5 @@
 //! What the declarations leave to be held once all of them are read.
 
-use core.vec.Vec
 use program.trait_ref.{BoundsOf, StatedBound}
 use program.ty.DynTy
 use source.location.Location

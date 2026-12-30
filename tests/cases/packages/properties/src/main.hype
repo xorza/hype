@@ -1,13 +1,5 @@
 //! Rules that a value made by chance breaks, each a wrong one, and what holds for every value.
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.clock.Duration
 use std.out.Out
 use std.random.Random

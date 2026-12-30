@@ -1,19 +1,12 @@
 //! Values found by a key.
 
-use alloc.{Alloc, Heap}
-use box.Box
-use cmp.Eq
-use fmt.{Show, Writer}
-use hash.{Hash, HashKey, Hasher}
+use alloc.Alloc
+use hash.{HashKey, Hasher}
 use intrinsics.random_word
-use iter.{DoubleEndedIterator, IntoIterator, Iterator}
-use marker.Copy
+use iter.{DoubleEndedIterator, IntoIterator}
 use mem.replace
-use panic.{assert, panic}
 use slice
-use string.String
 use vec
-use vec.Vec
 
 /// A key as one is searched by: a `Map` of `String` is searched by a `&Str`. It hashes as the key
 /// it stands for.

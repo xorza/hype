@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // Every thread panics, and one alone is told of. All are of one place, so
 // whichever is the first prints the same.
-use core.panic.panic
 use std.out.Out
 use std.threads.Threads
 

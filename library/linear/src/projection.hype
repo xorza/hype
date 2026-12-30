@@ -2,8 +2,6 @@
 //! 0 far away, as floats are the closest together near 0, where the division by the distance needs it. **So a
 //! program clears its depth to 0 and draws what is `Greater`.** They are of `f32`, as the GPU takes no other.
 
-use core.marker.Copy
-use core.panic.assert
 use mat4.Mat4
 use vec4.Vec4
 

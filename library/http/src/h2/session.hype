@@ -2,13 +2,8 @@
 //! told what has come, and holds what is to go out.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.marker.Copy
+use core.cmp.{max, min}
 use core.mem.replace
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.fields.Fields
 use h2.frame.{

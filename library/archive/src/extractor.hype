@@ -1,9 +1,7 @@
 use archive_error.ArchiveError
 use compress.unpack_error.UnpackError
-use core.alloc.Heap
 use core.cmp.min
 use core.mem
-use core.vec.Vec
 use extract.ExtractLimits
 use extract.new_file.NewFile
 use extract.packing.{Packing, TOLD_BY}

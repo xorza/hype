@@ -6,7 +6,6 @@ Package(
 //- src/main.hype
 // Requests to stop, each made of a child: this program itself, by the name of what it is to do.
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use std.clock.Duration

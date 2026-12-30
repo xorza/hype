@@ -2,14 +2,9 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use inbox.{FOREIGN, Inbox}
 use macos.drag.Over

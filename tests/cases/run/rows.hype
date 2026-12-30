@@ -5,17 +5,10 @@ Package(
 //- src/main.hype
 // What holds values in a row compares, hashes and shows as a slice of them does, and one is copied over
 // another.
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.{Ord, Ordering}
-use core.fmt.Show
-use core.hash.{Hash, Hasher}
+use core.cmp.Ordering
+use core.hash.Hasher
 use core.io_error.IoError
-use core.map.Map
 use core.ordered_map.OrderedMap
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 fn hash_of<T: Hash>(value: T) -> u64 {

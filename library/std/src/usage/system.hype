@@ -1,9 +1,6 @@
 //! What the system and the heap tell of the program.
 
 use clock.Duration
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use platform.{clock, memory}
 use runtime.heap_counts
 use usage.{HeapUsage, Usage}

@@ -7,11 +7,6 @@ use borrowck.region_values.RegionValues
 use borrowck.regions.{Element, Points, RegionId, Regions}
 use collections.id.{Id, Run}
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.Ord
-use core.map.Map
-use core.panic.panic
-use core.vec.Vec
 use hir.Borrow
 use mir.{LocalId, Place}
 

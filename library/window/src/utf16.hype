@@ -1,7 +1,5 @@
 //! Places in a text as systems count them that keep it in units of 16 bits.
 
-use core.panic.assert
-
 /// The one that `first` is, or both are.
 pub fn character(first: u16, second: u16) -> Option<char> {
     let first = u32.from(first)

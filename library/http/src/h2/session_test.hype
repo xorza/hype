@@ -1,10 +1,6 @@
 @when(test) module
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.session.{Awaited, Role, Session}
 use h2.stream.{Inbound, WINDOW}

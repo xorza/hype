@@ -1,7 +1,5 @@
 //! The cases of a test: how many `@cases` states, and what makes its values and its random numbers.
 
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.SemaError

@@ -3,12 +3,7 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.map.Map
 use core.number.Parse
-use core.string.String
-use core.vec.Vec
 
 comptime MIB = 1_048_576_usize
 

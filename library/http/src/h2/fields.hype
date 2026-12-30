@@ -1,12 +1,6 @@
 //! What the headers of a block of HTTP/2 say, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.2).
 
 use answer_head.AnswerHead
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.{COUNTED_MORE, Headers, is_value}
 use limits.MessageLimits

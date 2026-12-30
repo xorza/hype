@@ -1,8 +1,5 @@
 //! That each impl gives what its trait asks.
 
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
 use program.adt_region.region_count

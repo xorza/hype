@@ -1,10 +1,6 @@
 //! The packages that a command asks for, from their files to an executable. What is wrong is printed as it is found.
 
 use built_program.BuiltProgram
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use executable
 use ir.forms.Forms
 use ir.verify.Verify

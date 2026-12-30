@@ -4,12 +4,7 @@
 //! comes first, and what it holds once all types that it names are there.
 
 use collections.id.{Id, items_of}
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use file.{File, u32_at}
 use object.Object
 use pdb.records.{RECORD_LEN_MAX, Records, pad, put_number}

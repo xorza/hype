@@ -2,9 +2,6 @@
 
 use checks.{Bench, same}
 use core.float.f32_bits
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline

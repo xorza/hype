@@ -2,7 +2,6 @@
 Package(name: "corpus.err_destroy_unread")
 //- src/main.hype
 // A destructor's bound is not told of as one that its type does not state where the type's own is wrong.
-use core.marker.Copy
 use core.ops.Destroy
 
 struct Two { n: i32 }

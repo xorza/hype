@@ -3,17 +3,8 @@
 //! [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/).
 
 use collections.sha256.{DIGEST_LEN, digest}
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.{Eq, min}
-use core.fmt.Show
+use core.cmp.min
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use std.process.INPUT_BYTES_MAX
 use std.random.{Random, SeededRandom}
 use std.random.case_numbers.{BY_CHANCE, CaseNumbers}

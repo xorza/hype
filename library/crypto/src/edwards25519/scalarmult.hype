@@ -2,7 +2,6 @@
 
 use core.iter.DoubleEndedIterator
 use core.mem.Secret
-use core.panic.assert
 use edwards25519.{AffineCached, GENERATOR, Point, ProjP1xP1, ProjP2}
 use edwards25519.basepoint_table.{BASEPOINT_NAF_PRECOMPUTED, BASEPOINT_PRECOMPUTED}
 use edwards25519.scalar.{SCALAR_MINUS_ONE_BYTES, Scalar}

@@ -1,9 +1,5 @@
 //! What a program starts at.
 
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.vec.Vec
 use program.def.DefId
 use program.instance.InstanceId
 use program.ty.TyId

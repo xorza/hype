@@ -1,7 +1,5 @@
 //! What an associated type of a type is.
 
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
 use program.goal.{AssocGoal, Bounds, NO_WALK, SOLVE_DEPTH_MAX, self_arg}

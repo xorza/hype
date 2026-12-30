@@ -2,18 +2,10 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
 use core.mem.replace
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
 use manifest.choice.Chooser

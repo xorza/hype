@@ -1,10 +1,5 @@
 //! Which entries of the cache leave where they take more than its limit.
 
-use core.alloc.Heap
-use core.cmp.Ord
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.time.Time
 
 /// A file that the compiler made, and when it was used last.

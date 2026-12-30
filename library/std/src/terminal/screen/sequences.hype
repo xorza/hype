@@ -4,11 +4,7 @@
 //! [xterm](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html), and those of [kitty](https://sw.kovidgoyal.net/kitty/keyboard-protocol/), which tell every key
 //! from every other.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use terminal.event.{Event, Key, Modifiers}
 
 comptime ESC = 0x1b_u8

@@ -1,10 +1,5 @@
 //! Sets of small numbers, all of one size, one after another in the same memory.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.vec.Vec
-
 pub struct Rows { bits: Vec<u64>, words: usize }
 
 impl Rows {

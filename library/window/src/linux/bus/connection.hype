@@ -2,10 +2,8 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.target
 use core.target.Os
-use core.vec.Vec
 use linux.bus.{address, message}
 use linux.bus.message.{Broken, Message, Method}
 use linux.pipe.{File, TURN_LEN, is_later}

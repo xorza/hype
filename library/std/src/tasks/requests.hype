@@ -1,7 +1,6 @@
 //! The requests to stop that the system makes of the program: by Ctrl-C, by who manages it, or as its terminal
 //! closes. While nobody listens the system ends the program by itself.
 
-use core.panic.panic
 use core.sync.{Atomic, Mutex}
 use core.target
 use tasks.Stopped

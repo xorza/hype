@@ -2,9 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/p384.go
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
 use key_bytes.KeyBytes
 use nistec.Point
 use nistec.fiat.p384.{P384Element, P384_ELEMENT_LEN}

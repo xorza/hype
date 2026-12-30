@@ -1,9 +1,6 @@
 //! Where a variable is, as an expression, and the lists of these by the code that runs.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use dwarf.frames.number
 use file.File
 use fixture.add

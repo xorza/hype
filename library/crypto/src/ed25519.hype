@@ -3,11 +3,7 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ed25519/ed25519.go
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use edwards25519.Point
 use edwards25519.scalar.Scalar
 use edwards25519.scalarmult.{scalar_base_mult, var_time_double_scalar_base_mult}

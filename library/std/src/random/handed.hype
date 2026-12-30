@@ -1,6 +1,5 @@
 //! Random numbers that a test picks.
 
-use core.panic.assert
 use core.sync.Atomic
 use random.Random
 

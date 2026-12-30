@@ -1,14 +1,7 @@
 //! The values that declarations name before any can be computed, and what waits for them.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.Show
-use core.map.Map
-use core.marker.Copy
+use core.cmp.Ordering
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.set.Set
-use core.vec.Vec
 use program.def.DefId
 use program.error.resolve_error.TyFault
 use program.signature.FnTypes

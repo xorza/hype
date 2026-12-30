@@ -7,10 +7,7 @@ use client.hs.COOKIE_SIZE_MAX
 use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use msgs.codec.{CodePoint, Codec, Reader}

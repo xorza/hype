@@ -4,9 +4,6 @@
 //! pair of surrogates and a mark of the order of bytes are not. Two members of one name are refused, which the suite takes.
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use json
 use json.value.Json
 use layout.Layout

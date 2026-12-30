@@ -3,11 +3,8 @@
 @when(test) module
 
 use client.Client
-use core.alloc.Heap
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
 use core.sync.Mutex
-use core.vec.Vec
 use error.HttpError
 use headers.Headers
 use length.Length

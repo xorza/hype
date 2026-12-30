@@ -2,11 +2,7 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
 use env.{ArgsError, Env, VarError}

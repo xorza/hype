@@ -1,13 +1,8 @@
 //! A connection of HTTP/1.1, of whichever end.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
 use core.sync.Atomic
-use core.vec.Vec
 use end.End
 use error.HttpError
 use h1.head.Version

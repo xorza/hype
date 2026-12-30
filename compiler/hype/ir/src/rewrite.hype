@@ -2,12 +2,7 @@
 //! function sees becomes values, and each instruction goes through [`Writer.push`].
 
 use collections.id.{Id, NO_RUN, Run, items_of}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use dominators.{Dominators, graph}
 use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}

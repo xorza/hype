@@ -1,5 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
 use value.layout.Layout
 
 /// What the second word of a pointer to a value whose type states no size says of it.

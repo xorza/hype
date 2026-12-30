@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.hash.Hash
-use core.marker.Copy
 use program.def.DefId
 use program.impl_block.ImplId
 use program.ty.{ArgsId, ItemsId, TyId, TysId}

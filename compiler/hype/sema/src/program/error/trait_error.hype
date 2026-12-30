@@ -1,8 +1,5 @@
 use collections.id.Run
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
+use core.cmp.min
 use program.Program
 use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}

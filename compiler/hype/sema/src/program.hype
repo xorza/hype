@@ -1,12 +1,6 @@
 use collections.id.Run
 use collections.interner.{SliceInterner, StrInterner}
-use core.alloc.Heap
-use core.cmp.{Ord, max}
-use core.fmt.Writer
-use core.iter.Iterator
-use core.map.Map
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.cmp.max
 use manifest.error.ManifestError
 use manifest.library.Library
 use manifest.package.{Manifest, UnsafeCode}

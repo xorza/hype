@@ -1,8 +1,6 @@
 //! What the declaration of a function states.
 
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.panic
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use program.audience.audience_of_member
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError

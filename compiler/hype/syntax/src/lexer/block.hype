@@ -1,7 +1,5 @@
 //! Blocks: texts of several lines, from a `"` that ends its line to one that starts a line as far in.
 
-use core.cmp.Eq
-use core.marker.Copy
 use scan
 
 /// Three quotes, which open nothing.

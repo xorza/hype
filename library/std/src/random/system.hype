@@ -1,6 +1,5 @@
 //! The numbers that the system gives.
 
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use intrinsics.syscall

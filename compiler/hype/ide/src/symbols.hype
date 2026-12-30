@@ -1,10 +1,6 @@
 //! What the packages of a workspace declare, found by a part of its name.
 
-use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
+use core.cmp.Ordering
 use fit.{Fit, fit}
 use outline.{SymbolKind, outline}
 use program_of_tests.TestProgram

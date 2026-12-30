@@ -1,10 +1,5 @@
 //! The `core` and the `std` that this compiler holds.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use intrinsics.library_files
 use manifest.library.Library
 

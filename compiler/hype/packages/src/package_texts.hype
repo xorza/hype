@@ -2,15 +2,10 @@
 //! of each.
 
 use cache.Cache
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, max}
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
+use core.cmp.max
+use core.iter.IntoIterator
 use core.mem.replace
-use core.panic.{assert, panic}
 use core.path.join
-use core.string.String
-use core.vec.Vec
 use held_library.held_files
 use listed_fs.ListedFs
 use load_error.LoadError

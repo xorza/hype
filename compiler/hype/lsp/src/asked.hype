@@ -1,9 +1,5 @@
 //! What an editor sends, as far as the server reads it.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.string.String
-use core.vec.Vec
 use position.{Position, Range}
 use protocol.Failure
 use serial.decode.Decode

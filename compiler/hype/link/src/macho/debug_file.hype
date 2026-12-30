@@ -5,12 +5,6 @@
 //! by its path and holds it to the executable by the UUID of both. The bundle has no `Info.plist`, which nothing asks
 //! for that finds one beside its executable.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use dwarf
 use error.LinkError
 use file.{File, next_multiple}

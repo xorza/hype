@@ -2,11 +2,7 @@
 //! it say which value its variables are from there on.
 
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.marker.Copy
 use core.mem.replace
-use core.vec.Vec
 use function.{Function, Origin, Slot, SlotPlace}
 use inst.ValueId
 use live.Live

@@ -1,8 +1,4 @@
 use archive_error.{ArchiveError, Unsupported}
-use core.alloc.Heap
-use core.fmt.Show
-use core.iter.Iterator
-use core.string.String
 use std.time.Time
 
 /// One file of an archive, or what else has a name there.

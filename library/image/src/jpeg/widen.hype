@@ -2,11 +2,8 @@
 //! [`jdsample.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c), to the bit: a pixel is three parts of the nearest sample and one of the next nearest, each way
 //! that has half as many.
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
+use core.cmp.min
 use core.simd.Simd
-use core.vec.Vec
 use jpeg.colors.SPARE
 use jpeg.frame.{Component, Frame}
 

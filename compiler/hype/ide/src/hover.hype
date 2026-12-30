@@ -1,6 +1,5 @@
 //! What is shown of the name the pointer is on.
 
-use core.string.String
 use declared_text.{declaration, docs_of, docs_text}
 use names.named
 use sema.program.Program

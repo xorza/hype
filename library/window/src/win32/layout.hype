@@ -2,10 +2,8 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
 use core.target
 use core.target.Os
-use core.vec.Vec
 use keyboard.Key
 use platform.windows.user32
 use platform.windows.user32.{GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx}

@@ -3,13 +3,6 @@ Package(
     name: "corpus.derive",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use markers
 use markers.{Clone, Range, Reset}
 use std.out.Out

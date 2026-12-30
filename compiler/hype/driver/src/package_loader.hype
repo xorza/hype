@@ -1,12 +1,8 @@
 //! The packages of a build given to a program, the modules parsed.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.{IntoIterator, Iterator}
-use core.panic.{assert, panic}
-use core.string.String
+use core.iter.IntoIterator
 use core.sync.Atomic
-use core.vec.Vec
 use host.host
 use manifest.choice.Chooser
 use manifest.library.Library

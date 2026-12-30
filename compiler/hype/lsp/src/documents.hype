@@ -1,10 +1,5 @@
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.{Iter, Map}
-use core.panic.panic
+use core.map.Iter
 use core.path.is_absolute
-use core.string.String
-use core.vec.Vec
 use document.Document
 use ide.file_kind.FileKind
 use source.source_file.SourceFile

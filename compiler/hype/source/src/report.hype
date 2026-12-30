@@ -1,11 +1,7 @@
 //! What is wrong with files that no program holds.
 
 use collections.table.Table
-use core.alloc.Heap
 use core.cmp.Ordering
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use diagnostic.{Diagnostic, Note, Place}
 use hidden_char.Untrusted
 use location.Location

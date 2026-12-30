@@ -1,10 +1,5 @@
 use any_reg.{AnyReg, REGS_MAX}
-use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use ir.inst.{Class, ValueId}
 use plan.Action
 

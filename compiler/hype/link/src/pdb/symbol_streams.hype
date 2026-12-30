@@ -1,10 +1,6 @@
 //! The records by which a debugger finds a function by its name and by its address, and the tables over them.
 
-use core.alloc.Heap
-use core.cmp.{Ord, Ordering}
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
+use core.cmp.Ordering
 use file.File
 use object.Object
 use parts.FunctionId

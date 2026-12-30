@@ -11,12 +11,7 @@ use check.marker.marker_value
 use check.pending.settle_body
 use check.statement.{ArmValues, match_}
 use collections.id.NO_RUN
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use drive.reach.reach_instances
 use hir.{Expr, ExprId}
 use machine.{Machine, Outcome}

@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.string.String
 use release.At
 use source.hidden_char.Untrusted
 use version.Version

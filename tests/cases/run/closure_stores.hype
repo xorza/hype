@@ -5,11 +5,8 @@ Package(
 //- src/main.hype
 // A closure stores a reference wherever the function it is written in could: what it captured, and what a `fn`
 // is given for a type parameter, in each other.
-use core.alloc.Heap
 use core.slot_map.{Id, SlotMap}
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use std.out.Out
 
 struct Item { name: &Str, seen: Option<Id<Item>> }

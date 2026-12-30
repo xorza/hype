@@ -4,11 +4,7 @@
 //! which reads no further. Refused: the end of the file, which has each item below read as a
 //! statement of the one open, and be an error.
 
-use core.alloc.Heap
-use core.cmp.{Ord, min}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.cmp.min
 use error.DEPTH_MAX
 use parser.Parser
 use token.TokenKind

@@ -5,12 +5,7 @@
 //! reflection, changes with them.
 
 use change.Change
-use core.iter.Iterator
-use core.panic.panic
 use core.path.is_inside
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use errors.{Renaming, errors_of, place_text}
 use names.{FileNames, colon_of_short, declared_at, def_of, is_field, named, places_of}
 use references.with_its_kin

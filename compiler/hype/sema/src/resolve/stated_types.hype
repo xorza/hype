@@ -1,11 +1,7 @@
 //! The associated types that a trait written with some states: `[Item = i32]` of `dyn Iterator<Item = i32>`
 //! and of the bound `I: Iterator<Item = i32>`.
 
-use core.cmp.Ord
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.vec.Vec
 use program.Program
 use program.adt_region.region_count
 use program.audience.Audience

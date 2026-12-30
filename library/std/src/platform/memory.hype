@@ -1,6 +1,5 @@
 //! The memory of the system, asked one way whichever it is.
 
-use core.panic.{assert, panic}
 use core.target
 use platform.{linux, macos, windows}
 

@@ -1,12 +1,7 @@
 //! The releases a build reads: each is in the cache, or is fetched into it.
 
 use cache.Cache
-use core.alloc.Heap
-use core.map.Map
-use core.panic.panic
 use core.path.join
-use core.string.String
-use core.vec.Vec
 use git.{CommitFiles, Git}
 use kept.Kept
 use load_error.LoadError

@@ -2,11 +2,6 @@
 //! program with.
 
 use check.definition.check_body
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
-use core.string.String
-use core.vec.Vec
 use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use drive.instantiate.instantiate
 use mir.{Mir, keep_mir}

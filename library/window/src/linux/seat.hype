@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.{mem, target}
 use core.target.Os
 use cursor.Cursor

@@ -1,6 +1,5 @@
 //! What a worker is to run.
 
-use core.panic.{assert, panic}
 use core.ptr.{dangling, from_address}
 use erased.Erased
 use tasks.queue.Queue

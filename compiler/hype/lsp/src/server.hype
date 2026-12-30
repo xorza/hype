@@ -7,12 +7,6 @@ use asked.{
 }
 use checked.Checked
 use client.Client
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.string.String
 use document.{Document, Homed}
 use document_answers.{answer_folds, answer_formatted, answer_outline}
 use documents.Documents

@@ -2,7 +2,6 @@
 
 use archive_error.{ArchiveError, Unsupported}
 use compress.crc32.Crc32
-use core.marker.Copy
 use entry.EARLIEST
 use std.date.Date
 use std.time.Time

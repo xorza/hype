@@ -1,14 +1,6 @@
 //! What an entry of the cache is named by: a hash of all that it is made of.
 
 use collections.sha256.{DIGEST_LEN, digest}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.hex
 
 /// Shown as 64 digits.

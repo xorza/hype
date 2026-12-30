@@ -1,15 +1,9 @@
 //! Files.
 
-use core.alloc.{Alloc, Heap}
-use core.cmp.{Eq, Ord}
-use core.convert.From
-use core.fmt.{Show, Writer}
+use core.alloc.Alloc
 use core.io_error.IoError
-use core.marker.Copy
 use core.path
 use core.path.parent
-use core.string.String
-use core.vec.Vec
 use new_name.make_anew
 use random.Random
 use reading.{all_bytes, all_text}

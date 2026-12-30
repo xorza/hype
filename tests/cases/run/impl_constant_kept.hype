@@ -3,8 +3,6 @@ Package(
     name: "corpus.impl_constant_kept",
 )
 //- src/main.hype
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

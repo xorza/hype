@@ -1,14 +1,9 @@
 //! What a console of Windows gives and takes, UTF-16, from and to UTF-8. It asks nothing of the system, so its
 //! tests run on any.
 
-use core.alloc.Heap
 use core.character.encode
 use core.cmp.{max, min}
 use core.io_error.IoError
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use lossy.{Shown, shown_at}
 use platform.utf16.Units
 

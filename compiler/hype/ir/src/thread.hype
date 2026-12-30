@@ -3,11 +3,6 @@
 //! function gives where it now stands in the place of a call.
 
 use collections.id.{NO_RUN, Run}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use dominators.Dominators
 use function.{Arm, Block, BlockId, ENTRY, End, Function, WayTo}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}

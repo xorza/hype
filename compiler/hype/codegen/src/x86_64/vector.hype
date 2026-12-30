@@ -1,7 +1,6 @@
 //! The instructions of what is done with vectors. No branch and no address depends on the parts, so
 //! the time it takes says nothing of them.
 
-use core.panic.panic
 use float.FloatSize
 use ir.inst.Class
 use ir.lanes.{Lanes, VectorOp}

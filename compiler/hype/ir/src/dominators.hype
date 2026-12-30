@@ -1,10 +1,5 @@
 use collections.id.{Id, NO_RUN}
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test}
 use run.random.Random

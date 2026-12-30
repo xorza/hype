@@ -5,8 +5,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.cmp.Eq
-use core.marker.Copy
 use core.target
 use core.target.Os
 

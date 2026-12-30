@@ -2,13 +2,7 @@
 //! version of its repository.
 
 use add_run.write_formatted
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
-use core.map.Map
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use manifest.choice.conflict.Conflict
 use manifest.content_hash.ContentHash
 use manifest.dependency.StatedBy

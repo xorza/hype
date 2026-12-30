@@ -3,10 +3,6 @@
 //! Sebastian Aaltonen's [`OffsetAllocator`](https://github.com/sebbbi/OffsetAllocator): what is free is kept in bins by its length, whose
 //! bounds grow as small numbers with a point do, eight to each doubling, and two levels of bits say which bins hold any.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use std.random.Random
 
 comptime BINS = 240_usize

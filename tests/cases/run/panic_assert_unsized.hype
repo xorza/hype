@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // Two values of no size of their own, compared where they stand.
-use core.cmp.Eq
-use core.fmt.Show
-use core.panic.assert
 
 fn is_same<@unsized T: Eq + Show>(left: &T, right: &T) {
     assert(*left == *right)

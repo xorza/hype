@@ -1,12 +1,7 @@
 //! Lists and fields between brackets, on one line or one below another.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.fmt.Show
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.string.String
 use layout.Layout
 
 /// How far a list of numbers goes on one line.

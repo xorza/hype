@@ -4,12 +4,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/hashes.go
 
 use byteorder.{le_put_u64, le_u64}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
-use core.vec.Vec
 use hash.Hash
 use sha3.keccakf.keccak_f1600
 use std.bench.Bench

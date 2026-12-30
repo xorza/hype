@@ -2,14 +2,8 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/pem.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
+use core.iter.DoubleEndedIterator
 use core.mem.wipe
-use core.panic.{assert, panic}
-use core.vec.Vec
 use pki_types.base64
 
 /// The sections of a text, in turn. Those of a kind that is not known are passed over.

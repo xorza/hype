@@ -1,10 +1,4 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use mir.{LocalId, Mir, Point}
 use program.Program
 use program.adt_region.region_count

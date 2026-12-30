@@ -1,9 +1,5 @@
 //! How a run of a test ended, and the ends of what it wrote.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.lossy
 use std.process.Ended
 

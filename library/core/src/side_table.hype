@@ -1,16 +1,12 @@
 //! More about some of the values of a `SlotMap`, by their ids.
 
-use alloc.{Alloc, Heap}
-use box.Box
-use iter.{IntoIterator, Iterator}
-use marker.Copy
+use alloc.Alloc
+use iter.IntoIterator
 use mem.replace
 use ops.{Index, IndexMut}
-use panic.{panic, unreachable}
 use runs
 use runs.{FIRST, Runs}
 use slot_map.{Id, SlotMap}
-use vec.Vec
 
 comptime PAGE = 256_usize
 

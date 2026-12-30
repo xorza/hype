@@ -2,10 +2,6 @@
 //! entry, and each states what it does from there on.
 
 use collections.id.items_of
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use error.LinkError
 use file.File
 use fixture.add

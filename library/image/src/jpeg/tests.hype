@@ -2,9 +2,6 @@
 @when(test) module
 
 use color.Color
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use image.{Channels, Image, Samples}
 use image_error.{ImageError, Unsupported}
 use jpeg.{read, write}

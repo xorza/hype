@@ -2,9 +2,7 @@
 
 use chains.Chains
 use copy.{four_at, same_len, word_at}
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.marker.Copy
 use zstd.quick_finder.{AHEAD, MULTIPLIER, four_of}
 use zstd.steps.Steps
 

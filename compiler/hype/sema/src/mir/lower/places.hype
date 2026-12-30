@@ -1,6 +1,5 @@
 //! Where the value of an expression is.
 
-use core.alloc.Heap
 use hir.ExprId
 use mir.{LocalId, Place, Projection}
 use mir.lower.{Dest, Lowerer}

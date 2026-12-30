@@ -4,9 +4,7 @@ Package(
 )
 //- src/main.hype
 // Code that is never come to is built as any other: what a `Never` stands for there has a type.
-use core.alloc.{Alloc, Heap}
-use core.box.Box
-use core.panic.panic
+use core.alloc.Alloc
 use std.out.Out
 
 trait Told {

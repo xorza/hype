@@ -2,7 +2,6 @@
 
 use adapters.{Enumerated, Filtered, Mapped, Reversed, Skipped, Taken, Zipped}
 use alloc.Alloc
-use vec.Vec
 
 /// What gives the values, one a call, until it gives `None`: what `for` goes through.
 @lang(iterator)

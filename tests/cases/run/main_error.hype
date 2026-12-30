@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // An error `main` returns: what it deferred has run, and the error is printed with what it holds.
 // One that `main` keeps ends as any value does.
-use core.fmt.{Show, Writer}
 use core.ops.Destroy
 use std.out.Out
 

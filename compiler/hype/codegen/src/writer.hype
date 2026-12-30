@@ -1,11 +1,6 @@
 use allocate.Allocator
 use check_plan.check
 use code.Link
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use emit.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame

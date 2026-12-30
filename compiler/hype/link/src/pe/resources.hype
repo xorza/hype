@@ -1,5 +1,3 @@
-use core.alloc.Heap
-use core.iter.Iterator
 use file.File
 
 /// `RT_MANIFEST`, the kind of a resource that holds what the system reads of an executable, and the name that it has there.

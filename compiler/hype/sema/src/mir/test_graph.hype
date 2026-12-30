@@ -4,8 +4,6 @@
 
 use collections.slices.Slices
 use collections.table.Table
-use core.alloc.Heap
-use core.vec.Vec
 use mir.{BlockId, Case, Local, Mir, Operand, Place, RESULT, Statement, Terminator}
 use program.layouts.NO_BOUNDS
 use program.ty.TyId

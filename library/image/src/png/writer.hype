@@ -1,10 +1,7 @@
 use color.Color
 use compress.deflate.Format
 use compress.effort.Effort
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.Iterator
-use core.vec.Vec
 use image.Image
 use png.chunk.{put_chunk, put_number}
 use png.filter

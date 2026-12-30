@@ -3,8 +3,6 @@ Package(
     name: "corpus.variants",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.string.String
 use std.out.Out
 
 enum Shape { Circle(r: f64), Empty, Label(at: i32, text: Text) }

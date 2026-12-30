@@ -9,8 +9,6 @@ use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.{known, not_known, taken}
 use check.pattern.push_pat
-use core.marker.Copy
-use core.panic.panic
 use hir.{Expr, ExprId, Pat}
 use program.error.SemaError
 use program.error.check_error.{CheckError, NumberFunction}

@@ -4,10 +4,6 @@
 
 use actions.actions
 use change.changed
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
 use core_of_tests.add_core
 use program_of_tests.{MAIN, SHAPES, TestProgram}
 use sema.drive.check_file
@@ -176,9 +172,9 @@ test "the arms that are left out are written" fn(heap: Heap) {
         // Inside of others, by reference, where a guard covers nothing.
         (
             text:
-                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) { match ‹s, b { Some(.Ring(.A)), true => { }, Some(.Dot), _ if b => { }, None, _ => panic(\"\"), } }\n",
+                "use core.panic.not_implemented\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) { match ‹s, b { Some(.Ring(.A)), true => { }, Some(.Dot), _ if b => { }, None, _ => panic(\"\"), } }\n",
             written:
-                "use core.panic.{not_implemented, panic}\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) {\n    match s, b {\n        Some(.Ring(.A)), true => { },\n        Some(.Dot), _ if b => { },\n        None, _ => panic(\"\"),\n        Some(.Dot), _ => not_implemented(),\n        Some(.Rect(..)), _ => not_implemented(),\n        Some(.Ring(.B)), _ => not_implemented(),\n        Some(.Ring(.A)), false => not_implemented(),\n    }\n}\n",
+                "use core.panic.not_implemented\nuse shapes.Shape\nfn f(s: &Option<Shape>, b: bool) {\n    match s, b {\n        Some(.Ring(.A)), true => { },\n        Some(.Dot), _ if b => { },\n        None, _ => panic(\"\"),\n        Some(.Dot), _ => not_implemented(),\n        Some(.Rect(..)), _ => not_implemented(),\n        Some(.Ring(.B)), _ => not_implemented(),\n        Some(.Ring(.A)), false => not_implemented(),\n    }\n}\n",
         ),
         // A struct is named, so it is brought in.
         (

@@ -3,7 +3,6 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/fiat/p256.go
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/fiat/p256_invert.go
 
-use core.marker.Copy
 use nistec.fiat.p256_fiat64.{
     p256_add, p256_from_bytes, p256_from_montgomery, p256_mul, p256_one, p256_selectznz,
     p256_square, p256_sub, p256_to_bytes, p256_to_montgomery,

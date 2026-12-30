@@ -3,8 +3,6 @@ Package(
     name: "corpus.fallible_paths",
 )
 //- src/main.hype
-use core.convert.From
-
 struct Failure { code: u8 }
 
 impl From<u8> for Failure {

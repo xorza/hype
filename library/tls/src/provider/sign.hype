@@ -3,10 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/signer.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/sign.rs
 
-use core.alloc.Heap
 use core.mem.Secret
-use core.panic.{assert, panic}
-use core.vec.Vec
 use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
 use crypto.hash_name.HashName
 use enums.SignatureScheme

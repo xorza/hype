@@ -1,8 +1,5 @@
 //! JPEG, by [ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) and [JFIF](https://www.w3.org/Graphics/JPEG/jfif3.pdf).
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.vec.Vec
 use image.{Channels, Image, Samples}
 use image_error.{ImageError, UnwritableError}
 use jpeg.colors.{SPARE, put_colors, put_pixels}

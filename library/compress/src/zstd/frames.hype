@@ -1,9 +1,7 @@
 //! [Frames](https://www.rfc-editor.org/rfc/rfc8878#section-3.1), read piece by piece.
 
 use copy.PAD
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use held.Held
 use place.Place
 use unpack_error.UnpackError

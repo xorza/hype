@@ -1,10 +1,6 @@
 //! The table of the addresses that the program's data holds. The system puts the program where it pleases, so the
 //! program adds to each how far that is, as the first thing it does. No loader reads the table.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use elf.section.{Part, SHF_ALLOC, Section, add_name}
 use file.File
 

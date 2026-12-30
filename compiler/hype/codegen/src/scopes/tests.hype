@@ -3,9 +3,6 @@
 @when(test) module
 
 use collections.id.Id
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use draft.Draft
 use ir.function.{End, Origin}
 use ir.variable.{Named, Reach, Variable}

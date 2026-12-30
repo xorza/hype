@@ -1,7 +1,6 @@
 //! The constants of an `impl` block, as a type names one, `Array<u8, Packet.SIZE>`, and the type that one,
 //! or the default of a field, states.
 
-use core.panic.panic
 use program.adt
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin

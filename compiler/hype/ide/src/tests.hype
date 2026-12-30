@@ -3,10 +3,6 @@
 @when(test) module
 
 use colors.colors
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
 use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}

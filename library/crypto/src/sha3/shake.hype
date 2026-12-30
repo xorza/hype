@@ -2,9 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha3/shake.go
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use hash.Hash
 use sha256.sum256
 use sha3.{DSBYTE_SHAKE, Digest, RATE_K256, RATE_K512}

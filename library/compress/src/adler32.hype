@@ -1,7 +1,6 @@
 //! The checksum of zlib, [Adler-32](https://www.rfc-editor.org/rfc/rfc1950#section-9).
 
 use core.cmp.min
-use core.panic.assert
 use core.simd.Simd
 
 /// The sum of the bytes and one, and the sum of what that was after each byte.

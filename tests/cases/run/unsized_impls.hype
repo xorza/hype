@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // An impl for `&T` is none for what has no size, whichever of them is written first.
-use core.panic.assert
 
 trait Near { }
 

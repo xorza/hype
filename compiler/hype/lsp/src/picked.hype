@@ -2,8 +2,6 @@
 
 use checked.Checked
 use client.Client
-use core.iter.Iterator
-use core.string.String
 use documents.Documents
 use ide.actions.actions
 use ide.rename.rename

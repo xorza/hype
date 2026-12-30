@@ -5,9 +5,7 @@
 use big.Big
 use cmp.max
 use float.{f32_bits, f64_bits}
-use fmt.{Fill, Writer}
-use marker.Copy
-use panic.{assert, panic}
+use fmt.Fill
 
 /// A float taken apart.
 pub enum Parts { Number(is_negative: bool, of: Binary), Infinite(is_negative: bool), NotANumber }

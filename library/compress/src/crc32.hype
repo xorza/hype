@@ -1,6 +1,5 @@
 //! The checksum of gzip and PNG, [CRC-32](https://www.w3.org/TR/png-3/#D-CRCAppendix).
 
-use core.panic.assert
 use folding.{Moves, folded}
 
 export struct Crc32 { state: u32 }

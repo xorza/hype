@@ -6,11 +6,9 @@ Package(
 // A bound states the associated types of its trait: what is of them is that type in the body, and a
 // type parameter stated for one is known from what the type gives.
 use core.adapters.Zipped
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
-use core.marker.{Copy, Send}
+use core.iter.IntoIterator
+use core.marker.Send
 use core.range.Range
-use core.vec.Vec
 use std.out.Out
 
 struct Counted { next: i32, end: i32 }

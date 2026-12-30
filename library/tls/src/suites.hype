@@ -2,8 +2,6 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/suites.rs
 
-use core.cmp.Eq
-use core.marker.Copy
 use enums.{CipherSuite, ProtocolVersion}
 use tls12.Tls12CipherSuite
 use tls13.Tls13CipherSuite

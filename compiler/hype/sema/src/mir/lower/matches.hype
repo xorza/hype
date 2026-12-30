@@ -1,11 +1,5 @@
 //! `match` and `let`, and the order the cases of their patterns are tried in.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.{Arm, BindingId, Borrow, ExprId, PatId}
 use mir.{BlockId, Case, Operand, Place, Projection, Rvalue, Terminator}
 use mir.lower.{Branches, Dest, Lowerer}

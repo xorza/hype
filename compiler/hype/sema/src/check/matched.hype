@@ -2,12 +2,6 @@
 
 use check.Checker
 use check.usefulness.{Arm, Coverage, Missing, Side, Unreachable, Usefulness, Wanted}
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use hir.{ExprId, PatId}
 use program.def.DefId
 use program.error.SemaError

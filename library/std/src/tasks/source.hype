@@ -1,6 +1,6 @@
 //! What tasks wait at for an open socket.
 
-use core.marker.{Copy, Sync}
+use core.marker.Sync
 use core.sync.Mutex
 use net.family.Family
 use tasks.Stopped

@@ -8,9 +8,6 @@
 //
 // The program starts at `fn main` of this file. `use` names a module by its path under `src`, and one of a package that
 // `package.hon` depends on by that package's name first.
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use shapes.rect.Rect
 use std.out.Out
 

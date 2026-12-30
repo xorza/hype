@@ -421,7 +421,6 @@ def main():
         //!
         //! Written by `scripts/vulkan.py`, which says what is taken: not to be changed by hand.
 
-        use core.marker.Copy
         use vulkan_loader.CommandTable
 
         """
@@ -439,7 +438,7 @@ def main():
     TESTED.parent.mkdir(parents=True, exist_ok=True)
     TESTED.write_text(
         "//! Written by `library/platform/scripts/vulkan.py`: not to be changed by hand.\n\n"
-        "use core.alloc.Heap\nuse layout.print_layout\nuse platform.vulkan\nuse std.out.Out\n\n"
+        "use layout.print_layout\nuse platform.vulkan\nuse std.out.Out\n\n"
         f"pub fn print_structs{{Out}}(heap: Heap) {{\n{listed}}}\n"
     )
 

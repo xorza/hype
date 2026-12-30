@@ -10,8 +10,6 @@ use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.resolved.resolved
 use check.traits.oblige
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError

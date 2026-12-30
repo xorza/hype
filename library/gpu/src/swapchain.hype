@@ -1,10 +1,7 @@
 //! What a window shows, one picture after another.
 
 use commands.Commands
-use core.box.Box
-use core.cmp.{Eq, max}
-use core.marker.Copy
-use core.panic.panic
+use core.cmp.max
 use device.Device
 use driver.{FRAMES_AHEAD, Frame, FrameSync, Presenter}
 use format.Format

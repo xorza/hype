@@ -1,8 +1,6 @@
 //! What a record holds beside its text.
 
 use core.alloc.Alloc
-use core.fmt.Show
-use core.string.String
 use time.Time
 
 /// The fields of a record.

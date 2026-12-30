@@ -3,15 +3,12 @@
 @when(target.os == Os.Macos) module
 
 use commands.Targets
-use core.alloc.{Alloc, Heap}
-use core.box.Box
+use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
-use core.panic.unreachable
 use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use device.Device
 use draw_pass.{Draw, IndexedDraw}
 use driver.{

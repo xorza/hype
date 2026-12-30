@@ -1,9 +1,6 @@
 //! How a connection finds that the other end is gone without a word, as a machine that lost its power.
 
 use clock.Duration
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
 
 /// After `idle` with nothing from the other end it is asked whether it is there, and again after each
 /// `interval`. The connection is over where `count` of these have no answer. A time is rounded up to a second, from

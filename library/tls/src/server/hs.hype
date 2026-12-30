@@ -5,11 +5,7 @@
 use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.CommonState
-use core.alloc.Heap
 use core.mem.replace
-use core.panic.unreachable
-use core.string.String
-use core.vec.Vec
 use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
 use error.{Error, PeerIncompatible, PeerMisbehaved}
 use hash_hs.HandshakeHashBuffer

@@ -1,13 +1,6 @@
 //! Files as the format has them now, written down, so that a change of the format is seen.
 @when(test) module
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.Eq
-use core.fmt.Show
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use read_error.ReadError

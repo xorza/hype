@@ -1,10 +1,6 @@
 //- package.hon
 Package(name: "corpus.err_constant_items")
 //- src/main.hype
-use core.alloc.Heap
-use core.marker.Copy
-use core.string.String
-
 trait Keep {
     type Item: Copy
 

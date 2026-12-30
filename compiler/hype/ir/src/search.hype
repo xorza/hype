@@ -2,12 +2,7 @@
 //! so that what is found last takes a few tests and not as many as there are.
 
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.iter.IntoIterator
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order

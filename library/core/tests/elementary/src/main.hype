@@ -2,13 +2,10 @@
 //! A function of two takes them in pairs. `elementary each <function> <first> <count>` reads nothing: it writes those `f32` among `count`
 //! from the bits `first` on that need another to say what is right, as their result is not what the function of an `f64` rounds to.
 
-use core.alloc.Heap
 use core.float.{f32_bits, f32_of, f64_bits, f64_of}
 use core.half.{f16_bits, f16_of}
 use core.io_error.IoError
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.vec.Vec
 use std.env.Env
 use std.input.In
 use std.out.Out

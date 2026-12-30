@@ -1,8 +1,5 @@
 //! One value that each turn takes from the last, with products that wrap.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use mixed.mixed
 use std.bench.{Bench, hidden}
 

@@ -2,8 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
-use core.string.String
 use core.target
 use core.target.Os
 use platform.macos.app_kit.{AppKitMethods, NSPasteboardTypeString}

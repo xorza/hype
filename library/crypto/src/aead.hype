@@ -2,10 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/cipher/gcm.go
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 export comptime NONCE_SIZE = 12_usize
 
 /// The bytes a sealed text is longer by.

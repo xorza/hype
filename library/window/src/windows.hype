@@ -1,7 +1,5 @@
 //! What each system does for a session: the one thing that tells them apart.
 
-use core.alloc.Heap
-use core.vec.Vec
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event

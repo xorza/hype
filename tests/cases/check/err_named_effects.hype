@@ -28,7 +28,6 @@ export trait Saved {
 }
 impl Saved for File { fn store{dyn Log}(self: &Self) { Log.line(self.fd) } }
 //- src/main.hype
-use core.box.Box
 use far.far.{File, Log, Saved, Tick, both, passed, quiet, write}
 
 struct Own { }

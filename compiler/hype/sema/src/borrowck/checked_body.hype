@@ -2,7 +2,6 @@
 
 use borrowck.same_regions.SameRegions
 use collections.bit_set.BitSet
-use core.marker.Copy
 use mir.{Block, Mir}
 use mir.lowered.{Lowered, Root}
 use program.Program

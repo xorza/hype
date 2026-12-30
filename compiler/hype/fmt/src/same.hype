@@ -1,13 +1,5 @@
 //! Holds a formatted text to say what the one it was made of does.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use derived.{derived, path_text}
 use gap.Gap
 use source.hidden_char.Untrusted

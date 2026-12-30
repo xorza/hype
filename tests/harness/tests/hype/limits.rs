@@ -183,7 +183,7 @@ fn a_chain_is_as_long_as_the_tree_is_high(asked: Compiler) {
             "chosen(0) == 7 && chosen(16_379) == 16_379 && chosen(16_380) == 0",
         ),
     ];
-    let start = "use core.panic.assert\n\n\
+    let start = "\
                  trait Next { fn next(self: &Self) -> Self }\n\n\
                  impl Next for i64 { fn next(self: &Self) -> i64 { *self + 1 } }\n\n\
                  fn main() {\n";
@@ -273,7 +273,7 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
     // The move behind a use is looked for by the blocks that lead to each: where every block was asked for each, it took
     // 16 seconds.
     let moved = format!(
-        "use core.alloc.Heap\nuse core.string.String\n\nfn take(of: String) {{ }}\n\nfn f(heap: Heap, is_more: bool) {{\n    \
+        "fn take(of: String) {{ }}\n\nfn f(heap: Heap, is_more: bool) {{\n    \
          let of = String.new(heap)\n    mut count = 0_usize\n    take(of.move())\n{}{}}}\n\nfn main() {{ }}\n",
         "    if is_more { count += 1 }\n".repeat(2000),
         "    count += of.len()\n".repeat(200),
@@ -363,7 +363,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
         return;
     }
     for (write_count, limit_mb) in [(4000, 133), (8000, 171)] {
-        let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
+        let mut text = String::from("fn write(out: &mut Writer) {\n");
         for nth in 0..write_count {
             writeln!(
                 text,
@@ -396,7 +396,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
 fn a_function_is_longer_than_a_conditional_branch_reaches() {
     let mut text = String::from(
         "//- package.hon\nPackage(name: \"corpus.far\")\n\
-         //- src/main.hype\nuse core.panic.assert\n\ncomptime Rows = Array<Array<u64, 16>, 16>\n\
+         //- src/main.hype\ncomptime Rows = Array<Array<u64, 16>, 16>\n\
          \n@cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
     );
     for nth in 0..1_000 {
@@ -437,7 +437,7 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
     }
     let mut text = String::from(
         "//- package.hon\nPackage(name: \"corpus.long\", has_unsafe: true)\n\
-         //- src/main.hype\nuse core.panic.assert\n\n@intrinsic\n\
+         //- src/main.hype\n@intrinsic\n\
          unsafe fn start_run(job: &mut async fn())\n\n@intrinsic\n\
          unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n@intrinsic\n\
          async unsafe fn end_turn()\n\n\
@@ -520,8 +520,7 @@ fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
 fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests(asked: Compiler) {
     const LAST: usize = 256;
 
-    let mut text =
-        String::from("use core.box.Box\nuse core.mem.size_of\nstruct After0 { value: u64 }\n");
+    let mut text = String::from("use core.mem.size_of\nstruct After0 { value: u64 }\n");
     for index in 0..LAST {
         let next = index + 1;
         writeln!(

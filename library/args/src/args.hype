@@ -1,11 +1,6 @@
 use about.About
 use arg.{Arg, Place, Rest, Sub}
 use commands.Commands
-use core.alloc.Heap
-use core.fmt.Writer
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use flaw.{flaw_of_fields, hold}
 use line.Line
 use name.Typed

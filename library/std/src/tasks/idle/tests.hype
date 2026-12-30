@@ -2,11 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use random.Random
 use tasks.idle.{Idle, Look, Standing, Wake, counted}
 

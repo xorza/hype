@@ -1,9 +1,6 @@
 //! The associated types: what each impl gives, and what one is of a type.
 
 use collections.id.Run
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.audience.{Audience, with_args, with_def}
 use program.def.{Def, DefId, DefKind}

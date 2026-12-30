@@ -2,12 +2,7 @@
 //! it, of the code in which it is there.
 
 use collections.id.items_of
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.{max, min}
 use file.{File, put_u16_at}
 use fixture.add
 use frame.{Caller, RegKind}

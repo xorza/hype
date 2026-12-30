@@ -3,13 +3,6 @@
 use collections.bit_set.BitSet
 use collections.groups.Groups
 use collections.interner.Interner
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use machine.tests.Checked
 use program.Program
 use program.def.DefId

@@ -2,10 +2,8 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.{Alloc, Heap}
-use core.box.Box
+use core.alloc.Alloc
 use core.mem.{align_of, size_of}
-use core.panic.assert
 use core.sync.Atomic
 use core.target
 use core.target.Os

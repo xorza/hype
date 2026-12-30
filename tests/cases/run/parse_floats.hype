@@ -6,7 +6,6 @@ Package(
 // A float read from its text is the nearest there is.
 use core.float.{f32_of, f64_of}
 use core.number.{Parse, ParseError}
-use core.panic.assert
 
 fn main() {
     written()

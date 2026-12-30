@@ -2,7 +2,6 @@
 
 use code.Link
 use collections.id.Id
-use core.marker.Copy
 use ir.name.Name
 use ir.variable.Variable
 use link.frame.{Caller, SavedReg}

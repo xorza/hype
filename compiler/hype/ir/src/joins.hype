@@ -1,7 +1,4 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.iter.Iterator
-use core.vec.Vec
 use dominators.Dominators
 use function.{BlockId, Function}
 use pieces.{Piece, Pieces}

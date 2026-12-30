@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // A value put past the place after the last.
-use core.alloc.Heap
-use core.vec.Vec
 
 fn main(heap: Heap) {
     mut list = Vec.from(heap, [1_i32])

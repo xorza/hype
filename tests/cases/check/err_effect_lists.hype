@@ -27,8 +27,6 @@ fn sends{Net}() { Net.send(1) }
 //- world/package.hon
 Package(name: "corpus.world")
 //- world/src/net.hype
-use core.box.Box
-
 export effect Net { export fn send(self: &Self, x: i64) }
 
 export effect Clock { export fn now(self: &Self) -> i64 }
@@ -86,8 +84,6 @@ Package(
     dependencies: (world: Path("../world")),
 )
 //- named/src/lib.hype
-use core.alloc.Heap
-use core.box.Box
 use world.net.{Hook, send_all}
 
 // No effect is named here, nor in the next.
@@ -98,8 +94,6 @@ Package(
     dependencies: (world: Path("../world")),
 )
 //- written/src/lib.hype
-use core.alloc.Heap
-use core.box.Box
 use world.net.{Hook, Net}
 
 export fn hook(heap: Heap) -> Hook { Hook(run: Box.new(heap, || Net.send(4))) }

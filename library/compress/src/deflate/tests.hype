@@ -1,9 +1,6 @@
 //! Reading, held to what other programs packed.
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use crc32.Crc32
 use deflate.{Format, Unpacker}
 use deflate.test_data.{RAW, WHOLE}

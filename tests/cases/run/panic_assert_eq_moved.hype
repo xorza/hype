@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // Two values of a type of the program's, which are given away and end before the panic does.
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.panic.assert
 
 @derive(Eq)
 struct Point { x: i32, y: i32 }

@@ -1,8 +1,4 @@
 use collections.id.Id
-use core.cmp.Eq
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.panic
 use program.def.DefId
 use program.lazy.Lazy
 use program.module.ModuleId

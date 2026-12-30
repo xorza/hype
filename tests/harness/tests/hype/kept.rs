@@ -333,7 +333,6 @@ export fn quiet_two() -> QuietTwo { QuietTwo() }
 Package(name: "mona.b", dependencies: (a: Workspace))
 //- b/src/b.hype
 use a.a.{Source, Two, again, quiet_source, turns, twice}
-use core.panic.assert
 
 struct B { }
 impl Two for B {
@@ -347,7 +346,6 @@ test "b waits" {
 Package(name: "mona.c", dependencies: (a: Workspace))
 //- c/src/c.hype
 use a.a.{Source, Two, again, quiet_two, turns, twice, waits}
-use core.panic.assert
 
 struct C { }
 impl Source for C {
@@ -450,7 +448,6 @@ Package(
     dependencies: (lib: Path("lib")),
 )
 //- src/main.hype
-use core.panic.assert
 use lib.number.one
 use std.out.Out
 use std.random.Random
@@ -559,7 +556,6 @@ Package(
     name: "mona.waiting"
 )
 //- src/main.hype
-use core.panic.assert
 use std.fs.Fs
 
 test "waits" fn{Fs}() {

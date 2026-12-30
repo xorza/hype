@@ -1,8 +1,6 @@
 //! The arms of a `match` and the fields of a value that are left out.
 
 use actions.rewrite.Rewrite
-use core.panic.panic
-use core.string.String
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.missing.MissingField

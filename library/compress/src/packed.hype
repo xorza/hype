@@ -2,12 +2,7 @@
 @when(test || bench) module
 
 use adler32.Adler32
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use deflate.Format
 use effort.Effort
 use std.base64

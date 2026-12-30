@@ -11,10 +11,6 @@ use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
 use check.traits.oblige
 use collections.id.Run
-use core.cmp.Ord
-use core.iter.Iterator
-use core.panic.{panic, unreachable}
-use core.vec.Vec
 use hir.{Env, Expr, ExprId, is_misread}
 use program.def.DefId
 use program.error.SemaError

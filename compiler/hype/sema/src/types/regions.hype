@@ -1,11 +1,6 @@
 //! The regions a type has, and the parameters that a value of it holds.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.adt.{captures, declared_field_ty}
 use program.adt_region.{DeclaredRegion, region_count}

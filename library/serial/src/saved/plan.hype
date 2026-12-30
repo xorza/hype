@@ -1,13 +1,5 @@
 //! How values of one schema are read as those of another.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use form.Form
 use lists.Lists
 use packed.byte_source.ByteSource

@@ -13,11 +13,6 @@ use check.place.{Boxed, boxed, changeable, reach, taken_in_guard}
 use check.resolved.resolved
 use check.traits.{hides_other, is_bounded_by}
 use check.walk.Literal
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use hir.{Borrow, Env, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError

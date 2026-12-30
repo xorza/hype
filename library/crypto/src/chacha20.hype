@@ -5,12 +5,9 @@
 
 use bits.rotate_left_32
 use byteorder.{le_put_u32, le_u32}
-use core.alloc.Heap
 use core.cmp.min
 use core.mem.Secret
-use core.panic.assert
 use core.simd.Simd
-use core.vec.Vec
 use test_data.{array, hex, pattern, unhex}
 
 pub comptime KEY_SIZE = 32_usize

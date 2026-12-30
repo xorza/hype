@@ -1,9 +1,7 @@
 //! [Files of `xz`](https://tukaani.org/xz/xz-file-format.txt), read piece by piece: streams of blocks, each of the chunks of LZMA2.
 
 use copy.PAD
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use crc32.Crc32
 use held.Held
 use place.Place

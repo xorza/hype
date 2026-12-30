@@ -1,8 +1,5 @@
 //! What the open workspaces declare.
 
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use documents.Documents
 use ide.symbols.found
 use position.{Encoding, range}

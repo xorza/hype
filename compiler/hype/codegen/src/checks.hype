@@ -1,9 +1,5 @@
 use code.{Code, Label}
 use collections.id.Id
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use ir.function.Origin
 use ir.inst.ValueId
 use sema.value.panic_kind.PanicKind

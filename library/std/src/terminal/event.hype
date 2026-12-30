@@ -1,9 +1,5 @@
 //! What a person does at a terminal.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.string.String
 use terminal.Size
 
 @derive(Eq, Show)

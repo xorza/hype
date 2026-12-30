@@ -1,11 +1,6 @@
 //! What each name of a file is, which the text around it does not always tell.
 
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.vec.Vec
+use core.cmp.Ordering
 use names.{declared_at, def_of, names_of}
 use sema.program.Program
 use sema.program.member_key.NodeKey

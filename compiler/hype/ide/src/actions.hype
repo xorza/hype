@@ -15,12 +15,6 @@ use actions.write_if.write_if
 use actions.write_match.write_match
 use actions.write_mut.mut_of
 use actions.write_parts.{value_at, write_arms, write_fields}
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use errors.errors_of
 use rename.names_known
 use sema.code.tested.Fallible

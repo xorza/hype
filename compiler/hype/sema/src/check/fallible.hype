@@ -19,8 +19,6 @@ use check.resolved.resolved
 use check.statement.{Leaves, arm_of, jump_from_defer, match_of}
 use collections.id.NO_RUN
 use collections.list_pool.no_ids
-use core.marker.Copy
-use core.panic.panic
 use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm, FallibleKind}

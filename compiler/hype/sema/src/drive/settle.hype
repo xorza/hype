@@ -2,7 +2,6 @@
 
 use check.comptime_value.comptime_of
 use core.mem.replace
-use core.vec.Vec
 use program.Program
 use program.comptime_value.Comptime
 use program.comptimes.Circular

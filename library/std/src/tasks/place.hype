@@ -1,8 +1,7 @@
 //! Where a run of `Tasks.each` lies.
 
-use core.alloc.{Alloc, Heap}
-use core.box.Box
-use core.marker.{Copy, Send, Sync}
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
 use core.slice.{from_parts, from_parts_mut}

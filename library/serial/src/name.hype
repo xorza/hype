@@ -1,12 +1,5 @@
 //! What a field or a variant is called, in each format, and the markers that say so.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
-
 /// What a field, a variant or a type was called in older data, which is read as it still is: `@Was(name: "hero_name")`.
 export struct Was { export name: &Str }
 

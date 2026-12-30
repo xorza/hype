@@ -1,18 +1,10 @@
 //! Values that come from any format.
 
-use core.alloc.{Alloc, Heap}
-use core.box.Box
-use core.cmp.{Eq, Ord, max, min}
+use core.alloc.Alloc
+use core.cmp.{max, min}
 use core.deque.Deque
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
 use core.mem.size_of
 use core.ordered_map.OrderedMap
-use core.panic.panic
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use encode.{has_only_names, hold_key, hold_option}
 use form.Form
 use name.{

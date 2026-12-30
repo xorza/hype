@@ -1,9 +1,5 @@
 //! The day and the time as a header has them.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.panic.assert
-use core.string.String
 use std.time.Time
 
 comptime MONTHS: Array<&Str, 12> = [

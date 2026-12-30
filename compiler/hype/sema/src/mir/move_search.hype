@@ -2,11 +2,7 @@
 
 use collections.bit_set.BitSet
 use collections.groups.Groups
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use mir.{Block, BlockId, ENTRY, Place, Point}
 use mir.lowered.Lowered
 use mir.move_paths.{Effect, MovePathId, MovePaths, effects_at}

@@ -1,6 +1,4 @@
-use core.alloc.Heap
 use core.mem.size_of
-use core.vec.Vec
 use std.out.Out
 
 /// Prints the size of `T`, and where each of its fields is: `VkOffset2D 8`, then `VkOffset2D.y 4`.

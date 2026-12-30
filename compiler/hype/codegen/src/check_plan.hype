@@ -5,13 +5,6 @@
 use any_reg.{AnyReg, REGS_MAX}
 use arguments.ArgLoc
 use collections.id.items_of
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, ValueId}
 use needs.{Need, Needs}

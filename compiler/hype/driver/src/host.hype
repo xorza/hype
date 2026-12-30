@@ -1,6 +1,5 @@
 //! The machine the compiler itself runs on.
 
-use core.panic.{assert, panic}
 use core.target
 use std.fs.Fs
 use target.platform.{Arch, Libc, Os, Target}

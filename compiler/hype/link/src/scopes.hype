@@ -1,12 +1,7 @@
 //! The scopes of a function's code, as the tree that debug info has them in, whatever its form.
 
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use frame.Caller
 use object.Object
 use parts.Function

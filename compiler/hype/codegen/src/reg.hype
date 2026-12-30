@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-
 /// A general-purpose register, by a number its architecture gives it.
 @derive(Copy, Eq)
 pub struct Reg { pub number: u8 }

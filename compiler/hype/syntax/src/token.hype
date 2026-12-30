@@ -1,12 +1,6 @@
 //! The pieces a text is made of.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 
 /// What a token is. A keyword and a mark each have a kind of their own, so no later stage reads a
 /// token's text to tell them apart.

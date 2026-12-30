@@ -1,5 +1,3 @@
-use core.marker.Copy
-
 /// What a file may ask for. It is held against what its head says, before room is made for the picture.
 @derive(Copy)
 export struct ReadLimits {

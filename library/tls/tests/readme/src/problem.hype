@@ -1,4 +1,3 @@
-use core.convert.From
 use std.net.net_error.NetError
 use tls.certified_key.KeyError
 use tls.stream.TlsError

@@ -2,10 +2,7 @@
 
 use chains.Chains
 use copy.{four_at, same_len}
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.panic.assert
 use deflate.HISTORY
 
 /// The places where each four bytes were.

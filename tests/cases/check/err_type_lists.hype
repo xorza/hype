@@ -2,7 +2,6 @@
 Package(name: "corpus.err_type_lists")
 //- src/main.hype
 //! Types in `< >` after what takes none, and a comparison that reads as a list of them.
-use core.vec.Vec
 use shapes
 
 struct Point { x: i32 }

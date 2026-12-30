@@ -1,11 +1,6 @@
 //! Values that are read from `.hon`.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.{Parse, parse_digits}
-use core.string.String
-use core.vec.Vec
 use cursor.{Cursor, Rules, is_digit}
 use name.TypeName
 use read_error.{Kind, ReadError, ReadErrorKind}

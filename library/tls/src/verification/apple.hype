@@ -5,12 +5,9 @@
 @when(target.os == Os.Macos) module
 
 use certificate_error.CertificateError
-use core.alloc.Heap
 use core.ops.Destroy
-use core.panic.panic
 use core.target
 use core.target.Os
-use core.vec.Vec
 use std.time.Time
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8

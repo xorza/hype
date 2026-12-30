@@ -1,11 +1,6 @@
 //! What the structs and the enums of a program are made of.
 
 use collections.bit_set.BitSet
-use core.alloc.Heap
-use core.map.Map
-use core.panic.panic
-use core.set.Set
-use core.vec.Vec
 use program.adt_region.AdtRegion
 use program.def.{Def, DefId}
 use program.destroys.Destroys

@@ -1,8 +1,6 @@
 //! A place in the memory of a run.
 
-use core.cmp.{Eq, max, min}
-use core.hash.Hash
-use core.marker.Copy
+use core.cmp.{max, min}
 use machine.allocation.{AllocationId, SlotId}
 use program.comptime_value.{GlobalId, LinkTarget}
 use value.symbol.Symbol

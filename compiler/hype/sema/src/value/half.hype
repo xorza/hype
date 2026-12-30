@@ -3,7 +3,6 @@
 
 use core.cmp.max
 use core.float.{f64_bits, f64_of}
-use core.panic.assert
 
 /// The bits of its fraction, and of an `f64`'s.
 comptime FRACTION: u64 = 10

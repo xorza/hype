@@ -1,8 +1,6 @@
 //! The entries of the types.
 
 use collections.id.{Id, items_of}
-use core.alloc.Heap
-use core.vec.Vec
 use dwarf.numbers.{
     DW_AT_NAME, DW_AT_TYPE, DW_FORM_DATA1, DW_FORM_FLAG_PRESENT, DW_FORM_REF4, DW_FORM_STRING,
     DW_FORM_UDATA, abbreviation,

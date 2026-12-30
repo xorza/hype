@@ -1,6 +1,5 @@
 //! What is stopped as one.
 
-use core.panic.assert
 use core.ptr.dangling
 use core.sync.Atomic
 use erased.Erased

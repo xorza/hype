@@ -1,9 +1,5 @@
 //! What a number literal says.
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use number.{Base, Number}
 use number_type.{FloatType, IntType, NumberType, U8}
 use token.TokenKind

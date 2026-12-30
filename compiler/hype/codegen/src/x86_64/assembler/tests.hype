@@ -4,10 +4,6 @@ use any_reg.AnyReg
 use checks.{Checks, Site}
 use code.Label
 use collections.id.Id
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.function.Function

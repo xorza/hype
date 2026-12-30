@@ -4,11 +4,6 @@ use collections.id.{Id, Run}
 use collections.interner.StrInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use program.def.DefKind
 use program.fn_shape.{FnKind, FnShape, IntrinsicPlace, IntrinsicShape, SAFE}
 use program.intrinsic.Intrinsic

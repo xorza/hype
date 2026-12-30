@@ -1,9 +1,4 @@
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.map.Map
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.{File, put_u32_at}
 use link.object.{FunctionParts, Object}

@@ -1,6 +1,3 @@
-use core.alloc.Heap
-use core.vec.Vec
-
 /// Codes that fit how often each symbol comes, by [K.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard, as `cjpeg -optimize` makes them.
 pub struct MadeCodes {
     /// How many there are of each length, from 1 on.

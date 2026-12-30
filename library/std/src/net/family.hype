@@ -1,7 +1,5 @@
 //! Which addresses a socket has.
 
-use core.cmp.Eq
-use core.marker.Copy
 use core.target
 
 @derive(Copy, Eq)

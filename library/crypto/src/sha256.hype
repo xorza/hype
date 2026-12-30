@@ -3,10 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/sha256/sha256.go
 
 use byteorder.{be_put_u32, be_put_u64}
-use core.alloc.Heap
 use core.mem.{Secret, wipe}
-use core.panic.assert
-use core.vec.Vec
 use hash.Hash
 use sha256.sha256block.block
 use slices.copy

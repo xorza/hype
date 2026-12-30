@@ -4,11 +4,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use enums.{CipherSuite, HandshakeType, ProtocolVersion, SignatureScheme}
 use error.InvalidMessage
 use msgs.base.{Payload, PayloadU16, PayloadU24, PayloadU8}

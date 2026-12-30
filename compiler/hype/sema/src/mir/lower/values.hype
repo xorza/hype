@@ -1,7 +1,5 @@
 //! Values that are made of others, lent or assigned.
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
 use hir.{Borrow, ExprId, Init}
 use mir.{Operand, Place, Projection, Rvalue, WHOLE}
 use mir.constant_writer.{constant_data, is_constant}

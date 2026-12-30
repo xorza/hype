@@ -6,13 +6,8 @@
 use args.about.About
 use args.arg.{Arg, Place}
 use args.args.Args
-use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.iter.Iterator
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use std.env.Env
 use std.out.Out
 use std.terminal.{Size, Stream, Terminal}

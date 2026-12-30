@@ -3,9 +3,6 @@
 //! be formatted.
 
 use content_hash.ContentHash
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId

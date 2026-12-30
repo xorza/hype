@@ -2,11 +2,6 @@
 @when(test) module
 
 use compress.adler32.Adler32
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use image.Image
 use image_error.ImageError
 use read_limits.ReadLimits

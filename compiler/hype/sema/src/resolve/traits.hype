@@ -1,10 +1,5 @@
 //! How a trait is written, with its arguments, and the header of each impl.
 
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.audience.Audience
 use program.condition.condition_of
 use program.def.DefId

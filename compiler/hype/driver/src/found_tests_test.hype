@@ -2,11 +2,8 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.path.{join, parent}
-use core.string.String
 use found_tests.FoundTests
 use made.Made
 use metrics.Metrics

@@ -2,10 +2,7 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/mlkem/field.go
 
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use mlkem.{ENCODING_SIZE1, ENCODING_SIZE10, ENCODING_SIZE12, ENCODING_SIZE4, N, Q}
 use sha3.shake.Shake
 

@@ -6,11 +6,6 @@ pub trait Low { type Zed }
 // The associated types that a `dyn` states: each that its trait or one that this builds on has, once,
 // as what the trait asks of it, and as what is behind the `dyn` has it. No other brackets state one.
 use base.Low
-use core.alloc.Heap
-use core.box.Box
-use core.fmt.Show
-use core.iter.Iterator
-use core.vec.Vec
 
 trait Named { fn name(self: &Self) -> &Str }
 

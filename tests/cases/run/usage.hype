@@ -3,8 +3,6 @@ Package(
     name: "corpus.usage",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.string.String
 use std.out.Out
 use std.usage.Usage
 

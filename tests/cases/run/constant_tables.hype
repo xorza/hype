@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // Data that refers to data: texts, slices and other tables.
-use core.fmt.Show
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

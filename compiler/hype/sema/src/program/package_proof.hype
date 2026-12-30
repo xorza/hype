@@ -1,12 +1,5 @@
 //! What a check finds of a package, for the checks after it: that it is right.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.Map
-use core.panic.{assert, panic}
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse

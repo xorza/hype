@@ -1,10 +1,6 @@
 //! The generic parameters a definition declares, and their marks.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
 use program.builtin.Builtin
 use program.def.{Def, DefId}
 use program.error.SemaError

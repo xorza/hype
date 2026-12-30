@@ -2,8 +2,6 @@
 
 use code.{Code, Motion}
 use code.reads.{Read, Uses, is_taken_for_another}
-use core.iter.Iterator
-use core.vec.Vec
 use hir.{BindingId, ExprId, Pat, Role}
 use hir.parts.{Part, Turn, parts_of}
 use syntax.node.{Mutability, NodeId}

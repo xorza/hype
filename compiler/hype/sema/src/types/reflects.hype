@@ -1,10 +1,6 @@
 //! The functions whose body is checked for each instance, as they reflect.
 
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 use core.path.name
-use core.vec.Vec
 use program.Program
 use program.def.{DefId, Parent}
 use program.generic_param.GenericParam

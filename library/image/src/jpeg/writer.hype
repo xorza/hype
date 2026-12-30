@@ -1,8 +1,5 @@
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.panic.assert
 use core.simd.Simd
-use core.vec.Vec
 use image.{Channels, Image}
 use image_error.UnwritableError
 use jpeg.bit_writer.BitWriter

@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // A closure's error is the one its call's place states, whichever exit comes first.
-use core.convert.From
-use core.marker.Copy
-use core.panic.{assert, panic}
 
 @derive(Copy)
 struct Low { n: i32 }

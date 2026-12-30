@@ -6,9 +6,6 @@ Package(
 // What gives a `fn` and what calls one: a call of what an index or a call gives; a generic function
 // where a `fn` type says its arguments; a pattern as a closure's parameter; and a closure in a
 // comptime value.
-use core.alloc.Heap
-use core.box.Box
-use core.vec.Vec
 use std.out.Out
 
 struct Named { name: &Str, count: i64 }

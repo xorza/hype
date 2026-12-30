@@ -1,9 +1,5 @@
 //! What a program does with its windows.
 
-use core.alloc.Heap
-use core.convert.From
-use core.panic.{assert, unreachable}
-use core.vec.Vec
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event

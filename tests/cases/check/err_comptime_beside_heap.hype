@@ -2,8 +2,6 @@
 Package(name: "corpus.err_comptime_beside_heap")
 //- src/main.hype
 // What a comptime function leaves unsaid is told beside a wrong type of its heap, as a function's is.
-use core.alloc.Heap
-use core.box.Box
 fn g<T>(x: T) -> Option<T> { None }
 comptime A = fn(heap: Nope) -> Box<i32> { Box.new(heap, 1) }
 comptime B = fn(heap: Heap) -> Nope { Box.new(heap, 1) }

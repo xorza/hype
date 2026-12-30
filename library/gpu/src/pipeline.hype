@@ -1,9 +1,6 @@
 //! How the GPU draws.
 
-use core.cmp.Eq
-use core.marker.Copy
 use core.ops.Destroy
-use core.panic.panic
 use device.{Device, Garbage}
 use driver.PipelineHandle
 use format.Format

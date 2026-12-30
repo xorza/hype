@@ -10,7 +10,6 @@ use core.cmp.{max, min}
 use core.float.{f32_bits, f32_of}
 use core.half.f16_of
 use core.mem.size_of
-use core.panic.{assert, panic}
 use core.simd.{FloatPart, IntegerPart, Mask, Part, Simd, rotated}
 use std.out.Out
 

@@ -1,18 +1,11 @@
 //! What changes in a folder and below it, told as it does.
 
 use clock.{Clock, Duration}
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.convert.From
-use core.fmt.{Show, Writer}
+use core.cmp.min
 use core.io_error.IoError
-use core.marker.Copy
-use core.panic.panic
 use core.path.{join, name, parent}
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.Seen
 use fs.system.real_path_of
 use platform.contract.Links

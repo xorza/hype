@@ -2,9 +2,6 @@
 Package(name: "corpus.err_stated_through_traits")
 //- src/main.hype
 // An argument is what the trait that its bound builds on states, however far up that is.
-use core.alloc.Heap
-use core.iter.Iterator
-use core.vec.Vec
 trait Has { type Of }
 struct A { }
 impl Has for A { type Of = u8 }

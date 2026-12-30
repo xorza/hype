@@ -2,9 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use machine.allocation.SlotId
 use machine.memory.{HEAP_ALIGN_MAX, HEAP_BYTES_MAX, Memory}
 use machine.pointer.{Base, Pointer}

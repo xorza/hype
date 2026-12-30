@@ -6,7 +6,7 @@ Package(
 //- src/main.hype
 // What `unsafe` code did that has no meaning ends the computing of a value and not the compiler: a
 // value for each way there is, then those of places that are far from any memory.
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.ptr.from_address
 use core.slice.from_parts
 use core.sync.Mutex

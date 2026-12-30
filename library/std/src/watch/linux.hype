@@ -2,15 +2,11 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.{Alloc, Heap}
-use core.convert.From
-use core.map.Map
+use core.alloc.Alloc
 use core.mem.{align_of, size_of}
-use core.panic.panic
 use core.path.join
 use core.ptr.from_address
 use core.{slice, target}
-use core.string.String
 use core.target.Os
 use intrinsics.syscall
 use platform.linux.number

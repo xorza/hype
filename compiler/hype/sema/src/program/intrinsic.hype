@@ -1,8 +1,6 @@
 //! The functions the compiler supplies, which the library declares with `@intrinsic`.
 
 use collections.variant_index.VariantIndex
-use core.cmp.Eq
-use core.marker.Copy
 use program.lang.LangItem
 
 /// A function the compiler supplies: the library declares it, with no body, as `declare_intrinsics` states,

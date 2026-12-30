@@ -1,9 +1,6 @@
 //! What a server is asked, and what it answers.
 
 use body.{Body, Source}
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use error.HttpError
 use headers.Headers
 use length.Length

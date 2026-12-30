@@ -2,8 +2,6 @@
 Package(name: "corpus.err_beside_wrong_bounds")
 //- src/main.hype
 // A function with a bound that is wrong holds what calls it to nothing.
-use core.alloc.Heap
-use core.box.Box
 trait Shape { fn area(self: &Self) -> i64 }
 struct Shelf { heap: Heap, kept: Box<dyn Shape> }
 fn good<T: Shape>(shelf: &mut Shelf, x: T) { shelf.kept = Box.new(shelf.heap, x.move()) }

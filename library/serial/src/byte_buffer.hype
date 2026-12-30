@@ -1,11 +1,8 @@
 //! Bytes that are written one value after another.
 
-use core.alloc.Heap
 use core.cmp.max
 use core.float.{f32_bits, f64_bits}
-use core.panic.assert
 use core.simd.Simd
-use core.vec.Vec
 
 /// How many bytes a store writes, of which no more than eight count.
 comptime WIDTH: usize = 16

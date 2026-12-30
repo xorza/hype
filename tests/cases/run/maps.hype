@@ -5,15 +5,9 @@ Package(
 //- src/main.hype
 // A `Map` gives its values by key and goes through them in the order the keys came in. What it does is
 // what a list searched from its start does, over keys that come, go and come back.
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.{Hash, Hasher}
-use core.map.Map
-use core.marker.Copy
+use core.hash.Hasher
 use core.ops.Destroy
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.out.Out
 
 @derive(Copy, Eq, Hash)

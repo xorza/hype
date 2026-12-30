@@ -2,12 +2,7 @@
 
 use asked.{ActionData, TextDocument}
 use client.Client
-use core.alloc.Heap
-use core.iter.Iterator
 use core.ordered_map.OrderedMap
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use documents.Documents
 use ide.actions.Action
 use ide.change.Change

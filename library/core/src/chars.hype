@@ -1,7 +1,6 @@
 //! The characters of a text.
 
-use iter.{DoubleEndedIterator, Iterator}
-use panic.assert
+use iter.DoubleEndedIterator
 
 /// The characters of a text that are not given yet, from either end.
 export struct Chars { rest: &Str }

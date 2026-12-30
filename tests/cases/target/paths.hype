@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // The parts of a path, which ask no file, and a path read from a folder: Windows alone has a `\`, drives and
 // shares, and what starts with one separator is on a drive that is not named.
-use core.alloc.Heap
 use core.path
 use std.out.Out
 

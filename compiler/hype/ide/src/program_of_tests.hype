@@ -2,8 +2,6 @@
 
 @when(test) module
 
-use core.alloc.Heap
-use core.panic.panic
 use manifest.choice.Chooser
 use sema.drive.check
 use sema.program.Program

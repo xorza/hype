@@ -8,7 +8,6 @@
 use core.cmp.min
 use core.marker.Sync
 use core.mem.size_of
-use core.panic.panic
 use core.ptr.from_address
 use core.sync.{Atomic, Mutex}
 use core.target

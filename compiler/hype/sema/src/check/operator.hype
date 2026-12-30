@@ -10,9 +10,6 @@ use check.overload.{
 use check.place.{changeable, deref, place, reference}
 use check.resolved.resolved
 use check.statement.condition_alone
-use core.cmp.Eq
-use core.convert.From
-use core.marker.Copy
 use hir.{Borrow, Expr, ExprId, LogicOp}
 use program.error.SemaError
 use program.error.check_error.CheckError

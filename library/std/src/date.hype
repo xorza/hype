@@ -1,14 +1,6 @@
 //! Days of the calendar.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.{Parse, parse_digits}
-use core.panic.{assert, panic, unreachable}
-use core.string.String
 use date.weekday.Weekday
 use time.Time
 

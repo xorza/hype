@@ -3,9 +3,6 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 
 fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) {
     let count = hidden(count)

@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.inst

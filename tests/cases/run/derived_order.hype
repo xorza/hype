@@ -5,7 +5,7 @@ Package(
 //- src/main.hype
 // `@derive(Ord)`: a struct stands where its first field that differs has it, an enum's value where its
 // variant is written and then where its fields have it, and `None` below every `Some`.
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.Ordering
 use std.out.Out
 
 @derive(Eq, Ord)

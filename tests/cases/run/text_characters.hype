@@ -5,8 +5,7 @@ Package(
 //- src/main.hype
 // The characters of a text from both ends, and what each is.
 use core.character.encode
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.assert
+use core.iter.DoubleEndedIterator
 use std.out.Out
 
 fn main{Out}() {

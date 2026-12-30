@@ -5,9 +5,6 @@ Package(name: "corpus.err_closure_values")
 // captured lent as a `&fn`, one that gives a capture away lent or called twice; one given with no
 // `&` and no `.move()`; one whose parameters or whose result nothing states; one of another `fn`; one
 // that outlives what it captured; one that a `fn` takes or gives; and one in a `comptime` value.
-use core.alloc.Heap
-use core.box.Box
-use core.vec.Vec
 use core.marker.Send
 
 effect Log { fn log(self: &mut Self, x: i32) }

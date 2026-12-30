@@ -4,12 +4,7 @@ use collections.id.{Run, items_of}
 use collections.interner.SliceInterner
 use collections.slices.Slices
 use collections.table.Table
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use mir.{
     Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point,
     Projection, Rvalue, Statement, Terminator, WHOLE,

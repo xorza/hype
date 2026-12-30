@@ -1,10 +1,6 @@
 //! The type a type expression names.
 
 use collections.id.Run
-use core.iter.Iterator
-use core.panic.{panic, unreachable}
-use core.string.String
-use core.vec.Vec
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}

@@ -1,11 +1,6 @@
 //! Whether a type has a trait, and what gives it.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.set.Set
-use core.vec.Vec
 use drive.check
 use program.Program
 use program.adt.captures

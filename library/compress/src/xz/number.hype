@@ -1,6 +1,5 @@
 //! [Numbers of one byte and up to nine](https://tukaani.org/xz/xz-file-format.txt), of 7 bits each, the lowest first.
 
-use core.panic.assert
 use unpack_error.UnpackError
 use unpacking.MALFORMED
 

@@ -1,8 +1,6 @@
 //! What a point of a body does with a place, which a loan may forbid.
 
 use borrowck.constraints.LoanId
-use core.cmp.Eq
-use core.marker.Copy
 use mir.Place
 use syntax.node.Mutability
 

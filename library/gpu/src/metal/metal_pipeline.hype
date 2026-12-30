@@ -2,8 +2,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.marker.Copy
-use core.panic.panic
 use core.target
 use core.target.Os
 use driver.PipelineHandle

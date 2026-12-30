@@ -3,9 +3,6 @@ Package(
     name: "corpus.letter_case",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
 use core.unicode.UNICODE_VERSION
 use std.out.Out
 

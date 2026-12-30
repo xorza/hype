@@ -2,14 +2,8 @@
 
 use clock.{Clock, Duration, Instant}
 use clock.system.SystemClock
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.{forget, hidden_address}
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use runtime.heap_counts
 use test.{LINE_START, print}
 use time.Time

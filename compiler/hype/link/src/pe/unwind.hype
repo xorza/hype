@@ -4,11 +4,8 @@
 //! the frame pointer.
 
 use collections.id.{Run, items_of}
-use core.alloc.Heap
 use core.cmp.max
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.assert
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use file.{File, next_multiple}
 use frame.{Caller, RegKind, SavedReg}
 use object.Object

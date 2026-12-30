@@ -1,9 +1,5 @@
 //! What a vector holds, and what is done with each part of two at once.
 
-use core.cmp.Eq
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.panic
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness}

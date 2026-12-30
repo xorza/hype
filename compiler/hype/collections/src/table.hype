@@ -1,12 +1,8 @@
 //! Rows under typed ids.
 
-use core.alloc.Heap
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
+use core.iter.IntoIterator
 use core.ops.{Index, IndexMut}
-use core.panic.assert
 use core.slice.Iter
-use core.vec.Vec
 use id.{Id, Run}
 
 /// Rows of `T`, in the order pushed. A row is never removed by itself, so an id is of its row as long

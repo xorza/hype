@@ -1,18 +1,18 @@
-src/main.hype:4:28: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+src/main.hype:3:28: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
 effect Log { fn note(self: &Never, x: i32) }
                            ^^^^^^
-src/main.hype:5:29: error: `Missing` is not declared
+src/main.hype:4:29: error: `Missing` is not declared
 effect Two { fn note(self: &Missing, x: i32) }
                             ^^^^^^^
-src/main.hype:10:38: error: `Fs.read` uses `Fs`, and what is computed as the program is compiled has no effects
+src/main.hype:9:38: error: `Fs.read` uses `Fs`, and what is computed as the program is compiled has no effects
 comptime B = fn(heap: Heap) -> i32 { Fs.read() }
                                      ^^^^^^^^^
-src/main.hype:12:5: error: `Two.note` uses `Two`, and what is computed as the program is compiled has no effects
+src/main.hype:11:5: error: `Two.note` uses `Two`, and what is computed as the program is compiled has no effects
     Two.note(1)
     ^^^^^^^^^^^
-src/main.hype:17:10: error: `h` does not declare `Two`, which `Two.note` uses
+src/main.hype:16:10: error: `h` does not declare `Two`, which `Two.note` uses
 fn h() { Two.note(true) }
          ^^^^^^^^^^^^^^
-src/main.hype:17:19: error: expected `i32`, found `bool`
+src/main.hype:16:19: error: expected `i32`, found `bool`
 fn h() { Two.note(true) }
                   ^^^^

@@ -1,12 +1,7 @@
 //! Bytes that a run has: what each is, and whose they are.
 
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.size_of
-use core.panic.assert
-use core.vec.Vec
 use value.layout.POINTER
 
 local comptime AllocationId = Id<Allocation>

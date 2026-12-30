@@ -1,8 +1,5 @@
 //! What a call of a system gives where it did not do what it was asked.
 
-use core.convert.From
-use core.marker.Copy
-use core.panic.panic
 use net.net_error.NetError
 
 @derive(Copy)

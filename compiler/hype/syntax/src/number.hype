@@ -1,8 +1,5 @@
 //! Number literals.
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
 use error.{SyntaxError, SyntaxErrorKind}
 use number_type.NumberType
 use scan

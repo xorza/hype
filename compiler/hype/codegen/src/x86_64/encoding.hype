@@ -1,7 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use reg.Reg
 use width.Width
 use x86_64.address.{Address, Index}

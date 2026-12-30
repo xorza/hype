@@ -6,11 +6,8 @@ Package(
 //- src/main.hype
 // The library's `Fs` and `File` over the system, from the folder above the package: what is
 // written is read, what is not there is an error, and an implementation in memory stands in.
-use core.alloc.Heap
 use core.io_error.IoError
 use core.marker.Sync
-use core.string.String
-use core.vec.Vec
 use std.fs.{File, FileInfo, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.time.Time

@@ -1,10 +1,6 @@
 //! What the markers say of each field, variant, type and function, by its node.
 
 use collections.id.{NO_RUN, Run}
-use core.alloc.Heap
-use core.map.Map
-use core.panic.assert
-use core.vec.Vec
 use program.def.DefId
 use program.member_key.NodeKey
 use value.symbol.Symbol

@@ -1,9 +1,5 @@
 //! `lsp`: an editor's messages from the standard input, and the server's to the standard output.
 
-use core.alloc.Heap
-use core.map.Map
-use core.string.String
-use core.vec.Vec
 use editor
 use editor.{ReadProgram, Trusted}
 use lsp.framing.Frames

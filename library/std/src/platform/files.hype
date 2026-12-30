@@ -3,10 +3,8 @@
 
 use core.cmp.min
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.{slice, target}
 use core.target.Os
-use core.vec.Vec
 use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
 use platform.clock.time
 use platform.contract.{PIECE_MAX, Tried, Wanted, check_path}

@@ -1,11 +1,8 @@
 //! Which addresses a name is of.
 
-use core.alloc.Heap
 use core.number.Parse
-use core.panic.assert
 use core.target
 use core.target.Os
-use core.vec.Vec
 use net.address.{Ip, LOCAL_V4, LOCAL_V6}
 use net.names.addresses.Addresses
 use net.names.{resolver, system}

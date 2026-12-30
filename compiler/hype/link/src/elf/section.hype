@@ -1,9 +1,6 @@
 //! The parts, the segments and the sections of a file, its headers, and the names.
 
 use core.cmp.max
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use file.{File, next_multiple}
 use identity.ID_LEN
 use target.platform.Arch

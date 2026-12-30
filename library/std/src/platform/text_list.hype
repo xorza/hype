@@ -2,7 +2,6 @@
 
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
-use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use platform.variables.each_kept
 use process.Command

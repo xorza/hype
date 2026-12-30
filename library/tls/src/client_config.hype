@@ -4,7 +4,6 @@
 
 use certified_key.CertifiedKey
 use client.handy.ClientSessionMemoryCache
-use core.alloc.Heap
 use trust.Trust
 
 /// What a client's connections have in common. It is made once, and lent to each connection, so that one goes on with the session

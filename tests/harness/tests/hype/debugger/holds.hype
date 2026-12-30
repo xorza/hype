@@ -1,10 +1,8 @@
 // `holds` keeps the numbers from 1001 on over a call of `inner`, which keeps ten of its own: so the registers that a
 // call gives back hold those of `inner`, and what they held of `holds` is in the frame of `inner`. On Windows the
 // program says itself what they were, by what the system finds of its frames.
-use core.alloc.Heap
 use core.target
 use core.target.Os
-use core.vec.Vec
 use std.out.Out
 
 unsafe extern fn RtlCaptureContext(context: *mut u8)

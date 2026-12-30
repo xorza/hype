@@ -2,9 +2,6 @@
 
 use check.definition.check_body
 use check.impl_constant.put_constants
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use mir.{Mir, keep_mir}
 use mir.operators.{of_drop, of_operator}
 use mir.prepare.prepare

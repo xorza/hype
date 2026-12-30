@@ -1,8 +1,3 @@
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use release.Origin
 
 /// The releases that were read, in the order they were, and what each name stands for.

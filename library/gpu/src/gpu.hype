@@ -1,8 +1,6 @@
 //! The effect by which a program uses the GPU.
 
 use commands.Commands
-use core.alloc.Heap
-use core.panic.panic
 use device.Device
 use driver.FrameSync
 use gpu_error.GpuError

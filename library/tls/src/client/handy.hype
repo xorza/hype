@@ -3,13 +3,9 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/handy.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/limited_cache.rs
 
-use core.alloc.Heap
 use core.deque.Deque
 use core.mem.replace
-use core.panic.assert
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue, session, session_of_tls12}
 use provider.kx.KxGroup
 use server_name.{OwnedServerName, ServerName}

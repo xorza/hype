@@ -370,7 +370,7 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_NEEDLESS_PARENS] = "these parentheses hold nothing apart: leave them out",
         [ERR_WHILE_TRUE] = "a loop with no condition is `loop { … }`",
         [ERR_UNIT_RESULT] = "a function that returns nothing has no `-> ()`",
-        [ERR_ONE_IN_BRACES] = "one name is used with no braces, as `use core.vec.Vec`",
+        [ERR_ONE_IN_BRACES] = "one name is used with no braces, as `use core.deque.Deque`",
         [ERR_LEADING_ZERO] =
             "a number starts with no `0` before its digits: one in base 8 is `0o17`",
         [ERR_EXPONENT_FORM] = "an exponent is written `1e5` or `1e-5`",

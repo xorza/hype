@@ -1,9 +1,6 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! which regions of a `fn`'s result and of its parameters are given.
 
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.adt.captures
 use program.closures.TooLarge

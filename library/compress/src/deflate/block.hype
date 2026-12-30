@@ -2,11 +2,7 @@
 
 use bit_writer.BitWriter
 use code_lengths.CodeLengths
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use deflate.codes.LENS_ORDER
 
 /// The literals and the copies of a block, and how often each symbol of theirs comes.

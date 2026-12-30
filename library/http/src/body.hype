@@ -1,8 +1,6 @@
 //! What a message carries.
 
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.vec.Vec
 use error.{HttpError, Part}
 use headers.Headers
 use pool.Held

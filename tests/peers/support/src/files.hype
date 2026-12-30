@@ -1,9 +1,6 @@
 //! What a program of a test is given in files. One that is not there, or is wrong, ends the program: in a test that is the fault
 //! of who runs it.
 
-use core.alloc.Heap
-use core.panic.panic
-use core.vec.Vec
 use std.fs.{File, Fs, OpenMode}
 use tls.certified_key.CertifiedKey
 

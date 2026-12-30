@@ -1,6 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
-
 /// Why a struct or an enum is must-close: its value is closed with an explicit call, which
 /// ends by taking it apart with a pattern, and is never dropped.
 @derive(Copy, Eq)

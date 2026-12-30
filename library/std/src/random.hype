@@ -1,11 +1,7 @@
 //! Numbers left to chance.
 
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
+use core.iter.DoubleEndedIterator
 use core.ops.Rem
-use core.panic.{assert, panic}
 use core.sync.Atomic
 use random.handed.HandedRandom
 

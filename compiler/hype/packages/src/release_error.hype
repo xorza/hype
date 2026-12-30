@@ -1,8 +1,4 @@
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
 use core.io_error.IoError
-use core.panic.assert
-use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
 use source.page.Page

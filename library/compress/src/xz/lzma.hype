@@ -1,9 +1,6 @@
 //! [LZMA](https://www.7-zip.org/sdk.html), as the chunks of LZMA2 have it: bits by how likely each is, which are learned on the way.
 
 use copy.{PAD, repeat}
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use place.Place
 
 /// The longest copy.

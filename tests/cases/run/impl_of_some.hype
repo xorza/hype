@@ -3,7 +3,6 @@ Package(
     name: "corpus.impl_of_some",
 )
 //- src/main.hype
-use core.marker.Copy
 use core.mem.size_of
 use std.out.Out
 

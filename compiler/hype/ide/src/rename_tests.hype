@@ -3,10 +3,6 @@
 @when(test) module
 
 use change.changed
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
 use program_of_tests.{MAIN, MANIFEST, SHAPES, TestProgram}
 use references.references
 use rename.rename

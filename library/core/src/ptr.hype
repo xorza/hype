@@ -2,7 +2,6 @@
 //! may be missing is an `Option<*T>`, whose `None` is C's null.
 
 use mem.align_of
-use panic.panic
 
 @lang
 impl<@must_close T> *T {

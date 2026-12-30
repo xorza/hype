@@ -1,7 +1,7 @@
 //! A value at an address of its own, for what is reached by a pointer: a value that a system's library keeps, and one
 //! that ends with the last of those who hold it.
 
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.mem.{align_of, size_of}
 
 /// The memory of a `T`, which holds none yet.

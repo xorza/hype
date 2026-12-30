@@ -2,9 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.convert.From
-use core.panic.assert
 use core.target
 use core.target.Os
 use linux.bus.writer.Writer

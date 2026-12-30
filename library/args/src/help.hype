@@ -1,11 +1,7 @@
 //! The help, made of the shape of a command line. Its lines are as wide as the page.
 
 use about.About
-use core.alloc.Heap
 use core.cmp.max
-use core.fmt.{Show, Writer}
-use core.string.String
-use core.vec.Vec
 use page.Page
 use shape.{Kind, Part, Shape}
 use std.terminal.paint.Style

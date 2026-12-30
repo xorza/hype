@@ -2,15 +2,10 @@
 
 @when(test) module
 
-use alloc.Heap
-use iter.Iterator
-use map.Map
-use panic.assert
 use runs.tests.{Counted, Ended}
 use side_table.SideTable
 use slot_map.{Id, SlotMap}
 use sync.Atomic
-use vec.Vec
 
 test "a table holds a value for some of the ids" fn(heap: Heap) {
     mut items: SlotMap<u8> = SlotMap.new(heap)

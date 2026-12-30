@@ -2,9 +2,6 @@
 
 use base64.{Alphabet, of, read}
 use bench.Bench
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use hex
 
 comptime LEN = 65_536_usize

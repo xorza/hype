@@ -2,14 +2,6 @@
 
 use collections.bit_set.BitSet
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.vec.Vec
 use program.Program
 use program.ty.{Arg, ArgsId, ClosureTy, TyId}
 use program.types.DEPTH_MAX

@@ -3,8 +3,6 @@ Package(
     name: "corpus.field_values",
 )
 //- src/main.hype
-use core.cmp.Eq
-use core.marker.Copy
 use core.mem.size_of
 use std.out.Out
 

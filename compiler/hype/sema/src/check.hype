@@ -25,10 +25,6 @@ use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use collections.id.Run
 use collections.list_pool.IdList
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use drive.check
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Init, Role}
 use program.Program

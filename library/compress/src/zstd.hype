@@ -1,7 +1,5 @@
 //! [zstd](https://www.rfc-editor.org/rfc/rfc8878), as in a file `.zst` and in what HTTP calls `zstd`.
 
-use core.alloc.Heap
-use core.vec.Vec
 use effort.Effort
 use step.Step
 use unpack_error.UnpackError

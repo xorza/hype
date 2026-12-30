@@ -4,12 +4,7 @@ Package(
 )
 //- src/main.hype
 // An associated type of a type that a later line states: what is asked of it waits until then.
-use core.alloc.Heap
-use core.cmp.Eq
-use core.convert.From
-use core.iter.Iterator
 use core.ops.Add
-use core.vec.Vec
 use std.out.Out
 
 trait Conv {

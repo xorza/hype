@@ -1,9 +1,5 @@
 //! What an action writes in the place of what a file has.
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use source.source_file.FileId
 use source.span.Span
 

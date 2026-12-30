@@ -2,12 +2,8 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.iter.Iterator
 use core.mem.replace
-use core.panic.assert
 use core.{slice, target}
-use core.string.String
 use core.target.Os
 use event.Event
 use platform.windows.{kernel32, user32}

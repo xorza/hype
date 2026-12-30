@@ -5,11 +5,7 @@ use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use check.Checker
 use check.unread.warn_unread_results
-use core.map.Map
 use core.mem.replace
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use hir.{ExprId, Hir, HirTables}
 use hir.dump.dump
 use mir.{Mir, keep_mir}

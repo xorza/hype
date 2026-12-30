@@ -18,9 +18,7 @@
 //! - By columns, the first struct that is an item of an outermost list has before it how many columns the list has, how long
 //!   each is, and the columns: the first field of each struct, then the second.
 
-use core.alloc.Heap
 use core.mem.replace
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use lists.Lists

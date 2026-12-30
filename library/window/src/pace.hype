@@ -1,7 +1,5 @@
 //! When a window is told to draw.
 
-use core.panic.assert
-
 /// When a window is drawn: once somebody wants a picture and the compositor has shown the last one, and at once where
 /// the compositor waits for one of another size.
 pub struct Pace {

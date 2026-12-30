@@ -1,10 +1,7 @@
 //! What the program and a shader both read: numbers, arrays and structs, each byte where the shader looks for it.
 
-use core.cmp.{Eq, max}
-use core.iter.Iterator
-use core.marker.Copy
+use core.cmp.max
 use core.mem.size_of
-use core.panic.{assert, panic}
 use core.simd.{FloatPart, Part}
 use core.slice
 use linear.mat3.Mat3

@@ -1,12 +1,7 @@
 use bounds.{Bounds, KnownBounds}
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.Eq
 use core.float.{f32_bits, f64_bits}
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Access, Address, Class, Cond, Inst, Op, SwapWidth, Test, TurnWidth, ValueId}
 use joined_load.JoinedLoad

@@ -5,7 +5,6 @@ Package(
 //- src/main.hype
 // What a program reads of its own data at a place that is known is known too: each width, with its sign
 // or without, what a reference in it refers to, and that at an index which only the run gives.
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

@@ -1,7 +1,6 @@
 //! The random numbers of a test, which follow from its name, so a failure comes again.
 
-use core.hash.{Hash, Hasher}
-use core.panic.assert
+use core.hash.Hasher
 use random.SeededRandom
 
 /// What one case of a test is made of. Who runs a test makes them too, to hand it others.

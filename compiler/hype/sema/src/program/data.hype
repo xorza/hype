@@ -3,11 +3,6 @@
 use collections.id.{Run, items_of}
 use collections.interner.StrInterner
 use collections.table.Table
-use core.alloc.Heap
-use core.map.Map
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use program.comptime_value.{Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide}
 use program.def.DefId
 use program.ty.{TyId, TyKind}

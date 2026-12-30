@@ -1,9 +1,7 @@
 //! A place for files that are needed for a while.
 
-use core.alloc.Heap
 use core.io_error.IoError
 use core.{path, target}
-use core.string.String
 use core.target.Os
 use env.Env
 use fs.Fs

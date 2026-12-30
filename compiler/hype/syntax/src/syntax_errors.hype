@@ -2,9 +2,6 @@
 
 use ast.Ast
 use collections.table.Table
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use source.diagnostic.Diagnostic
 use source.page.Page
 use source.source_file.{FileId, SourceFile}

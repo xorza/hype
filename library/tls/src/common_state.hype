@@ -2,13 +2,8 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.fmt.Show
-use core.marker.Copy
+use core.cmp.min
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_certificate}
 use hash_hs.HandshakeHash

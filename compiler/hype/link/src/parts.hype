@@ -1,8 +1,6 @@
 //! What the rows of an object are, and what names them.
 
 use collections.id.{Id, Run}
-use core.cmp.Eq
-use core.marker.Copy
 use frame.Caller
 
 export comptime FunctionId = Id<Function>

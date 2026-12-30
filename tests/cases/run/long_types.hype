@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // Two types that differ far inside have each an instance of its own, however a message writes them.
-use core.marker.Copy
 use core.mem.size_of
 use std.out.Out
 

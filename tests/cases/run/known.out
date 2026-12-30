@@ -14,5 +14,5 @@ true true
 1040 65600 9 255
 1 9 252
 --- stderr
-src/main.hype:189:7: panic: integer overflow
+src/main.hype:187:7: panic: integer overflow
 --- status 101

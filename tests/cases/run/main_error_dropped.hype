@@ -4,9 +4,7 @@ Package(
 )
 //- src/main.hype
 // The error `main` returns ends after it is printed, which its destructor's panic shows.
-use core.fmt.{Show, Writer}
 use core.ops.Destroy
-use core.panic.panic
 
 struct Broken { part: i64 }
 

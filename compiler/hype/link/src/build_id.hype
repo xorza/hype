@@ -1,10 +1,5 @@
 //! The id of a build, read from an executable that this package made.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
 use elf.section.PT_NOTE
 use executable.{Output, link}
 use file.{put_u32_at, u32_at}

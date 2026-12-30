@@ -1,13 +1,6 @@
 //! What a request asks for.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, unreachable}
-use core.string.String
 use error.Malformed
 use std.date.Date
 use std.net.address.{Address, Ip}

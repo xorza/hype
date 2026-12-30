@@ -8,11 +8,6 @@ use check.generic_args.{forget_args, push_args, take_args}
 use check.pending.Obligation
 use check.resolved.{resolved, resolved_args}
 use collections.id.Run
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}

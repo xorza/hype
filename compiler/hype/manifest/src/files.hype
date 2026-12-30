@@ -1,7 +1,6 @@
 //! What the two files say, field by field: a package's `package.hon` holds a `Package`, and a workspace's
 //! `workspace.hon` a `Workspace`.
 
-use core.vec.Vec
 use dependency.{Asked, Dependency}
 use effect_lists.EffectLists
 use error.Form

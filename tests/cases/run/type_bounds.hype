@@ -3,14 +3,9 @@ Package(
     name: "corpus.type_bounds",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.{Copy, Send}
+use core.marker.Send
 use core.mem.{replace, size_of}
 use core.ops.Destroy
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 trait Keep {

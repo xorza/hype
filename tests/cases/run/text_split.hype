@@ -4,9 +4,6 @@ Package(
 )
 //- src/main.hype
 // The parts of a text: a line for each, in brackets.
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
 use core.pattern.Pattern
 use std.out.Out
 

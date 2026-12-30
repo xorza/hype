@@ -2,7 +2,6 @@
 
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}
-use panic.assert
 
 export fn f16_bits(value: f16) -> u16 {
     let at: *f16 = &value

@@ -2,11 +2,9 @@
 
 @when(test) module
 
-use alloc.{Alloc, Heap}
-use iter.{DoubleEndedIterator, Iterator}
-use map.Map
+use alloc.Alloc
+use iter.DoubleEndedIterator
 use ordered_map.OrderedMap
-use panic.assert
 use sync.Atomic
 
 /// A heap that counts the bytes it was asked for.

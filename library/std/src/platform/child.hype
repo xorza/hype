@@ -1,6 +1,5 @@
 //! What each system says of a child, and of the files of programs.
 
-use core.marker.Copy
 use core.target
 use core.target.Os
 

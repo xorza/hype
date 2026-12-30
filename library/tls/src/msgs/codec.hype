@@ -2,13 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/codec.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.ops.Destroy
-use core.panic.{assert, unreachable}
-use core.vec.Vec
 use error.InvalidMessage
 
 /// Wrapper over a slice of bytes that allows reading chunks from with the current position state held using a cursor.

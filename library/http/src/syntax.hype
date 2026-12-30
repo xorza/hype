@@ -2,7 +2,6 @@
 //! [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
 
 use core.number.parse_digits
-use core.panic.assert
 
 /// A set of bytes.
 pub struct ByteSet { has: Array<bool, 256> }

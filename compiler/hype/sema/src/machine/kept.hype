@@ -1,15 +1,6 @@
 //! What a result refers to, as comptime keeps it.
 
-use core.cmp.{Eq, Ord, max}
-use core.convert.From
-use core.hash.Hash
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.string.String
-use core.vec.Vec
+use core.cmp.max
 use machine.memory.Memory
 use machine.pointer.{Pointer, product}
 use program.Program

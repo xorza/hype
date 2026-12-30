@@ -1,8 +1,5 @@
 //! What a `use` names.
 
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use syntax.ast.Ast
 use syntax.node.NodeId
 use syntax.token.{TokenId, TokenKind}

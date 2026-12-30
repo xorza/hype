@@ -1,16 +1,9 @@
 //! `hype.serial` over the files that every reader of `.hon` is held to.
 @when(test) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.iter.Iterator
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use core.panic.{assert, panic}
 use core.path
-use core.string.String
-use core.vec.Vec
 use serial.decode.Decode
 use serial.encode.Encode
 use serial.{hon, json}

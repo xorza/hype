@@ -1,11 +1,7 @@
 //! A set of a table's rows.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.{IntoIterator, Iterator}
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
+use core.iter.IntoIterator
 use id.{Id, Run}
 
 /// A bit for each row of a `Table<T>`, all of them there from the start.

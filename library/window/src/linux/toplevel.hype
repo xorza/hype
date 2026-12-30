@@ -2,13 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.cmp.max
-use core.iter.Iterator
-use core.marker.Copy
 use core.target
 use core.target.Os
-use core.vec.Vec
 use cursor.Cursor
 use linux.bar_look.{Abilities, BAR_HEIGHT}
 use linux.globals.Globals

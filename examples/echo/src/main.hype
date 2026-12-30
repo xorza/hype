@@ -8,9 +8,6 @@
 use args.about.About
 use args.arg.{Arg, Place}
 use args.args.Args
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.vec.Vec
 use std.clock.Duration
 use std.env.Env
 use std.net.{Net, TcpListener, TcpStream}

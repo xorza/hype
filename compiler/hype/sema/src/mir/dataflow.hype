@@ -1,12 +1,6 @@
 use collections.bit_set.BitSet
 use collections.id.Run
 use collections.sparse_map.SparseMap
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use mir.{
     Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, Point, Projection, RESULT, Rvalue,
     Statement,

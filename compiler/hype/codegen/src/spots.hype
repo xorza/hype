@@ -1,6 +1,3 @@
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use shifts.Shifts
 
 /// Where in a function's code each step of its plan is, in bytes from its start.

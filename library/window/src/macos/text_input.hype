@@ -2,12 +2,9 @@
 
 @when(target.os == Os.Macos) module
 
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.deque.Deque
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.string.String
 use core.target
 use core.target.Os
 use event.Event

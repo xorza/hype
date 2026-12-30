@@ -12,11 +12,7 @@
 use any_reg.{AnyReg, REGS_MAX, kind_of}
 use arguments.ArgLoc
 use collections.id.{NO_RUN, Run, items_of}
-use core.alloc.Heap
 use core.cmp.max
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, ValueId}
 use ir.loops.{Loop, Loops}

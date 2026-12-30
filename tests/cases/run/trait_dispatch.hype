@@ -3,9 +3,8 @@ Package(
     name: "corpus.trait_dispatch",
 )
 //- src/main.hype
-use core.cmp.{Ord, Ordering}
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
+use core.cmp.Ordering
+use core.iter.IntoIterator
 use core.ops.{Add, AddAssign, Neg}
 
 trait Amount<comptime N: usize> {

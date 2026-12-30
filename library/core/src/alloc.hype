@@ -1,7 +1,6 @@
 //! Memory a program asks for and gives back: what any allocator does, and the program's heap.
 
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
-use marker.Copy
 use mem.{align_of, size_of}
 
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type

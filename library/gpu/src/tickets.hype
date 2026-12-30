@@ -3,11 +3,7 @@
 //! A buffer is reached by its address, so nobody knows which commands name it. What is known is which were begun before it was let
 //! go of. Each `Commands` has a ticket, and a thing that is let go of waits until no older ticket is live.
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 
 pub struct Tickets<T> {
     next: u64,

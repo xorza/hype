@@ -11,7 +11,6 @@ use check.generic_args.forget_ty
 use check.literal.constant
 use check.place.{library_variable, place}
 use check.reflection.reflected_value
-use core.panic.panic
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError

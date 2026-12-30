@@ -3,8 +3,6 @@ Package(
     name: "corpus.joined_loads",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.vec.Vec
 use std.out.Out
 
 // Words that are read from bytes one by one, which one load may do, and those that look like it and are none.

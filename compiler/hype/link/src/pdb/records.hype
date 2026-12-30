@@ -1,9 +1,6 @@
 //! Records: what the symbols, the types and the ids of a PDB are written as.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.assert
-use core.vec.Vec
 use file.{File, next_multiple, put_u16_at}
 use pdb.hash.{hash, record_hash}
 use pdb.numbers.NO_STREAM

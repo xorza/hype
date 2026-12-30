@@ -1,9 +1,5 @@
 //! `assert`, which shows the sides of a comparison, and `panic`.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 use hir.ExprId
 use mir.{Callee, Case, Operand, Place, Rvalue, Terminator}
 use mir.lower.Lowerer

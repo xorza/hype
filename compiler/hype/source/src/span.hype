@@ -1,11 +1,5 @@
 //! Places in a text.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.assert
-
 /// A run of bytes of a text, from `start` up to `end`.
 @derive(Copy, Eq, Hash, Show)
 export struct Span { start: usize, end: usize }

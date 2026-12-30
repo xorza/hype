@@ -1,7 +1,5 @@
 //! What the place an expression is written in takes, and how what is written is reached, changed and used.
 
-use core.cmp.Eq
-use core.marker.Copy
 use hir.BindingId
 use program.def.DefId
 use program.error.place_error.{CaptureWhy, Through}

@@ -1,9 +1,6 @@
 //! Where the bindings of a body are, and where in the source their names stand for them.
 
 use core.cmp.{max, min}
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use hir.{Binding, BindingId, CaptureBy, ClosureBody, Env, ExprId, PatId, Role}
 use mir.{Captured, Local, LocalId, LocalName, Place, Projection}
 use mir.lower.Lowerer

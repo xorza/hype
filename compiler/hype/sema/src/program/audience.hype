@@ -1,7 +1,5 @@
 //! Which modules see an item, a field or a function.
 
-use core.cmp.Eq
-use core.marker.Copy
 use program.Program
 use program.def.DefId
 use program.impl_block.OwnerRef

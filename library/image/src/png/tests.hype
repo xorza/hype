@@ -1,7 +1,6 @@
 //! PNG, held to PngSuite.
 @when(test) module
 
-use core.alloc.Heap
 use png.read
 use png.suite.SUITE
 use suite.hold

@@ -1,8 +1,6 @@
 //! Where the meshes are that rays are sent against.
 
-use core.marker.Copy
 use core.ops.Destroy
-use core.panic.panic
 use data.Address
 use device.{Device, Garbage}
 use driver.{RayHandle, RayShape}

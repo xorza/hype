@@ -1,4 +1,3 @@
-use core.iter.Iterator
 use source.span.Span
 use syntax.token.TokenKind
 use syntax.tokens.{Tokens, token_text}

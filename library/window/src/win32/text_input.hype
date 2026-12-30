@@ -2,15 +2,10 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.deque.Deque
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use geometry.Points
 use platform.windows.imm32

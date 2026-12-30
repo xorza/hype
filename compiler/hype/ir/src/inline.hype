@@ -2,13 +2,8 @@
 //! the place of its call, and [`Rewriter`](rewrite.Rewriter) makes that simple.
 
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
+use core.cmp.min
 use core.sync.Once
-use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Callee, Class, Inst, Op, ValueId}
 use sema.program.Program

@@ -1,6 +1,4 @@
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.{assert, panic}
+use core.cmp.min
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use value.scalar.Scalar
 use value.spare.{OF_ADDRESS, Spare, mask}

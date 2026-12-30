@@ -1,12 +1,7 @@
 //! That a program with another name has each name stand for what it did.
 
 use change.Change
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
-use core.iter.Iterator
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
+use core.cmp.Ordering
 use errors.{Renaming, new_error, place_text}
 use names.{declared_at, is_field, names_of}
 use sema.program.Program

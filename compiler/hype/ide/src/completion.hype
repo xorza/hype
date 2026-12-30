@@ -1,13 +1,6 @@
 //! What may be written where the cursor is.
 
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.string.String
-use core.vec.Vec
+use core.cmp.Ordering
 use declared_text.{declaration, docs_of, docs_text}
 use fit.{Fit, fit}
 use one_line.in_one_line

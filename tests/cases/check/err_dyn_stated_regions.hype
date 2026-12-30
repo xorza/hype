@@ -3,9 +3,6 @@ Package(name: "corpus.err_dyn_stated_regions")
 //- src/main.hype
 // What a `dyn` states for an associated type keeps the lifetimes that what is behind it has there,
 // each its own.
-use core.alloc.Heap
-use core.iter.Iterator
-use core.vec.Vec
 
 fn ended(heap: Heap) -> u8 {
     let kept = {
@@ -53,7 +50,6 @@ trait Paired<T> { type A
     fn t(self: &Self) -> T }
 struct Two { a: &u8, b: &u16 }
 struct Of<X, Y, Z> { a: X, b: Y, c: Z }
-use core.marker.Copy
 impl<X: Copy, Y: Copy, Z: Copy> Paired<Z> for Of<X, Y, Z> {
     type A = X
     type B = Y

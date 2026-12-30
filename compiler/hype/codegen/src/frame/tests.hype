@@ -4,8 +4,6 @@
 
 use any_reg.AnyReg
 use collections.id.Id
-use core.alloc.Heap
-use core.panic.assert
 use draft.{Chosen, Draft, chosen}
 use frame.{Frame, SIZE_MAX, bounded}
 use ir.function.{End, Function, Slot}

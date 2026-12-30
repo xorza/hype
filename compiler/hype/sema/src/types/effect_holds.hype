@@ -1,10 +1,5 @@
 //! Where a type has what may ask an implementation of an effect.
 
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, captures, fields}
 use program.adt_region.region_count

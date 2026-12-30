@@ -1,8 +1,5 @@
 //! What a window is drawn to: what `hype.window` gives and `hype.gpu` presents to.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use core.ops.Destroy
 
 /// How many pixels something has.

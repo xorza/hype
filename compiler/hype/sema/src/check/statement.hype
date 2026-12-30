@@ -18,11 +18,8 @@ use check.resolved.resolved
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
 use collections.list_pool.IdList
-use core.cmp.{Eq, max}
-use core.marker.Copy
+use core.cmp.max
 use core.mem.replace
-use core.panic.{panic, unreachable}
-use core.vec.Vec
 use hir.{Arm, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError

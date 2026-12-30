@@ -6,12 +6,7 @@ use authorities.Authorities
 use certificate_error.CertificateError
 use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
-use core.alloc.Heap
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use enums.{AlertDescription, ProtocolVersion}
 use error.{Error, PeerMisbehaved}
 use provider.kx.KxGroup

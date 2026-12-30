@@ -2,7 +2,6 @@ use compress.{deflate, xz, zstd}
 use compress.deflate.Format
 use compress.step.Step
 use compress.unpack_error.UnpackError
-use core.alloc.Heap
 
 /// What a tar is packed in, as its first bytes tell.
 pub enum Packing {

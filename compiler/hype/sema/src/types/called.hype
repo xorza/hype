@@ -1,8 +1,5 @@
 //! Which function a call runs.
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.goal.Source

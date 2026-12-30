@@ -7,9 +7,6 @@
 //! Two types of one name have one layout: they may differ in the regions and effects of a `fn` alone.
 
 use collections.sha256.digest
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.panic
 use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.instance.{Instance, specialized}

@@ -1,8 +1,4 @@
-use core.alloc.Heap
-use core.iter.Iterator
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use log.{Level, Log, Record}
 use log.log_line.LogLine
 

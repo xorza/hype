@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // A number past its bound, after values that hold.
-use core.panic.assert
 
 fn main() {
     assert(2_i32 <= 2)

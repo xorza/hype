@@ -1,10 +1,7 @@
 //! Places as the protocol counts them: a line, and what is before the place in it, both from 0. Lines end
 //! as Hype's do, at a line feed: editors keep a lone carriage return in no text.
 
-use core.alloc.Heap
-use core.cmp.{Eq, max}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.max
 use serial.decode.Decode
 use serial.encode.Encode
 use source.source_file.{SourceFile, file_of}

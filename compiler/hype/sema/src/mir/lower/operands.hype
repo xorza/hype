@@ -1,8 +1,6 @@
 //! What an expression is read as, and when that is before what comes after it.
 
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.panic
+use core.iter.DoubleEndedIterator
 use hir.{BindingId, Borrow, ExprId}
 use mir.{Operand, Place, Projection, RESULT, Rvalue}
 use mir.lower.{Dest, Lowerer}

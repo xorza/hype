@@ -1,7 +1,5 @@
 //! What each vector does part by part, once for all of them.
 
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.simd.{FloatPart, Part, Simd}
 
 /// A struct whose fields are all of the type `Number`, which is a float's where a function says so.

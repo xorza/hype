@@ -1,9 +1,5 @@
 //! Whether what is written in the place of a value is read as one.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{BinaryOp, Node, NodeId, UnaryOp}
 use syntax.power.Power

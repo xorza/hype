@@ -1,9 +1,3 @@
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
 use source.span.Span
 use std.terminal.width

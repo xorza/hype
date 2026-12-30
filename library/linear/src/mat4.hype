@@ -1,8 +1,4 @@
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use core.ops.Mul
-use core.panic.{assert, panic}
 use core.simd.{FloatPart, Simd}
 use vec3.Vec3
 use vec4.Vec4

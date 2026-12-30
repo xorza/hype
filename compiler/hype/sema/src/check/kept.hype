@@ -2,14 +2,7 @@
 
 use check.closure.declare_closure
 use check.kept.codec.{BodyReader, BodyWriter, Kept, Met}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.Iterator
-use core.map.Map
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use drive.{check, check_more, check_proven}
 use mir.Mir
 use mir.dump.dump_mir

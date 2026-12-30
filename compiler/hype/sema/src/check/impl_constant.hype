@@ -5,7 +5,6 @@
 
 use check.comptime_value.compute
 use check.definition.check_body
-use core.panic.panic
 use drive.instantiate.instantiate
 use mir.{Mir, Rvalue, Statement}
 use program.Program

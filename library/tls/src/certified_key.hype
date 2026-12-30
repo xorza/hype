@@ -3,14 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/signer.rs
 
 use certificate_error.CertificateError
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use core.mem.wipe
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use msgs.handshake.{CertificateChain, CertificateDer}
 use pki_types.pem
 use pki_types.pem.{SectionKind, SliceIter}

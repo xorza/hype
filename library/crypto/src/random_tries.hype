@@ -1,6 +1,5 @@
 //! How often random bytes are asked for until they are a number below the order of a curve.
 
-use core.panic.{assert, panic}
 use core.sync.Atomic
 use ecdh
 use ecdsa

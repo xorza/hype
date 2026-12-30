@@ -1,6 +1,5 @@
 //! The checksum of `xz`, [CRC-64](https://tukaani.org/xz/xz-file-format.txt), as ECMA-182 has it, its bits the other way around.
 
-use core.panic.assert
 use folding.{Moves, folded}
 
 pub struct Crc64 { state: u64 }

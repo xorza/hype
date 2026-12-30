@@ -1,8 +1,5 @@
 use collections.id.Run
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use drive.check
 use hir.Borrow
 use mir.{

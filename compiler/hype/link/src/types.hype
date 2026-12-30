@@ -1,8 +1,6 @@
 //! The types of what a debugger shows, with no format in them.
 
 use collections.id.{Id, Run}
-use core.cmp.Eq
-use core.marker.Copy
 
 @derive(Copy, Eq)
 export struct Type {

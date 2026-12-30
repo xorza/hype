@@ -1,10 +1,4 @@
 use content_hash.{ContentHash, read_digits}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
-use core.string.String
 use error.Form
 use folder_path.is_inward
 use offered.{About, Cursor, OfferedForm, Offers}

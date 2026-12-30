@@ -1,9 +1,5 @@
 //! Why a text writes no value.
 
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-
 /// The byte of the text that cannot stand where it does, or its length where more is missing.
 @derive(Copy, Eq)
 export struct TextError { export at: usize }

@@ -9,10 +9,7 @@
 
 use bits.{add_64, sub_64}
 use byteorder.{le_put_u64, le_u64}
-use core.alloc.Heap
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use slices.copy
 use subtle.select
 use test_data.{array, hex, unhex}

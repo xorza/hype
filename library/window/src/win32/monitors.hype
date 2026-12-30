@@ -2,13 +2,9 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.iter.Iterator
 use core.mem.size_of
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use monitor.{Monitor, MonitorId}
 use platform.surface.Pixels
 use platform.windows.user32

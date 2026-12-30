@@ -8,7 +8,7 @@ Package(
 // test too; no `use` is, nor what is deprecated, nor a call in a dependency.
 use lib.work.later
 use core.panic
-use core.panic.{not_implemented, unreachable}
+use core.panic.not_implemented
 
 fn load(path: &Str) -> i32 { not_implemented() }
 

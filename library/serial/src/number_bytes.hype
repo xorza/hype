@@ -1,8 +1,6 @@
 //! Numbers from the bytes that a `ByteBuffer` has them as.
 
 use core.float.{f32_of, f64_of}
-use core.iter.Iterator
-use core.panic.assert
 use core.simd.Simd
 
 /// How many floats go at once.

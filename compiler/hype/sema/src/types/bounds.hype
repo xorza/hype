@@ -2,8 +2,6 @@
 
 use collections.id.Run
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.goal.{Bounds, self_arg}

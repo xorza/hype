@@ -1,5 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
 use formatter.Formatter
 use formatter.expression.{argument, arm, closure_param, field_value, value}
 use formatter.item.{borrowed_name, generic_param, member, param, used_effect, variant}

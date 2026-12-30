@@ -1,8 +1,4 @@
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use core.ops.Mul
-use core.panic.panic
 use core.simd.{FloatPart, Simd}
 use mat4.{narrow, one_over, wide}
 use quat.Quat

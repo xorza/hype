@@ -3,9 +3,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/hash.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/hash.rs
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.assert
 use crypto.hash.Hash
 use crypto.{sha256, sha512}
 

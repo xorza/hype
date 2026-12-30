@@ -1,12 +1,7 @@
 //! Places that a call the compiler wrote lends, `index_mut` or that of a `Box`, which is made last: what is
 //! written after such a place may use what it is lent from, as it may with a slice.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use hir.{BindingId, Borrow, ExprId}
 use hir.parts.{Part, Turn, parts_of}
 use mir.{LocalId, Place, Projection, RESULT, Rvalue}

@@ -1,5 +1,4 @@
 use collections.id.Id
-use core.marker.Copy
 use function.{Function, Origin}
 use inst.{Class, Inst, Op, ValueId}
 use sema.value.bin_op.BinOp

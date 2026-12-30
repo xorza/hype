@@ -177,7 +177,6 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 /// its own addresses is right. No one writes to them once it has started.
 fn a_program_is_at_an_address_no_one_knows(asked: Compiler) {
     const PROGRAM: &str = "\
-use core.alloc.Heap
 use std.env.Env
 use std.out.Out
 

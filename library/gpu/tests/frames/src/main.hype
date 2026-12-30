@@ -3,9 +3,6 @@
 use args.about.About
 use args.arg.Arg
 use args.args.Args
-use core.alloc.Heap
-use core.convert.From
-use core.fmt.{Show, Writer}
 use gpu.commands.{ColorTarget, Commands, Load, Targets}
 use gpu.device.Device
 use gpu.gpu.Gpu

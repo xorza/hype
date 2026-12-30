@@ -1,31 +1,31 @@
-src/main.hype:13:24: error: `missing` is not declared
+src/main.hype:11:24: error: `missing` is not declared
 fn checked() -> bool { missing }
                        ^^^^^^^
-src/main.hype:14:25: error: expected `bool`, found `()`
+src/main.hype:12:25: error: expected `bool`, found `()`
 fn generic<T>() -> bool { let a: i32 = true }
                         ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:14:40: error: expected `i32`, found `bool`
+src/main.hype:12:40: error: expected `i32`, found `bool`
 fn generic<T>() -> bool { let a: i32 = true }
                                        ^^^^
-src/main.hype:18:14: error: `v` is lent as `&mut`, and the loan is still used: this lends it
+src/main.hype:16:14: error: `v` is lent as `&mut`, and the loan is still used: this lends it
     let s = &v
              ^
-src/main.hype:17:13: note: lent here
+src/main.hype:15:13: note: lent here
     let r = &mut v
             ^^^^^^
-src/main.hype:22:24: error: expected `bool`, found `i32`
+src/main.hype:20:24: error: expected `bool`, found `i32`
 comptime TYPED: bool = 1_i32
                        ^^^^^
-src/main.hype:23:10: error: computing `PANICS` panicked: always
+src/main.hype:21:10: error: computing `PANICS` panicked: always
 comptime PANICS = panics()
          ^^^^^^
-src/main.hype:24:23: note: panicked here
+src/main.hype:22:23: note: panicked here
 fn panics() -> bool { panic("always") }
                       ^^^^^^^^^^^^^^^
-src/main.hype:29:28: error: expected `bool`, found `&Str`
+src/main.hype:27:28: error: expected `bool`, found `&Str`
 fn reflects<T>() -> bool { T.name }
                            ^^^^^^
-src/main.hype:27:28: note: found in the instance `reflects<i32>`
+src/main.hype:25:28: note: found in the instance `reflects<i32>`
 struct Of<T> { comptime if reflects<T>() { a: i32 } }
                            ^^^^^^^^^^^^^
 note: found in the instance `Of<i32>`

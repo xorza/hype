@@ -1,7 +1,6 @@
 //! How long this end waits for the other to send, or to take what is sent.
 
 use core.cmp.{max, min}
-use core.panic.assert
 use core.sync.Mutex
 use error.HttpError
 use std.clock.{Clock, Duration, Instant}

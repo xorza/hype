@@ -5,9 +5,6 @@ Package(
 )
 //- src/main.hype
 // What lies past what one instruction reaches from an address: far behind it, and before it.
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use std.out.Out
 
 struct Far { before: Array<Array<u64, 64>, 80>, text: &Str, count: i64 }

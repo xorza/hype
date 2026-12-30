@@ -5,7 +5,6 @@ use aarch64.inst.{
     MulAddOp, SystemReg, cmp, cmp_imm, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
-use core.panic.{assert, panic}
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use ir.inst.{SwapWidth, TurnWidth}

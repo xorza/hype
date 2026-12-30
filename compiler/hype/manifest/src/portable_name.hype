@@ -1,11 +1,5 @@
 //! Names of files that lie beside each other on every system.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.Map
-use core.panic.assert
-use core.string.String
-
 /// The most bytes of one name: what ext4, APFS and NTFS take.
 comptime NAME_LEN_MAX: usize = 255
 

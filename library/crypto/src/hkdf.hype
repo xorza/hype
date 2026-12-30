@@ -2,10 +2,7 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/hkdf/hkdf.go
 
-use core.alloc.Heap
 use core.mem.Secret
-use core.panic.assert
-use core.vec.Vec
 use hash.{Hash, SIZE_MAX}
 use hmac.Hmac
 use sha256.Digest

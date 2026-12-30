@@ -1,6 +1,5 @@
 //! One case of a pattern: its choices, its tests, and what it binds and ends.
 
-use core.panic.{assert, panic}
 use hir.{Borrow, Hir, Pat, PatId}
 use mir.{BlockId, Callee, Operand, Place, Projection, Rvalue}
 use mir.lower.Lowerer

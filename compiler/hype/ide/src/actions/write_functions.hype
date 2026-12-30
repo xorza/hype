@@ -2,10 +2,6 @@
 
 use actions.rewrite.Rewrite
 use actions.write_parts.not_implemented
-use core.iter.Iterator
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use names.{FileNames, def_of, past_modules}
 use sema.program.Program
 use sema.program.def.{DefId, Parent}

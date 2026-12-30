@@ -1,11 +1,7 @@
 //! The pictures of a window, by `VK_KHR_swapchain`.
 
 use core.cmp.{max, min}
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use device.Device
 use driver.{CommandsHandle, FRAMES_AHEAD, Frame, FrameSync, Presenter, ViewHandle}
 use format.Format

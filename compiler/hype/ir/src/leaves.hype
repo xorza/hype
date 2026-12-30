@@ -2,13 +2,6 @@
 
 use c_rules.{CRules, Way}
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
-use core.hash.Hash
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use inst.{Access, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program

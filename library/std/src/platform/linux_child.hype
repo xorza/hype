@@ -5,7 +5,6 @@
 @when(target.os == Os.Linux) module
 
 use core.io_error.IoError
-use core.panic.assert
 use core.target
 use core.target.Os
 use intrinsics.{clone_child, syscall}

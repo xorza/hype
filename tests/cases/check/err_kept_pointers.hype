@@ -2,7 +2,6 @@
 Package(name: "corpus.err_kept_pointers")
 //- src/main.hype
 // A raw pointer to a value in no place is not kept past the statement the value ends with. A call may be given one.
-use core.marker.Copy
 
 @derive(Copy)
 struct Lasting { size: usize }

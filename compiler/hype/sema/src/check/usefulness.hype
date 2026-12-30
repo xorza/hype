@@ -11,15 +11,8 @@ use check.usefulness.witness.{Witness, write_arm, write_witness}
 use collections.id.{Id, Run, items_of}
 use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.hash.Hash
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
+use core.cmp.{max, min}
+use core.iter.DoubleEndedIterator
 use hir.{Expr, Pat, PatId}
 use program.Program
 use program.adt.{

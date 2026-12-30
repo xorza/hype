@@ -3,8 +3,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.panic.panic
 use core.ptr.from_address
 use core.sync.Mutex
 use core.target

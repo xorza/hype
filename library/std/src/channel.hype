@@ -1,13 +1,9 @@
 //! What tasks hand values to each other through.
 
-use core.alloc.{Alloc, Heap}
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.{Copy, Send, Sync}
+use core.alloc.Alloc
+use core.marker.{Send, Sync}
 use core.mem.replace
 use core.sync.Mutex
-use core.vec.Vec
 use tasks.{Stopped, TimedOut}
 use tasks.task.{Caller, Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters, wait_in_line}

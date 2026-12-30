@@ -1,9 +1,6 @@
 //! The types that are being read, each as something first named it.
 
-use core.cmp.{Eq, Ordering}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
+use core.cmp.Ordering
 use program.def.DefId
 use source.location.Location
 

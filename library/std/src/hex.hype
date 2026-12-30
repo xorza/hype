@@ -1,12 +1,6 @@
 //! Bytes in base 16, two digits each: `00a9ff`.
 
-use core.alloc.Heap
 use core.cmp.min
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use text_error.TextError
 
 /// Bytes that are shown by their digits. By `of`.

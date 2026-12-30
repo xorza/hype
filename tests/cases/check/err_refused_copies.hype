@@ -2,7 +2,6 @@
 Package(name: "corpus.err_refused_copies")
 //- src/main.hype
 // A must-close type is told of before its destructor, which it has none of.
-use core.marker.Copy
 use core.ops.Destroy
 @derive(Copy) struct A { n: i32 }
 impl Destroy for A { fn destroy(self: &mut Self) { } }

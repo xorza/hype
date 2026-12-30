@@ -1,8 +1,6 @@
 //! Textures of each shape, and how shaders read and write them.
 
 use checks.{Bench, same}
-use core.marker.Copy
-use core.panic.panic
 use gpu.buffer.Buffer
 use gpu.commands.{DepthTarget, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline

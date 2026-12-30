@@ -2,8 +2,6 @@
 
 use actions.rewrite.Rewrite
 use actions.write_parts.value_at
-use core.panic.panic
-use core.string.String
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.missing.uses_of

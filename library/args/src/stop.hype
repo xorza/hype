@@ -1,5 +1,3 @@
-use core.alloc.Heap
-use core.string.String
 use std.out.Out
 use std.terminal.{Stream, Terminal}
 use std.terminal.color.Color

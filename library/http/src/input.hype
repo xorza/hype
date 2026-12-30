@@ -1,10 +1,6 @@
 //! What has come and is not read.
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.min
 use syntax.{CR, LF}
 
 /// The bytes that have come and are not read.

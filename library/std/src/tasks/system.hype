@@ -1,13 +1,9 @@
 //! The tasks of a program, run by its `Scheduler`.
 
 use clock.{Clock, Duration}
-use core.alloc.Heap
-use core.box.Box
 use core.cmp.{max, min}
 use core.marker.Send
-use core.panic.{assert, panic}
 use core.sync.Atomic
-use core.vec.Vec
 use erased.Erased
 use platform.threads
 use tasks.{Job, Stopped, Tasks, Until}

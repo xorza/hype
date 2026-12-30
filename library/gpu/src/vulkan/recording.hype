@@ -2,7 +2,6 @@
 
 use commands.Targets
 use core.float.f32_bits
-use core.iter.Iterator
 use driver.{Draws, TexturePart}
 use gpu_error.{GpuError, check}
 use memory.BufferPlace

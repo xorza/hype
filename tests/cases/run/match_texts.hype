@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // A `match` on a text.
-use core.panic.assert
 use std.out.Out
 
 // Texts of one length, one the start of another, the empty one, and one past ASCII.

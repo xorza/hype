@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // A `Result` that `main` returns with nothing wrong, and the heap and an effect it is given.
-use core.alloc.Heap
-use core.box.Box
 use core.io_error.IoError
 use std.out.Out
 

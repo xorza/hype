@@ -1,9 +1,5 @@
 //! Time that passes, and the world's.
 
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.hash.Hash
-use core.marker.Copy
 use core.ops.{Add, Sub}
 use time.Time
 

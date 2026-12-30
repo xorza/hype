@@ -2,10 +2,6 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/base.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.panic.assert
-use core.vec.Vec
 use error.InvalidMessage
 use msgs.codec.{Codec, ListLength, Reader, TlsListElement, U24}
 use msgs.handshake.CERTIFICATE_MAX_SIZE_LIMIT

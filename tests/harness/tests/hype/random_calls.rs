@@ -47,7 +47,6 @@ fn f64_bits(x: f64) -> u64 { x.to_bits() }
 const PRELUDE_OF_HYPE: &str = "\
 use core.float.{f32_bits, f64_bits}
 use core.half.f16_bits
-use core.marker.Copy
 use std.out.Out
 
 fn mix(n: u64) -> u64 {

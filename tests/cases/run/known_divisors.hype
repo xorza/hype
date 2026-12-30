@@ -3,9 +3,6 @@ Package(
     name: "corpus.known_divisors",
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use std.out.Out
 
 // A number divided by one that the compiler knows, held to a division by the same one out of memory.

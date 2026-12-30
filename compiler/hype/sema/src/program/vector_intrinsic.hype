@@ -1,8 +1,5 @@
 //! The functions of `core.simd` that a backend may have an instruction for.
 
-use core.cmp.Eq
-use core.marker.Copy
-
 /// One of the [functions with a body](program.bodied_intrinsic.BodiedIntrinsic), over a `Simd`.
 @derive(Copy, Eq)
 export enum VectorIntrinsic {

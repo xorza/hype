@@ -1,10 +1,4 @@
 use collections.id.{Run, items_of}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.{BindingId, Borrow, ExprId, Hir, PatId}
 use mir.{Captured, Local, LocalId, Operand, Place, RESULT, Rvalue, Terminator}
 use mir.body_builder.BodyBuilder

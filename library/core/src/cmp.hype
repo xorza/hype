@@ -1,8 +1,5 @@
 //! Comparing values.
 
-use fmt.Show
-use marker.Copy
-use panic.{assert, unreachable}
 use words.{WORD, first_marked, word_at}
 
 /// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose

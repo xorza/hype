@@ -5,8 +5,6 @@ Package(
 //- src/main.hype
 // The library's `panic` and `assert` while a value is computed: each is an error, with what it
 // says.
-use core.cmp.Eq
-use core.panic.{assert, panic}
 
 comptime SIZE = size(3)
 comptime HELD = held(false)

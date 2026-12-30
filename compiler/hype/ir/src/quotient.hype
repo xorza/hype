@@ -1,10 +1,7 @@
 //! What a division by a known number is with no division: a product with what is near a power of two over that number, of which the high
 //! bits are the quotient, by [Granlund and Montgomery](https://gmplib.org/~tege/divcnst-pldi94.pdf).
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.min
 use run.random.Random
 
 /// How a number is divided by a known one.

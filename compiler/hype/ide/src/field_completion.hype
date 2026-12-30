@@ -1,9 +1,6 @@
 //! What may be written in a manifest where the cursor is.
 
 use completion.{Completion, Form, Item, ItemKind, Rank, word_at}
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use manifest.offered.{ManifestFile, offered}
 use syntax.ast.Ast
 

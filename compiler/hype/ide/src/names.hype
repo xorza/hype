@@ -1,9 +1,5 @@
 //! What the names of a checked file stand for, and where that is declared.
 
-use core.cmp.Ord
-use core.panic.panic
-use core.set.Set
-use core.vec.Vec
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.member_key.NodeKey

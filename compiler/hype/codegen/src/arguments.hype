@@ -1,10 +1,5 @@
 use any_reg.{AnyReg, kind_of}
-use core.alloc.Heap
-use core.cmp.{Eq, max}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.max
 use ir.inst.{Access, Class, Leaf}
 use link.frame.RegKind
 use reg.{FpReg, Reg}

@@ -2,12 +2,8 @@ use collections.bit_set.BitSet
 use collections.id.Run
 use collections.slices.Slices
 use collections.table.Table
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
+use core.iter.DoubleEndedIterator
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use mir.{
     Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
     Terminator,

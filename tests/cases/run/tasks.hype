@@ -5,16 +5,9 @@ Package(
 //- src/main.hype
 // Tasks that run at once, stop each other and are stopped by a time. A time is long where it is not to
 // pass, and what is told of the others is their order.
-use core.alloc.Heap
 use core.arena.Arena
-use core.box.Box
-use core.cmp.Eq
-use core.convert.From
-use core.fmt.Show
-use core.marker.{Copy, Send}
-use core.string.String
+use core.marker.Send
 use core.sync.Mutex
-use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.out.Out

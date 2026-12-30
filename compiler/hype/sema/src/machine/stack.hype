@@ -1,12 +1,6 @@
 //! The locals of the calls that run.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use machine.allocation.{Buffer, Mark, Slot, SlotId}
 use program.limits.STACK_BYTES_MAX
 use value.layout.Layout

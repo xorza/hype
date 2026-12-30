@@ -1,6 +1,5 @@
 //! What is written as a name is.
 
-use core.panic.assert
 use scan.{byte_at, end_while, is_word}
 use token.TokenKind
 

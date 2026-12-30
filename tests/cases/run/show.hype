@@ -5,11 +5,6 @@ Package(
 //- src/main.hype
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.
-use core.alloc.Heap
-use core.box.Box
-use core.fmt.{Show, Writer}
-use core.panic.assert
-use core.string.String
 use std.out.Out
 
 // A line is one call, so a text is built first.

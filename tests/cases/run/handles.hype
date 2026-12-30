@@ -5,12 +5,8 @@ Package(
 //- src/main.hype
 // A file and a child ask the implementation that made them, whichever is in force when they are
 // used.
-use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.clock.Instant
 use std.fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use std.out.Out

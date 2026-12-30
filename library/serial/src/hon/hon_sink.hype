@@ -1,10 +1,6 @@
 //! Values that are written as `.hon`.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
 use core.mem.replace
-use core.string.String
 use layout.Layout
 use name.Name
 use page.{Page, Style}

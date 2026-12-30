@@ -2,11 +2,6 @@
 //! lets stand alone in a text, is the three bytes UTF-8 would have for it if it had any: so no
 //! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.assert
-use core.vec.Vec
-
 local comptime SPACE = 0x20_u16
 local comptime QUOTE = 0x22_u16
 local comptime BACKSLASH = 0x5c_u16

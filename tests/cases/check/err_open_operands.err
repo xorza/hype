@@ -1,21 +1,21 @@
-src/main.hype:19:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:18:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let a = None < Some(0)
                         ^
-src/main.hype:20:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:19:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b = Some(1) == Some(2)
                  ^
-src/main.hype:21:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:20:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let c = [Some(3), None, Some(4)]
                   ^
-src/main.hype:23:13: error: `Plain` does not implement `Eq`
+src/main.hype:22:13: error: `Plain` does not implement `Eq`
     let d = None == Some(Plain(n: 1))
             ^^^^^^^^^^^^^^^^^^^^^^^^^
 hype.core/src/option.hype:LL:COL: note: required by this impl
 impl<T: Eq> Eq for Option<T> { }
             ^^
-src/main.hype:24:13: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:23:13: error: nothing here states the argument of `T`: a call states it in `< >`
     let e = None == None
             ^^^^
-src/main.hype:27:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:26:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let g: &dyn Hash = &7
                         ^

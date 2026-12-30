@@ -1,8 +1,6 @@
 //! The names a machine has of its own, in `/etc/hosts`: an address a line, and its names.
 
-use core.iter.Iterator
 use core.number.Parse
-use core.panic.{assert, panic}
 use net.address.Ip
 use net.names.addresses.Addresses
 

@@ -3,10 +3,7 @@ Package(name: "corpus.err_result_reaches")
 //- src/main.hype
 // A result through which a caller could store a shorter reference in what a parameter holds, which
 // no signature shows, and what a caller may store in a result that is its own.
-use core.alloc.Heap
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 
 struct Names { first: &Str, seen: i64 }
 

@@ -1,10 +1,7 @@
 //! How long a megabyte takes, of a log as text is and of grain as a picture is.
 @when(bench) module
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.panic
-use core.vec.Vec
 use deflate.{Format, Unpacker}
 use effort.Effort
 use samples.{grain_of, log_of}

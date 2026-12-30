@@ -1,9 +1,6 @@
 //! What stands before a file whose head has no room for it: lines of names and values, as POSIX has them, or one text, as GNU does.
 
 use archive_error.{ArchiveError, Unsupported}
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use entry.text_of
 use std.time.Time
 

@@ -6,8 +6,6 @@ Package(
 //- src/main.hype
 // A closure holds what is in force for each effect it uses, passed to what it calls or not, so it
 // does not outlive the function that uses the effect.
-use core.alloc.Heap
-use core.box.Box
 effect Out { fn print(self: &Self, n: i32) }
 struct Quiet { }
 impl Out for Quiet { fn print(self: &Self, n: i32) { } }

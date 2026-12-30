@@ -3,12 +3,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/error.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/mod.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use core.target
 use core.target.Os
 use std.time.Time

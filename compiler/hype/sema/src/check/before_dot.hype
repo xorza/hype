@@ -8,7 +8,6 @@ use check.generic_args.{forget_args, item_args, method_args}
 use check.name.named_before_dot
 use check.pending.Inferred
 use check.traits.{no_method, trait_candidates, trait_method_of_type}
-use core.panic.panic
 use hir.ExprId
 use program.audience.{Audience, sees}
 use program.def.DefId

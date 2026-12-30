@@ -1,8 +1,5 @@
 //! A whole number of any size its words hold.
 
-use marker.Copy
-use panic.assert
-
 /// A whole number below `2^(32 * N)`, its lowest word first. A result that is not below it is a
 /// panic.
 pub struct Big<comptime N: usize> { words: Array<u32, N>, len: usize }

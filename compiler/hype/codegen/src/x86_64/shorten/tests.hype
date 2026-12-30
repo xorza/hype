@@ -3,8 +3,6 @@
 use any_reg.AnyReg
 use code.Code
 use collections.id.Id
-use core.alloc.Heap
-use core.panic.assert
 use link.relocation.RelocationKind
 use rows.CodePlace
 use x86_64.inst.Cond

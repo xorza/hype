@@ -1,11 +1,6 @@
 //! A lang item's shape, and a type of one, as an error tells it.
 
 use collections.id.Id
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use program.def.DefKind
 use program.fn_shape.FnText
 use program.lang.LangItem

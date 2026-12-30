@@ -1,11 +1,5 @@
 //! What each closure of a program holds.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.def.DefId
 use program.ty.{Arg, TyId, TyKind}
 use program.types.{NODES_MAX, Types}

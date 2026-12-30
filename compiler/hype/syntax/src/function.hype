@@ -1,8 +1,6 @@
 //! What a function and a test both are.
 
 use ast.Ast
-use core.marker.Copy
-use core.panic.panic
 use node.{Asyncness, Linkage, NO_NODES, NodeId, NodeList, Safety}
 use token.TokenId
 

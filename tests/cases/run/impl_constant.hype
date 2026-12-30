@@ -13,10 +13,7 @@ impl Point {
     comptime HIDDEN = 1_u8
 }
 //- src/main.hype
-use core.alloc.Heap
-use core.marker.Copy
 use core.mem.size_of
-use core.vec.Vec
 use shapes
 use shapes.Point
 use std.out.Out

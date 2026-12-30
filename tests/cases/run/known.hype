@@ -5,8 +5,6 @@ Package(
 //- src/main.hype
 // What a compiler may know of memory, of the size of a number and of the way a branch goes, and where
 // it does not.
-use core.cmp.Eq
-use core.marker.Copy
 use std.out.Out
 
 struct Row { a: i64, b: i64, c: i64, d: i64 }

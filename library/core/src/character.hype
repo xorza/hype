@@ -2,7 +2,6 @@
 
 use letter_case
 use letter_case.CaseChars
-use panic.assert
 
 @lang
 impl char {

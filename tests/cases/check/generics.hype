@@ -2,7 +2,6 @@
 Package(name: "corpus.generics")
 //- src/main.hype
 // A function of a type parameter, called with its argument inferred, and written.
-use core.marker.Copy
 use core.ops.Mul
 use core.simd.{FloatPart, Simd}
 

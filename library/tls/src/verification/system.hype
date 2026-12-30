@@ -1,13 +1,8 @@
 //! Whether the system finds that a certificate is a server's: the one place that tells macOS, Windows and Linux apart.
 
 use certificate_error.CertificateError
-use core.alloc.Heap
-use core.fmt.Writer
-use core.panic.unreachable
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use server_name.ServerName
 use std.clock.Duration
 use std.time.Time

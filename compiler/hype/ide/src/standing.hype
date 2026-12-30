@@ -1,12 +1,5 @@
 //! That what is written in another form names the same things.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use edit.{Edit, NewName}
 use names.{FileNames, declared_at}
 use sema.program.Program

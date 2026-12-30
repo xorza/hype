@@ -1,11 +1,6 @@
 //! How the fastest device of the machine with Vulkan 1.4 is opened.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.target
-use core.vec.Vec
 use device.ROOT_SIZE_MAX
 use gpu_error.{GpuError, check}
 use platform.vulkan

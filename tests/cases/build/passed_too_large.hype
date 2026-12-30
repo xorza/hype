@@ -4,8 +4,6 @@ Package(
     has_unsafe: true,
 )
 //- src/main.hype
-use core.marker.Copy
-
 // 64 KiB less than 16 MiB.
 struct Words { of: Array<u64, 2088960> }
 

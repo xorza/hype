@@ -1,11 +1,6 @@
 //! Which window the pointer is in, and which buttons it is told to be held.
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use event.Event
 use keyboard.Modifiers
 use pointer.{Button, Place, Scroll}

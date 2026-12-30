@@ -1,11 +1,6 @@
 //! What traits, impls and effects state beside their bounds.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.iter.Iterator
-use core.map.Map
-use core.set.Set
-use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.trait_error.NoDyn

@@ -2,11 +2,6 @@
 //! that says it where no `from` does.
 
 use collections.id.Id
-use core.cmp.Eq
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use program.Program
 use program.adt_region.region_count
 use program.def.DefId

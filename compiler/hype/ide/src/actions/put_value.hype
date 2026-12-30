@@ -3,8 +3,6 @@
 use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.stand_in.{Placed, StandIn, read_at}
-use core.iter.Iterator
-use core.vec.Vec
 use names.named_whole
 use sema.code.called.Meant
 use sema.code.open_numbers.open_numbers

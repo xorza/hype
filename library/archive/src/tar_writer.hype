@@ -1,7 +1,3 @@
-use core.alloc.Heap
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use entry.{Entry, is_ascii}
 use std.time.Time
 use tar.extended.write_line

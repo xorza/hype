@@ -21,11 +21,6 @@
 //! less those only a tool reads: where functions start, what in the code is data, the
 //! source's version, and the symbols for other images, of which an executable has none.
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, u32_at}
 use fixture.started

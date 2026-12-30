@@ -1,13 +1,6 @@
 //! What one argument says.
 
-use core.alloc.Heap
-use core.fmt.Writer
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use name.Typed
 
 /// What an argument is read as. A number, a `char` and a `String` are each a value. So is an enum with no fields by `@derive(Value)`, whose

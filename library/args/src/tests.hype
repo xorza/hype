@@ -4,16 +4,9 @@ use about.About
 use arg.{Arg, Place, Rest, Sub}
 use args.Args
 use commands.Commands
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
 use core.io_error.IoError
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use flaw.{flaw_of_fields, flaw_of_variants}
 use page.Page
 use std.env.{ArgsError, Env, VarError}

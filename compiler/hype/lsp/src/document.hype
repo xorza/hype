@@ -1,6 +1,4 @@
-use core.alloc.Heap
 use core.mem.replace
-use core.string.String
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
 use source.uri

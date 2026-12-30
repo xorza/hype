@@ -4,9 +4,6 @@ Package(
     has_unsafe: true,
 )
 //- src/main.hype
-use core.alloc.Heap
-use core.box.Box
-
 // Each fits a value, and what is held as the function waits does not.
 struct Half { bytes: Array<u8, 4_611_686_018_427_387_904> }
 

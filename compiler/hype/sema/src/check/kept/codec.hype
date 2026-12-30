@@ -5,12 +5,7 @@
 use collections.id.{Id, Run}
 use collections.slices.Slices
 use collections.table.Table
-use core.alloc.Heap
-use core.convert.From
-use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.Borrow
 use mir.{
     Block, Callee, Captured, Case, Local, LocalName, Measure, Mir, Operand, Place, Projection,

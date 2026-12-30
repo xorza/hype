@@ -1,11 +1,7 @@
 //! Which argument is which, told by the shape of what is read: nothing here knows of the types themselves.
 
 use about.About
-use core.alloc.Heap
-use core.fmt.Show
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.string.String
-use core.vec.Vec
+use core.iter.DoubleEndedIterator
 use help.help_of
 use name.nearest
 use page.Page

@@ -1,10 +1,6 @@
 use collections.id.Id
-use core.alloc.Heap
-use core.hash.{Hash, Hasher}
+use core.hash.Hasher
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use function.Function
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 

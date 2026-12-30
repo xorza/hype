@@ -2,17 +2,12 @@
 
 @when(test) module
 
-use alloc.Heap
-use iter.{IntoIterator, Iterator}
-use map.Map
+use iter.IntoIterator
 use marker.Send
 use mem.replace
-use panic.{assert, panic}
 use runs.tests.{Counted, Ended}
 use slot_map.{Id, SlotMap}
-use string.String
 use sync.Atomic
-use vec.Vec
 
 struct Item { name: String, health: i32, own: Option<Id<Item>> }
 

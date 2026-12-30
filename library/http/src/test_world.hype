@@ -2,9 +2,7 @@
 
 @when(test) module
 
-use core.alloc.Heap
 use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
 use limits.ServerLimits
 use request.Request
 use server.{Listener, serve}

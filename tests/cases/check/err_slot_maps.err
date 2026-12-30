@@ -1,21 +1,21 @@
-src/main.hype:14:17: error: expected `Id<i32>`, found `Id<Item>`
+src/main.hype:13:17: error: expected `Id<i32>`, found `Id<Item>`
     numbers.get(one).drop()
                 ^^^
-src/main.hype:15:29: error: `slot` is private to its package
+src/main.hype:14:29: error: `slot` is private to its package
     let made: Id<Item> = Id(slot: 16, version: 0)
                             ^^^^
 hype.core/src/slot_map.hype:LL:COL: note: declared here
     pub slot: u32,
         ^^^^
-src/main.hype:15:39: error: `version` is private to its package
+src/main.hype:14:39: error: `version` is private to its package
     let made: Id<Item> = Id(slot: 16, version: 0)
                                       ^^^^^^^
 hype.core/src/slot_map.hype:LL:COL: note: declared here
     pub version: u32,
         ^^^^^^^
-src/main.hype:19:23: error: `Open` is must-close, and `T` of `SlotMap` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:18:23: error: `Open` is must-close, and `T` of `SlotMap` takes no must-close type: a parameter marked `@must_close` does
     let open: SlotMap<Open> = SlotMap.new(heap)
                       ^^^^
-src/main.hype:19:31: error: `Open` is must-close, and `T` of `SlotMap` takes no must-close type: a parameter marked `@must_close` does
+src/main.hype:18:31: error: `Open` is must-close, and `T` of `SlotMap` takes no must-close type: a parameter marked `@must_close` does
     let open: SlotMap<Open> = SlotMap.new(heap)
                               ^^^^^^^

@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // More bytes than any whole pages are.
-use core.alloc.Heap
-use core.vec.Vec
 
 fn main(heap: Heap) {
     mut list: Vec<u8> = Vec.new(heap)

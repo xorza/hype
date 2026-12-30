@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // Two texts that are equal, after values that hold.
-use core.panic.assert
 
 fn main() {
     assert(1_i32 != 2)

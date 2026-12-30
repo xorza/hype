@@ -4,11 +4,7 @@ use borrowck.constraints.Outlives
 use borrowck.regions.{CONSTANT, Element, RegionId}
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
-use core.cmp.{Ord, max}
-use core.iter.Iterator
-use core.panic.assert
-use core.vec.Vec
+use core.cmp.max
 
 /// What each region of a body holds, as runs of its elements, with an element between each two that
 /// it does not hold: as rustc's

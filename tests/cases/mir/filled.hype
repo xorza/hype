@@ -2,7 +2,6 @@
 Package(name: "corpus.filled")
 //- src/main.hype
 // An array of copies of one value: its length and its type are the instance's.
-use core.marker.Copy
 
 fn of<T: Copy, comptime N: usize>(value: T) -> Array<T, N> {
     Array.filled(value)

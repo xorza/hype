@@ -1,9 +1,7 @@
 //! Copies found by one look at each place: where the same bytes were last.
 
 use copy.{same_len, word_at}
-use core.alloc.Heap
 use core.cmp.{max, min}
-use core.vec.Vec
 use zstd.steps.Steps
 
 /// Two tables of where bytes stood last, one by 8 of them, which may have nothing, and one by 5, or by 6 where it is alone. A place is its low 32 bits.

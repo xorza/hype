@@ -4,11 +4,8 @@
 
 use bits.sub_64
 use byteorder.be_u64
-use core.alloc.Heap
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.{assert, panic}
 use key_bytes.KeyBytes
 use nistec.Point
 use nistec.fiat.p256.{P256Element, P256_ELEMENT_LEN}

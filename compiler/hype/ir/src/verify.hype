@@ -1,12 +1,6 @@
 //! Whether a function is well formed, which every pass leaves it: held by the compiler's own gate.
 
 use collections.id.{Id, NO_RUN, Run}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use dominators.Dominators
 use function.{Block, BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Address, Class, Cond, Inst, Op, Scaled, Test, TurnWidth, ValueId}

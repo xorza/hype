@@ -10,9 +10,7 @@ use client.common.{
 use client.hs.{ClientHelloInput, ClientState, process_alpn_protocol}
 use client_config.ClientConfig
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
-use core.alloc.Heap
 use core.mem.replace
-use core.vec.Vec
 use enums.{AlertDescription, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
 use hash_hs.{HandshakeHash, HandshakeHashBuffer}

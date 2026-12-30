@@ -5,11 +5,6 @@ use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE

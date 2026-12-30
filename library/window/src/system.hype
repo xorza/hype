@@ -1,7 +1,5 @@
 //! The desktop of the system the program is compiled for: the one place that tells the systems apart.
 
-use core.alloc.Heap
-use core.box.Box
 use core.ops.Destroy
 use core.target
 use desktop_error.DesktopError

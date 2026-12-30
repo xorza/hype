@@ -5,11 +5,7 @@ use collections.bit_set.BitSet
 use collections.id.{NO_RUN, Run}
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
-use core.alloc.Heap
-use core.cmp.Ord
 use core.iter.DoubleEndedIterator
-use core.panic.assert
-use core.vec.Vec
 use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Statement}
 
 /// The points where each local is live whose regions hold them: where what it holds is used later,

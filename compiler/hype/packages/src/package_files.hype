@@ -1,12 +1,7 @@
 //! The files of a package, as they lie on the disk.
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
-use core.panic.{assert, panic}
 use core.path.{extension, join, name, parent, stem}
-use core.string.String
-use core.vec.Vec
 use load_error.{LoadError, of_path}
 use manifest.package.MANIFEST_FILE
 use manifest.source_folder.{EXTENSION, FOLDER}

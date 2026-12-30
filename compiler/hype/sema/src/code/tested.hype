@@ -2,9 +2,6 @@
 
 use code.{Code, is_place}
 use collections.id.items_of
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use hir.{Arm, ExprId, Pat, PatId}
 use program.adt.variants_of
 use program.variant.Variant

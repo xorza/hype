@@ -2,17 +2,12 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
 use core.deque.Deque
-use core.iter.Iterator
 use core.mem.replace
-use core.panic.assert
 use core.ptr.from_address
-use core.string.String
 use core.sync.Mutex
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use pad.PadId
 use pads.{PadReading, Pads}

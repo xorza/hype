@@ -2,7 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/signed_data.rs
 
-use core.marker.Copy
 use webpki.algs.Algorithm
 use webpki.der
 use webpki.error.Error

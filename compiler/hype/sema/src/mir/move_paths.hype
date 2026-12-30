@@ -1,13 +1,7 @@
 use collections.bit_set.BitSet
 use collections.id.{Id, Run, items_of}
 use collections.table.{Ids, Table}
-use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering, min}
-use core.hash.Hash
-use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
+use core.cmp.{Ordering, min}
 use mir.{Local, LocalId, Mir, Operand, Place, Point, Projection}
 
 local comptime MovePathId = Id<MovePath>

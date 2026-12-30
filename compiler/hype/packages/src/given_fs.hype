@@ -1,13 +1,9 @@
 //! The files that a command reads of the standard input.
 
-use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.path.{join, parent}
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
 use package_files.read_bytes

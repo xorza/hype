@@ -3,9 +3,6 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/handshake.rs
 
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.vec.Vec
 use enums.{ContentType, ProtocolVersion}
 use error.InvalidMessage
 use msgs.deframer.buffers.{BufferProgress, MAX_HANDSHAKE_SIZE}

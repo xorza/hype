@@ -2,12 +2,8 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use monitor.{Monitor, MonitorId}
 use platform.linux.system.text
 use platform.linux.wayland_protocol.{Object, WL_OUTPUT_MODE_CURRENT, WlOutput, WlOutputEvent}

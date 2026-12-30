@@ -2,13 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.min
 use core.target
 use core.target.Os
-use core.vec.Vec
 use cursor.Cursor
 use platform.linux.wayland_protocol
 use platform.surface.Pixels

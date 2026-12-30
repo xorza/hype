@@ -4,7 +4,6 @@ Package(
     dependencies: (other: Path("other")),
 )
 //- src/main.hype
-use core.marker.Copy
 use ops.Mul
 use vec.Vec2
 use other.things.Show

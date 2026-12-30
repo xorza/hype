@@ -4,11 +4,6 @@ use any_reg.AnyReg
 use checks.Check
 use code.Code
 use collections.id.{Id, Run}
-use core.alloc.Heap
-use core.cmp.Ord
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.vec.Vec
 use draft.Draft
 use frame.Frame
 use ir.function.{BlockId, End, Function, Slot}

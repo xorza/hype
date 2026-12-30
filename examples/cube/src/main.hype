@@ -4,12 +4,6 @@
 //     hype run
 //
 // It ends as the window is closed.
-use core.alloc.Heap
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use gpu.buffer.{Buffer, BufferOptions}
 use gpu.commands.{ColorTarget, Commands, DepthTarget, Load, Targets}
 use gpu.data.{Address, GpuData}

@@ -9,11 +9,7 @@ Package(
 // outlives the closure. A `_` takes an argument that is not used. And closures inside closures,
 // each of which holds what the ones inside it use. And a `fn` that takes any reference, passed on
 // where one takes a type parameter's.
-use core.alloc.Heap
-use core.box.Box
 use core.ops.Destroy
-use core.string.String
-use core.vec.Vec
 use std.out.Out
 
 fn say{Out}(x: i64) {

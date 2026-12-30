@@ -7,7 +7,6 @@
 
 use core.io_error.IoError
 use core.mem.size_of
-use core.panic.assert
 use core.target
 use core.target.Os
 use platform.buffer.new_buffer

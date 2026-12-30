@@ -1,132 +1,132 @@
-src/main.hype:9:21: error: `one` is `async`, and `plain`, which calls it, is not
+src/main.hype:7:21: error: `one` is `async`, and `plain`, which calls it, is not
 fn plain() -> i32 { one(1) }
                     ^^^^^^
-src/main.hype:11:28: error: `one` is `async`, and `plain_awaits`, which calls it, is not
+src/main.hype:9:28: error: `one` is `async`, and `plain_awaits`, which calls it, is not
 fn plain_awaits() -> i32 { one(1).await() }
                            ^^^^^^^^^^^^^^
-src/main.hype:14:14: error: `one` is `async`, and is called with `.await()` after the call
+src/main.hype:12:14: error: `one` is `async`, and is called with `.await()` after the call
     let _n = one(1)
              ^^^^^^
-src/main.hype:15:5: error: `two` is not `async`, and is called with no `.await()`
+src/main.hype:13:5: error: `two` is not `async`, and is called with no `.await()`
     two().await()
     ^^^^^^^^^^^^^
-src/main.hype:16:11: error: `one` is `async`, and what is deferred does not wait
+src/main.hype:14:11: error: `one` is `async`, and what is deferred does not wait
     defer one(3).await()
           ^^^^^^^^^^^^^^
-src/main.hype:17:11: error: `one` is `async`, and what is deferred does not wait
+src/main.hype:15:11: error: `one` is `async`, and what is deferred does not wait
     defer one(3)
           ^^^^^^
-src/main.hype:18:5: error: `.await()` stands after a call of an `async` function, and this makes a value
+src/main.hype:16:5: error: `.await()` stands after a call of an `async` function, and this makes a value
     Some(1_i32).await()
     ^^^^^^^^^^^^^^^^^^^
-src/main.hype:22:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+src/main.hype:20:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
     shared().await()
     ^^^^^^
-src/main.hype:23:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+src/main.hype:21:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
     boxed().await()
     ^^^^^
-src/main.hype:29:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+src/main.hype:27:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
     (button.on_click)().await()
     ^^^^^^^^^^^^^^^^^
-src/main.hype:37:9: error: an `async fn` is taken here, whose closure is written `async ||`
+src/main.hype:35:9: error: an `async fn` is taken here, whose closure is written `async ||`
     run(|n| n)
         ^^^^^
-src/main.hype:38:10: error: a `fn` that is not `async` is taken here, and nothing awaits this closure
+src/main.hype:36:10: error: a `fn` that is not `async` is taken here, and nothing awaits this closure
     call(async |n| n)
          ^^^^^^^^^^^
-src/main.hype:39:14: error: `one` is `async`, and the closure that calls it is not: one is written `async ||`
+src/main.hype:37:14: error: `one` is `async`, and the closure that calls it is not: one is written `async ||`
     call(|n| one(n).await())
              ^^^^^^^^^^^^^^
-src/main.hype:40:10: error: expected `fn(i32) -> i32`, found `async fn(i32) -> i32`
+src/main.hype:38:10: error: expected `fn(i32) -> i32`, found `async fn(i32) -> i32`
     call(one)
          ^^^
-src/main.hype:41:9: error: expected `async fn(i32) -> i32`, found `fn(i32) -> i32`
+src/main.hype:39:9: error: expected `async fn(i32) -> i32`, found `fn(i32) -> i32`
     run(same)
         ^^^^
-src/main.hype:46:21: error: `one` is `async`, and nothing waits as the program is compiled
+src/main.hype:44:21: error: `one` is `async`, and nothing waits as the program is compiled
 comptime COMPUTED = one(1).await()
                     ^^^^^^^^^^^^^^
-src/main.hype:48:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+src/main.hype:46:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
 comptime BY_HEAP = async fn(heap: Heap) -> i32 { 1 }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:54:25: error: the trait declares this an `async fn`, and the impl writes it `fn`
+src/main.hype:52:25: error: the trait declares this an `async fn`, and the impl writes it `fn`
 impl Waits for i32 { fn wait(self: &Self) { } }
                         ^^^^
-src/main.hype:50:24: note: declared here
+src/main.hype:48:24: note: declared here
 trait Waits { async fn wait(self: &Self) }
                        ^^^^
-src/main.hype:56:31: error: the trait declares this a `fn`, and the impl writes it `async fn`
+src/main.hype:54:31: error: the trait declares this a `fn`, and the impl writes it `async fn`
 impl Works for i32 { async fn work(self: &Self) { } }
                               ^^^^
-src/main.hype:52:18: note: declared here
+src/main.hype:50:18: note: declared here
 trait Works { fn work(self: &Self) }
                  ^^^^
-src/main.hype:60:18: error: `dyn Waits` calls its trait's functions through a table, and `main.Waits.wait` is `async`, and each implementation needs room of its own size to run
+src/main.hype:58:18: error: `dyn Waits` calls its trait's functions through a table, and `main.Waits.wait` is `async`, and each implementation needs room of its own size to run
 fn take(_waits: &dyn Waits) { }
                  ^^^^^^^^^
-src/main.hype:50:24: note: declared here
+src/main.hype:48:24: note: declared here
 trait Waits { async fn wait(self: &Self) }
                        ^^^^
-src/main.hype:64:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
+src/main.hype:62:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
 async unsafe extern fn poll()
                        ^^^^
-src/main.hype:66:16: error: `one` is `async`, and `"waits"`, which calls it, is not
+src/main.hype:64:16: error: `one` is `async`, and `"waits"`, which calls it, is not
 test "waits" { one(1).await().drop() }
                ^^^^^^^^^^^^^^
-src/main.hype:80:5: error: `async fn()` does not implement `Runs`
+src/main.hype:78:5: error: `async fn()` does not implement `Runs`
     starts(waits)
     ^^^^^^^^^^^^^
-src/main.hype:76:23: note: required by this bound
+src/main.hype:74:23: note: required by this bound
 fn starts<@unsized T: Runs>(x: &T) { x.start() }
                       ^^^^
-src/main.hype:86:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:84:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let _waits = async |n: i32| n
                  ^^^^^^^^^^^^^^^^
-src/main.hype:87:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:85:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let _named = one
                  ^^^
-src/main.hype:91:18: error: `nowhere` is not declared
+src/main.hype:89:18: error: `nowhere` is not declared
 fn misplaced() { nowhere(async || missing()) }
                  ^^^^^^^
-src/main.hype:91:35: error: `missing` is not declared
+src/main.hype:89:35: error: `missing` is not declared
 fn misplaced() { nowhere(async || missing()) }
                                   ^^^^^^^
-src/main.hype:93:27: error: `Unknown` is not declared
+src/main.hype:91:27: error: `Unknown` is not declared
 fn broken<T>(value: T) -> Unknown<T> { loop { } }
                           ^^^^^^^
-src/main.hype:96:16: error: `Missing` is not declared
+src/main.hype:94:16: error: `Missing` is not declared
     let first: Missing = Box.new(heap, async || { })
                ^^^^^^^
-src/main.hype:96:40: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+src/main.hype:94:40: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
     let first: Missing = Box.new(heap, async || { })
                                        ^^^^^^^^^^^^
-src/main.hype:97:17: error: `Missing` is not declared
+src/main.hype:95:17: error: `Missing` is not declared
     let second: Missing = broken(async || missing())
                 ^^^^^^^
-src/main.hype:97:43: error: `missing` is not declared
+src/main.hype:95:43: error: `missing` is not declared
     let second: Missing = broken(async || missing())
                                           ^^^^^^^
-src/main.hype:102:42: error: `Missing` is not declared
+src/main.hype:100:42: error: `Missing` is not declared
 async fn called_beside_wrong_values() -> Missing {
                                          ^^^^^^^
-src/main.hype:103:5: error: expected 1 argument, found 0
+src/main.hype:101:5: error: expected 1 argument, found 0
     one().await()
     ^^^^^
-src/main.hype:103:5: error: this value is not used: `.drop()` discards it
+src/main.hype:101:5: error: this value is not used: `.drop()` discards it
     one().await()
     ^^^^^
-src/main.hype:104:5: error: expected 0 arguments, found 1
+src/main.hype:102:5: error: expected 0 arguments, found 1
     two(1).await()
     ^^^^^^
-src/main.hype:104:5: error: `two` is not `async`, and is called with no `.await()`
+src/main.hype:102:5: error: `two` is not `async`, and is called with no `.await()`
     two(1).await()
     ^^^^^^^^^^^^^^
-src/main.hype:105:5: error: `one` is `async`, and is called with `.await()` after the call
+src/main.hype:103:5: error: `one` is `async`, and is called with `.await()` after the call
     one()
     ^^^^^
-src/main.hype:105:5: error: expected 1 argument, found 0
+src/main.hype:103:5: error: expected 1 argument, found 0
     one()
     ^^^^^
-src/main.hype:106:18: error: `Unstated` is not declared
+src/main.hype:104:18: error: `Unstated` is not declared
     let invalid: Unstated = given(3_i32).await()
                  ^^^^^^^^

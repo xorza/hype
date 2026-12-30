@@ -1,7 +1,6 @@
 //! The checksum of zstd, the lower half of [XXH64](https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md#xxh64-algorithm-description).
 
 use core.cmp.min
-use core.marker.Copy
 use core.simd.Simd
 
 pub struct Xxh64 {

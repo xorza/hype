@@ -2,9 +2,6 @@
 
 use answer_head.AnswerHead
 use body.{Body, Source}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.string.String
 use error.HttpError
 use headers.Headers
 use length.Length

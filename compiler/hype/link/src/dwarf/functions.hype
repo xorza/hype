@@ -3,11 +3,7 @@
 
 use collections.id.{Id, Run}
 use collections.table.Ids
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use dwarf.numbers.{
     DW_AT_ABSTRACT_ORIGIN, DW_AT_CALL_COLUMN, DW_AT_CALL_FILE, DW_AT_CALL_LINE, DW_AT_DECL_FILE,
     DW_AT_DECL_LINE, DW_AT_EXTERNAL, DW_AT_FRAME_BASE, DW_AT_HIGH_PC, DW_AT_LOW_PC, DW_AT_NAME,

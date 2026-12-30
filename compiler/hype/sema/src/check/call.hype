@@ -33,8 +33,6 @@ use check.traits.{
 }
 use check.walk.Called
 use core.mem.replace
-use core.panic.{panic, unreachable}
-use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}

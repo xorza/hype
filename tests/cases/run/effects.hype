@@ -6,8 +6,6 @@ Package(
 //- src/main.hype
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.
-use core.alloc.Heap
-use core.vec.Vec
 use std.out
 
 effect Out {

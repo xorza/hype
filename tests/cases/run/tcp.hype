@@ -4,11 +4,7 @@ Package(
 )
 //- src/main.hype
 // Connections over TCP, each to a listener of the program's own. A time is long where it is not to pass.
-use core.alloc.Heap
-use core.fmt.Show
-use core.panic.assert
 use core.sync.Atomic
-use core.vec.Vec
 use std.clock.Duration
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.address.{Address, Ip}

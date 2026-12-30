@@ -1,8 +1,5 @@
 //! Floats that are read, summed and written, in short loops.
 
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
 use std.bench.{Bench, hidden}
 
 @derive(Copy)

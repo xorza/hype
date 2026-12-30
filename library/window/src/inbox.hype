@@ -1,13 +1,6 @@
 //! What a program is still to be told of its windows and of what a person does to them, in the order it is told.
 
-use core.alloc.Heap
-use core.cmp.Eq
 use core.deque.Deque
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use event.Event
 use fingers.Fingers
 use held_keys.HeldKeys

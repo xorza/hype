@@ -2,9 +2,6 @@
 
 use core.chars.Chars
 use core.cmp.min
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 
 /// A name as it is typed: a field's `dry_run` and a variant's `DryRun` as `dry-run`.

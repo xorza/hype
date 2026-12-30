@@ -1,12 +1,5 @@
 //! The lines that a message of HTTP/1.1 starts with, and what they say of its body.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
-use core.vec.Vec
 use error.Malformed
 use headers.{Headers, headers_of, is_value}
 use message.{host_of, length_said}

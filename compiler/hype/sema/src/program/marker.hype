@@ -1,9 +1,5 @@
 //! The markers the compiler knows: what each stands on, and that one is written once.
 
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.vec.Vec
 use program.Program
 use program.error.SemaError
 use program.error.marker_error.MarkerError

@@ -1,7 +1,3 @@
-use core.alloc.Heap
-use core.map.Map
-use core.marker.Copy
-use core.string.String
 use manifest.content_hash.ContentHash
 use source.uri
 

@@ -1,6 +1,5 @@
 //! What the program is still to be told of a window.
 
-use core.panic.assert
 use event.Event
 use pace.Pace
 use platform.surface.Pixels

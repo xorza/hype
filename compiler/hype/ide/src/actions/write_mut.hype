@@ -1,9 +1,5 @@
 //! The `mut` of a binding.
 
-use core.cmp.Ord
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use names.names_of
 use sema.program.Program
 use sema.program.record.TokenKey

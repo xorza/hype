@@ -1,9 +1,7 @@
 //! What Deflate packed with what stands around it, read piece by piece.
 
 use adler32.Adler32
-use core.alloc.Heap
 use core.cmp.min
-use core.marker.Copy
 use crc32.Crc32
 use deflate.{Format, HISTORY}
 use deflate.inflate.{Inflate, ROOM_MIN}

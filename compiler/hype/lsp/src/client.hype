@@ -1,13 +1,6 @@
 //! What the editor takes, as it says when it starts the server.
 
 use asked.{Given, params}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use position.Encoding
 use protocol.Failure
 use serial.decode.Decode

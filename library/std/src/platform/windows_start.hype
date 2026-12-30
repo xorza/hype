@@ -2,7 +2,6 @@
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
 use core.mem.{align_of, size_of}
-use core.panic.assert
 use core.slice.{from_parts, from_parts_mut}
 use intrinsics.{heap_alloc, out_of_memory}
 use platform.utf16.{BACKSLASH, QUOTE, SPACE, Units, Utf8Writer}

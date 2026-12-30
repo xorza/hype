@@ -1,8 +1,5 @@
 //! The headers that both ends of a connection remember, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541#section-2.3).
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use h2.static_table.STATIC_TABLE
 use headers.COUNTED_MORE
 

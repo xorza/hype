@@ -2,11 +2,8 @@
 Package(name: "corpus.err_closure_stores")
 //- src/main.hype
 // A closure stores no reference where it would outlive what it refers to.
-use core.alloc.Heap
 use core.slot_map.SlotMap
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 
 struct Item { name: &Str }
 

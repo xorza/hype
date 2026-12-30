@@ -1,13 +1,6 @@
 //! The fields of the types that a body holds.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use drive.check
 use program.Program
 use program.adt.{adt_fields, captures}

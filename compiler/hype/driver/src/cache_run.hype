@@ -1,7 +1,5 @@
 //! `cache`: where the cache is, what room it takes, and its limit.
 
-use core.alloc.Heap
-use core.string.String
 use packages.byte_size.ByteSize
 use packages.cache.Cache
 use packages.load_error.{LoadError, of_path}

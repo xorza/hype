@@ -1,9 +1,8 @@
 //! What several threads change through a `&`.
 
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, lock, unlock}
-use marker.{Copy, Send, Sync}
+use marker.{Send, Sync}
 use ops.{AddAssign, SubAssign}
-use panic.panic
 use shared.Shared
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that

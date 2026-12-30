@@ -1,11 +1,5 @@
 //! Short loops over a few small numbers, with many ways out.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use std.bench.{Bench, hidden}
 
 /// What [Fannkuch](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/fannkuchredux.html) counts of all orders of

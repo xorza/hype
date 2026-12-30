@@ -1,13 +1,7 @@
 //! What a value is in `.hon`, and what is read as one.
 @when(test) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
 use core.ordered_map.OrderedMap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use hon

@@ -3,7 +3,6 @@
 @when(target.os == Os.Macos) module
 
 use core.character.encode
-use core.marker.Copy
 use core.target
 use core.target.Os
 use macos.mac_windows.in_pool

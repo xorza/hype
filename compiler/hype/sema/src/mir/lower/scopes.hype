@@ -1,11 +1,7 @@
 //! Which storage is live where a body is lowered, and what ends at each way out.
 
 use collections.id.Run
-use core.alloc.Heap
 use core.iter.DoubleEndedIterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use hir.ExprId
 use mir.{BlockId, Local, LocalId, Mir, Operand, Place, Rvalue}
 use mir.lower.{Dest, Lowerer}

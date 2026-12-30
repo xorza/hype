@@ -3,7 +3,6 @@
 
 @when(target.os == Os.Macos) module
 
-use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os

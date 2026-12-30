@@ -1,10 +1,8 @@
 //! Values of one type, one after another: a slice, `[T]`, and an array, `Array<T, N>`.
 
-use cmp.{Eq, Ord, Ordering}
+use cmp.Ordering
 use copy.{copy_values, copy_values_down, copy_values_up}
-use iter.{DoubleEndedIterator, Iterator}
-use marker.Copy
-use panic.{assert, panic}
+use iter.DoubleEndedIterator
 use range.Range
 use sort
 

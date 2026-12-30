@@ -1,9 +1,6 @@
 //! Changes that a person picked, held to the program that has them before they are made.
 
 use change.Change
-use core.iter.Iterator
-use core.string.String
-use core.vec.Vec
 use errors.{new_error, place_text, would_be_wrong}
 use renamed.Rename
 use sema.drive.{check, check_file}

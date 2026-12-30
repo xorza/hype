@@ -491,7 +491,7 @@ fn a_file_is_found_once_its_folder_is_made() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
-    let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) { }\n";
+    let text = "fn f<T: Ord>(a: &T) { }\n";
     let files: [(&str, &[u8]); 2] = [
         ("package.hon", b"Package(name: \"t.app\")\n"),
         ("src/main.hype", text.as_bytes()),
@@ -502,7 +502,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let mut server = Server::with(&cache, "{}");
     server.send(&opened(&root, "src/main.hype", text));
     assert_eq!(server.next(), told(&main, Some(1), &[]));
-    server.send(&asked("definition", &main, 1, 8));
+    server.send(&asked("definition", &main, 0, 8));
     let answer = server.next();
     let (_, found) = answer.split_once("\"uri\":\"").unwrap();
     let (found, _) = found.split_once('"').unwrap();
@@ -529,7 +529,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_checked_with_no_cache() {
-    let text = "use core.cmp.Ord\nfn f<T: Ord>(a: &T) -> u8 { true }\n";
+    let text = "fn f<T: Ord>(a: &T) -> u8 { true }\n";
     let files: [(&str, &[u8]); 3] = [
         ("app/package.hon", b"Package(name: \"t.app\")\n"),
         ("app/src/main.hype", text.as_bytes()),
@@ -540,8 +540,8 @@ fn a_program_is_checked_with_no_cache() {
     let mut server = Server::with(&folder.join("cache"), "{}");
     server.send(&opened(&folder, "app/src/main.hype", text));
     let wrong = "expected `u8`, found `bool`";
-    assert_eq!(server.next(), told(&main, Some(1), &[(1, 28, 32, wrong)]));
-    server.send(&asked("definition", &main, 1, 8));
+    assert_eq!(server.next(), told(&main, Some(1), &[(0, 28, 32, wrong)]));
+    server.send(&asked("definition", &main, 0, 8));
     assert_eq!(server.next(), r#"{"jsonrpc":"2.0","id":1,"result":[]}"#);
     server.end();
 }

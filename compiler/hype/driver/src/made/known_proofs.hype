@@ -1,7 +1,5 @@
 //! The packages that one server knows to be right.
 
-use core.alloc.Heap
-use core.map.Map
 use made.records.KeptProof
 use packages.made_key.Key
 

@@ -1,9 +1,6 @@
 //! The CRC-32 of the polynomial 0x04c11db7, as gzip and Ethernet have it. The two ends of one, how it starts and
 //! what is done to the last value, are its caller's.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use file.u32_at
 use std.threads.Threads
 

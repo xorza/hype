@@ -4,14 +4,9 @@
 //! the bytes. One folder an architecture, which implements `Machine`.
 
 use aarch64.assembler.A64Assembler
-use core.alloc.Heap
-use core.cmp.{Ord, min}
-use core.iter.Iterator
-use core.map.Map
+use core.cmp.min
 use core.marker.Send
-use core.panic.assert
 use core.sync.Atomic
-use core.vec.Vec
 use error.CodegenError
 use ir.function.Function
 use ir.program.Functions

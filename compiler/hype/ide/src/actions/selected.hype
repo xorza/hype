@@ -1,11 +1,6 @@
 //! What a selection is in the tree of its file.
 
-use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
+use core.cmp.{max, min}
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Span

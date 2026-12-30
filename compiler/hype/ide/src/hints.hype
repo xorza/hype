@@ -1,10 +1,5 @@
 //! The types of the bindings that state none.
 
-use core.alloc.Heap
-use core.cmp.Ord
-use core.set.Set
-use core.string.String
-use core.vec.Vec
 use names.{colon_of_short, names_of}
 use sema.program.Program
 use sema.program.names.ty_name

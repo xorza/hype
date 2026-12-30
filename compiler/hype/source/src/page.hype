@@ -1,6 +1,5 @@
 //! How wide and in what colors a message prints.
 
-use core.marker.Copy
 use std.terminal.paint.Paint
 
 /// What messages are shown on: with no color and of some width where nothing is said, as a file is.

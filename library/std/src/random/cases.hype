@@ -1,13 +1,9 @@
 //! The cases of a test that is given values or asks for random numbers: which are run, and what each is
 //! made of. The compiler calls these for such a test, one that an executable's first argument names.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
 use core.number.Parse
-use core.panic.{assert, panic}
 use core.sync.Atomic
 use core.text_buffer.show_buffered
-use core.vec.Vec
 use platform.{files, program, terminal}
 use random.{Random, SeededRandom}
 use random.case_numbers.{BY_CHANCE, CaseNumbers}

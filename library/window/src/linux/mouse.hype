@@ -2,8 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.iter.Iterator
-use core.marker.Copy
 use core.target
 use core.target.Os
 use cursor.Cursor

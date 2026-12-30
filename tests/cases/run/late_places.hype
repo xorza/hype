@@ -5,13 +5,9 @@ Package(
 //- src/main.hype
 // `index_mut` is called last: after every part of the place, after the right side of an assignment and after the
 // other arguments of a method, so each of them may use what the place is lent from.
-use core.alloc.Heap
-use core.box.Box
 use core.ops.{AddAssign, Index, IndexMut}
 use core.slot_map.SlotMap
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.out.Out
 
 /// What ran so far, a digit each: 1 `index`, 2 `index_mut`, 3 a position, 4 a value.

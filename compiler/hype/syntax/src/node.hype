@@ -2,13 +2,6 @@
 
 use collections.id.{Id, Run}
 use collections.list_pool.{IdList, no_ids}
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.hash.Hash
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use token.TokenId
 
 /// The place of a node in its tree.

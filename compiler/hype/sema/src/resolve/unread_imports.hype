@@ -1,8 +1,5 @@
 //! The names that a `use` brings into a file and that nothing in it reads.
 
-use core.iter.Iterator
-use core.set.Set
-use core.vec.Vec
 use program.Program
 use program.def.DefKind
 use program.module.{Module, ModuleId}

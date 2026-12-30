@@ -1,10 +1,7 @@
 //! Branches as short as they reach: 2 bytes for the 5 or 6 that each is written with, and none for one to what follows it.
 
 use code.{Code, Label}
-use core.alloc.Heap
-use core.marker.Copy
 use core.mem.replace
-use core.vec.Vec
 use link.file.put_u32_at
 use x86_64.encoding.is_imm32
 use x86_64.inst.{Cond, Inst}

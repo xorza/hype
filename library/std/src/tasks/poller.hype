@@ -3,7 +3,6 @@
 //! write, and Windows that what was asked of one is done.
 
 use core.cmp.min
-use core.marker.Copy
 use core.ptr.dangling
 use core.sync.Atomic
 use core.target

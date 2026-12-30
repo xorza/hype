@@ -1,10 +1,5 @@
 use check.infer.InferTable
 use check.pending.Pending
-use core.alloc.Heap
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.vec.Vec
 use hir.{ExprId, HirTables}
 use program.Program
 use program.def.DefId

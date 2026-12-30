@@ -1,12 +1,8 @@
 //! The memory of the GPU, asked of the driver in large blocks and given out in parts.
 
-use core.alloc.Heap
-use core.cmp.{Eq, max}
-use core.iter.Iterator
-use core.marker.{Copy, Send, Sync}
+use core.cmp.max
+use core.marker.{Send, Sync}
 use core.mem
-use core.panic.{assert, panic, unreachable}
-use core.vec.Vec
 use driver.{BlockHandles, BufferHandle, MemoryHandle}
 use ranges.{Range, Ranges}
 

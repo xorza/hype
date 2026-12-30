@@ -1,13 +1,6 @@
 //! Text in a URL, whose other characters are a `%` and two digits for each byte, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-2.1).
 
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
+use core.cmp.min
 use hex.digit
 use text_error.TextError
 

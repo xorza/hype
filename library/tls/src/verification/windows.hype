@@ -5,14 +5,11 @@
 @when(target.os == Os.Windows) module
 
 use certificate_error.CertificateError
-use core.alloc.Heap
 use core.cmp.max
 use core.mem.size_of
 use core.ops.Destroy
-use core.panic.assert
 use core.target
 use core.target.Os
-use core.vec.Vec
 use std.clock.Duration
 use std.time.Time
 

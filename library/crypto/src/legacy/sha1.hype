@@ -3,9 +3,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/sha1/sha1.go
 
 use byteorder.{be_put_u32, be_put_u64}
-use core.alloc.Heap
 use core.mem.{Secret, wipe}
-use core.panic.assert
 use hash.Hash
 use legacy.sha1.sha1block.block
 use slices.copy

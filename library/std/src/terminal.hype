@@ -1,8 +1,5 @@
 //! What shows a program's text to a person: whether there is one, its size and its colors.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use terminal.colors.Colors
 use terminal.paint.Paint
 

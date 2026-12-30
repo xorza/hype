@@ -1,9 +1,6 @@
 //! What a program did, for whoever has to see to it.
 
-use core.cmp.{Eq, Ord, Ordering}
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.Ordering
 use log.lines.write_line
 use log.log_form.text_form
 use log.logged.{Fields, Named}

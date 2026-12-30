@@ -4,8 +4,6 @@ Package(
 )
 //- src/main.hype
 // Connections to a name, of those that every machine answers for itself.
-use core.alloc.Heap
-use core.fmt.Show
 use core.number.Parse
 use std.net.Net
 use std.net.address.{Address, Ip}

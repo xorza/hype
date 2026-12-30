@@ -2,7 +2,6 @@
 
 use check.Checker
 use check.fit.settled_given
-use core.vec.Vec
 use program.goal.Bounds
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId}

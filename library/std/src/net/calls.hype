@@ -1,7 +1,6 @@
 //! The socket calls of the systems, asked one way whichever it is.
 
-use core.cmp.{Eq, min}
-use core.marker.Copy
+use core.cmp.min
 use core.target
 use core.target.Os
 use net.calls.{linux, macos, windows}

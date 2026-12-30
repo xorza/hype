@@ -1,7 +1,5 @@
 //! The driver of the system the program is compiled for: the one place that tells the systems apart.
 
-use core.alloc.Heap
-use core.box.Box
 use core.marker.{Send, Sync}
 use core.target
 use driver.Driver

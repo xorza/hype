@@ -1,8 +1,5 @@
 //! Reads and writes at places that depend on what was read.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use mixed.mixed
 use std.bench.{Bench, hidden}
 

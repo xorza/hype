@@ -1,8 +1,5 @@
 //! The tests of a package, or its benches, as a run of them is given them.
 
-use core.alloc.Heap
-use core.string.String
-use core.vec.Vec
 use sema.program.entry.TestRuns
 
 /// The tests of a package that is asked for, as its check finds them.

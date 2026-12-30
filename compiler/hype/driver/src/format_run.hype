@@ -1,11 +1,6 @@
 //! `fmt`: the files of a package in the one style, or the text of the standard input.
 
 use collections.table.Table
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.string.String
-use core.vec.Vec
 use fmt.format_tree.format
 use manifest.workspace.WORKSPACE_FILE
 use packages.load_error.{LoadError, of_path}

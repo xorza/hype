@@ -7,9 +7,6 @@ use check.format.{fmt, is_fmt_expected}
 use check.pending.settle_wrong
 use check.resolved.resolved
 use check.walk.Literal
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.error.check_error.CheckError

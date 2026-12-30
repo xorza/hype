@@ -6,7 +6,6 @@ Package(
 //- src/main.hype
 // The distance of pointers into one value that are no whole number of its values apart.
 use core.alloc.Alloc
-use core.alloc.Heap
 
 fn main(heap: Heap) {
     let block = heap.alloc(16, 8)

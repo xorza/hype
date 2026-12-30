@@ -1,6 +1,4 @@
-use core.cmp.{Eq, max, min}
-use core.marker.Copy
-use core.panic.assert
+use core.cmp.{max, min}
 use terminal.colors.Colors
 
 /// A color of text or of what is behind it. Those with a name are as the person has set them, so they can be read on a dark

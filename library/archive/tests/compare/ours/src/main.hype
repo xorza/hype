@@ -8,13 +8,7 @@ use archive.tar_reader.TarReader
 use archive.tar_writer.TarWriter
 use archive.zip_writer.{ZipMethod, ZipWriter}
 use compress.effort.Effort
-use core.alloc.Heap
 use core.io_error.IoError
-use core.iter.Iterator
-use core.map.Map
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out

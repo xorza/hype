@@ -1,12 +1,7 @@
 //! The fields and the variants of every struct and enum.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, fields}
 use program.audience.{Audience, audience_of}

@@ -2,7 +2,6 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/vendor/golang.org/x/crypto/cryptobyte/asn1.go
 
-use core.panic.assert
 use key_bytes.KeyBytes
 use test_data.some
 

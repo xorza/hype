@@ -1,9 +1,5 @@
 //! What some desktops have and others lack.
 
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-
 /// Something that a program can do without, which `Session.has` tells of. Where it lacks, the functions of it do nothing.
 @derive(Copy, Eq, Show)
 @non_exhaustive

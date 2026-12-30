@@ -4,10 +4,7 @@
 
 use authorities.Authorities
 use conn.Connection
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.{assert, panic}
-use core.vec.Vec
 use error.Error
 use server_config.ServerConfig
 use std.clock.Clock

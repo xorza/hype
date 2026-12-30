@@ -1,6 +1,5 @@
 //! Marks bytes as secret and as public.
 
-use core.panic.{assert, panic}
 use core.sync.Atomic
 use std.env.Env
 use std.out.Out

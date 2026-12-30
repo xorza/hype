@@ -1,7 +1,5 @@
 //! Text on its way to where it goes, some hundred bytes at a time and not piece by piece.
 
-use fmt.{Show, Writer}
-
 /// Text on its way to where it goes, `N` bytes at most at a time.
 struct TextBuffer<comptime N: usize> { bytes: Array<u8, N>, len: usize }
 

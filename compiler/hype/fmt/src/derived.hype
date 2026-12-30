@@ -1,7 +1,5 @@
 //! What a `@derive` names.
 
-use core.alloc.Heap
-use core.string.String
 use syntax.ast.Ast
 use syntax.node.{NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}

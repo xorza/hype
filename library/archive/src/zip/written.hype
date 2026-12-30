@@ -1,7 +1,5 @@
 //! What a zip says of a file, before its bytes and in the directory, and its end.
 
-use core.marker.Copy
-use core.vec.Vec
 use entry.is_ascii
 use std.time.Time
 use zip.end.{END, WIDE_END, WIDE_PLACE}

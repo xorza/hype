@@ -1,10 +1,5 @@
 //! A record as a line.
 
-use core.alloc.Heap
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
 use log.{Level, Record}
 use log.logged.Named
 use terminal.color.Color

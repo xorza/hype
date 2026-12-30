@@ -1,8 +1,6 @@
 //! What a search of a text looks for, and the search.
 
 use character.encode
-use marker.Copy
-use panic.assert
 use words.{HIGHEST, LOWEST, WORD, first_marked, word_at}
 
 /// What `find`, `split` and the others look for in a text: a character or a text.

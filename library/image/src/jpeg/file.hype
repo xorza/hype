@@ -1,8 +1,5 @@
 use color.Color
-use core.alloc.Heap
-use core.iter.Iterator
 use core.mem.replace
-use core.vec.Vec
 use image_error.{ImageError, Unsupported}
 use jpeg.bits.Bits
 use jpeg.codes.Codes

@@ -3,7 +3,6 @@
 //! that lacks a part would end at some instruction with no word of why.
 
 use code.Label
-use core.marker.Copy
 use reg.Reg
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst}

@@ -1,9 +1,5 @@
 //! What a value is, in the words of an error.
 
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
-
 /// What a value is, whatever it is made of.
 @derive(Copy, Eq)
 export enum Form {

@@ -3,7 +3,6 @@
 //!
 //! Written by `scripts/vulkan.py`, which says what is taken: not to be changed by hand.
 
-use core.marker.Copy
 use vulkan_loader.CommandTable
 
 export comptime VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR: i32 = 1

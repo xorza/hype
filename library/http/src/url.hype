@@ -1,14 +1,6 @@
 //! Where a request goes.
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use std.net.address.Ip
 use syntax.{ByteSet, PATH, QUERY, decimal, is_escaped}
 

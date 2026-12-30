@@ -6,7 +6,6 @@ Package(
 //- src/main.hype
 // A struct of 256 KiB that a function of C is given by value, in 32768 parts where the system has it on the
 // stack. A compiler that looks at each of them for each of them is at it for seconds.
-use core.marker.Copy
 use std.out.Out
 
 @layout(c)

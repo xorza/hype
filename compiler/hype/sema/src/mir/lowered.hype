@@ -1,12 +1,6 @@
 //! What a body is lowered to, and what an error about it points at.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.vec.Vec
 use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection, Terminator}
 use mir.body_builder.BodyBuilder
 use mir.move_paths.effects_at

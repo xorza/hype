@@ -1,13 +1,6 @@
 //! What a program is still to be told of its gamepads. Each system says how a gamepad stands, and this what of it is news.
 
-use core.alloc.Heap
-use core.cmp.Eq
 use core.deque.Deque
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.assert
-use core.string.String
-use core.vec.Vec
 use event.Event
 use pad.{AXES, BUTTONS, PadAxis, PadButton, PadId}
 use window.WindowId

@@ -7,9 +7,6 @@ Package(
 // Fields lie from the largest alignment to the smallest, those of one alignment in the order written,
 // and an enum's tag after its largest payload. What is shown, matched and reflected goes by the order
 // written.
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
 use core.mem.size_of
 use core.sync.Mutex
 use std.out.Out

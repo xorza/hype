@@ -4,16 +4,10 @@ Package(
 )
 //- src/main.hype
 // The examples of `DESIGN.md` whose text is easiest to have wrong, as whole programs.
-use core.alloc.Heap
-use core.convert.From
-use core.fmt.Show
-use core.marker.Copy
 use core.mem.replace
 use core.number.{Parse, ParseError}
 use core.ops.Destroy
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.out.Out
 
 // The one field of a variant is given by its place, and `?` converts by `From`.

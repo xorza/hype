@@ -1,4 +1,3 @@
-use core.panic.assert
 use crc32.update
 
 /// The hash of a name, one for all cases of its letters, as each table of a PDB takes it:

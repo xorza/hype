@@ -1,7 +1,5 @@
 //! The addresses of a name.
 
-use core.marker.Copy
-use core.panic.assert
 use net.address.Ip
 
 /// The most of each of the two kinds.

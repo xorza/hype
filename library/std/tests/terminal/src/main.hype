@@ -3,11 +3,7 @@
 use args.about.About
 use args.arg.{Arg, Place}
 use args.args.Args
-use core.alloc.Heap
-use core.fmt.Show
 use core.io_error.IoError
-use core.panic.panic
-use core.string.String
 use std.clock.Duration
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}

@@ -1,11 +1,4 @@
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.def.DefId

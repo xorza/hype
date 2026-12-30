@@ -1,10 +1,5 @@
 use any_reg.AnyReg
 use collections.id.Id
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.vec.Vec
 use link.frame.SavedReg
 use link.relocation.RelocationKind
 use names.Named

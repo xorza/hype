@@ -4,16 +4,9 @@ use client.common.Sessions
 use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
-use core.alloc.Heap
-use core.cmp.{Eq, min}
-use core.convert.From
-use core.fmt.{Show, Writer}
-use core.marker.Copy
+use core.cmp.min
 use core.mem.replace
-use core.panic.unreachable
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use enums.{ContentType, ProtocolVersion}
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer

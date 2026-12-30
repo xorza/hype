@@ -4,15 +4,11 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
 use core.cmp.{Ordering, max}
 use core.io_error.IoError
-use core.panic.{assert, panic}
 use core.path.{is_absolute, parent}
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.{File, FileInfo, FileKind, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}

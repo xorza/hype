@@ -1,13 +1,9 @@
 //! The children of the program and their pipes, asked one way whichever the system is.
 
-use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.iter.Iterator
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.OpenMode
 use platform.child.{Pipe, Ready, Started}
 use platform.contract.{PIECE_MAX, check_path}

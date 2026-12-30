@@ -1,5 +1,3 @@
-use core.cmp.Eq
-use core.marker.Copy
 use program.ty.TyId
 use syntax.node.{NodeId, Visibility}
 use value.symbol.Symbol

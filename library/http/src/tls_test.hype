@@ -3,10 +3,6 @@
 @when(test) module
 
 use client.Client
-use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use error.HttpError
 use headers.Headers
 use length.Length

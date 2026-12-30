@@ -2,10 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/vecbuf.rs
 
-use core.alloc.Heap
 use core.cmp.min
-use core.panic.assert
-use core.vec.Vec
 
 /// Bytes that are added at the end and taken from the front, of which there are `limit` at most where a program adds them.
 /// They lie one after another, where rustls' `ChunkVecBuffer` has an allocation for each record.

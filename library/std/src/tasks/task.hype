@@ -1,6 +1,5 @@
 //! A closure that is run a turn at a time, by one thread and then another.
 
-use core.marker.Copy
 use core.ptr.dangling
 use core.sync.{Atomic, AtomicValue}
 use erased.Erased

@@ -3,12 +3,8 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.marker.Copy
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use windows.advapi32
 use windows.advapi32.RegGetValueW
 use windows.ole32.GUID

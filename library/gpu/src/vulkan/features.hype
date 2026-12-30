@@ -1,9 +1,6 @@
 //! What a device has to have, and has switched on.
 
-use core.iter.Iterator
-use core.marker.Copy
 use core.mem.size_of
-use core.panic.assert
 use platform.vulkan.{
     InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceAccelerationStructureFeaturesKHR,
     VkPhysicalDeviceFeatures, VkPhysicalDeviceFeatures2, VkPhysicalDeviceMeshShaderFeaturesEXT,

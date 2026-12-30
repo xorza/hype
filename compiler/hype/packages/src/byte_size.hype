@@ -1,13 +1,7 @@
 //! How many bytes something takes, as a person writes and reads it.
 
 use args.value.Value
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use core.number.Parse
-use core.panic.assert
-use core.string.String
 
 /// Shown in the unit of which it has the fewest, one at least, to a tenth: `1.2 GB`. Units are of 1,000, as those of disks are.
 @derive(Copy, Eq, Ord)

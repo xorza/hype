@@ -6,15 +6,10 @@ Package(
 //- src/main.hype
 // Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
 // which is the program's data.
-use core.alloc.{Alloc, Heap}
-use core.box.Box
-use core.map.Map
-use core.marker.Copy
+use core.alloc.Alloc
 use core.mem.size_of
 use core.slice.from_parts
-use core.string.String
 use core.sync.Atomic
-use core.vec.Vec
 use std.out.Out
 
 comptime LIMIT = 1000_usize

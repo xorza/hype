@@ -2,8 +2,6 @@
 
 use bit_writer.BitWriter
 use core.cmp.{max, min}
-use core.iter.Iterator
-use core.panic.assert
 use zstd.states.{Shares, State, spread}
 
 /// The most symbols that are packed so, and the most states.

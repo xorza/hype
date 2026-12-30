@@ -1,7 +1,5 @@
 //! Literals by their codes, [Huffman's](https://www.rfc-editor.org/rfc/rfc8878#section-4.2).
 
-use core.alloc.Heap
-use core.box.Box
 use core.cmp.min
 use zstd.back_bits.BackBits
 use zstd.states.{Shares, State, fill, meaning, read_shares}

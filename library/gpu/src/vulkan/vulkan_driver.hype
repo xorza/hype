@@ -1,11 +1,8 @@
 //! Vulkan 1.4, on Linux and on Windows.
 
 use commands.{DispatchArguments, Targets}
-use core.alloc.{Alloc, Heap}
-use core.box.Box
-use core.marker.Copy
+use core.alloc.Alloc
 use core.mem.{align_of, size_of}
-use core.panic.{assert, unreachable}
 use data.GpuData
 use device.{Device, SUBMITTED_MAX}
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}

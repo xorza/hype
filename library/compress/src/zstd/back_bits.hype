@@ -1,7 +1,6 @@
 //! Bits read from the last one back to the first, as zstd has all that its codes give.
 
 use copy.word_at
-use core.marker.Copy
 
 /// The next bit is the highest of `word` below the `used` ones. What is computed here wraps around: `is_right` tells what was read past the first bit.
 @derive(Copy)

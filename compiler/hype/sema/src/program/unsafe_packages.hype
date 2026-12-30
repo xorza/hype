@@ -1,7 +1,5 @@
 //! Whether a package that says that it has `unsafe` code has any.
 
-use core.iter.Iterator
-use core.vec.Vec
 use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError

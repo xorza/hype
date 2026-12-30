@@ -2,9 +2,6 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/error.rs
 
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
-use core.marker.Copy
 use std.time.Time
 
 @derive(Copy, Eq)

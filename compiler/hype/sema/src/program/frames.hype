@@ -1,10 +1,6 @@
 //! What each run that may wait keeps while it does, once every instance is made.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.map.Map
-use core.set.Set
-use core.vec.Vec
 use program.frame.Frame
 use program.instance.InstanceId
 use program.layouts.{Filled, Layouts, NO_BOUNDS}

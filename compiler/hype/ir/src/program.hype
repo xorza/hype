@@ -1,14 +1,9 @@
 use build.Builder
-use core.alloc.Heap
 use core.cmp.min
-use core.iter.{IntoIterator, Iterator}
-use core.map.Map
-use core.marker.{Copy, Sync}
+use core.iter.IntoIterator
+use core.marker.Sync
 use core.mem.replace
-use core.panic.panic
-use core.string.String
 use core.sync.{Atomic, Once}
-use core.vec.Vec
 use dump.dump
 use error.Unbuilt
 use forms.Forms

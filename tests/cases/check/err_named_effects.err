@@ -1,129 +1,129 @@
-src/main.hype:19:5: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:18:5: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
     write(1)
     ^^^^^^^^
-src/main.hype:21:5: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:20:5: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
     write{Tick}(1)
     ^^^^^^^^^^^^^^
-src/main.hype:21:11: warning: this call does not use `Tick`
+src/main.hype:20:11: warning: this call does not use `Tick`
     write{Tick}(1)
           ^^^^
-src/main.hype:22:5: error: `both` uses `{Log, Tick}`, and a call of another package's function says so before its `(`
+src/main.hype:21:5: error: `both` uses `{Log, Tick}`, and a call of another package's function says so before its `(`
     both(1)
     ^^^^^^^
-src/main.hype:23:5: error: `both` uses `{Tick}`, and a call of another package's function says so before its `(`
+src/main.hype:22:5: error: `both` uses `{Tick}`, and a call of another package's function says so before its `(`
     both{Log}(1)
     ^^^^^^^^^^^^
-src/main.hype:25:5: error: `passed` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:24:5: error: `passed` uses `{Log}`, and a call of another package's function says so before its `(`
     passed(1)
     ^^^^^^^^^
-src/main.hype:27:12: error: a call names the effect that it uses alone, as `{Fs}`
+src/main.hype:26:12: error: a call names the effect that it uses alone, as `{Fs}`
     passed{dyn Log}(1)
            ^^^^^^^
-src/main.hype:28:5: error: `File.save` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:27:5: error: `File.save` uses `{Log}`, and a call of another package's function says so before its `(`
     file.save()
     ^^^^^^^^^^^
-src/main.hype:30:5: error: `File.save` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:29:5: error: `File.save` uses `{Log}`, and a call of another package's function says so before its `(`
     File.save(file)
     ^^^^^^^^^^^^^^^
-src/main.hype:32:11: warning: this call does not use `Log`
+src/main.hype:31:11: warning: this call does not use `Log`
     quiet{Log}(1)
           ^^^
-src/main.hype:33:11: error: `Nothing` is not declared
+src/main.hype:32:11: error: `Nothing` is not declared
     write{Nothing}(1)
           ^^^^^^^
-src/main.hype:34:16: error: this effect is already in the list
+src/main.hype:33:16: error: this effect is already in the list
     write{Log, Log}(1)
                ^^^
-src/main.hype:35:11: error: expected an effect
+src/main.hype:34:11: error: expected an effect
     write{File}(1)
           ^^^^
-src/main.hype:40:14: warning: what is called says `Log` already
+src/main.hype:39:14: warning: what is called says `Log` already
     Log.line{Log}(1)
              ^^^
-src/main.hype:42:15: warning: what is called says `Log` already
+src/main.hype:41:15: warning: what is called says `Log` already
     Log.twice{Log}(1)
               ^^^
-src/main.hype:43:5: error: `Log.timed` uses `{Tick}`, and a call of another package's function says so before its `(`
+src/main.hype:42:5: error: `Log.timed` uses `{Tick}`, and a call of another package's function says so before its `(`
     Log.timed(1)
     ^^^^^^^^^^^^
-src/main.hype:45:15: warning: this call does not use `Log`
+src/main.hype:44:15: warning: this call does not use `Log`
     Log.width{Log}().drop()
               ^^^
-src/main.hype:47:5: error: `Log.line` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:46:5: error: `Log.line` uses `{Log}`, and a call of another package's function says so before its `(`
     log.line(1)
     ^^^^^^^^^^^
-src/main.hype:52:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:51:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
     held.store()
     ^^^^^^^^^^^^
-src/main.hype:54:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:53:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
     table.store()
     ^^^^^^^^^^^^^
-src/main.hype:56:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:55:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
     File(fd: 1).store()
     ^^^^^^^^^^^^^^^^^^^
-src/main.hype:58:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:57:5: error: `Saved.store` uses `{Log}`, and a call of another package's function says so before its `(`
     Saved.store(&File(fd: 1))
     ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:60:17: warning: a call within a package does not name what it uses: `Log` is left out
+src/main.hype:59:17: warning: a call within a package does not name what it uses: `Log` is left out
     Own().store{Log}()
                 ^^^
-src/main.hype:61:5: error: `Saved.stored` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:60:5: error: `Saved.stored` uses `{Log}`, and a call of another package's function says so before its `(`
     Own().stored()
     ^^^^^^^^^^^^^^
-src/main.hype:66:5: error: this `fn` uses `{Log}`, and a call of a value says so before its `(`
+src/main.hype:65:5: error: this `fn` uses `{Log}`, and a call of a value says so before its `(`
     f(1)
     ^^^^
-src/main.hype:68:5: error: this `fn` uses `{Log}`, and a call of a value says so before its `(`
+src/main.hype:67:5: error: this `fn` uses `{Log}`, and a call of a value says so before its `(`
     (job.run)(1)
     ^^^^^^^^^^^^
-src/main.hype:70:11: error: `write` uses `Log`, which its name alone does not say: a closure that calls it does
+src/main.hype:69:11: error: `write` uses `Log`, which its name alone does not say: a closure that calls it does
     given(write)
           ^^^^^
-src/main.hype:71:15: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:70:15: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
     given(|n| write(n))
               ^^^^^^^^
-src/main.hype:74:16: error: `write` uses `Log`, which its name alone does not say: a closure that calls it does
+src/main.hype:73:16: error: `write` uses `Log`, which its name alone does not say: a closure that calls it does
     let held = write
                ^^^^^
-src/main.hype:79:9: warning: a call within a package does not name what it uses: `Log` is left out
+src/main.hype:78:9: warning: a call within a package does not name what it uses: `Log` is left out
     own{Log}(1)
         ^^^
-src/main.hype:80:9: warning: this call does not use `Tick`
+src/main.hype:79:9: warning: this call does not use `Tick`
     own{Tick}(1)
         ^^^^
-src/main.hype:81:21: warning: this call does not use `Log`
+src/main.hype:80:21: warning: this call does not use `Log`
     let some = Some{Log}(1_i64)
                     ^^^
-src/main.hype:82:21: warning: this call does not use `Log`
+src/main.hype:81:21: warning: this call does not use `Log`
     let file = File{Log}(fd: 1)
                     ^^^
-src/main.hype:83:5: error: `missing` is not declared
+src/main.hype:82:5: error: `missing` is not declared
     missing{Log}(1)
     ^^^^^^^
-src/main.hype:87:27: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
+src/main.hype:86:27: error: `write` uses `{Log}`, and a call of another package's function says so before its `(`
     with Log = Silent() { write(1) }
                           ^^^^^^^^
-src/main.hype:92:5: error: `undeclared` does not declare `Log`, which `write` uses
+src/main.hype:91:5: error: `undeclared` does not declare `Log`, which `write` uses
     write(1)
     ^^^^^^^^
-src/main.hype:93:5: error: `undeclared` does not declare `Log`, which `write` uses
+src/main.hype:92:5: error: `undeclared` does not declare `Log`, which `write` uses
     write{Log}(1)
     ^^^^^^^^^^^^^
-src/main.hype:94:9: error: `hidden` is private to its module
+src/main.hype:93:9: error: `hidden` is private to its module
     Log.hidden(1)
         ^^^^^^
 far/src/far.hype:3:8: note: declared here
     fn hidden(self: &Self, n: i64)
        ^^^^^^
-src/main.hype:95:16: error: `undeclared` does not declare `Log`, which `write` uses
+src/main.hype:94:16: error: `undeclared` does not declare `Log`, which `write` uses
     let held = write
                ^^^^^
-src/main.hype:98:31: error: `Missing` is not declared
+src/main.hype:97:31: error: `Missing` is not declared
 effect Unread { fn say(self: &Missing, n: i64) }
                               ^^^^^^^
-src/main.hype:102:16: warning: what is called says `Unread` already
+src/main.hype:101:16: warning: what is called says `Unread` already
     Unread.say{Unread}(1)
                ^^^^^^
-src/main.hype:103:16: warning: this call does not use `Tick`
+src/main.hype:102:16: warning: this call does not use `Tick`
     Unread.say{Tick}(1)
                ^^^^

@@ -5,14 +5,9 @@ Package(
 //- src/main.hype
 // Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside
 // another, one that holds what ends, and one taken by a closure that is `Sync`. And a `Once`.
-use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.{Copy, Send, Sync}
+use core.marker.{Send, Sync}
 use core.ops.Destroy
-use core.string.String
 use core.sync.{Atomic, AtomicValue, Mutex, Once}
-use core.vec.Vec
 use std.out.Out
 
 fn ends<T: AtomicValue + Copy + Eq + Show>{Out}(low: T, high: T) {

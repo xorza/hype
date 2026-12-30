@@ -1,10 +1,5 @@
 //! Why the system did not do what a program asked of it.
 
-use cmp.Eq
-use convert.From
-use fmt.{Show, Writer}
-use marker.Copy
-
 @derive(Eq)
 @non_exhaustive
 export enum IoError {

@@ -1,4 +1,3 @@
-use core.marker.Copy
 use file.{File, next_multiple}
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as

@@ -2,9 +2,7 @@
 //! spaces: names, numbers, and bytes in base 16, `-` for none. An answer is bytes in base 16, or `error` where what
 //! was given is refused.
 
-use core.alloc.Heap
 use core.io_error.IoError
-use core.string.String
 use operations.answer
 use request.Request
 use std.hex

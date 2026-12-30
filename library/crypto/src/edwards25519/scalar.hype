@@ -2,9 +2,7 @@
 
 use bits.sub_64
 use byteorder.le_u64
-use core.marker.Copy
 use core.mem.Secret
-use core.panic.assert
 use edwards25519.scalar_fiat.{
     fiat_scalar_add, fiat_scalar_from_bytes, fiat_scalar_from_montgomery, fiat_scalar_mul,
     fiat_scalar_to_bytes, fiat_scalar_to_montgomery,

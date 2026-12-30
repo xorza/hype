@@ -7,10 +7,6 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/ccs.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/fragmenter.rs
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
-use core.vec.Vec
 use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
 use error.InvalidMessage
 use msgs.codec.{CodePoint, Codec, Reader, put_u16}

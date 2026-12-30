@@ -19,13 +19,9 @@ use check.reflection.variant_of_name
 use check.resolved.resolved
 use check.traits.oblige
 use collections.list_pool.{IdList, no_ids}
-use core.cmp.Eq
-use core.iter.{DoubleEndedIterator, Iterator}
-use core.marker.Copy
+use core.iter.DoubleEndedIterator
 use core.mem.replace
-use core.panic.{assert, panic}
 use core.path.name
-use core.vec.Vec
 use hir.{BindingId, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants, variants_of}
 use program.cursor.CursorSlot

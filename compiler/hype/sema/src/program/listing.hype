@@ -2,10 +2,6 @@
 //! manifest, on each package that comes from outside.
 
 use collections.bit_set.BitSet
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
-use core.vec.Vec
 use manifest.choice.Chooser
 use program.Program
 use program.package.PackageId

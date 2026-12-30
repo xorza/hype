@@ -4,14 +4,7 @@
 use build_id.of_this_compiler
 use built_program.BuiltProgram
 use collections.id.Id
-use core.alloc.Heap
-use core.convert.From
-use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
-use core.panic.panic
-use core.set.Set
-use core.string.String
-use core.vec.Vec
+use core.iter.IntoIterator
 use link.identity.ID_LEN
 use made.known_proofs.KnownProofs
 use made.records.{KeptEffect, KeptPassed, KeptProgram, KeptProof, KeptRoot, KeptRuns, KeptTest}

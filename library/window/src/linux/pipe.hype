@@ -2,14 +2,9 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
-use core.cmp.Eq
-use core.marker.Copy
 use core.ops.Destroy
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use platform.linux.system
 
 /// How many bytes go through a pipe in one turn of the loop, which is as many as Linux keeps in one.

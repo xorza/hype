@@ -2,8 +2,6 @@
 //! when a socket has something to read or room to write.
 
 use clock.Duration
-use core.convert.From
-use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use net.address.Address

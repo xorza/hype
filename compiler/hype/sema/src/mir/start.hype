@@ -1,8 +1,5 @@
 //! The bodies that a run starts at, which no source holds.
 
-use core.iter.Iterator
-use core.panic.panic
-use core.vec.Vec
 use hir.Borrow
 use mir.{Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Terminator}
 use mir.body_builder.BodyBuilder

@@ -3,7 +3,6 @@ Package(
     name: "corpus.results_in_memory",
 )
 //- src/main.hype
-use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

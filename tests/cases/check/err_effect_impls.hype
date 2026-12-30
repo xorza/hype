@@ -3,11 +3,8 @@ Package(name: "corpus.err_effect_impls")
 //- src/main.hype
 // An implementation asks other effects through what it keeps alone, its `impl` names them, and whoever puts it
 // in force says that they are used.
-use core.alloc.Heap
-use core.box.Box
 use core.marker.{Send, Sync}
 use core.sync.Mutex
-use core.vec.Vec
 
 effect Fs { fn put(self: &Self, n: i64) -> i64 }
 

@@ -1,8 +1,5 @@
 //! Which compiler this one is.
 
-use core.alloc.Heap
-use core.panic.assert
-use core.vec.Vec
 use link.build_id.build_id
 use link.identity.ID_LEN
 use std.env.Env

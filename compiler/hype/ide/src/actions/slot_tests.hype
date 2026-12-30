@@ -3,11 +3,6 @@
 @when(test) module
 
 use actions.slot.{Parents, Slot}
-use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text

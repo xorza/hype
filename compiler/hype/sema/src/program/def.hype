@@ -1,8 +1,4 @@
 use collections.id.Id
-use core.cmp.Eq
-use core.fmt.Show
-use core.marker.Copy
-use core.panic.panic
 use program.impl_block.ImplId
 use program.module.ModuleId
 use syntax.ast.Ast

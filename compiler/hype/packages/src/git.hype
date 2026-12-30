@@ -2,15 +2,8 @@
 //! nothing a repository holds is run or written out as a file.
 
 use child.end
-use core.alloc.Heap
-use core.cmp.Eq
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.Copy
 use core.number.Parse
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 use load_error.LoadError
 use manifest.content_list.ContentFile
 use manifest.portable_name.PortableNames

@@ -1,8 +1,4 @@
 use collections.id.{Id, Run}
-use core.cmp.Eq
-use core.map.Map
-use core.marker.Copy
-use core.panic.panic
 use manifest.choice.Chooser
 use manifest.package.Manifest
 use manifest.root_rules.RootRules

@@ -1,15 +1,8 @@
 //! A run of tests, each in a process of its own.
 
 use case_search.SMALLER_S
-use core.alloc.Heap
-use core.cmp.{Eq, Ord}
 use core.io_error.IoError
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
 use core.sync.{Atomic, Mutex}
-use core.vec.Vec
 use failed_case.CaseTest
 use outcome.Outcome
 use package_tests.{PackageTest, PackageTests, TestLabel}

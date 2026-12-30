@@ -4,7 +4,6 @@ Package(
 )
 //- src/main.hype
 // What a program keeps lies in a folder of one name, where no system reads two.
-use core.alloc.Heap
 use std.env.Env
 use std.folder.Folder
 

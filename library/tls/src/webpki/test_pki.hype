@@ -3,12 +3,7 @@
 @when(test) module
 
 use certified_key.CertifiedKey
-use core.alloc.Heap
 use core.cmp.min
-use core.fmt.Show
-use core.panic.panic
-use core.string.String
-use core.vec.Vec
 use crypto.ecdsa.{Curve, PrivateKey}
 use crypto.hash_name.HashName
 use crypto.sha256

@@ -2,8 +2,6 @@
 Package(name: "corpus.err_closure_at_wrong_place")
 //- src/main.hype
 // What a closure leaves unsaid is not told of where the type of its place is wrong: that may have said it.
-use core.box.Box
-use core.alloc.Heap
 fn says(n: i32) { }
 fn a(heap: Heap) { let f: Box<Nope> = Box.new(heap, |n| says(n)) }
 fn b(heap: Heap) { let f: Box<Option(i32)> = Box.new(heap, |n| says(n)) }

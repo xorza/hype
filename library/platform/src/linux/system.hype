@@ -2,7 +2,6 @@
 
 @when(target.os == Os.Linux) module
 
-use core.marker.Copy
 use core.{slice, target}
 use core.target.Os
 

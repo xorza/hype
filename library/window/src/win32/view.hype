@@ -2,14 +2,9 @@
 
 @when(target.os == Os.Windows) module
 
-use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.Copy
-use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use core.vec.Vec
 use event.Event
 use platform.surface.Pixels
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW

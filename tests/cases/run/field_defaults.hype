@@ -22,16 +22,9 @@ export struct Options {
 fn twice(n: i32) -> i32 {
     n * 2
 }
-
-use core.fmt.Show
-use core.marker.Copy
 //- src/main.hype
-use core.alloc.Heap
-use core.fmt.Show
 use core.mem.size_of
-use core.string.String
 use core.sync.Mutex
-use core.vec.Vec
 use options.{Mode, Options}
 use std.out.Out
 

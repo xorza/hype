@@ -1,17 +1,12 @@
 //! A network in memory, which every address and every path is of: what one socket sends to another is on its way until
 //! `post` has asked chance when it comes. Nothing here waits, which is for `WorldNet` to do.
 
-use core.alloc.Heap
-use core.box.Box
-use core.cmp.{Eq, max, min}
+use core.cmp.{max, min}
 use core.deque.Deque
-use core.marker.{Copy, Send}
+use core.marker.Send
 use core.mem.replace
 use core.number.Parse
-use core.panic.{assert, panic}
 use core.ptr.dangling
-use core.string.String
-use core.vec.Vec
 use net.address.{Address, Ip}
 use net.names.{LOCAL, is_local, is_name}
 use net.names.addresses.Addresses

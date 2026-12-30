@@ -122,8 +122,7 @@ fn the_library_is_checked_as_it_is_reached() {
 /// that is found as an instance is made. All that it calls and makes is generated with it.
 #[test]
 fn a_callback_of_the_library_is_generated() {
-    let std = b"use core.panic.assert
-
+    let std = b"\
 export trait Starts { fn start(self: &Self) }
 
 export struct System { }

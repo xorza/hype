@@ -7,7 +7,6 @@ use aarch64.inst.{BinaryOp, Cond, Inst, LogicalOp, Mask, MulAddOp, cmp_imm, mov}
 use aarch64.reg.{SP, X0, X1, X10, X11, X14, X19, X2, X20, X3, X4, X6, X8, X9, ZR}
 use code.Label
 use collections.id.Id
-use core.panic.panic
 use extension.Extension
 use machine.{Machine, Mem}
 use names.{Named, Names}

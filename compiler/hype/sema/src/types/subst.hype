@@ -1,7 +1,5 @@
 //! A generic type with its arguments put in for its parameters.
 
-use core.panic.panic
-use core.vec.Vec
 use program.Program
 use program.comptime_value.Comptime
 use program.goal.Bounds

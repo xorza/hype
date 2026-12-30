@@ -1,9 +1,6 @@
 //! One request and its answer, over a connection of either version.
 
 use answer_head.AnswerHead
-use core.alloc.Heap
-use core.marker.Copy
-use core.vec.Vec
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux

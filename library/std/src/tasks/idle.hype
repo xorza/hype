@@ -2,10 +2,6 @@
 //! a worker by its number alone, so a test drives it with no thread. The lock of the scheduler's is held for each
 //! call.
 
-use core.cmp.Eq
-use core.marker.Copy
-use core.panic.{assert, panic, unreachable}
-
 @derive(Copy, Eq)
 pub enum Standing {
     /// No thread runs it yet.

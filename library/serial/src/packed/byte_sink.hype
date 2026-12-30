@@ -1,10 +1,8 @@
 //! Values that are written as bytes.
 
 use byte_buffer.ByteBuffer
-use core.alloc.Heap
 use core.cmp.max
 use core.mem.replace
-use core.vec.Vec
 use lists.Lists
 use name.Name
 use number_bytes.zigzag

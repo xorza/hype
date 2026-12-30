@@ -1,11 +1,8 @@
 //! What is read to its end.
 
-use core.alloc.{Alloc, Heap}
+use core.alloc.Alloc
 use core.cmp.{max, min}
 use core.io_error.IoError
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
 
 /// How much more room the list takes the first time it is full, which doubles each time up to the last.
 comptime MORE_MIN = 4096_usize

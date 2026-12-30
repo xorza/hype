@@ -3,16 +3,12 @@
 
 @when(target.os == Os.Linux) module
 
-use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
 use core.iter.DoubleEndedIterator
-use core.panic.{assert, panic}
 use core.ptr.from_address
-use core.string.String
 use core.target
 use core.target.Os
-use core.vec.Vec
 use fs.{FileInfo, Fs, NotUtf8Name}
 use fs.tests.make_empty
 use intrinsics.{
