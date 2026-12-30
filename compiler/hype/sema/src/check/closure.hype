@@ -130,7 +130,7 @@ local fn closure(
         },
     }
     let first = checker.body.hir.bindings.len()
-    let told = checker.names.program.told.errors().len()
+    let told = checker.names.program.told.count_here()
     let first_expr = checker.body.hir.exprs.len()
     let outer = enter_closure(
         checker,
@@ -182,7 +182,7 @@ local fn closure(
     }
     let params = Run.new(first, checker.body.hir.bindings.len())
     let stmts = take_apart(checker, taken_apart.move())
-    let is_taken_wrong = checker.names.program.told.errors().len() > told
+    let is_taken_wrong = checker.names.program.told.count_here() > told
     checker.walk.pat_names.truncate(names)
     let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
     mut root = checker.expr(body, expect)
@@ -209,7 +209,7 @@ local fn closure(
     }
     if stated is Some(taken) {
         let crossings = checker.body.pending.crossings.len()
-        let is_broken = checker.names.program.told.errors().len() > told ||
+        let is_broken = checker.names.program.told.count_here() > told ||
             has_error(checker, Run.new(first_expr, checker.body.hir.exprs.len()))
         let value = closure_value(checker, node, taken, frame.move(), params, root)
         if is_broken {

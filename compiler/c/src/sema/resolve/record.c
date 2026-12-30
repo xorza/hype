@@ -84,14 +84,16 @@ static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, co
         return false;
     }
     const char *name = token_text(c->syntax, id->first);
-    const bool named = id->kind != N_NAME || check_name(c->syntax, id->first, name);
+    if (id->kind == N_NAME && !check_name(c->syntax, id->first, name)) {
+        return false;
+    }
     c->exposure = exposed_by(c->module, d, visibility);
     c->field = required(d, R_TY);
     const Type type = field_type(c, &fields->members[fields->count]);
     const size_t i = fields->count++;
     fields->members[i] =
         (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
-    return named;
+    return true;
 }
 // Gives whether what they are is known.
 static bool declared_fields(Checker *c, DerivedFields *fields, const Node *of, Tag visibility) {
@@ -128,7 +130,7 @@ static void set_field_type(Checker *c, Record *record, Member *member, Type type
     }
 }
 // Reads the field that `it` declares, whose default is `fallback`. Whether it is one: what is wrong
-// with its type alone leaves it there.
+// with its type alone leaves it there, but in one type of a struct with a `comptime` block.
 static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
                        Constant *fallback) {
     Checker *c = &declaration->checker;
@@ -205,7 +207,7 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
         }
         member->fallback = fallback;
     }
-    return true;
+    return !record->derived || member->type.kind != UNKNOWN;
 }
 static void read_fields(Declaration *declaration, Variant *variant, const Node *members) {
     Checker *c = &declaration->checker;
@@ -751,8 +753,14 @@ void derived_fields(Record *record) {
     const Item *item = record->item;
     Module *m = item->module;
     const Type type = record_type(record);
-    if (depends_on_arguments(type)) {
+    if (record->invalid_fields || depends_on_arguments(type)) {
         return;
+    }
+    for (size_t i = 0; i < record->derived->count; ++i) {
+        if (record->derived->members[i].type.kind == UNKNOWN) {
+            record->invalid_fields = true;
+            return;
+        }
     }
     Function *context = NEW(m->syntax->arena, Function, 1);
     *context = (Function){.module = m,
@@ -769,7 +777,6 @@ void derived_fields(Record *record) {
                  .generics = record->generics,
                  .function = context};
     const size_t first = m->syntax->problem_count;
-    const size_t errors = m->syntax->error_count;
     Declaration declaration = {.checker = c,
                                .record = record,
                                .type = type,
@@ -777,7 +784,4 @@ void derived_fields(Record *record) {
     read_fields(&declaration, NULL, child(item->node, R_MEMBERS));
     check_layout_fields(&c, record);
     note_instance(context, first);
-    if (errors != m->syntax->error_count) {
-        record->invalid_fields = true;
-    }
 }

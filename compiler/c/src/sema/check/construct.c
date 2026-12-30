@@ -34,23 +34,24 @@ bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
     }
     return true;
 }
-const Member *find_member(Checker *c, Type type, const Token *at) {
+FoundMember find_member(Checker *c, Type type, const Token *at) {
     const char *name = token_text(c->syntax, at);
     if (is_closure(type)) {
         diagnose(c->syntax,
                  (Problem){.span = at->span,
                            .text = combine(c->arena, "a closure has no field `", name, "`")});
-        return NULL;
+        return (FoundMember){0};
     }
     // Which it has is known before each is read.
     if (record_if_any(type) && record_of(type)->invalid_fields &&
         record_of(type)->state != READING) {
-        return NULL;
+        return (FoundMember){0};
     }
     const Member *field = member_of(type, name);
+    bool is_seen = field != NULL;
     if (field && field->declaration) {
         note_use(c->module, at, named_record(type)->item->module, field->at, field->name);
-        check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
+        is_seen = check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
                                  ? combine(c->arena, type.name, " has no field `", "")
@@ -58,7 +59,7 @@ const Member *find_member(Checker *c, Type type, const Token *at) {
         diagnose(c->syntax,
                  (Problem){.span = at->span, .text = combine(c->arena, prefix, name, "`")});
     }
-    return field;
+    return (FoundMember){.member = field, .is_seen = is_seen};
 }
 const char *field_name(Checker *c, const Node *n) {
     if (n->kind == N_FIELD_VALUE) {
@@ -257,26 +258,24 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
         g = record->generics;
     }
-    if (record->derived) {
+    if (record->derived && !record->invalid_fields) {
         infer(g, type, want);
         if (!inferred(g)) {
             check_error(c, n,
                         combine(c->arena, "which fields `",
                                 instance_name(c->arena, record->item->name, g),
                                 "` has is known once each of its arguments is"));
-            value->type = unknown_type();
-            return value;
+            return wrong_value(c, n);
         }
         type = record_instance(c->arena, record->item->value.record, g);
         value->type = type;
         record = whole_record(type);
         if (!known_fields(c, n, type)) {
-            value->type = unknown_type();
-            return value;
+            return wrong_value(c, n);
         }
     }
     if (!known_fields_of(record) && !variant) {
-        for (const Node *arg = written; arg; arg = arg->next) {
+        for (const Node *arg = record->derived ? NULL : written; arg; arg = arg->next) {
             if (arg->kind != N_COMPTIME && arg->kind != N_LABELED && arg->kind != N_FIELD_VALUE &&
                 arg->kind != N_REST) {
                 (void)field_name(c, arg);
@@ -323,7 +322,8 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
             }
             continue;
         }
-        const Type expected = substitute(c->arena, g, field->type);
+        const Type expected =
+            written_field.is_seen ? substitute(c->arena, g, field->type) : unknown_type();
         const Expect usage = expected.kind == UNKNOWN ? INVALID_GIVEN : GIVEN;
         if (seen[field->index - start] && seen[field->index - start] <= it.prefix) {
             duplicate_field(

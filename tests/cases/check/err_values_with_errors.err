@@ -409,34 +409,40 @@ src/moved.hype:13:19: error: expected `i32`, found `Row<_>`
 src/moved.hype:15:14: error: `Row<_>` is not copyable: `.move()` gives it away
  let bytes = row }
              ^^^
-src/moved.hype:17:14: error: `Row<_>` is not copyable: `.move()` gives it away
+src/moved.hype:17:2: error: `bytes` is not declared
+ bytes = row }
+ ^^^^^
+src/moved.hype:17:10: error: `Row<_>` is not copyable: `.move()` gives it away
+ bytes = row }
+         ^^^
+src/moved.hype:19:14: error: `Row<_>` is not copyable: `.move()` gives it away
  let bytes = row
              ^^^
-src/moved.hype:19:39: error: this is behind a reference, and what is not copyable is not moved out of one
+src/moved.hype:21:39: error: this is behind a reference, and what is not copyable is not moved out of one
 fn g(r: &Held<Row<u8>>) { let bytes = r.it }
                                       ^^^^
-src/moved.hype:21:2: error: `missing` is not declared
+src/moved.hype:23:2: error: `missing` is not declared
  missing(row) }
  ^^^^^^^
-src/moved.hype:23:2: error: `missing` is not declared
+src/moved.hype:25:2: error: `missing` is not declared
  missing(&row).foo }
  ^^^^^^^
-src/moved.hype:28:7: error: `Row<u8>` is not copyable: `.move()` gives it away
+src/moved.hype:30:7: error: `Row<u8>` is not copyable: `.move()` gives it away
  take(row) }
       ^^^
-src/moved.hype:29:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/moved.hype:31:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn l() { let row = Row(a: Some(1))
                                ^
-src/moved.hype:31:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/moved.hype:33:32: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn m() { let row = Row(a: Some(1))
                                ^
-src/moved.hype:33:11: error: `Missing` is not declared
+src/moved.hype:35:11: error: `Missing` is not declared
 fn n() -> Missing { let row = Row(a: None)
           ^^^^^^^
-src/moved.hype:36:9: error: `Missing` is not declared
+src/moved.hype:38:9: error: `Missing` is not declared
  let r: Missing = row }
         ^^^^^^^
-src/moved.hype:36:19: error: `Row<u8>` is not copyable: `.move()` gives it away
+src/moved.hype:38:19: error: `Row<u8>` is not copyable: `.move()` gives it away
  let r: Missing = row }
                   ^^^
 src/numbers.hype:2:24: error: expected `bool`, found `u8`
@@ -490,16 +496,22 @@ fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
 src/numbers.hype:12:37: error: this number does not fit `i8`
 fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
                                     ^^^^^^
-src/numbers.hype:13:27: error: expected `u8`, found `i8`
+src/numbers.hype:13:17: error: `missing` is not declared
+fn k2() { match missing { 256 => { }, 256_i8 => { }, _ => { } } }
+                ^^^^^^^
+src/numbers.hype:13:39: error: this number does not fit `i8`
+fn k2() { match missing { 256 => { }, 256_i8 => { }, _ => { } } }
+                                      ^^^^^^
+src/numbers.hype:14:27: error: expected `u8`, found `i8`
 fn l(x: u8) { let y = x + 300_i8 }
                           ^^^^^^
-src/numbers.hype:13:27: error: this number does not fit `i8`
+src/numbers.hype:14:27: error: this number does not fit `i8`
 fn l(x: u8) { let y = x + 300_i8 }
                           ^^^^^^
-src/numbers.hype:14:23: error: `missing` is not declared
+src/numbers.hype:15:23: error: `missing` is not declared
 fn m(x: u8) { let y = missing + 300_i8 }
                       ^^^^^^^
-src/numbers.hype:14:33: error: this number does not fit `i8`
+src/numbers.hype:15:33: error: this number does not fit `i8`
 fn m(x: u8) { let y = missing + 300_i8 }
                                 ^^^^^^
 src/operands.hype:3:32: error: `S` does not implement `AddAssign<{integer}>`

@@ -1168,7 +1168,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         }
         Cleanup *saved = b->cleanup;
         unwind(b, NULL, expr);
-        emit(b, (Instruction){.kind = RET});
+        emit(b, (Instruction){.kind = RET, .at = expr});
         b->cleanup = saved;
         dead_block(b);
         break;

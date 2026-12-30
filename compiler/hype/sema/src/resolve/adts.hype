@@ -99,8 +99,7 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Reporte
         .Pending => { },
     }
     resolver.program.defs.struct_fields[def] = Lazy.Running
-    let scope = Scope.of_def(resolver.program, def)
-    let fields = resolver.away(scope.move(), |resolver| { read_fields(resolver, def) })
+    let fields = resolver.read_of(def, |resolver| { read_fields(resolver, def) })
     resolver.program.defs.struct_fields[def] = Lazy.Done(fields)
     note_value_fields(resolver.program, def)
     fields
@@ -120,8 +119,7 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Reporte
         .Pending => { },
     }
     resolver.program.defs.enum_variants[def] = Lazy.Running
-    let scope = Scope.of_def(resolver.program, def)
-    let variants = resolver.away(scope.move(), |resolver| { read_variants(resolver, def) })
+    let variants = resolver.read_of(def, |resolver| { read_variants(resolver, def) })
     resolver.program.defs.enum_variants[def] = Lazy.Done(variants)
     note_value_fields(resolver.program, def)
     variants

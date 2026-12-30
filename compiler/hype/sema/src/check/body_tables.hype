@@ -20,9 +20,15 @@ pub struct BodyStart {
 impl BodyStart {
     pub fn of(program: &Program) -> BodyStart {
         BodyStart(
-            error_count: program.told.errors().len(),
+            error_count: program.told.count_here(),
             dyn_count: program.traits.dyns_written.len(),
         )
+    }
+
+    /// Whether something wrong with `def` was told since: with its body, or with its declaration, whenever that
+    /// was read.
+    pub fn has_told(self: Self, program: &Program, def: DefId) -> bool {
+        program.told.count_here() != self.error_count || program.defs.misstated.contains(&def)
     }
 }
 

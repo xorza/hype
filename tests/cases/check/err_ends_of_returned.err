@@ -1,0 +1,84 @@
+src/main.hype:3:23: error: the result refers to `t`, which ends with the call
+    if t > 1 { return &t }
+                      ^^
+src/main.hype:3:24: note: it ends here
+    if t > 1 { return &t }
+                       ^
+src/main.hype:4:5: error: the result refers to `t`, which ends with the call
+    &t
+    ^^
+src/main.hype:5:1: note: it ends here
+}
+^
+src/main.hype:7:23: error: the result refers to `t`, which ends with the call
+    if t > 1 { return &t }
+                      ^^
+src/main.hype:7:24: note: it ends here
+    if t > 1 { return &t }
+                       ^
+src/main.hype:8:5: error: the result refers to `t`, which ends with the call
+    &t
+    ^^
+src/main.hype:9:1: note: it ends here
+}
+^
+src/main.hype:12:23: error: the result refers to `t`, which ends with the call
+    if t > 1 { return &t }
+                      ^^
+src/main.hype:12:24: note: it ends here
+    if t > 1 { return &t }
+                       ^
+src/main.hype:13:5: error: the result refers to `t`, which ends with the call
+    &t
+    ^^
+src/main.hype:14:1: note: it ends here
+}
+^
+src/main.hype:16:25: error: the result refers to `t.a`, which ends with the call
+    if t.a > 1 { return &t.a }
+                        ^^^^
+src/main.hype:16:28: note: it ends here
+    if t.a > 1 { return &t.a }
+                           ^
+src/main.hype:17:5: error: the result refers to `t.a`, which ends with the call
+    &t.a
+    ^^^^
+src/main.hype:18:1: note: it ends here
+}
+^
+src/main.hype:24:41: error: the result refers to `v.x`, which ends with the call
+    if v.x > 1.0 { return Lent<Vec2>(x: &v.x, y: &v.y) }
+                                        ^^^^
+src/main.hype:24:54: note: it ends here
+    if v.x > 1.0 { return Lent<Vec2>(x: &v.x, y: &v.y) }
+                                                     ^
+src/main.hype:25:19: error: the result refers to `t.x`, which ends with the call
+    Lent<Vec2>(x: &t.x, y: &v.y)
+                  ^^^^
+src/main.hype:26:1: note: it ends here
+}
+^
+src/main.hype:25:28: error: the result refers to `v.y`, which ends with the call
+    Lent<Vec2>(x: &t.x, y: &v.y)
+                           ^^^^
+src/main.hype:26:1: note: it ends here
+}
+^
+src/main.hype:29:34: error: the result refers to `v.x`, which ends with the call
+    if v.x > 1.0 { return Two(x: &v.x, y: &v.y) }
+                                 ^^^^
+src/main.hype:29:47: note: it ends here
+    if v.x > 1.0 { return Two(x: &v.x, y: &v.y) }
+                                              ^
+src/main.hype:30:12: error: the result refers to `t.x`, which ends with the call
+    Two(x: &t.x, y: &v.y)
+           ^^^^
+src/main.hype:31:1: note: it ends here
+}
+^
+src/main.hype:30:21: error: the result refers to `v.y`, which ends with the call
+    Two(x: &t.x, y: &v.y)
+                    ^^^^
+src/main.hype:31:1: note: it ends here
+}
+^

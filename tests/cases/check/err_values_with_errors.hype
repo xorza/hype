@@ -29,6 +29,7 @@ fn h() { let x: Option<bool> = 256_u8 }
 fn i() -> Option<u8> { 256 }
 fn j() -> Option<bool> { 256_u8 }
 fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
+fn k2() { match missing { 256 => { }, 256_i8 => { }, _ => { } } }
 fn l(x: u8) { let y = x + 300_i8 }
 fn m(x: u8) { let y = missing + 300_i8 }
 //- src/unstated.hype
@@ -92,6 +93,8 @@ fn d() { let row = Row(a: None)
  let bytes: i32 = row }
 fn e() { let row = Row(a: None)
  let bytes = row }
+fn e2() { let row = Row(a: None)
+ bytes = row }
 fn f() { let row = Row(a: None)
  let bytes = row
  let x: Row<u8> = row.move() }

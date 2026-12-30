@@ -18,6 +18,8 @@ use source.location.Location
 /// What the check tells, but for what is wrong with the syntax, which each tree holds.
 pub struct Told {
     errors: Vec<SemaError>,
+    /// How many of the errors are of what was read elsewhere, as what was being checked asked for it.
+    elsewhere_count: usize,
     warnings: Vec<Warning>,
     /// The errors of each instance that has any, one inside another before it.
     of_instances: Vec<InstanceErrors>,
@@ -39,6 +41,7 @@ impl Told {
     pub fn new(heap: Heap) -> Told {
         Told(
             errors: Vec.new(heap),
+            elsewhere_count: 0,
             warnings: Vec.new(heap),
             of_instances: Vec.new(heap),
             owes_error: false,
@@ -76,6 +79,17 @@ impl Told {
 
     pub fn errors(self: &Self) -> &[SemaError] {
         self.errors.as_slice()
+    }
+
+    /// How many of the errors are not of a declaration that was read as another part asked for it. By this what is wrong
+    /// with a body is told from the rest: which body is the first to ask is a matter of order.
+    pub fn count_here(self: &Self) -> usize {
+        self.errors.len() - self.elsewhere_count
+    }
+
+    /// Counts what was told since there were `start` [here](Self.count_here) as told of something else.
+    pub fn leave_elsewhere(self: &mut Self, start: usize) {
+        self.elsewhere_count += self.count_here() - start
     }
 
     pub fn warnings(self: &Self) -> &[Warning] {

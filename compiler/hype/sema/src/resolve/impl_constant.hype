@@ -21,7 +21,7 @@ use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
-use resolve.scope.{Scope, TooEarly}
+use resolve.scope.TooEarly
 use resolve.type_names.head
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
@@ -30,8 +30,7 @@ use syntax.token.TokenId
 /// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
 /// what a function of none returns, where it states one.
 pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
-    let scope = Scope.of_def(resolver.program, def)
-    let signature = resolver.away(scope.move(), |resolver| { read_stated(resolver, def) })
+    let signature = resolver.read_of(def, |resolver| { read_stated(resolver, def) })
     if signature is Some(signature) {
         resolver.program.defs.signatures[def] = Lazy.Done(signature)
     }

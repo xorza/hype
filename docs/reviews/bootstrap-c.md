@@ -345,6 +345,7 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 - [ ] **run** `machine/interpret.c:675`: an `extern fn` taken as a value, reached by a comptime value and not run, is told by Hype alone. The walk looks at `FUNCTION_REF`.
 - [ ] `instance.c:601`: an instance is a copy of its declaration with 14 fields cleared by hand, and some 20 not. A literal that names what it takes.
 - [ ] The state of one body's check (`variables`, `inferred`, `obligations`, `turn_count`) goes from `Function` to a struct on the stack of the check.
+- [ ] **run** `let x: Hang<Of> = loop { }`, where `Of` is no type and `comptime if hangs<T>()` asks the fields of `Hang<T>`: Hype alone tells of the circle.
 - [ ] `check/circle.c`: how a value went wrong is spread over ten flags. One `state`, and one pointer to where it was told.
 - [ ] **open** Whether both count the same near 262,144 instances: a program at the limit settles it.
 

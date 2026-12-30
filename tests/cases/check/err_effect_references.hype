@@ -135,3 +135,11 @@ impl File {
 
     pub fn close{Fs}(self: Self) -> i64 { self.fs.close(self.number) }
 }
+
+// One whose operation takes `self` by value ends it, so nothing refers to one.
+effect Ends {
+    fn end(self: Self)
+    fn look(self: &Self)
+}
+fn ended(s: &dyn Ends) { s.look() }
+fn ends{Ends}() { let a = Ends }

@@ -1,0 +1,71 @@
+src/main.hype:2:19: error: `Missing` is not declared
+struct Wrong { x: Missing }
+                  ^^^^^^^
+src/main.hype:5:49: error: a `comptime for` goes through the `fields` or the `variants` of a type
+struct Loop<T> { dirty: bool, comptime for f in Missing.fields { f.name: f.type } }
+                                                ^^^^^^^^^^^^^^
+src/main.hype:6:48: error: `Missing` is not declared
+struct Condition<T> { dirty: bool, comptime if Missing { a: i32 } }
+                                               ^^^^^^^
+note: found in the instance `Condition<V>`
+src/main.hype:7:26: error: `Missing` is not declared
+struct Typed<T> { dirty: Missing, comptime for f in T.fields { f.name: f.type } }
+                         ^^^^^^^
+src/main.hype:8:59: error: the field `dirty` is declared twice
+struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                                                          ^^^^^^
+src/main.hype:8:17: note: the first is here
+struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                ^^^^^
+note: found in the instance `Net<(dirty: bool)>`
+src/main.hype:14:13: error: which fields `Condition<_>` has is known once each of its arguments is
+    let b = Condition(dirty: true)
+            ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:13: error: which fields `Typed<_>` has is known once each of its arguments is
+    let c = Typed(dirty: true)
+            ^^^^^^^^^^^^^^^^^^
+src/main.hype:26:13: error: which fields `Net<_>` has is known once each of its arguments is
+    let a = Net(dirty: missing, x: 1.0)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:26:24: error: `missing` is not declared
+    let a = Net(dirty: missing, x: 1.0)
+                       ^^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:27:13: error: which fields `Net<_>` has is known once each of its arguments is
+    let b = Net(dirty:, x: absent, 3)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:27:17: error: `dirty` is not declared
+    let b = Net(dirty:, x: absent, 3)
+                ^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:27:28: error: `absent` is not declared
+    let b = Net(dirty:, x: absent, 3)
+                           ^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:28:27: error: `missing` is not declared
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
+                          ^^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:28:73: error: `absent` is not declared
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
+                                                                        ^^^^^^
+src/main.hype:34:13: note: found in the instance `alone<V>`
+fn main() { alone(&V(x: 1)) }
+            ^^^^^^^^^^^^^^^
+src/main.hype:32:25: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn unsized(x: Slots<(a: Str)>) -> &Str { x.a.value }
+                        ^^^

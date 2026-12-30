@@ -109,7 +109,7 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
                               "a variant of one field is written without its name, as `Some(x)`"});
             return (NamedField){0};
         }
-        return (NamedField){.field = &record_of(type)->members[variant->start]};
+        return (NamedField){.field = &record_of(type)->members[variant->start], .is_seen = true};
     }
     const char *name = field_name(c, arg);
     if (!name) {
@@ -119,17 +119,18 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
         if (arg->kind == N_FIELD_VALUE) {
             const Member *m = member_of(type, name);
             if (m) {
-                if (m->declaration) {
+                const bool is_seen =
+                    !m->declaration ||
                     check_field_visibility(c, type, m, span_of(required(arg, R_NAME)),
                                            IMPLICIT_FIELD);
-                }
-                return (NamedField){.field = m, .named = true};
+                return (NamedField){.field = m, .is_seen = is_seen, .named = true};
             }
             const char *start = combine(c->arena, "`", declared_name(type), "` has no field `");
             check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
             return (NamedField){.named = true};
         }
-        return (NamedField){.field = find_member(c, type, token_of(arg, R_NAME)), .named = true};
+        const FoundMember found = find_member(c, type, token_of(arg, R_NAME));
+        return (NamedField){.field = found.member, .is_seen = found.is_seen, .named = true};
     }
     const Token *label = arg->kind == N_LABELED ? token_of(arg, R_NAME) : arg->first;
     const Member *member = variant_field(record_if_any(type), variant, name);
@@ -141,5 +142,5 @@ NamedField named_field(Checker *c, Constructor ctor, const Node *arg) {
         diagnose(c->syntax,
                  (Problem){.span = label->span, .text = combine(c->arena, prefix, name, "`")});
     }
-    return (NamedField){.field = member, .named = true};
+    return (NamedField){.field = member, .is_seen = member != NULL, .named = true};
 }

@@ -1,0 +1,37 @@
+//- package.hon
+Package(name: "corpus.err_wrong_derived_structs")
+//- src/main.hype
+struct V { x: i32 }
+struct Wrong { x: Missing }
+
+// A loop over nothing leaves the fields unknown, and a wrong condition or type does not.
+struct Loop<T> { dirty: bool, comptime for f in Missing.fields { f.name: f.type } }
+struct Condition<T> { dirty: bool, comptime if Missing { a: i32 } }
+struct Typed<T> { dirty: Missing, comptime for f in T.fields { f.name: f.type } }
+struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Slot<T> { value: T }
+struct Slots<T> { comptime for f in T.fields { f.name: Slot<f.type> } }
+
+fn left_open() {
+    let a = Loop(dirty: true)
+    let b = Condition(dirty: true)
+    let c = Typed(dirty: true)
+}
+fn taken(a: Loop<V>, b: Condition<V>, c: Typed<V>, d: Net<Wrong>, e: Net<(dirty: bool)>) {
+    let x = a.nothing
+    let y = c.nothing
+    let z = d.nothing
+    let w = e.nothing
+}
+
+// What is written in a value that is wrong is checked all the same.
+fn alone<T>(t: &T) {
+    let a = Net(dirty: missing, x: 1.0)
+    let b = Net(dirty:, x: absent, 3)
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
+}
+
+// A field of a type with no size is one all the same.
+fn unsized(x: Slots<(a: Str)>) -> &Str { x.a.value }
+
+fn main() { alone(&V(x: 1)) }

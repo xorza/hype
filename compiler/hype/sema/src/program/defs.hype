@@ -7,6 +7,7 @@ use core.map.Map
 use core.marker.Copy
 use core.ops.{Index, IndexMut}
 use core.panic.assert
+use core.set.Set
 use core.vec.Vec
 use program.body_state.BodyState
 use program.comptime_value.Comptime
@@ -33,6 +34,8 @@ export struct Defs {
     pub bounds: SideTable<Def, Run>,
     /// What each function's declaration states, read when first asked for.
     export signatures: SideTable<Def, Lazy<Signature>>,
+    /// The definitions whose own declaration something is wrong with, told as it was read.
+    pub misstated: Set<DefId>,
     /// Each struct's run of `fields`, read when first asked for.
     pub struct_fields: SideTable<Def, Lazy<Run>>,
     /// Each enum's run of `variants`, read when first asked for.
@@ -87,6 +90,7 @@ impl Defs {
             generics: SideTable.new(heap),
             bounds: SideTable.new(heap),
             signatures: SideTable.new(heap),
+            misstated: Set.new(heap),
             struct_fields: SideTable.new(heap),
             enum_variants: SideTable.new(heap),
             bodies: SideTable.new(heap),

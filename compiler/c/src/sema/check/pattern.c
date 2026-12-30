@@ -281,6 +281,10 @@ static const Item *pattern_item(Checker *c, const Node *id) {
 }
 static Expr *patterns_alone(Pattern p, const Node *n) {
     const Type error = {.name = "?"};
+    if (n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY) {
+        // Its suffix is held to all the same.
+        return infer_expression(p.c, n, error, INVALID_HINT);
+    }
     p.via = UNKNOWN;
     Expr *recovery = make_expr(p.c, n, WILD, error, NULL);
     Expr **tail = &recovery->first;
@@ -347,7 +351,9 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
             continue;
         }
         const Node *value = field->kind == N_LABELED ? required(field, R_VALUE) : field;
-        const Type held = p.never ? matched : resolve_type(c->arena, m->type);
+        const Type held = p.never         ? matched
+                          : found.is_seen ? resolve_type(c->arena, m->type)
+                                          : unknown_type();
         Expr *binding = read_pattern(p, value, held);
         if (patterns[m->index - start]) {
             const Token *label = field->kind == N_LABELED ? token_of(field, R_NAME) : field->first;
@@ -374,7 +380,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
     Expr *out = make_expr(c, n, kind, matched, NULL);
     out->value.variant = variant;
     Expr **tail = &out->first;
-    bool rest_visible = rest && type.kind == STRUCT_TYPE;
+    bool rest_visible = rest && labeled && type.kind == STRUCT_TYPE;
     for (size_t i = 0; i < count; i++) {
         const Member *m = &record->members[start + i];
         Expr *binding = patterns[i];

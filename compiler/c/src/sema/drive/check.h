@@ -140,6 +140,8 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use);
 typedef struct {
     // Null where there is none, or none of the name, which is told.
     const Member *field;
+    // Whether the module may name it. What it may not is told, and nothing is held to its type.
+    bool is_seen;
     // Whether a name stands there, of a field or not.
     bool named;
 } NamedField;
@@ -148,7 +150,13 @@ bool arguments(Checker *c, const Node *n, size_t arity);
 void rest_outside_pattern(Checker *c, const Node *n);
 const char *field_name(Checker *c, const Node *n);
 const char *declared_name(Type type);
-const Member *find_member(Checker *c, Type type, const Token *at);
+typedef struct {
+    // Null where the type has none of the name.
+    const Member *member;
+    // Whether the module may name it.
+    bool is_seen;
+} FoundMember;
+FoundMember find_member(Checker *c, Type type, const Token *at);
 void duplicate_field(Checker *c, Span at, const char *name);
 void derived_fields(Record *record);
 void begin_record(Checker *c, Item *item);

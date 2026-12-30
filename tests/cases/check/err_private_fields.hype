@@ -1,0 +1,46 @@
+//- package.hon
+Package(name: "corpus.err_private_fields")
+//- src/main.hype
+use main.shapes.{Of, Shut}
+
+// Nothing is held to the type of a field that a module may not name.
+fn a(x: &Shut) -> bool { x.own }
+fn b() { let s = Shut(open: 1, own: true) }
+fn c(s: Shut) { let Shut(open:, own: true) = s
+    let Shut(own:, ..) = s
+    own.nope() }
+fn d(mut s: Shut) { s.own = true
+    s.own.nope()
+    s.own.more.x() }
+fn e() { let s = Of(open: 1, own: true)
+    s.open.nope()
+    s.nope()
+    let t: bool = Of(open: 1, own: 2_u8) }
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+fn g(s: Of<u8>) { let Of(open: true, own: Some(q)) = s
+    q.nope()
+    let Of(own: a, own: b, open:) = s }
+fn h() { let s = Shut(own: 1) }
+fn i() -> Of<u8> { Of(own: 1, open: 3) }
+fn j(s: Shut) { match s { Shut(own: 1, open: 2) => { } } }
+fn k<T>(s: Shut) { comptime for f in Of<T>.fields { let a: bool = s.get<f>() } }
+fn l(s: Shut) { let Shut(own, ..) = s }
+fn m(s: Shut) { let Shut(open: 1, ..) = s }
+fn main() { }
+//- src/main/shapes.hype
+export struct Shut { export open: i32, own: i32 }
+export struct Of<T> { export open: i32, own: T }
+//- src/main/asks.hype
+// What is wrong with `lent` and `hidden` is not wrong with what asks for them first.
+use main.told.{hidden, lent}
+fn set<T>(x: &T) { comptime for f in T.fields { let a = &x.get<f>() } }
+fn first() {
+    let a = hidden()
+    set(&a)
+    let b: bool = a.open
+}
+fn of_lent() { let a: bool = lent().open }
+//- src/main/told.hype
+struct Hidden { export open: i32, own: i32 }
+export fn hidden() -> Hidden { Hidden(open: 1, own: 2) }
+export fn lent() -> &Hidden { &Hidden(open: 1, own: 2) }

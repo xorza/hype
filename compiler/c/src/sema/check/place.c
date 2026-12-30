@@ -322,6 +322,10 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     if (copyable(type)) {
         return value;
     }
+    if (reach.kind == OWNED && expect == RETURNED) {
+        (void)cannot_take(c, value, reach);
+        return make_expr(c, value->node, TAKE, type, value);
+    }
     if (type.kind == SLICE_TYPE || type.kind == STR_TYPE) {
         lent_alone(c, value->node, type);
     } else if (reach.kind == INDEXED) {
@@ -335,8 +339,6 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
     } else if (cannot_take(c, value, reach)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;
-    } else if (expect == RETURNED) {
-        return make_expr(c, value->node, TAKE, type, value);
     } else if (is_closure(type)) {
         check_error(c, value->node,
                     "a closure is not copyable: `&` lends it, and `.move()` gives it away");

@@ -258,7 +258,8 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
     if (!known_fields(c, n, base->type)) {
         return make_expr(c, n, PROJECT, unknown_type(), base);
     }
-    const Member *field = find_member(c, base->type, token_of(n, R_NAME));
+    const FoundMember found = find_member(c, base->type, token_of(n, R_NAME));
+    const Member *field = found.is_seen ? found.member : NULL;
     Expr *e = make_expr(c, n, PROJECT, field ? field->type : unknown_type(), base);
     e->value.member = field;
     return e;

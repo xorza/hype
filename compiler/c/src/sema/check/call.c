@@ -657,7 +657,11 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     if (reflected) {
         return reflected;
     }
-    if (c->turn && turn_named(c, base)) {
+    const Turn *turn = turn_named(c, base);
+    if (turn && turn->value.kind == INVALID_REFLECTION) {
+        return failed_call(c, n);
+    }
+    if (turn) {
         const Type owner = reflected_type(c, base);
         if (owner.kind != UNKNOWN) {
             return type_method(c, n, owner, at, want);

@@ -22,7 +22,6 @@ use resolve.borrowed_from.{FromParams, Returned, held_sources, named_sources, re
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.intrinsics.intrinsic
 use resolve.markers.own_marker
-use resolve.scope.Scope
 use resolve.types.ty
 use syntax.function.Function
 use syntax.node.{Asyncness, Linkage, Safety}
@@ -44,8 +43,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repor
         // needs itself, which is told of it.
         .Pending => { },
     }
-    let scope = Scope.of_def(resolver.program, def)
-    let signature = resolver.away(scope.move(), |resolver| {
+    let signature = resolver.read_of(def, |resolver| {
         if resolver.program.defs[def].kind == DefKind.ExternLet {
             variable_signature(resolver, def)
         } else {

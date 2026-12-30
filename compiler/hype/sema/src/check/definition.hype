@@ -90,9 +90,9 @@ fn assoc_type(checker: &mut Checker, def: DefId) {
     if checker.names.program.defs.bodies[def] != Lazy.Pending {
         return
     }
-    let error_count = checker.names.program.told.errors().len()
+    let error_count = checker.names.program.told.count_here()
     assoc_bounds(checker, def)
-    let body = if checker.names.program.told.errors().len() == error_count {
+    let body = if checker.names.program.told.count_here() == error_count {
         Ok(BodyState.Absent)
     } else {
         Err(checker.names.assert_reported())
@@ -169,10 +169,10 @@ fn function(checker: &mut Checker, def: DefId) {
         body(checker, def, kind, node)
     }
     let closures = end_body(checker).closure_defs.move()
-    let body = if checker.names.program.told.errors().len() == start.error_count {
-        checked
-    } else {
+    let body = if start.has_told(checker.names.program, def) {
         Err(checker.names.assert_reported())
+    } else {
+        checked
     }
     checker.names.program.defs.bodies[def] = Lazy.Done(body)
     for closure in &closures {

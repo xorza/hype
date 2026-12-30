@@ -91,8 +91,10 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- The C compiler tells more of a struct with a `comptime` block in which something is wrong than that: what its instances lack, and the same again in each. Hype holds back what hangs on it. Found by mutating `err_derived_types`.
-- A `comptime` that is given a wrong value parts them too, by mutating `err_reflection` and `reflection`: `comptime Of = Tfields`, `for f in Of` with no `comptime`, a struct with a wrong field whose others are private, and a method of an unknown type, of which Hype tells "`{error}` has no method `zero`".
+- Of a changed copy the two compilers tell a few things apart yet, each by one token of a case:
+  - `err_effect_references`: `(run|| fs.size())`, `let f =` before a line, `fn{dyn Fsx}(…) from Fs`, `self: &Selfx` in an operation.
+  - `err_effects`: `fn unknown{Missing}(selfx: &Self)` and `(self: Self)`, `unsafe { (time) }` and `comptime START = (stamp)`, where a function's name is in parentheses.
+  - `err_beside_wrong_effects`: `effect Log { fn note(selfx: &Never, x: i32) }`; `err_generics`: `comptime N: usizex`, and `shared(7, ())`; `err_values_with_errors`: `fn take(r: Rowx<u8>)`.
 
 ## Wrong today, whatever is decided
 

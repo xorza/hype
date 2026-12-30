@@ -258,7 +258,7 @@ static bool check_point(Visit *v) {
         access_place(*v, i->dest, NULL, i->at->node, END);
     } else if (i->kind == RET) {
         if (lent && lent <= f->arity) {
-            access_place(*v, lent, NULL, f->body->node, END);
+            access_place(*v, lent, NULL, (i->at ? i->at : f->body)->node, END);
         }
     } else if (v->point->destroying) {
         if (i->dest == lent) {

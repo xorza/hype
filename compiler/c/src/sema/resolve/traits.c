@@ -31,7 +31,10 @@ void define_trait(Checker *c, Item *item) {
         for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
             const Node *p = child(method, R_PARAMS);
             const Node *type = p ? child(p, R_TY) : NULL;
-            if (type && type->kind == N_UNARY && tag_of(type, R_OP) == V_REF_MUT) {
+            while (type && type->kind == N_PAREN) {
+                type = required(type, R_INNER);
+            }
+            if (type && (type->kind != N_UNARY || tag_of(type, R_OP) != V_REF)) {
                 trait->exclusive = true;
             }
         }

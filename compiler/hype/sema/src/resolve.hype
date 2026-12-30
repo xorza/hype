@@ -268,6 +268,19 @@ impl Resolver {
         result
     }
 
+    /// Reads by `read` what `def` declares, asked for the first time, as [`away`](Self.away) does. What is wrong with
+    /// it is wrong with `def`, and not with the body that happens to ask first.
+    pub fn read_of<T>(self: &mut Self, def: DefId, read: fn(&mut Self) -> T) -> T {
+        let scope = Scope.of_def(self.program, def)
+        let start = self.program.told.count_here()
+        let result = self.away(scope.move(), read.move())
+        if self.program.told.count_here() > start {
+            self.program.defs.misstated.insert(def).drop()
+            self.program.told.leave_elsewhere(start)
+        }
+        result
+    }
+
     /// The generic parameter named `name` in the scope here, by its position in the run of
     /// its definition. One written with a name of the language's is refused, and the name stays what
     /// it is without it.
@@ -749,7 +762,9 @@ impl Resolver {
             Some(declarations) => declarations.fn_types.len(),
             None => 0,
         }
+        let start = self.program.told.count_here()
         let ty = read(self)
+        self.program.told.leave_elsewhere(start)
         let own = replace(&mut self.scope, here.move())
         let missing = match own.kept {
             Some(.PutOff(what: .Assoc, ..)) => TooEarly.Assoc,

@@ -36,9 +36,10 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     }
     // The operand beside it states a number's type.
     const bool stated = logic || (!assign && lhs->type.kind == NEVER);
-    Expect usage = !stated && lhs->type.kind == UNKNOWN ? INVALID_HINT
-                   : op == V_ASSIGN                     ? GIVEN
-                                                        : PLACE;
+    const bool beside_wrong = !stated && lhs->type.kind == UNKNOWN;
+    Expect usage = op == V_ASSIGN ? (beside_wrong ? INVALID_GIVEN : GIVEN)
+                   : beside_wrong ? INVALID_HINT
+                                  : PLACE;
     Expr *rhs = infer_expression(c, right, stated ? expected : lhs->type, usage);
     if (overloaded && mixed_operator(c, op, lhs->type, rhs->type)) {
         return mixed_call(c, n, lhs, rhs);
@@ -61,9 +62,6 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     }
     const Type beside = stated ? expected : usage == INVALID_HINT ? unknown_type() : lhs->type;
     rhs = hold_to(c, right, rhs, beside, usage);
-    if (op == V_ASSIGN && usage == INVALID_HINT) {
-        rhs = given(c, rhs, beside, GIVEN);
-    }
     lhs->next = rhs;
     Type type = !assign && lhs->type.kind == NEVER ? rhs->type : lhs->type;
     if (!logic && !assign && !takes(op, type)) {

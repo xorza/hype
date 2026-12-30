@@ -49,6 +49,9 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option<Result<Reflect
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
             match resolver.scope.local(symbol) {
+                Some(.Reflected(.Ty(ty))) if resolver.program.types[ty] == TyKind.Error => {
+                    return Some(Err(resolver.assert_reported()))
+                },
                 Some(.Reflected(reflected)) => return Some(Ok(reflected)),
                 Some(_) => return None,
                 None => { },

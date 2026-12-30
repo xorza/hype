@@ -167,6 +167,10 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
                 return same_type(formal, actual) ? selected
                                                  : substitute(c->arena, c->generics, selected);
             }
+            if (read_path(c, root).kind == PATH_BODY) {
+                no_module(c->syntax, required(base, R_BASE));
+                return unknown_type();
+            }
         }
     }
     if (base->kind == N_NAME && implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {

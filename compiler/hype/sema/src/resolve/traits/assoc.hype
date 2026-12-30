@@ -19,7 +19,7 @@ use program.trait_ref.{BoundsOf, TraitRef, UnreadBound}
 use program.traits.bounds_over
 use program.ty.{ArgsId, AssocTy, TyId, TyKind}
 use resolve.{Behind, Resolver, Wanted}
-use resolve.scope.{Scope, TooEarly}
+use resolve.scope.TooEarly
 use resolve.type_names.{circle, end_reading, start_reading}
 use resolve.types.ty_behind
 use source.location.Location
@@ -59,8 +59,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
             let at = resolver.program.def_location(def)
             start_reading(resolver.program, LazyTy.Assoc(def), at)
             let audience = audience_of_impl(resolver.program, block, header)
-            let scope = Scope.of_def(resolver.program, def)
-            let value = resolver.away(scope.move(), |resolver| {
+            let value = resolver.read_of(def, |resolver| {
                 let node = resolver.program.defs[def].node
                 let (attributes:, bounds:, ty:) = match resolver.node(node) {
                     .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),

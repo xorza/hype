@@ -1,0 +1,165 @@
+src/main.hype:4:28: error: `own` is private to its module
+fn a(x: &Shut) -> bool { x.own }
+                           ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:5:32: error: `own` is private to its module
+fn b() { let s = Shut(open: 1, own: true) }
+                               ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:6:33: error: `own` is private to its module
+fn c(s: Shut) { let Shut(open:, own: true) = s
+                                ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:7:14: error: `own` is private to its module
+    let Shut(own:, ..) = s
+             ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:9:23: error: `own` is private to its module
+fn d(mut s: Shut) { s.own = true
+                      ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:10:7: error: `own` is private to its module
+    s.own.nope()
+      ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:11:7: error: `own` is private to its module
+    s.own.more.x() }
+      ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:12:18: error: nothing here states the argument of `T`: a call states it in `< >`
+fn e() { let s = Of(open: 1, own: true)
+                 ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:30: error: `own` is private to its module
+fn e() { let s = Of(open: 1, own: true)
+                             ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:13:12: error: `i32` has no method `nope`
+    s.open.nope()
+           ^^^^
+src/main.hype:14:7: error: `Of` has no method `nope`
+    s.nope()
+      ^^^^
+src/main.hype:15:19: error: expected `bool`, found `Of<_>`
+    let t: bool = Of(open: 1, own: 2_u8) }
+                  ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:31: error: `own` is private to its module
+    let t: bool = Of(open: 1, own: 2_u8) }
+                              ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:16:39: error: `own` is private to its module
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                      ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:16:50: error: `own` is private to its module
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                                 ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:16:50: error: the field `own` is written twice
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                                 ^^^
+src/main.hype:16:58: error: `own` is private to its module
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                                         ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:16:58: error: the field `own` is written twice
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                                         ^^^
+src/main.hype:16:63: error: `missing` is not declared
+fn f() { let s: Of<i32> = Of(open: 1, own: true, own: 1, own: missing) }
+                                                              ^^^^^^^
+src/main.hype:17:32: error: expected `i32`, found `bool`
+fn g(s: Of<u8>) { let Of(open: true, own: Some(q)) = s
+                               ^^^^
+src/main.hype:17:38: error: `own` is private to its module
+fn g(s: Of<u8>) { let Of(open: true, own: Some(q)) = s
+                                     ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:19:12: error: `own` is private to its module
+    let Of(own: a, own: b, open:) = s }
+           ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:19:20: error: `own` is private to its module
+    let Of(own: a, own: b, open:) = s }
+                   ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:19:20: error: the field `own` is written twice
+    let Of(own: a, own: b, open:) = s }
+                   ^^^
+src/main.hype:20:18: error: the field `open` is missing
+fn h() { let s = Shut(own: 1) }
+                 ^^^^^^^^^^^^
+src/main.hype:20:23: error: `own` is private to its module
+fn h() { let s = Shut(own: 1) }
+                      ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:21:23: error: `own` is private to its module
+fn i() -> Of<u8> { Of(own: 1, open: 3) }
+                      ^^^
+src/main/shapes.hype:2:41: note: declared here
+export struct Of<T> { export open: i32, own: T }
+                                        ^^^
+src/main.hype:22:32: error: `own` is private to its module
+fn j(s: Shut) { match s { Shut(own: 1, open: 2) => { } } }
+                               ^^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main.hype:24:26: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+fn l(s: Shut) { let Shut(own, ..) = s }
+                         ^^^
+src/main.hype:25:35: error: the field `own` is private to its module
+fn m(s: Shut) { let Shut(open: 1, ..) = s }
+                                  ^^
+src/main/shapes.hype:1:40: note: declared here
+export struct Shut { export open: i32, own: i32 }
+                                       ^^^
+src/main/asks.hype:7:19: error: expected `bool`, found `i32`
+    let b: bool = a.open
+                  ^^^^^^
+src/main/asks.hype:9:30: error: expected `bool`, found `i32`
+fn of_lent() { let a: bool = lent().open }
+                             ^^^^^^^^^^^
+src/main/told.hype:2:23: error: `Hidden` is private to its module, and what is `export` names it
+export fn hidden() -> Hidden { Hidden(open: 1, own: 2) }
+                      ^^^^^^
+src/main/told.hype:1:8: note: declared here
+struct Hidden { export open: i32, own: i32 }
+       ^^^^^^
+src/main/told.hype:3:22: error: `Hidden` is private to its module, and what is `export` names it
+export fn lent() -> &Hidden { &Hidden(open: 1, own: 2) }
+                     ^^^^^^
+src/main/told.hype:1:8: note: declared here
+struct Hidden { export open: i32, own: i32 }
+       ^^^^^^

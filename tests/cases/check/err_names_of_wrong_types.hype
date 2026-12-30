@@ -1,0 +1,65 @@
+//- package.hon
+Package(name: "corpus.err_names_of_wrong_types")
+//- src/main.hype
+trait Zero { fn zero() -> Self }
+fn first<U: Zero>() {
+    comptime Same = Ux
+    let a: Same = Same.zero()
+    let b = Same.nothing
+    let c = Same
+    let d = Same(1, absent)
+    let e = Same.zero
+    let f = Same<u8>(1)
+    let g: Same<u8> = 1
+    comptime for f in Same { }
+    comptime for f in Same.fields { let z = f }
+    comptime for f in Same.variants { let z = f }
+    comptime N = Same.fields.len()
+    comptime S = Same.name
+    comptime if Same.is_copy { let z = missing } else { let y = absent }
+    match a { Same.X(a) => { }, Same => { } }
+    let h = Same.X(1)
+    let i = a is Same.X
+}
+struct Shut { a: i32, held: Held }
+fn names<T>(x: &T) {
+    comptime for f in T.fields { let a: bool = x.get<f>() }
+}
+fn plain<T>(x: &T) { comptime if T.is_copy { missing() } else { absent() } }
+fn run() {
+    for f in 0..3 {
+        comptime for g in f.type.fields { }
+        let a: f.type = 1
+        let b = f.type
+    }
+}
+fn use_it(x: &Shut) {
+    names(x)
+    plain(x)
+}
+
+// A binding is no type, and has none before a dot.
+fn bound(x: i32) {
+    let a: x = 1
+    let b: x.type = 1
+    let c: x.y.z = 1
+    let d: x<u8> = 1
+    let e: x.y<u8> = 1
+    let g = Array<x, 2>.new()
+    let h = (|y: x| y)(1)
+    let i = x.y.z.w
+}
+fn parameter<T>(x: T) { let a: T.B = 1
+    let b: T.B.C = 1 }
+fn main() { }
+struct S<T> { a: T }
+impl<T> S<T> { fn new(a: T) -> Self { S(a:) } }
+fn within<N: usize>(x: Array<u8, N>) {
+    let a: N.x = 1
+    let b: N.x.y = 1
+    let c = S<x>.new(1)
+    let d = S<x>.nope(absent)
+    let e = Array<x, 2>.filled(absent)
+    let f = Array<u8, x>.nope(absent)
+    let g = S<S<y>>.nope()
+}

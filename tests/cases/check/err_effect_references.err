@@ -1,3 +1,12 @@
+src/files.hype:23:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+    fn end(self: Self)
+       ^^^
+src/files.hype:26:14: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
+fn ended(s: &dyn Ends) { s.look() }
+             ^^^^^^^^
+src/files.hype:27:27: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
+fn ends{Ends}() { let a = Ends }
+                          ^^^^
 src/main.hype:7:26: error: `Disk(base: 1)` ends while a reference to it is still used
     let file = with Fs = Disk(base: 1) { File.open(1) }
                          ^^^^^^^^^^^^^

@@ -35,6 +35,9 @@ local fn type_before_dot(
     base: NodeId,
 ) -> Option<Result<(before: BeforeDot, stated: StatedArgs), Reported>> {
     if param_before_dot(&mut checker.names, base) is Some(ty) {
+        if ty == checker.error {
+            return Some(Err(checker.names.assert_reported()))
+        }
         return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
     }
     let (named:, stated: written) = named_before_dot(checker, base)?
@@ -190,7 +193,7 @@ fn array_args(
     }
     let ty = checker.names.in_instance(ty)
     match checker.kind(ty) {
-        .ArrayTy(elem:, len:) => {
+        .ArrayTy(elem:, len:) if elem != checker.error => {
             Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
         },
         _ => fail checker.names.assert_reported(),

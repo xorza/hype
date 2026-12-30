@@ -1,0 +1,99 @@
+src/main.hype:3:21: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
+    comptime Same = Ux
+                    ^^
+src/main.hype:6:13: error: expected a value
+    let c = Same
+            ^^^^
+src/main.hype:7:13: error: expected a value
+    let d = Same(1, absent)
+            ^^^^
+src/main.hype:7:21: error: `absent` is not declared
+    let d = Same(1, absent)
+                    ^^^^^^
+src/main.hype:9:13: error: expected a value
+    let f = Same<u8>(1)
+            ^^^^
+src/main.hype:17:15: error: expected a type
+    match a { Same.X(a) => { }, Same => { } }
+              ^^^^
+src/main.hype:17:33: error: a pattern binds `Same` to any value: a variant is `.Same`, and a name for a value starts with a small letter
+    match a { Same.X(a) => { }, Same => { } }
+                                ^^^^
+src/main.hype:19:18: error: expected a type
+    let i = a is Same.X
+                 ^^^^
+src/main.hype:21:29: error: `Held` is not declared
+struct Shut { a: i32, held: Held }
+                            ^^^^
+src/main.hype:27:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    for f in 0..3 {
+             ^
+src/main.hype:28:27: error: a `comptime for` goes through the `fields` or the `variants` of a type
+        comptime for g in f.type.fields { }
+                          ^^^^^^^^^^^^^
+src/main.hype:29:16: error: `f` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+        let a: f.type = 1
+               ^
+src/main.hype:40:12: error: `x` is not declared
+    let a: x = 1
+           ^
+src/main.hype:41:12: error: `x` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+    let b: x.type = 1
+           ^
+src/main.hype:42:12: error: `x.y` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+    let c: x.y.z = 1
+           ^^^
+src/main.hype:43:12: error: `x` is not declared
+    let d: x<u8> = 1
+           ^
+src/main.hype:44:12: error: `x` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+    let e: x.y<u8> = 1
+           ^
+src/main.hype:45:19: error: `x` is not declared
+    let g = Array<x, 2>.new()
+                  ^
+src/main.hype:46:18: error: `x` is not declared
+    let h = (|y: x| y)(1)
+                 ^
+src/main.hype:47:15: error: `i32` has no field `y`
+    let i = x.y.z.w
+              ^
+src/main.hype:49:34: error: `T` has no associated type `B` of its bounds
+fn parameter<T>(x: T) { let a: T.B = 1
+                                 ^
+src/main.hype:50:14: error: `T` has no associated type `B` of its bounds
+    let b: T.B.C = 1 }
+             ^
+src/main.hype:53:41: error: `T` is not copyable: `.move()` gives it away
+impl<T> S<T> { fn new(a: T) -> Self { S(a:) } }
+                                        ^
+src/main.hype:54:14: error: expected a trait
+fn within<N: usize>(x: Array<u8, N>) {
+             ^^^^^
+src/main.hype:54:34: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+fn within<N: usize>(x: Array<u8, N>) {
+                                 ^
+src/main.hype:57:15: error: `x` is not declared
+    let c = S<x>.new(1)
+              ^
+src/main.hype:58:15: error: `x` is not declared
+    let d = S<x>.nope(absent)
+              ^
+src/main.hype:58:23: error: `absent` is not declared
+    let d = S<x>.nope(absent)
+                      ^^^^^^
+src/main.hype:59:19: error: `x` is not declared
+    let e = Array<x, 2>.filled(absent)
+                  ^
+src/main.hype:59:32: error: `absent` is not declared
+    let e = Array<x, 2>.filled(absent)
+                               ^^^^^^
+src/main.hype:60:23: error: `x` is no comptime value: it is known only as the program runs
+    let f = Array<u8, x>.nope(absent)
+                      ^
+src/main.hype:60:31: error: `absent` is not declared
+    let f = Array<u8, x>.nope(absent)
+                              ^^^^^^
+src/main.hype:61:17: error: `y` is not declared
+    let g = S<S<y>>.nope()
+                ^
