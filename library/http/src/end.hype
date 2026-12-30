@@ -1,0 +1,36 @@
+//! Which of its two ends a connection has here.
+
+use core.marker.Copy
+use core.panic.panic
+use limits.{MessageLimits, ServerLimits}
+use stop.Stop
+
+/// Which of its two ends a connection has here, and what that goes by.
+@derive(Copy)
+pub enum End {
+    Client(limits: MessageLimits),
+    /// It takes no more requests once `stop` says so.
+    Server(limits: &ServerLimits, stop: &Stop),
+}
+
+impl End {
+    pub fn message_limits(self: Self) -> MessageLimits {
+        match self {
+            .Client(limits) => limits,
+            .Server(limits:, ..) => limits.message,
+        }
+    }
+
+    /// What a server goes by.
+    pub fn serving(self: Self) -> (limits: &ServerLimits, stop: &Stop) {
+        match self {
+            .Client(_) => panic("a client is asked nothing"),
+            .Server(limits:, stop:) => (limits:, stop:),
+        }
+    }
+
+    /// Whether it is one of a server that is to stop.
+    pub fn is_stopping(self: Self) -> bool {
+        self is .Server(stop:, ..) && stop.is_on()
+    }
+}

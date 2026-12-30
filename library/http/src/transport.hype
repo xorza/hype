@@ -1,6 +1,7 @@
 //! What a connection's bytes go over.
 
 use core.alloc.Heap
+use core.cmp.min
 use core.marker.Copy
 use core.vec.Vec
 use error.HttpError
@@ -92,6 +93,23 @@ impl Transport {
             .Plain(stream) => stream.read{Net}(into).await()?,
             .Tls(stream) => stream.read{Clock, Net, Random}(into).await()?,
         }
+    }
+
+    /// Reads into `room`, and passes over, whatever comes until the other end says that it writes no more, or for `bytes_max` bytes.
+    pub async fn skip{Clock, Net, Random}(
+        self: &Self,
+        room: &mut [u8],
+        bytes_max: usize,
+    ) -> Result<(), HttpError> {
+        mut left = bytes_max
+        while left > 0 {
+            let count = self.read(room).await()?
+            if count == 0 {
+                break
+            }
+            left -= min(left, count)
+        }
+        Ok(())
     }
 
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.

@@ -11,7 +11,7 @@ use headers.Headers
 use length.Length
 use message.RequestHead
 use status.Status
-use std.clock.{Clock, Instant}
+use std.clock.{Clock, Duration, Instant}
 use std.net.Net
 use std.net.address.Address
 use std.random.Random
@@ -96,24 +96,16 @@ impl Way {
         }
     }
 
-    /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most. Where it `is_last` no more requests are
-    /// taken behind it.
+    /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
     pub async fn reply{Clock, Net, Random, Tasks}(
         self: Self,
         status: Status,
         headers: &Headers,
         length: Length,
         first: &[u8],
-        is_last: bool,
     ) -> Result<(), HttpError> {
         match self {
-            .One(http) => {
-                if is_last {
-                    http.end_soon()
-                }
-                http.reply(status, headers, length, first).await()
-            },
-            // The client is told so apart from any answer.
+            .One(http) => http.reply(status, headers, length, first).await(),
             .Two(http:, place:) => http.reply(place, status, headers, length, first).await(),
         }
     }
@@ -126,6 +118,14 @@ impl Way {
         match self {
             .One(http) => http.read(into).await(),
             .Two(http:, place:) => http.read(place, into).await(),
+        }
+    }
+
+    /// Reads what is left of the body, where the connection is of no more use without, up to a bound and for so long.
+    pub async fn skip{Clock, Net, Random, Tasks}(self: Self, bytes_max: usize, time: Duration) {
+        match self {
+            .One(http) => http.skip(bytes_max, time).await().drop(),
+            .Two(..) => (),
         }
     }
 

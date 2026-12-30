@@ -6,17 +6,16 @@
 
 use answer_head.AnswerHead
 use core.alloc.Heap
-use core.cmp.min
 use core.marker.Send
 use core.sync.Atomic
 use core.vec.Vec
+use end.End
 use error.HttpError
 use h2.frame.{HEADER_LENGTH, PAYLOAD_MAX}
 use h2.session.{Awaited, Role, Session}
 use headers.Headers
 use input.Input
 use length.Length
-use limits.{MessageLimits, ServerLimits}
 use message.{Asked, ReplyHead, RequestHead}
 use status.Status
 use std.channel.Channel
@@ -27,14 +26,13 @@ use std.net.address.Address
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
-use stop.Stop
 use transport.Transport
 
 /// A connection that has several requests at once, each known by its place.
 @must_close
 pub struct Mux {
     transport: Transport,
-    limits: MessageLimits,
+    end: End,
     session: Monitor<Session>,
     /// Who took it out is the one that reads.
     reading: Channel<Input>,
@@ -54,18 +52,21 @@ impl Mux {
     pub fn new(
         heap: Heap,
         transport: Transport,
-        role: Role,
-        limits: MessageLimits,
+        end: End,
         now: Instant,
-    ) -> Mux {
+    ) -> Mux from (transport, end) {
+        let role = match end {
+            .Client(_) => Role.Client,
+            .Server(..) => Role.Server,
+        }
         let reading = Channel.new(heap, 1)
         reading.try_send(Input.new(heap, ROOM)).drop()
         let writing = Channel.new(heap, 1)
         writing.try_send(Outgoing(bytes: Vec.new(heap), done: 0)).drop()
         Mux(
             transport: transport.move(),
-            limits:,
-            session: Monitor.new(Session.new(heap, role, limits)),
+            end:,
+            session: Monitor.new(Session.new(heap, role, end.message_limits())),
             reading: reading.move(),
             writing: writing.move(),
             heard_at_ns: Atomic.new(now.ns),
@@ -149,13 +150,13 @@ impl Mux {
 
     /// Answers what comes and hands on each request, until the connection is over. It is, also, once no request came for as long as
     /// one is waited for, or its headers took too long.
-    pub async fn run{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) {
+    pub async fn run{Clock, Net, Random, Tasks}(self: &Self) {
         mut input = self.reading.receive().await() catch _ { return }
         Tasks.race(
             async || { self.hear_all(&mut input).await().drop() },
             async || Tasks.race(
                 async || self.write_left().await(),
-                async || self.watch(limits).await(),
+                async || self.watch().await(),
             ).await()
                 .drop(),
         ).await()
@@ -164,7 +165,8 @@ impl Mux {
     }
 
     /// Ends the connection where the client leaves it waiting.
-    async fn watch{Tasks}(self: &Self, limits: &ServerLimits) {
+    async fn watch{Tasks}(self: &Self) {
+        let (limits:, ..) = self.end.serving()
         loop {
             let awaited = self.session.wait(|session| {
                 let awaited = session.awaited()
@@ -193,11 +195,9 @@ impl Mux {
         }
     }
 
-    /// The next request, or `None` once none comes any more. After `stop` those are left that have come.
-    pub async fn next_request{Tasks}(
-        self: &Self,
-        stop: &Stop,
-    ) -> Option<(nth: usize, asked: Asked)> {
+    /// The next request, or `None` once none comes any more. Once the server is to stop those are left that have come.
+    pub async fn next_request{Tasks}(self: &Self) -> Option<(nth: usize, asked: Asked)> {
+        let (stop:, ..) = self.end.serving()
         let both = Tasks.race(
             async || self.session.wait(|session| session.next_request()).await(),
             async || stop.wait().await(),
@@ -233,34 +233,20 @@ impl Mux {
 
     /// Says that no more is written, before it is closed, and waits for so long until the client has read that, as what it did not
     /// read is lost otherwise.
-    pub async fn part{Clock, Net, Random, Tasks}(self: &Self, limits: &ServerLimits) {
+    pub async fn part{Clock, Net, Random, Tasks}(self: &Self) {
+        let (limits:, ..) = self.end.serving()
         let parted: Result<(), HttpError> = Tasks.timeout(limits.unread_time, async || {
             self.flush().await()?
             mut input = self.reading.receive().await()?
-            let result = self.pass_over(&mut input, limits.unread_bytes_max).await()
+            input.clear()
+            let result = match self.transport.finish().await() {
+                Ok(_) => self.transport.skip(input.unfilled(), limits.unread_bytes_max).await(),
+                Err(error) => Err(error),
+            }
             self.reading.try_send(input.move()).drop()
             result
         }).await()
         parted.drop()
-    }
-
-    /// Says that no more is written, and reads what comes until the other end says so too, or for so many bytes.
-    async fn pass_over{Clock, Net, Random, Tasks}(
-        self: &Self,
-        input: &mut Input,
-        bytes_max: usize,
-    ) -> Result<(), HttpError> {
-        self.transport.finish().await()?
-        mut left = bytes_max
-        while left > 0 {
-            input.clear()
-            let count = self.transport.read(input.unfilled()).await()?
-            if count == 0 {
-                break
-            }
-            left -= min(left, count)
-        }
-        Ok(())
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
@@ -327,7 +313,7 @@ impl Mux {
         }
         let heard_at_ns = self.heard_at_ns.load()
         let result = Tasks.timeout(
-            self.limits.piece_time,
+            self.end.message_limits().piece_time,
             async || self.wait_long(take).await(),
         ).await()
         let is_late = (&result) is .Err(error) && *error == HttpError.Net(NetError.TimedOut)
@@ -484,7 +470,7 @@ impl Mux {
             self.transport.write_all(
                 outgoing.bytes.as_slice(),
                 &mut outgoing.done,
-                self.limits.piece_time,
+                self.end.message_limits().piece_time,
             ).await()?
             if outgoing.bytes.is_empty() {
                 return Ok(())

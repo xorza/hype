@@ -1,6 +1,7 @@
 //! What each byte of a message may be, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-5.6) and
 //! [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
 
+use core.number.parse_digits
 use core.panic.assert
 
 /// A set of bytes.
@@ -63,7 +64,8 @@ pub fn is_escaped(bytes: &[u8]) -> bool {
 }
 
 fn is_hex(byte: u8) -> bool {
-    hex_digit(byte) is Some(_)
+    let lower = byte | 0x20
+    0x30 <= byte && byte <= 0x39 || 0x61 <= lower && lower <= 0x66
 }
 
 /// Whether a header's value may have the byte: all but what controls something, and a tab is none of those.
@@ -105,57 +107,25 @@ pub fn to_lower(byte: u8) -> u8 {
 
 /// The number that decimal digits are, and nothing beside them. `None` where it is no `u64` too.
 pub fn decimal(bytes: &[u8]) -> Option<u64> {
-    number(bytes, 10)
+    Some(parse_digits(Str.from_bytes(bytes)?, 10) catch _ { return None })
 }
 
 /// The number that digits of base 16 are.
 pub fn hex(bytes: &[u8]) -> Option<u64> {
-    number(bytes, 16)
-}
-
-fn number(bytes: &[u8], base: u64) -> Option<u64> {
-    if bytes.is_empty() {
-        return None
-    }
-    mut value = 0_u64
-    for byte in bytes {
-        let digit = hex_digit(*byte)?
-        if digit >= base {
-            return None
-        }
-        // The highest that still takes a digit.
-        if value > (U64_MAX - digit) / base {
-            return None
-        }
-        value = value * base + digit
-    }
-    Some(value)
-}
-
-comptime U64_MAX = 0xffff_ffff_ffff_ffff_u64
-
-fn hex_digit(byte: u8) -> Option<u64> {
-    let lower = byte | 0x20
-    if 0x30 <= byte && byte <= 0x39 {
-        Some(u64.from(byte - 0x30))
-    } else if 0x61 <= lower && lower <= 0x66 {
-        Some(u64.from(lower - 0x57))
-    } else {
-        None
-    }
+    Some(parse_digits(Str.from_bytes(bytes)?, 16) catch _ { return None })
 }
 
 test "digits are a number, and nothing else is" {
     assert(decimal("0".as_bytes()) == Some(0))
     assert(decimal("0042".as_bytes()) == Some(42))
-    assert(decimal("18446744073709551615".as_bytes()) == Some(U64_MAX))
+    assert(decimal("18446744073709551615".as_bytes()) == Some(0xffff_ffff_ffff_ffff))
     assert(decimal("18446744073709551616".as_bytes()) is None)
     assert(decimal("99999999999999999999".as_bytes()) is None)
     for text in &["", "+1", "-1", " 1", "1 ", "1a", "1_0", "0x1", "1,1"] {
         assert(decimal(text.as_bytes()) is None)
     }
     assert(hex("fF".as_bytes()) == Some(255))
-    assert(hex("ffffffffffffffff".as_bytes()) == Some(U64_MAX))
+    assert(hex("ffffffffffffffff".as_bytes()) == Some(0xffff_ffff_ffff_ffff))
     assert(hex("10000000000000000".as_bytes()) is None)
     for text in &["", "0x1", "g", "@", "`"] {
         assert(hex(text.as_bytes()) is None)

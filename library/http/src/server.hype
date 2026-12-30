@@ -2,10 +2,11 @@
 
 use core.alloc.Heap
 use core.marker.{Copy, Send, Sync}
+use end.End
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
-use h2.session.{HELD_COUNT_MAX, Role}
+use h2.session.HELD_COUNT_MAX
 use headers.Headers
 use length.Length
 use limits.ServerLimits
@@ -83,22 +84,17 @@ export async fn serve{Clock, Net, Random, Tasks}(
                         over,
                         limits.handshake_time,
                     ).await() catch _ { return }
+                    let end = End.Server(limits:, stop: &stop)
                     if transport.is_of_two(heap) {
-                        let http = Mux.new(
-                            heap,
-                            transport.move(),
-                            Role.Server,
-                            limits.message,
-                            Clock.now(),
-                        )
-                        attend_all(heap, &http, limits, &stop, handler).await()
-                        http.part(limits).await()
+                        let http = Mux.new(heap, transport.move(), end, Clock.now())
+                        attend_all(heap, &http, handler).await()
+                        http.part().await()
                         http.close()
                         return
                     }
-                    let http = Connection.new(heap, transport.move(), limits.message)
-                    attend(heap, &http, limits, &stop, handler).await()
-                    http.part(limits).await()
+                    let http = Connection.new(heap, transport.move(), end)
+                    attend(heap, &http, handler).await()
+                    http.part().await()
                     http.close()
                 },
             ).await()
@@ -117,8 +113,6 @@ export async fn serve{Clock, Net, Random, Tasks}(
 async fn attend{Clock, Net, Random, Tasks}(
     heap: Heap,
     http: &Connection,
-    limits: &ServerLimits,
-    stop: &Stop,
     handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
 ) {
     mut is_first = true
@@ -126,11 +120,11 @@ async fn attend{Clock, Net, Random, Tasks}(
         heap,
         1,
         async || {
-            if !is_first && !http.is_ready(limits).await() {
+            if !is_first && !http.is_ready().await() {
                 return None
             }
             is_first = false
-            next(heap, http, limits, stop).await()
+            next(heap, http).await()
         },
         handler,
     ).await()
@@ -140,19 +134,17 @@ async fn attend{Clock, Net, Random, Tasks}(
 async fn attend_all{Clock, Net, Random, Tasks}(
     heap: Heap,
     http: &Mux,
-    limits: &ServerLimits,
-    stop: &Stop,
     handler: &async fn{dyn Clock, dyn Net, dyn Random, dyn Tasks}(Request) + Sync,
 ) {
     Tasks.join(
-        async || http.run(limits).await(),
+        async || http.run().await(),
         async || Net.serve{Clock, Random, Tasks}(
             heap,
             HELD_COUNT_MAX,
             async || {
-                let (nth:, asked:) = http.next_request(stop).await()?
+                let (nth:, asked:) = http.next_request().await()?
                 let way = Way.Two(http:, place: nth)
-                Some(Request.new(way, stop, asked.move(), Headers.new(heap)))
+                Some(Request.new(way, asked.move(), Headers.new(heap)))
             },
             handler,
         ).await(),
@@ -161,17 +153,12 @@ async fn attend_all{Clock, Net, Random, Tasks}(
 }
 
 /// The next request, or `None` where none comes that a handler has to answer.
-async fn next{Clock, Net, Random, Tasks}(
-    heap: Heap,
-    http: &Connection,
-    limits: &ServerLimits,
-    stop: &Stop,
-) -> Option<Request> from (http, stop) {
-    if !http.is_asked(limits.quiet_time, stop).await() {
+async fn next{Clock, Net, Random, Tasks}(heap: Heap, http: &Connection) -> Option<Request> {
+    if !http.is_asked().await() {
         return None
     }
-    match http.request(limits.head_time).await() {
-        Ok(asked) => Some(Request.new(Way.One(http), stop, asked.move(), Headers.new(heap))),
+    match http.request().await() {
+        Ok(asked) => Some(Request.new(Way.One(http), asked.move(), Headers.new(heap))),
         Err(error) => {
             if status_of(error) is Some(status) {
                 http.end_soon()

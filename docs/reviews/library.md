@@ -388,8 +388,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 - [ ] **read** `h1/connection.hype:259`, `transport.hype:113`, `h2/mux.hype:266,475`: a body has no time in all (1.2). `body_rate_min`, in both versions.
 - [ ] **read** `headers.hype:217`: what `connection` names stays in the headers, and nobody can tell which it was. Take it out as the head is read, in requests, answers and trailers of HTTP/1.1.
-- [ ] The connection holds `Stop` and `ServerLimits`, which now go through four types that ignore them.
-- [ ] Four loops pass over the rest of a body, and become `Reader.skip`. `syntax.hype:115` writes `parse_digits` of `core` again.
 - [ ] Tests: `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
 
 ## Batch 3: `compress`

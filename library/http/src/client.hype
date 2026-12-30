@@ -209,19 +209,7 @@ impl Answer {
 
     /// Ends one whose body nobody asked for, and reads a short one that has come, so the connection is kept.
     async fn leave{Clock, Net, Random, Tasks}(self: Self) {
-        mut room: Array<u8, LEFT_MAX> = Array.filled(0)
-        mut length = 0_usize
-        let left: Result<(), HttpError> = Tasks.timeout(LEFT_TIME, async || {
-            while length < LEFT_MAX {
-                let count = self.body.read(&mut room[length..]).await()?
-                if count == 0 {
-                    break
-                }
-                length += count
-            }
-            Ok(())
-        }).await()
-        left.drop()
+        self.body.way().skip(LEFT_MAX, LEFT_TIME).await()
         self.close()
     }
 }

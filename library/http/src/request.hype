@@ -15,7 +15,6 @@ use std.net.Net
 use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks
-use stop.Stop
 use way.Way
 
 /// What a client asks, which is answered through it: whole by `answer`, or piece by piece by `start`. One that is closed with
@@ -35,7 +34,6 @@ export struct Request {
     export body: Body,
     /// The headers that the answer will have. Its length and its `date` need not be there.
     export answer_headers: Headers,
-    stop: &Stop,
 }
 
 /// An answer whose body is written piece by piece. One task may write it as another reads the body of the request. One that is
@@ -44,12 +42,7 @@ export struct Request {
 export struct Reply { body: Body }
 
 impl Request {
-    pub fn new(
-        way: Way,
-        stop: &Stop,
-        asked: Asked,
-        answer_headers: Headers,
-    ) -> Request from (way, stop) {
+    pub fn new(way: Way, asked: Asked, answer_headers: Headers) -> Request {
         let Asked(method:, target:, host:, headers:, length:, ..) = asked.move()
         Request(
             method:,
@@ -59,7 +52,6 @@ impl Request {
             length:,
             body: Body.new(Source.Lent(way)),
             answer_headers: answer_headers.move(),
-            stop:,
         )
     }
 
@@ -133,8 +125,7 @@ impl Request {
         length: Length,
         first: &[u8],
     ) -> Result<(), HttpError> {
-        let is_last = self.stop.is_on()
-        self.body.way().reply(status, &self.answer_headers, length, first, is_last).await()
+        self.body.way().reply(status, &self.answer_headers, length, first).await()
     }
 
     /// Ends it with no answer.

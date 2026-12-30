@@ -296,13 +296,30 @@ impl Reader {
         }
     }
 
-    /// Throws away what has come, and what comes next, and gives how many bytes that is: 0 where the connection has ended.
-    pub async fn pass_over{Clock, Net, Random}(
+    /// Passes over what is left of the body, for which `bytes_max` bytes may come at most, and tells whether that was all of it.
+    pub async fn skip{Clock, Net, Random}(
         self: &mut Self,
         transport: &Transport,
-    ) -> Result<usize, HttpError> {
+        bytes_max: usize,
+    ) -> Result<bool, HttpError> {
+        mut room: Array<u8, 4096> = Array.filled(0)
+        // The lines of its chunks count too.
+        let end = self.count + u64.from(bytes_max)
+        while !self.is_body_read() && self.count < end {
+            let count = min(end - self.count, 4096)
+            self.read(transport, &mut room[..usize.wrapping_from(count)]).await()?.drop()
+        }
+        self.is_body_read()
+    }
+
+    /// Passes over whatever comes until the connection ends, or for `bytes_max` bytes.
+    pub async fn skip_all{Clock, Net, Random}(
+        self: &mut Self,
+        transport: &Transport,
+        bytes_max: usize,
+    ) -> Result<(), HttpError> {
         self.input.clear()
-        transport.read(self.input.unfilled()).await()
+        transport.skip(self.input.unfilled(), bytes_max).await()
     }
 
     /// The next of a body that has `left` more: one byte at least, where `into` has room.

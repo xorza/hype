@@ -5,10 +5,10 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
+use end.End
 use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
-use h2.session.Role
 use limits.ClientLimits
 use std.clock.Clock
 use std.leases.{Lease, Leases}
@@ -239,14 +239,13 @@ impl Pool {
             let http = Mux.new(
                 self.heap,
                 transport.move(),
-                Role.Client,
-                self.limits.message,
+                End.Client(self.limits.message),
                 Clock.now(),
             )
             assert(http.reserve() == Some(0))
             Http.Two(http.move())
         } else {
-            Http.One(Connection.new(self.heap, transport.move(), self.limits.message))
+            Http.One(Connection.new(self.heap, transport.move(), End.Client(self.limits.message)))
         }
         let kept = Kept(origin: origin.copied(self.heap), http: http.move())
         self.kept.put(kept.move()) catch kept {
