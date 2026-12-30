@@ -11,7 +11,8 @@ use request.Request
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}

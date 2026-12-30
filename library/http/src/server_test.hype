@@ -15,7 +15,8 @@ use server.serve
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.net.address.Address
 use std.net.net_error.NetError
 use std.random.Random

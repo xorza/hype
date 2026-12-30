@@ -5,7 +5,8 @@ use core.cmp.min
 use error.HttpError
 use pace.Pace
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks

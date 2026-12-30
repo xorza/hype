@@ -4,7 +4,8 @@
 
 use error.Malformed
 use std.clock.Duration
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.tasks.Tasks
 
 /// What the end does next with the connection it has, or with the next one that is made.

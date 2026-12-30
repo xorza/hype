@@ -8,12 +8,13 @@ use core.marker.Send
 use core.mem.replace
 use core.number.Parse
 use core.ptr.dangling
+use net.{Accepted, Bound, Received}
 use net.address.{Address, Ip}
 use net.names.{LOCAL, is_local, is_name}
 use net.names.addresses.Addresses
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use net.socket.{Accepted, Bound, Received, WAITING_MAX}
+use net.socket.WAITING_MAX
 use random.Random
 use tasks.source.Source
 use tasks.timers.NEVER

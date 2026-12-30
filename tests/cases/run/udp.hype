@@ -5,7 +5,8 @@ Package(
 //- src/main.hype
 // Messages over UDP, between sockets of the program's own on one machine, where none is lost.
 use std.clock.Duration
-use std.net.{Net, UdpSocket}
+use std.net.Net
+use std.net.udp_socket.UdpSocket
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
 use std.out.Out

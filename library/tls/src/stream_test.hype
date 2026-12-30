@@ -12,7 +12,8 @@ use provider.secret.SecretBlock
 use server_config.{ClientCertificate, ServerConfig}
 use server_name.ServerName
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener, TcpStream}
+use std.net.Net
+use std.net.stream.{TcpListener, TcpStream}
 use std.net.address.Address
 use std.random.Random
 use std.tasks.Tasks

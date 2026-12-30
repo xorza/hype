@@ -4,7 +4,7 @@
 
 use clock.Duration
 use core.target
-use net.{Net, TcpListener, UdpSocket, readiness, socket}
+use net.{Net, readiness, socket}
 use net.address.Address
 use net.names.addresses.Addresses
 use net.names.message
@@ -12,6 +12,8 @@ use net.names.message.{MESSAGE_MAX, Question, Reply}
 use net.names.servers.Server
 use net.net_error.NetError
 use net.raw_address.RawAddress
+use net.stream.TcpListener
+use net.udp_socket.UdpSocket
 use tasks.Tasks
 use tasks.source.Source
 

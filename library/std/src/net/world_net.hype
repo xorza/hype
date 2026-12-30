@@ -6,12 +6,12 @@ use clock.{Clock, Duration}
 use core.alloc.Alloc
 use core.marker.{Send, Sync}
 use core.sync.Atomic
-use net.{Net, TcpListener, TcpStream}
+use net.{Accepted, Bound, Net, Received}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.keep_alive.{KeepAlive, Times}
 use net.net_error.NetError
 use net.network.Answer
-use net.socket.{Accepted, Bound, Received}
+use net.stream.{TcpListener, TcpStream}
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use tasks.{Tasks, task}

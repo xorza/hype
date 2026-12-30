@@ -1,6 +1,7 @@
 use problem.Problem
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener}
+use std.net.Net
+use std.net.stream.TcpListener
 use std.random.Random
 use std.tasks.Tasks
 use tls.certified_key.CertifiedKey

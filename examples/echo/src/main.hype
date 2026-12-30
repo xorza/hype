@@ -10,7 +10,8 @@ use args.arg.{Arg, Place}
 use args.args.Args
 use std.clock.Duration
 use std.env.Env
-use std.net.{Net, TcpListener, TcpStream}
+use std.net.Net
+use std.net.stream.{TcpListener, TcpStream}
 use std.net.address.Address
 use std.net.net_error.NetError
 use std.out.Out

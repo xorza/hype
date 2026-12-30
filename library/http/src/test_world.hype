@@ -8,7 +8,8 @@ use request.Request
 use server.serve
 use std.channel.Channel
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener}
+use std.net.Net
+use std.net.stream.TcpListener
 use std.net.address.{Address, Ip}
 use std.random.Random
 use std.tasks.Tasks

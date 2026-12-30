@@ -3,16 +3,16 @@
 
 use clock.Duration
 use core.target
+use net.{Received, calls}
 use net.address.Address
-use net.calls
 use net.calls.windows
 use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.{
-    Received, close, enter, finish, is_no_path, is_to_itself, listen, no_connection, open,
-    set_stream, source_of,
+    close, enter, finish, is_no_path, is_to_itself, listen, no_connection, open, set_stream,
+    source_of,
 }
 use tasks.Tasks
 use tasks.operation.Operation

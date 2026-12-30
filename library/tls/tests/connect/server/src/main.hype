@@ -8,7 +8,8 @@ use args.args.Args
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.Fs
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.net.address.Address
 use std.out.Out
 use std.random.Random

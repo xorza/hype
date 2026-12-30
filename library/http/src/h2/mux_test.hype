@@ -19,7 +19,8 @@ use server_test.mirror
 use status.Status
 use std.clock.{Clock, Duration}
 use std.monitor.Monitor
-use std.net.{Net, TcpListener, TcpStream}
+use std.net.Net
+use std.net.stream.{TcpListener, TcpStream}
 use std.random.Random
 use std.tasks.Tasks
 use test_world.{CALM, at_home, served}

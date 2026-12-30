@@ -16,7 +16,8 @@ use server_name.ServerName
 use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration, Instant}
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.net.address.Address
 use std.net.net_error.NetError
 use std.random.Random

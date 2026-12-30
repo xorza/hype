@@ -6,7 +6,8 @@ Package(
 // Connections to a path, each to a listener of the program's own.
 use std.clock.Duration
 use std.fs.Fs
-use std.net.{Net, UnixListener, UnixStream}
+use std.net.Net
+use std.net.stream.{UnixListener, UnixStream}
 use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks

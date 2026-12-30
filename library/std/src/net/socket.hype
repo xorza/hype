@@ -3,8 +3,8 @@
 
 use core.ptr.from_address
 use core.target
+use net.{Bound, calls}
 use net.address.Address
-use net.calls
 use net.calls.Kind
 use net.failure.Failure
 use net.family.Family
@@ -15,18 +15,6 @@ use tasks.scheduler.Scheduler
 use tasks.source.{Side, Source}
 use tasks.task
 use tasks.task.{Task, this_task}
-
-/// A socket at an address of this machine, and that address.
-@derive(Copy)
-export struct Bound { export socket: usize, export address: Address }
-
-/// A connection, and who made it.
-@derive(Copy)
-export struct Accepted { export socket: usize, export from: Address }
-
-/// A message that came: how long it is, and who sent it.
-@derive(Copy)
-export struct Received { export count: usize, export from: Address }
 
 /// How many connections wait to be accepted: a system takes its own bound where that is less.
 local comptime WAITING_MAX = 4096_i32

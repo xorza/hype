@@ -11,7 +11,8 @@ use limits.ServerLimits
 use request.Request
 use status.Status
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener}
+use std.net.Net
+use std.net.stream.TcpListener
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks

@@ -8,7 +8,7 @@ use std.net.Net
 use std.net.address.{Address, Ip}
 use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
-use std.net.socket.{Accepted, Bound, Received}
+use std.net.{Accepted, Bound, Received}
 use std.out.Out
 
 /// Each socket has a number of its own, and what is read of one is that number.

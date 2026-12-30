@@ -1,0 +1,285 @@
+//! Connections, and what takes them.
+
+use clock.Duration
+use core.target
+use net.{Accepted, Net, calls}
+use net.address.Address
+use net.keep_alive.KeepAlive
+use net.net_error.NetError
+use net.socket.source_of
+use tasks.Tasks
+
+/// What takes connections, until `close`. It asks the `Net` that made it, whichever is in force.
+@must_close
+export struct TcpListener { local number: usize, local address: Address, local net: &dyn Net }
+
+/// A connection: what one end writes the other reads. One task may read while another writes, and of two
+/// that read, or write, at once, one waits for the other.
+@must_close
+export struct TcpStream { local number: usize, local peer: Address, local net: &dyn Net }
+
+impl TcpListener {
+    /// Where it listens, with the port the system chose where it was asked for any.
+    export fn address(self: &Self) -> Address {
+        self.address
+    }
+
+    /// The next connection, once one is made. One that is gone before it is taken is passed over. After `TooManyOpen` and `OutOfMemory`
+    /// a server waits a little and asks again, as some of the connections it has will end. Any other error is the listener's own.
+    export async fn accept{Net}(self: &Self) -> Result<TcpStream, NetError> {
+        let Accepted(socket:, from:) = self.net.accept(self.number).await()?
+        Ok(TcpStream(number: socket, peer: from, net: self.net))
+    }
+
+    export fn close{Net}(self: Self) {
+        let TcpListener(number:, address: _, net:) = self
+        net.close(number)
+    }
+}
+
+impl TcpStream {
+    /// The address of the other end.
+    export fn peer(self: &Self) -> Address {
+        self.peer
+    }
+
+    /// Fills `into` from its start with what has come, once something has, and gives how many bytes that
+    /// is: 0 once the other end has said that it writes no more.
+    export async fn read{Net}(self: &Self, into: &mut [u8]) -> Result<usize, NetError> {
+        self.net.read(self.number, into).await()
+    }
+
+    /// Writes every byte: each is on its way, and none is known to have come. After an error some may have
+    /// been written, so the stream is of use to nothing but `close`.
+    export async fn write{Net}(self: &Self, bytes: &[u8]) -> Result<(), NetError> {
+        self.net.write(self.number, bytes).await()
+    }
+
+    /// Writes the first of `bytes`, as many as the system takes once it takes any, and gives how many: 0 where
+    /// there are none. Where it was stopped, or failed, it has written nothing, so what is left is known, and who
+    /// writes after goes on from there.
+    export async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
+        self.net.write_some(self.number, bytes).await()
+    }
+
+    /// Writes the first of `bytes`, as many as the system takes now, and gives how many: 0 where it takes none, or where another
+    /// task writes. It waits for nothing, so a task that was stopped may call it.
+    export fn try_write{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
+        self.net.try_write(self.number, bytes)
+    }
+
+    /// Says that no more is written, which the other end reads as the end. What it writes is still read.
+    /// Where the other end is gone there is none to be told, which is no error.
+    export fn finish{Net}(self: &Self) -> Result<(), NetError> {
+        self.net.finish(self.number)
+    }
+
+    /// Has it ask by itself whether the other end is there, so that what waits for one that is gone ends, with
+    /// `TimedOut`: by `None` it never does. From the start it asks after 15 s with nothing from there, 9 times. Where
+    /// what was written has not come, a system gives up after a time of its own, and `Tasks.timeout` ends a wait sooner.
+    export fn keep_alive{Net}(self: &Self, keep: Option<KeepAlive>) -> Result<(), NetError> {
+        self.net.keep_alive(self.number, keep)
+    }
+
+    /// Ends it. It neither waits nor tells whether what was written has come.
+    export fn close{Net}(self: Self) {
+        let TcpStream(number:, peer: _, net:) = self
+        net.close(number)
+    }
+}
+
+/// What takes connections to a path, until `close`.
+@must_close
+export struct UnixListener { local number: usize, local net: &dyn Net }
+
+/// A connection between two programs of one machine, which is read and written as a `TcpStream` is.
+@must_close
+export struct UnixStream { local number: usize, local net: &dyn Net }
+
+impl UnixListener {
+    /// The next connection, once one is made.
+    export async fn accept{Net}(self: &Self) -> Result<UnixStream, NetError> {
+        Ok(UnixStream(number: self.net.accept_unix(self.number).await()?, net: self.net))
+    }
+
+    /// The file stays.
+    export fn close{Net}(self: Self) {
+        let UnixListener(number:, net:) = self
+        net.close(number)
+    }
+}
+
+impl UnixStream {
+    /// As `TcpStream.read`.
+    export async fn read{Net}(self: &Self, into: &mut [u8]) -> Result<usize, NetError> {
+        self.net.read(self.number, into).await()
+    }
+
+    /// As `TcpStream.write`.
+    export async fn write{Net}(self: &Self, bytes: &[u8]) -> Result<(), NetError> {
+        self.net.write(self.number, bytes).await()
+    }
+
+    /// As `TcpStream.write_some`.
+    export async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
+        self.net.write_some(self.number, bytes).await()
+    }
+
+    /// As `TcpStream.try_write`.
+    export fn try_write{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
+        self.net.try_write(self.number, bytes)
+    }
+
+    /// As `TcpStream.finish`.
+    export fn finish{Net}(self: &Self) -> Result<(), NetError> {
+        self.net.finish(self.number)
+    }
+
+    export fn close{Net}(self: Self) {
+        let UnixStream(number:, net:) = self
+        net.close(number)
+    }
+}
+
+test "a connection that was reset has nobody to ask whether it is there" async fn{Net}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.move().close()
+    let near = Net.connect_to(listener.address()).await() catch why { panic("${why}") }
+    defer near.move().close()
+    let far = listener.accept().await() catch why { panic("${why}") }
+    // Of two bytes that came at once one is read, and the other has the close cut the connection.
+    mut byte = [0_u8]
+    assert(near.write(&[1, 2]).await() is Ok(_))
+    assert(far.read(&mut byte).await() == Ok(1))
+    far.move().close()
+    assert(near.read(&mut byte).await() == Err(.Reset))
+    assert(near.keep_alive(None) == Ok(()))
+}
+
+test "a connection has what its listener was given, and leaves the port to the next" async fn{
+    Net,
+}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    let at = listener.address()
+    let near = Net.connect_to(at).await() catch why { panic("${why}") }
+    defer near.move().close()
+    let far = listener.accept().await() catch why { panic("${why}") }
+    for stream in &[&near, &far] {
+        let options = unsafe { calls.stream_options((*source_of(stream.number)).number) }
+        assert(options is Ok(options) && options == [1, 1, 15, 15, 9])
+    }
+    // A server that is started again finds its port, though the system has not forgotten a connection of the last one.
+    far.move().close()
+    listener.move().close()
+    let again = Net.listen(at) catch why { panic("${why}") }
+    again.move().close()
+}
+
+/// The two ends of a connection.
+@when(test)
+async fn pair{Net}(
+    listener: &TcpListener,
+) -> (near: TcpStream, far: TcpStream) from (Net, listener) {
+    let near = Net.connect_to(listener.address()).await() catch why { panic("${why}") }
+    let far = listener.accept().await() catch why { panic("${why}") }
+    (near: near.move(), far: far.move())
+}
+
+test "what comes as a wait is stopped is there for the next" async fn{Net, Tasks}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.move().close()
+    let long = Duration.from_s(20)
+    for _ in 0..200_u32 {
+        // The one that is first stops the other.
+        let (left: made, right: taken) = Tasks.race(
+            async || Net.connect_to(listener.address()).await(),
+            async || listener.accept().await(),
+        ).await()
+        let made: Result<(), NetError> = match made.move() {
+            Ok(near) => {
+                near.move().close()
+                Ok(())
+            },
+            Err(why) => Err(why),
+        }
+        match taken.move() {
+            Ok(far) => far.move().close(),
+            Err(why) => {
+                assert(why == .Stopped)
+                if made is Err(why) {
+                    panic("no connection is made: ${why}")
+                }
+                let far = Tasks.timeout(long, async || listener.accept().await()).await()
+                match far.move() {
+                    Ok(far) => far.move().close(),
+                    Err(why) => panic("a connection is lost: ${why}"),
+                }
+            },
+        }
+    }
+}
+
+test "a byte that comes as a read is stopped is there for the next" async fn{Net, Tasks}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.move().close()
+    let (near:, far:) = pair(&listener).await()
+    defer near.move().close()
+    defer far.move().close()
+    mut into = [0_u8]
+    for byte in 0..200_u8 {
+        let (left: written, right: count) = Tasks.race(
+            async || near.write(&[byte]).await(),
+            async || far.read(&mut into).await(),
+        ).await()
+        assert(written == Ok(()))
+        if count != Ok(1) {
+            assert(count == Err(.Stopped))
+            let long = Duration.from_s(20)
+            let count = Tasks.timeout(long, async || far.read(&mut into).await()).await()
+            assert(count == Ok(1))
+        }
+        assert(into[0] == byte)
+    }
+}
+
+test "the record of a socket that is closed after a wait was stopped is free again" async fn{
+    Net,
+    Tasks,
+}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.move().close()
+    let (near:, far:) = pair(&listener).await()
+    defer far.move().close()
+    mut into = [0_u8]
+    let short = Duration.from_ms(5)
+    let count = Tasks.timeout(short, async || near.read(&mut into).await()).await()
+    assert(count == Err(.TimedOut))
+    let number = near.number
+    near.move().close()
+    mut is_free = false
+    // On Windows the system says first that it is done with it.
+    for _ in 0..1000_u32 {
+        let other = Net.bind(Address.local(0)) catch why { panic("${why}") }
+        is_free = other.number == number
+        other.move().close()
+        if is_free {
+            break
+        }
+        Tasks.sleep(Duration.from_ms(1)).await() catch _ { }
+    }
+    assert(is_free)
+}
+
+// macOS has room for 128 unless its owner says otherwise.
+@when(target.os != .Macos)
+test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.move().close()
+    mut streams = Vec<usize>.new(heap)
+    for _ in 0..300_u32 {
+        streams.push(Net.connect_tcp(listener.address()).await() catch why { panic("${why}") })
+    }
+    for stream in &streams {
+        Net.close(*stream)
+    }
+}

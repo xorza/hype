@@ -21,7 +21,8 @@ use server_name.ServerName
 use std.clock.{Clock, Instant}
 use std.env.Env
 use std.fs.{File, Fs}
-use std.net.{Net, TcpStream}
+use std.net.Net
+use std.net.stream.TcpStream
 use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random

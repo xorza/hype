@@ -7,7 +7,9 @@ use limits.ClientLimits
 use std.clock.Clock
 use std.leases.{Lease, Leases}
 use std.monitor.Monitor
-use std.net.{Connector, Net, TcpStream}
+use std.net.Net
+use std.net.connector.Connector
+use std.net.stream.TcpStream
 use std.net.net_error.NetError
 use std.tasks.Tasks
 use tls.client_config.ClientConfig
