@@ -93,16 +93,16 @@ local fn give_units(
     while at < bytes.len() {
         let Shown(text:, end:) = shown_at(bytes, at)
         for unit in Units.new(text.as_bytes()) {
+            if len == WRITTEN || len == WRITTEN - 1 && is_first(unit) {
+                give(&units[..len])?
+                len = 0
+            }
             units[len] = unit
             len += 1
         }
         at = end
-        if len >= WRITTEN - 1 || at == bytes.len() {
-            give(&units[..len])?
-            len = 0
-        }
     }
-    Ok(())
+    if len > 0 { give(&units[..len]) } else { Ok(()) }
 }
 
 pub fn is_first(unit: u16) -> bool {

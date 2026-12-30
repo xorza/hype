@@ -1,7 +1,6 @@
 //! Text in a URL, whose other characters are a `%` and two digits for each byte, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-2.1).
 
 use core.alloc.Alloc
-use core.cmp.min
 use hex.digit
 use text_error.TextError
 
@@ -71,23 +70,11 @@ export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, TextError> {
             at += 1
         }
     }
-    if Str.from_bytes(&read) is None {
-        fail TextError(at: written_at(bytes, valid_len(&read)))
+    if Str.utf8_error(&read) is Some(error) {
+        fail TextError(at: written_at(bytes, error.valid_len))
     }
     let read = String.from_bytes(read.move()) else { panic("its bytes are UTF-8") }
     Ok(read.move())
-}
-
-/// How many bytes from the start are UTF-8.
-fn valid_len(bytes: &[u8]) -> usize {
-    mut at = 0_usize
-    while at < bytes.len() {
-        let is_whole = |len: usize| Str.from_bytes(&bytes[at..at + min(len, bytes.len() - at)]) is
-            Some(_)
-        let len = (1..5_usize).find(|len| is_whole(*len)) else { break }
-        at += len
-    }
-    at
 }
 
 /// Where in a text in a URL its `nth` byte is written.

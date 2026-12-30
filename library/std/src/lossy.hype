@@ -1,15 +1,23 @@
 //! Bytes that are to be a text and may be none, as a person is shown them: U+FFFD stands for what is no UTF-8.
 
 use core.alloc.Alloc
+use core.str.NotUtf8
 
-/// What bytes hold from one place on: a character, or U+FFFD for bytes that are none, and where it ends.
+/// What bytes hold from one place on: a text, or U+FFFD for bytes that are none, and where it ends.
 pub struct Shown { pub text: &Str, pub end: usize }
 
-/// What starts at `at`: a character, or as much of one as is there, which one U+FFFD stands for. A byte that none starts with is
+/// What starts at `at`: a text, or as much of a character as is there, which one U+FFFD stands for. A byte that none starts with is
 /// one by itself. The Encoding Standard [decodes](https://encoding.spec.whatwg.org/#utf-8-decoder) so.
 pub fn shown_at(bytes: &[u8], at: usize) -> Shown {
-    let end = character_end(bytes, at)
-    Shown(text: Str.from_bytes(&bytes[at..end]) else "\u{fffd}", end:)
+    let rest = &bytes[at..]
+    let text_len = match Str.utf8_error(rest) {
+        None => rest.len(),
+        Some(NotUtf8(valid_len: 0, wrong_len:, ..)) =>
+            return Shown(text: "\u{fffd}", end: at + (wrong_len else rest.len())),
+        Some(NotUtf8(valid_len:, ..)) => valid_len,
+    }
+    // They were found to be UTF-8.
+    Shown(text: unsafe { Str.from_bytes_unchecked(&rest[..text_len]) }, end: at + text_len)
 }
 
 /// The text of `bytes`, where they are one, and else what a person is shown of them.
@@ -22,35 +30,6 @@ export fn shown<A: Alloc>(alloc: A, bytes: &[u8]) -> String<A> {
         at = end
     }
     all.move()
-}
-
-/// Where the character that the byte at `at` starts ends, or the part of one that is there.
-fn character_end(bytes: &[u8], at: usize) -> usize {
-    let first = bytes[at]
-    let len = if first < 0xc2 || first > 0xf4 {
-        1_usize
-    } else if first < 0xe0 {
-        2
-    } else if first < 0xf0 {
-        3
-    } else {
-        4
-    }
-    // Past these a character is written longer than it needs, is half of a pair, or is past the last.
-    mut (low:, high:) = match first {
-        0xe0 => (low: 0xa0_u8, high: 0xbf_u8),
-        0xed => (low: 0x80, high: 0x9f),
-        0xf0 => (low: 0x90, high: 0xbf),
-        0xf4 => (low: 0x80, high: 0x8f),
-        _ => (low: 0x80, high: 0xbf),
-    }
-    mut end = at + 1
-    while end < bytes.len() && end < at + len && bytes[end] >= low && bytes[end] <= high {
-        end += 1
-        low = 0x80
-        high = 0xbf
-    }
-    end
 }
 
 test "U+FFFD stands for what is no character" fn(heap: Heap) {

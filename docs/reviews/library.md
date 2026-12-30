@@ -64,7 +64,6 @@ The same few functions stand in many packages, because `core` has them for itsel
 | What | Where it is written by hand |
 |---|---|
 | a number in a stated order of bytes | some 25 readers, in 9 packages |
-| where a text stops being UTF-8 | `core`, `std/lossy`, `std/percent`, `std/terminal`, by two rules that answer differently |
 | the ASCII classes of a byte | 7 files, as `core` has them for `char` alone |
 | `keep` and `remove_range` of a list | 5 loops that move the whole tail at each step, and 8 pairs of calls |
 | a list with commas between | some 55 loops |
@@ -76,8 +75,6 @@ u32.from(bytes[at]) << 24 | u32.from(bytes[at + 1]) << 16 | u32.from(bytes[at + 
 after
 u32.from_be(&bytes[at..])
 ```
-
-The rule already has a home in each case: `word_at` of `core` reads a number by one load, and `is_utf8` knows the place and gives a `bool`.
 
 ## 1.5 The same thing is written twice, and the copies have parted
 
@@ -103,11 +100,6 @@ Only what crosses from one part to another. The inside of a part is designed as 
 ### `core`
 
 ```
-// str.hype
-/// Why bytes are no text: how many of them are, and how many after those are no character, or `None` where the bytes end inside one.
-export struct NotUtf8 { export valid_len: usize, export wrong_len: Option<usize> }
-export fn utf8_error(bytes: &[u8]) -> Option<NotUtf8>
-
 // vec.hype
 export fn keep(self: &mut Self, holds: &mut fn(&mut T) -> bool)     // one pass, in order
 export fn remove_range(self: &mut Self, range: Range<usize>)
@@ -224,7 +216,6 @@ surface of the GPU, whichever the program lets go of last.
 - **A person's logging out of Windows is told as `CloseAsked`, and is refused until the program has closed its windows**, as on macOS. Unsaved work is lost today, and one act of a person
   means one thing on every system.
   - Cost: Windows shows its screen of the programs that hold it up.
-- **`utf8_error` says what Rust's [`Utf8Error`](https://doc.rust-lang.org/std/str/struct.Utf8Error.html) does.** `Str.from_bytes` stays an `Option`, as most callers need no place.
 - **`tls` keeps two things that look like mistakes**, as rustls does both: a server prefers P-384 to X25519, and a client that remembers a group sends a key for that one alone.
 
 # 2. Plan
@@ -250,9 +241,8 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 From here on with batch 9 of `simplify.md`.
 
-- [ ] `utf8_error`; the ASCII classes of a `u8`, and `eq_ignoring_ascii_case` of bytes; `keep`, `remove_range` and `sort_by_key` of a list; `rsplit_once`; `reserve` of a map; `min` and `max` of a float by the rule
+- [ ] The ASCII classes of a `u8`, and `eq_ignoring_ascii_case` of bytes; `keep`, `remove_range` and `sort_by_key` of a list; `rsplit_once`; `reserve` of a map; `min` and `max` of a float by the rule
   of [`Simd`](../DESIGN.md); a list shown with a separator. Each takes the place of the code that the library writes for it now, but for the translated files.
-- [ ] `lossy`, `percent` and `terminal/screen/sequences` go by `utf8_error`, so `E2 82 62` gives one U+FFFD everywhere.
 - [ ] Floats by unrounded scaling. `Digits.shortest` of `float_text.hype` goes. `decimal.hype` stays for a text of more than 19 digits whose first 19, and those plus one, give two floats; `show_fixed` stays too. `Format`
   gives an `f16` and an `f32` constants of their own, so each is rounded once. The table is a `comptime` value made by `Big`, or is written out if that slows the check of `core`, and a test holds each entry to
   `Big`. Tests: both ways side by side over random digits and powers, the smallest floats, powers of two, and ties.

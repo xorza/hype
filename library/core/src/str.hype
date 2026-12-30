@@ -10,6 +10,16 @@ use pattern.{Pattern, text_of}
 use split.{Lines, Split, Words}
 use words.{HIGHEST, WORD, word_at}
 
+/// Why bytes are no text.
+@derive(Copy, Eq, Show)
+export struct NotUtf8 {
+    /// How many of them are UTF-8, from the start.
+    export valid_len: usize,
+    /// How many after those begin a character that what follows does not go on, or are none by
+    /// themselves: from 1 to 3. `None` where the bytes end inside a character.
+    export wrong_len: Option<usize>,
+}
+
 @lang
 impl Str {
     /// How many bytes it has.
@@ -29,7 +39,52 @@ impl Str {
 
     /// The text of `bytes`, or `None` where they are not UTF-8.
     export fn from_bytes(bytes: &[u8]) -> Option<&Str> {
-        if is_utf8(bytes) { Some(unsafe { Str.from_bytes_unchecked(bytes) }) } else { None }
+        match Str.utf8_error(bytes) {
+            None => Some(unsafe { Str.from_bytes_unchecked(bytes) }),
+            Some(_) => None,
+        }
+    }
+
+    /// Where `bytes` are not UTF-8, or `None` where they are: characters of one to four bytes, each in the
+    /// fewest that hold it, none past U+10FFFF and no surrogate.
+    export fn utf8_error(bytes: &[u8]) -> Option<NotUtf8> {
+        mut at = 0_usize
+        while at < bytes.len() {
+            let start = at
+            let first = bytes[at]
+            at += 1
+            if first < 0x80 {
+                // Only at each multiple of a word, as in
+                // [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs):
+                // a text where a whole word is seldom ASCII has few looked at in vain.
+                if at % WORD == 0 {
+                    while bytes.len() - at >= WORD && word_at(bytes, at) & HIGHEST == 0 {
+                        at += WORD
+                    }
+                }
+                continue
+            }
+            if first < 0xc2 || first > 0xf4 {
+                return Some(NotUtf8(valid_len: start, wrong_len: Some(1)))
+            }
+            // The least and the most the byte after the first may be, which shut out what fewer
+            // bytes hold, the surrogates, and what is past the last character.
+            mut low = if first == 0xe0 { 0xa0_u8 } else if first == 0xf0 { 0x90 } else { 0x80 }
+            mut high = if first == 0xed { 0x9f_u8 } else if first == 0xf4 { 0x8f } else { 0xbf }
+            let more = if first < 0xe0 { 1_usize } else if first < 0xf0 { 2 } else { 3 }
+            for _ in 0..more {
+                if at == bytes.len() {
+                    return Some(NotUtf8(valid_len: start, wrong_len: None))
+                }
+                if bytes[at] < low || bytes[at] > high {
+                    return Some(NotUtf8(valid_len: start, wrong_len: Some(at - start)))
+                }
+                at += 1
+                low = 0x80
+                high = 0xbf
+            }
+        }
+        None
     }
 
     /// Its characters in turn, which are given from the end too.
@@ -232,44 +287,30 @@ impl Str {
     }
 }
 
-/// Whether the bytes are UTF-8: characters of one to four bytes, each in the fewest that hold
-/// it, none past U+10FFFF and no surrogate.
-fn is_utf8(bytes: &[u8]) -> bool {
-    mut at = 0_usize
-    while at < bytes.len() {
-        let first = bytes[at]
-        at += 1
-        if first < 0x80 {
-            // Only at each multiple of a word, as in
-            // [Rust](https://github.com/rust-lang/rust/blob/1.84.0/library/core/src/str/validations.rs):
-            // a text where a whole word is seldom ASCII has few looked at in vain.
-            if at % WORD == 0 {
-                while bytes.len() - at >= WORD && word_at(bytes, at) & HIGHEST == 0 {
-                    at += WORD
-                }
-            }
-            continue
-        }
-        if first < 0xc2 || first > 0xf4 {
-            return false
-        }
-        // The least and the most the byte after the first may be, which shut out what fewer
-        // bytes hold, the surrogates, and what is past the last character.
-        let low = if first == 0xe0 { 0xa0_u8 } else if first == 0xf0 { 0x90 } else { 0x80 }
-        let high = if first == 0xed { 0x9f_u8 } else if first == 0xf4 { 0x8f } else { 0xbf }
-        if at == bytes.len() || bytes[at] < low || bytes[at] > high {
-            return false
-        }
-        at += 1
-        let more = if first < 0xe0 { 0_usize } else if first < 0xf0 { 1 } else { 2 }
-        for _ in 0..more {
-            if at == bytes.len() || bytes[at] & 0xc0 != 0x80 {
-                return false
-            }
-            at += 1
-        }
+test "what is no UTF-8 is told by where it starts and how much of a character it is" {
+    for (bytes:, valid_len:, wrong_len:) in &[
+        (bytes: &[0xff_u8, 0x61].as_slice(), valid_len: 0_usize, wrong_len: Some(1_usize)),
+        (bytes: &[0x61, 0x80].as_slice(), valid_len: 1, wrong_len: Some(1)),
+        (bytes: &[0xc3, 0xa9, 0xc3].as_slice(), valid_len: 2, wrong_len: None),
+        (bytes: &[0xc3, 0x61].as_slice(), valid_len: 0, wrong_len: Some(1)),
+        (bytes: &[0xe2, 0x82].as_slice(), valid_len: 0, wrong_len: None),
+        (bytes: &[0xe2, 0x82, 0x62].as_slice(), valid_len: 0, wrong_len: Some(2)),
+        // The second byte alone tells that it is half of a pair, too long or past the last.
+        (bytes: &[0xed, 0xa0, 0x80].as_slice(), valid_len: 0, wrong_len: Some(1)),
+        (bytes: &[0xe0, 0x9f, 0xbf].as_slice(), valid_len: 0, wrong_len: Some(1)),
+        (bytes: &[0xf4, 0x90, 0x80, 0x80].as_slice(), valid_len: 0, wrong_len: Some(1)),
+        (bytes: &[0xf0, 0x9f, 0x98].as_slice(), valid_len: 0, wrong_len: None),
+        (bytes: &[0xf0, 0x9f, 0x98, 0xf0].as_slice(), valid_len: 0, wrong_len: Some(3)),
+    ] {
+        let error = NotUtf8(valid_len: *valid_len, wrong_len: *wrong_len)
+        assert(Str.utf8_error(**bytes) == Some(error))
+        // Past more letters than are looked at together.
+        mut room = Array<u8, 24>.filled(0x61)
+        let end = 17 + bytes.len()
+        room[17..end].copy_from(**bytes)
+        let error = NotUtf8(valid_len: 17 + *valid_len, wrong_len: *wrong_len)
+        assert(Str.utf8_error(&room[..end]) == Some(error))
     }
-    true
 }
 
 test "bytes are a text where UTF-8 has them" {
@@ -311,6 +352,7 @@ test "bytes are a text where UTF-8 has them" {
             mut room = Array<u8, 24>.filled(0x61)
             let end = *before + bytes.len()
             room[*before..end].copy_from(**bytes)
+            let is_utf8 = |bytes: &[u8]| Str.utf8_error(bytes) is None
             assert(is_utf8(&room[..end]) == *is_text)
             // With a letter after it, with a word of them at the least, and with its last byte cut off.
             assert(is_utf8(&room[..=end]) == *is_text)

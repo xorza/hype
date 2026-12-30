@@ -215,6 +215,9 @@ test "bytes that are no character" fn(heap: Heap) {
     assert(shown(&[0xe9, 0x61]).as_str() == "\u{fffd}a")
     assert(shown(&[0xe9, 0x61, 0x62, 0x63]).as_str() == "\u{fffd}abc")
     assert(shown(&[0x80, 0x61]).as_str() == "\u{fffd}a")
+    // As much of a character as is there is one.
+    assert(shown(&[0xe2, 0x82, 0x62]).as_str() == "\u{fffd}b")
+    assert(shown(&[0xe2, 0x82]).as_str() == "\u{fffd}")
     assert(shown(&[0xf4, 0x90, 0x80, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
     assert(shown(&[0xed, 0xa0, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}")
 }
@@ -231,6 +234,16 @@ test "what is pasted is one event" fn(heap: Heap) {
     let nothing = events(heap, &["\x1b[200~\x1b[201~".as_bytes()])
     assert(nothing.len() == 1)
     assert(nothing[0] == .Pasted(String.new(heap)))
+    // As much of a character as is there is one U+FFFD, before another and at the end.
+    let cut = events(
+        heap,
+        &[
+            &[0x1b_u8, 0x5b, 0x32, 0x30, 0x30, 0x7e, 0xe2, 0x82, 0x62, 0xe2, 0x82],
+            "\x1b[201~".as_bytes(),
+        ],
+    )
+    assert(cut.len() == 1)
+    assert(cut[0] == .Pasted(String.from(heap, "\u{fffd}b\u{fffd}")))
 }
 
 test "a long paste comes in parts that cut no character and no end of a line" fn(heap: Heap) {

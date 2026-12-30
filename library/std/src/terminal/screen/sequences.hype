@@ -5,6 +5,7 @@
 //! from every other.
 
 use core.cmp.min
+use core.str.NotUtf8
 use terminal.event.{Event, Key, Modifiers}
 
 comptime ESC = 0x1b_u8
@@ -165,7 +166,8 @@ fn text_of(heap: Heap, bytes: &[u8]) -> String {
     while at < bytes.len() {
         let (c:, len:) = match first_char(&bytes[at..]) {
             .Char(c:, len:) => (c:, len:),
-            .Start | .Wrong => (c: '\u{fffd}', len: 1_usize),
+            .Start => (c: '\u{fffd}', len: bytes.len() - at),
+            .Wrong(len) => (c: '\u{fffd}', len:),
         }
         at += len
         if c != '\r' {
@@ -179,37 +181,28 @@ fn text_of(heap: Heap, bytes: &[u8]) -> String {
 
 enum First {
     Char(c: char, len: usize),
-    /// The start of a character.
+    /// The start of a character, and nothing after it.
     Start,
-    /// A byte that no character starts with, or that what follows does not go with.
-    Wrong,
+    /// A byte that no character starts with, or the start of one that what follows does not go on.
+    Wrong(len: usize),
 }
 
 fn first_char(bytes: &[u8]) -> First {
-    let first = bytes[0]
-    let len = if first < 0x80 {
-        1_usize
-    } else if first < 0xc2 || first > 0xf4 {
-        return .Wrong
-    } else if first < 0xe0 {
-        2
-    } else if first < 0xf0 {
-        3
-    } else {
-        4
+    // As many as the longest character has.
+    let bytes = &bytes[..min(bytes.len(), 4)]
+    let len = match Str.utf8_error(bytes) {
+        None => bytes.len(),
+        Some(NotUtf8(valid_len: 0, wrong_len:, ..)) => return match wrong_len {
+            Some(len) => .Wrong(len),
+            None => .Start,
+        },
+        Some(NotUtf8(valid_len:, ..)) => valid_len,
     }
-    if bytes.len() < len {
-        for byte in &bytes[1..] {
-            if *byte & 0xc0 != 0x80 {
-                return .Wrong
-            }
-        }
-        return .Start
-    }
-    let text = Str.from_bytes(&bytes[..len]) else { return .Wrong }
-    match text.chars().next() {
-        Some(c) => .Char(c:, len:),
-        None => .Wrong,
+    // They were found to be UTF-8.
+    mut chars = unsafe { Str.from_bytes_unchecked(&bytes[..len]) }.chars()
+    match chars.next() {
+        Some(c) => .Char(c:, len: len - chars.as_str().len()),
+        None => panic("a character is there"),
     }
 }
 
@@ -280,7 +273,7 @@ fn plain(bytes: &[u8], is_all: bool) -> Step {
         } else {
             Step.More
         },
-        .Wrong => .Pressed(len: 1, key: .Char('\u{fffd}'), held: Modifiers()),
+        .Wrong(len) => .Pressed(len:, key: .Char('\u{fffd}'), held: Modifiers()),
     }
 }
 
