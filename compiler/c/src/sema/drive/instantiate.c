@@ -2,6 +2,7 @@
 #include "sema/check/comptime.h"
 #include "sema/mir/lower.h"
 #include "sema/mir/mir.h"
+#include "sema/resolve/traits.h" // IWYU pragma: keep: what a trait and an implementation hold
 #include "sema/types/instance.h"
 #include <assert.h>
 #include <string.h>
