@@ -12,6 +12,7 @@ use core.iter.Iterator
 use core.marker.Send
 use core.panic.{assert, panic}
 use core.string.String
+use core.sync.Mutex
 use core.vec.Vec
 use error.{HttpError, Malformed, Part}
 use headers.Headers
@@ -23,6 +24,7 @@ use status.Status
 use std.clock.{Clock, Duration}
 use std.hex
 use std.net.Net
+use std.net.address.Address
 use std.random.Random
 use std.random.handed.HandedRandom
 use std.tasks.Tasks
@@ -30,12 +32,14 @@ use std.tasks.world.Weather
 use test_world.{CALM, at_home, served}
 use tls.authorities.Authorities
 use tls.client_config.ClientConfig
+use tls.server_config.ServerConfig
 use tls.trust.Trust
+use tls_world.{certificate, trust_in_it}
 use transport.Over
 use url.Url
 
-/// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
-/// done all it was told to.
+/// Runs `job` with a client whose requests to `a` and `b` come to the server, and gives the result once that has done all it was told
+/// to.
 fn met<R: Send>{Random, Tasks}(
     heap: Heap,
     limits: ClientLimits,
@@ -592,6 +596,66 @@ test "a redirect is followed with what may go there" fn{Random, Tasks}(heap: Hea
             assert(answer.status == Status.OK)
             answer.close()
         })
+    }
+}
+
+test "a redirect to another port or scheme takes no secrets along" fn{Random, Tasks}(heap: Heap) {
+    let trust = trust_in_it(heap)
+    for (port:, location:) in &[
+        (port: 81_u16, location: "http://a:81/"),
+        (port: 443, location: "https://a/"),
+    ] {
+        let seen: Mutex<String> = Mutex.new(String.new(heap))
+        at_home(heap, CALM, 80, async |listener| {
+            let known = ServerConfig.new{Clock, Random}(heap, certificate(heap))
+            let over = if *port == 443 { Over.Tls(&known) } else { Over.Tcp }
+            let other = Net.listen(Address.any(*port)) catch why { panic("${why}") }
+            defer other.close{Net}()
+            served(
+                heap,
+                &other,
+                over,
+                ServerLimits(),
+                async |request| {
+                    seen.lock(|seen| for header in request.headers.iter() {
+                        seen.append("${header.name}: ${header.value}\n")
+                    })
+                    request.answer(Status.OK, &[]).await().drop()
+                },
+                async |_| served(
+                    heap,
+                    listener,
+                    Over.Tcp,
+                    ServerLimits(),
+                    async |request| {
+                        mut request = request.move()
+                        request.answer_headers.add("location", *location) catch why {
+                            panic("${why}")
+                        }
+                        request.answer(Status.FOUND, &[]).await().drop()
+                    },
+                    async |_| {
+                        let config = ClientConfig.new(heap, &trust)
+                        let client = Client.new(heap, &config, ClientLimits())
+                        mut headers = Headers.new(heap)
+                        for name in &["authorization", "cookie", "proxy-authorization", "other"] {
+                            assert(headers.add(*name, "s") is Ok(_))
+                        }
+                        let sent = client.send(
+                            Method.Get,
+                            &url(heap, "http://a/"),
+                            &headers,
+                            &[],
+                        ).await()
+                        let answer = sent.move() catch why { panic("${why}") }
+                        assert(answer.status == Status.OK)
+                        answer.close()
+                        client.close()
+                    },
+                ).await(),
+            ).await()
+        })
+        assert(seen.lock(|seen| seen.as_str() == "other: s\n"))
     }
 }
 

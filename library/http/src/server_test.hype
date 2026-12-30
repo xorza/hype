@@ -15,16 +15,21 @@ use length.Length
 use limits.{MessageLimits, ServerLimits}
 use request.Request
 use script.{BAD_CHUNKS, Step, follow, heard, mixed}
+use server.{Listener, serve}
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.Address
+use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
-use std.tasks.world.Weather
+use std.tasks.world.{Weather, World}
 use test_world.{CALM, HOME, at_home, served}
 use transport.Over
+
+/// What is sent is there at once.
+comptime AT_ONCE: Weather = Weather(delay_max: Duration(ns: 0), cuts_max: 0, losses_max: 0)
 
 /// Runs a server of `handler` while a client does all it is told to, one connection after another.
 fn met{Random, Tasks}(
@@ -493,25 +498,94 @@ test "a request longer than it may be is refused" fn{Random, Tasks}(heap: Heap) 
     }
 }
 
+test "a listener that fails is asked again where others go on, and else ends the server" fn{
+    Random,
+    Tasks,
+}(
+    heap: Heap,
+) {
+    for (errors:, given:, ms:) in &[
+        // Each is waited out for 10 ms.
+        (errors: [NetError.TooManyOpen, NetError.OutOfMemory], given: Ok(()), ms: 20_i64),
+        (errors: [NetError.Reset, NetError.Unreachable], given: Ok(()), ms: 0),
+        (errors: [NetError.Reset, NetError.Other(5)], given: Err(NetError.Other(5)), ms: 0),
+    ] {
+        let world = World.new(heap, AT_ONCE)
+        world.name("a", &[HOME])
+        world.fail_accepts(errors)
+        with Net = world.net() {
+            with Clock = world.clock() {
+                world.run{Random}(async || {
+                    let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                    defer listener.close{Net}()
+                    let stop: Channel<()> = Channel.new(heap, 0)
+                    let both = Tasks.join(
+                        async || {
+                            let result = serve(
+                                heap,
+                                Listener.Tcp(&listener),
+                                Over.Tcp,
+                                ServerLimits(),
+                                async || stop.receive().await().drop(),
+                                async |request| by_path(heap, request.move()).await(),
+                            ).await()
+                            (result:, at: Clock.now())
+                        },
+                        async || {
+                            if *given == Ok(()) {
+                                let tcp = connected().await()
+                                follow(
+                                    heap,
+                                    &tcp,
+                                    &[Step.Say(ASK), Step.Hear(HELLO)],
+                                ).await().drop()
+                                assert(Clock.now().ns / 1_000_000 == *ms)
+                                tcp.close{Net}()
+                                stop.close()
+                            }
+                        },
+                    ).await()
+                    assert(both.left.result == *given)
+                    // Nobody is waited for where nobody is there.
+                    assert(both.left.at.ns / 1_000_000 == *ms)
+                })
+            }
+        }
+    }
+}
+
 @cases(300)
 test "whatever comes, each answer is one and the connection ends" fn{Random, Tasks}(
     heap: Heap,
     picks: Vec<u8>,
 ) {
     let says = mixed(heap, picks.as_slice())
+    let asked: Atomic<usize> = Atomic.new(0)
     at_home(heap, Weather.USUAL, 80, async |listener| {
         served(
             heap,
             listener,
             Over.Tcp,
             ServerLimits(),
-            async |request| by_path(heap, request.move()).await(),
+            async |request| {
+                asked.add(1).drop()
+                by_path(heap, request.move()).await()
+            },
             async |_| {
                 let tcp = connected().await()
                 tcp.write{Net}(says.as_str().as_bytes()).await().drop()
                 tcp.finish{Net}().drop()
                 let heard = heard(heap, &tcp, 100_000).await()
                 assert(heard.as_str().is_empty() || heard.as_str().starts_with("HTTP/1.1 "))
+                // Each has one date, which no body has. What is no request is refused by one more, behind which nothing is read.
+                mut count = 0_usize
+                for part in heard.as_str().split("\r\n") {
+                    if part.starts_with("date: ") {
+                        count += 1
+                    }
+                }
+                let asked = asked.load()
+                assert(count == asked || count == asked + 1)
                 tcp.close{Net}()
             },
         ).await()

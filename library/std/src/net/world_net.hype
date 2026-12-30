@@ -69,7 +69,7 @@ impl WorldNet {
         self.wait_for(
             listener,
             Side.Read,
-            |_| self.world.network(|network| Ok(network.accept(listener))),
+            |_| self.world.network(|network| network.accept(listener)),
         ).await()
     }
 
@@ -461,6 +461,33 @@ test "what is sent takes ten microseconds at the least" fn{Tasks}(heap: Heap) {
     }
     // The connection, what is asked and what is answered.
     assert(world.now_ns() == 30_000)
+}
+
+test "who takes a connection is told of an error once, and has it after" fn{Random, Tasks}(
+    heap: Heap,
+) {
+    let world = World.new(heap, AT_ONCE)
+    world.fail_accepts(&[NetError.TooManyOpen, NetError.Reset])
+    with Net = world.net() {
+        world.run(async || {
+            let at = Address(ip: named(1), port: 80)
+            let listener = Net.listen(at) catch why { panic("${why}") }
+            defer listener.close()
+            let stream = Net.connect_to(at).await() catch why { panic("${why}") }
+            defer stream.close()
+            for error in &[NetError.TooManyOpen, NetError.Reset] {
+                match listener.accept().await() {
+                    Ok(stream) => {
+                        stream.close()
+                        panic("it is to fail")
+                    },
+                    Err(why) => assert(why == *error),
+                }
+            }
+            let accepted = listener.accept().await() catch why { panic("${why}") }
+            accepted.close()
+        })
+    }
 }
 
 test "an address that is silent never answers, and the others do" fn{Random, Tasks}(heap: Heap) {

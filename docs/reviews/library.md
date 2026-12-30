@@ -371,15 +371,9 @@ surface of the GPU, whichever the program lets go of last.
 
 # 2. Plan
 
-The first twelve batches mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
+The batches up to 12 mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
-
-## Batch 2: `http`
-
-`client`, `pool`, `headers`, `limits`, `message`, `h1/`, `h2/`
-
-- [ ] Tests: `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
 
 ## Batch 3: `compress`
 

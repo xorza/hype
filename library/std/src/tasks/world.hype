@@ -12,6 +12,7 @@ use core.sync.{Atomic, Mutex}
 use erased.Erased
 use given.Given
 use net.address.Ip
+use net.net_error.NetError
 use net.network.Network
 use net.world_net.WorldNet
 use random.{Random, SeededRandom}
@@ -102,6 +103,11 @@ impl World {
     /// Has who asks this address for a connection from here on wait without end, as where what is sent there is lost.
     export fn silence(self: &Self, ip: Ip) {
         self.network(|network| network.delay_answers(ip, NEVER))
+    }
+
+    /// Has the next that take a connection be given these errors in its place, one each. The connection waits on.
+    export fn fail_accepts(self: &Self, errors: &[NetError]) {
+        self.network(|network| network.fail_accepts(errors))
     }
 
     pub fn network<R>(self: &Self, f: fn(&mut Network) -> R) -> R {

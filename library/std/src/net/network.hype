@@ -54,6 +54,8 @@ pub struct Network {
     names: Vec<Name>,
     /// The addresses that answer late, or never.
     late: Vec<Late>,
+    /// What those who take a connection next are given in its place, one each.
+    accept_errors: Deque<NetError>,
     port: u16,
     /// The one that runs the tasks of this run.
     worker: *mut Worker,
@@ -143,6 +145,7 @@ impl Network {
             sockets: Vec.new(heap),
             names: Vec.new(heap),
             late: Vec.new(heap),
+            accept_errors: Deque.new(heap),
             port: FREE_PORT_MIN,
             worker: dangling(),
             sent: Vec.new(heap),
@@ -382,14 +385,24 @@ impl Network {
         Ok(Answer.Done(()))
     }
 
-    pub fn accept(self: &mut Self, listener: usize) -> Answer<Accepted> {
-        match &mut self.socket(listener).kind {
+    pub fn fail_accepts(self: &mut Self, errors: &[NetError]) {
+        for error in errors {
+            self.accept_errors.push_back(*error)
+        }
+    }
+
+    pub fn accept(self: &mut Self, listener: usize) -> Result<Answer<Accepted>, NetError> {
+        if self.accept_errors.pop_front() is Some(error) {
+            fail error
+        }
+        let answer = match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) => match waiting.pop_front() {
                 Some(accepted) => Answer.Done(accepted),
                 None => Answer.NotBefore(NEVER),
             },
             _ => panic("it takes connections"),
         }
+        Ok(answer.move())
     }
 
     pub fn read(
