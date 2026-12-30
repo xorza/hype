@@ -1,0 +1,30 @@
+src/main.hype:17:5: error: `file` is must-close, and is neither closed nor passed on here
+    *file = File.open(1)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:5: error: `file` is must-close, and is neither closed nor passed on here
+    *file = File.open(2)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:23:5: error: `room` is must-close, and is neither closed nor passed on here
+    room.file = File.open(1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:24:5: error: `room` is must-close, and is neither closed nor passed on here
+    *room = Room(file: File.open(2), n: 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:5: error: `maybe` is must-close, and is neither closed nor passed on here
+    *maybe = Maybe.Shut
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:32:5: error: `visit` is must-close, and is neither closed nor passed on here
+    *visit.file = File.open(1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:5: error: `file.fd` is lent, and the loan is still used: this assigns to it
+    *file = File.open(1)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:36:14: note: lent here
+    let fd = &file.fd
+             ^^^^^^^^
+src/main.hype:37:5: error: `file` is must-close, and is neither closed nor passed on here
+    *file = File.open(1)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:42:14: error: `file` is must-close, and is neither closed nor passed on here
+    unsafe { *file = File.open(1) }
+             ^^^^^^^^^^^^^^^^^^^^

@@ -38,20 +38,6 @@ typedef struct {
     const Link **before, **first, **last;
 } Following;
 
-// The last use of a loan may be an implicit destructor. A drop after a move
-// only reads the place on paths where some part of it still has a value.
-static bool destroying(const Drop *drop) {
-    if (!drop->path) {
-        return true;
-    }
-    const Path *p = drop->path;
-    for (size_t i = 0; i < p->end - p->index; i++) {
-        if (may_hold(drop->states[i])) {
-            return true;
-        }
-    }
-    return false;
-}
 static size_t inputs(const Region *region, const Instruction *i) {
     if (i->kind == RET) {
         return 1;
@@ -195,8 +181,10 @@ void liveness(Loans *loans, const Drop *drops) {
     size_t *written = marks(&f.scratch, mir->count);
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         Region *region = &loans->regions[b->id];
+        // The last use of a loan may be an implicit destructor. A drop after a move only reads the
+        // place on paths where some part of it still has a value.
         region->destroying = b->last->kind == DESTROY && may_destroy(b->last->args[0].type) &&
-                             destroying(&drops[b->id]);
+                             may_drop(&drops[b->id]);
         uses(loans, region, b, &f, read, written);
         lead_to(&f, b->last->target, b->id);
         lead_to(&f, other_target(b->last), b->id);

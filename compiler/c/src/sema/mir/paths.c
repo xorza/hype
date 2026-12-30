@@ -25,6 +25,15 @@ Found find_path(Path *local, const Projection *field) {
     return inner ? (Found){.path = inner, .exact = true}
                  : (Found){.path = parent.path, .exact = false};
 }
+// Whether any part of what is dropped may hold a value.
+bool may_drop(const Drop *drop) {
+    for (size_t i = 0; i < drop->count; i++) {
+        if (may_hold(drop->states[i])) {
+            return true;
+        }
+    }
+    return false;
+}
 static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     if (!field) {
         return local;

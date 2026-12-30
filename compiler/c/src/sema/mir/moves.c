@@ -3,19 +3,25 @@
 #include <assert.h>
 #include <string.h>
 
-// Only reads before the first write or move depend on how a block was reached.
 typedef struct {
     const Expr *use;
-    Holding *drop;
     size_t order;
 } Read;
+// What a drop asks of a path: where it is to be written what the path may hold.
+typedef struct Asked Asked;
+struct Asked {
+    Holding *state;
+    const Asked *next;
+};
 typedef struct {
     const Expr *at;
     size_t order;
 } Move;
+// Only reads and drops before the first write or move depend on how a block was reached.
 struct Effect {
     const BasicBlock *block;
     Read first;
+    const Asked *asked;
     Holding final;
     Move moved;
     Effect *previous;
@@ -90,10 +96,7 @@ static Effect *effect(Scan *scan, Path *path) {
     path->effects = current;
     return current;
 }
-static void apply(Scan *scan, const Read *read, Holding state, Move moved) {
-    if (read->drop) {
-        *read->drop = (Holding)(*read->drop | state);
-    }
+static void apply(Scan *scan, const Read *read, Move moved) {
     if (moved.at && read->use) {
         // Propagation visits paths out of order. Keep the first use in MIR order per move.
         for (MovedUse *use = scan->missing; use; use = use->next) {
@@ -115,14 +118,20 @@ static void apply(Scan *scan, const Read *read, Holding state, Move moved) {
 static void observe(Scan *scan, Effect *state, Read read) {
     read.order = scan->order++;
     if (state->final) {
-        apply(scan, &read, state->final, state->moved);
-    } else if (read.drop) {
-        assert(!state->first.drop);
-        state->first.drop = read.drop;
+        apply(scan, &read, state->moved);
     } else if (!state->first.use) {
         state->first.use = read.use;
         state->first.order = read.order;
     }
+}
+static void ask(const Scan *scan, Effect *of, Holding *state) {
+    if (of->final) {
+        *state = of->final;
+        return;
+    }
+    Asked *asked = NEW(scan->flow->scratch, Asked, 1);
+    *asked = (Asked){.state = state, .next = of->asked};
+    of->asked = asked;
 }
 static void use_operand(Scan *scan, Operand arg) {
     if (arg.slot == SIZE_MAX || (!arg.source.use && !arg.moving)) {
@@ -161,16 +170,19 @@ static void write_place(Scan *scan, const Instruction *i) {
         observe(scan, effect(scan, parent), (Read){.use = i->at});
     }
     const Found found = find_path(local, i->field);
-    if (!found.exact) {
-        return;
-    }
     Path *p = found.path;
     Holding *states = NULL;
     if (i->kind == DESTROY) {
-        const size_t count = p->end - p->index;
+        const size_t count = found.exact ? p->end - p->index : 1;
         states = NEW(flow->scratch, Holding, count);
         memset(states, 0, count * sizeof(Holding));
-        flow->drops[scan->block->id] = (Drop){.path = p, .states = states};
+        flow->drops[scan->block->id] = (Drop){.at = found, .count = count, .states = states};
+    }
+    if (!found.exact) {
+        if (states) {
+            ask(scan, effect(scan, p), states);
+        }
+        return;
     }
     for (size_t j = p->index; j < p->end; j++) {
         Effect *state = effect(scan, flow->paths[j]);
@@ -178,7 +190,7 @@ static void write_place(Scan *scan, const Instruction *i) {
             observe(scan, state, (Read){.use = i->at});
         }
         if (states) {
-            observe(scan, state, (Read){.drop = &states[j - p->index]});
+            ask(scan, state, &states[j - p->index]);
         }
         state->block = scan->block;
         state->final = states || i->kind < COPY ? EMPTY : FULL;
@@ -265,7 +277,7 @@ static void propagate(Scan *scan) {
             Effect *previous = last->previous;
             last->previous = effects;
             effects = last;
-            needs_input = needs_input || last->first.use || last->first.drop;
+            needs_input = needs_input || last->first.use || last->asked;
             last = previous;
         }
         flow->paths[index]->effects = effects;
@@ -293,7 +305,10 @@ static void propagate(Scan *scan) {
                 const Edge edge = work.queue[j];
                 const Effect *s = work.entries[edge.block->id].effect;
                 if (s) {
-                    apply(scan, &s->first, state, edge.moved);
+                    apply(scan, &s->first, edge.moved);
+                    for (const Asked *asked = s->asked; asked; asked = asked->next) {
+                        *asked->state = (Holding)(*asked->state | state);
+                    }
                     if (s->final) {
                         continue;
                     }
@@ -312,7 +327,7 @@ static bool is_open(const Drop *drop, const Path *path, Type type) {
     if (!must_close(type)) {
         return false;
     }
-    const size_t first = path->index - drop->path->index;
+    const size_t first = path->index - drop->at.path->index;
     if ((type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE) && !record_of(type)->must_close) {
         for (size_t i = 0; i < record_of(type)->count; i++) {
             const Member *member = &record_of(type)->members[i];
@@ -338,7 +353,12 @@ static void check_closing(Scan *scan) {
     for (const BasicBlock *block = flow->function->mir->blocks; block; block = block->next) {
         const Drop *drop = &flow->drops[block->id];
         const Instruction *i = block->last;
-        if (!drop->path || !i->args[0].source.use || !is_open(drop, drop->path, i->args[0].type)) {
+        if (i->kind != DESTROY || !i->args[0].source.use) {
+            continue;
+        }
+        const Type type = i->args[0].type;
+        if (drop->at.exact ? !is_open(drop, drop->at.path, type)
+                           : !must_close(type) || !may_drop(drop)) {
             continue;
         }
         const Expr *end = i->args[0].source.use;

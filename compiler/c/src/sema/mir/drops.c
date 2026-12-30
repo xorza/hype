@@ -61,9 +61,9 @@ static Run *plan(const Flow *flow) {
             runs[i->target->id].result = flow->locals[i->dest];
         } else if (i->kind == DESTROY) {
             const Drop drop = flow->drops[b->id];
-            if (drop.path) {
-                const Type type = i->field ? i->field->member->type : drop.path->local->type;
-                decide(flow->arena, &runs[b->id], drop.path, drop.states,
+            if (drop.at.exact) {
+                const Type type = i->field ? i->field->member->type : drop.at.path->local->type;
+                decide(flow->arena, &runs[b->id], drop.at.path, drop.states,
                        (Operand){.slot = i->dest, .field = i->field, .type = type});
             } else {
                 push(flow->arena, &runs[b->id], i->field, NULL);
@@ -100,22 +100,20 @@ static BasicBlock *additional(Arena *arena, Mir *extra) {
     return block;
 }
 static bool has_flag(const Flow *flow, const Path *path) {
-    if (path) {
-        for (size_t j = path->index; j < path->end; ++j) {
-            if (flow->paths[j]->flagged) {
-                return true;
-            }
+    for (size_t j = path->index; j < path->end; ++j) {
+        if (flow->paths[j]->flagged) {
+            return true;
         }
     }
     return false;
 }
 static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instruction *i,
-                     const Step *last, const Path *path) {
+                     const Step *last, const Path *flagged) {
     Arena *arena = flow->arena;
     BasicBlock *after = i->target;
-    if (has_flag(flow, path)) {
+    if (flagged) {
         after = additional(arena, extra);
-        set_flags(flow, after, path, false);
+        set_flags(flow, after, flagged, false);
         make_instruction(arena, after, (Instruction){.kind = GOTO, .target = i->target});
     }
     for (const Step *step = last; step; step = step->previous) {
@@ -191,7 +189,9 @@ void elaborate_drops(const Flow *flow) {
             // Only this drop and its own end lead to the next block, so an empty drop joins them.
             assert(i->target == next);
             if (run->last) {
-                end_drop(flow, out, &extra, i, run->last, flow->drops[index].path);
+                const Found at = flow->drops[index].at;
+                end_drop(flow, out, &extra, i, run->last,
+                         at.exact && has_flag(flow, at.path) ? at.path : NULL);
                 out = NULL;
             }
         } else {

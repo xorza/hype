@@ -60,7 +60,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- **The bootstrap does not tell of a must-close value that an assignment ends while it is lent.** `*way = .Lost` under a `match way { .Shut(n) => … *n }` is two errors in Hype and one in C.
 
 ## Looked at, and to stay
 

@@ -21,8 +21,11 @@ typedef enum { UNREACHED, EMPTY, FULL, CONDITIONAL } Holding;
 static inline bool may_hold(Holding state) {
     return state == FULL || state == CONDITIONAL;
 }
+// What is dropped, and what each part of it may hold before that. A place that is no path, one
+// behind a reference, holds what its nearest path does, the one state there is of it.
 typedef struct {
-    Path *path;
+    Found at;
+    size_t count;
     Holding *states;
 } Drop;
 typedef struct {
@@ -36,5 +39,6 @@ typedef struct {
 Path *inner_path(const Path *path, const Member *member);
 Found find_path(Path *local, const Projection *field);
 void collect_paths(Flow *flow);
+bool may_drop(const Drop *drop);
 void check_loans(const Flow *paths);
 void elaborate_drops(const Flow *flow);

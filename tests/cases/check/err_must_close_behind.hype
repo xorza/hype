@@ -1,0 +1,56 @@
+//- package.hon
+Package(
+    name: "corpus.err_must_close_behind",
+    version: "0.1.0",
+    has_unsafe: true,
+)
+//- src/main.hype
+@must_close
+struct File { fd: i32 }
+
+enum Maybe { Open(file: File), Shut }
+
+impl File {
+    fn open(fd: i32) -> File { File(fd:) }
+}
+
+// What is written over behind a reference is left unclosed as well: the whole, a field, an enum,
+// and what a reference in a struct leads to, though the struct is dropped after it.
+struct Room { file: File, n: i32 }
+
+struct Visit { file: &mut File, name: String }
+
+fn replaced(file: &mut File) {
+    *file = File.open(1)
+    *file = File.open(2)
+}
+
+fn replaced_field(room: &mut Room) {
+    room.n = 2
+    room.file = File.open(1)
+    *room = Room(file: File.open(2), n: 1)
+}
+
+fn replaced_enum(maybe: &mut Maybe) {
+    *maybe = Maybe.Shut
+}
+
+fn replaced_through(visit: Visit) {
+    *visit.file = File.open(1)
+}
+
+fn replaced_while_lent(file: &mut File) -> i32 {
+    let fd = &file.fd
+    *file = File.open(1)
+    *fd
+}
+
+unsafe fn replaced_behind_pointer(file: *mut File) {
+    unsafe { *file = File.open(1) }
+}
+
+// One that never runs is not told of.
+fn never_replaced(file: &mut File) {
+    return
+    *file = File.open(1)
+}
