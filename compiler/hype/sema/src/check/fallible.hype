@@ -14,12 +14,12 @@ use check.overload.{lang_call, lang_method}
 use check.pattern.{push_pat, push_variant}
 use check.pending.{is_known_there, note_open}
 use check.place.place
-use check.reflection.variant_of_name
 use check.resolved.resolved
 use check.statement.{Leaves, arm_of, jump_from_defer, match_of}
 use collections.id.NO_RUN
 use collections.list_pool.no_ids
 use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
+use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm, FallibleKind}
 use program.error.lang_error.LangUse
@@ -125,23 +125,22 @@ local fn wrapped(
     Some(variant_of(checker, fallible, PRESENT, Some(value), node))
 }
 
-/// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
-/// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none: which one
-/// it is depends on the enum.
-local fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
-    checker.body.hir.exprs[expr] is .Variant(variant:, ..) &&
-        variant == ABSENT &&
-        returned(checker) == Some(expected) &&
-        fallible(checker, expected) is Some(ret) &&
-        ret.kind == FallibleKind.ResultTy &&
-        !is_of_named_variant(checker, expr)
-}
-
-/// Whether `expr` is written as a call of a name that stands for a variant.
-fn is_of_named_variant(checker: &mut Checker, expr: ExprId) -> bool {
-    match checker.names.node(checker.node(expr)) {
-        .Call(callee:, ..) => variant_of_name(checker, callee) is Some(_),
-        _ => false,
+/// Refuses an `Err(…)` written as what the function returns, which `fail` does. In a closure whose error
+/// nothing states yet, `fail` returns none.
+local fn refuse_err(checker: &mut Checker, def: DefId, expect: Expect, node: NodeId) {
+    let ty = match expect {
+        .Returned(ty) => resolved(checker, ty),
+        _ => return,
+    }
+    if returned(checker) != Some(ty) {
+        return
+    }
+    let error = (fallible(checker, ty) else { return }).error else { return }
+    let error = resolved(checker, error)
+    let is_open = checker.names.program.types.facts(error).holds_infer
+    if !is_open && checker.kind(ty) is .Adt(def: of, ..) && of == def {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Check(CheckError.ErrReturned(at))).drop()
     }
 }
 

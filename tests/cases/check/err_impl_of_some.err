@@ -37,9 +37,9 @@ src/main.hype:49:23: error: `zero` is declared for `Grid<u8>`, not for `Grid<u16
 src/main.hype:9:8: note: declared here
     fn zero() -> Self { Self(cell: 0) }
        ^^^^
-src/main.hype:50:23: error: expected `Grid<u8>`, found `Grid<bool>`
+src/main.hype:50:34: error: expected `u8`, found `bool`
     let c = Grid.sum(&Grid(cell: true))
-                      ^^^^^^^^^^^^^^^^
+                                 ^^^^
 src/main.hype:52:10: error: `pick` is declared for `Pair<T, T>`, not for `Pair<u8, u16>`
     pair.pick().drop()
          ^^^^

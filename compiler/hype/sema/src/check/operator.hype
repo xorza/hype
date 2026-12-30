@@ -91,7 +91,8 @@ local fn unary(
             return checker.error_expr(node)
         },
     }
-    let value = checker.infer_expr(operand, expect)
+    let stated = of_operand(checker, expect)
+    let value = checker.infer_expr(operand, stated)
     let operator = if op == UnOp.Neg { LangOperator.Neg } else { LangOperator.Not }
     let ty = known_for(checker, checker.body.hir.tys[value], item_of(operator), operand)
     if !is_builtin_operand(checker, ty) {
@@ -121,6 +122,18 @@ local fn unary(
     checker.push(Expr.Unary(op:, operand: value), ty, node)
 }
 
+/// What the place of an operator's value, `expect`, states of its first operand: where that is a type of the
+/// program, the operator is a trait's, which may take another.
+fn of_operand(checker: &mut Checker, expect: Expect) -> Expect {
+    let ty = expect.ty() else { return expect }
+    let ty = resolved(checker, ty)
+    if checker.kind(ty) is .Infer(..) || is_builtin_operand(checker, ty) {
+        expect
+    } else {
+        Expect.Anything
+    }
+}
+
 local fn binary(
     checker: &mut Checker,
     op: BinaryOp,
@@ -134,7 +147,8 @@ local fn binary(
             let hint = if op.is_comparison() { Expect.Anything } else { expect }
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
-            let left = checker.infer_expr(lhs, hint)
+            let stated = of_operand(checker, hint)
+            let left = checker.infer_expr(lhs, stated)
             let item = item_of(LangOperator.Binary(op))
             let left_ty = known_for(checker, checker.body.hir.tys[left], item, lhs)
             // A trait's operator gives a type of its own, which the place states nothing of.

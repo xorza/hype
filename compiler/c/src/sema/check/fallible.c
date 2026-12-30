@@ -1,6 +1,5 @@
 #include "comptime.h"
 #include "inference.h"
-#include "reflection.h"
 #include "sema/drive/check.h"
 #include "sema/resolve/traits.h"
 #include "sema/types/instance.h"
@@ -98,11 +97,6 @@ Type success_type(Type result) {
 Expr *returned(Checker *c, const Node *n, Expr *e, Type want) {
     if (!same_type(want, result_type(c))) {
         return e;
-    }
-    // A closure whose result is not known yet has none that `fail` returns an error of.
-    if (e->kind == VARIANT && holds(want, LI_RESULT) && !want.open && could_be(want, e->type) &&
-        e->value.variant->index == 1 && !variant_call(c, e->node)) {
-        check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
     const Type inner = success_type(want);
     if (same_type(want, inner) || could_be(want, e->type)) {

@@ -113,14 +113,14 @@ fn nested(n: i32, o: Option<i32>) -> Option<Option<i32>> {
     } else if n == 1 {
         Some(None)
     } else if n == 2 {
-        Some(1)
+        Some(Some(1))
     } else {
         o
     }
 }
 
 fn results(n: i32, e: bool) -> Result<Result<i32, bool>, bool> {
-    if n == 0 { fail e } else { Ok(n) }
+    if n == 0 { fail e } else { Ok(Ok(n)) }
 }
 
 // `catch _`, which drops the error, and `is` on a `Result`, with a tuple, and as a value.

@@ -750,6 +750,8 @@ mut n = 0_usize                         // `mut n = 0` is an error, whatever a l
   - A closure's parameter is told by an argument after the closure too, `applied(|a, b| b, 1_u8, name)`, as that is one statement. What needs its type in the closure's body asks for it before that, and is an error.
   - The library writes a type once, on the call that takes its arguments, `Vec<String>.new(heap)`, and on the name where none does, `mut found: Option<i32> = None`.
   - Refused: a type taken from what later lines do, as Rust's, by which a reader looks below for what a name holds, and an error stands far from its cause.
+- **A value of a generic struct or enum takes the arguments that its place states**, and each part of it is given to what it holds there: `let all: Option<&[u8]> = Some(&buf)`, `Ok(Box.new(heap, dog))` where a `Result<Box<dyn Animal>, E>` is returned. So what does not fit is told of itself, and not the whole value.
+  - An operator's first operand takes none, `Scaled(by: x) * 2.0`, as an operator may give a type other than it is given.
 - **A pattern of a `match`, an `is`, a `for` or a closure binds names that do not change**, and a `mut` before one is of that one alone. `let` has no place there.
 - **A binding may take a name that is already visible**: another binding's, a parameter's, an item's. It hides the earlier one from the next statement on, so `let n = clamp(n)` reads the old `n`. The hidden value lives to the end of its own block.
   - Refused: an error, as in Zig, where a value refined in steps takes a name a step.
@@ -2067,7 +2069,7 @@ cols.hp.push(100)
 - **A type cannot be changed after it is declared, and an attribute never changes one.** A new type is built from an existing one by a generic struct with `comptime for` and `comptime if` in its body, and an enum has none. Inside such a loop the field name is an expression. Methods of the original type do not carry over.
 - **A value is written as the type is, with the loop in its place**, as `new` above is. A `comptime` that starts an argument holds such fields, so a function takes a value picked by one in parentheses of its own: `f((comptime if DEBUG { 1 } else { 2 }))`.
 - **`Self` is one type with its arguments**, in a value as where a type is written: inside `impl<T> Columns<T>`, `Self(...)` is a `Columns<T>` and of no other `T`.
-- **Which fields the type has is known once each of its arguments is**: `Columns<Player>` has them wherever it is written, and a function over `Columns<T>` reaches them by reflection alone, `self.field<f.name>()`. A value that leaves the arguments out takes them from the type its place states. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
+- **Which fields the type has is known once each of its arguments is**: `Columns<Player>` has them wherever it is written, and a function over `Columns<T>` reaches them by reflection alone, `self.field<f.name>()`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
 - **The members are checked for each type of the struct**, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns<T>` is taken to hold what a `T` holds, whichever `comptime if` picks.
 
 ### Attributes

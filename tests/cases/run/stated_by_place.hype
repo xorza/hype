@@ -1,0 +1,67 @@
+//- package.hon
+Package(
+    name: "corpus.stated_by_place",
+)
+//- src/main.hype
+// A value of a generic type takes the arguments that its place states, so each part of it is given to
+// what it holds there: a slice from an array, a `Box` of a `dyn`, a `&` from a `&mut`.
+use core.ops.Mul
+use std.out.Out
+
+trait Named {
+    fn name(self: &Self) -> i32
+}
+
+struct Seven { }
+
+impl Named for Seven {
+    fn name(self: &Self) -> i32 {
+        7
+    }
+}
+
+struct Pair<T> { first: T, second: T }
+
+struct Scaled<T> { by: Option<T>, times: f64 }
+
+impl Mul<f64> for Scaled<u8> {
+    type Output = Scaled<u16>
+    fn mul(self: Self, by: f64) -> Scaled<u16> {
+        Scaled(by: Some(300), times: self.times * by)
+    }
+}
+
+fn found(n: i32) -> Result<&[u8], i32> {
+    if n == 0 {
+        return Ok(&[])
+    }
+    match n {
+        1 => Ok(&[4]),
+        _ => Ok(&[5, 6]),
+    }
+}
+
+fn boxed(heap: Heap) -> Option<Box<dyn Named>> {
+    Some(Box.new(heap, Seven()))
+}
+
+fn lent(n: &mut i32) -> Option<&i32> {
+    Some(n)
+}
+
+fn length(made: &fn() -> Result<&[u8], i32>) -> usize {
+    (made() catch _ { &[] }).len()
+}
+
+fn main{Out}(heap: Heap) {
+    let of = |n: i32| (found(n) catch _ { &[] }).len()
+    Out.print("${of(0)} ${of(1)} ${of(2)}")
+    let named = boxed(heap) else { return }
+    mut n = 3_i32
+    Out.print("${named.name()} ${lent(&mut n) else &0} ${length(|| Ok(&[1, 2, 3]))}")
+    let pair: Pair<&[u8]> = Pair(first: &[1, 2], second: &[])
+    Out.print("${pair.first.len()} ${pair.second.len()}")
+    // What an operator gives states nothing of what it is given.
+    let scaled: Scaled<u16> = Scaled(by: Some(1_u8), times: 2.0) * 1.5
+    Out.print("${scaled.by else 0} ${scaled.times}")
+}

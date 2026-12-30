@@ -280,9 +280,15 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const size_t length = variant ? variant->count : record->count;
     const Turn *saved = c->turn;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
-    if (!c->function || c->invalid_hint) {
-        infer(g, type, want);
+    want = resolve_type(c->arena, want);
+    // In a closure whose error nothing states yet, `fail` returns none.
+    if (n == c->returned_call && ctor.fields == DECLARED_FIELDS && variant && variant->index == 1 &&
+        is_lang(want, LI_RESULT) && !record_of(want)->members[1].type.open &&
+        is_lang(type, LI_RESULT)) {
+        check_error(c, n, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
+    // What its place states of its type, each field is held to.
+    infer(g, type, want);
     bool broken = !known_fields_of(record);
     // A variant of no fields has its arguments stated by none.
     for (size_t i = 0; length && i < record->count && !broken; ++i) {

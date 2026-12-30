@@ -1,0 +1,15 @@
+src/main.hype:5:36: error: expected `u8`, found `&Str`
+fn returned() -> Option<u8> { Some("a") }
+                                   ^^^
+src/main.hype:8:55: error: expected `&[u8]`, found `&Str`
+    let pair: Pair<&[u8]> = Pair(first: &[1], second: "a")
+                                                      ^^^
+src/main.hype:9:49: error: expected `u8`, found `u16`
+    let wide: Pair<u8> = Pair(first: 1, second: 2_u16)
+                                                ^^^^^
+src/main.hype:13:38: error: expected `Option<u8>`, found `Option<u16>`
+fn written() { let one: Option<u8> = Option<u16>.Some(5) }
+                                     ^^^^^^^^^^^^^^^^^^^
+src/main.hype:21:44: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+    half(|| if is_made { Ok(1_u8) } else { Err(1) })
+                                           ^^^^^^

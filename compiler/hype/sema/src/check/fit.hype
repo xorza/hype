@@ -4,7 +4,7 @@ use check.Checker
 use check.captures.{out_of_capture, push_move}
 use check.closure.{closure_as, closure_given, is_fn_taken}
 use check.expect.{Change, Expect, Reach, Use}
-use check.fallible.{is_err_returned, operand_hint, wrapped}
+use check.fallible.{operand_hint, wrapped}
 use check.generic_args.{forget_args, forget_ty}
 use check.infer.InferTable
 use check.pattern.not_bound
@@ -335,13 +335,6 @@ local fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId 
                 return wrapped
             }
             if coerced(checker, expr, expected) is Some(held) {
-                if held == expr &&
-                        expect is .Returned(..) &&
-                        is_err_returned(checker, expr, expected) {
-                    checker.names
-                        .error(SemaError.Check(CheckError.ErrReturned(checker.names.at(at))))
-                        .drop()
-                }
                 return held
             }
             let expected = resolved(checker, expected)

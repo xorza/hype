@@ -67,9 +67,9 @@ fn m() { let f: &dyn Show = &|y| 1 }
 src/main.hype:18:34: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn m() { let f: &dyn Show = &|y| 1 }
                                  ^
-src/main.hype:19:37: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+src/main.hype:19:36: error: expected `i32`, found a closure
 fn n() { let f: Option<i32> = Some(|y| 1) }
-                                    ^
+                                   ^^^^^
 src/main.hype:19:40: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
 fn n() { let f: Option<i32> = Some(|y| 1) }
                                        ^

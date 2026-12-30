@@ -4,6 +4,7 @@ use check.{Checker, generic_args}
 use check.call.arguments_alone
 use check.comptime_value.named_constant
 use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
+use check.fallible.{ABSENT, refuse_err}
 use check.fit.{could_be, is_same, never_where_unstated}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.offered.among_fields
@@ -485,8 +486,7 @@ fn is_field_seen(
 }
 
 /// `Point(x: 1, y: 2)`: a value of the struct `def`, with the generic arguments
-/// `written`. Those of a derived one that are not written are read from the type the place states,
-/// as its fields are known once they are.
+/// `written`.
 local fn struct_value(
     checker: &mut Checker,
     def: DefId,
@@ -500,14 +500,7 @@ local fn struct_value(
         return checker.error_expr(node)
     }
     oblige(checker, def, adt_args, node)
-    if is_derived(checker.names.program, def) && expect.ty() is Some(stated) {
-        let stated = resolved(checker, stated)
-        if checker.kind(stated) is .Adt(def: of, ..) && of == def {
-            let ty = checker.names.intern(TyKind.Adt(def:, args: adt_args))
-            // One of other arguments is reported where the value is given.
-            is_same(checker, ty, stated, checker.names.at(node)).drop()
-        }
-    }
+    take_stated(checker, def, adt_args, node, expect)
     let of = struct_fields(checker, def, adt_args, node) catch _ {
         forget_args(checker, adt_args)
         arguments_alone(checker, args)
@@ -524,6 +517,18 @@ local fn struct_value(
         checker.error
     }
     checker.push(Expr.Struct(inits), ty, node)
+}
+
+/// Takes the arguments of a value of `def` that are not written, of `args`, from the type that its place
+/// states, so each field of it is held to what it holds there.
+fn take_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId, expect: Expect) {
+    let stated = expect.ty() else { return }
+    let stated = resolved(checker, stated)
+    if checker.kind(stated) is .Adt(def: of, ..) && of == def {
+        let ty = checker.names.intern(TyKind.Adt(def:, args:))
+        // One of other arguments is reported where the value is given.
+        is_same(checker, ty, stated, checker.names.at(node)).drop()
+    }
 }
 
 /// Whether the type of a field of the struct or the enum `def` is reported, which may be why nothing
@@ -544,6 +549,7 @@ local fn variant_value(
     variant: usize,
     args: NodeList,
     node: NodeId,
+    expect: Expect,
 ) -> ExprId {
     if !has_fields(checker, def, variant) {
         fields_form(checker, FieldsOwner.Variant(def:, variant:), node).drop()
@@ -555,6 +561,10 @@ local fn variant_value(
         return checker.error_expr(node)
     }
     oblige(checker, def, adt_args, node)
+    if variant == ABSENT {
+        refuse_err(checker, def, expect, node)
+    }
+    take_stated(checker, def, adt_args, node, expect)
     let ty = checker.names.intern(TyKind.Adt(def:, args: adt_args))
     let (inits:, is_known:) = inits(checker, FieldsOf.Variant(ty:, variant:), args, node)
     if !is_known {

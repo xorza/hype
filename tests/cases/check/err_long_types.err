@@ -28,9 +28,9 @@ src/main.hype:27:27: error: expected `Array<u8, 3>`, found `(a: …, b: …)`
 src/main.hype:28:31: error: this value is not used: `.drop()` discards it
     let v: fn(i32) = |y: i32| t
                               ^
-src/main.hype:29:25: error: expected `Option<u8>`, found `Option<…>`
+src/main.hype:29:30: error: expected `u8`, found `(a: …, b: …)`
     let o: Option<u8> = Some(t)
-                        ^^^^^^^
+                             ^
 src/main.hype:30:22: error: expected `u8`, found `(a: …, b: …)`
     let r: &[u8] = &[t, t]
                      ^
@@ -52,9 +52,9 @@ src/main.hype:34:7: error: `(a: …, b: …)` has no field `missing`
 src/main.hype:35:5: error: `(a: …, b: …)` does not implement `Add<…>`
     t + t
     ^^^^^
-src/main.hype:42:13: error: expected `main.Of<…>`, found `main.Of<…>`
+src/main.hype:42:20: error: expected `(a: …, b: …)`, found `(a: …, b: …)`
     place = Of(it: u)
-            ^^^^^^^^^
+                   ^
 note: `u16` stands where `u8` is asked for
 src/main.hype:44:14: error: expected `(a: …, b: …)`, found `(a: …, b: …)`
     place = [u]

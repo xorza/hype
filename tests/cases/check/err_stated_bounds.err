@@ -124,9 +124,9 @@ fn made(it: Wide) { let _ = Held(it: it.move(), last: 1) }
 src/main.hype:86:16: note: required by this bound
 struct Held<I: Iterator<Item = i32>> { it: I, last: I.Item }
                ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:93:17: error: expected `Option<i64>`, found `Option<i32>`
+src/main.hype:93:22: error: expected `i64`, found `i32`
     late.last = Some(5_i32)
-                ^^^^^^^^^^^
+                     ^^^^^
 src/main.hype:96:39: error: expected `i64`, found `i32`
 fn gives(it: Wide) { given(it.move(), 1_i32) }
                                       ^^^^^

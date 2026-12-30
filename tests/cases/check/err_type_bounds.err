@@ -91,9 +91,9 @@ src/main.hype:76:16: error: `i64` does not implement `Iterator`
 src/main.hype:4:16: note: required by this bound
 struct Peek<I: Iterator> { iter: I, held: Option<I.Item> }
                ^^^^^^^^
-src/main.hype:78:43: error: expected `Option<i32>`, found `Option<bool>`
+src/main.hype:78:48: error: expected `i32`, found `bool`
     let wrong = Peek(iter: Count(), held: Some(true))
-                                          ^^^^^^^^^^
+                                               ^^^^
 src/main.hype:85:16: error: `f32` does not implement `Iterator`
     let right: Either<f32> = Either.Right
                ^^^^^^^^^^^

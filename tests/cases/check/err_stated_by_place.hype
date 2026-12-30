@@ -1,0 +1,26 @@
+//- package.hon
+Package(name: "corpus.err_stated_by_place")
+//- src/main.hype
+// A value of a generic type takes the arguments that its place states, so what does not fit is told of
+// itself, and not the whole value.
+struct Pair<T> { first: T, second: T }
+
+fn returned() -> Option<u8> { Some("a") }
+
+fn of_both() {
+    let pair: Pair<&[u8]> = Pair(first: &[1], second: "a")
+    let wide: Pair<u8> = Pair(first: 1, second: 2_u16)
+}
+
+// One that writes its arguments is of those.
+fn written() { let one: Option<u8> = Option<u16>.Some(5) }
+
+// An `Err` that is returned is refused where the closure's error is known, whatever its value is.
+fn half<T>(made: &fn() -> Result<T, i32>) { }
+
+fn whole<T>(made: &fn() -> T) { }
+
+fn in_closures(is_made: bool) {
+    half(|| if is_made { Ok(1_u8) } else { Err(1) })
+    whole(|| if is_made { Ok(1_u8) } else { Err(1_i32) })
+}

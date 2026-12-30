@@ -16,6 +16,12 @@ static bool takes(Tag op, Type type) {
            ((compare || arithmetic) && (type.kind == FLOAT || type.kind == UNBOUND_FLOAT)) ||
            ((op == V_EQ || op == V_NE) && type.kind == BOOLEAN);
 }
+// What the place of an operator's value, `want`, states of its first operand: where that is a type
+// of the program, the operator is a trait's, which may take another.
+static Type of_operand(Checker *c, Type want) {
+    want = resolve_type(c->arena, want);
+    return want.kind == INFER_TYPE || builtin_operand(want) ? want : unknown_type();
+}
 Expr *binary_expr(Checker *c, const Node *n, Type want) {
     const Tag op = tag_of(n, R_OP);
     const Node *left = required(n, R_LHS), *right = required(n, R_RHS);
@@ -30,7 +36,7 @@ Expr *binary_expr(Checker *c, const Node *n, Type want) {
     // Beside a wrong place, which states a number's type, nothing is told of what an operand lacks.
     const bool misplaced = c->invalid_hint && !compare && !logic && !assign;
     const Expect operand = misplaced ? INVALID_HINT : PLACE;
-    Expr *lhs = infer_expression(c, left, expected, operand);
+    Expr *lhs = infer_expression(c, left, of_operand(c, expected), operand);
     if (overloaded && !builtin_operand(lhs->type)) {
         return binary_trait(c, n, lhs);
     }
@@ -145,7 +151,7 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         return no_value(c, n);
     }
     const Expect usage = c->invalid_hint ? INVALID_HINT : PLACE;
-    Expr *arg = infer_expression(c, operand, want, usage);
+    Expr *arg = infer_expression(c, operand, of_operand(c, want), usage);
     if (!builtin_operand(arg->type)) {
         return unary_trait(c, n, arg);
     }

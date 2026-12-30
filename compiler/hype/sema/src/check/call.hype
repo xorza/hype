@@ -202,7 +202,7 @@ fn call_of(
             .Closure => panic("a closure has no name a program writes"),
         },
         Ok((named: .Variant(def:, variant:), ..)) => {
-            return variant_value(checker, def, StatedArgs.Unstated, variant, args, node)
+            return variant_value(checker, def, StatedArgs.Unstated, variant, args, node, expect)
         },
         Ok((named: .Module(..) | .Builtin(..), ..)) => {
             checker.expected(Expected.Function, callee)
@@ -344,7 +344,7 @@ fn call_on_type(
                     if takes_none(checker, method, args, node) is Some(error) {
                         return error
                     }
-                    return variant_value(checker, owner, written, variant, args, node)
+                    return variant_value(checker, owner, written, variant, args, node, expect)
                 }
             }
         },

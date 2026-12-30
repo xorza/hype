@@ -40,7 +40,7 @@ fn adder(heap: Heap, by: i32) -> Option<Box<fn(i32) -> i32>> {
     Box.new(heap, move |n| n + by)
 }
 fn twice(x: &Array<i32, 2>) -> Option<Option<&[i32]>> {
-    Some(&x[0..])
+    Some(Some(&x[0..]))
 }
 fn shared(x: &mut i32) -> Option<&i32> {
     x
