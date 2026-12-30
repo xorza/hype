@@ -175,6 +175,11 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
             (*state).inbox.news_mut(window.id).is_close_asked = true
             return Some(0)
         }
+        // The person logs out. Windows names the programs that said no as those it waits for, and goes on as they end.
+        if of.says(user32.WM_QUERYENDSESSION) {
+            (*state).inbox.ask_to_close()
+            return Some(0)
+        }
         if of.says(user32.WM_SIZE) {
             if of.wparam == user32.SIZE_MINIMIZED {
                 (*state).inbox.news_mut(window.id).is_minimized = true
@@ -211,8 +216,12 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
             let news = (*state).inbox.news_mut(window.id)
             news.scale = scale_of(window.dpi)
             news.pace.demand()
-            let rect: *mut RECT = of.at()
-            move_to(of.window, *rect, user32.SWP_NOZORDER | user32.SWP_NOACTIVATE)
+            // What it proposes is as many points as before. A window that is fullscreen has its size from the monitor, and one that is on its
+            // way back from there has that of before.
+            if window.before is None {
+                let rect: *mut RECT = of.at()
+                move_to(of.window, *rect, user32.SWP_NOZORDER | user32.SWP_NOACTIVATE)
+            }
             return Some(0)
         }
         if of.says(user32.WM_NCLBUTTONDOWN) && of.wparam == user32.HTCAPTION {

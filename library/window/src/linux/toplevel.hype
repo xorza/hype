@@ -6,7 +6,6 @@ use core.alloc.Heap
 use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
-use core.string.String
 use core.target
 use core.target.Os
 use core.vec.Vec
@@ -16,6 +15,7 @@ use linux.globals.Globals
 use linux.listener.Listener
 use linux.shape.{Extent, Shape}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
+use linux.text_cut.name_of
 use linux.text_input.KeptArea
 use linux.title_bar.{BAR_WIDTH_MIN, BarKit, Press, TitleBar, Zone}
 use news.News
@@ -141,7 +141,7 @@ impl Toplevel {
             )
             window.set_title(options.title)
             if !options.app.is_empty() {
-                let app = String.from(heap, "${options.app}\0")
+                let app = name_of(heap, options.app)
                 toplevel.set_app_id(app.as_str().as_bytes().as_ptr())
             }
             window.limit()
@@ -181,7 +181,7 @@ impl Toplevel {
     }
 
     pub fn set_title(self: &Self, title: &Str) {
-        let title = String.from(self.heap, "${title}\0")
+        let title = name_of(self.heap, title)
         unsafe { self.toplevel.set_title(title.as_str().as_bytes().as_ptr()) }
     }
 

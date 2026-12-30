@@ -9,6 +9,7 @@ use core.string.String
 use core.target
 use core.target.Os
 use pad_hand
+use platform.linux.wayland_protocol.WlSurface
 use std.env.Env
 use std.out.Out
 use std.terminal.Terminal
@@ -37,6 +38,7 @@ struct Asked {
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
     @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option<String>,
     @Arg(help: "Open a second window, which F2 closes") two: bool,
+    @Arg(help: "Open a second window, and close it as it is to draw") closes: bool,
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
@@ -75,8 +77,15 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         mut hand: Option<*mut u8> = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
-        let options = WindowOptions(title: "Second", app: "org.example.Events")
-        mut second = if asked.two { Some(session.open(&options)?) } else { None }
+        mut title = String.from(heap, "Second ")
+        for _ in 0..1_000_usize {
+            title.append("é")
+        }
+        let options = WindowOptions(title: title.as_str(), app: "org.example.Events")
+        mut second = if asked.two || asked.closes { Some(session.open(&options)?) } else { None }
+        if &second is Some(second) {
+            present_at_once(second, session)
+        }
         let ran = session.run(|session, event| {
             if event is .Redraw(id) && *id == window.id() {
                 if asked.shown {
@@ -86,6 +95,12 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                     window.ask_redraw(session)
                     return Ok(())
                 }
+            }
+            if asked.closes && event is .Redraw(id) && *id != window.id() {
+                if replace(&mut second, None) is Some(second) {
+                    second.close(session)
+                }
+                return Ok(())
             }
             if second.as_ref() is Some(second) && event.window() == Some(second.id()) {
                 Out.write("Second ".as_bytes()) catch _ { }
@@ -191,6 +206,18 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
     })
     ran?
     0
+}
+
+/// As one does that presents before it is told to draw. No picture comes with it.
+fn present_at_once(window: &Window, session: &mut Session) {
+    comptime if target.os == Os.Linux {
+        if window.surface(session).system() is .Wayland(surface:, ..) {
+            unsafe { WlSurface(proxy: surface).commit() }
+        }
+    } else {
+        let _ = window
+        let _ = session
+    }
 }
 
 /// One for each kind of dialog, of which the first and the third have all that one can.

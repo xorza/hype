@@ -252,12 +252,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] **open** Linux: a picture before the first `Redraw` breaks the protocol (`examples/triangle` with one draw before `run`); a title of 5,000 bytes ends the connection. winit cuts one at 1,024.
-- [ ] **open** macOS: a layer is used after its window closed in its own first `Redraw` (`NSZombieEnabled`); the block of `gpu` `metal/commit_watch.hype:62` may be freed while the system holds it, which a block of the stack mends, as `file_panel.hype:25` has.
-- [ ] **open** Windows: fullscreen on a monitor of another scale gets the wrong size. Two monitors, at 100% and 200%.
-- [ ] **run**, on a Mac of CI: the picker of folders in the [log](../ISSUES.md). The panel selects each parent of the folder in turn, some 40 to 70 ms after it opened, and the test accepts it before the last. The hand of the test waits until `URLs`
-  holds the folder. This is a fault of the test and not of the library.
-- [ ] Windows' logging out is told as `CloseAsked` and refused, as on macOS.
 - [ ] `Pressed` and `Scrolled` tell the modifiers (1.9), from what the system says with the event and not from the keys that the window was told of. A test holds Ctrl from before the window has the keys.
 - [ ] **read** `gpu`, `vulkan_swapchain.hype:168`, `metal_presenter.hype:202`: with two windows, commands of one are presented by the other with no panic. `Swapchain` and `FrameSync` (1.9). A test has two.
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.

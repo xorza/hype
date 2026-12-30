@@ -399,7 +399,7 @@ impl Windows for MacWindows {
         let state = self.state
         in_pool(|| unsafe {
             if (*state).pad_devices is None {
-                let devices = PadDevices.new((*state).heap, state, (*state).delegate)
+                let devices = PadDevices.new((*state).heap, (*state).delegate)
                 (*state).pad_devices = Some(devices.move())
                 let State(methods:, inbox:, pad_devices:, ..) = &mut *state
                 if pad_devices is Some(devices) {

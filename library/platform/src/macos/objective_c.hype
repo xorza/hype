@@ -23,13 +23,11 @@ export struct Selector { export number: usize = 0 }
 @derive(Copy, Eq)
 export struct NSRange { export location: usize, export length: usize }
 
-/// What is known of a block beside its fields. The system reads it as it lets go of the block too, so it lies in the data of the
-/// program or beside what outlives the block.
+/// What is known of a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html) beside its fields. The system reads it as it lets go of
+/// the block too, so it lies in the data of the program.
 @layout(c)
 @derive(Copy)
 export struct BlockDescriptor { export reserved: usize = 0, export size: usize }
-
-export comptime BLOCK_IS_GLOBAL = 0x1000_0000_i32
 
 /// A method, whose function is called with the object, `name` and what else it takes.
 export struct Method<F> { export name: Selector, export call: F }
@@ -262,6 +260,5 @@ unsafe extern "/usr/lib/libobjc.A.dylib" fn object_getInstanceVariable(
     name: *u8,
     value: *mut Option<*mut u8>,
 ) -> Id
-/// The `isa` of a block that is not copied.
-export unsafe extern "/usr/lib/libSystem.B.dylib" let _NSConcreteGlobalBlock: u8
+/// The `isa` of a block that the system copies where it keeps it.
 export unsafe extern "/usr/lib/libSystem.B.dylib" let _NSConcreteStackBlock: u8

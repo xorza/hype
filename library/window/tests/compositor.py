@@ -693,6 +693,7 @@ class Compositor:
 
     def commit_window(self, surface, now):
         self.commits += 1
+        expect(self.answered is not None or not self.sent, "a commit before the first size was answered")
         self.apply(surface, now)
         for child in self.children():
             cached, child.cached = child.cached, {}
@@ -1781,7 +1782,9 @@ def play_two(compositor, program, said):
     drawn = sorted(said.line() for _ in range(4))
     expect(drawn == ["Redraw", "Redraw", "Second Redraw", "Woken"], f"it says {drawn} at first")
     first, second = compositor.windows
-    expect((first.title, second.title) == ("Events", "Second"), f"the windows are {first.title} and {second.title}")
+    # Of a title as long as a message or longer, as much as 1,024 bytes hold of whole characters.
+    titles = (first.title, second.title)
+    expect(titles == ("Events", "Second " + "é" * 508), f"the windows are {titles}")
     start_keyboard(compositor, said)
 
     def enter(serial, window):

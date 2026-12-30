@@ -6,6 +6,7 @@ use core.alloc.Heap
 use core.deque.Deque
 use core.iter.Iterator
 use core.mem.size_of
+use core.panic.assert
 use core.string.String
 use core.target
 use core.target.Os
@@ -14,23 +15,27 @@ use event.Event
 use macos.session_state.State
 use pad.PadId
 use pads.{PadReading, Pads}
-use placed.{end_placed, room}
-use platform.macos.app_kit.AppKitMethods
+use platform.macos.app_kit.{AppKitMethods, NSApp}
 use platform.macos.game_controller.{
     GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, PadHandler,
     PadMethods,
 }
 use platform.macos.objective_c.{
-    BLOCK_IS_GLOBAL, BlockDescriptor, Id, Method, MethodTable, Selector, _NSConcreteGlobalBlock,
-    class, objc_release, objc_retain, selector,
+    BlockDescriptor, Id, Method, MethodTable, Selector, _NSConcreteStackBlock, class, objc_release,
+    objc_retain, owner_of, selector,
 }
 
 /// The methods of the program's delegate that are called with a notification.
 pub comptime CAME = "padCame:\0"
 pub comptime WENT = "padWent:\0"
 
-/// What GameController calls, at an address of its own.
-struct Handler { block: PadHandler, descriptor: BlockDescriptor }
+comptime DESCRIPTOR: BlockDescriptor = BlockDescriptor(size: HANDLER_SIZE)
+comptime HANDLER_SIZE = 32_usize
+
+/// What leads from the program to its session.
+struct FindMethods { delegate: Method<extern fn(Id, Selector) -> Id> }
+
+impl MethodTable for FindMethods { }
 
 struct Device {
     id: PadId,
@@ -44,46 +49,31 @@ pub struct PadDevices {
     methods: PadMethods,
     /// Who is told of what comes and goes.
     delegate: Id,
-    handler: *mut Handler,
     open: Vec<Device>,
 }
 
 impl PadDevices {
-    pub unsafe fn new(heap: Heap, state: *mut State, delegate: Id) -> PadDevices {
+    pub unsafe fn new(heap: Heap, delegate: Id) -> PadDevices {
         unsafe {
             let methods = PadMethods.load()
-            let handler: *mut Handler = room(heap)
-            handler.write(
-                Handler(
-                    block: PadHandler(
-                        isa: &_NSConcreteGlobalBlock,
-                        flags: BLOCK_IS_GLOBAL,
-                        invoke: changed,
-                        descriptor: &(*handler).descriptor,
-                        context: state.cast(),
-                    ),
-                    descriptor: BlockDescriptor(size: size_of<PadHandler>()),
-                ),
-            )
             let center = center_of(&methods)
             let add = methods.addObserver_selector_name_object_
             let came = GCControllerDidConnectNotification
             let went = GCControllerDidDisconnectNotification
             (add.call)(center, add.name, delegate, selector(CAME), came, Id())
             (add.call)(center, add.name, delegate, selector(WENT), went, Id())
-            PadDevices(heap:, methods:, delegate:, handler:, open: Vec.new(heap))
+            PadDevices(heap:, methods:, delegate:, open: Vec.new(heap))
         }
     }
 
     pub unsafe fn end(self: Self) {
-        let PadDevices(heap:, methods:, delegate:, handler:, open:) = self.move()
+        let PadDevices(methods:, delegate:, open:, ..) = self.move()
         unsafe {
             let remove = methods.removeObserver_
             (remove.call)(center_of(&methods), remove.name, delegate)
             for device in open.move() {
                 forget(&methods, device.move())
             }
-            end_placed(heap, handler)
         }
     }
 
@@ -149,7 +139,8 @@ impl PadDevices {
             let reading = reading_of(&self.methods, gamepad)
             let id = pads.plug(String.from(self.heap, name), &reading, events)
             let set = self.methods.setValueChangedHandler_
-            let block: *PadHandler = &(*self.handler).block
+            let handler = handler()
+            let block: *PadHandler = &handler
             (set.call)(gamepad, set.name, Some(block))
             self.open.push(Device(id:, controller:, gamepad:))
         }
@@ -183,10 +174,18 @@ unsafe fn forget(methods: &PadMethods, device: Device) {
     }
 }
 
-/// It is called for each part that changed, and what else did is taken with the first.
-unsafe extern fn changed(block: *PadHandler, gamepad: Id, _part: Id) {
+/// What GameController calls, by a copy of its own.
+fn handler() -> PadHandler {
+    assert(size_of<PadHandler>() == HANDLER_SIZE)
+    PadHandler(isa: unsafe { &_NSConcreteStackBlock }, invoke: changed, descriptor: &DESCRIPTOR)
+}
+
+/// It is called for each part that changed, and what else did is taken with the first. The loop of the program calls it, which may be
+/// once more after the session ended, so it finds that by the program.
+unsafe extern fn changed(_block: *PadHandler, gamepad: Id, _part: Id) {
     unsafe {
-        let state: *mut State = (*block).context.cast()
+        let owner = owner_of(get(NSApp, &FindMethods.load().delegate)) else { return }
+        let state: *mut State = owner.cast()
         let State(inbox:, pad_devices:, ..) = &mut *state
         if pad_devices is Some(devices) {
             devices.read(gamepad, &mut inbox.pads, &mut inbox.events)
@@ -237,5 +236,22 @@ unsafe fn reading_of(methods: &PadMethods, gamepad: Id) -> PadReading {
             reading.places[nth] = (methods.value.call)(axes[nth], methods.value.name)
         }
         reading
+    }
+}
+
+@when(test)
+unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_copy(block: *u8) -> *mut u8
+
+@when(test)
+unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_release(block: *u8)
+
+test "what the system keeps of the handler is its own, and does nothing after the session" {
+    let own = handler()
+    let own: *PadHandler = &own
+    unsafe {
+        let kept: *PadHandler = _Block_copy(own.cast()).cast()
+        assert(kept.address() != own.address())
+        ((*kept).invoke)(kept, Id(), Id())
+        _Block_release(kept.cast())
     }
 }

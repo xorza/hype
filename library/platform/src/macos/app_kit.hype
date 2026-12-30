@@ -251,6 +251,8 @@ impl AppKitMethods {
 /// Nothing, or no place in a text.
 export comptime NOWHERE = NSRange(location: NSNotFound, length: 0)
 
+/// The `NSApplication`, once there is one.
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSApp: Id
 export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeString: Id
 export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeFileURL: Id
 export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardURLReadingFileURLsOnlyKey: Id

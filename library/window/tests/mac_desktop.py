@@ -27,7 +27,8 @@ class Program(Spoken):
     """One that runs with the hand in it, which does what a line says."""
 
     def __init__(self, hand, *command, has_ticks):
-        with_hand = {**os.environ, "DYLD_INSERT_LIBRARIES": str(hand)} | ({"HAND_TICKS": "1"} if has_ticks else {})
+        # What is asked of an object that is gone ends the program, and is not asked of what is in its place.
+        with_hand = {**os.environ, "DYLD_INSERT_LIBRARIES": str(hand), "NSZombieEnabled": "YES"} | ({"HAND_TICKS": "1"} if has_ticks else {})
         super().__init__(*command, stdin=subprocess.PIPE, env=with_hand)
 
     # The system says so of its own accord too, as a menu bar goes away or comes back, and to a program that starts just then.
@@ -102,7 +103,7 @@ COMMAND_KEY = ("Named(Logo)", "Named(Logo)", "LogoLeft")
 
 
 def play_start(program, *more):
-    said = program.start(("PointerMoved", "PointerLeft", "Focused"))
+    said = program.start(("PointerMoved", "PointerLeft", "Focused", "Second"))
     start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")] + [*more, "Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
@@ -442,6 +443,11 @@ def play_dialogs(program):
     program.wait()
 
 
+def play_closing(program):
+    """A second window was closed in the middle of its first draw."""
+    program.end()
+
+
 def play_drag(program):
     """The person holds the edge as the program goes on, which draws each size, and ends it."""
     program.act("point", LEFT_DOWN, 799, 599)
@@ -512,10 +518,11 @@ def play(events, triangle, folder, without):
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "UniformTypeIdentifiers", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_pace, play_screen]), play_end]
-    for played in (parts, *([] if "pads" in without else [[play_pads]]), *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
+    for played in (parts, *([] if "pads" in without else [[play_pads]]), *([[play_drag]] if has_ticks else []), [play_edge], [play_closing], [play_menu], [play_menus], [play_dialogs]):
         # What the program is started with, and what it says of it first.
         more, says = {
             play_pads: (["--pads"], ["Gamepads true"]),
+            play_closing: (["--closes"], []),
             play_menus: (["--menus"], []),
             play_dialogs: (["--dialogs", files], ["FileDialogs true"]),
         }.get(played[0], ([], []))

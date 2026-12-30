@@ -7,18 +7,17 @@ use core.target
 use core.target.Os
 use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, Selector}
 
-/// What is called as something of a gamepad changes, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one that is
-/// `BLOCK_IS_GLOBAL` it is not copied, and has to stay where it is.
+/// What is called as something of a gamepad changes, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). It is copied as its
+/// bytes are, so it may end with the call that it is given to.
 @layout(c)
 export struct PadHandler {
+    /// `_NSConcreteStackBlock`.
     export isa: *u8,
-    export flags: i32,
+    export flags: i32 = 0,
     export reserved: i32 = 0,
     /// It is given the block, the `GCExtendedGamepad` and what of it changed.
     export invoke: extern fn(*PadHandler, Id, Id),
     export descriptor: *BlockDescriptor,
-    /// The program's own.
-    export context: *mut u8,
 }
 
 /// What a `GCController`, its gamepad and a part of that are asked, and the center of notifications.

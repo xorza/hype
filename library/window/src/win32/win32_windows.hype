@@ -5,7 +5,6 @@
 use core.alloc.Heap
 use core.box.Box
 use core.iter.Iterator
-use core.mem.replace
 use core.ops.Destroy
 use core.panic.{assert, panic}
 use core.string.String
@@ -392,7 +391,7 @@ impl Windows for Win32Windows {
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
         unsafe {
             let frame = (*self.state).window_mut(window)
-            let before = replace(&mut frame.before, None) else { return }
+            let before = frame.before else { return }
             let handle = frame.handle
             frame.state = WindowState(is_maximized: frame.state.is_maximized)
             (*self.state).inbox.news_mut(window).pace.demand()
@@ -403,6 +402,7 @@ impl Windows for Win32Windows {
                 user32.SWP_NOZORDER |
                 user32.SWP_FRAMECHANGED
             SetWindowPos(handle, 0, 0, 0, 0, 0, flags).drop()
+            (*self.state).window_mut(window).before = None
         }
     }
 
@@ -460,7 +460,7 @@ impl Windows for Win32Windows {
     }
 }
 
-test "a window takes the place that Windows proposes for another scale, draws once, and is composed but for while it is fullscreen" fn(
+test "a window takes the place that Windows proposes for another scale but where it is fullscreen, and has the person wait who logs out" fn(
     heap: Heap,
 ) {
     let session = new_session(heap) catch _ { panic("there is no desktop") }
@@ -495,8 +495,26 @@ test "a window takes the place that Windows proposes for another scale, draws on
     assert(is_composed(&mut session))
     session.enter_fullscreen(window, None)
     assert(!is_composed(&mut session))
+    // While it is fullscreen another scale is of the monitor alone, whose size it keeps.
+    let place = || {
+        mut rect = RECT()
+        unsafe { GetWindowRect(handle, &mut rect).drop() }
+        rect
+    }
+    let whole = place()
+    unsafe {
+        SendMessageW(handle, user32.WM_DPICHANGED, 96 | 96 << 16, isize.from(at.address())).drop()
+    }
+    assert(place() == whole)
+    assert(session.scale(window) == 1.0)
     session.leave_fullscreen(window)
     assert(is_composed(&mut session))
+    assert(place() == proposed)
+    // Who logs out is told to wait, and the program to close.
+    let is_close_asked = || unsafe { (*session.state).inbox.news(window).is_close_asked }
+    assert(!is_close_asked())
+    assert(unsafe { SendMessageW(handle, user32.WM_QUERYENDSESSION, 0, 0) } == 0)
+    assert(is_close_asked())
     session.close(window)
     assert(outer == proposed)
     let size = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))

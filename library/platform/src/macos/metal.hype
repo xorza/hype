@@ -5,9 +5,7 @@
 use core.marker.Copy
 use core.target
 use core.target.Os
-use macos.objective_c.{
-    BLOCK_IS_GLOBAL, BlockDescriptor, Id, Method, MethodTable, NSRange, ObjectMethods, Selector,
-}
+use macos.objective_c.{BlockDescriptor, Id, Method, MethodTable, NSRange, ObjectMethods, Selector}
 use macos.quartz_core.LayerMethods
 
 @layout(c)
@@ -65,12 +63,13 @@ export struct MTLClearColor {
     export alpha: f64,
 }
 
-/// What is called once commands are done, a block as [Apple's compilers](https://clang.llvm.org/docs/Block-ABI-Apple.html) lay one
-/// out. It is one that is not copied, so it has to be there until the last call is over.
+/// What is called once commands are done, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). It is copied as its bytes are, so
+/// it may end with the call that it is given to.
 @layout(c)
 export struct CommitHandler {
+    /// `_NSConcreteStackBlock`.
     export isa: *u8,
-    export flags: i32 = BLOCK_IS_GLOBAL,
+    export flags: i32 = 0,
     export reserved: i32 = 0,
     /// It is given the block, and what became of the commands.
     export invoke: extern fn(*CommitHandler, Id),

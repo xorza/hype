@@ -45,6 +45,7 @@ export comptime WM_CANCELMODE: u32 = 0x1f
 export comptime WM_CAPTURECHANGED: u32 = 0x215
 export comptime WM_CHAR: u32 = 0x102
 export comptime WM_CLOSE: u32 = 0x10
+export comptime WM_QUERYENDSESSION: u32 = 0x11
 export comptime WM_DISPLAYCHANGE: u32 = 0x7e
 export comptime WM_DPICHANGED: u32 = 0x2e0
 export comptime WM_ERASEBKGND: u32 = 0x14

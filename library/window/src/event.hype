@@ -20,7 +20,8 @@ export enum Event {
     Redraw(window: WindowId),
     /// The window has another size in pixels, or a point has another number of them. A `Redraw` follows.
     Resized(window: WindowId, size: Pixels, scale: f64),
-    /// The person asks that the window be closed, which is up to the program.
+    /// The person asks that the window be closed, which is up to the program. On Windows and macOS each window is told as they end the
+    /// session or the program too, which waits for it.
     CloseAsked(window: WindowId),
     /// Keys go to the window from now on, or no longer. One that is down as it loses them is not told to go up.
     Focused(window: WindowId, is_focused: bool),

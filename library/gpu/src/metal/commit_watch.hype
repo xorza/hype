@@ -5,17 +5,17 @@
 use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.mem.{align_of, size_of}
+use core.panic.assert
 use core.sync.Atomic
 use core.target
 use core.target.Os
 use platform.macos.metal.{CommitHandler, QueueMethods}
-use platform.macos.objective_c.{BlockDescriptor, Id, _NSConcreteGlobalBlock}
+use platform.macos.objective_c.{BlockDescriptor, Id, MethodTable, _NSConcreteStackBlock}
 
-/// Metal is given the address of the handler, so all of it stays where it is until `end`.
+/// The handlers name it by its address, so it stays where it is until `end`.
 pub struct CommitWatch {
     heap: Heap,
     queue: QueueMethods,
-    descriptor: BlockDescriptor,
     /// Submissions of which nothing was told yet.
     pending: Atomic<usize>,
     has_failed: Atomic<bool>,
@@ -25,13 +25,7 @@ impl CommitWatch {
     pub fn new(heap: Heap, queue: QueueMethods) -> &CommitWatch {
         Box.new(
             heap,
-            CommitWatch(
-                heap:,
-                queue:,
-                descriptor: BlockDescriptor(size: size_of<CommitHandler>()),
-                pending: Atomic.new(0),
-                has_failed: Atomic.new(false),
-            ),
+            CommitWatch(heap:, queue:, pending: Atomic.new(0), has_failed: Atomic.new(false)),
         )
             .leak()
     }
@@ -39,10 +33,11 @@ impl CommitWatch {
     /// What Metal is to call, for as long as this is there.
     pub fn handler(self: &Self) -> CommitHandler {
         let own: *CommitWatch = self
+        assert(size_of<CommitHandler>() == HANDLER_SIZE)
         CommitHandler(
-            isa: unsafe { &_NSConcreteGlobalBlock },
+            isa: unsafe { &_NSConcreteStackBlock },
             invoke: told,
-            descriptor: &self.descriptor,
+            descriptor: &DESCRIPTOR,
             context: own.cast(),
         )
     }
@@ -70,6 +65,8 @@ impl CommitWatch {
 }
 
 comptime WAIT_US = 50_u32
+comptime DESCRIPTOR: BlockDescriptor = BlockDescriptor(size: HANDLER_SIZE)
+comptime HANDLER_SIZE = 40_usize
 
 unsafe extern "/usr/lib/libSystem.B.dylib" fn usleep(us: u32) -> i32
 
@@ -82,5 +79,27 @@ unsafe extern fn told(handler: *CommitHandler, feedback: Id) {
             (*watch).has_failed.store(true)
         }
         (*watch).pending.sub(1).drop()
+    }
+}
+
+@when(test)
+unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_copy(block: *u8) -> *mut u8
+
+@when(test)
+unsafe extern "/usr/lib/libSystem.B.dylib" fn _Block_release(block: *u8)
+
+test "what Metal keeps of the handler is its own, and tells the watch" fn(heap: Heap) {
+    let watch = CommitWatch.new(heap, QueueMethods.load())
+    watch.expect()
+    unsafe {
+        let own = watch.handler()
+        let own: *CommitHandler = &own
+        let kept: *CommitHandler = _Block_copy(own.cast()).cast()
+        assert(kept.address() != own.address())
+        assert(watch.pending.load() == 1)
+        ((*kept).invoke)(kept, Id())
+        // It waits for no more calls, and the handler is let go of after it.
+        watch.end()
+        _Block_release(kept.cast())
     }
 }

@@ -745,9 +745,7 @@ unsafe fn end_move(view: Id, is_fullscreen: bool) {
 extern fn should_end(delegate: Id, _name: Selector, _application: Id) -> usize {
     unsafe {
         if state_of(delegate) is Some(state) {
-            for news in (*state).inbox.all_news() {
-                news.is_close_asked = true
-            }
+            (*state).inbox.ask_to_close()
         }
     }
     app_kit.NSTerminateCancel

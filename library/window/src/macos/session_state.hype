@@ -81,15 +81,15 @@ impl State {
                 (*state).is_told = true
                 let turn: *mut &mut fn(&mut dyn Windows, &Event) = listener.turn.cast()
                 if event is .Redraw(id) {
-                    let frame = (*state).window(id)
-                    let layer = frame.layer
+                    let layer = (*state).window(id).layer
                     let is_answer = (*state).inbox.news(id).pace.is_answer()
                     if is_answer {
                         // The system shows the picture together with the size that it is for.
                         State.set_together(state, layer, true)
                     }
                     (*turn)(&mut *listener.windows, &event)
-                    if is_answer {
+                    // The program may have closed it, and the layer went with it.
+                    if is_answer && (*state).find(id) is Some(_) {
                         State.set_together(state, layer, false)
                     }
                     (*state).is_told = false

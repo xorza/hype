@@ -12,6 +12,7 @@ use core.string.String
 use core.target.Os
 use event.Event
 use geometry.Points
+use linux.text_cut.is_boundary
 use linux.toplevel.{Toplevel, window_of}
 use platform.linux.system.text
 use platform.linux.wayland_protocol
@@ -291,10 +292,6 @@ fn caret_in(text: &Str, start: i32, end: i32) -> Option<Caret> {
     } else {
         None
     }
-}
-
-fn is_boundary(text: &Str, at: usize) -> bool {
-    at == text.len() || at < text.len() && text.as_bytes()[at] & 0xc0 != 0x80
 }
 
 /// As much of the text as the protocol has room for, with the selection in its middle where the text has as much on both

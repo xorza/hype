@@ -83,6 +83,13 @@ impl Inbox {
         self.news.iter_mut().find(|it| it.id == window) else { panic("${FOREIGN}") }
     }
 
+    /// The person ends the program, or the session that it is in.
+    pub fn ask_to_close(self: &mut Self) {
+        for news in &mut *self.news.as_mut_slice() {
+            news.is_close_asked = true
+        }
+    }
+
     pub fn all_news(self: &mut Self) -> &mut [News] {
         self.news.as_mut_slice()
     }
