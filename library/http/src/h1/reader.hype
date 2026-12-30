@@ -11,7 +11,7 @@ use error.{HttpError, Malformed, Part}
 use h1.head.{
     Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, machine_of, push_line,
 }
-use headers.Headers
+use headers.{Headers, is_listed}
 use input.Input
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
 use message.{Asked, expects, has_bad_trailer}
@@ -34,6 +34,8 @@ pub struct Reader {
     pub count: u64,
     /// By how much the lines of the chunks of a body are longer than small chunks need.
     framing_excess: usize,
+    /// What the message names in `connection`, as a list: that it is the last, and headers that are for this end alone.
+    named: String,
     /// Those of the body that was read last.
     pub trailers: Headers,
 }
@@ -67,6 +69,7 @@ impl Reader {
             is_last: false,
             count: 0,
             framing_excess: 0,
+            named: String.new(heap),
             trailers: Headers.new(heap),
         )
     }
@@ -117,9 +120,10 @@ impl Reader {
         let framing = framing(&headers, line.version)?
         let has_body = framing != Framing.Unsaid && framing != Framing.Length(0)
         let waits = line.version == Version.V11 && expects(&headers)? && has_body
-        self.is_last = line.version == Version.V10 || headers.lists("connection", "close")
         self.start_body(next_of(framing))
-        headers.strip_framing()
+        self.named.clear()
+        self.strip(&mut headers)
+        self.is_last = line.version == Version.V10 || is_listed(self.named.as_str(), "close")
         let asked = Asked(
             method: line.method,
             target: String.from(self.heap, line.target),
@@ -176,11 +180,20 @@ impl Reader {
             next_of(framing)
         }
         self.start_body(next)
+        self.named.clear()
+        self.strip(&mut headers)
         self.is_last = first.version == Version.V10 ||
             next is .ToEnd ||
-            headers.lists("connection", "close")
-        headers.strip_framing()
+            is_listed(self.named.as_str(), "close")
         Ok(Some(AnswerHead(status:, headers: headers.move(), length: framing.length())))
+    }
+
+    /// Takes out what is for this end alone: what frames the message, and what it names in `connection`, by
+    /// [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1).
+    fn strip(self: &mut Self, headers: &mut Headers) {
+        headers.put_lists("connection", &mut self.named)
+        headers.strip_listed(self.named.as_str())
+        headers.strip_framing()
     }
 
     fn start_body(self: &mut Self, next: Next) {
@@ -242,11 +255,12 @@ impl Reader {
                     }
                     // What was read of them is lost where the wait ends, so nothing is read after that.
                     self.next = Next.Failed(HttpError.CutOff)
-                    self.trailers = self.headers(transport, Folding.Refused).await()?
-                    if has_bad_trailer(&self.trailers) {
+                    mut trailers = self.headers(transport, Folding.Refused).await()?
+                    if has_bad_trailer(&trailers) {
                         fail HttpError.Malformed(Malformed.BadTrailer)
                     }
-                    self.trailers.strip_framing()
+                    self.strip(&mut trailers)
+                    self.trailers = trailers.move()
                     self.next = Next.Nothing
                 },
                 .ToEnd => {

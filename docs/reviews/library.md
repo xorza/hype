@@ -341,10 +341,6 @@ surface of the GPU, whichever the program lets go of last.
   taken away. So nobody else comes to read a file, and nothing is lost with no word.
   - Refused: to keep what may be kept, by which the old group loses its access and no error says so; to write into the old file, as [Vim](https://vimhelp.org/options.txt.html#%27backupcopy%27) may, which is not at once.
   - Cost: a file that another user owns is not replaced, though it and its folder may be written.
-- **What `connection` names is taken out of a message as `connection` itself is**, which is the user's choice. [RFC 9110, 7.6.1](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) has a
-  proxy remove both, and it could not know the names. The note of `http/AGENTS.md` that they stay goes.
-  - Refused: a call that gives the names, which a proxy has to know of.
-  - Cost: a handler that is no proxy does not see a header that was meant for its hop alone.
 - **`serve` gives what failed before a handler ran to a function of the program**, which is the user's choice, as Node has [`clientError`](https://nodejs.org/api/http.html#event-clienterror).
   - Refused: a record of `Log`, as Go's `ErrorLog`, by which the library picks a level and a program cannot count.
   - Cost: each call of `serve` has one more argument, and the program bounds what it writes of a flood.
@@ -383,7 +379,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 `client`, `pool`, `headers`, `limits`, `message`, `h1/`, `h2/`
 
-- [ ] **read** `headers.hype:217`: what `connection` names stays in the headers, and nobody can tell which it was. Take it out as the head is read, in requests, answers and trailers of HTTP/1.1.
 - [ ] Tests: `server_test.hype:485` counts the answers; secrets dropped for another port and scheme; the listener's errors.
 
 ## Batch 3: `compress`

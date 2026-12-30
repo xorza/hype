@@ -1148,10 +1148,10 @@ test "the headers of an answer go on with another request, and say nothing of th
     let steps = [
         Step.Hear(ASKED),
         Step.Say(
-            "HTTP/1.1 200 OK\r\nConnection: x, keep-alive\r\nKeep-Alive: 5\r\nhost: b\r\nx: y\r\nContent-Length: 5\r\n\r\nhello",
+            "HTTP/1.1 200 OK\r\nConnection: x, keep-alive\r\nKeep-Alive: 5\r\nhost: b\r\nx: y\r\ny: x\r\nContent-Length: 5\r\n\r\nhello",
         ),
         Step.Hear(
-            "POST / HTTP/1.1\r\nhost: a\r\nx: y\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+            "POST / HTTP/1.1\r\nhost: a\r\ny: x\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
         ),
         Step.Say(
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nUpgrade: h2c\r\nx: z\r\n\r\n1\r\na\r\n0\r\nconnection: x\r\nsum: 1\r\n\r\n",

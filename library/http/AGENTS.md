@@ -25,7 +25,9 @@ A `Client` keeps `Http`s in a `Pool`, and `serve` runs a task for each connectio
   - Refused: the message refused, for a file's name that some servers send so.
   - Cost: who passes such a header on sends two bytes for one.
 - **A program's header names are checked as its values are, and an error names what is wrong.** `add` refuses `host`, `content-length`, `transfer-encoding`, `connection`, `keep-alive`, `proxy-connection`, `upgrade`, and `te` but for `trailers`.
-- **The headers of a message that came have none of those either**, so a proxy may send them on and no message states two framings, and `length` says what `content-length` did. As Go, which has [`Host`](https://pkg.go.dev/net/http#Request) and `ContentLength` beside the headers. What a `connection` names [beside them](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) stays.
+- **The headers of a message that came have none of those either**, so a proxy may send them on and no message states two framings, and `length` says what `content-length` did. As Go, which has [`Host`](https://pkg.go.dev/net/http#Request) and `ContentLength` beside the headers. What a `connection` names goes with it, of the headers and of the trailers, as the [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-7.6.1) has a proxy do, which could not know the names.
+  - Refused: a call that gives the names, which a proxy has to know of.
+  - Cost: a handler that is no proxy does not see a header that was meant for its hop alone.
 - **A target may have any visible ASCII but `#`**, as clients send `|` and `[` unescaped, and a handler gets it as it was sent. What stands for a machine is held to the grammar of a host.
 - **A `Url` is parsed once, by [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986).** A user or password in it, and a host not in ASCII, are errors. A handler gets the path as it was sent, neither decoded nor shortened.
   - Refused: a browser's repairs, by which two programs read one address apart.

@@ -7,6 +7,7 @@ use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
+use core.string.String
 use core.vec.Vec
 use std.bench.{Bench, hidden}
 use syntax.{is_of_value, is_token, to_lower, trimmed}
@@ -149,6 +150,11 @@ impl Headers {
         self.retain(|header| !header.is_reserved())
     }
 
+    /// Takes out each whose name is in the list.
+    pub fn strip_listed(self: &mut Self, list: &Str) {
+        self.retain(|header| !is_listed(list, text_in(header.name)))
+    }
+
     fn retain(self: &mut Self, is_kept: &mut fn(RawHeader) -> bool) {
         mut text_end = 0_usize
         mut count = 0_usize
@@ -213,16 +219,12 @@ impl Headers {
         self.fields.clear()
     }
 
-    /// Whether a header whose value is a list has the word in it, in whatever case.
-    pub fn lists(self: &Self, name: &Str, word: &Str) -> bool {
+    /// Puts the values of the name, each of which is a list, to the end of one.
+    pub fn put_lists(self: &Self, name: &Str, out: &mut String) {
         for value in self.all(name) {
-            for item in value.split(",") {
-                if item.trim_ascii().eq_ignoring_ascii_case(word) {
-                    return true
-                }
-            }
+            out.append(value)
+            out.append(",")
         }
-        false
     }
 
     /// The same, in memory of its own.
@@ -249,6 +251,16 @@ impl Field {
     fn end(self: &Self) -> usize {
         self.start + self.name_length + self.value_length
     }
+}
+
+/// Whether a list, with commas between its words, has the word in it, in whatever case.
+pub fn is_listed(list: &Str, word: &Str) -> bool {
+    for item in list.split(",") {
+        if item.trim_ascii().eq_ignoring_ascii_case(word) {
+            return true
+        }
+    }
+    false
 }
 
 /// The text of bytes that a header is held as.
@@ -429,12 +441,23 @@ test "bytes that are no UTF-8 are a character each" fn(heap: Heap) {
 
 test "a list has a word whatever stands around it" fn(heap: Heap) {
     let headers = headers_of(heap, "connection: keep-alive , Close\nconnection: te\nother: upgrade")
+    mut list = String.new(heap)
+    headers.put_lists("Connection", &mut list)
     for word in &["keep-alive", "close", "TE"] {
-        assert(headers.lists("Connection", *word))
+        assert(is_listed(list.as_str(), *word))
     }
-    for word in &["upgrade", "keep", ""] {
-        assert(!headers.lists("connection", *word))
+    for word in &["upgrade", "keep"] {
+        assert(!is_listed(list.as_str(), *word))
     }
+}
+
+test "the headers that a list names go, and nothing else" fn(heap: Heap) {
+    mut headers = headers_of(heap, "a: 1\nab: 2\nX-B: 3\nx-b: 4\nc: 5")
+    headers.strip_listed("x-B,, A ,d")
+    let text = text_of(heap, &headers)
+    assert(text.as_slice() == "ab=2;c=5;".as_bytes())
+    headers.strip_listed("")
+    assert(headers.len() == 2)
 }
 
 bench "a name that none of 20 headers has" fn(heap: Heap, bench: Bench) {
