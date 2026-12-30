@@ -182,32 +182,20 @@ static void next_entry(System *io, const Word *args, bool first) {
     fill_bytes(io, args[2], (Text){.data = out.data, .length = out.length});
     pass_name(io, file);
 }
-/* A `FILE_STANDARD_INFO`, of a file with one name that is not about to go, or a
- * `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
+/* A `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
 static void asked_information(System *io, const Word *args) {
     const uint64_t what = number(io, args[1]), length = number(io, args[3]);
-    const bool standard = what == 1 && length == 24;
-    HostInfo info = {0};
     if (what == 10 || what == 11) {
         next_entry(io, args, what == 11);
         return;
     }
-    if (!standard && (what != 9 || length != 8)) {
+    if (what != 9 || length != 8) {
         fail_call(io, IO_UNKNOWN);
     }
-    if (!file_info(io, number(io, args[0]), &info)) {
-        return;
-    }
-    if (!standard) {
+    HostInfo info = {0};
+    if (file_info(io, number(io, args[0]), &info)) {
         fill_number(io, args[2], 8, attributes(info));
-        return;
     }
-    unsigned char bytes[24] = {0};
-    write_bits(bytes, 8, info.size);
-    write_bits(bytes + 8, 8, info.size);
-    write_bits(bytes + 16, 4, 1);
-    write_bits(bytes + 21, 1, info.mode == MODE_DIRECTORY);
-    fill_bytes(io, args[2], (Text){.data = (const char *)bytes, .length = sizeof(bytes)});
 }
 /* What `std` changes by an open file: `FILE_END_OF_FILE_INFO`, whose end is 0, and
  * `FILE_DISPOSITION_INFO_EX`. */
@@ -267,6 +255,9 @@ static bool windows_bool(System *io, External call, Word *result) {
         file_information(io, number(io, a[0]), a[1]);
     } else if (named(call, "GetFileInformationByHandleEx", 4)) {
         asked_information(io, a);
+    } else if (named(call, "RtlGetLastNtStatus", 0)) {
+        // `STATUS_ACCESS_DENIED`: no file here is about to go.
+        result->bits = UINT32_C(0xc0000022);
     } else if (named(call, "SetFileInformationByHandle", 4)) {
         change_information(io, a);
     } else if (named(call, "GetProcessTimes", 5)) {

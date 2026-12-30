@@ -22,6 +22,7 @@ use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_si
 use platform.{kernel32, windows_folder, windows_start}
 use platform.utf16.{Units, push_utf8}
 use platform.windows_command.{WideText, is_batch}
+use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
@@ -51,7 +52,6 @@ local comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 /// Of `FILE_INFO_BY_HANDLE_CLASS`.
 comptime FILE_END_OF_FILE_INFO = 6_u32
-comptime FILE_STANDARD_INFO = 1_u32
 /// Of a file on a disk, and of a folder.
 comptime FILE_TYPE_DISK = 1_u32
 local comptime FILE_TYPE_PIPE = 3_u32
@@ -65,8 +65,9 @@ comptime MEM_COMMIT_RESERVE = 0x3000_u32
 comptime MEM_RELEASE = 0x8000_u32
 comptime PAGE_READWRITE = 4_u32
 
+pub comptime ERROR_FILE_NOT_FOUND = 2_u32
 comptime ERROR_PATH_NOT_FOUND = 3_u32
-local comptime ERROR_ACCESS_DENIED = 5_u32
+pub comptime ERROR_ACCESS_DENIED = 5_u32
 local comptime ERROR_NO_MORE_FILES = 18_u32
 comptime ERROR_FILE_EXISTS = 80_u32
 comptime ERROR_ALREADY_EXISTS = 183_u32
@@ -367,9 +368,13 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     let is_folder = unsafe { leads_to_folder(path, to)? }
     let flags = MAY_LACK_THE_RIGHT | if is_folder { OF_A_FOLDER } else { 0 }
     mut path = new_wide_path(path)?
+    mut moment = Moment.new()
     unsafe {
-        if kernel32.CreateSymbolicLinkW(path.start(), units.as_slice().as_ptr(), flags) == 0 {
+        while kernel32.CreateSymbolicLinkW(path.start(), units.as_slice().as_ptr(), flags) == 0 {
             let code = last_error()
+            if moment.is_over(code) {
+                continue
+            }
             // The system tells of no right where a folder is there.
             if code == ERROR_ACCESS_DENIED && path.attributes() != INVALID_ATTRIBUTES {
                 fail IoError.AlreadyExists
@@ -428,62 +433,30 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     Ok(())
 }
 
-/// How often a file is opened that may be about to go, a millisecond apart.
-comptime OPEN_TRIES_MAX = 50_u32
-
-/// Opens what is at a path, and gives the file, or -1, and the error that is left. Of a file that is about to go Windows says that there is
-/// no right to it. It is asked again then, until the file is gone.
+/// Opens what is at a path, or makes it, and gives the file, or -1, and the error that is left. What is about to go is not there, and
+/// is waited for where another is to have its name.
 local unsafe fn open_at_last(
     path: *u16,
     access: u32,
     disposition: u32,
     flags: u32,
 ) -> (file: isize, code: u32) {
-    mut opened = unsafe { open_once(path, access, disposition, flags) }
-    for _ in 0..OPEN_TRIES_MAX {
-        if opened.code != ERROR_ACCESS_DENIED || opened.file != -1 {
-            break
-        }
+    mut moment = Moment.new()
+    loop {
         unsafe {
-            // One that stays while it is held here, and that is refused all the same, is one there is no right to.
-            let held_flags = FILE_FLAG_BACKUP_SEMANTICS | flags & FILE_FLAG_OPEN_REPARSE_POINT
-            let held = open_once(path, 0, OPEN_EXISTING, held_flags).file
-            if held == -1 {
-                kernel32.Sleep(1)
+            let file = kernel32.CreateFileW(path, access, SHARE_ALL, 0, disposition, flags, 0)
+            let code = last_error()
+            if file != -1 || !is_about_to_go(code) {
+                return (file:, code:)
             }
-            opened = open_once(path, access, disposition, flags)
-            if held != -1 {
-                let is_to_stay = !is_about_to_go(held)
-                kernel32.CloseHandle(held).drop()
-                if is_to_stay {
-                    break
-                }
+            if disposition == OPEN_EXISTING {
+                return (file:, code: ERROR_FILE_NOT_FOUND)
+            }
+            if !moment.is_over(code) {
+                return (file:, code:)
             }
         }
     }
-    opened
-}
-
-unsafe fn open_once(
-    path: *u16,
-    access: u32,
-    disposition: u32,
-    flags: u32,
-) -> (file: isize, code: u32) {
-    unsafe {
-        let file = kernel32.CreateFileW(path, access, SHARE_ALL, 0, disposition, flags, 0)
-        (file:, code: last_error())
-    }
-}
-
-unsafe fn is_about_to_go(file: isize) -> bool {
-    // A `FILE_STANDARD_INFO`: two sizes, how many names it has, and in the byte after those whether it is.
-    mut words = [0_u64, 0, 0]
-    let into = words.as_mut_slice().as_mut_ptr().cast()
-    let is_told = unsafe {
-        kernel32.GetFileInformationByHandleEx(file, FILE_STANDARD_INFO, into, 24)
-    }
-    is_told == 0 || words[2] >> 32 & 0xff != 0
 }
 
 /// `attributes` are of a file that is made.
@@ -583,8 +556,15 @@ local fn time_of(filetime: u64) -> Time {
 
 local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     mut path = new_wide_path(path)?
-    let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
-    if made == 0 { fail path.error(unsafe { last_error() }, Wanted.Folder) } else { Ok(()) }
+    mut moment = Moment.new()
+    unsafe {
+        while kernel32.CreateDirectoryW(path.start(), 0) == 0 {
+            let code = last_error()
+            if !moment.is_over(code) {
+                fail path.error(code, Wanted.Folder)
+            }
+        }
+    }
 }
 
 /// The rights to a folder that is its owner's, the system's and an administrator's alone, and to all that is made in it, as
@@ -618,66 +598,81 @@ local unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
 local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
     mut from = new_wide_path(from)?
     mut to = new_wide_path(to)?
+    mut moment = Moment.new()
     unsafe {
-        if kernel32.MoveFileExW(from.start(), to.start(), 0) != 0 {
-            return Ok(Tried.Moved)
-        }
-        let code = last_error()
-        // The system may tell of no right to a folder that is there.
-        if code == ERROR_ALREADY_EXISTS ||
-                code == ERROR_FILE_EXISTS ||
-                code == ERROR_ACCESS_DENIED && to.attributes() != INVALID_ATTRIBUTES {
-            Ok(Tried.Taken)
-        } else {
+        while kernel32.MoveFileExW(from.start(), to.start(), 0) == 0 {
+            let code = last_error()
+            if moment.is_over(code) {
+                continue
+            }
+            // The system may tell of no right to a folder that is there.
+            if code == ERROR_ALREADY_EXISTS ||
+                    code == ERROR_FILE_EXISTS ||
+                    code == ERROR_ACCESS_DENIED && to.attributes() != INVALID_ATTRIBUTES {
+                return Ok(Tried.Taken)
+            }
             fail to.error(code, Wanted.Folder)
         }
+        Ok(Tried.Moved)
     }
 }
 
 local unsafe fn rename_over(from: &Str, to: &Str) -> Result<(), IoError> {
     mut wide_from = new_wide_path(from)?
     mut wide_to = new_wide_path(to)?
+    mut moment = Moment.new()
     unsafe {
         // The system puts nothing in the place of a link that it made as a folder, or such a link in that of a file.
-        if wide_from.is_a_folder() || wide_to.is_a_folder() {
-            if windows_folder.itself(from)? != windows_folder.itself(to)? {
-                remove(to)?
+        let is_of_folders = wide_from.is_a_folder() || wide_to.is_a_folder()
+        if is_of_folders && windows_folder.itself(from)? != windows_folder.itself(to)? {
+            remove(to)?
+        }
+        loop {
+            let code = if is_of_folders {
+                move_over(&mut wide_from, &mut wide_to, 0)
+            } else {
+                move_file_over(&mut wide_from, &mut wide_to)
             }
-            return move_over(&mut wide_from, &mut wide_to, 0)
+            if code == 0 {
+                return Ok(())
+            }
+            if !moment.is_over(code) {
+                fail wide_to.error(code, Wanted.File)
+            }
         }
-        let moved = move_over(&mut wide_from, &mut wide_to, MOVEFILE_REPLACE_EXISTING)
-        if moved != Err(IoError.NoPermission) {
-            return moved.move()
-        }
-        // One that is only to be read is no obstacle on the other systems, as it is its folder that changes, nor is one
-        // that another program has open.
-        let code = windows_folder.rename_opened(&mut wide_from, &wide_to)
-        if code == 0 {
-            return Ok(())
-        }
-        // A disk that has no such way: the mark is taken off first.
-        let attributes = wide_to.attributes()
-        let is_marked = attributes != INVALID_ATTRIBUTES &&
-            attributes & FILE_ATTRIBUTE_READONLY != 0
-        if !windows_folder.is_no_way(code) ||
-                !is_marked ||
-                kernel32.SetFileAttributesW(wide_to.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
-            return moved.move()
-        }
-        let moved = move_over(&mut wide_from, &mut wide_to, MOVEFILE_REPLACE_EXISTING)
-        if moved is Err(_) {
-            kernel32.SetFileAttributesW(wide_to.start(), attributes).drop()
-        }
-        moved.move()
     }
 }
 
-unsafe fn move_over(from: &mut WidePath, to: &mut WidePath, flags: u32) -> Result<(), IoError> {
+/// Moves a file to the place of another, and gives the system's error, or 0. One that is only to be read is no obstacle on the other
+/// systems, as it is its folder that changes, nor is one that another program has open.
+unsafe fn move_file_over(from: &mut WidePath, to: &mut WidePath) -> u32 {
     unsafe {
-        if kernel32.MoveFileExW(from.start(), to.start(), flags) == 0 {
-            fail to.error(last_error(), Wanted.File)
+        let code = move_over(from, to, MOVEFILE_REPLACE_EXISTING)
+        if code != ERROR_ACCESS_DENIED {
+            return code
         }
-        Ok(())
+        let opened_code = windows_folder.rename_opened(from, to)
+        if !windows_folder.is_no_way(opened_code) {
+            return opened_code
+        }
+        // A disk that has no such way: the mark is taken off first.
+        let attributes = to.attributes()
+        let is_marked = attributes != INVALID_ATTRIBUTES &&
+            attributes & FILE_ATTRIBUTE_READONLY != 0
+        if !is_marked || kernel32.SetFileAttributesW(to.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
+            return code
+        }
+        let code = move_over(from, to, MOVEFILE_REPLACE_EXISTING)
+        if code != 0 {
+            kernel32.SetFileAttributesW(to.start(), attributes).drop()
+        }
+        code
+    }
+}
+
+unsafe fn move_over(from: &mut WidePath, to: &mut WidePath, flags: u32) -> u32 {
+    unsafe {
+        if kernel32.MoveFileExW(from.start(), to.start(), flags) == 0 { last_error() } else { 0 }
     }
 }
 
@@ -690,13 +685,12 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             let start = units.as_mut_slice().as_mut_ptr()
             let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
             if len == 0 {
-                match error(last_error()) {
-                    // One that lost its name meanwhile has none, or one in a folder of the disk's own.
-                    .NotFound => continue,
-                    // Of one that is about to go the system says that there is no right to its name.
-                    .NoPermission if is_about_to_go(handle(file)) => continue,
-                    why => fail why,
+                let code = last_error()
+                // One that lost its name meanwhile has none, or one in a folder of the disk's own.
+                if is_about_to_go(code) || error(code) == IoError.NotFound {
+                    continue
                 }
+                fail error(code)
             }
             // What does not fit is not given, and how long it is, is.
             if usize.from(len) >= SIZE {
@@ -708,7 +702,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             }
         }
     }
-    fail IoError.NotFound
+    fail IoError.Other(i32.from(ERROR_SHARING_VIOLATION))
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -811,7 +805,7 @@ local unsafe fn print(console: isize, bytes: &[u8]) -> Result<(), IoError> {
 }
 
 /// The time since the system started.
-local unsafe fn now_ns() -> i64 {
+pub unsafe fn now_ns() -> i64 {
     mut count = 0_i64
     mut per_s = 0_i64
     unsafe {

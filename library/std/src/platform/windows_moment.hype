@@ -1,0 +1,171 @@
+//! What stands in the way of an operation on Windows for a moment alone, and is no error where it passes.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.target
+use core.target.Os
+use fs.{File, Fs, OpenMode}
+use fs.tests.make_empty
+use platform.{kernel32, ntdll}
+use platform.windows.{ERROR_ACCESS_DENIED, GENERIC_READ, OPEN_EXISTING, SHARE_ALL, WidePath, now_ns}
+use platform.windows_folder.{DELETE, FILE_DISPOSITION_INFO}
+use threads.Threads
+
+pub comptime ERROR_SHARING_VIOLATION = 32_u32
+/// Of a name whose file goes once nobody holds it. The error that it is told as stands for a right that is lacked too.
+pub comptime STATUS_DELETE_PENDING = -0x3fff_ffaa_i32
+
+/// How long is waited, at most.
+comptime WAIT_NS = 50_000_000_i64
+
+/// A wait that begins at the first failure. One is made for each operation.
+pub struct Moment { until_ns: Option<i64> }
+
+impl Moment {
+    pub fn new() -> Moment {
+        Moment(until_ns: None)
+    }
+
+    /// Whether to ask again what has just failed with `code`, some time later: another program holds the file, as one that looks
+    /// for viruses does, or a file that is about to go has the name still.
+    pub unsafe fn is_over(self: &mut Self, code: u32) -> bool {
+        unsafe {
+            if code != ERROR_SHARING_VIOLATION && !is_about_to_go(code) {
+                return false
+            }
+            let now = now_ns()
+            let until = self.until_ns else (now + WAIT_NS)
+            if now >= until {
+                return false
+            }
+            self.until_ns = Some(until)
+            kernel32.Sleep(1)
+            true
+        }
+    }
+}
+
+/// Whether the call that has just failed with `code` was refused a file that is about to go.
+pub unsafe fn is_about_to_go(code: u32) -> bool {
+    code == ERROR_ACCESS_DENIED && unsafe { ntdll.RtlGetLastNtStatus() } == STATUS_DELETE_PENDING
+}
+
+/// Opens a file as a program does that shares it as `sharing` says, and holds it.
+@when(test)
+fn hold(path: &Str, access: u32, sharing: u32) -> isize {
+    mut path = WidePath.as_written(path)
+    let file = unsafe {
+        kernel32.CreateFileW(path.start(), access, sharing, 0, OPEN_EXISTING, 0, 0)
+    }
+    assert(file != -1)
+    file
+}
+
+@when(test)
+fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
+    File.open(path, mode)?.close()
+    Ok(())
+}
+
+/// Lets go of a file in `ms`.
+@when(test)
+fn let_go(file: isize, ms: u32) {
+    unsafe {
+        kernel32.Sleep(ms)
+        assert(kernel32.CloseHandle(file) != 0)
+    }
+}
+
+/// Has the file at `path` go once `file`, which is it, is let go of.
+@when(test)
+fn let_go_away(path: &Str) -> isize {
+    let file = hold(path, DELETE, SHARE_ALL)
+    let is_removed = 1_u32
+    let at: *u32 = &is_removed
+    let is_set = unsafe {
+        kernel32.SetFileInformationByHandle(file, FILE_DISPOSITION_INFO, at.cast(), 1)
+    }
+    assert(is_set != 0)
+    file
+}
+
+test "a file that another program holds for a moment is moved and removed" fn{Fs, Threads}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-held/in")?
+    let (one:, other:) = (one: "build/fs-held/one", other: "build/fs-held/other")
+    for path in &[one, other] {
+        touch(*path, OpenMode.WriteNew)?
+    }
+    let file = hold(other, GENERIC_READ, 0)
+    let (left:, ..) = Threads.join(|| Fs.rename(one, other), || let_go(file, 10))
+    assert(left == Ok(()))
+    let file = hold(other, GENERIC_READ, 0)
+    let (left:, ..) = Threads.join(|| Fs.rename(other, one), || let_go(file, 10))
+    assert(left == Ok(()))
+    let file = hold(one, GENERIC_READ, 0)
+    let (left:, ..) = Threads.join(|| Fs.remove(one), || let_go(file, 10))
+    assert(left == Ok(()))
+    let inner = "build/fs-held/in/a"
+    touch(inner, OpenMode.WriteNew)?
+    let file = hold(inner, GENERIC_READ, 0)
+    let (left:, ..) = Threads.join(|| Fs.remove_all(heap, "build/fs-held"), || let_go(file, 10))
+    assert(left == Ok(()))
+}
+
+test "a file that is held for good is neither moved nor removed" fn{Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-kept")?
+    let (one:, other:) = (one: "build/fs-kept/one", other: "build/fs-kept/other")
+    for path in &[one, other] {
+        touch(*path, OpenMode.WriteNew)?
+    }
+    let file = hold(other, GENERIC_READ, 0)
+    let is_held = Err(IoError.Other(i32.from(ERROR_SHARING_VIOLATION)))
+    assert(Fs.rename(one, other) == is_held)
+    assert(Fs.rename(other, one) == is_held)
+    assert(Fs.remove(other) == is_held)
+    let_go(file, 0)
+    Fs.remove_all(heap, "build/fs-kept")
+}
+
+test "a file that is about to go is none, and its name is free once it is gone" fn{Fs, Threads}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    make_empty(heap, "build/fs-going")?
+    let (one:, other:) = (one: "build/fs-going/one", other: "build/fs-going/other")
+    touch(other, OpenMode.WriteNew)?
+    for nth in 0..4_u32 {
+        touch(one, OpenMode.WriteNew)?
+        let file = let_go_away(one)
+        assert(Fs.info(one) == Err(IoError.NotFound))
+        assert(touch(one, OpenMode.Read) == Err(IoError.NotFound))
+        assert(Fs.real_path(heap, one) == Err(IoError.NotFound))
+        assert(Fs.rename(one, other) == Err(IoError.NotFound))
+        assert(Fs.remove(one) == Err(IoError.NotFound))
+        // It never goes, as it is held here.
+        assert(Fs.make_folder(one) == Err(IoError.NoPermission))
+        assert(Fs.rename(other, one) == Err(IoError.NoPermission))
+        assert(touch(one, OpenMode.WriteNew) == Err(IoError.NoPermission))
+        let (left:, ..) = Threads.join(
+            || match nth {
+                0 => Fs.make_folder(one),
+                1 => Fs.rename(other, one),
+                2 => touch(one, OpenMode.Write),
+                _ => touch(one, OpenMode.WriteNew),
+            },
+            || let_go(file, 10),
+        )
+        assert(left == Ok(()))
+        match nth {
+            0 => Fs.remove_folder(one)?,
+            1 => Fs.rename(one, other)?,
+            _ => Fs.remove(one)?,
+        }
+    }
+    Fs.remove_all(heap, "build/fs-going")
+}

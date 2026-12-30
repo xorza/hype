@@ -17,6 +17,15 @@ pub unsafe extern "ntdll.dll" fn NtDeviceIoControlFile(
     into: *mut u8,
     into_size: u32,
 ) -> i32
+pub unsafe extern "ntdll.dll" fn NtOpenFile(
+    into: *mut isize,
+    rights: u32,
+    what: *u64,
+    told: *mut u64,
+    sharing: u32,
+    options: u32,
+) -> i32
+pub unsafe extern "ntdll.dll" fn RtlGetLastNtStatus() -> i32
 pub unsafe extern "ntdll.dll" fn RtlNtStatusToDosError(status: i32) -> i32
 pub unsafe extern "ntdll.dll" fn NtCreateWaitCompletionPacket(
     into: *mut isize,

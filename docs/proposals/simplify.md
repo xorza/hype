@@ -59,7 +59,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## Documents and decisions
 
-32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: `NtOpenFile` for a name in an open folder, the option that the entry itself calls Rust's and Go's; `RtlGetLastNtStatus` for why a file is refused; the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold. The first two come with batch 7 of the library's review, which rewrites the same functions.
+32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
 
 ## Order

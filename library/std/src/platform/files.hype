@@ -44,8 +44,6 @@ pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
         Err(.NotFound) => return unsafe { open(path, OpenMode.WriteNew) },
         there => there?,
     }
-    // What a link leads to is asked of links alone: of a file that is about to go Windows says for as long as that takes that it
-    // is there, and that nothing is where it leads to.
     let kind = if there.kind == FileKind.Other { unsafe { info(old) }?.kind } else { there.kind }
     if kind != FileKind.File {
         fail IoError.AlreadyExists
