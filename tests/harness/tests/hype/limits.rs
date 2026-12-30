@@ -5,11 +5,11 @@ use std::fs;
 use std::process::Command;
 
 use crate::SCRATCH;
-use crate::asked::{Compiler, of_both};
+use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS};
 use crate::program::Program;
-use crate::run::{End, Run, ended, printed, transcript};
+use crate::run::{End, Run, ended, fed, printed, transcript};
 use crate::texts::{Text, deepest, trees};
 
 of_both! {
@@ -17,6 +17,7 @@ of_both! {
     a_chain_is_as_long_as_the_tree_is_high,
     comptime_values_that_wait_on_one_another_are_as_high_as_one_tree,
     a_chain_of_named_types_may_be_longer_than_the_syntax_nests,
+    a_search_that_ends_at_a_bound_refuses_no_less,
 }
 
 /// How many of each thing that nests stand in one another at most, in both compilers: one more, and the text is
@@ -600,5 +601,119 @@ fn a_match_of_any_length_is_checked_whole() {
                 stderr: told.clone(),
             }
         );
+    }
+}
+
+/// The parts of a condition, `count` of them, in one order where it is stated and in the other where it is asked.
+fn questions(count: usize) -> String {
+    let parts: Vec<String> = (0..count).map(|nth| format!("V > {nth}")).collect();
+    let stated = parts.join(" || ");
+    let parts: Vec<String> = parts.into_iter().rev().collect();
+    let asked = parts.join(" || ");
+    format!(
+        "comptime V = 40_i32\n\n@when({stated})\nfn of() {{ }}\nfn main() {{ comptime if {asked} {{ of() }} }}\n"
+    )
+}
+
+/// `T.Out` through an impl for each of `count` types in one another, the innermost of which holds what its `Out` is not.
+fn projections(count: usize) -> String {
+    let value = "N(of: ".repeat(count - 1)
+        + "N(of: End(of: &a), side: &b)"
+        + &", side: 0_i32)".repeat(count - 1);
+    format!(
+        "trait Of {{\n    type Out\n    fn given(self: Self) -> Self.Out\n}}\n\
+         struct End<T> {{ of: T }}\n\
+         impl<T> Of for End<T> {{\n    type Out = T\n    fn given(self: End<T>) -> T {{ self.of }}\n}}\n\
+         struct N<T, U> {{ of: T, side: U }}\n\
+         impl<T: Of, U> Of for N<T, U> {{\n    type Out = T.Out\n    \
+         fn given(self: N<T, U>) -> T.Out {{ self.of.given() }}\n}}\n\
+         fn main() {{\n    mut a = 1_i32\n    mut b = 2_i32\n    let got = {value}.given()\n    b = 3\n    a = *got\n}}\n"
+    )
+}
+
+/// A call whose bound is met by `count` impls, each for a part of the type before it, beside two references that it
+/// has nothing to do with.
+fn goals(count: usize) -> String {
+    fn tree(count: usize) -> String {
+        match count {
+            1 => String::from("Leaf<&u8>"),
+            2 => format!("One<{}>", tree(1)),
+            _ => {
+                let left = (count - 1) / 2;
+                format!("Two<{}, {}>", tree(left), tree(count - 1 - left))
+            }
+        }
+    }
+    format!(
+        "trait Has {{ }}\n\
+         struct Leaf<T> {{ of: T }}\nimpl<T> Has for Leaf<T> {{ }}\n\
+         struct One<A> {{ of: A }}\nimpl<A: Has> Has for One<A> {{ }}\n\
+         struct Two<A, B> {{ a: A, b: B }}\nimpl<A: Has, B: Has> Has for Two<A, B> {{ }}\n\
+         fn first<T: Has, A, B>(tree: &T, a: A, b: B) -> A {{\n    tree.drop()\n    b.drop()\n    a\n}}\n\
+         fn of(tree: &{}) {{\n    mut a = 1_i32\n    mut b = 2_i32\n    let got = first(tree, &a, &b)\n    \
+         b = 3\n    a = *got\n}}\nfn main() {{ }}\n",
+        tree(count)
+    )
+}
+
+/// A method that a bound alone gives, as its trait is not imported: that of an associated type, behind `count` of them.
+fn assoc_bounds(count: usize) -> String {
+    let mut text = format!(
+        "use chain.{{S0, T0}}\nfn at_end<T: T0>(value: &T) -> i32 {{\n    comptime for f in T.fields {{ }}\n    \
+         value{}.end()\n}}\nfn main() {{ }}\nfn ends(first: &S0) -> i32 {{ at_end(first) }}\n//- src/chain.hype\n\
+         pub trait T{count} {{ fn end(self: &Self) -> i32 }}\npub struct S{count} {{ }}\n\
+         impl T{count} for S{count} {{ fn end(self: &Self) -> i32 {{ 1 }} }}\n",
+        ".next()".repeat(count)
+    );
+    for nth in 0..count {
+        let next = nth + 1;
+        write!(
+            text,
+            "pub trait T{nth} {{\n    type Next: T{next}\n    fn next(self: &Self) -> &Self.Next\n}}\n\
+             pub struct S{nth} {{ next: S{next} }}\n\
+             impl T{nth} for S{nth} {{\n    type Next = S{next}\n    fn next(self: &Self) -> &S{next} {{ &self.next }}\n}}\n"
+        )
+        .unwrap();
+    }
+    text
+}
+
+/// Each of these is a search that nobody is told the end of: past it, what is not known is held to be wrong.
+fn a_search_that_ends_at_a_bound_refuses_no_less(asked: Compiler) {
+    /// A program of that many, the most that are searched, and how the one error of one more begins.
+    type Search = (fn(usize) -> String, usize, &'static str);
+
+    let searches: [Search; 4] = [
+        (questions, 16, "error: `of` is there only where `V > 0 || "),
+        (
+            projections,
+            32,
+            "error: `b` is lent, and the loan is still used",
+        ),
+        (
+            goals,
+            1024,
+            "error: `b` is lent, and the loan is still used",
+        ),
+        (assoc_bounds, 128, "error: `S129` has no method `end`\n"),
+    ];
+    for (text, most, told) in searches {
+        let check = |count| {
+            let given = format!(
+                "//- package.hon\nPackage(name: \"corpus.bound\")\n//- src/main.hype\n{}",
+                text(count)
+            );
+            let mut command = asked.command();
+            fed(
+                command.args(["check", "--stdin"]),
+                &NOWHERE,
+                given.as_bytes(),
+            )
+        };
+        assert_eq!(check(most), printed(""), "{told}");
+        let past = check(most + 1);
+        assert_eq!(past.end, End::Status(1), "{told}");
+        assert_eq!(past.stderr.matches("error: ").count(), 1, "{}", past.stderr);
+        assert!(past.stderr.contains(told), "{}", past.stderr);
     }
 }

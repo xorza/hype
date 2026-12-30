@@ -300,7 +300,6 @@ A test comes with each bug: a case in `tests/cases/`, which holds both compilers
 
 `tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 2 to 7, and before the language changes, so the texts that this adds in C are held too.
 
-- [ ] A pair of cases, at and past, for the bounds that tell nothing: `ASSOCIATED_BOUNDS_MAX`, `PROJECTIONS_MAX`, `GOALS_MAX`, `ASKED_MAX`. The model is `err_when`.
 - [ ] `encoding_test`, `float_test`, `intern_test` and `path_test` become one program, `units`. `HYPE_TEST_TOOLS` goes, as nobody turns it off.
 - [ ] `compiler/c/AGENTS.md` says that a manifest with `Git(…)` or `pins` is refused, on purpose.
 
