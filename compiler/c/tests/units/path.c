@@ -1,5 +1,7 @@
 #include "driver/host.h"
+#include "units.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // What a file is by its path in a folder, as `join` of library/core/src/path.hype has it.
@@ -75,36 +77,35 @@ static const Rooted roots[] = {
 #endif
 };
 
-int main(void) {
-    Memory memory = {0};
-    Arena arena = {.memory = &memory};
-    if (setjmp(memory.exhausted)) {
-        return 2;
-    }
-    int status = 0;
+void hold_paths(Arena *arena) {
+    bool wrong = false;
     for (size_t i = 0; i < sizeof joins / sizeof *joins; i++) {
         const Joined *const one = &joins[i];
-        const char *const found = join(&arena, one->folder, one->part);
+        const char *const found = join(arena, one->folder, one->part);
         if (strcmp(found, one->joined) != 0) {
-            printf("`%s` in `%s` is `%s`, not `%s`\n", one->part, one->folder, found, one->joined);
-            status = 1;
+            (void)fprintf(stderr, "`%s` in `%s` is `%s`, not `%s`\n", one->part, one->folder, found,
+                          one->joined);
+            wrong = true;
         }
     }
     for (size_t i = 0; i < sizeof plains / sizeof *plains; i++) {
-        const char *const found = plain_path(&arena, plains[i].path);
+        const char *const found = plain_path(arena, plains[i].path);
         if (strcmp(found, plains[i].plain) != 0) {
-            printf("`%s` is `%s`, not `%s`\n", plains[i].path, found, plains[i].plain);
-            status = 1;
+            (void)fprintf(stderr, "`%s` is `%s`, not `%s`\n", plains[i].path, found,
+                          plains[i].plain);
+            wrong = true;
         }
     }
     for (size_t i = 0; i < sizeof roots / sizeof *roots; i++) {
         const PathRoot found = path_root(roots[i].path);
         const PathRoot expected = roots[i].root;
         if (found.volume != expected.volume || found.length != expected.length) {
-            printf("the root of `%s` is %zu and %zu\n", roots[i].path, found.volume, found.length);
-            status = 1;
+            (void)fprintf(stderr, "the root of `%s` is %zu and %zu\n", roots[i].path, found.volume,
+                          found.length);
+            wrong = true;
         }
     }
-    arena_clear(&arena);
-    return status;
+    if (wrong) {
+        abort();
+    }
 }

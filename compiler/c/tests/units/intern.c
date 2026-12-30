@@ -1,6 +1,7 @@
 #include "base/intern.h"
 #include "sema/hir/hir.h"
 #include "sema/types/type.h"
+#include "units.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -79,14 +80,7 @@ static void equal_types_have_one_hash(Arena *arena) {
           pair_of(arena, "a", fn_of(arena, numbers_of(arena, &n), word)));
 }
 
-int main(void) {
-    Memory memory = {0};
-    Arena arena = {.memory = &memory};
-    if (setjmp(memory.exhausted)) {
-        return EXIT_FAILURE;
-    }
-    finds_what_was_added(&arena);
-    equal_types_have_one_hash(&arena);
-    arena_clear(&arena);
-    return EXIT_SUCCESS;
+void hold_interned(Arena *arena) {
+    finds_what_was_added(arena);
+    equal_types_have_one_hash(arena);
 }

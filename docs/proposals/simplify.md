@@ -64,20 +64,19 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 ## Order
 
-This is the one order of three documents. C4 is batch 4 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
+This is the one order of three documents. C9 is batch 9 of the review of the [C compiler](../reviews/bootstrap-c.md#2-plan), L4 that of the [library](../reviews/library.md#2-plan), and a bare number an item of this file.
 
 ```
-2 what is wrong: ┬─> C4 … C8 ──┬─> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
-                 └─> L1 … L12 ─┘                       └─> 9b the insides of the C compiler: C9 … C17
+2 what is wrong: L1 … L12 ──> 3 … 8 the language ─┬─> 9a the library: 2, L13, 24, 26, L14, L15, 21, 32
+                                                  └─> 9b the insides of the C compiler: C9 … C17
 ```
 
 Each batch changes both compilers, the shared cases, `hype fmt` and the grammars of `editors/` where it touches them, and leaves the gate green.
 
 **A rule that refuses what was right before lands in one batch by three steps**, as the bootstrap has to build the compiler at each: the compilers take the new form, the code is written again, and the old form becomes an error.
 
-2. **What is wrong today**: C8, L1 to L12, and [below](#wrong-today-whatever-is-decided).
-   - The two reviews share no source file, only the harness and the cases, so they may go side by side.
-   - C8 ends the C compiler's part: it holds each text of an error in C to a test, those of the next batches too. L12 has the examples of each README checked, so none keeps an old form.
+2. **What is wrong today**: L1 to L12, and [below](#wrong-today-whatever-is-decided).
+   - L12 has the examples of each README checked, so none keeps an old form.
 3. **Packages**: 1, then 17, 16 and 25. They stand on the `Graph` and the `PackageRole` of the driver in C. L6 to L9 come before them, as each edit of `std` rebuilds the compilers from then on.
 4. **Names**: 9, then 23, whose note leaves out the names of the list. In C both go into `read_path`: the list is `PATH_LANG`, and the note is told of a `PATH_UNDECLARED`.
 5. **What a line shows**: 7, 5, 12, 13. Each only asks for more or for one spelling, and what a program does stays.

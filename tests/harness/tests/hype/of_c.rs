@@ -17,17 +17,8 @@ use crate::run::{End, ended, gave, printed};
 #[test]
 fn the_tests_in_c_pass() {
     let folder = SCRATCH.folder("of_c", &[]);
-    let tests = ["encoding_test", "float_test", "intern_test", "path_test"];
-    side_by_side(&tests, |_, name| {
-        let run = ended(&mut Command::new(UNDER_TEST.tool(name)), &folder);
-        assert_eq!(
-            run.end,
-            End::Status(0),
-            "{name}: {}{}",
-            run.stdout,
-            run.stderr
-        );
-    });
+    let run = ended(&mut Command::new(UNDER_TEST.tool("units")), &folder);
+    assert_eq!(run, printed(""));
 }
 
 /// The arena tells a sanitizer what is no value's, where the build under test has one.

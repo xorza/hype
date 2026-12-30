@@ -1,4 +1,5 @@
 #include "sema/value/float.h"
+#include "units.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +21,7 @@ static void expect(uint64_t input, uint64_t want) {
     }
 }
 
-int main(void) {
+void hold_floats(void) {
     // Count in units of the least subnormal. The step doubles at each normal power of two
     // after the first. The last boundary is halfway from 65504 to 65536.
     uint64_t units = 0;
@@ -42,5 +43,4 @@ int main(void) {
     expect(UINT64_C(0xfff0000000000000), 0xfc00);
     expect(F64_INFINITY + 1, 0x7e00);
     expect(UINT64_MAX, 0x7e00);
-    return 0;
 }

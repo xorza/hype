@@ -292,16 +292,8 @@ What goes against the order, each a header that declares these functions and not
 
 # 2. Plan
 
-The bugs come first, as in the [roadmap](../roadmap.md), each with the piece of the target that removes its cause. Batch 8 is the last of batch 2 of
-[`simplify.md`](../proposals/simplify.md#order), before the language changes. From 9 on the insides are built, after its batch 8, in an order where each finds its code in place.
+The bugs came first, and are mended. What is left builds the insides, after batch 8 of [`simplify.md`](../proposals/simplify.md#order), in an order where each finds its code in place.
 A test comes with each bug: a case in `tests/cases/`, which holds both compilers.
-
-## Batch 8: the harness holds C
-
-`tests/harness/tests/hype/{messages,limits}.rs`, `tests/cases/`, `compiler/c/CMakeLists.txt`. After 2 to 7, and before the language changes, so the texts that this adds in C are held too.
-
-- [ ] `encoding_test`, `float_test`, `intern_test` and `path_test` become one program, `units`. `HYPE_TEST_TOOLS` goes, as nobody turns it off.
-- [ ] `compiler/c/AGENTS.md` says that a manifest with `Git(…)` or `pins` is refused, on purpose.
 
 ## Batch 9: a header for each file (moves only)
 

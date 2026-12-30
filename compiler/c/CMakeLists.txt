@@ -204,7 +204,4 @@ endif()
 add_executable(bootstrap-c src/driver/main.c src/driver/command.c)
 target_link_libraries(bootstrap-c PRIVATE compiler encoders)
 
-option(HYPE_TEST_TOOLS "Build the tools and the tests that the harness starts" ON)
-if(HYPE_TEST_TOOLS)
-    add_subdirectory(tests)
-endif()
+add_subdirectory(tests)

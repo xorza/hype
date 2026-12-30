@@ -18,8 +18,7 @@
         "CMAKE_LINK_WARNING_AS_ERROR": true,
         "CMAKE_EXPORT_COMPILE_COMMANDS": true,
         "CMAKE_INTERPROCEDURAL_OPTIMIZATION": false,
-        "HYPE_SANITIZER": "none",
-        "HYPE_TEST_TOOLS": true
+        "HYPE_SANITIZER": "none"
       }
     },
     {

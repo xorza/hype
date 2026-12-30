@@ -10,16 +10,20 @@ add_executable(interpret
     calls/windows_calls.c
     $<IF:$<PLATFORM_ID:Windows>,calls/windows.c,calls/unix.c>)
 add_executable(texts texts.c dump.c)
-add_executable(float_test float_test.c)
-add_executable(intern_test intern_test.c)
-add_executable(path_test path_test.c)
-foreach(tool IN ITEMS interpret texts float_test intern_test path_test)
+foreach(tool IN ITEMS interpret texts)
     target_link_libraries(${tool} PRIVATE compiler encoders)
 endforeach()
 
 # Without the encoders, whose files it includes.
-add_executable(encoding_test encoding_test.c encoding_arm.c encoding_x86.c)
-target_link_libraries(encoding_test PRIVATE compiler)
+add_executable(units
+    units/units.c
+    units/encoding.c
+    units/encoding_arm.c
+    units/encoding_x86.c
+    units/float.c
+    units/intern.c
+    units/path.c)
+target_link_libraries(units PRIVATE compiler)
 
 if(NOT HYPE_SANITIZER STREQUAL "none")
     add_executable(arena_test arena_test.c)

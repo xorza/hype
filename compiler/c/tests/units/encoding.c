@@ -1,5 +1,6 @@
 #include "encoding.h"
 #include "sema/resolve/scope.h" // NOLINT(misc-include-cleaner): it finds an `Item` where that is only named
+#include "units.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,16 +132,11 @@ const Checked *checked_with(Arena *arena, Function *runtime) {
     return checked;
 }
 
-int main(void) {
-    Memory memory = {0};
-    Arena arena = {.memory = &memory};
-    if (setjmp(memory.exhausted)) {
-        return 2;
-    }
+void hold_encodings(Arena *arena) {
     size_t offsets[] = {[NEAR] = FRAME_SIZE - 4095, [FAR] = FRAME_SIZE - 4096};
     Mir mir = {.offsets = offsets, .frame_size = FRAME_SIZE};
-    Syntax syntax = {.arena = &arena,
-                     .file = source_make(&arena, "main.hype", (Text){.data = "", .length = 0})};
+    Syntax syntax = {.arena = arena,
+                     .file = source_make(arena, "main.hype", (Text){.data = "", .length = 0})};
     Module module = {.syntax = &syntax, .name = "main"};
     Package package = {.manifest.name = "encoding"};
     const Function function = {.package = &package,
@@ -148,11 +144,9 @@ int main(void) {
                                .name = "tested",
                                .result = {.kind = UNIT},
                                .mir = &mir};
-    Buffer code = {.arena = &arena};
+    Buffer code = {.arena = arena};
     BasicBlock target = {.id = 0};
-    const Samples samples = samples_for(&arena, &target);
+    const Samples samples = samples_for(arena, &target);
     hold_arm(&code, &function, &samples);
     hold_x86(&code, &function, &samples);
-    arena_clear(&arena);
-    return 0;
 }
