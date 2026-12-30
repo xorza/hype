@@ -154,7 +154,11 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
                 Err(reported) => Err(reported),
             }
         } else {
-            Err(resolver.error(SemaError.Resolve(ResolveError.UnresolvedPath(at))))
+            match resolver.program.sources.packages[package].manifest() {
+                Ok(_) => Err(resolver.error(SemaError.Resolve(ResolveError.UnresolvedPath(at)))),
+                // It may lead to a dependency, which a manifest with an error does not say.
+                Err(reported) => Err(reported),
+            }
         }
     }
     match target {

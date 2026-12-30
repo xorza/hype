@@ -9,7 +9,9 @@ Package(
     name: "corpus.other",
 )
 //- src/main.hype
-// The modules are checked all the same.
+// The modules are checked all the same, but nobody knows what this leads to.
+use low.list.List
+
 fn h() -> i32 { true }
 
 fn main() { }

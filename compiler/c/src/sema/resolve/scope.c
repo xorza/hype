@@ -281,7 +281,8 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         Module *owner = module_at(p, parent);
         if (owner) {
             target = item_of(m, owner, at);
-        } else {
+        } else if (p->manifest.state == MANIFEST_READ) {
+            // Else it may lead to a dependency, which a manifest with an error does not say.
             diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
         }
     }
