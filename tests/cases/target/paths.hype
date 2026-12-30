@@ -48,6 +48,9 @@ fn main{Out}(heap: Heap) {
         "\\\\?\\C:\\a",
         "\\\\?\\UNC\\server\\share",
         "\\\\?\\UNC\\server\\share\\a",
+        // A `/` is a part of a name there.
+        "\\\\?\\C:\\a/b.c",
+        "\\\\?\\C:\\a/",
     ]
     for p in &paths {
         show(*p)
@@ -72,6 +75,15 @@ fn main{Out}(heap: Heap) {
         (folder: "\\\\?\\C:\\a", path: "b"),
         (folder: "\\\\?\\C:\\", path: "b"),
         (folder: "\\\\?\\UNC\\server\\share", path: "a"),
+        // Each name by itself, as nothing of the path is looked at there once it is whole.
+        (folder: "\\\\?\\C:\\a", path: "b/c\\d//e/"),
+        (folder: "\\\\?\\C:\\a", path: "./../b/x/.."),
+        (folder: "\\\\?\\C:\\a", path: "../../../b"),
+        (folder: "\\\\?\\C:\\a", path: ".."),
+        (folder: "\\\\?\\C:\\a\\b", path: "/c/d"),
+        (folder: "\\\\?\\C:\\a\\b", path: "/"),
+        (folder: "\\\\?\\C:\\a", path: ""),
+        (folder: "\\\\?\\C:\\a", path: "C:/b"),
     ]
     for (folder:, path: p) in &joined {
         Out.print("'${*folder}' '${*p}': '${path.join(heap, *folder, *p)}'")
