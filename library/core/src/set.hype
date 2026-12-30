@@ -15,14 +15,6 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
         Set(values: Map.new(alloc))
     }
 
-    export fn len(self: &Self) -> usize {
-        self.values.len()
-    }
-
-    export fn is_empty(self: &Self) -> bool {
-        self.values.is_empty()
-    }
-
     /// Holds room for `more` values past those it has, so as many are put in with none of them moved.
     export fn reserve(self: &mut Self, more: usize) {
         self.values.reserve(more)
@@ -41,10 +33,6 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
     /// Ends the value, and says whether it was there.
     export fn remove<@unsized Q: KeyOf<T>>(self: &mut Self, value: &Q) -> bool {
         self.values.remove(value) is Some(_)
-    }
-
-    export fn clear(self: &mut Self) {
-        self.values.clear()
     }
 
     /// The values that are in either, those of this one first.
@@ -69,6 +57,18 @@ impl<T: Hash + Eq, A: Alloc + Copy> Set<T, A> {
 }
 
 impl<T, A: Alloc + Copy> Set<T, A> {
+    export fn len(self: &Self) -> usize {
+        self.values.len()
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.values.is_empty()
+    }
+
+    export fn clear(self: &mut Self) {
+        self.values.clear()
+    }
+
     /// The values in the order they came in: `for value in &set`.
     export fn iter(self: &Self) -> Iter<T> {
         Iter(values: self.values.iter())

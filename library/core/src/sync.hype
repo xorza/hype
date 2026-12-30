@@ -43,16 +43,14 @@ unsafe impl<T: Send> Sync for Mutex<T> { }
 /// A value that is made once, by the first thread that asks for it, and changes no more: `table.get_or_make(|| made())`.
 /// Who asks while it is made waits. A closure that asks the `Once` it makes the value of never returns, or ends the program.
 export struct Once<@exact T> {
-    /// The system's lock, zero where nobody holds it.
-    word: Shared<u64>,
-    /// Whether the value is there, set once it is.
+    /// Whether the value is there, set once it is: nobody changes it then, so it is read with no lock.
     is_made: Atomic<bool>,
-    value: Shared<Option<T>>,
+    value: Mutex<Option<T>>,
 }
 
 impl<T> Once<T> {
     export fn new() -> Once<T> {
-        Once(word: Shared.new(0), is_made: Atomic.new(false), value: Shared.new(None))
+        Once(is_made: Atomic.new(false), value: Mutex.new(None))
     }
 
     /// The value, where it is made.
@@ -60,8 +58,7 @@ impl<T> Once<T> {
         if !self.is_made.load() {
             return None
         }
-        // Nothing writes there any more.
-        match unsafe { &*self.value.at() } {
+        match unsafe { &*self.value.value.at() } {
             Some(value) => Some(value),
             None => None,
         }
@@ -72,27 +69,23 @@ impl<T> Once<T> {
         if self.get() is Some(value) {
             return value
         }
-        let word = self.word.at()
-        unsafe {
-            lock(word)
-            if !self.is_made.load() {
-                self.value.at().write(Some(make()))
+        self.value.lock(move |value| {
+            if value is None {
+                *value = Some(make())
                 self.is_made.store(true)
             }
-            unlock(word)
-        }
+        })
         self.get() else { panic("it is made") }
     }
 
     /// The value, once nobody shares it, where it is made.
     export fn into_value(self: Self) -> Option<T> {
-        let Once(word:, is_made:, value:) = self.move()
+        let Once(is_made:, value:) = self.move()
         value.move().into_value()
     }
 }
 
 // Any thread may make the value, which each then reads.
-unsafe impl<T: Send> Send for Once<T> { }
 unsafe impl<T: Send + Sync> Sync for Once<T> { }
 
 /// A number or a `bool` that several threads change, with no lock. Every operation on every

@@ -11,6 +11,7 @@ use core.ops.Destroy
 use core.ordered_map.OrderedMap
 use core.sync.Atomic
 use std.out.Out
+use std.threads.Threads
 
 struct Counted { ended: &Atomic<i64>, by: i64 }
 
@@ -317,7 +318,50 @@ fn equal{Out}(heap: Heap) {
     Out.print(up == down)
 }
 
-fn main{Out}(heap: Heap) {
+// What walks an ordered map goes to another thread, as the map does.
+fn walked_beside{Threads}(heap: Heap) {
+    mut map = OrderedMap<i32, i32>.new(heap)
+    for key in 1..=100_i32 {
+        map.insert(key, key).drop()
+    }
+    mut low = map.iter_mut()
+    let high = low.next_back() else { panic("it has some") }
+    Threads.join(
+        || while low.next() is Some(both) {
+            *both.value *= 2
+        },
+        || *high.value += 1,
+    )
+        .drop()
+    mut all = map.iter()
+    mut from = map.iter_from(&99_i32)
+    mut sums = (all: 0_i32, from: 0_i32)
+    let (all: sum_of_all, from: sum_from) = &mut sums
+    Threads.join(
+        || while all.next() is Some(both) {
+            *sum_of_all += *both.value
+        },
+        || while from.next() is Some(both) {
+            *sum_from += *both.value
+        },
+    )
+        .drop()
+    // Twice each of 1 to 99, and 101.
+    assert(sums.all == 9900 + 101)
+    assert(sums.from == 198 + 101)
+}
+
+// A key that nothing is found by is counted and cleared all the same.
+fn emptied<K, V>(map: &mut Map<K, V>) -> usize {
+    let len = map.len()
+    map.clear()
+    assert(map.is_empty())
+    len
+}
+
+fn main{Out, Threads}(heap: Heap) {
+    assert(emptied(&mut map_of(heap, &[(key: "a", value: 1), (key: "b", value: 2)])) == 2)
+    walked_beside(heap)
     sets(heap)
     deques(heap)
     ordered(heap)

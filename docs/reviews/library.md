@@ -208,14 +208,10 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 - **Each pass of what overlaps waits for what came before, on Metal too**, though only the first has a barrier: one holds for [every later encoder of the queue](https://developer.apple.com/documentation/metal/mtl4commandencoder/barrier(afterqueuestages:beforestages:visibilityoptions:)). A dispatch and three passes at once now test it, which fail without the barrier.
 - **`Str.rsplit_once` is not there.** Each of the five who look for the last mark take what is after it, or all where there is none, and `rfind` says that in fewer words.
+- **A walk of a `SideTable` finds the run of each value, as before.** By whole runs a walk of 100,000 took from 94 to 112 us, for 94 and 95, and `clear` as long as it did.
 - **`core` shows no list with a separator of the caller's.** Of some 55 loops that write a comma between two items, all but three write each item by a function of their own, a name of the program or a text in marks, and what stands between two is one line of them.
 
-## Batch 13: `core`
-
 From here on with batch 9 of `simplify.md`.
-
-- [ ] `runs.hype:84`: a walk of a `SideTable` finds its run anew for each value, and `clear` too, from the last. A step that gives whole runs. Time the end of 100,000 values of each container first.
-- [ ] `ordered_map.hype:640`: its iterators cannot go to another thread, as all others can. `map.hype:58`: `len` and `clear` ask for `Hash`. `sync.hype:72`: `Once` holds a `Mutex` and not its own copy of one. The word at a time by which texts are compared is for all bytes.
 
 ## Batch 14: `std` for programs
 

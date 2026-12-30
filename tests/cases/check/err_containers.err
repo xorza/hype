@@ -1,36 +1,84 @@
-src/main.hype:9:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:11:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
     map.insert(1, 1).drop()
     ^^^
-src/main.hype:8:19: note: lent here
+src/main.hype:10:19: note: lent here
     mut entries = map.iter()
                   ^^^
-src/main.hype:12:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:14:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
     map.clear()
     ^^^
-src/main.hype:11:16: note: lent here
+src/main.hype:13:16: note: lent here
     mut from = map.iter_from(&1_i32)
                ^^^
-src/main.hype:15:5: error: `map` is lent as `&mut`, and the loan is still used: this lends it
+src/main.hype:17:5: error: `map` is lent as `&mut`, and the loan is still used: this lends it
     map.len().drop()
     ^^^
-src/main.hype:14:16: note: lent here
+src/main.hype:16:16: note: lent here
     mut each = map.iter_mut()
                ^^^
-src/main.hype:20:5: error: `deque` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:22:5: error: `deque` is lent, and the loan is still used: this lends it as `&mut`
     deque.push_back(1)
     ^^^^^
-src/main.hype:19:17: note: lent here
+src/main.hype:21:17: note: lent here
     let first = deque.first()
                 ^^^^^
-src/main.hype:25:5: error: `set` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:27:5: error: `set` is lent, and the loan is still used: this lends it as `&mut`
     set.insert(1).drop()
     ^^^
-src/main.hype:24:18: note: lent here
+src/main.hype:26:18: note: lent here
     mut values = set.iter()
                  ^^^
-src/main.hype:31:5: error: the result refers to `map`, which ends with the call
+src/main.hype:33:5: error: the result refers to `map`, which ends with the call
     map.iter()
     ^^^
-src/main.hype:32:1: note: it ends here
+src/main.hype:34:1: note: it ends here
 }
 ^
+src/main.hype:43:5: error: `*u8` does not implement `Sync`
+    sent(map.iter())
+    ^^^^^^^^^^^^^^^^
+src/main.hype:37:12: note: required by this bound
+fn sent<T: Send>(value: T) {
+           ^^^^
+hype.core/src/ordered_map.hype:LL:COL: note: held by this field
+export struct Iter<K, V, A: Alloc> { map: &OrderedMap<K, V, A>, places: Places<K, V> }
+                                     ^^^
+hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
+unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
+                                               ^^^^
+src/main.hype:44:5: error: `*u8` does not implement `Sync`
+    sent(map.iter_from(&1_i32))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:12: note: required by this bound
+fn sent<T: Send>(value: T) {
+           ^^^^
+hype.core/src/ordered_map.hype:LL:COL: note: held by this field
+export struct IterFrom<K, V, A: Alloc> { map: &OrderedMap<K, V, A>, next: Option<Place<K, V>> }
+                                         ^^^
+hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
+unsafe impl<K: Sync, V: Sync, A: Alloc + Sync> Sync for OrderedMap<K, V, A> { }
+                                               ^^^^
+src/main.hype:45:5: error: `*u8` does not implement `Send`
+    sent(map.iter_mut())
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:12: note: required by this bound
+fn sent<T: Send>(value: T) {
+           ^^^^
+hype.core/src/ordered_map.hype:LL:COL: note: held by this field
+export struct IterMut<K, V, A: Alloc> { map: &mut OrderedMap<K, V, A>, places: Places<K, V> }
+                                        ^^^
+hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
+unsafe impl<K: Send, V: Send, A: Alloc + Send> Send for OrderedMap<K, V, A> { }
+                                               ^^^^
+src/main.hype:46:5: error: `*u8` does not implement `Send`
+    sent(map.move().into_iter())
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:12: note: required by this bound
+fn sent<T: Send>(value: T) {
+           ^^^^
+hype.core/src/ordered_map.hype:LL:COL: note: held by this field
+export struct Drain<K, V, A: Alloc> { map: OrderedMap<K, V, A> }
+                                      ^^^
+hype.core/src/ordered_map.hype:LL:COL: note: required by this impl
+unsafe impl<K: Send, V: Send, A: Alloc + Send> Send for OrderedMap<K, V, A> { }
+                                               ^^^^

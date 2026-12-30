@@ -68,6 +68,11 @@ struct Node<K, V> {
 /// Where a key stands: the `nth` of `node`.
 struct Place<K, V> { node: *mut Node<K, V>, nth: usize }
 
+// It says where a key is and gives nobody the way there: who follows it answers for the map, which each iterator
+// has a reference to.
+unsafe impl<K, V> Send for Place<K, V> { }
+unsafe impl<K, V> Sync for Place<K, V> { }
+
 impl<K, V> Copy for Place<K, V> { }
 
 /// Values, each under a key of its own, which are gone through in the order of the keys, from any

@@ -60,14 +60,6 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         )
     }
 
-    export fn len(self: &Self) -> usize {
-        self.len
-    }
-
-    export fn is_empty(self: &Self) -> bool {
-        self.len == 0
-    }
-
     /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
     /// its place in the order.
     export fn insert(self: &mut Self, key: K, value: V) -> Option<V> {
@@ -150,6 +142,16 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
         let Entry(value:, ..) = entry.move()
         Some(value.move())
     }
+}
+
+impl<K, V, A: Alloc + Copy> Map<K, V, A> {
+    export fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
 
     export fn clear(self: &mut Self) {
         self.entries.clear()
@@ -161,9 +163,7 @@ impl<K: Hash + Eq, V, A: Alloc + Copy> Map<K, V, A> {
             *count = 0
         }
     }
-}
 
-impl<K, V, A: Alloc + Copy> Map<K, V, A> {
     /// Each key with its value, in the order the keys came in: `for (key:, value:) in &map`.
     export fn iter(self: &Self) -> Iter<K, V> {
         Iter(entries: self.entries.iter(), left: self.len)
