@@ -33,13 +33,13 @@ fn binding<T>(x: &T) {
     let f = 1_i32
     comptime for f in T.fields {
         let g = f
-        let h = x.get<f>()
+        let h = x.field<f.name>()
         let k = f + 1
     }
     let z = f
 }
 fn parameter<T>(f: &T) {
-    comptime for f in T.fields { let h = f.get<f>() }
+    comptime for f in T.fields { let h = f.field<f.name>() }
     f.drop()
 }
 fn within<T>(x: &T) {

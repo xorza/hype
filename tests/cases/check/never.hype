@@ -137,7 +137,7 @@ impl Held {
         }
         match n {
             comptime for v in Self.variants {
-                v(a) => comptime for f in v.fields { let x: u8 = a.get<f>() },
+                v(a) => comptime for f in v.fields { let x: u8 = a.field<f.name>() },
             }
         }
     }

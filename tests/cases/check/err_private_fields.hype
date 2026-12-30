@@ -23,7 +23,7 @@ fn g(s: Of<u8>) { let Of(open: true, own: Some(q)) = s
 fn h() { let s = Shut(own: 1) }
 fn i() -> Of<u8> { Of(own: 1, open: 3) }
 fn j(s: Shut) { match s { Shut(own: 1, open: 2) => { } } }
-fn k<T>(s: Shut) { comptime for f in Of<T>.fields { let a: bool = s.get<f>() } }
+fn k<T>(s: Shut) { comptime for f in Of<T>.fields { let a: bool = s.field<f.name>() } }
 fn l(s: Shut) { let Shut(own, ..) = s }
 fn m(s: Shut) { let Shut(open: 1, ..) = s }
 fn main() { }
@@ -33,7 +33,7 @@ export struct Of<T> { export open: i32, own: T }
 //- src/main/asks.hype
 // What is wrong with `lent` and `hidden` is not wrong with what asks for them first.
 use main.told.{hidden, lent}
-fn set<T>(x: &T) { comptime for f in T.fields { let a = &x.get<f>() } }
+fn set<T>(x: &T) { comptime for f in T.fields { let a = &x.field<f.name>() } }
 fn first() {
     let a = hidden()
     set(&a)

@@ -24,7 +24,7 @@ export trait Show {
                             comptime if v.fields.len() != 1 {
                                 out.write("${f.name}: ")
                             }
-                            out.show(&a.get<f>())
+                            out.show(&a.field<f.name>())
                         }
                         if !is_bare {
                             out.put(")")
@@ -42,7 +42,7 @@ export trait Show {
                 }
                 is_first = false
                 out.write("${f.name}: ")
-                out.show(&self.get<f>())
+                out.show(&self.field<f.name>())
             }
             out.put(")")
         }

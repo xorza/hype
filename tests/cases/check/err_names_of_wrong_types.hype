@@ -23,7 +23,7 @@ fn first<U: Zero>() {
 }
 struct Shut { a: i32, held: Held }
 fn names<T>(x: &T) {
-    comptime for f in T.fields { let a: bool = x.get<f>() }
+    comptime for f in T.fields { let a: bool = x.field<f.name>() }
 }
 fn plain<T>(x: &T) { comptime if T.is_copy { missing() } else { absent() } }
 fn run() {

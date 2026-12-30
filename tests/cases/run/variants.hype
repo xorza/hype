@@ -14,11 +14,11 @@ trait Clone {
         comptime if Self.is_enum {
             match self {
                 comptime for v in Self.variants {
-                    v(a) => v(comptime for f in v.fields { f.name: a.get<f>().clone() }),
+                    v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>().clone() }),
                 }
             }
         } else {
-            Self(comptime for f in Self.fields { f.name: self.get<f>().clone() })
+            Self(comptime for f in Self.fields { f.name: self.field<f.name>().clone() })
         }
     }
 }
@@ -50,7 +50,7 @@ trait Same {
                 v(a) => match other {
                     v(b) => {
                         comptime for f in v.fields {
-                            if a.get<f>() != b.field<f.name>() {
+                            if a.field<f.name>() != b.field<f.name>() {
                                 return false
                             }
                         }
@@ -83,7 +83,7 @@ fn bump<T>(x: &mut T) {
                 v(_) => print_nothing(),
             } else if v.name != "Label" {
                 v(a) => comptime for f in v.fields {
-                    a.get<f>() += 1.0
+                    a.field<f.name>() += 1.0
                 },
             }
         }
@@ -107,8 +107,8 @@ fn sum<T>(x: T, y: i32) -> i32 {
             v(mut a) => {
                 mut sum = 0_i32
                 comptime for f in v.fields {
-                    a.get<f>() += y
-                    sum += a.get<f>().move()
+                    a.field<f.name>() += y
+                    sum += a.field<f.name>().move()
                 }
                 sum
             },

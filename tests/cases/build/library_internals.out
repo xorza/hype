@@ -1,7 +1,7 @@
 --- stderr
-library_internals/src/main.hype:8:49: error: the field `value` is private to its module
-        comptime if f.name == "value" { return &x.get<f>() }
-                                                ^^^^^^^^^^
+library_internals/src/main.hype:8:57: error: the field `value` is private to its module
+        comptime if f.name == "value" { return &x.field<f.name>() }
+                                                        ^^^^^^
 hype.core/src/sync.hype:LL:COL: note: declared here
     value: Shared<T>,
     ^^^^^

@@ -58,7 +58,7 @@ impl Held {
         match n() {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
-                    return a.get<f>()
+                    return a.field<f.name>()
                 },
             }
         }

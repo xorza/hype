@@ -510,22 +510,8 @@ static const char *variant_name(Arena *arena, Type owner, const Variant *variant
     return combine(arena, owner.name, ".", variant->name);
 }
 
-static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const Turn *turn,
-                           const char *name) {
+static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const char *name) {
     const Variant *variant = payload->value.variant;
-    if (turn && (!same_type(turn->value.owner, payload->type) ||
-                 turn->value.part.field->variant != variant)) {
-        const char *source =
-            turn->value.part.field->variant
-                ? variant_name(c->arena, turn->value.owner, turn->value.part.field->variant)
-                : turn->value.owner.name;
-        const char *start =
-            combine(c->arena, "this reads a field of `", source, "`, and the value is of `");
-        check_error(c, n,
-                    combine(c->arena, start, variant_name(c->arena, payload->type, variant),
-                            "`: `field` reads one by its name"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
-    }
     for (const Expr *part = payload->first; part; part = part->next) {
         if (!strcmp(part->label->name, name)) {
             Binding *binding = part->value.binding;
@@ -558,7 +544,7 @@ Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) 
     if (!name) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    value = auto_deref(c, value);
+    value = owner_of_fields(c, value);
     const Member *field = member_of(value->type, name);
     if (!field) {
         const char *start = combine(c->arena, "`", value->type.name, "` has no field `");
@@ -588,42 +574,15 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (property(c, callee, "attr") || property(c, callee, "has")) {
         return marker_call(c, n, callee, arg);
     }
-    const Turn *turn = property(c, callee, "get") ? turn_named(c, arg) : NULL;
-    const Member *field = turn && turn->value.kind == REFLECT_FIELD ? turn->value.part.field : NULL;
-    if (!field && !property(c, callee, "field")) {
+    if (!property(c, callee, "field") || base->kind != N_NAME) {
         return NULL;
     }
-    if (base->kind == N_NAME) {
-        const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
-        if (binding && binding->payload &&
-            !(c->function->constant && binding->function != c->function)) {
-            const char *name = !known_right(c, n, callee) ? NULL
-                               : field                    ? field->name
-                                                          : field_argument(c, arg);
-            return name ? payload_field(c, n, binding->payload, turn, name)
-                        : make_expr(c, n, LITERAL, unknown_type(), NULL);
-        }
-    }
-    if (!field || starts_type(c, base)) {
+    const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
+    if (!binding || !binding->payload ||
+        (c->function->constant && binding->function != c->function)) {
         return NULL;
     }
-    if (!known_right(c, n, callee)) {
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
-    }
-    Expr *value = auto_deref(c, check_as(c, base, unknown_type(), PLACE));
-    if (value->type.kind == UNKNOWN) {
-        return value;
-    }
-    if (!same_type(value->type, turn->value.owner) || field->variant) {
-        const char *source = field->variant
-                                 ? variant_name(c->arena, turn->value.owner, field->variant)
-                                 : turn->value.owner.name;
-        const char *start =
-            combine(c->arena, "this reads a field of `", source, "`, and the value is ");
-        check_error(c, n,
-                    combine(c->arena, start, type_phrase(c->arena, value->type),
-                            ": `field` reads one by its name"));
-        return make_expr(c, n, LITERAL, unknown_type(), NULL);
-    }
-    return projection(c, n, value, field, span_of(n));
+    const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
+    return name ? payload_field(c, n, binding->payload, name)
+                : make_expr(c, n, LITERAL, unknown_type(), NULL);
 }

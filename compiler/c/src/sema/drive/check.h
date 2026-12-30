@@ -299,6 +299,8 @@ void dyn_value(Checker *c, const Node *at, Type object);
 Expr *deref(Checker *c, const Node *n, Expr *value);
 Expr *box_get(Checker *c, const Node *n, Expr *box);
 Expr *through_boxes(Checker *c, Expr *value);
+// What a field named of `value` is a field of: behind each reference and each `Box`.
+Expr *owner_of_fields(Checker *c, Expr *value);
 Expr *auto_deref(Checker *c, Expr *value);
 Expr *given(Checker *c, Expr *value, Type want, Expect expect);
 

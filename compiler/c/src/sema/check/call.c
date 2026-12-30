@@ -59,7 +59,8 @@ Expr *failed_call(Checker *c, const Node *n) {
     Expr *failed = make_expr(c, n, BLOCK, unknown_type(), NULL);
     Expr **tail = &failed->first;
     for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
-        // A word of a loop, as `f` of `value.get<f>()`, may be right, were what takes it known.
+        // A word of a loop, as `f` of `value.field<f.name>()`, may be right, were what takes it
+        // known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {
             const Node *value = arg->kind == N_LABELED ? required(arg, R_VALUE) : arg;
             *tail = check_as(c, value, unknown_type(), INVALID_HINT);
@@ -803,6 +804,14 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     if (type.kind == INFER_TYPE) {
         type_needed(c, type, base);
         return failed_call(c, n);
+    }
+    // Before what the type has of the name: a function that reflects is written for types that it
+    // does not know.
+    if (type.kind != UNKNOWN && equals(name, "field") && required(n, R_CALLEE)->kind == N_GENERIC) {
+        Expr *part = field_by_name(c, n, callee, value);
+        if (part) {
+            return part;
+        }
     }
     // A type nests `TYPE_DEPTH_MAX` deep at most, so its boxes end.
     for (;;) {

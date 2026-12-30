@@ -17,7 +17,7 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 15. **Every operation of an effect takes `self: &Self`.** One of 19 effects has another, `Desktop`. Some 430 lines of checks go from both compilers, and 32 of 84 of their cases are written again.
    - **`Desktop.connect` panics in all but the task of `main` on the first thread**, on every system alike, as that is a mistake of the program and no failure of the system. The thread alone does not do: another task may be on it by chance and go on on another. `tasks/task.hype` knows which one stays.
-19. **Reflection has one form of each thing.** `T.variants` of a struct and of a tuple holds one, so the 11 derived functions of the library lose their second body. `x.get<f>()`, `has_default` and `has` go.
+19. **Reflection has one form of each thing.** `T.variants` of a struct and of a tuple holds one, so the 11 derived functions of the library lose their second body. `has_default` and `has` go, as `f.default` and `attr<X>()` are `Option`s.
 21. **What `hype.crypto` does with a private key runs in `even_timing` by itself.** The two writes of the bit are measured beside an Ed25519 signature on ARM before it lands. The package's README says that a cipher, a MAC and a hash go without.
 
 ## What a program meets first
@@ -34,6 +34,10 @@ An item leaves this file when it lands. A missing number is of one that was refu
 
 32. **Decisions of `std` whose reason is an older bootstrap are judged again**, as it takes every file now and links any library: the compiler's own temporary folder by `TempFolder`; the reasons of `sleep` and `Screens` rewritten, whose other reasons hold.
 33. **The functions of the library leave `DESIGN.md`** for the notes of `core` and `std`, as each section is next changed.
+
+## Found
+
+- **`hype` takes a refused constant for the variant of its name.** Of `enum Mode { On }` and `impl Mode { comptime On = 1_u8 }`, whose second is an error, `Array<u8, Mode.On>` is held to the constant, where the first declared of a name stands, as in the bootstrap.
 
 ## Order
 

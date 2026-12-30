@@ -12,7 +12,7 @@ fn map<T: Eq + Hash, U = Heap, @must_close V, N: usize>(
     let of = [Map<K, V>, Vec<u8>]
     let pair = (Map<K, V>, first: Map<K, V>)
     let same = same<i32>
-    let method = p.field<"hp ${a < b} ">() == q.get<f>()
+    let method = p.field<"hp ${a < b} ">() == q.field<f.name>()
     let bound = Conv<&'>', -1, 'c', true, (N >> 1), (a < b), [u8], N * 2 + 1>.of(x)
     let function = Box<fn(&Str, Map<K, V>) -> Vec<u8>>.new(f)
     let owned = Box<dyn Iterator<Item = Vec<u8>> + Send>.new(f)

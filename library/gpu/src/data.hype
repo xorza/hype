@@ -41,7 +41,7 @@ export trait GpuData: Copy {
                 *gap = 0
             }
             at = start + field.size
-            self.get<f>().write(&mut to[start..at])
+            self.field<f.name>().write(&mut to[start..at])
         }
     }
 

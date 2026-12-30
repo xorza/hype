@@ -82,12 +82,12 @@ impl Copy for Net<Vec2> { }
 impl<T> Copy for Lent<T> { }
 
 // The fields of a value, unrolled.
-fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { f.name: x.get<f>() }) }
-fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.get<f>() }) }
+fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { f.name: x.field<f.name>() }) }
+fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.field<f.name>() }) }
 fn some<T>(x: &T) -> Net<T> {
-    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.get<f>() } })
+    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.field<f.name>() } })
 }
-fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { f.type: x.get<f>() }) }
+fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { f.type: x.field<f.name>() }) }
 fn leaves<T>(x: &T) { loop { let a = Net<T>(dirty: true, comptime for f in T.fields { f.name: break }) } }
 fn passes<T>(x: &T) -> i32 { one(comptime for f in T.fields { f.name: 1 }) }
 fn one(x: i32) -> i32 { x }

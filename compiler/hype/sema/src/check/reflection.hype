@@ -4,11 +4,10 @@
 use check.Checker
 use check.captures.capture
 use check.comptime_value.named_constant
-use check.construct.{field_position, field_visible_ty, struct_fields}
+use check.construct.field_position
 use check.expect.{FieldName, FieldsOf, MethodName, WrittenArgs}
-use check.fit.known
 use check.literal.{constant, usize_constant}
-use check.place.{box_get, field_of, place, through_references}
+use check.place.field_of
 use hir.{BindingId, ExprId}
 use program.adt.field
 use program.local.Local
@@ -156,75 +155,6 @@ impl Asked {
         let at = checker.names.at(node)
         fail checker.names.error(.Comptime(.KnownInParentheses(name:, of:, at:)))
     }
-}
-
-/// `base.get<f>()`, where `f` is a field of a type: the field of `base`, through every
-/// reference and `Box` on the way to a value of the type. The description of a field shows
-/// what it is, and opens nothing: one private to another module is the error here that it is
-/// by its name.
-local fn get(
-    checker: &mut Checker,
-    base: NodeId,
-    method: MethodName,
-    args: NodeList,
-    node: NodeId,
-) -> Option<ExprId> {
-    let MethodName(at: name, written:) = method
-    if checker.names.token_text(name) != "get" {
-        return None
-    }
-    let asked = Asked.of(&checker.names, written, args)?
-    let (fields:, nth:) = match reflected(&mut checker.names, asked.of)? {
-        Ok(.Field(of:, nth:)) => (fields: of, nth:),
-        Ok(_) => return None,
-        Err(_) => {
-            place(checker, base, .Anything).drop()
-            return Some(checker.error_expr(node))
-        },
-    }
-    if asked.stands_right(checker, name, node) is Err(_) {
-        return Some(checker.error_expr(node))
-    }
-    if payload(checker, base) is Some((fields: of, first:)) {
-        if of == fields {
-            return Some(payload_part(checker, of, first, nth, node))
-        }
-        let at = checker.names.at(node)
-        checker.names.error(.Comptime(.GetOfOther(of: fields, found: of, at:))).drop()
-        return Some(checker.error_expr(node))
-    }
-    mut base = place(checker, base, .Anything)
-    loop {
-        base = through_references(checker, base)
-        if FieldsIn.Ty(checker.ty(base)) == fields {
-            break
-        }
-        let value = box_get(checker, base) else { break }
-        base = value
-    }
-    let found = known(checker, checker.body.hir.tys[base], checker.node(base))
-    if found == checker.error {
-        return Some(checker.error_expr(node))
-    }
-    if FieldsIn.Ty(found) != fields {
-        let at = checker.names.at(node)
-        checker.names.error(.Comptime(.GetOfOther(of: fields, found: .Ty(found), at:))).drop()
-        return Some(checker.error_expr(node))
-    }
-    let ty = match checker.kind(found) {
-        .Adt(def:, args:) => {
-            let of = struct_fields(checker, def, args, node) catch _ {
-                return Some(checker.error_expr(node))
-            }
-            let symbol = field(checker.names.program, found, nth).name
-            let name = FieldName(symbol:, at: checker.names.at(node), is_written: false)
-            field_visible_ty(checker, of, nth, name) catch _ {
-                return Some(checker.error_expr(node))
-            }
-        },
-        _ => field_type(&mut checker.names, fields, nth),
-    }
-    Some(checker.push(.Field(base:, field: nth), ty, node))
 }
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its

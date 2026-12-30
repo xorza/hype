@@ -298,6 +298,13 @@ Expr *through_boxes(Checker *c, Expr *value) {
     }
     return value;
 }
+Expr *owner_of_fields(Checker *c, Expr *value) {
+    value = auto_deref(c, value);
+    // The code of `Box` names its fields.
+    return is_lang(value->type, LI_BOX) && named_record(value->type)->item->module != c->module
+               ? through_boxes(c, value)
+               : value;
+}
 void lent_alone(Checker *c, const Node *n, Type type) {
     assert(type.kind == SLICE_TYPE || type.kind == STR_TYPE);
     check_error(c, n,

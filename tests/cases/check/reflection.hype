@@ -21,7 +21,7 @@ fn numbers<T>(x: &T) -> i32 {
     mut sum = 0_i32
     comptime for f in T.fields {
         comptime if f.type.is_number {
-            let value: f.type = x.get<f>()
+            let value: f.type = x.field<f.name>()
             sum += 1
         }
     }
@@ -36,12 +36,12 @@ fn variants<T>() {
 fn arms<E>(e: &E, own: E) -> E {
     match e {
         comptime for v in E.variants {
-            v(a) => comptime for f in v.fields { let x = &a.get<f>() }
+            v(a) => comptime for f in v.fields { let x = &a.field<f.name>() }
         }
     }
     match own {
         comptime for v in E.variants {
-            comptime if E.is_enum { v(a) => v(comptime for f in v.fields { f.name: a.get<f>() }) }
+            comptime if E.is_enum { v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>() }) }
         }
         _ => own,
     }
@@ -92,7 +92,7 @@ trait Parts {
     type Item
     fn part(self: &Self) -> Self.Item {
         comptime for f in Self.fields {
-            let value: Self.Item = self.get<f>()
+            let value: Self.Item = self.field<f.name>()
             return value
         }
         panic("no fields")

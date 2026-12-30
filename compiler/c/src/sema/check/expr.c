@@ -254,9 +254,7 @@ static Expr *field_value(Checker *c, const Node *n, Type want) {
     if (!known_for(c, base->type, LI_NONE, written)) {
         return make_expr(c, n, PROJECT, unknown_type(), base);
     }
-    if (is_lang(base->type, LI_BOX) && named_record(base->type)->item->module != c->module) {
-        base = through_boxes(c, base);
-    }
+    base = owner_of_fields(c, base);
     if (!known_fields(c, n, base->type)) {
         return make_expr(c, n, PROJECT, unknown_type(), base);
     }
@@ -329,8 +327,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
         const char *start =
             combine(c->arena, "`", b->name,
                     "` is no value: it stands for all that a variant holds, read by `");
-        const char *other = combine(c->arena, start, b->name, ".get<f>()` and `");
-        check_error(c, n, combine(c->arena, other, b->name, ".field<name>()`"));
+        check_error(c, n, combine(c->arena, start, b->name, ".field<name>()`"));
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
     Expr *e = make_expr(c, n, BINDING, b->type, NULL);

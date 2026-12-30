@@ -166,10 +166,11 @@ File
                         StrText  
               rhs: Call
                 callee: Generic
-                  base: Field name=get
+                  base: Field name=field
                     base: Name q
                   args:
-                    Name f
+                    Field name=name
+                      base: Name f
           Let
             pattern: Name bound
             value: Call

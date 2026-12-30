@@ -44,14 +44,14 @@ local trait Kept {
                     v(a) => {
                         to.number(v.index)
                         comptime for f in v.fields {
-                            a.get<f>().write(to)
+                            a.field<f.name>().write(to)
                         }
                     },
                 }
             }
         } else {
             comptime for f in Self.fields {
-                self.get<f>().write(to)
+                self.field<f.name>().write(to)
             }
         }
     }

@@ -17,7 +17,7 @@ fn debug<T>{Out}(x: &T) {
     comptime for f in fields {
         comptime member = f
         Out.print(member.name)
-        debug(&x.get<member>())
+        debug(&x.field<member.name>())
     }
 }
 fn show<T>{Out}(x: &T) {
@@ -28,7 +28,7 @@ fn largest<T: Show>(x: &T) -> i64 {
     mut largest = 0_i64
     comptime for f in T.fields {
         comptime if f.type.name == "i64" {
-            let value = x.get<f>()
+            let value = x.field<f.name>()
             if value > largest {
                 largest = value
             }
@@ -47,7 +47,7 @@ fn text<T: Show>{Out}(x: &T) {
 
 fn copy_same<A, B>(to: &mut A, from: &B) {
     comptime for f in B.fields {
-        to.field<f.name>() = from.get<f>()
+        to.field<f.name>() = from.field<f.name>()
     }
 }
 
@@ -219,7 +219,7 @@ fn shown<T>{Out}(x: &T) {
     comptime for f in T.fields {
         Out.print("${f.name}: ${f.type.name}")
         comptime if f.name == "seen" {
-            Out.print(x.get<f>())
+            Out.print(x.field<f.name>())
         }
     }
 }
@@ -237,7 +237,7 @@ use std.out.Out
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {
         comptime for f in Self.fields {
-            if self.get<f>() != other.get<f>() {
+            if self.field<f.name>() != other.field<f.name>() {
                 return false
             }
         }
@@ -296,7 +296,7 @@ fn by_box(b: &Box<Tower>) -> u8 {
 fn level_of<T>(b: &T) -> u8 {
     comptime for f in T.fields {
         comptime if f.name == "level" {
-            return b.get<f>()
+            return b.field<f.name>()
         }
     }
     0

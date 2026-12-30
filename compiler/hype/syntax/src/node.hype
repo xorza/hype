@@ -666,7 +666,7 @@ impl Node {
         match self {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
-                    a.get<f>().write(words)
+                    a.field<f.name>().write(words)
                 },
             }
         }
@@ -690,7 +690,7 @@ impl Node {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
                     comptime name = label(f.name)
-                    visit(name, a.get<f>().shown())
+                    visit(name, a.field<f.name>().shown())
                 },
             }
         }
@@ -702,7 +702,7 @@ impl Node {
             comptime for v in Self.variants {
                 v(a) => match other {
                     v(b) => comptime for f in v.fields {
-                        visit(a.get<f>().shown(), b.get<f>().shown())
+                        visit(a.field<f.name>().shown(), b.field<f.name>().shown())
                     },
                     _ => panic("the nodes are of one kind"),
                 },

@@ -6,7 +6,7 @@ enum Shape { Dot, Circle(r: f32) }
 
 fn total<T>(x: &T) -> i32 {
     mut sum = 0_i32
-    comptime for f in T.fields { sum += x.get<f>() }
+    comptime for f in T.fields { sum += x.field<f.name>() }
     sum
 }
 fn outer<T>(x: &T) -> i32 { total(x) }
@@ -86,7 +86,7 @@ fn lists<E>() {
     comptime for v in E.variants { let e = v.fields.first }
 }
 fn mix<T, U>(a: &T, b: &U) {
-    comptime for f in T.fields { let a = b.get<f>() }
+    comptime for f in T.fields { let a = b.field<f.name>() }
 }
 
 // What a result or a parameter holds of a type parameter comes from values of that type.
@@ -147,13 +147,13 @@ use shapes.shut
 use shapes.Shut
 
 fn set<T>(x: &mut T, y: T) {
-    comptime for f in T.fields { x.get<f>() = y.get<f>().move() }
+    comptime for f in T.fields { x.field<f.name>() = y.field<f.name>().move() }
 }
 fn by_name<T>(x: &T) {
     comptime for f in T.fields { let a = x.field<f.name>() }
 }
 fn read<T>(x: &T) {
-    comptime for f in T.fields { let a = &x.get<f>() }
+    comptime for f in T.fields { let a = &x.field<f.name>() }
 }
 fn all() {
     mut a = shut()
@@ -164,7 +164,7 @@ fn all() {
 
 // An impl beside the trait sees no more than the trait's module does.
 trait Zero {
-    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get<f>() = y.get<f>().move() } }
+    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.field<f.name>() = y.field<f.name>().move() } }
     fn made() -> Self { Self(comptime for f in Self.fields { comptime if f.type.is_number { f.name: 0 } }) }
 }
 impl Zero for Shut { }
@@ -173,7 +173,7 @@ pub trait Peek {
     fn peek(self: &Self) {
         comptime for f in Self.fields {
             let a = &self.field<f.name>()
-            comptime for g in f.type.fields { let b = self.get<f>().field<g.name>() }
+            comptime for g in f.type.fields { let b = self.field<f.name>().field<g.name>() }
         }
     }
 }
@@ -204,14 +204,14 @@ comptime Same = Dot
 
 fn read_types<T, U>(x: &T, u: &U) {
     comptime for f in T.fields {
-        let a = Dot.get<f>()
-        let b = T.get<f>()
-        let c = U.get<f>()
-        let d = Twin<i32>.get<f>()
-        let e = Tall.get<f>()
-        let g = Same.get<f>()
-        let h = i32.get<f>()
-        let i = f.type.get<f>()
+        let a = Dot.field<f.name>()
+        let b = T.field<f.name>()
+        let c = U.field<f.name>()
+        let d = Twin<i32>.field<f.name>()
+        let e = Tall.field<f.name>()
+        let g = Same.field<f.name>()
+        let h = i32.field<f.name>()
+        let i = f.type.field<f.name>()
     }
 }
 

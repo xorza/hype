@@ -1,0 +1,51 @@
+//- package.hon
+Package(
+    name: "corpus.members_named_field",
+)
+//- src/main.hype
+// `x.field<name>()` is the language's, whatever the type has of the name, so a derive holds for each type.
+use std.out.Out
+@derive(Eq, Hash, Show)
+struct Held { field: i32, other: u8 }
+@derive(Eq, Show)
+struct Asked { a: i32, b: i32 }
+impl Asked {
+    fn field(self: &Self, nth: i32) -> i32 {
+        nth * 100
+    }
+}
+@derive(Eq, Show)
+struct Open { a: i32 }
+impl Open {
+    fn field<T>(self: &Self) -> i32 {
+        7
+    }
+}
+struct Called { field: fn(i32) -> i32 }
+trait Fielded {
+    fn field(self: &Self, nth: i32) -> i32
+}
+impl Fielded for Held {
+    fn field(self: &Self, nth: i32) -> i32 {
+        nth + self.field
+    }
+}
+fn first<T: Fielded>(it: &T) -> i32 {
+    comptime for f in T.fields {
+        comptime if f.name == "field" {
+            return it.field<f.name>()
+        }
+    }
+    it.field(1)
+}
+fn main{Out}(heap: Heap) {
+    let held = Held(field: 1, other: 2)
+    Out.print("${held} ${held == Held(field: 1, other: 2)} ${held == Held(field: 2, other: 2)}")
+    let asked = Asked(a: 3, b: 4)
+    Out.print("${asked} ${asked == Asked(a: 3, b: 5)} ${asked.field(2)} ${asked.field<"b">()}")
+    Out.print("${Open(a: 5)} ${Open(a: 5).field<"a">()}")
+    let called = Called(field: |x| x + 1)
+    Out.print((called.field)(1))
+    let boxed = Box.new(heap, Asked(a: 8, b: 9))
+    Out.print("${boxed.field<"a">()} ${boxed.field(1)} ${first(&held)} ${held.field(5)}")
+}

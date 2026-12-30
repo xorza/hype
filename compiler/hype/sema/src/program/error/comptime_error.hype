@@ -3,7 +3,6 @@ use program.def.DefId
 use program.error.{note, text_at, told}
 use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
 use program.names.{item_name, ty_name, ty_phrase}
-use program.reflected.FieldsIn
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
@@ -36,8 +35,6 @@ pub enum ComptimeError {
     NoReflection(what: Reflecting, at: Location),
     /// The default of the field `field`, which has none, asked at `at`.
     NoDefault(field: Symbol, at: Location),
-    /// `x.get<f>()`, at `at`, where `f` is a field of `of`, and `x` a `found`.
-    GetOfOther(of: FieldsIn, found: FieldsIn, at: Location),
     /// `x.field<name>()` with a name known only as the program runs.
     FieldNameUnknown(at: Location),
     /// `name(of)` of a function that the compiler answers, whose argument is known as the program is
@@ -146,7 +143,7 @@ impl ComptimeError {
             .PayloadAlone(at) => (
                 message: String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.get<f>()` and `${text_at(program, at)}.field<name>()`",
+                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.field<name>()`",
                 ),
                 location: at,
             ),
@@ -195,19 +192,6 @@ impl ComptimeError {
                 ),
                 location: at,
             ),
-            .GetOfOther(of:, found:, at:) => {
-                let shown = match found {
-                    .Ty(ty) => ty_phrase(program, ty),
-                    .Variant(..) => String.from(program.heap, "of `${found.name(program)}`"),
-                }
-                (
-                    message: String.from(
-                        program.heap,
-                        "this reads a field of `${of.name(program)}`, and the value is ${shown}: `field` reads one by its name",
-                    ),
-                    location: at,
-                )
-            },
             .FieldNameUnknown(at) => (
                 message: String.from(
                     program.heap,

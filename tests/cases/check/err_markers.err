@@ -130,9 +130,9 @@ src/main.hype:69:28: error: `Choice` is an enum: which fields a value of it has,
 src/main.hype:82:9: note: found in the instance `Same.same<Choice>`
 @derive(Same)
         ^^^^
-src/main.hype:70:27: error: `Opaque` has no method `same`
-        if !self.get<f>().same(&other.get<f>()) { return false }
-                          ^^^^
+src/main.hype:70:34: error: `Opaque` has no method `same`
+        if !self.field<f.name>().same(&other.field<f.name>()) { return false }
+                                 ^^^^
 src/main.hype:80:9: note: found in the instance `Same.same<Bad>`
 @derive(Same)
         ^^^^

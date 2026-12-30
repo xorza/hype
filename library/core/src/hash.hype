@@ -122,14 +122,14 @@ export trait Hash {
                     v(a) => {
                         into.add(u64.from(v.index))
                         comptime for f in v.fields {
-                            a.get<f>().hash(into)
+                            a.field<f.name>().hash(into)
                         }
                     },
                 }
             }
         } else {
             comptime for f in Self.fields {
-                self.get<f>().hash(into)
+                self.field<f.name>().hash(into)
             }
         }
     }

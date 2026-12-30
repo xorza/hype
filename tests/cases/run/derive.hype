@@ -56,7 +56,7 @@ trait Validate {
         comptime for f in Self.fields {
             comptime if f.has<Range>() {
                 comptime r = f.attr<Range>()
-                let v = self.get<f>()
+                let v = self.field<f.name>()
                 if v < r.min || v > r.max {
                     return false
                 }
@@ -167,7 +167,7 @@ fn main{Out}(heap: Heap) {
 pub struct Range { pub min: i32, pub max: i32 }
 pub trait Clone {
     fn clone(self: &Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.get<f>().clone() })
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().clone() })
     }
 }
 impl Clone for i32 {
@@ -184,7 +184,7 @@ pub trait Reset {
     // By `get` and by name.
     fn reset(self: &mut Self) {
         comptime for f in Self.fields {
-            self.get<f>().reset()
+            self.field<f.name>().reset()
             self.field<f.name>().reset()
         }
     }

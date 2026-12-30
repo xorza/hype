@@ -70,7 +70,7 @@ fn holds<T: Holds>() -> bool { T.has(1) }
 // A derive holds its type to what the default asks, called or not.
 trait Same { fn same(self: &Self, other: &Self) -> bool {
     comptime for f in Self.fields {
-        if !self.get<f>().same(&other.get<f>()) { return false }
+        if !self.field<f.name>().same(&other.field<f.name>()) { return false }
     }
     true
 } }

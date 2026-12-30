@@ -39,13 +39,13 @@ export trait Encode {
                         to.variant(&head)
                         comptime for f in v.fields {
                             comptime if f.has<JsonOmit>() {
-                                if !is_omitted<f.type, S>(&a.get<f>()) {
+                                if !is_omitted<f.type, S>(&a.field<f.name>()) {
                                     to.field(&names.field<f.name>())
-                                    a.get<f>().encode(to)
+                                    a.field<f.name>().encode(to)
                                 }
                             } else {
                                 to.field(&names.field<f.name>())
-                                a.get<f>().encode(to)
+                                a.field<f.name>().encode(to)
                             }
                         }
                         to.variant_end(&head)
@@ -59,13 +59,13 @@ export trait Encode {
             to.fields(NAME.own, Self.fields.len())
             comptime for f in Self.fields {
                 comptime if f.has<JsonOmit>() {
-                    if !is_omitted<f.type, S>(&self.get<f>()) {
+                    if !is_omitted<f.type, S>(&self.field<f.name>()) {
                         to.field(&names.field<f.name>())
-                        self.get<f>().encode(to)
+                        self.field<f.name>().encode(to)
                     }
                 } else {
                     to.field(&names.field<f.name>())
-                    self.get<f>().encode(to)
+                    self.field<f.name>().encode(to)
                 }
             }
             to.fields_end()
