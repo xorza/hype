@@ -15,6 +15,14 @@ fn second<A, B>(pair: Pair<A, B>) -> B {
     second
 }
 
+// What is left is dropped by its parameter, also in an instance where nothing of it ends.
+fn last<A, B>(pair: Pair<A, B>) -> B { pair.second.move() }
+
+fn last_or<A, B>(pair: Pair<A, B>, other: B, is_last: bool) -> B {
+    if is_last { return pair.second.move() }
+    other.move()
+}
+
 fn both<T>(x: T, y: T) -> Pair<T, T> { pair(x.move(), y.move()) }
 
 struct Buffer<N: usize> { used: usize }
@@ -42,4 +50,6 @@ fn main() {
     let l = left(Buffer<8>(used: 3))
     let q = second(pair(true, 2_u8))
     let r = sides<u8>()
+    let b = last(pair(true, Buffer<8>(used: 1)))
+    let c = last_or(pair(true, Buffer<8>(used: 1)), Buffer<8>(used: 2), false)
 }

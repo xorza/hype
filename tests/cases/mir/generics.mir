@@ -76,6 +76,60 @@ bb0:
 bb1:
     StorageDead(_2)
     return
+main.last
+    _0: B
+    _1: Pair<A, B> pair
+bb0:
+    _0 = move _1.second
+    drop _1.first -> bb1
+bb1:
+    return
+main.last<bool, main.Buffer<8>>
+    _0: Buffer<8>
+    _1: Pair<bool, Buffer<8>> pair
+bb0:
+    _0 = move _1.second
+    drop _1.first -> bb1
+bb1:
+    return
+main.last_or
+    _0: B
+    _1: Pair<A, B> pair
+    _2: B other
+    _3: bool is_last
+bb0:
+    switch _3 [0: bb4, else: bb1]
+bb1:
+    _0 = move _1.second
+    drop _2 -> bb2
+bb2:
+    drop _1.first -> bb3
+bb3:
+    return
+bb4:
+    _0 = move _2
+    drop _1 -> bb5
+bb5:
+    return
+main.last_or<bool, main.Buffer<8>>
+    _0: Buffer<8>
+    _1: Pair<bool, Buffer<8>> pair
+    _2: Buffer<8> other
+    _3: bool is_last
+bb0:
+    switch _3 [0: bb4, else: bb1]
+bb1:
+    _0 = move _1.second
+    drop _2 -> bb2
+bb2:
+    drop _1.first -> bb3
+bb3:
+    return
+bb4:
+    _0 = move _2
+    drop _1 -> bb5
+bb5:
+    return
 main.left
     _0: usize
     _1: Buffer<N> buffer
@@ -103,6 +157,13 @@ main.main
     _7: u8 q
     _8: Pair<bool, u8>
     _9: &Array<u8, 2> r
+    _10: Buffer<8> b
+    _11: Pair<bool, Buffer<8>>
+    _12: Buffer<8>
+    _13: Buffer<8> c
+    _14: Pair<bool, Buffer<8>>
+    _15: Buffer<8>
+    _16: Buffer<8>
 bb0:
     StorageLive(_1)
     _1 = call main.both<i64>(1_i64, 2_i64) -> bb1
@@ -132,6 +193,35 @@ bb6:
     StorageLive(_9)
     _9 = call main.sides<u8>() -> bb7
 bb7:
+    StorageLive(_10)
+    StorageLive(_11)
+    StorageLive(_12)
+    _12 = Buffer<8>(used: 1_usize)
+    _11 = call main.pair<bool, main.Buffer<8>>(true, move _12) -> bb8
+bb8:
+    _10 = call main.last<bool, main.Buffer<8>>(move _11) -> bb9
+bb9:
+    StorageDead(_12)
+    StorageDead(_11)
+    StorageLive(_13)
+    StorageLive(_14)
+    StorageLive(_15)
+    _15 = Buffer<8>(used: 1_usize)
+    _14 = call main.pair<bool, main.Buffer<8>>(true, move _15) -> bb10
+bb10:
+    StorageLive(_16)
+    _16 = Buffer<8>(used: 2_usize)
+    _13 = call main.last_or<bool, main.Buffer<8>>(move _14, move _16, false) -> bb11
+bb11:
+    StorageDead(_16)
+    StorageDead(_15)
+    StorageDead(_14)
+    drop _13 -> bb12
+bb12:
+    StorageDead(_13)
+    drop _10 -> bb13
+bb13:
+    StorageDead(_10)
     StorageDead(_9)
     StorageDead(_7)
     StorageDead(_5)
@@ -145,6 +235,13 @@ main.pair
     _2: B second
 bb0:
     _0 = Pair<A, B>(first: move _1, second: move _2)
+    return
+main.pair<bool, main.Buffer<8>>
+    _0: Pair<bool, Buffer<8>>
+    _1: bool first
+    _2: Buffer<8> second
+bb0:
+    _0 = Pair<bool, Buffer<8>>(first: move _1, second: move _2)
     return
 main.pair<bool, u8>
     _0: Pair<bool, u8>

@@ -526,37 +526,31 @@ static void finalize_closures(Checked *checked, const Function *f) {
         }
     }
 }
-// Discarded alternatives are checked with all the closures they contain.
-static void check_alternatives(Function *f, Arena *arena) {
-    Mir *chosen = f->mir;
-    f->mir = chosen->all_branches ? chosen->all_branches : chosen;
-    check_flow(f, arena, CHECK_ALTERNATIVES);
-    f->mir = chosen;
-    chosen->is_checked = true;
-}
 void check_mir(Checked *checked, Function *f) {
     if (!f->mir || f->invalid || f->mir->is_checked || f->mir->offsets) {
         return;
     }
-    finalize_closures(checked, f);
-    check_alternatives(f, checked->program->arena);
-}
-void finalize_mir(Checked *checked, Function *f, Arena *storage) {
-    if (!f->mir || f->invalid || f->mir->offsets) {
-        return;
-    }
     Arena *arena = checked->program->arena;
     finalize_closures(checked, f);
-    if (f->mir->all_branches && !f->mir->is_checked) {
-        check_alternatives(f, arena);
-    }
-    if (f->mir->is_checked) {
-        if (!f->invalid && f->mir->has_moves) {
+    Mir *chosen = f->mir;
+    if (chosen->all_branches) {
+        // Discarded alternatives are checked with all the closures they contain.
+        f->mir = chosen->all_branches;
+        check_flow(f, arena, CHECK_ALTERNATIVES);
+        f->mir = chosen;
+        if (!f->invalid && chosen->has_moves) {
             check_flow(f, arena, DROP_CHOSEN);
         }
     } else {
         check_flow(f, arena, CHECK_BODY);
     }
+    chosen->is_checked = true;
+}
+void finalize_mir(Checked *checked, Function *f, Arena *storage) {
+    if (!f->mir || f->invalid || f->mir->offsets) {
+        return;
+    }
+    check_mir(checked, f);
     if (f->invalid) {
         return;
     }

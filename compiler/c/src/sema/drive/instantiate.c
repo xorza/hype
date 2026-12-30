@@ -114,13 +114,14 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
 }
 
 Mir *instance_mir(Arena *arena, Function *f, Arena *storage) {
+    check_mir(f->module->scope->checked, f->origin);
     const Mir *template = f->origin->mir;
     Instance in = {.arena = arena,
                    .storage = storage,
                    .function = f,
                    .blocks = NEW(storage, BasicBlock, template->block_count)};
     Mir *mir = NEW(storage, Mir, 1);
-    *mir = (Mir){.has_moves = template->has_moves};
+    *mir = (Mir){.has_moves = template->has_moves, .is_checked = true};
     for (const Local *l = template->locals; l; l = l->next) {
         add_local(storage, mir, substitute(arena, f->generics, l->type), l->name);
     }
