@@ -1514,6 +1514,9 @@ let d = i32.checked_from(2.9)   // Some(2)
 - **Each operation on it rounds to `f16`**, so processors with its arithmetic and those without, x86-64's here, [give one result](research/2026-12-25-f16.md#is-it-rounded-once).
   - Refused: `f32` kept through an expression, as [GCC does unless told](https://gcc.gnu.org/onlinedocs/gcc/Half-Precision.html), by which `a + b + c` differs between them.
   - Cost: on x86-64 a sum in `f16`, each waiting for the last, takes 2.9 ns a step for `f32`'s 0.4.
+- **No float is wider than `f64`**, as no format past it is computed on by the processors of every target. Where a program needs more digits, a pair of `f64` in a library gives some 106 bits by `mul_add`, as `core` has [for its own functions](../library/core/src/elementary/pair.hype).
+  - Refused: `f80`, which x86-64 alone has, one number at a time and in no vector; `f128`, which is software on every target, on several words as integers past 64 bits are; C's `long double`, which is [another type on each system](https://en.wikipedia.org/wiki/Long_double), so one program would give several results.
+  - Cost: a function of a C library that takes or returns a `long double` cannot be called.
 
 **Literals**
 
