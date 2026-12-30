@@ -13,6 +13,13 @@ export unsafe extern "libc.so.6" fn read(file: i32, to: *mut u8, len: usize) -> 
 export unsafe extern "libc.so.6" fn write(file: i32, from: *u8, len: usize) -> isize
 export unsafe extern "libc.so.6" fn close(file: i32) -> i32
 export unsafe extern "libc.so.6" fn pipe2(files: *mut i32, flags: i32) -> i32
+/// Two sockets, each of which gets what is written to the other.
+export unsafe extern "libc.so.6" fn socketpair(
+    family: i32,
+    kind: i32,
+    protocol: i32,
+    files: *mut i32,
+) -> i32
 export unsafe extern "libc.so.6" fn fcntl(file: i32, command: i32, argument: i32) -> i32
 /// A file that is in memory alone, whose name is for who looks for its use. `name` ends with a zero.
 export unsafe extern "libc.so.6" fn memfd_create(name: *u8, flags: u32) -> i32
@@ -56,6 +63,7 @@ export comptime POLLIN = 1_u16
 export comptime POLLOUT = 4_u16
 export comptime AF_UNIX = 1_i32
 export comptime SOCK_STREAM = 1_i32
+export comptime SOCK_NONBLOCK = 0o4_000_i32
 export comptime SOCK_CLOEXEC = 0o2_000_000_i32
 export comptime MSG_NOSIGNAL = 0x4000_i32
 export comptime EINTR = 4_i32

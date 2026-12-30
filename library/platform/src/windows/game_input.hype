@@ -188,21 +188,17 @@ export unsafe fn create(heap: Heap) -> Option<*mut IGameInput> {
 unsafe fn newest(heap: Heap) -> Option<Vec<u16>> {
     unsafe {
         let system = folder_of_system(heap)
+        mut paths = Vec.from(heap, [String.from(heap, "${system}\\GameInput.dll")])
         let installed = String.from(heap, "${system}\\GameInputRedist.dll")
-        let installed = match version_of(heap, installed.as_str()) {
-            Some(_) => installed.move(),
-            None => String.from(heap, "${folder_of_installer(heap)}\\GameInputRedist.dll"),
+        if version_of(heap, installed.as_str()) is Some(_) {
+            paths.push(installed.move())
+        } else if folder_of_installer(heap) is Some(folder) {
+            paths.push(String.from(heap, "${folder}\\GameInputRedist.dll"))
         }
+        paths.push(String.from(heap, "${folder_of_program(heap)}\\GameInputRedist.dll"))
         mut found: Option<String> = None
         mut version = 0_u64
-        for path in Vec.from(
-            heap,
-            [
-                String.from(heap, "${system}\\GameInput.dll"),
-                installed.move(),
-                String.from(heap, "${folder_of_program(heap)}\\GameInputRedist.dll"),
-            ],
-        ) {
+        for path in paths.move() {
             if version_of(heap, path.as_str()) is Some(own) && own >= version {
                 found = Some(path.move())
                 version = own
@@ -257,8 +253,9 @@ unsafe fn folder_of_program(heap: Heap) -> String {
     narrow(heap, &path.as_slice()[..end])
 }
 
-/// Where the installer says that it put it, or nothing.
-unsafe fn folder_of_installer(heap: Heap) -> String {
+/// Where the installer says that it put it. None where it says nothing: a path of an empty folder is one of the drive that the program
+/// stands on, where another may have put a library.
+unsafe fn folder_of_installer(heap: Heap) -> Option<String> {
     let key = wide(heap, "SOFTWARE\\Microsoft\\GameInput")
     let name = wide(heap, "RedistDir")
     mut path = Vec.filled(heap, PATH_LEN_MAX, 0_u16)
@@ -274,5 +271,9 @@ unsafe fn folder_of_installer(heap: Heap) -> String {
             &mut size,
         )
     }
-    if result == 0 { narrow(heap, path.as_slice()) } else { String.new(heap) }
+    if result != 0 {
+        return None
+    }
+    let folder = narrow(heap, path.as_slice())
+    if folder.is_empty() { None } else { Some(folder.move()) }
 }

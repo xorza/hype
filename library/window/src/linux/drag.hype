@@ -44,14 +44,19 @@ impl Drag {
         Drag(heap:, over: None, dropped: None)
     }
 
-    pub unsafe fn end(self: Self) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
+        mut drag = self.move()
         unsafe {
-            if self.over is Some(over) {
-                over.offer.end()
-            }
-            if &self.dropped is Some(dropped) {
-                dropped.over.offer.end()
-            }
+            drag.leave(events)
+            drag.give_up(events)
+        }
+    }
+
+    /// Ends what was dropped before all its names came.
+    unsafe fn give_up(self: &mut Self, events: &mut Deque<Event>) {
+        if mem.replace(&mut self.dropped, None) is Some(dropped) {
+            unsafe { dropped.over.offer.end() }
+            events.push_back(Event.FilesLeft(dropped.over.window))
         }
     }
 
@@ -112,11 +117,8 @@ impl Drag {
                 return
             }
             // One that is still being read is given up for it.
-            let dropped = Some(Dropped(over:, reading: reading.move()))
-            if mem.replace(&mut self.dropped, dropped.move()) is Some(earlier) {
-                earlier.over.offer.end()
-                events.push_back(Event.FilesLeft(earlier.over.window))
-            }
+            self.give_up(events)
+            self.dropped = Some(Dropped(over:, reading: reading.move()))
         }
     }
 

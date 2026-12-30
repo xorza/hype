@@ -118,7 +118,7 @@ POINTER = ("PointerMoved", "PointerLeft")
 
 def function_key(program, number, is_down):
     of = f"Named(F({number}))"
-    send(key(0x3A + number if number <= 10 else 0x4C + number, is_down))
+    send(key((*range(0x3B, 0x45), 0x57, 0x58, 0x64)[number - 1], is_down))
     program.expect(line("Pressed" if is_down else "Released", of, of, f"Function({number})"), but=POINTER)
 
 
@@ -788,7 +788,14 @@ def play_composing(program):
     press(program, 4, "Composing a😀 Some(Caret(start: 5, end: 5))")
     press(program, 5, "Composing  None")
     press(program, 1, "Composing にほん Some(Caret(start: 9, end: 9))")
-    # What is composed is given up with the place that it was for.
+    # What is composed is given up with the place that it was for. A password is typed by the keys alone.
+    press(program, 13, "Composing  None")
+    function_key(program, 1, True)
+    told = program.line(POINTER)
+    check(told is not None and told.startswith("the text is refused: "), f"told {told!r} of a text for a password")
+    function_key(program, 1, False)
+    press(program, 7)
+    press(program, 1, "Composing にほん Some(Caret(start: 9, end: 9))")
     press(program, 8, "Composing  None")
     program.expect_quiet()
     program.end()

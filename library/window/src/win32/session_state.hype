@@ -43,6 +43,8 @@ pub struct State {
     pub keyboard: Keyboard,
     /// Once the program asked for them.
     pub pad_devices: Option<PadDevices>,
+    /// Whether there can be any, once somebody asked, for which a library is loaded.
+    pub has_pads: Option<bool>,
     pub composition: Composition,
     pub clipboard: Clipboard,
     pub window_next: u64,
@@ -187,6 +189,13 @@ impl State {
                 }
             }
         }
+    }
+
+    pub fn has_pads(self: &mut Self) -> bool {
+        if self.has_pads is None {
+            self.has_pads = Some(pad_devices.are_there(self.heap))
+        }
+        self.has_pads == Some(true)
     }
 
     /// Has Windows make objects for this thread. What it refuses that with is its error.

@@ -5,15 +5,18 @@
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.deque.Deque
+use core.marker.Copy
 use core.{mem, target}
 use core.panic.{assert, panic}
 use core.string.String
 use core.target.Os
 use event.Event
+use geometry.Points
 use linux.toplevel.{Toplevel, window_of}
 use platform.linux.system.text
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{ZwpTextInputV3, ZwpTextInputV3Event}
+use pointer.Place
 use text_area.{Around, Caret, TextArea, TextPurpose}
 use window.WindowId
 
@@ -25,8 +28,8 @@ pub struct TextInput {
     object: ZwpTextInputV3,
     /// The window that is typed into.
     focus: Option<WindowId>,
-    /// Whether the compositor was told of a text area of that window.
-    is_on: bool,
+    /// What the compositor was told of the text area that is typed into, or None where there is none.
+    shown: Option<Content>,
     /// Whether the program shows a text that is not done.
     is_composing: bool,
     /// What `done` is to bring.
@@ -43,16 +46,15 @@ struct Next {
 
 /// A `TextArea` as the compositor is told of it, which is kept until the window is typed into.
 @derive(Eq)
-pub struct KeptArea {
-    /// The caret's.
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    hint: u32,
-    purpose: u32,
-    around: Option<KeptAround>,
-}
+pub struct KeptArea { caret: Rectangle, content: Content, around: Option<KeptAround> }
+
+/// In points from the upper left corner of the window.
+@derive(Copy, Eq)
+struct Rectangle { x: i32, y: i32, width: i32, height: i32 }
+
+/// What is typed there, by the numbers of `zwp_text_input_v3`.
+@derive(Copy, Eq)
+struct Content { hint: u32, purpose: u32 }
 
 /// A text that ends with a zero.
 @derive(Eq)
@@ -60,7 +62,7 @@ struct KeptAround { text: String, caret: Caret }
 
 impl TextInput {
     pub fn new(heap: Heap, object: ZwpTextInputV3) -> TextInput {
-        TextInput(heap:, object:, focus: None, is_on: false, is_composing: false, next: Next())
+        TextInput(heap:, object:, focus: None, shown: None, is_composing: false, next: Next())
     }
 
     pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
@@ -80,7 +82,7 @@ impl TextInput {
                 .Enter(surface) => {
                     if window_of(windows, surface) is Some(window) {
                         self.focus = Some(window.id)
-                        self.is_on = false
+                        self.shown = None
                         if &window.text_area is Some(area) {
                             self.show(area)
                         }
@@ -111,7 +113,7 @@ impl TextInput {
         let Next(composing:, caret:, text:, before:, after:) = mem.replace(&mut self.next, Next())
         let window = self.focus else { return }
         // Of a text area that is gone.
-        if !self.is_on {
+        if self.shown is None {
             return
         }
         let composing = composing.move() else String.new(self.heap)
@@ -137,7 +139,7 @@ impl TextInput {
         if self.focus == Some(window) {
             self.is_composing = false
             self.focus = None
-            self.is_on = false
+            self.shown = None
             self.next = Next()
         }
     }
@@ -145,7 +147,7 @@ impl TextInput {
     fn leave(self: &mut Self, events: &mut Deque<Event>) {
         self.end_composing(events)
         self.focus = None
-        self.is_on = false
+        self.shown = None
         self.next = Next()
     }
 
@@ -163,27 +165,38 @@ impl TextInput {
         }
         unsafe {
             match &window.text_area {
-                Some(area) => self.show(area),
-                None => {
-                    self.end_composing(events)
-                    if self.is_on {
-                        self.is_on = false
-                        self.object.disable()
-                        self.object.commit()
+                Some(area) => {
+                    // The compositor may take another content for the first one still, until the text input is on anew.
+                    if self.shown is Some(shown) && shown != area.content {
+                        self.hide(events)
                     }
+                    self.show(area)
                 },
+                None => self.hide(events),
+            }
+        }
+    }
+
+    unsafe fn hide(self: &mut Self, events: &mut Deque<Event>) {
+        self.end_composing(events)
+        if self.shown is Some(_) {
+            self.shown = None
+            unsafe {
+                self.object.disable()
+                self.object.commit()
             }
         }
     }
 
     unsafe fn show(self: &mut Self, area: &KeptArea) {
         unsafe {
-            if !self.is_on {
-                self.is_on = true
+            if self.shown is None {
                 self.object.enable()
             }
-            self.object.set_content_type(area.hint, area.purpose)
-            self.object.set_cursor_rectangle(area.x, area.y, area.width, area.height)
+            self.shown = Some(area.content)
+            self.object.set_content_type(area.content.hint, area.content.purpose)
+            let Rectangle(x:, y:, width:, height:) = area.caret
+            self.object.set_cursor_rectangle(x, y, width, height)
             if &area.around is Some(around) {
                 let caret = around.caret
                 self.object.set_surrounding_text(
@@ -207,20 +220,47 @@ impl KeptArea {
             None => None,
         }
         KeptArea(
+            caret: Rectangle.of(area),
+            content: Content.of(area.purpose),
+            around: around.move(),
+        )
+    }
+
+    /// Whether the compositor would be told the same of `area`.
+    pub fn is_of(self: &Self, area: &TextArea) -> bool {
+        self.caret == Rectangle.of(area) &&
+            self.content == Content.of(area.purpose) &&
+            match &self.around, area.around {
+                Some(own), Some(around) => {
+                    let Around(text:, caret:) = fitting(around)
+                    own.caret == caret && own.text.as_str().strip_suffix('\0') == Some(text)
+                },
+                None, None => true,
+                _, _ => false,
+            }
+    }
+}
+
+impl Rectangle {
+    fn of(area: &TextArea) -> Rectangle {
+        Rectangle(
             x: i32.from(area.place.x.floor()),
             y: i32.from(area.place.y.floor()),
             width: i32.from(area.size.width.ceil()),
             height: i32.from(area.size.height.ceil()),
-            hint: hint_of(area.purpose),
-            purpose: purpose_of(area.purpose),
-            around: around.move(),
         )
+    }
+}
+
+impl Content {
+    fn of(purpose: TextPurpose) -> Content {
+        Content(hint: hint_of(purpose), purpose: purpose_of(purpose))
     }
 }
 
 /// The bits of `zwp_text_input_v3.content_hint`.
 fn hint_of(purpose: TextPurpose) -> u32 {
-    if purpose == TextPurpose.Password || purpose == TextPurpose.Pin {
+    if purpose.is_secret() {
         wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT |
             wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA
     } else {
@@ -304,6 +344,30 @@ struct Fitted { len: usize, start: usize, end: usize }
 fn fitted(text: &Str, start: usize, end: usize) -> Fitted {
     let Around(text:, caret:) = fitting(Around(text:, caret: Caret(start:, end:)))
     Fitted(len: text.len(), start: caret.start, end: caret.end)
+}
+
+test "a text area is told again only where it is another" fn(heap: Heap) {
+    let of = |x: f64, width: f64, text: Option<&Str>, end: usize, purpose: TextPurpose| {
+        TextArea(
+            place: Place(x:, y: 2.0),
+            size: Points(width:, height: 4.0),
+            purpose:,
+            around: text.map(|text| Around(text:, caret: Caret(start: 1, end:))),
+        )
+    }
+    let kept = KeptArea.new(heap, &of(1.0, 3.0, Some("ab"), 2, TextPurpose.Text))
+    // The compositor is told of whole points.
+    assert(kept.is_of(&of(1.5, 2.5, Some("ab"), 2, TextPurpose.Text)))
+    assert(!kept.is_of(&of(2.0, 3.0, Some("ab"), 2, TextPurpose.Text)))
+    assert(!kept.is_of(&of(1.0, 3.5, Some("ab"), 2, TextPurpose.Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ac"), 2, TextPurpose.Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 1, TextPurpose.Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, None, 2, TextPurpose.Text)))
+    assert(!kept.is_of(&of(1.0, 3.0, Some("ab"), 2, TextPurpose.Url)))
+    assert(
+        KeptArea.new(heap, &of(1.0, 3.0, None, 0, TextPurpose.Pin))
+            .is_of(&of(1.0, 3.0, None, 0, TextPurpose.Pin)),
+    )
 }
 
 test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) {

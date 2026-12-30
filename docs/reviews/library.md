@@ -252,11 +252,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 11: `window`, `gpu` and `linear`
 
-- [ ] **read** `linux/text_input.hype:150`, `win32_windows.hype:1050`: from a text to a password field, the input method is not told, and may learn the password. Tell it anew where the purpose changes.
-- [ ] **read** `platform` `windows/game_input.hype:192`: with no installer's entry, `\GameInputRedist.dll` of the current drive is loaded, which others may have put there. No entry, no candidate.
-- [ ] **read** `linux/repeat.hype:27`: a rate of 0 while a key is held types without end. **read** `linux/portal.hype:115`: a dialog service that says nothing stops the program for 2 s at each question.
-- [ ] **read** `win32_windows.hype:824`: `has(Gamepads)` loads a library at each call. `macos/mac_windows.hype:554`: the text around the caret is copied at each frame.
-- [ ] **read** Linux, small: no `FilesLeft` where the seat goes; a second global of one name leaks; `NameOwnerChanged` is taken from any program.
 - [ ] **open** Linux: a picture before the first `Redraw` breaks the protocol (`examples/triangle` with one draw before `run`); a title of 5,000 bytes ends the connection. winit cuts one at 1,024.
 - [ ] **open** macOS: a layer is used after its window closed in its own first `Redraw` (`NSZombieEnabled`); the block of `gpu` `metal/commit_watch.hype:62` may be freed while the system holds it, which a block of the stack mends, as `file_panel.hype:25` has.
 - [ ] **open** Windows: fullscreen on a monitor of another scale gets the wrong size. Two monitors, at 100% and 200%.
@@ -264,7 +259,6 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
   holds the folder. This is a fault of the test and not of the library.
 - [ ] Windows' logging out is told as `CloseAsked` and refused, as on macOS.
 - [ ] `Pressed` and `Scrolled` tell the modifiers (1.9), from what the system says with the event and not from the keys that the window was told of. A test holds Ctrl from before the window has the keys.
-- [ ] `linux/bus/connection.hype:70`: `read` and `next` for a closure that changes six fields. `linux/desktop.hype:140`: each report of a pad clears 64 KiB, as what `poll` said is not kept.
 - [ ] **read** `gpu`, `vulkan_swapchain.hype:168`, `metal_presenter.hype:202`: with two windows, commands of one are presented by the other with no panic. `Swapchain` and `FrameSync` (1.9). A test has two.
 - [ ] **read** `gpu`: nothing refuses what a format cannot do: four samples that are copied or resolved from `R32Uint`, a blend of it, a volume of depths. One table, asked by the four constructors.
 - [ ] **read** `gpu` `vulkan/recording.hype:123`: `Clear` writes the bits of a float to a picture of integers.

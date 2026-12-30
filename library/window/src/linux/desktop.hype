@@ -23,7 +23,7 @@ use linux.globals.Globals
 use linux.listener.Listener
 use linux.monitors.{Monitors, OUTPUT_VERSION_MIN}
 use linux.pad_devices.PadDevices
-use linux.portal.Portal
+use linux.portal.{Portal, SETTLE_NS_MAX}
 use linux.seat.{SEAT_VERSION_MIN, Seat}
 use linux.shared_surface.SharedDisplay
 use linux.text_input.KeptArea
@@ -129,16 +129,20 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
         if &(*state).seat is Some(seat) && &seat.data is Some(data) {
             data.watch(files)
         }
+        let data_end = files.len()
         if &(*state).pad_devices is Some(devices) {
             devices.watch(files)
         }
+        let pads_end = files.len()
         if &(*state).portal is Some(portal) {
             portal.watch(files)
         }
         // A signal ends it early, and the caller waits again.
-        let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
-        let has_display = ready > 0 && files[0].revents & !system.POLLOUT != 0
-        let has_other = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
+        system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms).drop()
+        let has_display = files[0].revents & !system.POLLOUT != 0
+        let has_data = is_any_ready(&files.as_slice()[2..data_end])
+        let has_pads = is_any_ready(&files.as_slice()[data_end..pads_end])
+        let has_answer = is_any_ready(&files.as_slice()[pads_end..])
         // An end of the connection is read too, which tells why.
         if has_display {
             if wayland.wl_display_read_events(display) < 0 {
@@ -153,23 +157,25 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
         // After what was read: the key may be up.
         if &mut (*state).seat is Some(seat) {
             seat.repeat(system.monotonic_ns(), &mut (*state).inbox)
-            if has_other && &mut seat.data is Some(data) {
+            if has_data && &mut seat.data is Some(data) {
                 data.go_on(&mut (*state).inbox.events)
             }
         }
-        if has_other {
-            let State(inbox:, pad_devices:, portal:, ..) = &mut *state
-            if pad_devices is Some(devices) {
-                devices.go_on(&mut inbox.pads, &mut inbox.events)
-            }
-            if portal is Some(there) && !there.go_on(&mut inbox.events) {
-                *portal = None
-            }
+        let State(inbox:, pad_devices:, portal:, ..) = &mut *state
+        if has_pads && pad_devices is Some(devices) {
+            devices.go_on(&mut inbox.pads, &mut inbox.events)
+        }
+        if has_answer && portal is Some(there) && !there.go_on(&mut inbox.events) {
+            *portal = None
         }
         if alarm.take(alarm_file) {
             (*state).inbox.events.push_back(Event.Woken)
         }
     }
+}
+
+fn is_any_ready(files: &[system.pollfd]) -> bool {
+    files.iter().any(|it| it.revents != 0)
 }
 
 /// What libwayland calls with each event of each object.
@@ -332,7 +338,10 @@ impl State {
             self.portal = Portal.open(self.heap)
         }
         match &mut self.portal {
-            Some(portal) => portal.has_files(&mut self.inbox.events),
+            Some(portal) => {
+                let end_ns = system.monotonic_ns() + SETTLE_NS_MAX
+                portal.has_files(end_ns, &mut self.inbox.events)
+            },
             None => false,
         }
     }
@@ -566,15 +575,20 @@ impl Windows for LinuxWindows {
     fn set_text_area(self: &mut Self, window: WindowId, area: Option<&TextArea>) {
         unsafe {
             let state = &mut *self.state
-            let kept = area.map(|area| KeptArea.new(state.heap, area))
+            let heap = state.heap
             let window = state.windows.iter_mut().find(|it| it.id == window) else {
                 panic("${FOREIGN}")
             }
             // Many programs say it with each picture.
-            if window.text_area == kept {
+            let is_known = match &window.text_area, area {
+                Some(kept), Some(area) => kept.is_of(area),
+                None, None => true,
+                _, _ => false,
+            }
+            if is_known {
                 return
             }
-            window.text_area = kept.move()
+            window.text_area = area.map(|area| KeptArea.new(heap, area))
             if &mut state.seat is Some(seat) {
                 seat.set_text_area(window, &mut state.inbox)
             }

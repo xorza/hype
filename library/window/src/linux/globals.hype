@@ -9,9 +9,9 @@ use desktop_error.{DesktopError, Need}
 use linux.listener.Listener
 use platform.linux.wayland.bind
 use platform.linux.wayland_protocol.{
-    WlCompositor, WlDataDeviceManager, WlRegistry, WlShm, WlSubcompositor, WpCursorShapeManagerV1,
-    WpFractionalScaleManagerV1, WpPointerWarpV1, WpViewporter, XdgWmBase, ZwpTextInputManagerV3,
-    ZxdgDecorationManagerV1, ZxdgExporterV2,
+    Object, WlCompositor, WlDataDeviceManager, WlRegistry, WlShm, WlSubcompositor,
+    WpCursorShapeManagerV1, WpFractionalScaleManagerV1, WpPointerWarpV1, WpViewporter, XdgWmBase,
+    ZwpTextInputManagerV3, ZxdgDecorationManagerV1, ZxdgExporterV2,
 }
 
 pub struct Globals {
@@ -58,33 +58,33 @@ impl Globals {
     ) {
         unsafe {
             match interface {
-                "wl_compositor" => self.compositor = Some(bind(registry, name, version)),
-                "xdg_wm_base" => {
-                    let wm_base: XdgWmBase = bind(registry, name, version)
-                    listener.listen(wm_base)
-                    self.wm_base = Some(wm_base)
+                "wl_compositor" => take(&mut self.compositor, registry, name, version),
+                "xdg_wm_base" if self.wm_base is None => {
+                    take(&mut self.wm_base, registry, name, version)
+                    listener.listen(self.wm_base())
                 },
-                "zxdg_decoration_manager_v1" => {
-                    self.decorations = Some(bind(registry, name, version))
-                },
-                "wp_viewporter" => self.viewporter = Some(bind(registry, name, version)),
+                "zxdg_decoration_manager_v1" => take(
+                    &mut self.decorations,
+                    registry,
+                    name,
+                    version,
+                ),
+                "wp_viewporter" => take(&mut self.viewporter, registry, name, version),
                 "wp_fractional_scale_manager_v1" => {
-                    self.fractional_scales = Some(bind(registry, name, version))
+                    take(&mut self.fractional_scales, registry, name, version)
                 },
                 "wp_cursor_shape_manager_v1" => {
-                    self.cursor_shapes = Some(bind(registry, name, version))
+                    take(&mut self.cursor_shapes, registry, name, version)
                 },
-                "wp_pointer_warp_v1" => self.pointer_warp = Some(bind(registry, name, version)),
+                "wp_pointer_warp_v1" => take(&mut self.pointer_warp, registry, name, version),
                 // Before this version of 2015 its devices are not given back.
-                "wl_data_device_manager" if version >= 3 => self.data_devices = Some(
-                    bind(registry, name, version),
-                ),
-                "wl_shm" => self.shm = Some(bind(registry, name, version)),
-                "wl_subcompositor" => self.subcompositor = Some(bind(registry, name, version)),
-                "zwp_text_input_manager_v3" => {
-                    self.text_inputs = Some(bind(registry, name, version))
+                "wl_data_device_manager" if version >= 3 => {
+                    take(&mut self.data_devices, registry, name, version)
                 },
-                "zxdg_exporter_v2" => self.exporter = Some(bind(registry, name, version)),
+                "wl_shm" => take(&mut self.shm, registry, name, version),
+                "wl_subcompositor" => take(&mut self.subcompositor, registry, name, version),
+                "zwp_text_input_manager_v3" => take(&mut self.text_inputs, registry, name, version),
+                "zxdg_exporter_v2" => take(&mut self.exporter, registry, name, version),
                 _ => { },
             }
         }
@@ -147,5 +147,12 @@ impl Globals {
 
     pub fn wm_base(self: &Self) -> XdgWmBase {
         self.wm_base else { panic("`check` was not asked") }
+    }
+}
+
+/// Binds the first of a kind that the registry lists. A second would be one that nobody ends.
+unsafe fn take<T: Object>(at: &mut Option<T>, registry: WlRegistry, name: u32, version: u32) {
+    if at is None {
+        *at = Some(unsafe { bind(registry, name, version) })
     }
 }

@@ -46,14 +46,14 @@ impl DataDevice {
         )
     }
 
-    pub unsafe fn end(self: Self) {
+    pub unsafe fn end(self: Self, events: &mut Deque<Event>) {
         let DataDevice(object:, offered:, clipboard:, drag:, ..) = self.move()
         unsafe {
             if offered is Some(offer) {
                 offer.end()
             }
             clipboard.move().end()
-            drag.move().end()
+            drag.move().end(events)
             object.release()
         }
     }

@@ -32,23 +32,33 @@ pub struct KeptArea {
 impl KeptArea {
     /// None for what no method of input is to see: a password is typed by the keys alone.
     pub fn new(heap: Heap, area: &TextArea) -> Option<KeptArea> {
-        if area.purpose is .Password | .Pin {
+        if area.purpose.is_secret() {
             return None
         }
-        let (text:, caret:) = match area.around {
-            Some(around) => (text: String.from(heap, around.text), caret: around.caret),
-            None => (text: String.new(heap), caret: Caret(start: 0, end: 0)),
-        }
+        let (text:, caret:) = said_of(area)
         Some(
             KeptArea(
                 place: CGRect(
                     origin: CGPoint(x: area.place.x, y: area.place.y),
                     size: CGSize(width: area.size.width, height: area.size.height),
                 ),
-                text: text.move(),
+                text: String.from(heap, text),
                 caret:,
             ),
         )
+    }
+
+    /// Whether the system would be told the same of `area`.
+    pub fn is_of(self: &Self, area: &TextArea) -> bool {
+        let (text:, caret:) = said_of(area)
+        let CGRect(origin:, size:, ..) = self.place
+        origin.x == area.place.x &&
+            origin.y == area.place.y &&
+            size.width == area.size.width &&
+            size.height == area.size.height &&
+            self.caret == caret &&
+            self.text.as_str() == text &&
+            !area.purpose.is_secret()
     }
 
     /// What is selected, in units from the start of the text.
@@ -251,6 +261,13 @@ fn start_of(area: Option<&KeptArea>) -> usize {
     }
 }
 
+fn said_of(area: &TextArea) -> (text: &Str, caret: Caret) {
+    match area.around {
+        Some(around) => (text: around.text, caret: around.caret),
+        None => (text: "", caret: Caret(start: 0, end: 0)),
+    }
+}
+
 @when(test)
 fn text_area(heap: Heap) -> KeptArea {
     // `a`, an emoji and `bc`: units 0, 1 to 2, 3 and 4, and bytes 0, 1 to 4, 5 and 6. `b` is selected.
@@ -264,6 +281,43 @@ fn text_area(heap: Heap) -> KeptArea {
 
 test "a text area is told in units, and a password not at all" fn(heap: Heap) {
     let area = text_area(heap)
+    let at = Place(x: 1.0, y: 2.0)
+    let size = Points(width: 3.0, height: 4.0)
+    let around = Around(text: "a😀bc", caret: Caret(start: 6, end: 5))
+    assert(area.is_of(&TextArea(place: at, size:, around: Some(around))))
+    for (place:, size:, around:, purpose:) in &[
+        (place: Place(x: 1.5, y: 2.0), size:, around: Some(around), purpose: TextPurpose.Text),
+        (place: Place(x: 1.0, y: 2.5), size:, around: Some(around), purpose: TextPurpose.Text),
+        (
+            place: at,
+            size: Points(width: 3.0, height: 5.0),
+            around: Some(around),
+            purpose: TextPurpose.Text,
+        ),
+        (
+            place: at,
+            size: Points(width: 2.0, height: 4.0),
+            around: Some(around),
+            purpose: TextPurpose.Text,
+        ),
+        (
+            place: at,
+            size:,
+            around: Some(Around(text: "a😀bd", caret: around.caret)),
+            purpose: TextPurpose.Text,
+        ),
+        (
+            place: at,
+            size:,
+            around: Some(Around(text: around.text, caret: Caret(start: 5, end: 5))),
+            purpose: TextPurpose.Text,
+        ),
+        (place: at, size:, around: None, purpose: TextPurpose.Text),
+        (place: at, size:, around: Some(around), purpose: TextPurpose.Password),
+    ] {
+        let other = TextArea(place: *place, size: *size, around: *around, purpose: *purpose)
+        assert(!area.is_of(&other))
+    }
     assert(area.selected() == NSRange(location: 3, length: 1))
     assert(area.part(NSRange(location: 1, length: 3)) == Some("😀b"))
     assert(area.part(NSRange(location: 4, length: 9)) == Some("c"))

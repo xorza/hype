@@ -30,7 +30,8 @@ pub enum Message {
     Reply(to: u32, body: Body),
     /// A call that failed.
     Error(to: u32),
-    Signal(path: &Str, interface: &Str, name: &Str, body: Body),
+    /// `sender` is by the bus, so no program says that it is another.
+    Signal(sender: &Str, path: &Str, interface: &Str, name: &Str, body: Body),
     /// Another program's call, or something of a later version.
     Other,
 }
@@ -57,6 +58,7 @@ comptime INTERFACE = 2_u8
 comptime MEMBER = 3_u8
 comptime REPLY_SERIAL = 5_u8
 comptime DESTINATION = 6_u8
+comptime SENDER = 7_u8
 comptime SIGNATURE = 8_u8
 
 impl Body {
@@ -129,6 +131,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
     let kind = bytes[1]
     let body_len = usize.from(reader.number()?)
     reader.number()?.drop()
+    mut sender = ""
     mut path = ""
     mut interface = ""
     mut name = ""
@@ -143,6 +146,8 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
             to = Some(reader.number()?)
         } else if code == SIGNATURE && type_ == "g" {
             types = reader.signature()?
+        } else if code == SENDER && type_ == "s" {
+            sender = reader.text()?
         } else if code == PATH && type_ == "o" {
             path = reader.text()?
         } else if code == INTERFACE && type_ == "s" {
@@ -159,7 +164,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
     } else if kind == ERROR {
         Message.Error(to?)
     } else if kind == SIGNAL {
-        Message.Signal(path:, interface:, name:, body:)
+        Message.Signal(sender:, path:, interface:, name:, body:)
     } else {
         Message.Other
     }

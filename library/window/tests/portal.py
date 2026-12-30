@@ -185,7 +185,7 @@ class Portal:
         body, _, fields = struct.unpack_from("<III", received, 4)
         return 16 + fields + -fields % 8 + body
 
-    def send(self, kind, types, values, reply_to=None, **fields):
+    def send(self, kind, types, values, reply_to=None, sender=OWNER, **fields):
         """A message as the bus gives it to the program, in two halves."""
         body = Writer()
         for type_, value in zip(split(types), values, strict=True):
@@ -194,7 +194,7 @@ class Portal:
         codes = {"path": (1, "o"), "interface": (2, "s"), "member": (3, "s"), "error": (4, "s")}
         head = [(codes[name][0], (codes[name][1], value)) for name, value in fields.items()]
         head += [(5, ("u", reply_to))] if reply_to else []
-        head += [(6, ("s", NAME)), (7, ("s", OWNER))] + ([(8, ("g", types))] if types else [])
+        head += [(6, ("s", NAME)), (7, ("s", sender))] + ([(8, ("g", types))] if types else [])
         message = Writer()
         for value in (ord("l"), kind, 1, 1):
             message.write("y", value)
@@ -212,8 +212,8 @@ class Portal:
     def fail(self, to):
         self.send(3, "s", ["nothing has it"], to, error=f"{BUS}.Error.ServiceUnknown")
 
-    def signal(self, path, interface, member, types, *values):
-        self.send(4, types, values, path=path, interface=interface, member=member)
+    def signal(self, path, interface, member, types, *values, sender=OWNER):
+        self.send(4, types, values, sender=sender, path=path, interface=interface, member=member)
 
     def respond(self, path, code, results):
         self.signal(path, REQUEST, "Response", "ua{sv}", code, results)

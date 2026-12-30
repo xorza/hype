@@ -13,8 +13,9 @@ use core.vec.Vec
 use event.Event
 use file_dialog.{FileDialog, FileFilter}
 use linux.bus.connection.Connection
-use linux.bus.message.{Body, Method}
+use linux.bus.message.{Body, Broken, Method}
 use linux.bus.writer.Writer
+use linux.pipe.File
 use linux.uri_list.path_of
 use platform.linux.system
 use platform.linux.system.pollfd
@@ -29,7 +30,7 @@ pub struct Portal {
     name: Option<String>,
     /// The number of the call that asks which version of the dialogs there is.
     version_asked: u32,
-    /// Whether there are dialogs, once that is known.
+    /// Whether there are dialogs, once that is known. Of a desktop that took too long it is false, until it says otherwise.
     has_files: Option<bool>,
     asked: Vec<Asked>,
 }
@@ -47,7 +48,7 @@ struct Asked {
 /// The first version by which a folder can be asked for, of 2020.
 comptime VERSION_MIN = 3_u32
 /// How long the desktop has to say whether it has dialogs. It may have to start who shows them.
-comptime SETTLE_MS_MAX = 2_000_u64
+pub comptime SETTLE_NS_MAX = 2_000_000_000_u64
 
 comptime BUS = "org.freedesktop.DBus"
 comptime BUS_PATH = "/org/freedesktop/DBus"
@@ -61,7 +62,11 @@ comptime HELLO_SERIAL = 1_u32
 impl Portal {
     /// None where the person has no bus.
     pub fn open(heap: Heap) -> Option<Portal> {
-        mut bus = Connection.open(heap)?
+        Some(Portal.over(heap, Connection.open(heap)?))
+    }
+
+    fn over(heap: Heap, bus: Connection) -> Portal {
+        mut bus = bus.move()
         let of_bus = |name: &Str, takes: &Str| {
             Method(of: BUS, path: BUS_PATH, interface: BUS, name:, takes:)
         }
@@ -88,15 +93,13 @@ impl Portal {
             ),
             body.bytes.as_slice(),
         )
-        Some(
-            Portal(
-                heap:,
-                bus: bus.move(),
-                name: None,
-                version_asked:,
-                has_files: None,
-                asked: Vec.new(heap),
-            ),
+        Portal(
+            heap:,
+            bus: bus.move(),
+            name: None,
+            version_asked:,
+            has_files: None,
+            asked: Vec.new(heap),
         )
     }
 
@@ -111,13 +114,13 @@ impl Portal {
         files.push(self.bus.watch())
     }
 
-    /// Whether the desktop has dialogs, for which it is waited the first time.
-    pub fn has_files(self: &mut Self, events: &mut Deque<Event>) -> bool {
-        let end_ns = system.monotonic_ns() + SETTLE_MS_MAX * 1_000_000
+    /// Whether the desktop has dialogs, for which it is waited until `end_ns` the first time that this is asked.
+    pub fn has_files(self: &mut Self, end_ns: u64, events: &mut Deque<Event>) -> bool {
         while self.has_files is None {
             let now_ns = system.monotonic_ns()
             if now_ns >= end_ns {
-                return false
+                self.has_files = Some(false)
+                break
             }
             mut file = self.bus.watch()
             let left_ms = i32.from((end_ns - now_ns + 999_999) / 1_000_000)
@@ -181,31 +184,37 @@ impl Portal {
 
     /// Whether the bus is still there. Where it is not, each dialog is answered with nothing.
     pub fn go_on(self: &mut Self, events: &mut Deque<Event>) -> bool {
-        let Portal(heap:, bus:, name:, version_asked:, has_files:, asked:) = self
-        let result = bus.go_on(|_bus, message| match message {
-            .Reply(to:, body:) if *to == HELLO_SERIAL => *name = text_of(*heap, body),
-            .Reply(to:, body:) if *to == *version_asked => {
-                *has_files = Some(name is Some(_) && version_of(body) >= VERSION_MIN)
-            },
-            .Error(to) if *to == *version_asked => *has_files = Some(false),
-            .Error(to) => finish(asked, events, |it| it.serial == *to, Vec.new(*heap)),
-            .Signal(path:, name: "Response", body:, ..) => {
-                finish(asked, events, |it| it.path.as_str() == *path, chosen(*heap, body))
-            },
-            .Signal(name: "NameOwnerChanged", body:, ..) if is_gone(body) => {
-                while !asked.is_empty() {
-                    finish(asked, events, |_| true, Vec.new(*heap))
-                }
-            },
-            _ => { },
-        })
-        if result is Ok(_) {
+        if self.hear(events) is Ok(_) {
             return true
         }
-        while !asked.is_empty() {
-            finish(asked, events, |_| true, Vec.new(*heap))
-        }
+        finish_all(self.heap, &mut self.asked, events)
         false
+    }
+
+    fn hear(self: &mut Self, events: &mut Deque<Event>) -> Result<(), Broken> {
+        self.bus.go_on()?
+        let heap = self.heap
+        while self.bus.next()? is Some(message) {
+            match message {
+                .Reply(to:, body:) if to == HELLO_SERIAL => self.name = text_of(heap, &body),
+                .Reply(to:, body:) if to == self.version_asked => {
+                    self.has_files = Some(self.name is Some(_) && version_of(&body) >= VERSION_MIN)
+                },
+                .Error(to) if to == self.version_asked => self.has_files = Some(false),
+                .Error(to) => {
+                    let at = self.asked.iter().position(|it| it.serial == to)
+                    finish(&mut self.asked, at, events, Vec.new(heap))
+                },
+                // Of whom does not matter, as nobody else knows the path: this program chose it by chance.
+                .Signal(path:, name: "Response", body:, ..) => {
+                    let at = self.asked.iter().position(|it| it.path.as_str() == path)
+                    finish(&mut self.asked, at, events, chosen(heap, &body))
+                },
+                .Signal(sender:, name: "NameOwnerChanged", body:, ..) if sender == BUS &&
+                        is_gone(&body) => { finish_all(heap, &mut self.asked, events) },
+                _ => { },
+            }
+        }
     }
 }
 
@@ -217,17 +226,23 @@ impl Asked {
     }
 }
 
-/// Tells what came of the first of which `is_it` holds, if any.
+/// Tells what came of what was asked at `at`, if anything was.
 fn finish(
     asked: &mut Vec<Asked>,
+    at: Option<usize>,
     events: &mut Deque<Event>,
-    is_it: &fn(&Asked) -> bool,
     paths: Vec<String>,
 ) {
-    let at = asked.iter().position(|it| is_it(it)) else { return }
+    let at = at else { return }
     let asked = asked.remove(at)
     unsafe { asked.end() }
     events.push_back(Event.FilesChosen(window: asked.window, paths: paths.move()))
+}
+
+fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut Deque<Event>) {
+    while !asked.is_empty() {
+        finish(asked, Some(0), events, Vec.new(heap))
+    }
 }
 
 /// The object of an answer, by the [portal's rule](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html).
@@ -360,4 +375,62 @@ fn read_chosen(heap: Heap, body: &Body, paths: &mut Vec<String>) -> Option<()> {
         }
     }
     Some(())
+}
+
+@when(test)
+fn write_answer(heap: Heap, out: &mut Vec<u8>, to: u32, types: &Str, body: &Writer) {
+    mut writer = Writer.new(heap)
+    // An answer, whose fields are the number of the call and the types.
+    writer.bytes.push_all(&[108, 2, 0, 1])
+    writer.number(u32.from(body.bytes.len()))
+    writer.number(9)
+    let fields = writer.start(8)
+    writer.align(8)
+    writer.byte(5)
+    writer.signature("u")
+    writer.number(to)
+    writer.align(8)
+    writer.byte(8)
+    writer.signature("g")
+    writer.signature(types)
+    writer.end(fields)
+    writer.align(8)
+    out.push_all(writer.bytes.as_slice())
+    out.push_all(body.bytes.as_slice())
+}
+
+test "a desktop that says nothing is waited for once, and is believed once it speaks" fn(
+    heap: Heap,
+) {
+    mut events: Deque<Event> = Deque.new(heap)
+    mut files: Array<i32, 2> = [-1, -1]
+    let kind = system.SOCK_STREAM | system.SOCK_NONBLOCK | system.SOCK_CLOEXEC
+    let made = unsafe {
+        system.socketpair(system.AF_UNIX, kind, 0, files.as_mut_slice().as_mut_ptr())
+    }
+    assert(made == 0)
+    let bus = File(number: files[1])
+    mut portal = Portal.over(heap, Connection.over(heap, File(number: files[0])))
+    assert(!portal.has_files(system.monotonic_ns(), &mut events))
+    // It would be waited for without an end.
+    assert(!portal.has_files(1 << 63, &mut events))
+    mut out: Vec<u8> = Vec.new(heap)
+    out.push_all("DATA\r\nOK 00\r\n".as_bytes())
+    mut name = Writer.new(heap)
+    name.text(":1.42")
+    write_answer(heap, &mut out, HELLO_SERIAL, "s", &name)
+    mut version = Writer.new(heap)
+    version.signature("u")
+    version.number(VERSION_MIN)
+    write_answer(heap, &mut out, portal.version_asked, "v", &version)
+    // In two parts, of which the first ends within a message.
+    let half = out.len() - 7
+    for part in &[&out.as_slice()[..half], &out.as_slice()[half..]] {
+        assert(!portal.has_files(0, &mut events))
+        let count = unsafe { system.write(bus.number, part.as_ptr(), part.len()) }
+        assert(count == isize.from(part.len()))
+        assert(portal.go_on(&mut events))
+    }
+    assert(portal.has_files(0, &mut events))
+    assert(events.is_empty())
 }

@@ -67,7 +67,7 @@ impl Seat {
                 input.move().end(&mut inbox.events)
             }
             if mem.replace(&mut seat.data, None) is Some(data) {
-                data.move().end()
+                data.move().end(&mut inbox.events)
             }
             seat.object.release()
         }

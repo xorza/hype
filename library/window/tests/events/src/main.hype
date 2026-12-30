@@ -260,11 +260,11 @@ fn obey{Out}(heap: Heap, number: u32, window: &Window, session: &mut Session) {
             session.set_clipboard(text.as_str())
         },
         6 => session.ask_clipboard(),
-        7 => {
+        7 | 13 => {
             let area = TextArea(
                 place: Place(x: 10.75, y: 20.0),
                 size: Points(width: 1.25, height: 16.0),
-                purpose: TextPurpose.Email,
+                purpose: if number == 7 { TextPurpose.Email } else { TextPurpose.Password },
                 around: Some(Around(text: "a é", caret: Caret(start: 2, end: 4))),
             )
             window.set_text_area(session, Some(&area))

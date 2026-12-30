@@ -39,3 +39,10 @@ export enum TextPurpose {
     Pin,
     Terminal,
 }
+
+impl TextPurpose {
+    /// Whether no method of input is to learn what is typed.
+    pub fn is_secret(self: Self) -> bool {
+        self is .Password | .Pin
+    }
+}

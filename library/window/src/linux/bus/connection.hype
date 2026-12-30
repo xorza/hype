@@ -3,7 +3,7 @@
 @when(target.os == Os.Linux) module
 
 use core.alloc.Heap
-use core.{mem, target}
+use core.target
 use core.target.Os
 use core.vec.Vec
 use linux.bus.{address, message}
@@ -18,8 +18,9 @@ pub struct Connection {
     /// What is to be sent, and how much of it was.
     out: Vec<u8>,
     sent: usize,
-    /// What came of a message that is not whole.
+    /// What came, of which `next` gave the first `given` bytes.
     came: Vec<u8>,
+    given: usize,
     /// Whether the bus said who this is to it, before which it is sent no message.
     is_open: bool,
     serial: u32,
@@ -34,18 +35,22 @@ comptime LINE_MAX = 4_096_usize
 impl Connection {
     /// None where the person has no bus.
     pub fn open(heap: Heap) -> Option<Connection> {
+        Some(Connection.over(heap, address.connect(heap)?))
+    }
+
+    /// Greets the bus at the other end of `file`, which never waits.
+    pub fn over(heap: Heap, file: File) -> Connection {
         mut out: Vec<u8> = Vec.new(heap)
         out.push_all(GREETING.as_bytes())
-        Some(
-            Connection(
-                heap:,
-                file: address.connect(heap)?,
-                out: out.move(),
-                sent: 0,
-                came: Vec.new(heap),
-                is_open: false,
-                serial: 0,
-            ),
+        Connection(
+            heap:,
+            file: file.move(),
+            out: out.move(),
+            sent: 0,
+            came: Vec.new(heap),
+            given: 0,
+            is_open: false,
+            serial: 0,
         )
     }
 
@@ -66,23 +71,34 @@ impl Connection {
         if self.is_open { self.out.len() } else { GREETING.len() }
     }
 
-    /// Sends what it can and tells `take` of what came.
-    pub fn go_on(self: &mut Self, take: &mut fn(&mut Connection, &Message)) -> Result<(), Broken> {
+    /// Sends what it can and reads what came, which `next` gives.
+    pub fn go_on(self: &mut Self) -> Result<(), Broken> {
+        self.forget_given()
         let len = self.came.len()
         self.came.resize(len + TURN_LEN, 0)
         let room = &mut self.came.as_mut_slice()[len..]
         let count = unsafe { system.read(self.file.number, room.as_mut_ptr(), TURN_LEN) }
-        // Before what is called below, which goes by why that failed.
         let has_ended = count == 0 || count < 0 && !is_later()
         self.came.truncate(len + if count > 0 { usize.from(count) } else { 0 })
         if has_ended {
             fail Broken()
         }
         self.greet()?
-        if self.is_open {
-            self.read_messages(take)?
-        }
         self.send()
+    }
+
+    /// The next message of what came, or None once there is no whole one.
+    pub fn next(self: &mut Self) -> Result<Option<Message>, Broken> {
+        if !self.is_open {
+            return Ok(None)
+        }
+        let left = &self.came.as_slice()[self.given..]
+        let len = message.len_of(left)? else { return Ok(None) }
+        if len > left.len() {
+            return Ok(None)
+        }
+        self.given += len
+        Ok(Some(message.read(&left[..len])?))
     }
 
     /// Reads the lines up to the one that takes this in.
@@ -100,30 +116,16 @@ impl Connection {
             } else if line != "DATA\r\n".as_bytes() {
                 fail Broken()
             }
-            self.forget(end + 1)
+            self.given = end + 1
+            self.forget_given()
         }
     }
 
-    fn read_messages(
-        self: &mut Self,
-        take: &mut fn(&mut Connection, &Message),
-    ) -> Result<(), Broken> {
-        // What is told of is apart, as who is told may call.
-        let came = mem.replace(&mut self.came, Vec.new(self.heap))
-        mut at = 0_usize
-        while message.len_of(&came.as_slice()[at..])? is Some(len) && len <= came.len() - at {
-            take(self, &message.read(&came.as_slice()[at..at + len])?)
-            at += len
-        }
-        self.came = came.move()
-        self.forget(at)
-    }
-
-    /// Takes away the first `count` of the bytes that came.
-    fn forget(self: &mut Self, count: usize) {
+    fn forget_given(self: &mut Self) {
         let len = self.came.len()
-        self.came.as_mut_slice().copy_within(count..len, 0)
-        self.came.truncate(len - count)
+        self.came.as_mut_slice().copy_within(self.given..len, 0)
+        self.came.truncate(len - self.given)
+        self.given = 0
     }
 
     /// The rest goes once there is room for it.

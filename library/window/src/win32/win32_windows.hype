@@ -39,7 +39,7 @@ use text_area.TextArea
 use waker.Waker
 use win32.clipboard.Clipboard
 use win32.clock.Clock
-use win32.{cursors, message_alarm, monitors, pad_devices, text_input, theme}
+use win32.{cursors, message_alarm, monitors, text_input, theme}
 use win32.drop_target.DropTarget
 use win32.file_chooser.FileChooser
 use win32.frame.{Before, Frame, outer_size, scale_of}
@@ -99,6 +99,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
                 ),
                 keyboard: Keyboard.new(heap),
                 pad_devices: None,
+                has_pads: None,
                 composition: Composition.new(heap),
                 clipboard: Clipboard.new(heap),
                 // So no window of an earlier session has the number of one of this.
@@ -198,7 +199,7 @@ impl Windows for Win32Windows {
 
     fn has(self: &Self, feature: Feature) -> bool {
         match feature {
-            .Gamepads => pad_devices.are_there(unsafe { (*self.state).heap }),
+            .Gamepads => unsafe { (*self.state).has_pads() },
             _ => true,
         }
     }
@@ -420,10 +421,10 @@ impl Windows for Win32Windows {
             if frame.text_area == kept {
                 return
             }
-            let had = frame.text_area is Some(_)
+            let had = frame.text_area
             let handle = frame.handle
             frame.text_area = kept
-            if had && kept is Some(kept) {
+            if had is Some(had) && kept is Some(kept) && had.purpose == kept.purpose {
                 text_input.place(handle, kept)
             } else {
                 text_input.show(handle, kept)

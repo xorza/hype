@@ -76,7 +76,7 @@ STEP_S = 20.0
 
 # Keys by their numbers in `linux/input-event-codes.h`, which X's keymaps have 8 higher.
 E, A, QUOTE, SHIFT, C, F4 = 18, 30, 40, 42, 46, 62
-FUNCTIONS = [*range(59, 69), 87, 88]
+FUNCTIONS = [*range(59, 69), 87, 88, 183]
 # The bits of X's modifiers.
 SHIFT_ON, CONTROL_ON = 1, 4
 # A layout with Latin letters, and one with Cyrillic ones.
@@ -102,7 +102,7 @@ xkb_keymap {
 };
 """.replace("FUNCTION_CODES", " ".join(f"<F{at}> = {code + 8};" for at, code in enumerate(FUNCTIONS, 1))).replace(
     "FUNCTION_KEYS",
-    " ".join(f'key <F{at}> {{ type = "ONE_LEVEL", repeat = No, symbols[1] = [F{at}] }};' for at in range(1, 13)),
+    " ".join(f'key <F{at}> {{ type = "ONE_LEVEL", repeat = No, symbols[1] = [F{at}] }};' for at in range(1, len(FUNCTIONS) + 1)),
 )
 # The characters of several keys, in the place of those that the machine has.
 COMPOSE = '<dead_acute> <e> : "é" eacute\n<dead_acute> <dead_acute> : "´" acute\n'
@@ -110,7 +110,7 @@ NO_MODIFIERS = "Modifiers(shift: false, control: false, alt: false, logo: false)
 WITH_SHIFT = NO_MODIFIERS.replace("shift: false", "shift: true")
 WITH_CONTROL = NO_MODIFIERS.replace("control: false", "control: true")
 # What a program ends before it goes, by interface.
-ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
+ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewporter", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
          "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3", "wl_output", "wl_subsurface", "wl_shm_pool", "zxdg_exported_v2")
 # What `events` gives to the clipboard, and what a program may say it is.
 GIVEN = "é" * 100_000
@@ -313,6 +313,8 @@ class Compositor:
             self.objects[new] = "wl_registry"
             names = [it for it in (GLOBALS | MORE).items() if it[0] not in self.lacks]
             names += [DMABUF] if self.device is not None else []
+            # A second of a kind, of which a program that bound it too would leave one.
+            names += [it for it in names if it[0] in ("xdg_wm_base", "wp_viewporter")]
             self.registry = new
             for name, (interface, version) in enumerate(names):
                 self.send(new, 0, struct.pack("=I", name) + text(interface) + struct.pack("=I", version))
@@ -1281,14 +1283,24 @@ def play_dialogs(compositor, program, said):
         said.expect(f"FilesChosen {told}")
         tokens.add(token)
     expect(len(tokens) == 4, f"it asks by {tokens}")
+
+    def change_owner(old, new, sender=portal.BUS):
+        bus.signal("/org/freedesktop/DBus", portal.BUS, "NameOwnerChanged", "sss", portal.DESKTOP, old, new, sender=sender)
+
+    # Another program says that the desktop is gone, as only the bus itself can.
+    press(compositor, said, 2)
+    _, _, (_, _, given), _ = called(compositor, said)
+    change_owner(portal.OWNER, "", ":1.9")
+    bus.respond(f"/org/freedesktop/portal/desktop/request/1_42/{given['handle_token']}", 0, {"uris": ("as", ["file:///x"])})
+    said.expect('FilesChosen ["/x"]')
     # The desktop fails, and then it goes and comes back.
     press(compositor, said, 2)
     bus.fail(called(compositor, said)[3])
     said.expect("FilesChosen []")
     press(compositor, said, 2)
     bus.reply(called(compositor, said)[3], "o", "/a")
-    for old, new in (("", ":1.8"), (portal.OWNER, "")):
-        bus.signal("/org/freedesktop/DBus", portal.BUS, "NameOwnerChanged", "sss", portal.DESKTOP, old, new)
+    change_owner("", ":1.8")
+    change_owner(portal.OWNER, "")
     said.expect("FilesChosen []")
     expect(said.rest() == "", f"it says too:\n{said.rest()}")
     expect(sorted(bus.rules) == [
@@ -1425,9 +1437,17 @@ def play_text_input(compositor, program, said):
     expect(area(2) == ["enable", *shown], f"the text area is {compositor.areas}")
     say(composing("d", 0, 0))
     said.expect("Composing d Some(Caret(start: 0, end: 0))")
+    # A password is typed in a text area of its own, so nothing of it is taken for an address. 8 is a password, and 192 one that is
+    # neither shown nor learned from.
+    press(compositor, said, 13)
+    said.expect("Composing  None")
+    secret = [("content", 192, 8), *shown[1:]]
+    expect(area(4)[-1] and compositor.areas[2:] == [["disable"], ["enable", *secret]], f"the text area is {compositor.areas}")
+    say(composing("d", 0, 0))
+    said.expect("Composing d Some(Caret(start: 0, end: 0))")
     press(compositor, said, 8)
     said.expect("Composing  None")
-    expect(area(3) == ["disable"], f"the text area is {compositor.areas}")
+    expect(area(5) == ["disable"], f"the text area is {compositor.areas}")
     say((3, text("late")))
 
 
@@ -1809,6 +1829,12 @@ def play_two(compositor, program, said):
     said.expect("Touched 3 Down 1.0 1.0")
     key(E, 0)
     said.expect(told("Released"))
+    # The seat goes with files over the window.
+    drag_over(compositor, "text/uri-list")
+    said.expect("FilesOver 10.5 20.0")
+    seat = [*GLOBALS | MORE].index("wl_seat")
+    compositor.send(compositor.registry, 1, struct.pack("=I", seat))
+    said.expect("Focused false", "Touched 3 Cancelled 1.0 1.0", "FilesLeft")
     close(compositor, program)
     said.expect("CloseAsked")
     expect(said.rest() == "", f"it says too:\n{said.rest()}")

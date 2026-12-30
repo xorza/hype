@@ -27,6 +27,9 @@ impl Repeat {
     pub fn set_pace(self: &mut Self, per_second: i32, delay_ms: i32) {
         self.interval_ns = if per_second > 0 { 1_000_000_000 / u64.from(per_second) } else { 0 }
         self.delay_ns = if delay_ms > 0 { u64.from(delay_ms) * 1_000_000 } else { 0 }
+        if self.interval_ns == 0 {
+            self.held = None
+        }
     }
 
     pub fn press(self: &mut Self, key: u32, now_ns: u64) {
@@ -88,7 +91,9 @@ test "the last key down is the one that repeats, and none does at a pace of 0" {
     repeat.press(30, 0)
     repeat.press(31, 0)
     assert(repeat.take(600_000_000) == Some(31))
+    // One that is held already ends too.
     repeat.set_pace(0, 600)
+    assert(repeat.left_ns(0) == None)
     repeat.press(30, 0)
     assert(repeat.left_ns(0) == None)
 }

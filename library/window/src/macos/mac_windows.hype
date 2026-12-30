@@ -552,12 +552,16 @@ impl Windows for MacWindows {
         let state = self.state
         in_pool(|| unsafe {
             let heap = (*state).heap
+            let frame = (*state).window_mut(window)
+            // Many programs say it with each picture.
+            if &frame.text_area is Some(kept) && area is Some(area) && kept.is_of(area) {
+                return
+            }
             let area = match area {
                 Some(area) => KeptArea.new(heap, area),
                 None => None,
             }
             let is_on = area is Some(_)
-            let frame = (*state).window_mut(window)
             frame.text_area = area.move()
             let input = frame.input
             let of = &(*state).methods.view
