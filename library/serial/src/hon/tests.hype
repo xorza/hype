@@ -11,7 +11,7 @@ use core.vec.Vec
 use decode.Decode
 use encode.Encode
 use hon
-use json.value.Json
+use json.value.{Json, JsonNumber}
 use layout.Layout
 use name.Was
 use read_error.{ReadError, ReadErrorKind}
@@ -194,6 +194,21 @@ test "every number comes back" fn(heap: Heap) {
         "List([Null, Number(-1_0.5), Object([(key: \"a\", value: Bool(true))])])",
     ) catch error { panic("${error}") }
     is_text(heap, &json, "List([Null, Number(-10.5), Object([(key: \"a\", value: Bool(true))])])")
+}
+
+test "a number of JSON is written as `.hon` has it" fn(heap: Heap) {
+    for (text:, written:) in &[
+        (text: "1E5", written: "1e5"),
+        (text: "-1.50e+05", written: "-1.50e05"),
+        (text: "2E-7", written: "2e-7"),
+        (text: "12345678901234567890123", written: "12345678901234567890123"),
+    ] {
+        let number = JsonNumber.parse(heap, *text) else { panic("it is a number") }
+        let whole = hon.write(heap, &number, Layout.OneLine)
+        assert(whole.as_str() == *written)
+        let back: JsonNumber = hon.read(heap, whole.as_str()) catch error { panic("${error}") }
+        assert(back.as_str() == *written)
+    }
 }
 
 test "it reads what a person writes" fn(heap: Heap) {

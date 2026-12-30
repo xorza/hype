@@ -53,7 +53,7 @@ pub fn help_of(
         }
     }
     text.append("\n")
-    write_rows(&mut text, page, "Arguments", places.as_slice())
+    write_rows(heap, &mut text, page, "Arguments", places.as_slice())
     mut commands = Vec.new(heap)
     for command in shape.commands.iter() {
         if !command.told.is_hidden {
@@ -61,20 +61,20 @@ pub fn help_of(
             commands.push(Row(left: left.move(), help: command.told.help.as_str(), fallback: None))
         }
     }
-    write_rows(&mut text, page, "Commands", commands.as_slice())
+    write_rows(heap, &mut text, page, "Commands", commands.as_slice())
     mut own = options(heap, shape)
     own.push(Row(left: String.from(heap, "-h, --help"), help: "Print this text", fallback: None))
     if path.is_empty() {
         let left = String.from(heap, "    --version")
         own.push(Row(left: left.move(), help: "Print the version", fallback: None))
     }
-    write_rows(&mut text, page, "Options", own.as_slice())
+    write_rows(heap, &mut text, page, "Options", own.as_slice())
     // Those of what it is a command of stand beside its own.
     mut names = String.from(heap, about.name)
     for level in 0..path.len() {
         let above = root.below(&path[..level])
         let title = String.from(heap, "Options of ${names}")
-        write_rows(&mut text, page, title.as_str(), options(heap, above).as_slice())
+        write_rows(heap, &mut text, page, title.as_str(), options(heap, above).as_slice())
         names.append(" ${above.commands[path[level]].name}")
     }
     if path.is_empty() && !about.more.is_empty() {
@@ -129,7 +129,7 @@ impl Show for Usage {
 }
 
 /// Writes a table under `title`, or nothing where it has no row.
-fn write_rows(text: &mut String, page: Page, title: &Str, rows: &[Row]) {
+fn write_rows(heap: Heap, text: &mut String, page: Page, title: &Str, rows: &[Row]) {
     if rows.is_empty() {
         return
     }
@@ -159,8 +159,9 @@ fn write_rows(text: &mut String, page: Page, title: &Str, rows: &[Row]) {
             is_first = false
         }
         if row.fallback is Some(fallback) {
-            put_word(text, page, &mut at, start, "[default:", is_first)
-            text.append(" ${fallback}]")
+            // In one piece, as it is typed so.
+            let told = String.from(heap, "[default: ${fallback}]")
+            put_word(text, page, &mut at, start, told.as_str(), is_first)
         }
         text.append("\n")
     }

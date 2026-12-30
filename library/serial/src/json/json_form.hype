@@ -43,7 +43,7 @@ impl LogForm for JsonForm {
 @derive(Encode)
 struct Line { time: String, level: String, text: String, fields: LineFields }
 
-struct LineFields { heap: Heap, of: &dyn Fields }
+pub struct LineFields { pub heap: Heap, pub of: &dyn Fields }
 
 impl LineFields {
     /// Whether a field after the first `count` is called `name` too.
@@ -61,9 +61,15 @@ impl LineFields {
 impl Encode for LineFields {
     fn encode<S: Sink>(self: &Self, to: &mut S) {
         mut len = 0_usize
-        self.of.each(|_, _| len += 1)
-        to.map(len)
         mut at = 0_usize
+        self.of.each(|name, _| {
+            at += 1
+            if !self.has_after(at, name) {
+                len += 1
+            }
+        })
+        to.map(len)
+        at = 0
         self.of.each(|name, value| {
             at += 1
             if self.has_after(at, name) {

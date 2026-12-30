@@ -42,7 +42,7 @@ impl OldSource {
         plan: &Plan,
     ) -> OldSource from (bytes, schema, plan) {
         let heap = bytes.heap()
-        OldSource(bytes: bytes.move(), schema:, plan:, step: plan.root, open: Vec.new(heap))
+        OldSource(bytes: bytes.move(), schema:, plan:, step: 0, open: Vec.new(heap))
     }
 
     pub fn finish(self: &Self) -> Result<(), ReadError> {

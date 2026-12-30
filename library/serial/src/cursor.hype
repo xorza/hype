@@ -63,11 +63,14 @@ impl Cursor {
         loop {
             let rest = &self.text.as_bytes()[at..]
             at += rest.iter().position(|byte| !is_space(*byte)) else rest.len()
+            if self.rules == Rules.Json {
+                return at
+            }
             let rest = &self.text[at..]
             // A fourth slash makes a comment of what is documentation in Hype.
             let is_doc = rest.starts_with("//!") ||
                 rest.starts_with("///") && !rest.starts_with("////")
-            if self.rules == Rules.Json || !rest.starts_with("//") || is_doc {
+            if !rest.starts_with("//") || is_doc {
                 return at
             }
             let rest = rest.as_bytes()

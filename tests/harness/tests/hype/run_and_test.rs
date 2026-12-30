@@ -84,20 +84,65 @@ Package(
     dependencies: (std: Path("{repo}/library/std"), serial: Path("{repo}/library/serial")),
 )
 //- src/main.hype
-use core.alloc.Heap
+use core.alloc.{Alloc, Heap}
+use core.number.Parse
+use core.ordered_map.OrderedMap
+use core.panic.panic
+use core.vec.Vec
+use serial.encode
 use serial.encode.Encode
 use serial.lists.Lists
 use serial.saved
+use serial.shapes.{Shape, Shapes}
 use serial.sink.Sink
+use std.env.Env
 
-struct Color { red: u8 }
+/// A map from a number to a list, of which each `nth` but the first writes something else.
+struct Told { nth: usize }
 
-impl Encode for Color {
-    fn encode<S: Sink>(self: &Self, to: &mut S) { to.text("red") }
+impl Encode for Told {
+    fn encode<S: Sink>(self: &Self, to: &mut S) {
+        if self.nth == 1 {
+            to.text("red")
+            return
+        }
+        if self.nth == 2 {
+            return
+        }
+        to.map(if self.nth == 3 { 2 } else { 1 })
+        to.key()
+        to.byte(1)
+        if self.nth == 4 {
+            to.byte(2)
+        }
+        if self.nth == 5 {
+            to.key()
+        }
+        to.value()
+        to.list(if self.nth == 6 { 3 } else { 2 })
+        if self.nth == 7 {
+            to.bytes(&[1, 2, 3])
+        } else {
+            to.item()
+            to.byte(1)
+            to.item()
+            if self.nth != 8 {
+                to.byte(2)
+            }
+        }
+        to.list_end()
+        if self.nth != 9 {
+            to.map_end()
+        }
+    }
+
+    fn shape<A: Alloc>(to: &mut Shapes<A>) -> Shape { encode.shape_of<OrderedMap<u8, Vec<u8>>, A>(to) }
 }
 
-fn main(heap: Heap) {
-    saved.write(heap, &Color(red: 1), Lists.ByRows).drop()
+fn main{Env}(heap: Heap) {
+    let args = Env.args() catch _ { panic("they are UTF-8") }
+    let nth = usize.parse(args[1]) catch _ { panic("it is a number") }
+    saved.write(heap, &Told(nth:), Lists.ByRows).drop()
 }
 "#;
 
@@ -783,8 +828,27 @@ test "passes" { }
 #[ignore = "`cargo gate-self` runs it"]
 fn a_type_that_writes_what_it_does_not_tell_is_a_panic() {
     let program = Program::of_case("self/mistold", "mistold", MISTOLD);
-    let run = hype(&program.above, &["run", &program.name]);
-    assert_eq!((run.end, &*run.stdout), (End::Status(101), ""));
-    let told = "a type tells by its `shape` that it is a struct, and writes a text\n";
-    assert!(run.stderr.ends_with(told), "{}", run.stderr);
+    let kind = "a type tells by its `shape` that it is a map, and writes a text\n";
+    let left_out = "a type leaves out a value\n";
+    for (nth, told) in [
+        kind,
+        left_out,
+        "a type says that a value has 4 parts, and writes 2\n",
+        "a type writes a value where a part or an end has to come\n",
+        "in a map each key comes before its value\n",
+        "a type says that a value has 3 parts, and writes 2\n",
+        "a type says that a value has 2 parts, and writes 3\n",
+        left_out,
+        "a type starts a value that it does not end\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let nth = (nth + 1).to_string();
+        let run = hype(&program.above, &["run", &program.name, "--", &nth]);
+        assert_eq!((run.end, &*run.stdout), (End::Status(101), ""), "{nth}");
+        assert!(run.stderr.ends_with(told), "{nth}: {}", run.stderr);
+    }
+    let run = hype(&program.above, &["run", &program.name, "--", "0"]);
+    assert_eq!(run, gave(0, "", ""));
 }

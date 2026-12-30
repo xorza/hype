@@ -1,6 +1,6 @@
 //! Values that come from any format.
 
-use core.alloc.Alloc
+use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.cmp.{Eq, Ord, max, min}
 use core.deque.Deque
@@ -204,7 +204,7 @@ export trait Decode {
     }
 
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
-    fn where_missing() -> Option<Self> {
+    fn where_missing(_heap: Heap) -> Option<Self> {
         None
     }
 
@@ -257,7 +257,7 @@ fn fill<T: Decode, S: Source>(
 
 /// What the field `name` of a value that starts at `start` is where nothing was written of it.
 fn of_nothing<T: Decode, S: Source>(from: &S, start: usize, name: &Str) -> Result<T, ReadError> {
-    Ok(T.where_missing() else {
+    Ok(T.where_missing(from.heap()) else {
         fail ReadError.new(from.heap(), ReadErrorKind.Missing, start).in_field(from.heap(), name)
     })
 }
@@ -576,6 +576,10 @@ impl<T: Decode> Decode for Box<T> {
         Ok(Box.new(from.heap(), T.decode(from)?))
     }
 
+    fn where_missing(heap: Heap) -> Option<Self> {
+        Some(Box.new(heap, T.where_missing(heap)?))
+    }
+
     fn is_like_none() -> bool {
         T.is_like_none()
     }
@@ -600,7 +604,7 @@ impl<T: Decode> Decode for Option<T> {
         Ok(Some(value.move()))
     }
 
-    fn where_missing() -> Option<Self> {
+    fn where_missing(_heap: Heap) -> Option<Self> {
         Some(None)
     }
 

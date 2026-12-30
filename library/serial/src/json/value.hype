@@ -5,7 +5,6 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.number.Parse
 use core.ordered_map.OrderedMap
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use decode.Decode
@@ -63,7 +62,10 @@ impl JsonNumber {
 
     /// The nearest `f64`: infinite where it is past them all.
     export fn to_f64(self: &Self) -> f64 {
-        f64.parse(self.text.as_str()) catch _ { panic("a number of JSON is one of `f64`") }
+        f64.parse(self.text.as_str()) catch _ {
+            // It is past them all, as a number of JSON is written by the rules of one here.
+            if self.text.as_str().starts_with("-") { -1.0 / 0.0 } else { 1.0 / 0.0 }
+        }
     }
 }
 
@@ -121,7 +123,7 @@ impl Decode for Json {
         }
     }
 
-    fn where_missing() -> Option<Self> {
+    fn where_missing(_heap: Heap) -> Option<Self> {
         Some(Json.Null)
     }
 

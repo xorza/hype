@@ -1,0 +1,25 @@
+//! What a line of a log says of its own length.
+@when(test) module
+
+use core.alloc.Heap
+use core.panic.assert
+use json.json_form.LineFields
+use lists.Lists
+use packed
+use std.log.logged.{Fields, LogValue}
+
+struct Two { }
+
+impl Fields for Two {
+    fn each(self: &Self, give: &mut fn(&Str, &LogValue)) {
+        give("a", &LogValue.Bool(true))
+        give("b", &LogValue.Bool(false))
+        give("a", &LogValue.Bool(false))
+    }
+}
+
+test "the fields that are written are as many as it says" fn(heap: Heap) {
+    let bytes = packed.write(heap, &LineFields(heap:, of: &Two()), Lists.ByRows)
+    // Two entries: `b` and the second `a`, each a text and a byte.
+    assert(bytes.as_slice() == &[2, 1, 0x62, 0, 1, 0x61, 0])
+}

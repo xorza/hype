@@ -83,7 +83,7 @@ export trait Args {
                         None => comptime if f.has_default {
                             f.default
                         } else {
-                            panic("what a line has to hold is there")
+                            unset<f.type>(heap)
                         },
                     },
                 }
@@ -137,13 +137,18 @@ fn shown<T: Value>(heap: Heap, default: &T) -> Option<String> {
 /// Where the reading of a struct is in its parts.
 struct Parts { shape: &Shape, line: &Line, level: usize, at: usize }
 
-/// The value of the next part, or `None` where it is not given and its type does not say what that is.
+/// What a field with no default is that is not given.
+fn unset<T: Value>(heap: Heap) -> T {
+    T.unset(heap) else { panic("what a line has to hold is there") }
+}
+
+/// The value of the next part, or `None` where it is not given.
 fn field_of<T: Value>(heap: Heap, parts: &mut Parts) -> Result<Option<T>, UsageError> {
     let at = parts.at
     parts.at += 1
     let texts = parts.line.texts(heap, parts.level, at)
     if texts.is_empty() {
-        return Ok(T.unset(heap))
+        return Ok(None)
     }
     match T.read_all(heap, texts.as_slice()) {
         Ok(value) => Ok(Some(value.move())),

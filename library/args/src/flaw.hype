@@ -34,6 +34,7 @@ pub enum Flaw {
     AlwaysTrue(field: &Str),
     OneSub(field: &Str),
     PlaceBesideSub,
+    RestBesideSub,
     /// A command with several fields.
     NoStruct(command: &Str),
 }
@@ -70,6 +71,9 @@ impl Show for Flaw {
             .OneSub(field) => out.write("`${field}` is a second `Sub`"),
             .PlaceBesideSub => out.put(
                 "a struct with a `Sub` has no `Place`, as a word would be either",
+            ),
+            .RestBesideSub => out.put(
+                "a struct with a `Sub` has no `Rest`, as what follows `--` is the command's",
             ),
             .NoStruct(command) => out.write(
                 "`${command}` holds more than one struct, that of its arguments",
@@ -175,7 +179,10 @@ pub fn flaw_of_fields<T>() -> Option<Flaw> {
             return Flaw.NoArg(f.name)
         }
     }
-    if has_sub && has_place { Flaw.PlaceBesideSub } else { None }
+    if has_sub && has_place {
+        return Flaw.PlaceBesideSub
+    }
+    if has_sub && has_rest { Flaw.RestBesideSub } else { None }
 }
 
 /// The first of `T`, an enum.

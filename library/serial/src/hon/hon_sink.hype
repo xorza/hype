@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
+use core.iter.Iterator
 use core.mem.replace
 use core.string.String
 use layout.Layout
@@ -24,6 +25,21 @@ struct Quoted<T> { value: T }
 impl<T: Show> Show for Quoted<T> {
     fn show(self: &Self, out: &mut Writer) {
         out.show(&self.value)
+    }
+}
+
+/// A number of JSON, whose exponent `.hon` writes in one of the four ways that JSON has: `1E+5` is `1e5`.
+struct Digits { number: &Str }
+
+impl Show for Digits {
+    fn show(self: &Self, out: &mut Writer) {
+        for c in self.number.chars() {
+            match c {
+                '+' => { },
+                'E' => out.put("e"),
+                c => out.write("${c}"),
+            }
+        }
     }
 }
 
@@ -67,7 +83,7 @@ impl Sink for HonSink {
     }
 
     fn digits(self: &mut Self, number: &Str) {
-        self.page.number(number)
+        self.page.number(Digits(number:))
     }
 
     fn none(self: &mut Self) {

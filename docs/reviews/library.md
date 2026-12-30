@@ -280,21 +280,14 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 ## Changed
 
 - **What a watch knows of a folder is two options, the system's name for its watch and why it cannot be read**, and no enum of three states: a folder that was read once and is shut since has both.
+- **`-qh` of `args`, where nobody has a `-q`, is an error and no help**: what follows such a letter may be its value, as in `-chello`, and a program that prints its help tells a script that all went well. `-vvh` gives the help.
 
-## Batch 10: `serial`, `args`, `crypto`
+## Batch 10: `crypto`
 
-- [ ] **run** `args` `args.hype:145`: `level: Option<u32> = Some(3)` is `None` where it is not given, and the help says 3. The default first.
-- [ ] **run** `serial` `json/value.hype:64`: `to_f64` of `1e999` panics. Infinite with its sign, as its documentation says. The checks at `json_source.hype:445,454` can never fail, and go.
-- [ ] **run** `serial` `hon/hon_sink.hype:69`: `1E5` of JSON is written to `.hon` as it stands, and cannot be read back. Write `1e5`.
-- [ ] **read** `serial` `decode.hype:574`: a `Box<Option<T>>` that is left out does not come back. `where_missing` takes the heap.
-- [ ] **read** `serial` `saved/checked_sink.hype:145`: a hand-written `encode` with too few items, or two values for one, writes a file that nobody can read. Count at each end; `json_form.hype:63` says a wrong count today.
-- [ ] **read** `serial` `saved/plan.hype:16`: some 43 types in a chain make an older file unreadable. A list of what is to do, for a recursion.
-- [ ] **read** `args` `line.hype:321`: a `@Rest` beside a `@Sub` can never be filled. A `Flaw`. **read** `line.hype:205`: `-qh` gives no help. **read** `help.hype:161`: a default runs past the width.
 - [ ] **read** `crypto` `hash.hype:31`: `reset` leaves the last block, so an ended `Hmac` holds its secret. Wipe it, and the clones that a sum makes.
 - [ ] `crypto`: `Secret<T>` for each cipher, MAC and part of a key.
 - [ ] `crypto` `rsa.hype:136`: PKCS #1 takes the name of a hash, and PSS its type. The name for both. `ed25519.PublicKey` has no `Eq`, and `Shake` no `clone`. The README leaves two differences out.
 - [ ] `crypto` `chacha20.hype`: 16 KiB take 47 us, and 4.6 by AES. Try four blocks at a time.
-- [ ] `serial` `cursor.hype:61`: JSON is asked for comments up to six times a number. Return at once, and keep it if the benches of JSON move.
 - [ ] A test holds what `wipe` promises.
 
 ## Batch 11: `window`, `gpu` and `linear`

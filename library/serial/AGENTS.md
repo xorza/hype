@@ -57,7 +57,7 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 - **What may change is what no value is lost by**, and any other change is `OtherType` with the field and both kinds before a value is read, also where the list is empty. So a type that broke its files says so at the first of them.
 - **The rules are the same in both ways**, so an older program reads a newer file. A variant that it does not know is an error where a value is it, as nothing stands for one.
 - **A file of today is read as `packed` is**, since its schema is the very bytes of the type's own, which are computed as the program is compiled. For an older one the names are looked up once, ahead, and it is read in 1.4 times the time.
-- **A type tells its `shape` beside its `encode`**, and by itself where both are derived. Writing holds it to that, at 1.5 times the time of `packed`, and panics where it does otherwise: such a file could never be read.
+- **A type tells its `shape` beside its `encode`**, and by itself where both are derived. Writing holds it to that and to the lengths it says, at twice the time of `packed`, and panics where it does otherwise: such a file could never be read.
 - **The schema stands in each file or message.** Left out until a program needs it: a hash in its place for many short messages, as Avro has.
 - **A type that holds itself is known by `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html).
 - **The format may change, and an old file is then not read**, as [no version promises anything](../../docs/DESIGN.md#packages). `saved/first_version.hype` holds bytes written down, so a change is seen and not made by accident. That a program reads what an earlier form *of its own types* wrote is what the format is for, and stays.
@@ -66,7 +66,7 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 
 What it looks like is in [`docs/HON.md`](../../docs/HON.md), whose cases a [package of their own](../../tests/hon/src/cases.hype) goes over. A file of it is a value that the compiler's parser takes.
 
-- **`hon` is written by the rules of the language's own syntax**: a variant with one field has it without its name, `Potion(20)`, and one with none is its name. It is no program, as a `String` is made by a heap.
+- **`hon` is written by the rules of the language's own syntax**: a number of JSON with the one exponent it has, `1E+5` as `1e5`, a variant with one field has it without its name, `Potion(20)`, and one with none is its name. It is no program, as a `String` is made by a heap.
 - **An `Option` is its value or `None`**, so a field that becomes one breaks no file. No enum of a program has a variant `None`, which is the language's name.
 - **A map is a list of its entries, `[(key: "a", value: 1)]`**, as the language has no literal of a map and gives the entries of one so.
 - **A variant stands without its enum**, as `Show` writes it.

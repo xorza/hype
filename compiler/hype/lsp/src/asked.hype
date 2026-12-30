@@ -28,7 +28,7 @@ impl Decode for Given {
         Ok(Given.Here)
     }
 
-    fn where_missing() -> Option<Given> {
+    fn where_missing(_heap: Heap) -> Option<Given> {
         Some(Given.Missing)
     }
 }

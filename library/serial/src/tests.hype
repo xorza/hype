@@ -95,6 +95,9 @@ enum Event {
     Closed,
 }
 
+@derive(Decode, Encode, Eq)
+struct Boxed { @JsonOmit of: Box<Option<u8>> }
+
 pub fn save(heap: Heap) -> Save {
     let items = Vec.from(
         heap,
@@ -381,6 +384,18 @@ test "any JSON is a value, with every digit of its numbers" fn(heap: Heap) {
     for text in &["", "+1", ".5", "1.", "01", "inf", "1 2", "\"1\""] {
         assert(JsonNumber.parse(heap, *text) is None)
     }
+    // One that is past every `f64` is infinite, with its sign, and one that is too near to 0 is that.
+    let infinite = 1.0_f64 / 0.0
+    for (text:, value:) in &[
+        (text: "1e999", value: infinite),
+        (text: "-1E+999", value: -infinite),
+        (text: "1e-999", value: 0.0),
+        (text: "0e99999999999999999999", value: 0.0),
+        (text: "1.7976931348623157e308", value: 1.7976931348623157e308),
+    ] {
+        let number = JsonNumber.parse(heap, *text) else { panic("it is a number") }
+        assert(number.to_f64() == *value)
+    }
     // Where there may be nothing, a value of any shape is `null`.
     let twice: Result<Json, ReadError> = json.read(heap, "{\"a\":{\"b\":1,\"b\":1}}")
     let error = error_of(twice.move())
@@ -424,7 +439,9 @@ test "a variant is told by a member beside its fields" fn(heap: Heap) {
         "{\"type\":\"key_down\",\"key_code\":9,\"times\":null}",
     )
     is_json(heap, &Event.Closed, "{\"type\":\"closed\"}")
-    // What is left out is read as `None`.
+    // What is left out is read as `None`, in a box too.
+    is_json(heap, &Boxed(of: Box.new(heap, None)), "{}")
+    is_json(heap, &Boxed(of: Box.new(heap, Some(3))), "{\"of\":3}")
     is_json(heap, &Event.Text(from: None, text: Json.Null), "{\"type\":\"text\",\"text\":null}")
     is_json(
         heap,

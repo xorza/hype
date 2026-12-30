@@ -6,14 +6,15 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
+use core.panic.{assert, panic}
 use core.vec.Vec
 use form.Form
+use lists.Lists
+use packed.byte_source.ByteSource
 use read_error.{ReadError, ReadErrorKind}
 use saved.read_schema.ReadSchema
 use schema.Schema
-
-/// How many types lie in each other at the most.
-comptime DEPTH_MAX: usize = 128
+use shapes.Shapes
 
 /// How a value of an older type is read as one of a type of today.
 @derive(Copy)
@@ -48,8 +49,8 @@ pub struct Target {
     pub step: usize,
 }
 
-/// The steps from the types of a schema to those of another.
-pub struct Plan { steps: Vec<Step>, moves: Vec<Move>, pub root: usize }
+/// The steps from the types of a schema to those of another, that of the whole the first.
+pub struct Plan { steps: Vec<Step>, moves: Vec<Move> }
 
 /// The plan as it is made.
 struct Planner {
@@ -58,11 +59,32 @@ struct Planner {
     /// Where each type of `was` stands in what was read.
     places: &[usize],
     now: Schema,
-    steps: Vec<Step>,
     moves: Vec<Move>,
-    /// The step of each two types that may hold themselves.
+    /// What there is a step for, at the same place. Types may lie in each other as deep as they like, so each waits here for its step and
+    /// none is gone into. There are no more than the types of the one times those of the other.
+    planned: Vec<Planned>,
+    /// The place of each there.
     known: Map<Pair, usize>,
-    depth: usize,
+}
+
+/// Two types of which the one is read as the other.
+@derive(Copy)
+struct Planned {
+    pair: Pair,
+    /// The place of what they were found in first, for an error to name each field on the way to them.
+    held: Option<usize>,
+    found: Found,
+}
+
+/// What two types are in what holds them.
+@derive(Copy)
+enum Found {
+    /// The same value, as in an `Option`.
+    Itself,
+    /// An item of a list, or a part of a map.
+    Item,
+    /// The member of this place among those of today.
+    Member(at: usize),
 }
 
 @derive(Copy, Eq, Hash)
@@ -76,14 +98,17 @@ impl Plan {
             was: was.schema(),
             places: was.places(),
             now:,
-            steps: Vec.new(heap),
             moves: Vec.new(heap),
+            planned: Vec.new(heap),
             known: Map.new(heap),
-            depth: 0,
         )
-        let root = planner.pair(planner.was.root, now.root)?
-        let Planner(steps:, moves:, ..) = planner.move()
-        Ok(Plan(steps: steps.move(), moves: moves.move(), root:))
+        planner.step_of(Pair(was: planner.was.root, now: now.root), None, Found.Itself).drop()
+        mut steps = Vec.new(heap)
+        while steps.len() < planner.planned.len() {
+            steps.push(planner.step(steps.len())?)
+        }
+        let Planner(moves:, ..) = planner.move()
+        Ok(Plan(steps: steps.move(), moves: moves.move()))
     }
 
     pub fn step(self: &Self, at: usize) -> Step {
@@ -96,107 +121,93 @@ impl Plan {
 }
 
 impl Planner {
-    fn add(self: &mut Self, step: Step) -> usize {
-        self.steps.push(step)
-        self.steps.len() - 1
-    }
-
-    fn error(self: &Self, was: usize, kind: ReadErrorKind) -> ReadError {
-        ReadError.new(self.heap, kind, self.places[was])
-    }
-
-    /// The step from the type `was` to `now`.
-    fn pair(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
-        if self.depth == DEPTH_MAX {
-            fail self.error(was, ReadErrorKind.TooDeep)
+    /// The place of the step for `pair`, which `found` is of what `held` is the place of.
+    fn step_of(self: &mut Self, pair: Pair, held: Option<usize>, found: Found) -> usize {
+        if self.known.get(&pair) is Some(at) {
+            return *at
         }
-        self.depth += 1
-        let step = self.deeper(was, now)?
-        self.depth -= 1
-        Ok(step)
+        let at = self.planned.len()
+        self.planned.push(Planned(pair:, held:, found:))
+        self.known.insert(pair, at).drop()
+        at
     }
 
-    fn deeper(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
+    fn step(self: &mut Self, at: usize) -> Result<Step, ReadError> {
+        let Pair(was:, now:) = self.planned[at].pair
         let from = self.was.nodes[was]
         let to = self.now.nodes[now]
-        match (from:, to:) {
-            (from: .Maybe(a), to: .Maybe(b)) => {
-                let of = self.pair(a, b)?
-                Ok(self.add(Step.Maybe(of)))
-            },
-            (from: _, to: .Maybe(b)) => {
-                let of = self.pair(was, b)?
-                Ok(self.add(Step.Always(of)))
-            },
-            (from: .Plain(a), to: .Plain(b)) if a.fits(b) => Ok(self.add(Step.Plain(a))),
-            (from: .List(a), to: .List(b)) => {
-                let of = self.item(a, b)?
-                Ok(self.add(Step.List(of)))
-            },
-            (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other => {
-                let of = self.item(a, b)?
-                Ok(self.add(Step.Row(of:, len:)))
-            },
-            (from: .Map(key: a, value: c), to: .Map(key: b, value: d)) => {
-                let key = self.item(a, b)?
-                let value = self.item(c, d)?
-                Ok(self.add(Step.Map(key:, value:)))
-            },
-            (from: .Fields(start: a, len: n), to: .Fields(start: b, len: m)) |
-            (from: .Variants(start: a, len: n), to: .Variants(start: b, len: m)) => {
-                let pair = Pair(was:, now:)
-                if self.known.get(&pair) is Some(step) {
-                    return Ok(*step)
-                }
-                let start = self.moves.len()
-                let step = self.add(
-                    if to is .Fields(..) {
-                        Step.Fields(start:, len: n)
-                    } else {
-                        Step.Variants(start:, len: n)
-                    },
-                )
-                self.known.insert(pair, step).drop()
-                self.members(a, n, b, m)?
-                Ok(step)
-            },
-            _ => {
-                fail self.error(was, ReadErrorKind.OtherType(was: from.form(), now: to.form()))
-            },
+        let held = Some(at)
+        Ok(match (from:, to:) {
+            (from: .Maybe(a), to: .Maybe(b)) => Step.Maybe(
+                self.step_of(Pair(was: a, now: b), held, Found.Itself),
+            ),
+            (from: _, to: .Maybe(b)) => Step.Always(
+                self.step_of(Pair(was:, now: b), held, Found.Itself),
+            ),
+            (from: .Plain(a), to: .Plain(b)) if a.fits(b) => Step.Plain(a),
+            (from: .List(a), to: .List(b)) => Step.List(
+                self.step_of(Pair(was: a, now: b), held, Found.Item),
+            ),
+            (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other => Step.Row(
+                of: self.step_of(Pair(was: a, now: b), held, Found.Item),
+                len:,
+            ),
+            (from: .Map(key: a, value: c), to: .Map(key: b, value: d)) => Step.Map(
+                key: self.step_of(Pair(was: a, now: b), held, Found.Item),
+                value: self.step_of(Pair(was: c, now: d), held, Found.Item),
+            ),
+            (from: .Fields(start: a, len:), to: .Fields(start: b, len: count)) => Step.Fields(
+                start: self.members(at, a, len, b, count),
+                len:,
+            ),
+            (from: .Variants(start: a, len:), to: .Variants(start: b, len: count)) => Step.Variants(
+                start: self.members(at, a, len, b, count),
+                len:,
+            ),
+            _ => { fail self.other_type(at, from.form(), to.form()) },
+        })
+    }
+
+    fn other_type(self: &Self, at: usize, was: Form, now: Form) -> ReadError {
+        mut planned = self.planned[at]
+        let kind = ReadErrorKind.OtherType(was:, now:)
+        mut error = ReadError.new(self.heap, kind, self.places[planned.pair.was])
+        loop {
+            match planned.found {
+                .Itself => { },
+                .Item => error = error.move().in_field(self.heap, "[]"),
+                .Member(at) => {
+                    error = error.move().in_field(self.heap, self.now.members[at].name)
+                },
+            }
+            planned = self.planned[planned.held else { return error.move() }]
         }
     }
 
-    fn item(self: &mut Self, was: usize, now: usize) -> Result<usize, ReadError> {
-        self.pair(was, now) catch error { fail error.in_field(self.heap, "[]") }
-    }
-
-    /// Adds a move for each of the `count` members that were there, from `was` on, to one of the `len` from `now` on.
+    /// Adds a move for each of the `len` members that were there, from `was` on, to one of the `count` from `now` on, and says where they
+    /// start. `at` is the place of what holds them.
     fn members(
         self: &mut Self,
+        at: usize,
         was: usize,
-        count: usize,
-        now: usize,
         len: usize,
-    ) -> Result<(), ReadError> {
+        now: usize,
+        count: usize,
+    ) -> usize {
         let start = self.moves.len()
-        for member in &self.was.members[was..was + count] {
+        for member in &self.was.members[was..was + len] {
             self.moves.push(Move(was: member.of.at, to: None))
         }
-        for place in 0..len {
+        for place in 0..count {
             let member = self.now.members[now + place]
-            let found = self.found(was, count, member.name) else {
-                match self.found(was, count, member.was) {
-                    Some(at) => at,
-                    None => { continue },
-                }
+            let found = self.found(was, len, member.name) else {
+                self.found(was, len, member.was) else { continue }
             }
-            let of = self.was.members[was + found].of.at
-            let step = self.pair(of, member.of.at) catch error {
-                fail error.in_field(self.heap, member.name)
-            }
+            let pair = Pair(was: self.was.members[was + found].of.at, now: member.of.at)
+            let step = self.step_of(pair, Some(at), Found.Member(now + place))
             self.moves[start + found].to = Some(Target(place:, step:))
         }
-        Ok(())
+        start
     }
 
     /// The place of the member `name` among those that were there. None was there without a name.
@@ -211,4 +222,34 @@ impl Planner {
         }
         None
     }
+}
+
+test "types may lie in each other as deep as they like" fn(heap: Heap) {
+    // A `u8` in 1,000 lists, each of which the type of today may leave out.
+    mut was = Shapes.new(heap)
+    mut now = Shapes.new(heap)
+    mut old = was.plain(Form.Unsigned(8))
+    mut new = now.plain(Form.Unsigned(16))
+    for _ in 0..1_000_u32 {
+        old = was.list(old)
+        let list = now.list(new)
+        new = now.maybe(list)
+    }
+    let bytes = was.schema(old).bytes(heap)
+    let read = ReadSchema.read(
+        ByteSource.new(heap, bytes.as_slice(), 0, Lists.ByRows),
+    ) catch error { panic("${error}") }
+    let plan = Plan.new(heap, &read, now.schema(new)) catch error { panic("${error}") }
+    mut at = 0_usize
+    for _ in 0..1_000_u32 {
+        let list = match plan.step(at) {
+            .Always(of) => of,
+            _ => panic("it may be left out now"),
+        }
+        at = match plan.step(list) {
+            .List(of) => of,
+            _ => panic("it is a list"),
+        }
+    }
+    assert(plan.step(at) is .Plain(.Unsigned(8)))
 }

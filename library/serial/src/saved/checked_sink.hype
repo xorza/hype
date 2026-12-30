@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.marker.Copy
+use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use form.Form
@@ -11,18 +12,25 @@ use packed.byte_sink.ByteSink
 use schema.{Node, Schema}
 use sink.{Sink, VariantHead}
 
-/// Writes the bytes that `packed` does. A type that writes itself otherwise than its `shape` says is a panic, as nobody could read it.
+/// Writes the bytes that `packed` does. A type that writes itself otherwise than its `shape` says, or fewer parts than it says it has, is a
+/// panic, as nobody could read it.
 pub struct CheckedSink {
     bytes: ByteSink,
     schema: Schema,
-    /// The type of the value that is next.
-    node: usize,
+    /// The type of the value that has to come now, and `None` where a part or an end does.
+    due: Option<usize>,
     /// What is open, the outermost first.
     open: Vec<Open>,
 }
 
 @derive(Copy)
-struct Open { node: usize, next: usize }
+struct Open {
+    node: usize,
+    /// How many parts it says it has. A key and its value are two.
+    len: usize,
+    /// How many were written.
+    count: usize,
+}
 
 impl CheckedSink {
     /// Writes after what is in `out`, `stated` first, which is `schema` as bytes.
@@ -36,148 +44,195 @@ impl CheckedSink {
         mut bytes = ByteSink.new(heap, out.move(), lists)
         bytes.unsigned(u64.from(stated.len()))
         bytes.bytes(stated)
-        CheckedSink(bytes: bytes.move(), schema:, node: schema.root, open: Vec.new(heap))
+        CheckedSink(bytes: bytes.move(), schema:, due: Some(schema.root), open: Vec.new(heap))
     }
 
     pub fn finish(self: Self) -> Vec<u8> {
+        self.hold_written()
+        if !self.open.is_empty() {
+            panic("a type starts a value that it does not end")
+        }
         let CheckedSink(bytes:, ..) = self.move()
         bytes.move().finish()
     }
 
-    fn next(self: &Self) -> Node {
-        self.schema.nodes[self.node]
-    }
-
-    fn wrong(self: &Self, found: Form) -> Never {
-        panic("a type tells by its `shape` that it is ${self.next().form()}, and writes ${found}")
-    }
-
-    fn is_plain(self: &Self, form: Form) {
-        if self.next() != Node.Plain(form) {
-            self.wrong(form)
+    fn hold_written(self: &Self) {
+        if self.due is Some(_) {
+            panic("a type leaves out a value")
         }
     }
 
-    fn start(self: &mut Self) {
-        self.open.push(Open(node: self.node, next: 0))
+    /// The type of the value that is written now.
+    fn next(self: &mut Self) -> usize {
+        replace(&mut self.due, None) else {
+            panic("a type writes a value where a part or an end has to come")
+        }
     }
 
-    /// What is open last.
-    fn last(self: &mut Self) -> &mut Open {
-        self.open.last_mut() else { panic("a part comes after a start") }
+    fn wrong(self: &Self, node: usize, found: Form) -> Never {
+        let told = self.schema.nodes[node].form()
+        panic("a type tells by its `shape` that it is ${told}, and writes ${found}")
+    }
+
+    fn plain(self: &mut Self, form: Form) {
+        let node = self.next()
+        self.hold(node, form)
+    }
+
+    fn hold(self: &Self, node: usize, form: Form) {
+        if self.schema.nodes[node] != Node.Plain(form) {
+            self.wrong(node, form)
+        }
+    }
+
+    fn start(self: &mut Self, node: usize, len: usize) {
+        self.open.push(Open(node:, len:, count: 0))
+    }
+
+    /// Of what is open last `count` parts come now. Gives it as it was before them.
+    fn parts(self: &mut Self, count: usize) -> Open {
+        self.hold_written()
+        let open = self.open.last_mut() else { panic("a part comes after a start") }
+        let before = *open
+        open.count += count
+        before
+    }
+
+    /// The type of the items of the list that is open last, of which `count` come now.
+    fn items(self: &mut Self, count: usize) -> usize {
+        match self.schema.nodes[self.parts(count).node] {
+            .List(of) | .Row(of:, ..) => of,
+            _ => panic("an item stands in a list"),
+        }
+    }
+
+    /// The types of a key and of a value of the map that is open last, of which one comes now.
+    fn entry(self: &mut Self, is_key: bool) -> (key: usize, value: usize) {
+        let open = self.parts(1)
+        match self.schema.nodes[open.node] {
+            .Map(key:, value:) if (open.count % 2 == 0) == is_key => (key:, value:),
+            _ => panic("in a map each key comes before its value"),
+        }
     }
 
     fn end(self: &mut Self) {
-        self.open.pop().drop()
+        self.hold_written()
+        let open = self.open.pop() else { panic("an end comes after a start") }
+        if open.count != open.len {
+            panic("a type says that a value has ${open.len} parts, and writes ${open.count}")
+        }
     }
 }
 
 impl Sink for CheckedSink {
     fn boolean(self: &mut Self, value: bool) {
-        self.is_plain(Form.Bool)
+        self.plain(Form.Bool)
         self.bytes.boolean(value)
     }
 
     fn byte(self: &mut Self, value: u8) {
-        self.is_plain(Form.Unsigned(8))
+        self.plain(Form.Unsigned(8))
         self.bytes.byte(value)
     }
 
     /// Of any width but that of a byte, as each is written alike.
     fn unsigned(self: &mut Self, value: u64) {
-        match self.next() {
-            .Plain(.Unsigned(16 | 32 | 64)) => { },
-            _ => self.wrong(Form.Unsigned(64)),
+        let node = self.next()
+        if !(self.schema.nodes[node] is .Plain(.Unsigned(16 | 32 | 64))) {
+            self.wrong(node, Form.Unsigned(64))
         }
         self.bytes.unsigned(value)
     }
 
     fn signed(self: &mut Self, value: i64) {
-        match self.next() {
-            .Plain(.Signed(16 | 32 | 64)) => { },
-            _ => self.wrong(Form.Signed(64)),
+        let node = self.next()
+        if !(self.schema.nodes[node] is .Plain(.Signed(16 | 32 | 64))) {
+            self.wrong(node, Form.Signed(64))
         }
         self.bytes.signed(value)
     }
 
     fn signed_byte(self: &mut Self, value: i8) {
-        self.is_plain(Form.Signed(8))
+        self.plain(Form.Signed(8))
         self.bytes.signed_byte(value)
     }
 
     fn float32(self: &mut Self, value: f32) {
-        self.is_plain(Form.Float(32))
+        self.plain(Form.Float(32))
         self.bytes.float32(value)
     }
 
     fn float64(self: &mut Self, value: f64) {
-        self.is_plain(Form.Float(64))
+        self.plain(Form.Float(64))
         self.bytes.float64(value)
     }
 
     fn character(self: &mut Self, value: char) {
-        self.is_plain(Form.Char)
+        self.plain(Form.Char)
         self.bytes.character(value)
     }
 
     fn text(self: &mut Self, value: &Str) {
-        self.is_plain(Form.Text)
+        self.plain(Form.Text)
         self.bytes.text(value)
     }
 
     fn none(self: &mut Self) {
-        if !(self.next() is .Maybe(_)) {
-            self.wrong(Form.Maybe)
+        let node = self.next()
+        if !(self.schema.nodes[node] is .Maybe(_)) {
+            self.wrong(node, Form.Maybe)
         }
         self.bytes.none()
     }
 
     fn some(self: &mut Self) {
         let node = self.next()
-        if node is .Maybe(of) {
-            self.node = of
+        if self.schema.nodes[node] is .Maybe(of) {
+            self.due = Some(of)
         } else {
-            self.wrong(Form.Maybe)
+            self.wrong(node, Form.Maybe)
         }
         self.bytes.some()
     }
 
     fn list(self: &mut Self, len: usize) {
-        if !(self.next() is .List(_)) {
-            self.wrong(Form.List)
+        let node = self.next()
+        if !(self.schema.nodes[node] is .List(_)) {
+            self.wrong(node, Form.List)
         }
-        self.start()
+        self.start(node, len)
         self.bytes.list(len)
     }
 
     fn array(self: &mut Self, len: usize) {
-        if self.next().form() != Form.Row(len) {
-            self.wrong(Form.Row(len))
+        let node = self.next()
+        if self.schema.nodes[node].form() != Form.Row(len) {
+            self.wrong(node, Form.Row(len))
         }
-        self.start()
+        self.start(node, len)
         self.bytes.array(len)
     }
 
     fn item(self: &mut Self) {
-        self.node = self.item_node()
+        self.due = Some(self.items(1))
         self.bytes.item()
     }
 
     fn bytes(self: &mut Self, items: &[u8]) {
-        self.node = self.item_node()
-        self.is_plain(Form.Unsigned(8))
+        let node = self.items(items.len())
+        self.hold(node, Form.Unsigned(8))
         self.bytes.bytes(items)
     }
 
     fn floats32(self: &mut Self, items: &[f32]) {
-        self.node = self.item_node()
-        self.is_plain(Form.Float(32))
+        let node = self.items(items.len())
+        self.hold(node, Form.Float(32))
         self.bytes.floats32(items)
     }
 
     fn floats64(self: &mut Self, items: &[f64]) {
-        self.node = self.item_node()
-        self.is_plain(Form.Float(64))
+        let node = self.items(items.len())
+        self.hold(node, Form.Float(64))
         self.bytes.floats64(items)
     }
 
@@ -187,24 +242,21 @@ impl Sink for CheckedSink {
     }
 
     fn map(self: &mut Self, len: usize) {
-        if !(self.next() is .Map(..)) {
-            self.wrong(Form.Map)
+        let node = self.next()
+        if !(self.schema.nodes[node] is .Map(..)) {
+            self.wrong(node, Form.Map)
         }
-        self.start()
+        self.start(node, 2 * len)
         self.bytes.map(len)
     }
 
     fn key(self: &mut Self) {
-        if self.schema.nodes[self.last().node] is .Map(key:, ..) {
-            self.node = key
-        }
+        self.due = Some(self.entry(true).key)
         self.bytes.key()
     }
 
     fn value(self: &mut Self) {
-        if self.schema.nodes[self.last().node] is .Map(value:, ..) {
-            self.node = value
-        }
+        self.due = Some(self.entry(false).value)
         self.bytes.value()
     }
 
@@ -214,21 +266,19 @@ impl Sink for CheckedSink {
     }
 
     fn fields(self: &mut Self, name: &Str, count: usize) {
-        match self.next() {
+        let node = self.next()
+        match self.schema.nodes[node] {
             .Fields(len:, ..) if len == count => { },
-            _ => self.wrong(Form.Struct),
+            _ => self.wrong(node, Form.Struct),
         }
-        self.start()
+        self.start(node, count)
         self.bytes.fields(name, count)
     }
 
     fn field(self: &mut Self, name: &Name) {
-        let last = self.last()
-        let nth = last.next
-        last.next += 1
-        let node = self.schema.nodes[last.node]
-        if node is .Fields(start:, len:) && nth < len {
-            self.node = self.schema.members[start + nth].of.at
+        let open = self.parts(1)
+        if self.schema.nodes[open.node] is .Fields(start:, len:) && open.count < len {
+            self.due = Some(self.schema.members[start + open.count].of.at)
         } else {
             panic("a type writes the field `${name.own}`, which its `shape` does not tell")
         }
@@ -242,27 +292,16 @@ impl Sink for CheckedSink {
 
     fn variant(self: &mut Self, head: &VariantHead) {
         let node = self.next()
-        if node is .Variants(start:, len:) && head.index < len {
-            self.node = self.schema.members[start + head.index].of.at
+        if self.schema.nodes[node] is .Variants(start:, len:) && head.index < len {
+            self.start(self.schema.members[start + head.index].of.at, head.count)
         } else {
-            self.wrong(Form.Enum)
+            self.wrong(node, Form.Enum)
         }
-        self.start()
         self.bytes.variant(head)
     }
 
     fn variant_end(self: &mut Self, head: &VariantHead) {
         self.end()
         self.bytes.variant_end(head)
-    }
-}
-
-impl CheckedSink {
-    /// The type of the items of the list that is open last.
-    fn item_node(self: &mut Self) -> usize {
-        match self.schema.nodes[self.last().node] {
-            .List(of) | .Row(of:, ..) => of,
-            _ => panic("an item stands in a list"),
-        }
     }
 }

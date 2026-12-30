@@ -196,6 +196,8 @@ impl Reading {
     /// `-j 8`, `-j8`, `-j=8` or `-abc`: `arg` is all of it.
     fn take_letters(self: &mut Self, root: &Shape, arg: &Str) -> Result<Step, UsageError> {
         mut at = 1_usize
+        // As of a line: `-vvh` asks for help, though `-v` is given twice.
+        mut wrong: Option<UsageError> = None
         while at < arg.len() {
             let letter = letter_at(arg, at)
             at += letter.len()
@@ -203,7 +205,13 @@ impl Reading {
                 return Step.Help
             }
             let (level:, part: nth) = self.short(root, letter) else {
-                fail UsageError.UnknownOption(option: self.own("-${letter}"), nearest: None)
+                // What follows may be its value, and says nothing.
+                if wrong is None {
+                    wrong = Some(
+                        UsageError.UnknownOption(option: self.own("-${letter}"), nearest: None),
+                    )
+                }
+                break
             }
             let part = &root.below(&self.line.commands[..level]).parts[nth]
             let start = if arg[at..].starts_with('=') {
@@ -213,12 +221,16 @@ impl Reading {
             } else {
                 Some(at)
             }
-            self.take_option(level, nth, part, start)?
+            self.take_option(level, nth, part, start) catch error {
+                if wrong is None {
+                    wrong = Some(error.move())
+                }
+            }
             if start is Some(_) {
                 break
             }
         }
-        Step.More
+        if wrong.move() is Some(error) { fail error.move() } else { Step.More }
     }
 
     fn short(self: &Self, root: &Shape, letter: &Str) -> Option<(level: usize, part: usize)> {

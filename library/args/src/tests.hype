@@ -191,6 +191,9 @@ test "a line that is wrong says why" fn(heap: Heap) {
         Case(args: &["--times", "0"], says: "`--times` takes a number from 1 on, not `0`"),
         Case(args: &["--jobs", "1", "-j2"], says: "`--jobs` is given twice"),
         Case(args: &["-vv"], says: "`--verbose` is given twice"),
+        Case(args: &["-vvq"], says: "`--verbose` is given twice"),
+        // What follows a letter that nobody has may be its value.
+        Case(args: &["-qh"], says: "no option `-q`"),
         Case(args: &["a", "b"], says: "one argument too many: `b`"),
         Case(args: &["a", "--", "b"], says: "one argument too many: `b`"),
         // The first on the line.
@@ -338,12 +341,13 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
               --from <path>  The folder to begin in
 
     "
-    let of_all: Array<&[&Str], 7> = [
+    let of_all: Array<&[&Str], 8> = [
         &["--help"],
         &["-h"],
         &["help"],
         &["--quiet", "--help"],
         &["-vh"],
+        &["-vvh"],
         &["--from", "--help"],
         &["tset", "-h"],
     ]
@@ -399,6 +403,41 @@ test "the help is told whatever else is wrong" fn(heap: Heap) {
 
     "
     assert(read<Copy2>(heap, &["-h"]).as_str() == copies)
+}
+
+@derive(Args, Show)
+struct Defaults {
+    @Arg(help: "How much it says") level: Option<u32> = Some(3),
+    @Arg(help: "How often it asks again before it gives them up", value: "count") tries: u32 = 1000,
+    @Arg(help: "") bare: u32 = 1,
+}
+
+test "what is not given is its default, and the help says which" fn(heap: Heap) {
+    for case in &[
+        Case(args: &[], says: "Defaults(level: Some(3), tries: 1000, bare: 1)"),
+        Case(
+            args: &["--level", "4", "--bare=2"],
+            says: "Defaults(level: Some(4), tries: 1000, bare: 2)",
+        ),
+    ] {
+        assert(read<Defaults>(heap, case.args).as_str() == case.says)
+    }
+    // `[default:` alone would end at the column 80.
+    assert(read<Defaults>(heap, &["-h"]).as_str() == "
+        tool 1.2.0
+        Tests things
+
+        Usage: tool [options]
+
+        Options:
+              --level <level>  How much it says [default: 3]
+              --tries <count>  How often it asks again before it gives them up
+                               [default: 1000]
+              --bare <bare>    [default: 1]
+          -h, --help           Print this text
+              --version        Print the version
+
+    ")
 }
 
 test "the version is told as the help is" fn(heap: Heap) {
@@ -593,6 +632,7 @@ struct NoVec { @Rest @Arg(help: "") a: Option<String> }
 struct AlwaysTrue { @Arg(help: "") a: bool = true }
 struct OneSub { @Sub a: Command, @Sub b: Command }
 struct PlaceBesideSub { @Place @Arg(help: "") a: String, @Sub b: Command }
+struct RestBesideSub { @Rest @Arg(help: "") a: Vec<String>, @Sub b: Command }
 /// A place may have the name of the library's options.
 struct Well {
     @Place @Arg(help: "") help: i32,
@@ -665,6 +705,11 @@ test "what no line can fill is found" fn(heap: Heap) {
         (
             found: flaw_of_fields<PlaceBesideSub>(),
             says: "Some(a struct with a `Sub` has no `Place`, as a word would be either)",
+        ),
+        (
+            found: flaw_of_fields<RestBesideSub>(),
+            says:
+                "Some(a struct with a `Sub` has no `Rest`, as what follows `--` is the command's)",
         ),
         (found: flaw_of_variants<NoCommandArg>(), says: "Some(`B` has no `Arg`)"),
         (

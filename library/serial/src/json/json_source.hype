@@ -445,7 +445,7 @@ impl Source for JsonSource {
         let value = f32.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
             fail self.past_range(start)
         }
-        if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
+        Ok(value)
     }
 
     fn float64(self: &mut Self) -> Result<f64, ReadError> {
@@ -454,7 +454,7 @@ impl Source for JsonSource {
         let value = f64.parse(&self.cursor.text[start..self.cursor.at]) catch _ {
             fail self.past_range(start)
         }
-        if value - value == 0.0 { Ok(value) } else { fail self.past_range(start) }
+        Ok(value)
     }
 
     fn character(self: &mut Self) -> Result<char, ReadError> {

@@ -55,7 +55,7 @@ export trait Value {
         Times.Once
     }
 
-    /// What a field is that is not given.
+    /// What a field is that is not given and has no default.
     fn unset(_heap: Heap) -> Option<Self> {
         None
     }
