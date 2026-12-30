@@ -91,8 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- `compiler/hype/driver`: `build --output out`, where `out` is a folder, fails and leaves `out.debug`.
-- Both drivers: `--help` and `--version` that cannot be written end with status 1 and no word.
 - `compiler/hype/packages`: on Windows a path is shown as it was typed, so `check .\a` tells of `.\a\src/main.hype`.
 
 ## Wrong today, whatever is decided

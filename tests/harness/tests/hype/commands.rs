@@ -1,6 +1,7 @@
 //! Command lines: what is asked, where what is built is written, how a package and a workspace are found and
 //! loaded, and what is told of one that is wrong.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -279,6 +280,12 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
         #[cfg(unix)]
         modes_and_pipes(asked, &above, target);
 
+        let names = || {
+            let entries = fs::read_dir(&above).unwrap();
+            let names: BTreeSet<_> = entries.map(|it| it.unwrap().file_name()).collect();
+            names
+        };
+        let before = names();
         for (path, reason) in [
             ("pong", "the file exists already"),
             ("", "not a valid path"),
@@ -292,6 +299,8 @@ fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
             );
             assert_eq!(run, gave(1, "", &format!("{path}: error: {reason}\n")));
         }
+        // Nor is the debugger's file there of what is not.
+        assert_eq!(names(), before, "{target}");
     }
 
     // A target with no backend yet is one, and says so.

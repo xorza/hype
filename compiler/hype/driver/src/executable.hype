@@ -24,6 +24,7 @@ use packages.listed_fs.ListedFs
 use packages.package_graph.PackageGraph
 use packages.reader.Reader
 use packages.whole_file
+use packages.whole_file.{NewFile, Unwritten}
 use sema.drive
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
@@ -89,8 +90,8 @@ impl RunError {
     }
 }
 
-/// Compiles the program from `entry` and writes its executable to `output`, and before it what a
-/// debugger reads, beside it.
+/// Compiles the program from `entry` and writes its executable to `output`, and beside it what a
+/// debugger reads.
 pub fn write{Clock, Fs, Metrics, Threads}(
     heap: Heap,
     program: &Program,
@@ -109,19 +110,21 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     let linked = linked(heap, program, entry, name, verify, forms)?
     Metrics.begin(Stage.Write)
     let Linked(executable: bytes, debug: debug_bytes, debug_path:, ..) = linked.move()
-    let debug = path.join(heap, path.parent(output) else "", debug_path.as_str())
-    let folder = path.parent(debug.as_str()) else ""
-    output_of(heap, folder, Fs.make_folders(folder))?
-    let written = whole_file.write{Clock, Fs}(
-        heap,
-        debug.as_str(),
-        debug_bytes.as_slice(),
-        OpenMode.Write,
-    )
-    let debug = output_of(heap, debug.as_str(), written)?
-    // Another run may start the one that is there.
-    let written = whole_file.write{Clock, Fs}(heap, output, bytes.as_slice(), OpenMode.WriteProgram)
-    let executable = output_of(heap, output, written)?
+    let files = [
+        // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
+        // that runs, the debugger's file stays that of the program which is there.
+        NewFile(path: String.from(heap, output), bytes: bytes.move(), mode: OpenMode.WriteProgram),
+        NewFile(
+            path: path.join(heap, path.parent(output) else "", debug_path.as_str()),
+            bytes: debug_bytes.move(),
+            mode: OpenMode.Write,
+        ),
+    ]
+    let written = whole_file.write_together{Clock, Fs}(heap, files.as_slice()) catch error {
+        let Unwritten(path:, cause:, ..) = error.move()
+        fail BuildError.Output(path: path.move(), cause:)
+    }
+    let (executable:, debug:) = (executable: written[0], debug: written[1])
     let files = BuiltFiles.new(executable, debug_path.move(), debug)
     Ok(BuiltProgram.new(String.from(heap, output), files.move()))
 }
@@ -170,13 +173,6 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
             fail RunError.Ended(ended)
         },
         Err(cause) => fail RunError.Start(program: String.from(heap, program), cause: cause.move()),
-    }
-}
-
-fn output_of<T>(heap: Heap, path: &Str, result: Result<T, IoError>) -> Result<T, BuildError> {
-    match result.move() {
-        Ok(value) => Ok(value.move()),
-        Err(cause) => fail BuildError.Output(path: String.from(heap, path), cause: cause.move()),
     }
 }
 

@@ -3,10 +3,12 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
-use core.panic.assert
+use core.iter.Iterator
+use core.panic.{assert, panic}
 use core.path.{join, name, parent}
 use core.string.String
 use core.sync.Atomic
+use core.vec.Vec
 use std.clock.{Clock, Instant}
 use std.fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use std.random.{Random, SeededRandom}
@@ -34,6 +36,59 @@ export fn write{Clock, Fs}(
     // What stays is no more than room taken, under a name that no package has.
     Fs.remove_all(heap, scratch.as_str()).drop()
     written.move()
+}
+
+/// A file to be written whole, in a folder that is made where it is missing.
+export struct NewFile { export path: String, export bytes: Vec<u8>, export mode: OpenMode }
+
+/// Which file or folder is not written, and why.
+export struct Unwritten { export path: String, export cause: IoError }
+
+/// Writes files that belong together, and gives what each is: all of them first beside the first one, and only then is each
+/// moved to its path, in their order. So one that cannot be written leaves each as it was, and one that cannot be moved
+/// those after it.
+export fn write_together{Clock, Fs}(
+    heap: Heap,
+    files: &[NewFile],
+) -> Result<Vec<FileInfo>, Unwritten> {
+    let folder = parent(files[0].path.as_str()) else ""
+    of(heap, folder, Fs.make_folders(folder))?
+    let scratch = of(heap, folder, make_scratch(heap, folder))?
+    let written = put_together(heap, scratch.as_str(), files)
+    Fs.remove_all(heap, scratch.as_str()).drop()
+    written.move()
+}
+
+fn put_together{Fs}(
+    heap: Heap,
+    scratch: &Str,
+    files: &[NewFile],
+) -> Result<Vec<FileInfo>, Unwritten> {
+    mut infos: Vec<FileInfo> = Vec.new(heap)
+    for (at: nth, item: file) in files.iter().enumerate() {
+        let new = aside(heap, scratch, nth)
+        let path = file.path.as_str()
+        of(heap, path, create(new.as_str(), file.bytes.as_slice(), file.mode))?
+        infos.push(of(heap, path, Fs.info(new.as_str()))?)
+    }
+    for (at: nth, item: file) in files.iter().enumerate() {
+        let path = file.path.as_str()
+        let folder = parent(path) else ""
+        of(heap, folder, Fs.make_folders(folder))?
+        of(heap, path, Fs.rename(aside(heap, scratch, nth).as_str(), path))?
+    }
+    Ok(infos.move())
+}
+
+fn aside(heap: Heap, scratch: &Str, nth: usize) -> String {
+    join(heap, scratch, String.from(heap, "${nth}").as_str())
+}
+
+fn of<T>(heap: Heap, path: &Str, done: Result<T, IoError>) -> Result<T, Unwritten> {
+    match done.move() {
+        Ok(value) => Ok(value.move()),
+        Err(cause) => fail Unwritten(path: String.from(heap, path), cause:),
+    }
 }
 
 fn put{Fs}(new: &Str, path: &Str, bytes: &[u8], mode: OpenMode) -> Result<FileInfo, IoError> {
@@ -147,6 +202,47 @@ test "a file is replaced where it holds what was read" fn{Clock, Fs}(
     assert(names.len() == 2)
     assert(names[0] == Ok(String.from(heap, "a")))
     assert(names[1] == Ok(String.from(heap, "c")))
+    Fs.remove_all(heap, folder)
+}
+
+test "files that belong together are written all or none" fn{Clock, Fs}(
+    heap: Heap,
+) -> Result<(), IoError> {
+    let folder = "build/whole-together"
+    Fs.remove_all(heap, folder).drop()
+    let files = |first: &Str, second: &Str| {
+        mut files: Vec<NewFile> = Vec.new(heap)
+        for path in &[first, second] {
+            files.push(
+                NewFile(
+                    path: join(heap, folder, *path),
+                    bytes: Vec.from_slice(heap, path.as_bytes()),
+                    mode: OpenMode.Write,
+                ),
+            )
+        }
+        files.move()
+    }
+    let infos = write_together(heap, files("a", "in/bc").as_slice()) catch _ {
+        panic("both are written")
+    }
+    assert(infos.len() == 2)
+    assert(infos[0] == Fs.info("build/whole-together/a")?)
+    assert(infos[1] == Fs.info("build/whole-together/in/bc")?)
+    assert(infos[1].size == 5)
+
+    // The first cannot be moved, so the second is not there, nor is its folder.
+    Fs.make_folder("build/whole-together/c")?
+    let failed = write_together(heap, files("c", "far/d").as_slice())
+    match failed.move() {
+        Ok(_) => panic("a folder is there"),
+        Err(Unwritten(path:, cause:)) => {
+            assert(path.as_str() == "build/whole-together/c")
+            assert(cause == IoError.AlreadyExists)
+        },
+    }
+    // `a`, `c` and `in`.
+    assert(Fs.list(heap, folder)?.len() == 3)
     Fs.remove_all(heap, folder)
 }
 
