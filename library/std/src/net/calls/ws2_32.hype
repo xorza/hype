@@ -5,16 +5,6 @@
 use core.target
 use core.target.Os
 
-pub unsafe extern "mswsock.dll" fn AcceptEx(
-    listener: usize,
-    socket: usize,
-    into: *mut u8,
-    data_size: u32,
-    local_size: u32,
-    remote_size: u32,
-    count: *mut u32,
-    overlapped: *mut u8,
-) -> i32
 pub unsafe extern "ws2_32.dll" fn FreeAddrInfoW(first: usize)
 pub unsafe extern "ws2_32.dll" fn GetAddrInfoW(
     name: *u16,
@@ -23,13 +13,6 @@ pub unsafe extern "ws2_32.dll" fn GetAddrInfoW(
     first: *mut usize,
 ) -> i32
 pub unsafe extern "ws2_32.dll" fn WSAGetLastError() -> i32
-pub unsafe extern "ws2_32.dll" fn WSAGetOverlappedResult(
-    socket: usize,
-    overlapped: *mut u8,
-    count: *mut u32,
-    wait: i32,
-    flags: *mut u32,
-) -> i32
 pub unsafe extern "ws2_32.dll" fn WSAIoctl(
     socket: usize,
     what: u32,
@@ -41,47 +24,6 @@ pub unsafe extern "ws2_32.dll" fn WSAIoctl(
     overlapped: usize,
     called: usize,
 ) -> i32
-pub unsafe extern "ws2_32.dll" fn WSARecvFrom(
-    socket: usize,
-    buffers: *u64,
-    buffer_count: u32,
-    count: usize,
-    flags: *mut u32,
-    from: *mut u8,
-    from_len: *mut u32,
-    overlapped: *mut u8,
-    called: usize,
-) -> i32
-pub unsafe extern "ws2_32.dll" fn WSASendTo(
-    socket: usize,
-    buffers: *u64,
-    buffer_count: u32,
-    count: usize,
-    flags: u32,
-    to: *mut u8,
-    to_len: i32,
-    overlapped: *mut u8,
-    called: usize,
-) -> i32
-pub unsafe extern "ws2_32.dll" fn WSARecv(
-    socket: usize,
-    buffers: *u64,
-    buffer_count: u32,
-    count: usize,
-    flags: *mut u32,
-    overlapped: *mut u8,
-    called: usize,
-) -> i32
-pub unsafe extern "ws2_32.dll" fn WSAPoll(asked: *mut u64, count: u32, ms: i32) -> i32
-pub unsafe extern "ws2_32.dll" fn WSASend(
-    socket: usize,
-    buffers: *u64,
-    buffer_count: u32,
-    count: usize,
-    flags: u32,
-    overlapped: *mut u8,
-    called: usize,
-) -> i32
 pub unsafe extern "ws2_32.dll" fn WSASocketW(
     family: i32,
     kind: i32,
@@ -91,11 +33,11 @@ pub unsafe extern "ws2_32.dll" fn WSASocketW(
     flags: u32,
 ) -> usize
 pub unsafe extern "ws2_32.dll" fn WSAStartup(version: u16, into: *mut u64) -> i32
+pub unsafe extern "ws2_32.dll" fn accept(socket: usize, from: *mut u8, len: *mut u32) -> usize
 pub unsafe extern "ws2_32.dll" fn bind(socket: usize, to: *mut u8, len: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub unsafe extern "ws2_32.dll" fn connect(socket: usize, to: *mut u8, len: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn getpeername(socket: usize, into: *mut u8, len: *mut u32) -> i32
-@when(test)
 pub unsafe extern "ws2_32.dll" fn getsockopt(
     socket: usize,
     level: i32,
@@ -106,7 +48,24 @@ pub unsafe extern "ws2_32.dll" fn getsockopt(
 pub unsafe extern "ws2_32.dll" fn getsockname(socket: usize, into: *mut u8, len: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn ioctlsocket(socket: usize, what: u32, value: *mut u32) -> i32
 pub unsafe extern "ws2_32.dll" fn listen(socket: usize, waiting_max: i32) -> i32
+pub unsafe extern "ws2_32.dll" fn recv(socket: usize, into: *mut u8, len: i32, flags: i32) -> i32
+pub unsafe extern "ws2_32.dll" fn recvfrom(
+    socket: usize,
+    into: *mut u8,
+    len: i32,
+    flags: i32,
+    from: *mut u8,
+    from_len: *mut u32,
+) -> i32
 pub unsafe extern "ws2_32.dll" fn send(socket: usize, bytes: *u8, len: i32, flags: i32) -> i32
+pub unsafe extern "ws2_32.dll" fn sendto(
+    socket: usize,
+    bytes: *u8,
+    len: i32,
+    flags: i32,
+    to: *mut u8,
+    to_len: i32,
+) -> i32
 pub unsafe extern "ws2_32.dll" fn setsockopt(
     socket: usize,
     level: i32,

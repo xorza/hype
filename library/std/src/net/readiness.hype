@@ -1,19 +1,25 @@
-//! What waits, on a system that tells when a socket has something to read or room to write: each is asked
-//! for first, and waited for only where there is nothing yet.
+//! What waits: each thing is asked for first, and waited for only where there is nothing yet. Every system tells
+//! when a socket has something to read or room to write.
 
-@when(target.os != Os.Windows) module
-
+use clock.Duration
 use core.convert.From
+use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use net.address.Address
 use net.calls
-use net.calls.Kind
+use net.calls.{Kind, windows}
 use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use net.socket.{Received, close, enter, is_to_itself, no_connection, open_stream, set_stream}
+use net.socket.{
+    Received, close, enter, finish, is_no_path, is_to_itself, listen, no_connection, open,
+    set_stream, source_of,
+}
+use tasks.Tasks
+use tasks.operation.Operation
+use tasks.polls.Polls
 use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
@@ -28,7 +34,7 @@ local async unsafe fn accept(
         loop {
             *from = RawAddress.new()
             match calls.accept_from((*source).number, from) {
-                Ok(socket) => { return open_stream(socket, (*source).family) },
+                Ok(socket) => return open(socket, (*source).family)?,
                 Err(failure) => wait(source, Side.Read, failure).await()?,
             }
         }
@@ -62,10 +68,32 @@ local async unsafe fn connect_to(
                 fail no_connection(NetError.from(failure))
             },
         }
-        let source = open_stream(socket, family)?
+        let source = open(socket, family)?
         if !is_there && connected(source).await() is Err(why) {
             close(source)
             fail no_connection(why)
+        }
+        Ok(source)
+    }
+}
+
+/// A connection to who listens at a path.
+local async unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
+    mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
+    unsafe {
+        let socket = calls.new_socket(Family.Unix, Kind.Stream)?
+        let source = open(socket, Family.Unix)?
+        let made: Result<(), NetError> = match calls.connect_to(socket, &mut raw) {
+            Ok(_) => Ok(()),
+            // Linux says so where more wait to be accepted than may, and does not go on by itself.
+            Err(.NotYet) if target.os == Os.Linux => Err(NetError.Refused),
+            Err(.NotYet) => connected(source).await(),
+            Err(failure) => Err(NetError.from(failure)),
+        }
+        if made is Err(why) {
+            close(source)
+            // Windows does not tell a path that is not there from one nobody listens at any more.
+            fail if is_no_path(why) { NetError.Refused } else { why }
         }
         Ok(source)
     }
@@ -168,8 +196,59 @@ local async unsafe fn send(source: *mut Source, bytes: &[u8], to: Address) -> Re
 /// Waits after a call failed, until asking again may give something else.
 async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result<(), NetError> {
     match failure {
-        .NotYet => unsafe { Source.ready(source, side).await() }?,
+        .NotYet => unsafe {
+            comptime if target.os == Os.Windows {
+                let poll = Polls.side(source, side)
+                let operation: *mut Operation = &mut (*poll).operation
+                if Operation.is_done(operation) {
+                    Operation.restart(operation, false)
+                    if windows.ask_ready((*source).number, side, poll) is Err(why) {
+                        Operation.restart(operation, true)
+                        fail NetError.from(why)
+                    }
+                }
+                Operation.wait(operation).await()?
+            } else {
+                Source.ready(source, side).await()?
+            }
+        },
         .Again => Ok(()),
         .NoFamily | .Error(_) => fail NetError.from(failure),
+    }
+}
+
+test "who waits for room is told of none because the other end writes no more" async fn{Tasks}() {
+    let listener = listen(Address.local(0)) catch why { panic("${why}") }
+    let long = Duration.from_ms(50)
+    unsafe {
+        let own = source_of(listener.socket)
+        let near = connect(listener.address).await() catch why { panic("${why}") }
+        let far = accept(own, &mut RawAddress.new()).await() catch why { panic("${why}") }
+        finish(far) catch why { panic("${why}") }
+        mut bytes: Array<u8, 4096> = Array.filled(1)
+        assert(read(near, &mut bytes).await() == Ok(0))
+        let near = near.address()
+        // Until nothing more goes, also once the other end has taken what it has room for.
+        loop {
+            let written = Tasks.timeout(long, async || unsafe {
+                write_some(source_of(near), &bytes).await()
+            }).await()
+            if written is Err(_) {
+                break
+            }
+        }
+        // Linux and macOS tell that there is room where the other end writes no more, but once.
+        let told: Result<(), NetError> = Tasks.timeout(long, async || unsafe {
+            loop {
+                wait(source_of(near), Side.Write, Failure.NotYet).await()?
+                comptime if target.os == Os.Windows {
+                    return Ok(())
+                }
+            }
+        }).await()
+        assert(told == Err(NetError.TimedOut))
+        close(source_of(near))
+        close(far)
+        close(own)
     }
 }

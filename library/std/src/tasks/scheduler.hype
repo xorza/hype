@@ -22,6 +22,7 @@ use tasks.blocking.{IDLE_NS, LOOKUPS_MAX, Pool, THREADS_MAX, start_thread}
 use tasks.group.Group
 use tasks.idle.{Idle, Look, Standing, Wake}
 use tasks.poller.{EVENTS_SIZE, Poller}
+use tasks.polls.Polls
 use tasks.queue.Queue
 use tasks.requests.Requests
 use tasks.scope.Scope
@@ -183,12 +184,20 @@ impl Scheduler {
             let scheduler = scheduler.cast_mut()
             let source = self.sources.lock(|free| unsafe {
                 if *free is None {
-                    let count = SOURCES_SIZE / size_of<Source>()
-                    let made: *mut Source = room(SOURCES_SIZE).cast()
-                    for nth in 0..count {
-                        made.add(nth).write(Source.new(scheduler, 0))
-                        (*made.add(nth)).next = *free
-                        *free = Some(made.add(nth))
+                    let size = comptime if target.os == Os.Windows {
+                        size_of<Source>() + size_of<Polls>()
+                    } else {
+                        size_of<Source>()
+                    }
+                    let made = room(SOURCES_SIZE)
+                    for nth in 0..SOURCES_SIZE / size {
+                        let source: *mut Source = made.add(nth * size).cast()
+                        source.write(Source.new(scheduler, 0))
+                        comptime if target.os == Os.Windows {
+                            Polls.of(source).write(Polls.new(source))
+                        }
+                        (*source).next = *free
+                        *free = Some(source)
                     }
                 }
                 let source = *free else { panic("some were made") }
@@ -206,6 +215,12 @@ impl Scheduler {
 
     /// Takes back the record of a socket that is closed.
     pub unsafe fn close(self: &Self, source: *mut Source) {
+        unsafe {
+            comptime if target.os == Os.Windows { Polls.end(source) } else { self.free(source) }
+        }
+    }
+
+    pub unsafe fn free(self: &Self, source: *mut Source) {
         self.sources.lock(|free| unsafe {
             (*source).next = *free
             *free = Some(source)

@@ -1,0 +1,69 @@
+//! What tells on Windows that a socket has something to read or room to write.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+use tasks.operation.Operation
+use tasks.source.{Side, Source}
+
+/// A question to the system for each side of a socket. They lie right behind its record, as the system may answer after the socket is
+/// closed. One whose task was stopped stays asked, for the next task: Windows leaves open what a socket does
+/// [once something asked of it was canceled](https://learn.microsoft.com/en-us/windows/win32/winsock/overlapped-i-o-and-event-objects-2),
+/// and has given the next `WSARecv` the end of the one before.
+@layout(c)
+pub struct Polls { read: Poll, write: Poll }
+
+@layout(c)
+pub struct Poll {
+    /// First, as what ends it is given it.
+    pub operation: Operation,
+    /// What the system is asked, and where it answers.
+    pub asked: Array<u64, 4>,
+}
+
+impl Polls {
+    pub fn new(source: *mut Source) -> Polls {
+        Polls(read: Poll.new(source), write: Poll.new(source))
+    }
+
+    pub unsafe fn of(source: *mut Source) -> *mut Polls {
+        unsafe { source.add(1).cast() }
+    }
+
+    pub unsafe fn side(source: *mut Source, side: Side) -> *mut Poll {
+        unsafe {
+            let polls = Polls.of(source)
+            match side {
+                .Read => &mut (*polls).read,
+                .Write => &mut (*polls).write,
+            }
+        }
+    }
+
+    /// Has the record of a socket that is closed be free, once the system has answered both, as it does where a socket is closed.
+    pub unsafe fn end(source: *mut Source) {
+        unsafe { Operation.leave(&mut (*Polls.of(source)).read.operation, end_read) }
+    }
+}
+
+impl Poll {
+    fn new(source: *mut Source) -> Poll {
+        Poll(operation: Operation.new(source), asked: [0, 0, 0, 0])
+    }
+}
+
+extern fn end_read(operation: *mut Operation) {
+    unsafe {
+        let polls = Polls.of((*operation).source)
+        Operation.leave(&mut (*polls).write.operation, end_write)
+    }
+}
+
+extern fn end_write(operation: *mut Operation) {
+    unsafe {
+        let source = (*operation).source
+        Polls.of(source).write(Polls.new(source))
+        (*(*source).scheduler).free(source)
+    }
+}

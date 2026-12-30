@@ -38,7 +38,7 @@ What asks the system for something. `terminal` and `watch` are part of it and no
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for good. A panic inside a panic's message finds its own.
 - **A panic's message is written by the library in every executable**, by `runtime_panic`, which the compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is written by the backend, as bytes.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
-- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](src/net/AGENTS.md), for a [name in an open folder](src/fs/AGENTS.md#paths-on-windows) through that too, for its clock through what `kernelbase.dll` alone has, and for random numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. The library splits the command line itself.
+- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll` and [`ntdll.dll`](src/net/AGENTS.md), for a [name in an open folder](src/fs/AGENTS.md#paths-on-windows) through that too, for its clock through what `kernelbase.dll` alone has, and for random numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. The library splits the command line itself.
   - Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that reads its arguments.
 
 ## Arguments and output

@@ -97,51 +97,32 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
 
 /// Opens a socket that listens at a path.
 local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
-    unsafe {
-        at_path(path, |socket, raw| unsafe {
-            calls.bind_socket(socket, raw)?
-            calls.listen_at(socket, Family.Unix, WAITING_MAX)
-        })
-    }
-}
-
-/// A connection to who listens at a path. Windows does not say that its call for that never waits.
-local unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
-    unsafe {
-        match at_path(path, |socket, raw| unsafe { calls.connect_to(socket, raw) }) {
-            Ok(source) => Ok(source),
-            // Windows does not tell a path that is not there from one nobody listens at any more.
-            Err(.BadPath) if RawAddress.at_path(path) is Some(_) => fail NetError.Refused,
-            Err(error) => fail error,
-        }
-    }
-}
-
-unsafe fn at_path(
-    path: &Str,
-    begin: &mut fn(usize, &mut RawAddress) -> Result<(), Failure>,
-) -> Result<*mut Source, NetError> {
     mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
     unsafe {
         let socket = calls.new_socket(Family.Unix, Kind.Stream)?
-        match begin(socket, &mut raw) {
-            Ok(_) => open_stream(socket, Family.Unix),
-            Err(failure) => {
-                calls.close_socket(socket)
-                match failure {
-                    // Linux says so where more wait to be accepted than may, and the others that it is refused.
-                    .NotYet => fail NetError.Refused,
-                    // `ENOENT` and `ENOTDIR`. Windows says that the network is down.
-                    .Error(.Other(2 | 20) | .Unreachable) => fail NetError.BadPath,
-                    _ => fail NetError.from(failure),
-                }
-            },
+        if listen_as(socket, &mut raw) is Err(failure) {
+            calls.close_socket(socket)
+            let why = NetError.from(failure)
+            fail if is_no_path(why) { NetError.BadPath } else { why }
         }
+        open(socket, Family.Unix)?
     }
 }
 
+unsafe fn listen_as(socket: usize, raw: &mut RawAddress) -> Result<(), Failure> {
+    unsafe {
+        calls.bind_socket(socket, raw)?
+        calls.listen_at(socket, Family.Unix, WAITING_MAX)
+    }
+}
+
+/// Whether an error is that a folder or a file on the way is not there: `ENOENT` and `ENOTDIR`. Windows says that the network is down.
+local fn is_no_path(error: NetError) -> bool {
+    error is .Other(2 | 20) | .Unreachable
+}
+
 /// The record of a socket, which is closed where the system cannot tell of it.
-unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
+local unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
     unsafe {
         match (*Scheduler.of_program()).open(socket, family) {
             Ok(source) => Ok(source),
@@ -197,17 +178,6 @@ local unsafe fn set_stream(socket: usize) {
 local unsafe fn is_to_itself(source: *mut Source, to: Address) -> bool {
     mut own = RawAddress.new()
     unsafe { calls.local_address((*source).number, &mut own) } is Ok(_) && own.address() == to
-}
-
-/// As `open`, of a connection.
-local unsafe fn open_stream(socket: usize, family: Family) -> Result<*mut Source, NetError> {
-    unsafe {
-        if calls.never_wait(socket) is Err(failure) {
-            calls.close_socket(socket)
-            fail NetError.from(failure)
-        }
-        open(socket, family)?
-    }
 }
 
 /// Why there is no connection. That no address of this machine was to be had for its own end, as with IPv6 turned off, says
@@ -284,7 +254,7 @@ local unsafe fn close(source: *mut Source) {
 
 /// A listener at an address, as `Net.listen` opens it.
 @when(test)
-fn listen(at: Address) -> Result<Bound, NetError> {
+local fn listen(at: Address) -> Result<Bound, NetError> {
     unsafe { bind(at, Kind.Stream) }
 }
 

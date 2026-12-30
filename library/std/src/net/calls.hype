@@ -70,11 +70,6 @@ local unsafe fn take_both_kinds(socket: usize) -> Result<(), Failure> {
     unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
 }
 
-/// Has what is asked of a connection at once never wait. The other systems' sockets are made so.
-local unsafe fn never_wait(socket: usize) -> Result<(), Failure> {
-    comptime if target.os == Os.Windows { unsafe { windows.never_wait(socket) } } else { Ok(()) }
-}
-
 /// Has a small write go at once, and not wait for more to go with it.
 local unsafe fn write_at_once(socket: usize) -> Result<(), Failure> {
     unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
@@ -209,22 +204,23 @@ local unsafe fn close_socket(socket: usize) {
     }
 }
 
-/// The next connection, and who made it.
-@when(target.os != Os.Windows)
+/// The next connection, and who made it. What `set_stream` sets it has from its listener.
 local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.accept_from(socket, from)
-        } else {
-            let accepted = macos.accept_from(socket, from)?
-            // All else that `set_stream` sets it has from the listener. One over a path has no such time.
-            set_option(accepted, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
-            Ok(accepted)
+        comptime match target.os {
+            .Linux => linux.accept_from(socket, from),
+            .Macos => {
+                let accepted = macos.accept_from(socket, from)?
+                // But for this. One over a path has no such time.
+                set_option(accepted, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
+                Ok(accepted)
+            },
+            .Windows => windows.accept_from(socket, from),
         }
     }
 }
 
-/// Begins a connection, which is there at once or later. Windows waits until it is.
+/// Begins a connection, which is there at once or later.
 local unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
@@ -236,21 +232,23 @@ local unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Fai
 }
 
 /// What went wrong since it was last asked.
-@when(target.os != Os.Windows)
 local unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     unsafe {
-        comptime if target.os == Os.Linux { linux.error_of(socket) } else { macos.error_of(socket) }
+        comptime match target.os {
+            .Linux => linux.error_of(socket),
+            .Macos => macos.error_of(socket),
+            .Windows => windows.error_of(socket),
+        }
     }
 }
 
-@when(target.os != Os.Windows)
 local unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let into = piece(into)
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.read_from(socket, into)
-        } else {
-            macos.read_from(socket, into)
+        comptime match target.os {
+            .Linux => linux.read_from(socket, into),
+            .Macos => macos.read_from(socket, into),
+            .Windows => windows.read_from(socket, into),
         }
     }
 }
@@ -268,7 +266,6 @@ local unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> 
 }
 
 /// The next message, and who sent it.
-@when(target.os != Os.Windows)
 local unsafe fn receive_from(
     socket: usize,
     into: &mut [u8],
@@ -276,31 +273,29 @@ local unsafe fn receive_from(
 ) -> Result<Message, Failure> {
     let into = piece(into)
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.receive_from(socket, into, from)
-        } else {
-            macos.receive_from(socket, into, from)
+        comptime match target.os {
+            .Linux => linux.receive_from(socket, into, from),
+            .Macos => macos.receive_from(socket, into, from),
+            .Windows => windows.receive_from(socket, into, from),
         }
     }
 }
 
-@when(target.os != Os.Windows)
 local unsafe fn send_to(
     socket: usize,
     bytes: &[u8],
     to: &mut RawAddress,
 ) -> Result<usize, Failure> {
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.send_to(socket, bytes, to)
-        } else {
-            macos.send_to(socket, bytes, to)
+        comptime match target.os {
+            .Linux => linux.send_to(socket, bytes, to),
+            .Macos => macos.send_to(socket, bytes, to),
+            .Windows => windows.send_to(socket, bytes, to),
         }
     }
 }
 
 /// The start of `into` that one call is asked to fill.
-@when(target.os != Os.Windows)
 fn piece(into: &mut [u8]) -> &mut [u8] {
     let len = min(into.len(), PIECE_MAX)
     &mut into[..len]

@@ -1,19 +1,23 @@
-//! The sockets of Windows, through `ws2_32.dll`. What is asked with an `OVERLAPPED` ends later, and is told of
-//! at the completion port of its socket.
+//! The sockets of Windows, through `ws2_32.dll`. No call waits.
 
 @when(target.os == Os.Windows) module
 
-use core.cmp.min
 use core.panic.{assert, panic}
 use core.target
 use core.target.Os
-use net.calls.{Kind, ws2_32}
+use net.{Net, readiness, socket}
+use net.address.Address
+use net.calls.{Kind, Message, ws2_32}
 use net.failure.Failure
 use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
+use net.socket.{listen, source_of}
 use platform.contract.PIECE_MAX
 use platform.ntdll
+use tasks.operation.Operation
+use tasks.polls.Poll
+use tasks.source.Side
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32
@@ -21,37 +25,12 @@ comptime SOCK_DGRAM = 2_i32
 /// receives.
 comptime SIO_UDP_CONNRESET = 0x9800_000c_u32
 comptime SIO_UDP_NETRESET = 0x9800_000f_u32
-/// It can be asked with an `OVERLAPPED`, and a program this one starts does not get it.
+/// It can be asked what ends later, as `ask_ready` does, and a program this one starts does not get it.
 comptime FLAGS = 0x81_u32
 comptime INVALID_SOCKET = 0xffff_ffff_ffff_ffff_usize
 comptime SOL_SOCKET = 0xffff_i32
-comptime SO_UPDATE_ACCEPT_CONTEXT = 0x700b_i32
-comptime SO_UPDATE_CONNECT_CONTEXT = 0x7010_i32
+comptime SO_ERROR = 0x1007_i32
 comptime FIONBIO = 0x8004_667e_u32
-comptime POLLRDNORM = 0x100_u64
-/// Where it is told, in the 16 bits after those of what is asked.
-comptime POLLHUP: u64 = 2 << 16
-/// Gives the address of a function by its number.
-comptime SIO_GET_EXTENSION_FUNCTION_POINTER = 0xc800_0006_u32
-/// [`ConnectEx`](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex)'s number,
-/// 25a207b9-ddf3-4660-8ee9-76e58c74063e.
-comptime WSAID_CONNECTEX: Array<u32, 4> = [0x25a2_07b9, 0x4660_ddf3, 0xe576_e98e, 0x3e06_748c]
-
-/// The socket, the address and its length, the bytes to write at once, how many and where to say it, and the
-/// `OVERLAPPED`.
-comptime ConnectEx = extern fn(usize, *mut u8, i32, usize, u32, usize, *mut u8) -> i32
-
-/// The bytes `AcceptEx` writes an address to: 16 more than the longest has, and a multiple of 8.
-comptime ACCEPTED_SIZE = 128_u32
-
-/// Where `ask_accept` has the system write.
-pub struct AcceptRoom { words: Array<u64, 32> }
-
-impl AcceptRoom {
-    pub fn new() -> AcceptRoom {
-        AcceptRoom(words: Array.filled(0))
-    }
-}
 
 /// Has the system be ready for the calls here. It is counted, and all but the first do nothing else.
 pub unsafe fn start() -> Result<(), Failure> {
@@ -67,6 +46,11 @@ pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
         let socket = ws2_32.WSASocketW(i32.from(family.number()), number, 0, 0, 0, FLAGS)
         if socket == INVALID_SOCKET {
             fail last()
+        }
+        mut yes = 1_u32
+        if done(ws2_32.ioctlsocket(socket, FIONBIO, &mut yes)) is Err(failure) {
+            close_socket(socket)
+            fail failure
         }
         if kind == Kind.Datagram {
             // No other system tells it, and whoever receives has nothing to do with it.
@@ -90,7 +74,6 @@ pub unsafe fn set_option(
     unsafe { done(ws2_32.setsockopt(socket, level, option, Some(at.cast()), 4)) }
 }
 
-@when(test)
 pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
     mut value = 0_i32
     mut len = 4_i32
@@ -132,125 +115,101 @@ pub unsafe fn close_socket(socket: usize) {
     unsafe { ws2_32.closesocket(socket) }.drop()
 }
 
-/// Waits until the connection is there.
+/// Begins a connection, and gives `NotYet` until it is there.
 pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = i32.from(to.len)
     unsafe { done(ws2_32.connect(socket, to.pointer(), len)) }
 }
 
-/// Asks for a connection to `to`. The system gives the call for it as an address alone, and one for each
-/// kind of socket.
-pub unsafe fn ask_connect(
+/// It never waits either, as the listener does not.
+pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
+    let len: *mut u32 = &mut from.len
+    let accepted = unsafe { ws2_32.accept(socket, from.pointer(), len) }
+    if accepted != INVALID_SOCKET {
+        return Ok(accepted)
+    }
+    match unsafe { last() } {
+        // Of a connection that was gone, or lost its way, before it was accepted: the next may be there.
+        .Error(.Reset | .Unreachable) => fail Failure.Again,
+        failure => fail failure,
+    }
+}
+
+pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
+    let error = unsafe { option_of(socket, SOL_SOCKET, SO_ERROR)? }
+    if error != 0 { fail failure(error) } else { Ok(()) }
+}
+
+pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
+    let len = i32.from(into.len())
+    unsafe { counted(ws2_32.recv(socket, into.as_mut_ptr(), len, 0)) }
+}
+
+pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
+    let len = i32.from(bytes.len())
+    unsafe { counted(ws2_32.send(socket, bytes.as_ptr(), len, 0)) }
+}
+
+pub unsafe fn receive_from(
     socket: usize,
-    to: &mut RawAddress,
-    overlapped: *mut u8,
-) -> Result<(), Failure> {
-    mut found: Option<ConnectEx> = None
-    let into: *mut Option<ConnectEx> = &mut found
-    mut size = 0_u32
-    let len = i32.from(to.len)
-    unsafe {
-        let id = WSAID_CONNECTEX.as_slice().as_ptr()
-        let what = SIO_GET_EXTENSION_FUNCTION_POINTER
-        done(ws2_32.WSAIoctl(socket, what, id, 16, Some(into.cast()), 8, &mut size, 0, 0))?
-        let connect = found else { panic("the system gives the address it was asked for") }
-        asked(connect(socket, to.pointer(), len, 0, 0, 0, overlapped) != 0, overlapped)
+    into: &mut [u8],
+    from: &mut RawAddress,
+) -> Result<Message, Failure> {
+    let room = into.len()
+    let from_len: *mut u32 = &mut from.len
+    let given = unsafe {
+        ws2_32.recvfrom(socket, into.as_mut_ptr(), i32.from(room), 0, from.pointer(), from_len)
+    }
+    match unsafe { counted(given) } {
+        Ok(count) => Ok(Message(count:, is_cut: false)),
+        Err(.Error(.TooLong)) => Ok(Message(count: room, is_cut: true)),
+        Err(failure) => fail failure,
     }
 }
 
-/// Has a socket that `ask_connect` connected be a connection like any other.
-pub unsafe fn end_connect(socket: usize) -> Result<(), Failure> {
-    unsafe { done(ws2_32.setsockopt(socket, SOL_SOCKET, SO_UPDATE_CONNECT_CONTEXT, None, 0)) }
-}
-
-/// Asks for a connection to `listener`, which `socket` is to be.
-pub unsafe fn ask_accept(
-    listener: usize,
-    socket: usize,
-    room: *mut AcceptRoom,
-    overlapped: *mut u8,
-) -> Result<(), Failure> {
-    mut count = 0_u32
-    let at = room.cast()
-    unsafe {
-        let size = ACCEPTED_SIZE
-        let given = ws2_32.AcceptEx(listener, socket, at, 0, size, size, &mut count, overlapped)
-        asked(given != 0, overlapped)
+pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result<usize, Failure> {
+    if bytes.len() > PIECE_MAX {
+        fail Failure.Error(NetError.TooLong)
     }
+    let len = i32.from(bytes.len())
+    let to_len = i32.from(to.len)
+    unsafe { counted(ws2_32.sendto(socket, bytes.as_ptr(), len, 0, to.pointer(), to_len)) }
 }
 
-/// Has a socket that `listener` accepted be a connection like any other.
-pub unsafe fn end_accept(listener: usize, socket: usize) -> Result<(), Failure> {
-    let at: *usize = &listener
-    let option = SO_UPDATE_ACCEPT_CONTEXT
-    unsafe { done(ws2_32.setsockopt(socket, SOL_SOCKET, option, Some(at.cast()), 8)) }
-}
-
-pub unsafe fn ask_read(socket: usize, into: &mut [u8], overlapped: *mut u8) -> Result<(), Failure> {
-    // A `WSABUF`: how many bytes, and where.
-    let len = min(into.len(), PIECE_MAX)
-    let buffer = [u64.from(len), u64.from(into.as_mut_ptr().address())]
-    mut flags = 0_u32
-    let at = buffer.as_slice().as_ptr()
-    unsafe { asked(ws2_32.WSARecv(socket, at, 1, 0, &mut flags, overlapped, 0) == 0, overlapped) }
-}
-
-/// Whether the other end of a connection has written its last.
-pub unsafe fn has_ended(socket: usize) -> bool {
-    // A `WSAPOLLFD`: the socket, what is asked of it and what is told.
-    mut asked = [u64.from(socket), POLLRDNORM]
-    let count = unsafe { ws2_32.WSAPoll(asked.as_mut_slice().as_mut_ptr(), 1, 0) }
-    count == 1 && asked[1] & POLLHUP != 0
-}
-
-/// Asks to write the bytes, or as many of the first as one call takes.
-pub unsafe fn ask_write(socket: usize, bytes: &[u8], overlapped: *mut u8) -> Result<(), Failure> {
-    let len = min(bytes.len(), PIECE_MAX)
-    let buffer = [u64.from(len), u64.from(bytes.as_ptr().address())]
-    unsafe {
-        let at = buffer.as_slice().as_ptr()
-        asked(ws2_32.WSASend(socket, at, 1, 0, 0, overlapped, 0) == 0, overlapped)
-    }
-}
-
-/// What the system is asked with whether a socket has room to write, and says it in: an
-/// [`AFD_POLL_INFO`](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.h).
-pub struct RoomAsked { words: Array<u64, 4> }
-
-/// What is told: that there is room, and that the connection was cut. That the other end writes no more is not asked, as it stays so,
-/// and whoever waits for room would be told at once each time.
-comptime AFD_POLL_SEND = 0x4_u64
+/// What a socket is asked about, by the [names of the system's own](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.h).
+comptime AFD_POLL_RECEIVE = 1_u64
+comptime AFD_POLL_SEND = 4_u64
+/// The other end writes no more.
+comptime AFD_POLL_DISCONNECT = 8_u64
 comptime AFD_POLL_ABORT = 0x10_u64
+comptime AFD_POLL_ACCEPT = 0x80_u64
+comptime AFD_POLL_CONNECT_FAIL = 0x100_u64
 comptime IOCTL_AFD_POLL = 0x1_2024_u32
 
-impl RoomAsked {
-    pub fn new(socket: usize) -> RoomAsked {
-        // Until there is, of one socket, which others may ask about too.
-        let what = AFD_POLL_SEND | AFD_POLL_ABORT
-        RoomAsked(words: [0x7fff_ffff_ffff_ffff, 1, u64.from(socket), what])
-    }
-}
-
-/// Asks to be told once a socket has room to write. No documented call says so at a completion port on every
+/// Asks to be told once `side` of a socket is ready, or its connection is cut. No documented call says so at a completion port on every
 /// Windows a program runs on, and libuv and [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/afd.rs)
 /// go by this one.
-pub unsafe fn ask_room(
-    socket: usize,
-    room: &mut RoomAsked,
-    overlapped: *mut u8,
-) -> Result<(), Failure> {
-    let room: *mut RoomAsked = room
+pub unsafe fn ask_ready(socket: usize, side: Side, poll: *mut Poll) -> Result<(), Failure> {
+    let what = AFD_POLL_ABORT | match side {
+        .Read => AFD_POLL_RECEIVE | AFD_POLL_DISCONNECT | AFD_POLL_ACCEPT,
+        // That the other end writes no more is none of it: it stays so, and whoever waits for room would be told at once each time.
+        .Write => AFD_POLL_SEND | AFD_POLL_CONNECT_FAIL,
+    }
     let status = unsafe {
+        // An `AFD_POLL_INFO`: with no end to the wait, of one socket, about which others may ask too.
+        (*poll).asked = [0x7fff_ffff_ffff_ffff, 1, u64.from(socket), what]
+        let asked: *mut Array<u64, 4> = &mut (*poll).asked
+        let overlapped: *mut Operation = &mut (*poll).operation
         ntdll.NtDeviceIoControlFile(
             socket,
             0,
             0,
-            overlapped,
-            overlapped,
+            overlapped.cast(),
+            overlapped.cast(),
             IOCTL_AFD_POLL,
-            room.cast(),
+            asked.cast(),
             32,
-            room.cast(),
+            asked.cast(),
             32,
         )
     }
@@ -261,79 +220,9 @@ pub unsafe fn ask_room(
     Ok(())
 }
 
-/// Writes at once, to a socket of [`never_wait`], as many of the first bytes as there is room for, or `NotYet`.
-pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
-    let len = i32.from(bytes.len())
-    let count = unsafe { ws2_32.send(socket, bytes.as_ptr(), len, 0) }
-    if count < 0 { fail unsafe { last() } } else { Ok(usize.from(count)) }
-}
-
-/// Has a call with no `OVERLAPPED` give `NotYet` where it would wait. Those with one are as they were.
-pub unsafe fn never_wait(socket: usize) -> Result<(), Failure> {
-    mut yes = 1_u32
-    unsafe { done(ws2_32.ioctlsocket(socket, FIONBIO, &mut yes)) }
-}
-
-/// Asks for the next message. `from` is written once that is done, as `into` is.
-pub unsafe fn ask_receive(
-    socket: usize,
-    into: &mut [u8],
-    from: *mut RawAddress,
-    overlapped: *mut u8,
-) -> Result<(), Failure> {
-    let len = min(into.len(), PIECE_MAX)
-    let buffer = [u64.from(len), u64.from(into.as_mut_ptr().address())]
-    let at = buffer.as_slice().as_ptr()
-    mut flags = 0_u32
-    unsafe {
-        let from_len: *mut u32 = &mut (*from).len
-        let from = (*from).pointer()
-        let given = ws2_32.WSARecvFrom(socket, at, 1, 0, &mut flags, from, from_len, overlapped, 0)
-        asked(given == 0, overlapped)
-    }
-}
-
-pub unsafe fn ask_send(
-    socket: usize,
-    bytes: &[u8],
-    to: &mut RawAddress,
-    overlapped: *mut u8,
-) -> Result<(), Failure> {
-    if bytes.len() > PIECE_MAX {
-        fail Failure.Error(NetError.TooLong)
-    }
-    let buffer = [u64.from(bytes.len()), u64.from(bytes.as_ptr().address())]
-    let at = buffer.as_slice().as_ptr()
-    let len = i32.from(to.len)
-    unsafe {
-        let given = ws2_32.WSASendTo(socket, at, 1, 0, 0, to.pointer(), len, overlapped, 0)
-        asked(given == 0, overlapped)
-    }
-}
-
-/// How many bytes what was asked with `overlapped` read or wrote, once it has ended.
-pub unsafe fn result_of(socket: usize, overlapped: *mut u8) -> Result<usize, Failure> {
-    mut count = 0_u32
-    mut flags = 0_u32
-    let given = unsafe {
-        ws2_32.WSAGetOverlappedResult(socket, overlapped, &mut count, 0, &mut flags)
-    }
-    if given == 0 { fail unsafe { last() } } else { Ok(usize.from(count)) }
-}
-
-/// What ended at once is told of as what ends later is, and so is what ended with a warning, though the call
-/// gives that as an error: `STATUS_BUFFER_OVERFLOW`, for a message with too little room. The system writes a
-/// status to the `OVERLAPPED` of all it tells of, and a warning is one whose first two bits are 10.
-unsafe fn asked(is_done: bool, overlapped: *mut u8) -> Result<(), Failure> {
-    if is_done {
-        return Ok(())
-    }
-    let failure = unsafe { last() }
-    let status: *mut u32 = overlapped.cast()
-    if failure is .NotYet || unsafe { status.read() } >> 30 == 2 {
-        return Ok(())
-    }
-    fail failure
+/// How many bytes a call read or wrote.
+unsafe fn counted(given: i32) -> Result<usize, Failure> {
+    if given < 0 { fail unsafe { last() } } else { Ok(usize.from(given)) }
 }
 
 unsafe fn done(given: i32) -> Result<(), Failure> {
@@ -346,22 +235,20 @@ unsafe fn last() -> Failure {
 
 pub fn failure(code: i32) -> Failure {
     let error = match code {
-        // `ERROR_IO_PENDING` and `WSAEWOULDBLOCK`.
-        997 | 10035 => return Failure.NotYet,
+        // `WSAEWOULDBLOCK`.
+        10035 => return Failure.NotYet,
         10047 => return Failure.NoFamily,
-        // `ERROR_OPERATION_ABORTED`, which a task that is stopped asked for.
-        995 => NetError.Stopped,
         5 | 10013 => NetError.NoPermission,
         8 | 14 | 1450 | 10055 => NetError.OutOfMemory,
         10024 => NetError.TooManyOpen,
-        64 | 1236 | 10053 | 10054 | 10057 | 10058 => NetError.Reset,
-        234 | 10040 => NetError.TooLong,
+        10053 | 10054 | 10057 | 10058 => NetError.Reset,
+        10040 => NetError.TooLong,
         10048 => NetError.AddressInUse,
         10049 => NetError.NotLocal,
-        1231 | 1232 | 10050 | 10051 | 10064 | 10065 => NetError.Unreachable,
+        10050 | 10051 | 10064 | 10065 => NetError.Unreachable,
         // 10052 is of a connection whose other end did not say that it is there.
-        121 | 10052 | 10060 => NetError.TimedOut,
-        1225 | 10061 => NetError.Refused,
+        10052 | 10060 => NetError.TimedOut,
+        10061 => NetError.Refused,
         _ => NetError.Other(code),
     }
     Failure.Error(error)
@@ -377,5 +264,24 @@ test "an error of the system is told by what it means" fn() {
         (code: 10022, error: NetError.Other(10022)),
     ] {
         assert(failure(*code) is .Error(told) && told == *error)
+    }
+}
+
+@when(test)
+unsafe extern "kernel32.dll" fn GetHandleInformation(handle: usize, flags: *mut u32) -> i32
+
+test "a program that this one starts gets no socket" async fn{Net}() {
+    let listener = listen(Address.local(0)) catch why { panic("${why}") }
+    unsafe {
+        let own = source_of(listener.socket)
+        let near = readiness.connect(listener.address).await() catch why { panic("${why}") }
+        let far = readiness.accept(own, &mut RawAddress.new()).await() catch why { panic("${why}") }
+        for source in &[own, near, far] {
+            mut flags = 1_u32
+            assert(GetHandleInformation((**source).number, &mut flags) != 0)
+            // `HANDLE_FLAG_INHERIT`.
+            assert(flags & 1 == 0)
+            socket.close(*source)
+        }
     }
 }

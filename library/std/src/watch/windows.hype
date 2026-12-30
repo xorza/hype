@@ -88,9 +88,7 @@ local unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
         }
         let watched: *mut Watched = pages.cast()
         let is_below_too = below == Below.Watched
-        watched.write(
-            Watched(operation: Operation.new_lasting(source), is_below_too:, is_over: false),
-        )
+        watched.write(Watched(operation: Operation.new(source), is_below_too:, is_over: false))
         let code = ask(watched)
         if code != 0 {
             end(watched.address())
@@ -134,7 +132,7 @@ unsafe fn events(watched: *mut Watched) -> *mut u32 {
 }
 
 local async unsafe fn wait(number: usize) -> Result<(), Stopped> {
-    unsafe { Operation.attend(&mut (*at(number)).operation).await() }
+    unsafe { Operation.wait(&mut (*at(number)).operation).await() }
 }
 
 local unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
@@ -224,7 +222,11 @@ fn start_of_short_name(path: &Str) -> Option<usize> {
 comptime SHORT_MAX = 12_usize
 
 local unsafe fn end(number: usize) {
-    unsafe { Operation.leave(&mut (*at(number)).operation, end_pages) }
+    unsafe {
+        let operation: *mut Operation = &mut (*at(number)).operation
+        Operation.cancel(operation)
+        Operation.leave(operation, end_pages)
+    }
 }
 
 /// The system writes there no more.

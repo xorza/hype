@@ -1,22 +1,18 @@
-//! What a task asked of Windows, which ends later.
+//! What Windows is asked for, and does later, again and again.
 
 @when(target.os == Os.Windows) module
 
 use core.marker.Sync
-use core.panic.panic
 use core.target
 use core.target.Os
 use platform.kernel32
 use tasks.Stopped
 use tasks.bell.{Bell, wait_outside}
 use tasks.source.Source
-use tasks.task.{Caller, Task, this_task}
-use tasks.timers.{Calls, NEVER, Timer}
-use tasks.waiters.Waited
+use tasks.task.{Caller, this_task}
 use tasks.worker.Worker
 
-/// It starts with what the system knows it by, an `OVERLAPPED`, and lies in the frame of who asked until
-/// the system is done with it.
+/// It starts with what the system knows it by, an `OVERLAPPED`, and its memory is there until the system is done with it.
 @layout(c)
 pub struct Operation {
     overlapped: Array<u64, 4>,
@@ -31,55 +27,33 @@ pub struct Operation {
 unsafe impl Sync for Operation { }
 
 impl Operation {
-    pub fn new(source: *mut Source, task: *mut Task) -> Operation {
+    /// One of which nothing is asked yet, so it is done.
+    pub fn new(source: *mut Source) -> Operation {
         Operation(
             overlapped: [0, 0, 0, 0],
             source:,
-            bell: Bell(is_rung: false, task: Some(task)),
+            bell: Bell(is_rung: true, task: None),
             left: None,
         )
     }
 
-    /// Waits until the system is done with it. Where the task is stopped it is asked to end it, and has
-    /// done so by the end of this: from then on it writes to nothing the operation named. It gives the number of
-    /// the socket.
-    pub async unsafe fn wait(at: *mut Operation) -> usize {
-        unsafe {
-            Operation.wait_until(at, NEVER).await().drop()
-            (*(*at).source).number
-        }
+    /// Whether the system is done with what it was asked last.
+    pub unsafe fn is_done(at: *mut Operation) -> bool {
+        unsafe { Source.locked((*at).source, || unsafe { (*at).bell.is_rung }) }
     }
 
-    /// As `wait`, or until a time of the scheduler's: whether the system is done with it.
-    pub async unsafe fn wait_until(at: *mut Operation, until_ns: i64) -> bool {
+    /// Notes that the system is asked, or that it refused to be.
+    pub unsafe fn restart(at: *mut Operation, is_done: bool) {
+        unsafe { Source.locked((*at).source, || unsafe { (*at).bell.is_rung = is_done }) }
+    }
+
+    /// Waits until the system is done with it. A task that is stopped leaves it as it is, for the next that waits.
+    pub async unsafe fn wait(at: *mut Operation) -> Result<(), Stopped> {
+        let task = this_task().await()
         unsafe {
-            let source = (*at).source
-            let task = (*at).bell.task else { panic("who asked waits for it") }
-            let scheduler = &*(*task).scheduler
-            mut timer = Timer.new(until_ns, Calls.Task(task))
-            let timer: *mut Timer = &mut timer
-            if until_ns != NEVER {
-                scheduler.set(timer, (*task).worker)
-            }
-            mut is_canceled = false
-            let is_done = wait_outside(task, || unsafe {
-                if Source.locked(source, || unsafe { (*at).bell.is_rung }) {
-                    return Waited.Done
-                }
-                if until_ns != NEVER && !scheduler.is_set(timer) {
-                    return Waited.Stopped
-                }
-                if !is_canceled && Task.is_stopped(task) {
-                    is_canceled = true
-                    Operation.cancel(at)
-                }
-                Waited.NotYet
-            }).await() is
-                Ok(_)
-            if is_done && until_ns != NEVER {
-                scheduler.unset(timer)
-            }
-            is_done
+            wait_outside(task, || unsafe {
+                Source.locked((*at).source, || unsafe { (*at).bell.look(task) })
+            }).await()
         }
     }
 
@@ -105,39 +79,11 @@ impl Operation {
         }
     }
 
-    /// One that nobody waits for, and that is asked for again and again. It is done until `restart`.
-    pub fn new_lasting(source: *mut Source) -> Operation {
-        Operation(
-            overlapped: [0, 0, 0, 0],
-            source:,
-            bell: Bell(is_rung: true, task: None),
-            left: None,
-        )
-    }
-
-    pub unsafe fn restart(at: *mut Operation, is_done: bool) {
-        unsafe { Source.locked((*at).source, || unsafe { (*at).bell.is_rung = is_done }) }
-    }
-
-    /// Waits until a lasting one is done. A task that is stopped leaves it as it is.
-    pub async unsafe fn attend(at: *mut Operation) -> Result<(), Stopped> {
-        let task = this_task().await()
-        unsafe {
-            wait_outside(task, || unsafe {
-                Source.locked((*at).source, || unsafe { (*at).bell.look(task) })
-            }).await()
-        }
-    }
-
-    /// Has a lasting one end its memory by `end`, now or once the system is done with it, which it is asked to be.
+    /// Has `end` end the memory that it lies in, now or once the system is done with it.
     pub unsafe fn leave(at: *mut Operation, end: extern fn(*mut Operation)) {
         unsafe {
             let is_done = Source.locked((*at).source, || unsafe {
                 (*at).left = Some(end)
-                if !(*at).bell.is_rung {
-                    // Under the lock, as another worker ends the memory as soon as the system is done with it.
-                    Operation.cancel(at)
-                }
                 (*at).bell.is_rung
             })
             if is_done {

@@ -10,7 +10,7 @@ use core.vec.Vec
 use erased.Erased
 use monitor.Monitor
 use net.address.{Address, Ip}
-use net.{calls, completion, names, readiness, socket}
+use net.{calls, names, readiness, socket}
 use net.calls.Kind
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
@@ -19,7 +19,6 @@ use net.socket.{Accepted, Bound, Received, source_of}
 use random.Random
 use tasks.{Tasks, run_each}
 use tasks.place.Original
-use tasks.system.SystemTasks
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
@@ -416,17 +415,9 @@ impl UdpSocket {
 async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result<usize, NetError> {
     unsafe {
         let source = source_of(listener)
-        let stream = comptime if target.os == Os.Windows {
-            completion.accept(source, from).await()?
-        } else {
-            readiness.accept(source, from).await()?
-        }
+        let stream = readiness.accept(source, from).await()?
         Ok(stream.address())
     }
-}
-
-fn connect_at(path: &Str) -> Result<usize, NetError> {
-    unsafe { Ok(socket.connect_to_path(path)?.address()) }
 }
 
 struct SystemNet { }
@@ -457,21 +448,13 @@ impl Net for SystemNet {
 
     async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         socket.begin().await()?
-        comptime if target.os == Os.Windows {
-            with Tasks = SystemTasks() { Tasks.blocking(|| connect_at(path)).await() }
-        } else {
-            connect_at(path)
-        }
+        unsafe { Ok(readiness.connect_to_path(path).await()?.address()) }
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
         socket.begin().await()?
         unsafe {
-            let source = comptime if target.os == Os.Windows {
-                completion.connect(to).await()?
-            } else {
-                readiness.connect(to).await()?
-            }
+            let source = readiness.connect(to).await()?
             Ok(source.address())
         }
     }
@@ -484,33 +467,21 @@ impl Net for SystemNet {
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
-            comptime if target.os == Os.Windows {
-                completion.read(source, into).await()
-            } else {
-                readiness.read(source, into).await()
-            }
+            readiness.read(source, into).await()
         }
     }
 
     async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
         unsafe {
             let source = source_of(stream)
-            comptime if target.os == Os.Windows {
-                completion.write(source, bytes).await()
-            } else {
-                readiness.write(source, bytes).await()
-            }
+            readiness.write(source, bytes).await()
         }
     }
 
     async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
-            comptime if target.os == Os.Windows {
-                completion.write_some(source, bytes).await()
-            } else {
-                readiness.write_some(source, bytes).await()
-            }
+            readiness.write_some(source, bytes).await()
         }
     }
 
@@ -521,22 +492,14 @@ impl Net for SystemNet {
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
         unsafe {
             let source = source_of(socket)
-            comptime if target.os == Os.Windows {
-                completion.receive(source, into).await()
-            } else {
-                readiness.receive(source, into).await()
-            }
+            readiness.receive(source, into).await()
         }
     }
 
     async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         unsafe {
             let source = source_of(socket)
-            comptime if target.os == Os.Windows {
-                completion.send(source, bytes, to).await()
-            } else {
-                readiness.send(source, bytes, to).await()
-            }
+            readiness.send(source, bytes, to).await()
         }
     }
 
@@ -595,4 +558,113 @@ test "a connection has what its listener was given, and leaves the port to the n
     listener.close()
     let again = Net.listen(at) catch why { panic("${why}") }
     again.close()
+}
+
+/// The two ends of a connection.
+@when(test)
+async fn pair{Net}(
+    listener: &TcpListener,
+) -> (near: TcpStream, far: TcpStream) from (Net, listener) {
+    let near = Net.connect_to(listener.address()).await() catch why { panic("${why}") }
+    let far = listener.accept().await() catch why { panic("${why}") }
+    (near: near.move(), far: far.move())
+}
+
+test "what comes as a wait is stopped is there for the next" async fn{Net, Tasks}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    let long = Duration.from_s(20)
+    for _ in 0..200_u32 {
+        // The one that is first stops the other.
+        let (left: made, right: taken) = Tasks.race(
+            async || Net.connect_to(listener.address()).await(),
+            async || listener.accept().await(),
+        ).await()
+        let made: Result<(), NetError> = match made.move() {
+            Ok(near) => {
+                near.close()
+                Ok(())
+            },
+            Err(why) => Err(why),
+        }
+        match taken.move() {
+            Ok(far) => far.close(),
+            Err(why) => {
+                assert(why == NetError.Stopped)
+                if made is Err(why) {
+                    panic("no connection is made: ${why}")
+                }
+                let far = Tasks.timeout(long, async || listener.accept().await()).await()
+                match far.move() {
+                    Ok(far) => far.close(),
+                    Err(why) => panic("a connection is lost: ${why}"),
+                }
+            },
+        }
+    }
+}
+
+test "a byte that comes as a read is stopped is there for the next" async fn{Net, Tasks}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    let (near:, far:) = pair(&listener).await()
+    defer near.close()
+    defer far.close()
+    mut into = [0_u8]
+    for byte in 0..200_u8 {
+        let (left: written, right: count) = Tasks.race(
+            async || near.write(&[byte]).await(),
+            async || far.read(&mut into).await(),
+        ).await()
+        assert(written == Ok(()))
+        if count != Ok(1) {
+            assert(count == Err(NetError.Stopped))
+            let long = Duration.from_s(20)
+            let count = Tasks.timeout(long, async || far.read(&mut into).await()).await()
+            assert(count == Ok(1))
+        }
+        assert(into[0] == byte)
+    }
+}
+
+test "the record of a socket that is closed after a wait was stopped is free again" async fn{
+    Net,
+    Tasks,
+}() {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    let (near:, far:) = pair(&listener).await()
+    defer far.close()
+    mut into = [0_u8]
+    let short = Duration.from_ms(5)
+    let count = Tasks.timeout(short, async || near.read(&mut into).await()).await()
+    assert(count == Err(NetError.TimedOut))
+    let number = near.number
+    near.close()
+    mut is_free = false
+    // On Windows the system says first that it is done with it.
+    for _ in 0..1000_u32 {
+        let other = Net.bind(Address.local(0)) catch why { panic("${why}") }
+        is_free = other.number == number
+        other.close()
+        if is_free {
+            break
+        }
+        Tasks.sleep(Duration.from_ms(1)).await() catch _ { }
+    }
+    assert(is_free)
+}
+
+// macOS has room for 128 unless its owner says otherwise.
+@when(target.os != Os.Macos)
+test "as many connections wait to be accepted as were made" async fn{Net}(heap: Heap) {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    mut streams: Vec<usize> = Vec.new(heap)
+    for _ in 0..300_u32 {
+        streams.push(Net.connect_tcp(listener.address()).await() catch why { panic("${why}") })
+    }
+    for stream in &streams {
+        Net.close(*stream)
+    }
 }
