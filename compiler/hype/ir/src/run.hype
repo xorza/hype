@@ -170,13 +170,11 @@ impl Running {
         match inst.op {
             .Const(..) | .Slot(..) => Ok(0),
             .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),
-            .Float(op:, lhs:, rhs:) => {
-                Ok(op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs)))
-            },
+            .Float(op:, lhs:, rhs:) =>
+                Ok(op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs))),
             .FloatUnary(op:, value:) => Ok(op.eval_float(float_ty(inst.class), self.of(value))),
-            .MulAdd(a:, b:, c:) => Ok(
-                mul_add(float_ty(inst.class), self.of(a), self.of(b), self.of(c)),
-            ),
+            .MulAdd(a:, b:, c:) =>
+                Ok(mul_add(float_ty(inst.class), self.of(a), self.of(b), self.of(c))),
             .Count(op:, value:) => op.eval_int(U64, self.of(value)),
             .RotateLeft(width:, value:, by:) => Ok(turned(width, self.of(value), by)),
             .SwapBytes(width:, value:) => Ok(swapped(width, self.of(value))),

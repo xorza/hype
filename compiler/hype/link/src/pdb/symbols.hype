@@ -84,7 +84,7 @@ impl Symbols {
             match *step {
                 .Open(call) if object.scopes[call].call() is Some(inlined) => {
                     let start = begin_record(file, S_INLINESITE)
-                    file.put_u32(*(self.open.last() else { &outside }))
+                    file.put_u32(*(self.open.last() else &outside))
                     // Where it ends, filled in below.
                     file.put_u32(0)
                     file.put_u32(id_of(inlined.function))

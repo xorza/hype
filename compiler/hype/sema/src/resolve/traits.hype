@@ -84,7 +84,7 @@ local fn trait_written(
         _ => (path: node, written: None),
     }
     let def = match item_at(resolver, path)? {
-        Some(.Def(def)) if is_wanted(resolver, def, wanted) => { def },
+        Some(.Def(def)) if is_wanted(resolver, def, wanted) => def,
         _ => {
             let what = match wanted {
                 .Trait => Expected.Trait,
@@ -161,7 +161,7 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
     let (derived:, safety:) = match of {
         .Trait(derived:, safety:, ..) => (derived:, safety:),
-        _ => { panic("the block is an impl of a trait") },
+        _ => panic("the block is an impl of a trait"),
     }
     resolver.scope = Scope.of_impl(resolver.program, block)
     let stated = match derived {
@@ -177,7 +177,7 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) {
         }
         let (implemented:, ty:) = match resolver.node(node) {
             .Impl(implemented: Some(implemented), ty:, ..) => (implemented:, ty:),
-            _ => { panic("a written block's node is its `impl`, which names a trait") },
+            _ => panic("a written block's node is its `impl`, which names a trait"),
         }
         let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
         // What is wrong with the trait is told beside what is wrong with the type.

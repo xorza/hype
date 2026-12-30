@@ -59,9 +59,8 @@ impl SemaError {
             },
             .Instance(.ExecutableOfNothing(_)) => Some("main"),
             .Check(.NoField(name:, ..)) => Some(&program.symbols[name]),
-            .Trait(.ImplItemMissing(declared:, ..)) => {
-                Some(&program.symbols[program.defs[declared].name])
-            },
+            .Trait(.ImplItemMissing(declared:, ..)) =>
+                Some(&program.symbols[program.defs[declared].name]),
             _ => None,
         }
     }

@@ -191,11 +191,8 @@ local fn allowed(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> bool
 /// The error of a value of `ty` used so at `at`, where the type does not allow it.
 fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option<SemaError> {
     let is_allowed = match of {
-        .Given(..) | .Called(..) | .Bound(..) => is_copy(
-            checker.names.program,
-            ty,
-            checker.names.scope.env,
-        ),
+        .Given(..) | .Called(..) | .Bound(..) =>
+            is_copy(checker.names.program, ty, checker.names.scope.env),
         .Dropped | .ErrorDropped | .Captured => !is_must_close(checker.names.program, ty),
     }
     if is_allowed {
@@ -204,9 +201,8 @@ fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option<Sem
     Some(match of {
         .Given(reach) => not_copied(checker, ty, reach, at),
         .Called(method:, reach:) => match not_copied(checker, ty, reach, at) {
-            .Place(.NotCopyable(..)) => SemaError.Place(
-                PlaceError.ReceiverNotGiven(method:, ty:, at:),
-            ),
+            .Place(.NotCopyable(..)) =>
+                SemaError.Place(PlaceError.ReceiverNotGiven(method:, ty:, at:)),
             error => error,
         },
         .Bound(reach) => not_bound(checker, ty, reach, at),
@@ -345,9 +341,11 @@ local fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId 
             }
             let expected = resolved(checker, expected)
             let found = resolved(checker, found)
-            let error = unwrapped(checker, expr, found, expected) else {
-                CheckError.Mismatch(expected:, found:, at: checker.names.at(at))
-            }
+            let error = unwrapped(checker, expr, found, expected) else CheckError.Mismatch(
+                expected:,
+                found:,
+                at: checker.names.at(at),
+            )
             // What the other type would have stated is not told of again. A number that is expected is,
             // as the first operand: it may need a type for the two to be one.
             if !(checker.kind(expected) is .Infer(..)) {
@@ -364,9 +362,8 @@ local fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId 
                 return expr
             },
             // Lent, so nothing is lost with it.
-            .Ref(mutability: .Mutable, ..) if is_of_call(checker, expr) => {
-                return checker.push(Expr.Drop(expr), checker.unit, at)
-            },
+            .Ref(mutability: .Mutable, ..) if is_of_call(checker, expr) =>
+                return checker.push(Expr.Drop(expr), checker.unit, at),
             _ => discarded(checker, found, checker.names.at(at)),
         },
     }
@@ -450,9 +447,8 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
     }
     let pointee = resolved(checker, array)
     match checker.kind(pointee), checker.kind(slice) {
-        .ArrayTy(elem: found, ..), .Slice(expected) => {
-            is_same(checker, found, expected, checker.names.at(at))
-        },
+        .ArrayTy(elem: found, ..), .Slice(expected) =>
+            is_same(checker, found, expected, checker.names.at(at)),
         .Closure(ClosureTy(def:, ..)), .Fn(fn_ty) => {
             // A `Box<fn>` is called as a `&fn` is.
             let env = match checker.kind(found) {
@@ -549,14 +545,12 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
 fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Location) -> bool {
     let (to:, expected:) = match checker.kind(expected) {
         .Ptr(mutability: to, pointee: expected) => (to:, expected:),
-        _ => { return false },
+        _ => return false,
     }
     let (from:, found:) = match checker.kind(found) {
-        .Ref(mutability: from, pointee: found) | .Ptr(mutability: from, pointee: found) => (
-            from:,
-            found:,
-        ),
-        _ => { return false },
+        .Ref(mutability: from, pointee: found) | .Ptr(mutability: from, pointee: found) =>
+            (from:, found:),
+        _ => return false,
     }
     (from == Mutability.Mutable || to == Mutability.Shared) && is_same(checker, found, expected, at)
 }
@@ -668,11 +662,11 @@ local fn unify(checker: &mut Checker, found: TyId, expected: TyId, mode: Unify) 
     mut found = checker.body.infer.resolve(&checker.names.program.types, found)
     mut expected = checker.body.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
-        .Assoc(..) => { found = resolved(checker, found) },
+        .Assoc(..) => found = resolved(checker, found),
         _ => { },
     }
     match checker.kind(expected) {
-        .Assoc(..) => { expected = resolved(checker, expected) },
+        .Assoc(..) => expected = resolved(checker, expected),
         _ => { },
     }
     if found == expected {
@@ -887,7 +881,7 @@ fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId, mode: Unif
     }
     let var = match checker.kind(var) {
         .Infer(var) => var,
-        _ => { panic("a variable is bound") },
+        _ => panic("a variable is bound"),
     }
     checker.body.infer.bind(var, ty)
     Unified.Same
@@ -924,7 +918,7 @@ fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId, mode:
     let (found:, expected:) = match checker.body.infer.resolve_value(values, found),
             checker.body.infer.resolve_value(values, expected) {
         Ok(found), Ok(expected) => (found:, expected:),
-        _, _ => { return true },
+        _, _ => return true,
     }
     if found == expected {
         return true

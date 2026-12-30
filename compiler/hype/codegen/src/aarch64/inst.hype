@@ -508,9 +508,7 @@ impl Inst {
                 }
                 sf(width) | word | imm | or_sp(rn) << 5
             },
-            .AddToBase(rd:, rn:, rm:) => {
-                0x8b20_6000 | or_zr(rm) << 16 | or_sp(rn) << 5 | or_sp(rd)
-            },
+            .AddToBase(rd:, rn:, rm:) => 0x8b20_6000 | or_zr(rm) << 16 | or_sp(rn) << 5 | or_sp(rd),
             .Binary(width:, op:, rd:, rn:, rm:) => {
                 if op is .Smulh | .Umulh {
                     assert(width == Width.X)
@@ -655,12 +653,10 @@ impl Inst {
             .Stlr(rt:, base:) => 0xc89f_fc00 | moved(rt, base),
             .Swpal(rs:, rt:, base:) => 0xf8e0_8000 | or_zr(rs) << 16 | moved(rt, base),
             .Casal(rs:, rt:, base:) => 0xc8e0_fc00 | or_zr(rs) << 16 | moved(rt, base),
-            .StpPre(rt:, rt2:, base:, offset:) => 0xa980_0000 |
-                pair_of(rt2, offset) |
-                moved(rt, base),
-            .LdpPost(rt:, rt2:, base:, offset:) => 0xa8c0_0000 |
-                pair_of(rt2, offset) |
-                moved(rt, base),
+            .StpPre(rt:, rt2:, base:, offset:) =>
+                0xa980_0000 | pair_of(rt2, offset) | moved(rt, base),
+            .LdpPost(rt:, rt2:, base:, offset:) =>
+                0xa8c0_0000 | pair_of(rt2, offset) | moved(rt, base),
             .B(offset) => 0x1400_0000 | signed(offset, 26),
             .Bl(offset) => 0x9400_0000 | signed(offset, 26),
             .BCond(cond:, offset:) => 0x5400_0000 | signed(offset, 19) << 5 | cond.number(),
@@ -713,9 +709,8 @@ impl Inst {
                 }
                 word | size_field(size) | fp(rn) << 5 | fp(rd)
             },
-            .Fmadd(size:, rd:, rn:, rm:, ra:) => {
-                0x1f00_0000 | size_field(size) | fp(rm) << 16 | fp(ra) << 10 | fp(rn) << 5 | fp(rd)
-            },
+            .Fmadd(size:, rd:, rn:, rm:, ra:) =>
+                0x1f00_0000 | size_field(size) | fp(rm) << 16 | fp(ra) << 10 | fp(rn) << 5 | fp(rd),
             .Clz(rd:, rn:) => 0xdac0_1000 | or_zr(rn) << 5 | or_zr(rd),
             .Rbit(rd:, rn:) => 0xdac0_0000 | or_zr(rn) << 5 | or_zr(rd),
             .SwapBytes(width:, rd:, rn:) => {
@@ -729,16 +724,10 @@ impl Inst {
             .Cnt(rd:, rn:) => 0x0e20_5800 | fp(rn) << 5 | fp(rd),
             .Addv(rd:, rn:) => 0x0e31_b800 | fp(rn) << 5 | fp(rd),
             .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size_field(size) | fp(rm) << 16 | fp(rn) << 5,
-            .IntToFloat(extension:, size:, rd:, rn:) => 0x9e22_0000 |
-                unsigned_bit(extension) |
-                size_field(size) |
-                or_zr(rn) << 5 |
-                fp(rd),
-            .FloatToInt(extension:, size:, rd:, rn:) => 0x9e38_0000 |
-                unsigned_bit(extension) |
-                size_field(size) |
-                fp(rn) << 5 |
-                or_zr(rd),
+            .IntToFloat(extension:, size:, rd:, rn:) =>
+                0x9e22_0000 | unsigned_bit(extension) | size_field(size) | or_zr(rn) << 5 | fp(rd),
+            .FloatToInt(extension:, size:, rd:, rn:) =>
+                0x9e38_0000 | unsigned_bit(extension) | size_field(size) | fp(rn) << 5 | or_zr(rd),
             .Parts(word:, rd:, rn:, rm:) => word | fp(rm) << 16 | fp(rn) << 5 | fp(rd),
             .ToParts(word:, rd:, rn:) => word | or_zr(rn) << 5 | fp(rd),
             .FromParts(word:, rd:, rn:) => word | fp(rn) << 5 | or_zr(rd),

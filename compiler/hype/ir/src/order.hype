@@ -46,8 +46,10 @@ impl Order {
             // The one that is met last comes first after it.
             let to = match function.blocks[block].end {
                 .Jump(to:, ..) if left == 2 => to,
-                .Branch(yes:, no:, ..) => {
-                    if (left == 2) == (yes.index() > no.index()) { yes } else { no }
+                .Branch(yes:, no:, ..) => if (left == 2) == (yes.index() > no.index()) {
+                    yes
+                } else {
+                    no
                 },
                 _ => continue,
             }

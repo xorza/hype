@@ -56,17 +56,13 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(heap: Heap, name: &Str) {
             world.run{Random}(async || stop.wait{Signals}().await().drop())
             stop.move().close{Signals}()
         },
-        "the system's files" => {
-            world.run{Random}(async || {
-                mut watch = Watch.start{Tasks, Watches}(
-                    heap,
-                    ".",
-                    WatchOptions(),
-                ).await() catch why { panic("no watch: ${why}") }
-                watch.next{Clock, Tasks, Watches}(heap).await().drop()
-                watch.move().close{Watches}()
-            })
-        },
+        "the system's files" => world.run{Random}(async || {
+            mut watch = Watch.start{Tasks, Watches}(heap, ".", WatchOptions()).await() catch why {
+                panic("no watch: ${why}")
+            }
+            watch.next{Clock, Tasks, Watches}(heap).await().drop()
+            watch.move().close{Watches}()
+        }),
         other => panic("no child does `${other}`"),
     }
 }

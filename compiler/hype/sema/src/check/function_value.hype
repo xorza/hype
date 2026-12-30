@@ -146,7 +146,7 @@ local fn function_value(
         let stated = stated_by_call(checker, def, generics)
         forget_args(checker, stated)
     }
-    let frame = checker.walk.closure_frames.pop() else unreachable()
+    let frame = checker.walk.closure_frames.pop() else { unreachable() }
     checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)
     oblige(checker, def, generics, node)

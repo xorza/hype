@@ -110,9 +110,8 @@ impl Disk {
                 }
                 server.on_disk(path, text.move(), out)
             },
-            .Place(name:, path:) => {
-                server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out)
-            },
+            .Place(name:, path:) =>
+                server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out),
             .House(name:, path:) => {
                 let texts = server.texts()
                 let home = editor.home(heap, path.as_str(), Reader.Editor(texts: &texts, library:))

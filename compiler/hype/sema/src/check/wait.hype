@@ -14,9 +14,8 @@ use syntax.node.{Asyncness, NodeId}
 /// `f(a).await()`, whose call is written at `value`.
 local fn await_(checker: &mut Checker, value: NodeId, node: NodeId, expect: Expect) -> ExprId {
     let called = match checker.names.node(value) {
-        .Call(callee:, used_effects:, args:) => {
-            call(checker, callee, used_effects, args, value, expect)
-        },
+        .Call(callee:, used_effects:, args:) =>
+            call(checker, callee, used_effects, args, value, expect),
         // What else is awaited is a syntax error, and an editor's file is checked all the same.
         _ => return checker.infer_expr(value, expect),
     }
@@ -72,9 +71,8 @@ fn callee_of(
                 _ => ty,
             }
             match checker.kind(ty) {
-                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) => Some(
-                    (callee: AwaitCallee.Fn, asyncness:),
-                ),
+                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) =>
+                    Some((callee: AwaitCallee.Fn, asyncness:)),
                 _ => None,
             }
         },

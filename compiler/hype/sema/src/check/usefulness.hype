@@ -233,16 +233,12 @@ impl Usefulness {
         let program = self.program
         mut found = Vec<TyId>.new(heap)
         match ctor {
-            .Variant(variant) => {
-                for field in 0..variant_fields(program, ty, variant).len() {
-                    found.push(variant_field_ty_in(program, ty, variant, field, &self.env))
-                }
+            .Variant(variant) => for field in 0..variant_fields(program, ty, variant).len() {
+                found.push(variant_field_ty_in(program, ty, variant, field, &self.env))
             },
             .Single => match program.types[ty] {
-                .Adt(..) | .Tuple(..) => {
-                    for field in 0..field_count(program, ty) {
-                        found.push(field_ty_in(program, ty, field, &self.env))
-                    }
+                .Adt(..) | .Tuple(..) => for field in 0..field_count(program, ty) {
+                    found.push(field_ty_in(program, ty, field, &self.env))
                 },
                 .Ref(pointee:, ..) => found.push(pointee),
                 _ => { },
@@ -489,9 +485,8 @@ impl Check {
         }
         let covering = cases.arm_of(last)
         Ok(match side {
-            .Pat(side) if covering == own => {
-                Side.Pat(in_place_of(side, &cases.alternatives[of[0]], &cases.alternatives[last]))
-            },
+            .Pat(side) if covering == own =>
+                Side.Pat(in_place_of(side, &cases.alternatives[of[0]], &cases.alternatives[last])),
             _ => Side.Arm(covering),
         })
     }
@@ -591,10 +586,9 @@ impl Check {
         let ty = of.tys[pat]
         match of.pats[pat] {
             // No value of `Never` is one of several.
-            .Fields(..) if of.program.types[ty] == TyKind.NeverTy => {
-                Ok(self.single(ty, FlatKind.Wild))
-            },
-            .Wild | .Binding(..) | .Lent(..) => { Ok(self.single(ty, FlatKind.Wild)) },
+            .Fields(..) if of.program.types[ty] == TyKind.NeverTy =>
+                Ok(self.single(ty, FlatKind.Wild)),
+            .Wild | .Binding(..) | .Lent(..) => Ok(self.single(ty, FlatKind.Wild)),
             .Or(sides) => {
                 mut all = Vec<Alternative>.new(self.heap)
                 for side in of.lists.get(sides) {
@@ -622,7 +616,7 @@ impl Check {
             .Literal(literal) => {
                 let value = match of.exprs[literal] {
                     .Literal(value) => value,
-                    _ => { panic("a literal pattern's expression is a literal") },
+                    _ => panic("a literal pattern's expression is a literal"),
                 }
                 let ctor = match of.program.types.values[value] {
                     .Int(bits:, ..) => Ctor.Int(bits),
@@ -630,9 +624,8 @@ impl Check {
                     .Bool(value) => Ctor.Truth(value),
                     .Char(value) => Ctor.Char(value),
                     .Unit => Ctor.Single,
-                    .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
-                        panic("a text's pattern is no literal's")
-                    },
+                    .Text(..) | .Param(..) | .Named(..) | .Infer(..) =>
+                        panic("a text's pattern is no literal's"),
                 }
                 Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
             },
@@ -641,9 +634,8 @@ impl Check {
                 Ok(self.single(ty, FlatKind.Ctor(ctor:, fields: Run.new(0, 0))))
             },
             .Fields(fields) => self.cross(ty, Ctor.Single, of.lists.get(fields)),
-            .Variant(variant:, fields:) => {
-                self.cross(ty, Ctor.Variant(variant), of.lists.get(fields))
-            },
+            .Variant(variant:, fields:) =>
+                self.cross(ty, Ctor.Variant(variant), of.lists.get(fields)),
             .Deref(inner) => self.cross(ty, Ctor.Single, &[inner]),
         }
     }
@@ -844,7 +836,7 @@ impl Check {
                     all.push(Ctor.Single)
                 }
             },
-            .Tuple(..) | .Unit | .Ref(..) => { all.push(Ctor.Single) },
+            .Tuple(..) | .Unit | .Ref(..) => all.push(Ctor.Single),
             .Int(int_ty) => return self.split_int(node, int_ty, before),
             _ => {
                 let is_any_seen = self.is_any_seen(node, before)

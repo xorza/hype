@@ -1,24 +1,24 @@
-src/main.hype:2:93: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
-    match e { comptime for v in E.variants { v(a) => { comptime for f in v.fields { let h = a.get<f() } } } }
-                                                                                            ^
+src/main.hype:2:91: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
+    match e { comptime for v in E.variants { v(a) => comptime for f in v.fields { let h = a.get<f() } } }
+                                                                                          ^
 src/main.hype:53:5: note: found in the instance `g1<E>`
     g1(&e)
     ^^^^^^
-src/main.hype:2:99: error: expected a value
-    match e { comptime for v in E.variants { v(a) => { comptime for f in v.fields { let h = a.get<f() } } } }
-                                                                                                  ^
+src/main.hype:2:97: error: expected a value
+    match e { comptime for v in E.variants { v(a) => comptime for f in v.fields { let h = a.get<f() } } }
+                                                                                                ^
 src/main.hype:53:5: note: found in the instance `g1<E>`
     g1(&e)
     ^^^^^^
-src/main.hype:5:124: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
-...h e { comptime for v in E.variants { v(a) => { comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } } }
-                                                                                                                      ^
+src/main.hype:5:122: error: `a` is no value: it stands for all that a variant holds, read by `a.get<f>()` and `a.field<name>()`
+    match e { comptime for v in E.variants { v(a) => comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } }
+                                                                                                                         ^
 src/main.hype:54:5: note: found in the instance `g2<E>`
     g2(&e)
     ^^^^^^
-src/main.hype:5:130: error: expected a value
-...h e { comptime for v in E.variants { v(a) => { comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } } }
-                                                                                                                            ^
+src/main.hype:5:128: error: expected a value
+    match e { comptime for v in E.variants { v(a) => comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } }
+                                                                                                                               ^
 src/main.hype:54:5: note: found in the instance `g2<E>`
     g2(&e)
     ^^^^^^

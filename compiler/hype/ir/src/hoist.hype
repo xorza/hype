@@ -226,7 +226,7 @@ fn factors(function: &Function, op: Op) -> Option<(lhs: ValueId, rhs: ValueId)> 
     match op {
         .Int(op: .Mul, ty:, lhs:, rhs:) if ty.bits() == 64 &&
                 !ty.is_signed() &&
-                is_product(function, lhs, rhs) => { Some((lhs:, rhs:)) },
+                is_product(function, lhs, rhs) => Some((lhs:, rhs:)),
         _ => None,
     }
 }

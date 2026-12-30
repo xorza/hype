@@ -45,12 +45,12 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
     let arg = items[0]
     let pieces = match ast.node(arg) {
         .StrLiteral(pieces) => pieces,
-        _ => { return None },
+        _ => return None,
     }
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {
-            .Subst(..) => { return None },
+            .Subst(..) => return None,
             _ => { },
         }
         let token = ast.first_token(*piece)

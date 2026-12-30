@@ -232,9 +232,8 @@ impl Scheduler {
             let is_of_main = (*task).is_of_main
             match by {
                 // The order in a world is chance's to say.
-                .Turn(worker) if self.world_ns is None && (!is_of_main || (*worker).nth == 0) => {
-                    Worker.run_next(worker, task)
-                },
+                .Turn(worker) if self.world_ns is None && (!is_of_main || (*worker).nth == 0) =>
+                    Worker.run_next(worker, task),
                 .Look(worker) if !is_of_main => {
                     (*task).worker = worker
                     Worker.with_ready(worker, |ready| unsafe { ready.queue.push(task) })

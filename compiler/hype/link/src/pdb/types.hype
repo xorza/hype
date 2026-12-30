@@ -213,7 +213,7 @@ impl Writing {
 
     fn put_field(self: &mut Self, name: &Str, ty: usize, offset: usize) {
         let name = &name.as_bytes()[..min(name.len(), NAME_LEN_MAX)]
-        let part = self.parts.last() else { &0 }
+        let part = self.parts.last() else &0
         // The rest of a field takes less than what is left for that.
         if self.fields.len() - *part + name.len() + 32 > RECORD_LEN_MAX - INDEX_LEN {
             self.parts.push(self.fields.len())

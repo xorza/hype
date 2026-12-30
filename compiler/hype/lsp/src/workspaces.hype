@@ -342,9 +342,8 @@ impl Workspaces {
     pub fn whole(self: &Self, nth: usize) -> Option<WholeProgram> {
         let workspace = &self.all[nth]
         match &workspace.state {
-            .Read(program:, stage: .All) => {
-                Some(WholeProgram(folder: workspace.folder.as_str(), program:))
-            },
+            .Read(program:, stage: .All) =>
+                Some(WholeProgram(folder: workspace.folder.as_str(), program:)),
             _ => None,
         }
     }

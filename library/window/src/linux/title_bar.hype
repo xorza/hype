@@ -302,11 +302,9 @@ impl TitleBar {
             return None
         }
         let is_double = match self.last_press {
-            Some((time_ms:, place:)) => {
-                press.time_ms.wrapping_sub(time_ms) <= DOUBLE_MS_MAX &&
-                    (press.place.x - place.x).abs() <= DOUBLE_REACH &&
-                    (press.place.y - place.y).abs() <= DOUBLE_REACH
-            },
+            Some((time_ms:, place:)) => press.time_ms.wrapping_sub(time_ms) <= DOUBLE_MS_MAX &&
+                (press.place.x - place.x).abs() <= DOUBLE_REACH &&
+                (press.place.y - place.y).abs() <= DOUBLE_REACH,
             None => false,
         }
         if is_double {

@@ -161,7 +161,7 @@ impl Network {
         }
         assert(!ips.is_empty())
         let ips = Addresses.of(ips)
-        let plain = name.strip_suffix(".") else { name }
+        let plain = name.strip_suffix(".") else name
         for known in &mut self.names {
             if known.name.as_str().eq_ignoring_ascii_case(plain) {
                 known.ips = ips
@@ -175,7 +175,7 @@ impl Network {
         if Ip.parse(name) is Ok(ip) {
             return Ok(Vec.from(heap, [ip]))
         }
-        let plain = name.strip_suffix(".") else { name }
+        let plain = name.strip_suffix(".") else name
         for known in &self.names {
             if known.name.as_str().eq_ignoring_ascii_case(plain) {
                 return Ok(Vec.from_slice(heap, known.ips.as_slice()))
@@ -369,9 +369,8 @@ impl Network {
         }
         let far = self.open(Kind.Stream(Stream.new(heap, near, is_of_path)))
         match &mut self.socket(listener).kind {
-            .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) => {
-                waiting.push_back(Accepted(socket: far, from:))
-            },
+            .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) =>
+                waiting.push_back(Accepted(socket: far, from:)),
             _ => {
                 self.sockets[far] = None
                 fail NetError.Refused

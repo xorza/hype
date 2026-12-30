@@ -134,8 +134,8 @@ fn read{Processes}(heap: Heap, child: Child, room: usize) -> Result<Given, IoErr
         }
     }
     let ended = child.move().wait{Processes}()?
-    let output = String.from_bytes(output.move()) else panic("the output is not UTF-8")
-    let error = String.from_bytes(error.move()) else panic("the error is not UTF-8")
+    let output = String.from_bytes(output.move()) else { panic("the output is not UTF-8") }
+    let error = String.from_bytes(error.move()) else { panic("the error is not UTF-8") }
     Ok(Given(output: output.move(), error: error.move(), ended:))
 }
 

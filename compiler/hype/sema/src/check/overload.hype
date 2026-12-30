@@ -234,7 +234,7 @@ local fn lent_mut(checker: &mut Checker, call: ExprId) -> Option<(place: ExprId,
     }
     let base = match checker.body.hir.exprs[checker.body.hir.lists.get(args)[0]] {
         .Ref(place: base, ..) => base,
-        _ => { panic("what is indexed, or the `Box`, is lent to the call") },
+        _ => panic("what is indexed, or the `Box`, is lent to the call"),
     }
     let lent = checker.body.hir.lists.get(args)[0]
     let node = checker.node(call)
@@ -315,7 +315,7 @@ fn settle_operand(checker: &mut Checker, method: DefId, ty: TyId, operand: ExprI
 fn stated_operands(checker: &mut Checker, method: DefId, ty: TyId) -> Vec<Option<TyId>> {
     let trait_def = match checker.names.program.defs[method].parent {
         .Trait(trait_def) => trait_def,
-        _ => { panic("an operator calls a trait's function") },
+        _ => panic("an operator calls a trait's function"),
     }
     mut found = Vec<Option<TyId>>.new(checker.heap)
     if checker.kind(ty) is .Param(..) | .Assoc(..) {

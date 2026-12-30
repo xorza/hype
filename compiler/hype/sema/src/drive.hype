@@ -111,8 +111,8 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
 export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     // It is set again where the check is left, so nothing is worked on twice.
     mut checking = match replace(&mut program.progress, Progress.Working) {
-        .Unread | .Reading(..) => { panic("the declarations are read first") },
-        .Working => { panic("one check goes on at a time") },
+        .Unread | .Reading(..) => panic("the declarations are read first"),
+        .Working => panic("one check goes on at a time"),
         .Checking(checking) => checking.move(),
         through => {
             program.progress = through.move()

@@ -225,7 +225,7 @@ fn inferred(heap: Heap) -> i32 {
     let empty: Slot<u8> = end(&[])
     let first = Slot<u8>(index: 0)
     slots[first.field(1)] = Some(42_i32)
-    if empty == first { slots[1] else { 0 } } else { -1 }
+    if empty == first { slots[1] else 0 } else { -1 }
 }
 
 struct Counted { ends: &mut u32 }

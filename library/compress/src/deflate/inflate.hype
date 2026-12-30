@@ -215,11 +215,7 @@ impl Inflate {
                         self.phase = Phase.Lens(0)
                     }
                 },
-                Phase.Lens(nth) => {
-                    if self.add_lens(nth)? is Some(stop) {
-                        return Ok(stop)
-                    }
-                },
+                Phase.Lens(nth) => if self.add_lens(nth)? is Some(stop) { return Ok(stop) },
                 Phase.Symbols => {
                     if room.len() - *at < ROOM_MIN {
                         return Ok(Stop.MoreRoom)

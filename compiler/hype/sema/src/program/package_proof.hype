@@ -63,7 +63,7 @@ fn bodies_of(program: &Program, package: PackageId) -> Vec<u8> {
         Some(left) => left.get(&package),
         None => None,
     }
-    let rows = rows else return Vec.new(program.heap)
+    let rows = rows else { return Vec.new(program.heap) }
     rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
 }
 

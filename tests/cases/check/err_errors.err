@@ -43,9 +43,9 @@ src/main.hype:57:25: error: an error is returned by `fail`, as `fail e` in place
 src/main.hype:60:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         1 => Err(id),
              ^^^^^^^
-src/main.hype:61:16: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
-        2 => { Err(id) },
-               ^^^^^^^
+src/main.hype:61:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+        2 => Err(id),
+             ^^^^^^^
 src/main.hype:62:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         3 => Result.Err(id),
              ^^^^^^^^^^^^^^

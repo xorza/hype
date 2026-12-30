@@ -73,7 +73,7 @@ impl OldSource {
                 },
                 .Signed(8) => i64.from(self.bytes.signed_byte()?),
                 .Signed(_) => self.bytes.signed()?,
-                _ => { return Ok(None) },
+                _ => return Ok(None),
             }),
         )
     }

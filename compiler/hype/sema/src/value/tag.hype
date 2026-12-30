@@ -20,9 +20,8 @@ impl Tag {
     /// the tag in it.
     export fn value(self: Self, variant: usize) -> Option<TagValue> {
         match self {
-            .Stated(ty:, offset:) => Some(
-                TagValue(offset:, scalar: Scalar.Int(ty), number: u64.from(variant)),
-            ),
+            .Stated(ty:, offset:) =>
+                Some(TagValue(offset:, scalar: Scalar.Int(ty), number: u64.from(variant))),
             .Hidden(tag) => {
                 let number = tag.number(variant)?
                 Some(TagValue(offset: tag.spare.offset, scalar: tag.spare.scalar, number:))

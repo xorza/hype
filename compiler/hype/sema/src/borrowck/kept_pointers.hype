@@ -113,13 +113,12 @@ impl KeptPointers {
                     self.lend_again(of.local, place.local)
                 }
             },
-            .Aggregate(..) | .Variant(..) | .Repeat(..) => {
+            .Aggregate(..) | .Variant(..) | .Repeat(..) =>
                 for operand in mir.value_operands(value) {
                     if operand.place() is Some(from) {
                         self.pass_on(from.local, holder)
                     }
-                }
-            },
+                },
             _ => { },
         }
         for operand in mir.value_operands(value) {

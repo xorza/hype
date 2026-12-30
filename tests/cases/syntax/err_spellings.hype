@@ -84,3 +84,25 @@ fn declared() {
     let mut (b, c) = d
     mut e = 2
 }
+
+// A block holds something where there is more than one expression in it, or none.
+fn arms() {
+    match a {
+        .One => { return 1 },
+        .Two => { b = 2 },
+        .Three => {
+            // Whatever comment is in it.
+            if b { c() }
+        },
+        .Four => { { d } },
+        .Five => { },
+        .Six => { let e = 1 },
+        .Seven => { defer f() },
+        .Eight => {
+            g()
+            h()
+        },
+        .Nine => unsafe { i() },
+        .Ten => match j { _ => { k } },
+    }
+}

@@ -22,9 +22,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option<(at: Span, 
         match ast.node(node) {
             .Param(name: declared, ..) if declared == token => return Some(before.move()),
             .Let(pattern:, ..) if ast.first_token(node).index() <= token.index() &&
-                    token.index() <= ast.last_token(pattern).index() => {
-                statement = Some(pattern)
-            },
+                    token.index() <= ast.last_token(pattern).index() => statement = Some(pattern),
             _ => { },
         }
     }
@@ -82,13 +80,13 @@ fn word_of(tokens: &Tokens, name: TokenId) -> Option<usize> {
     while at > 0 {
         at -= 1
         match tokens.kind_at(at) {
-            .RParen | .RBracket => { depth += 1 },
-            .LParen | .LBracket if depth > 0 => { depth -= 1 },
+            .RParen | .RBracket => depth += 1,
+            .LParen | .LBracket if depth > 0 => depth -= 1,
             _ if depth > 0 => { },
             .KwLet if is_covered => return Some(at),
-            .LParen => { is_covered = true },
+            .LParen => is_covered = true,
             .Ident | .Dot | .Pipe | .Newline => { },
-            .Comma | .Colon => { is_covered = false },
+            .Comma | .Colon => is_covered = false,
             _ => return None,
         }
     }
@@ -101,8 +99,8 @@ fn last_covered(tokens: &Tokens, word: usize) -> usize {
     mut depth = 0_usize
     loop {
         match tokens.kind_at(at) {
-            .LParen | .LBracket => { depth += 1 },
-            .RParen | .RBracket if depth > 0 => { depth -= 1 },
+            .LParen | .LBracket => depth += 1,
+            .RParen | .RBracket if depth > 0 => depth -= 1,
             .Ident | .Dot | .Pipe => { },
             .Eof => return at,
             _ if depth > 0 => { },

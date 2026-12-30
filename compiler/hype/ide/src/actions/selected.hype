@@ -83,7 +83,7 @@ impl Selected {
         for block in ast.ids() {
             let statements = match ast.node(block) {
                 .Block(statements) => ast.list(statements),
-                _ => { continue },
+                _ => continue,
             }
             for first in 0..statements.len() {
                 if ast.first_token(statements[first]) != self.first {
@@ -106,7 +106,7 @@ impl Selected {
         for block in ast.ids() {
             let statements = match ast.node(block) {
                 .Block(statements) => ast.list(statements),
-                _ => { continue },
+                _ => continue,
             }
             let len = ast.last_token(block).index() - ast.first_token(block).index()
             for first in 0..statements.len() {

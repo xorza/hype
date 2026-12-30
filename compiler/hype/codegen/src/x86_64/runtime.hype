@@ -54,7 +54,7 @@ impl Runtime {
                 self.asm.store(Width.X, RCX, Mem(base: RBX, offset: 8))
                 self.asm.store(Width.X, RDX, Mem(base: RBX, offset: 16))
             },
-            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
                 self.asm.enter(&[], windows.FRAME_SIZE)
                 floor.check(self.asm, lacking)
@@ -120,7 +120,7 @@ impl Runtime {
                 self.asm.mov_imm(RAX, 0)
                 self.asm.leave(&[], 0)
             },
-            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
                 self.asm.enter(&[], windows.FRAME_SIZE)
                 self.asm.mov(RDI, RCX)
@@ -141,7 +141,7 @@ impl Runtime {
                 self.asm.call(run)
                 self.asm.leave(&[], 0)
             },
-            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => {
                 let other = self.asm.code.label()
                 self.asm.enter(&[], windows.FRAME_SIZE)
@@ -166,7 +166,7 @@ impl Runtime {
         self.asm.code.bind(more)
         match self.system {
             .Linux => linux.write(self.asm, STDERR, BYTES, LEN),
-            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
@@ -182,7 +182,7 @@ impl Runtime {
     fn exit(self: &mut Self) {
         match self.system {
             .Linux => linux.exit(self.asm),
-            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => windows.exit(self.asm, self.names),
         }
     }

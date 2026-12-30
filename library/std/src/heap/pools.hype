@@ -190,12 +190,12 @@ unsafe fn start(pools: *mut Pools, slot: *mut Slot, nth: usize) {
 /// What `alloc` gives, where there is memory.
 @when(test)
 unsafe fn given(pools: *mut Pools, nth: usize, size: usize, align: usize) -> *mut u8 {
-    unsafe { alloc(pools, nth, size, align) } else panic("no memory")
+    unsafe { alloc(pools, nth, size, align) } else { panic("no memory") }
 }
 
 test "a block goes back to the pool it came from" {
     unsafe {
-        let pages = memory.map(65536, PAGE) else panic("no memory")
+        let pages = memory.map(65536, PAGE) else { panic("no memory") }
         let pools: *mut Pools = pages.cast()
         assert(size_of<Pools>() <= 65536)
         let first = given(pools, 3, 24, 8)
@@ -243,18 +243,18 @@ test "a pool that was asked for much takes what follows from one piece" {
     mut mapped = Mapped(now: 0, max: 0)
     mut pages = SystemPages.new(&mut mapped)
     unsafe {
-        let first = pages.map(large, PAGE) else panic("no memory")
+        let first = pages.map(large, PAGE) else { panic("no memory") }
         assert(pages.chunk_end == 0)
         // From here on in chunks: runs from the start, and blocks from the end.
-        let run = pages.map(RUN, RUN) else panic("no memory")
+        let run = pages.map(RUN, RUN) else { panic("no memory") }
         let start = run.address()
         assert(start % large == 0)
         assert(pages.chunk_end == start + CHUNK)
-        let block = pages.map(large, PAGE) else panic("no memory")
+        let block = pages.map(large, PAGE) else { panic("no memory") }
         assert(block.address() == start + CHUNK - large)
-        let small = pages.map(memory.PART, PAGE) else panic("no memory")
+        let small = pages.map(memory.PART, PAGE) else { panic("no memory") }
         assert(small.address() == start + CHUNK - large - memory.PART)
-        let second = pages.map(RUN, RUN) else panic("no memory")
+        let second = pages.map(RUN, RUN) else { panic("no memory") }
         assert(second.address() == start + RUN)
         *second = 1
         *block = 2
@@ -264,18 +264,18 @@ test "a pool that was asked for much takes what follows from one piece" {
         assert(*second == 1)
         assert(*block == 2)
         // More than is left, for which there is another chunk.
-        let next = pages.map(large, PAGE) else panic("no memory")
+        let next = pages.map(large, PAGE) else { panic("no memory") }
         assert(pages.chunk_end == next.address())
         assert(pages.chunk_end - pages.chunk_at == CHUNK - large)
         // Larger than such a page itself, or no whole part.
-        let own = pages.map(large + memory.PART, PAGE) else panic("no memory")
+        let own = pages.map(large + memory.PART, PAGE) else { panic("no memory") }
         assert(pages.chunk_end == next.address())
         pages.unmap(own, large + memory.PART)
         pages.unmap(next, large)
         pages.unmap(second, RUN)
         pages.unmap(block, large)
         pages.unmap(first, large)
-        let rest: *mut u8 = from_address(pages.chunk_at) else panic("a chunk is somewhere")
+        let rest: *mut u8 = from_address(pages.chunk_at) else { panic("a chunk is somewhere") }
         memory.unmap(rest, pages.chunk_end - pages.chunk_at)
     }
     assert(mapped.now == 0)

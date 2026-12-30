@@ -139,18 +139,16 @@ main.arms<Shape>(e: &Shape, own: Shape) -> Shape
         Deref: &Shape
           Variant Dot: Shape
         Block: ()
-          value: Block: ()
       Arm: ()
         Deref: &Shape
           Variant Circle: Shape
             r: Binding &a: f32
         Block: ()
-          value: Block: ()
-            Block: ()
-              Let x: &f32
-                Ref: &f32
-                  Deref: f32
-                    Binding a: &f32
+          Block: ()
+            Let x: &f32
+              Ref: &f32
+                Deref: f32
+                  Binding a: &f32
       Binding e: &Shape
     value: Match: Shape
       Arm: Shape

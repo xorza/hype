@@ -48,9 +48,8 @@ impl Show for UsageError {
                 }
             },
             .ValueOfFlag(option) => out.write("`${option}` takes no value"),
-            .WrongValue(name:, takes:, text:) => out.write(
-                "`${name}` takes ${takes}, not `${text}`",
-            ),
+            .WrongValue(name:, takes:, text:) =>
+                out.write("`${name}` takes ${takes}, not `${text}`"),
             .Missing(name) => out.write("`${name}` is missing"),
             .Repeated(option) => out.write("`${option}` is given twice"),
             .OneTooMany(text) => out.write("one argument too many: `${text}`"),

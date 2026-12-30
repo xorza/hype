@@ -166,9 +166,8 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
                 fail IoError.AlreadyExists
             },
             // It is gone since.
-            Err(.NotFound) if moved.is_folder() && tried == Tried.Taken => {
-                fail IoError.AlreadyExists
-            },
+            Err(.NotFound) if moved.is_folder() && tried == Tried.Taken =>
+                fail IoError.AlreadyExists,
             Err(.NotFound) => { },
             Err(why) => fail why,
         }

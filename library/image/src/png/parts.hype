@@ -73,27 +73,19 @@ impl Parts {
                     }
                     break
                 },
-                .Palette => {
-                    if header.kind == Kind.Palette &&
-                            !(chunk.is_whole &&
-                                parts.data.is_empty() &&
-                                parts.layout.palette.set(chunk.data)) {
-                        fail ImageError.Malformed(chunk.at)
-                    }
+                .Palette => if header.kind == Kind.Palette &&
+                        !(chunk.is_whole &&
+                            parts.data.is_empty() &&
+                            parts.layout.palette.set(chunk.data)) {
+                    fail ImageError.Malformed(chunk.at)
                 },
-                .Other(false) => {
-                    fail if chunk.is_whole {
-                        ImageError.Unsupported(Unsupported.PngChunk)
-                    } else {
-                        ImageError.Malformed(chunk.at)
-                    }
+                .Other(false) => fail if chunk.is_whole {
+                    ImageError.Unsupported(Unsupported.PngChunk)
+                } else {
+                    ImageError.Malformed(chunk.at)
                 },
                 // The picture can be shown without what is broken here.
-                _ => {
-                    if chunk.is_whole {
-                        parts.add(heap, chunk)
-                    }
-                },
+                _ => if chunk.is_whole { parts.add(heap, chunk) },
             }
             is_past = !parts.data.is_empty()
         }
@@ -123,29 +115,24 @@ impl Parts {
             .Gamma if is_first &&
                     data.len() == 4 &&
                     number(data) > 0 &&
-                    self.color is Color.Unsaid => {
-                self.color = Color.Gamma(100_000.0 / f64.from(number(data)))
-            },
+                    self.color is Color.Unsaid =>
+                self.color = Color.Gamma(100_000.0 / f64.from(number(data))),
             .Srgb if is_first &&
                     data.len() == 1 &&
-                    (self.color is Color.Unsaid || self.color is Color.Gamma(_)) => {
-                self.color = Color.Srgb
-            },
-            .Profile if is_first && !(self.color is Color.Coded(_)) => {
+                    (self.color is Color.Unsaid || self.color is Color.Gamma(_)) =>
+                self.color = Color.Srgb,
+            .Profile if is_first && !(self.color is Color.Coded(_)) =>
                 if profile_of(heap, data) is Some(profile) {
                     self.color = Color.Profile(profile.move())
-                }
-            },
-            .Cicp if is_first && data.len() == 4 && data[3] < 2 => {
-                self.color = Color.Coded(
-                    Cicp(
-                        primaries: data[0],
-                        transfer: data[1],
-                        matrix: data[2],
-                        is_full_range: data[3] == 1,
-                    ),
-                )
-            },
+                },
+            .Cicp if is_first && data.len() == 4 && data[3] < 2 => self.color = Color.Coded(
+                Cicp(
+                    primaries: data[0],
+                    transfer: data[1],
+                    matrix: data[2],
+                    is_full_range: data[3] == 1,
+                ),
+            ),
             .Exif => self.turn = Turn.of_exif(data),
             _ => (),
         }

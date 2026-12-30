@@ -180,15 +180,14 @@ pub fn resolved_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Repo
                 }
                 Arg.Ty(ty)
             },
-            .Value(value) => {
+            .Value(value) =>
                 match checker.body.infer.resolve_value(&checker.names.program.types.values, value) {
                     Ok(value) => Arg.Value(value),
                     Err(reported) => {
                         result = Err(reported)
                         Arg.Value(value)
                     },
-                }
-            },
+                },
         }
         checker.walk.arg_stack.push(arg)
     }

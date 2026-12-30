@@ -41,7 +41,7 @@ pub fn write_arms(
     for id in ast.ids() {
         let (scrutinees:, arms: written) = match ast.node(id) {
             .Match(scrutinees:, arms:) => (scrutinees: ast.list(scrutinees), arms:),
-            _ => { continue },
+            _ => continue,
         }
         if ast.span(text, scrutinees[0]).start() != at.start() {
             continue
@@ -72,7 +72,7 @@ pub fn value_at(
         let fields = match ast.node(node) {
             .Call(args:, ..) => ast.list(args),
             .Tuple(fields) => ast.list(fields),
-            _ => { continue },
+            _ => continue,
         }
         if ast.span(program.sources.files()[file].text(), node) == at {
             return Some((node:, fields:))

@@ -149,9 +149,8 @@ impl Within {
         for block in order {
             for nth in mir.blocks[*block].statements {
                 match &mir.statements[nth] {
-                    .Assign(place:, value:) if value is .Use(_) | .Aggregate(..) | .Variant(..) => {
-                        self.moves(program, leaves, mir, *place, value)
-                    },
+                    .Assign(place:, value:) if value is .Use(_) | .Aggregate(..) | .Variant(..) =>
+                        self.moves(program, leaves, mir, *place, value),
                     _ => { },
                 }
             }
@@ -225,12 +224,8 @@ impl Within {
             let first = self.events.len()
             match mir.blocks[*block].terminator {
                 .Goto(..) => { },
-                .Switch(value:, ..) | .Assert(cond: value, ..) => self.operand(
-                    program,
-                    mir,
-                    value,
-                    None,
-                ),
+                .Switch(value:, ..) | .Assert(cond: value, ..) =>
+                    self.operand(program, mir, value, None),
                 .Call(args:, dest:, ..) => {
                     for operand in mir.operands(args) {
                         self.operand(program, mir, *operand, None)
@@ -291,9 +286,8 @@ impl Within {
                     let into = self.member_of[to.local.index()]
                     let other = match from {
                         Some(member) if into is Some(into) &&
-                                self.goes[member] == Some(Goes(into:, offset: to.start)) => Some(
-                            into,
-                        ),
+                                self.goes[member] == Some(Goes(into:, offset: to.start)) =>
+                            Some(into),
                         _ => None,
                     }
                     if into is Some(member) {

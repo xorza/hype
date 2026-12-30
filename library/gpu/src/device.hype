@@ -245,9 +245,8 @@ impl Device {
             mut refused: Option<BlockSize> = None
             while BlockSize.next(size, refused) is Some(block_size) {
                 match unsafe { driver.new_block(kind, block_size.bytes()) } {
-                    Ok(block) => {
-                        return Ok((place: pools.add(kind, block_size, block, size), block:))
-                    },
+                    Ok(block) =>
+                        return Ok((place: pools.add(kind, block_size, block, size), block:)),
                     Err(.OutOfMemory) => refused = Some(block_size),
                     Err(error) => fail error,
                 }

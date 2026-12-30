@@ -1,6 +1,6 @@
-src/main.hype:15:61: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
-                comptime for v in Self.variants { v(_) => { break } }
-                                                            ^^^^^
+src/main.hype:15:59: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
+                comptime for v in Self.variants { v(_) => break }
+                                                          ^^^^^
 src/main.hype:34:47: error: no value reaches this pattern
             comptime for v in Self.variants { 1 => 1 }
                                               ^

@@ -11,7 +11,7 @@ impl Repository {
     /// take for [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117), and neither has a `%`, by which one
     /// is written so that it is not seen.
     export fn new(heap: Heap, text: &Str) -> Option<Repository> {
-        let rest = text.strip_prefix("https://") else { text.strip_prefix("ssh://")? }
+        let rest = text.strip_prefix("https://") else text.strip_prefix("ssh://")?
         let (before: authority, after: _) = rest.split_once('/') else (before: rest, after: "")
         let host = match authority.rfind('@') {
             Some(at) => &authority[at + 1..],

@@ -195,7 +195,7 @@ impl Parts {
         }
         mut authority: Option<&Str> = None
         if rest.strip_prefix("//") is Some(after) {
-            let end = after.find("/") else { after.len() }
+            let end = after.find("/") else after.len()
             authority = Some(&after[..end])
             rest = &after[end..]
         }
@@ -303,8 +303,8 @@ fn target_of(
     fragment: Option<&Str>,
 ) -> Result<String, UrlError> {
     check(path, &PATH)?
-    check(query else { "" }, &QUERY)?
-    check(fragment else { "" }, &QUERY)?
+    check(query else "", &QUERY)?
+    check(fragment else "", &QUERY)?
     mut target = String.new(heap)
     if path.is_empty() {
         target.append("/")

@@ -186,10 +186,8 @@ File
                       lhs: Int 1
                       rhs: Int 4
                   guard: Name SLOW
-                  value: Block
-                    statements:
-                      Call
-                        callee: Name narrow
+                  value: Call
+                    callee: Name narrow
                 Arm
                   patterns:
                     Wildcard _

@@ -612,9 +612,10 @@ impl Taken {
         let whole = ast.span(text, above)
         match ast.node(above) {
             // One written short is the field's name too.
-            .Labeled(name: label, ..) if label == ast.first_token(name) => {
-                self.edit(whole, [self.word(&text[at.start()..at.end()]), self.word(": *"), kept()])
-            },
+            .Labeled(name: label, ..) if label == ast.first_token(name) => self.edit(
+                whole,
+                [self.word(&text[at.start()..at.end()]), self.word(": *"), kept()],
+            ),
             // What is reached through a reference is written so too.
             .Field(..) => None,
             .Index(base:, ..) if base == name => None,
@@ -630,14 +631,11 @@ impl Taken {
                 }
                 self.edit(whole, [kept()])
             },
-            .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => self.edit(
-                whole,
-                [kept()],
-            ),
+            .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) =>
+                self.edit(whole, [kept()]),
             // What binds closer than a `*`.
-            .Call(callee:, ..) if callee == name => {
-                self.edit(at, [self.word("(*"), kept(), self.word(")")])
-            },
+            .Call(callee:, ..) if callee == name =>
+                self.edit(at, [self.word("(*"), kept(), self.word(")")]),
             .Try(_) | .Await(_) => self.edit(at, [self.word("(*"), kept(), self.word(")")]),
             _ => self.edit(at, [self.word("*"), kept()]),
         }

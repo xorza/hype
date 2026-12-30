@@ -57,9 +57,8 @@ impl Roots {
 
     fn may_pin(self: &Self, name: &String) -> Result<(), Conflict> {
         match self.fixed.get(name) {
-            Some(.Folder(naming: .Pin, ..)) | Some(.Release(..)) => {
-                fail Conflict.TwoPins(String.from(self.heap, name.as_str()))
-            },
+            Some(.Folder(naming: .Pin, ..)) | Some(.Release(..)) =>
+                fail Conflict.TwoPins(String.from(self.heap, name.as_str())),
             _ => Ok(()),
         }
     }

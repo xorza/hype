@@ -209,11 +209,9 @@ fn hold(heap: Heap, text: &Str, expected: &[Expected]) {
     for one in expected {
         let section = sections.next() else { panic("too few in `${text}`") }
         let is_expected = match *one {
-            .Holds(kind:, text:) => {
-                &section is Ok(section) &&
-                    section.kind == kind &&
-                    section.der.as_slice() == text.as_bytes()
-            },
+            .Holds(kind:, text:) => &section is Ok(section) &&
+                section.kind == kind &&
+                section.der.as_slice() == text.as_bytes(),
             .Fails(wanted) => section is Err(error) && error == wanted,
         }
         if !is_expected {

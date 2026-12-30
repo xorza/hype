@@ -15,7 +15,7 @@ impl Shape {
     fn arms(self: &Self) {
         loop {
             match self {
-                comptime for v in Self.variants { v(_) => { break } }
+                comptime for v in Self.variants { v(_) => break }
             }
         }
         loop {

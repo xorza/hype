@@ -15,11 +15,8 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     }
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
-        .Match(scrutinees:, arms:) => (
-            value: ast.list(scrutinees)[0],
-            first: ast.list(arms)[0],
-            second: ast.list(arms)[1],
-        ),
+        .Match(scrutinees:, arms:) =>
+            (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
         _ => return None,
     }
     let is_present = |nth: usize, matched: Matched| {
@@ -44,7 +41,11 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
     written.value(value, Slot.Tried)
     if of == Fallible.OptionTy {
         written.text(" else ")
-        written.value(last, Slot.Fallback)
+        if arm.gives_nothing {
+            written.block(last)
+        } else {
+            written.value(last, Slot.Fallback)
+        }
         written.move().put(Node.Else(value:, otherwise: last), rewrite)
         return Some(())
     }
@@ -64,9 +65,8 @@ pub fn write_fallback(asked: &Asked, of: Fallible, rewrite: &mut Rewrite) -> Opt
 fn error_of(form: &TestForm, pattern: NodeId) -> Option<NodeId> {
     let ast = form.ast()
     match ast.node(pattern) {
-        .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == Node.Name => {
-            Some(ast.list(args)[0])
-        },
+        .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == Node.Name =>
+            Some(ast.list(args)[0]),
         _ => None,
     }
 }

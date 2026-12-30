@@ -80,13 +80,10 @@ pub fn name(checker: &mut Checker, node: NodeId, expect: Expect) -> ExprId {
 pub fn named_value(checker: &mut Checker, named: Named, node: NodeId, expect: Expect) -> ExprId {
     match named {
         .Def(def) => match checker.names.program.defs[def].kind {
-            .Fn | .ExternFn => {
-                return function_value(checker, def, StatedArgs.Unstated, node, expect)
-            },
-            .TypeName => {
-                if is_wrong_type_name(&mut checker.names, def) {
-                    return checker.error_expr(node)
-                }
+            .Fn | .ExternFn =>
+                return function_value(checker, def, StatedArgs.Unstated, node, expect),
+            .TypeName => if is_wrong_type_name(&mut checker.names, def) {
+                return checker.error_expr(node)
             },
             .Effect => return reference_to_effect(checker, def, node),
             .Struct | .Enum | .Trait => { },
@@ -95,9 +92,8 @@ pub fn named_value(checker: &mut Checker, named: Named, node: NodeId, expect: Ex
             .AssocType => panic("an associated type is named after its type"),
             .Closure => panic("a closure has no name a program writes"),
         },
-        .Variant(def:, variant:) => {
-            return unit_variant(checker, def, StatedArgs.Unstated, variant, node)
-        },
+        .Variant(def:, variant:) =>
+            return unit_variant(checker, def, StatedArgs.Unstated, variant, node),
         .Module(..) | .Builtin(..) => { },
     }
     checker.expected(Expected.Value, node)
@@ -137,7 +133,7 @@ pub fn generic_value(
 pub fn module_before_dot(checker: &mut Checker, base: NodeId) -> Option<ModuleId> {
     match checker.names.node(base) {
         .Name => { },
-        _ => { return None },
+        _ => return None,
     }
     let token = checker.names.first_token(base)
     let name = checker.names.symbol(token)
@@ -198,7 +194,7 @@ fn with_own(
 ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
     match named {
         Ok((named: .Def(def), ..)) if checker.names.program.defs[def].kind is
-                .Comptime | .ExternLet => { None },
+                .Comptime | .ExternLet => None,
         Ok((named:, own:)) => Some((named: Ok(named), stated: StatedArgs.own(own))),
         Err(reported) => Some((named: Err(reported), stated: StatedArgs.Unstated)),
     }

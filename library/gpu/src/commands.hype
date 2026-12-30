@@ -409,11 +409,9 @@ impl Commands {
     fn start(self: &mut Self) {
         match self.order {
             .InTurn => self.wait_for_all_before(),
-            .Overlapping(has_waited) => {
-                if !has_waited {
-                    self.wait_for_all_before()
-                    self.order = Order.Overlapping(true)
-                }
+            .Overlapping(has_waited) => if !has_waited {
+                self.wait_for_all_before()
+                self.order = Order.Overlapping(true)
             },
         }
     }

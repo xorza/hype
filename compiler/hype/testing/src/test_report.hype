@@ -153,23 +153,18 @@ impl TestReport {
 fn case_note(case: Option<FailedCase>, text: &mut String) {
     match case {
         None | Some(.Found(end: .Least, is_cut: false, ..)) => { },
-        Some(.Found(end: .Least, is_cut: true, ..)) => {
-            text.append(
-                "    a try that ran far longer was stopped, so a smaller one may fail too\n",
-            )
-        },
-        Some(.Found(end: .Stopped(.TimeUp), ..)) => {
-            text.append("    the time to make it smaller is up, ${SMALLER_S} s for all that fail\n")
-        },
-        Some(.Found(end: .Stopped(.NotRun(cause)), ..)) => {
-            text.append("    no more was run to make it smaller: ${cause}\n")
-        },
-        Some(.Found(end: .NotRepeated, ..)) => {
-            text.append(
-                "    not made smaller, as it does not fail so by the numbers it began with alone\n",
-            )
-        },
-        Some(.NotFound(cause)) => { text.append("    which case it is was not found: ${cause}\n") },
+        Some(.Found(end: .Least, is_cut: true, ..)) => text.append(
+            "    a try that ran far longer was stopped, so a smaller one may fail too\n",
+        ),
+        Some(.Found(end: .Stopped(.TimeUp), ..)) => text.append(
+            "    the time to make it smaller is up, ${SMALLER_S} s for all that fail\n",
+        ),
+        Some(.Found(end: .Stopped(.NotRun(cause)), ..)) =>
+            text.append("    no more was run to make it smaller: ${cause}\n"),
+        Some(.Found(end: .NotRepeated, ..)) => text.append(
+            "    not made smaller, as it does not fail so by the numbers it began with alone\n",
+        ),
+        Some(.NotFound(cause)) => text.append("    which case it is was not found: ${cause}\n"),
         Some(.Unsteady) => text.append("    it does not fail each time\n"),
     }
 }

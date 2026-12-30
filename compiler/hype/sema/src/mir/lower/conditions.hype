@@ -70,9 +70,7 @@ local fn condition(
 local fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
     match lowerer.hir.tables.exprs[cond] {
         .Is(..) => true,
-        .Logic(op: .And, lhs:, rhs:) => {
-            tests_pattern(lowerer, lhs) || tests_pattern(lowerer, rhs)
-        },
+        .Logic(op: .And, lhs:, rhs:) => tests_pattern(lowerer, lhs) || tests_pattern(lowerer, rhs),
         _ => false,
     }
 }

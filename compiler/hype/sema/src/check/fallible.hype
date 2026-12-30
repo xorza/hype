@@ -27,7 +27,8 @@ use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind}
 use resolve.adts.enum_variants
 use source.location.Location
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{BinaryOp, Mutability, NodeId}
+use syntax.power.Power
 use syntax.token.{TokenId, TokenKind}
 use types.ownership.is_copy
 
@@ -68,12 +69,12 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
     let ty = resolved(checker, ty)
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
-        _ => { return None },
+        _ => return None,
     }
     let kind = match checker.names.program.lang.item_of(def)? {
         .OptionTy => FallibleKind.OptionTy,
         .ResultTy => FallibleKind.ResultTy,
-        _ => { return None },
+        _ => return None,
     }
     let variants = enum_variants(&mut checker.names, def) catch _ { return None }
     if variants.end() - variants.start() != 2 {
@@ -281,9 +282,8 @@ fn taken_apart(
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
         Some(fallible), None => return Some((expr: scrutinee, fallible:)),
-        Some(fallible), Some(kind) if kind == fallible.kind => {
-            return Some((expr: scrutinee, fallible:))
-        },
+        Some(fallible), Some(kind) if kind == fallible.kind =>
+            return Some((expr: scrutinee, fallible:)),
         _, _ => { },
     }
     if checker.kind(ty) != TyKind.Error {
@@ -327,7 +327,10 @@ fn split(
         },
         .Otherwise(otherwise) => {
             let pat = variant_pat(checker, fallible, ABSENT, None, node)
-            (pat:, value: checker.expr(otherwise, Expect.Ty(fallible.value)))
+            let value = checker.expr(otherwise, Expect.Ty(fallible.value))
+            let ty = checker.ty(value)
+            refuse_fallback(checker, otherwise, ty)
+            (pat:, value:)
         },
         .Caught(name:, handler:) => {
             let error = fallible.error else { panic("`catch` takes a `Result`") }
@@ -350,6 +353,26 @@ fn split(
 
     let scrutinee = pattern.scrutinee(checker, scrutinee, &[present_pat, pat])
     match_of(checker, scrutinee, &[present, absent], fallible.value, node)
+}
+
+/// Tells of what stands after an `else`, of the type `ty`, where it is a value in braces, or gives none and stands in none.
+fn refuse_fallback(checker: &mut Checker, node: NodeId, ty: TyId) {
+    let at = checker.names.at(node)
+    let is_block = checker.names.node(node) is .Block(_)
+    let error = match checker.kind(ty) {
+        .NeverTy if !is_block => CheckError.BareExit(at),
+        .NeverTy | .Error => return,
+        _ => {
+            let ast = checker.names.program.sources.ast(checker.names.scope.file)
+            let held = ast.only_expression(node) else { return }
+            if checker.names.node(held) is .Binary(op:, ..) &&
+                    Power.of(op) == Power.of(BinaryOp.Assign) {
+                return
+            }
+            CheckError.FallbackInBraces(at)
+        },
+    }
+    checker.names.error(SemaError.Check(error)).drop()
 }
 
 /// The pattern of the variant at `variant` of `fallible` that binds what it holds as `binding`.

@@ -322,7 +322,7 @@ impl Options {
                 "-use-old-client-cert-callback" |
                 "-use-early-callback" |
                 "-use-custom-verify-callback" => false,
-                _ => { fail Quit(status: NACK, why: arg) },
+                _ => fail Quit(status: NACK, why: arg),
             }
             if has_value {
                 at += 1
@@ -447,10 +447,8 @@ async fn connected{Net}(port: u16) -> TcpStream from Net {
     let v6 = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
     match Net.connect_to(Address(ip: v6, port:)).await() {
         Ok(stream) => stream.move(),
-        Err(_) => {
-            Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
-                panic("cannot connect")
-            }
+        Err(_) => Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
+            panic("cannot connect")
         },
     }
 }
@@ -687,7 +685,7 @@ impl Exchange {
         mut buf = Array<u8, 512>.filled(0)
         loop {
             match self.tcp.read{Net}(&mut buf).await() {
-                Ok(0) | Err(_) => { return },
+                Ok(0) | Err(_) => return,
                 Ok(_) => { },
             }
         }
@@ -715,9 +713,8 @@ fn quit_of(error: Error) -> Quit {
             .MessageTooLarge |
             .UnexpectedMessage => ":GARBAGE:",
             .DuplicateExtension(_) => ":DUPLICATE_EXTENSION:",
-            .UnknownHelloRetryRequestExtension | .UnknownCertificateExtension => {
-                ":UNEXPECTED_EXTENSION:"
-            },
+            .UnknownHelloRetryRequestExtension | .UnknownCertificateExtension =>
+                ":UNEXPECTED_EXTENSION:",
             .PreSharedKeyIsNotFinalExtension => ":PRE_SHARED_KEY_MUST_BE_LAST:",
             _ => ":BAD_HANDSHAKE_MSG:",
         },
@@ -726,15 +723,13 @@ fn quit_of(error: Error) -> Quit {
         .PeerIncompatible(_) => ":INCOMPATIBLE:",
         .PeerMisbehaved(error) => match error {
             .MissingPskModesExtension => ":MISSING_EXTENSION:",
-            .SignedHandshakeWithUnadvertisedSigScheme | .SignedKxWithWrongAlgorithm => {
-                ":WRONG_SIGNATURE_TYPE:"
-            },
+            .SignedHandshakeWithUnadvertisedSigScheme | .SignedKxWithWrongAlgorithm =>
+                ":WRONG_SIGNATURE_TYPE:",
             .SelectedUnofferedCipherSuite => ":WRONG_CIPHER_RETURNED:",
             .TooManyWarningAlertsReceived => ":TOO_MANY_WARNING_ALERTS:",
             .TooManyKeyUpdateRequests => ":TOO_MANY_KEY_UPDATES:",
-            .ServerEchoedCompatibilitySessionId | .WrongSessionIdEcho => {
-                ":SERVER_ECHOED_INVALID_SESSION_ID:"
-            },
+            .ServerEchoedCompatibilitySessionId | .WrongSessionIdEcho =>
+                ":SERVER_ECHOED_INVALID_SESSION_ID:",
             .TooManyEmptyFragments => ":TOO_MANY_EMPTY_FRAGMENTS:",
             .SelectedUnofferedKxGroup => ":WRONG_CURVE:",
             .InvalidKeyShare => ":BAD_ECPOINT:",

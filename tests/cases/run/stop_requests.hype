@@ -113,17 +113,15 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
             Out.print("the last: ${is_asked(&third).await()}")
             third.move().close{Signals}()
         },
-        "late" => {
-            // What was made before the second listens has nothing of its go on, whether anybody was told of it yet or not.
-            for _ in 0..20_u8 {
-                let first = Signals.listen()
-                ask(signal)
-                assert(is_asked(&first).await())
-                first.move().close{Signals}()
-                let second = Signals.listen()
-                assert(Tasks.timeout(SHORT, async || waited(&second).await()).await() is Err(_))
-                second.move().close{Signals}()
-            }
+        // What was made before the second listens has nothing of its go on, whether anybody was told of it yet or not.
+        "late" => for _ in 0..20_u8 {
+            let first = Signals.listen()
+            ask(signal)
+            assert(is_asked(&first).await())
+            first.move().close{Signals}()
+            let second = Signals.listen()
+            assert(Tasks.timeout(SHORT, async || waited(&second).await()).await() is Err(_))
+            second.move().close{Signals}()
         },
         "busy" => {
             // There is always a task to run, and no socket is open.

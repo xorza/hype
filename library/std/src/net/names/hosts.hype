@@ -6,7 +6,7 @@ use net.names.addresses.Addresses
 
 /// Writes the addresses `text` has for a name. A line it does not understand is left out.
 local fn find(text: &Str, name: &Str, into: &mut Addresses) {
-    let plain = name.strip_suffix(".") else { name }
+    let plain = name.strip_suffix(".") else name
     for line in text.lines() {
         let told = match line.split_once("#") {
             Some(parts) => parts.before,
@@ -16,7 +16,7 @@ local fn find(text: &Str, name: &Str, into: &mut Addresses) {
         let first = words.next() else { continue }
         let ip = Ip.parse(first) catch _ { continue }
         for word in words.move() {
-            if plain.eq_ignoring_ascii_case(word.strip_suffix(".") else { word }) {
+            if plain.eq_ignoring_ascii_case(word.strip_suffix(".") else word) {
                 into.add(ip)
                 break
             }

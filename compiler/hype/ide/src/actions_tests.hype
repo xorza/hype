@@ -428,10 +428,10 @@ test "what else is missing is written" fn(heap: Heap) {
                 "struct P { x: u8, y: u8 }\nfn f(p: P) {\n    P(mut x:, mut y:) = p\n    y = x\n    x = y\n}\n",
         ),
         (
-            text: "struct P { x: u8 }\nfn f(p: P) { match p { P(x:) => { ‹x = 1 } } }\n",
+            text: "struct P { x: u8 }\nfn f(p: P) { match p { P(x:) => ‹x = 1 } }\n",
             title: "Declare `x` by `mut`",
             written:
-                "struct P { x: u8 }\nfn f(p: P) {\n    match p {\n        P(mut x:) => { x = 1 },\n    }\n}\n",
+                "struct P { x: u8 }\nfn f(p: P) {\n    match p {\n        P(mut x:) => x = 1,\n    }\n}\n",
         ),
     ]
     for case in &cases {

@@ -137,13 +137,11 @@ impl Show for Error {
             .BadDerTime => out.write("a time in it is none"),
             .CaUsedAsEndEntity => out.write("it is an authority's, and no server's or client's"),
             .CertDistrusted => out.write("its key is on the list of those distrusted"),
-            .CertExpired(time:, not_after:) => out.write(
-                "it ended at ${not_after}, and it is ${time}",
-            ),
+            .CertExpired(time:, not_after:) =>
+                out.write("it ended at ${not_after}, and it is ${time}"),
             .CertNotValidForName => out.write("it is not of the name asked for"),
-            .CertNotValidYet(time:, not_before:) => out.write(
-                "it starts at ${not_before}, and it is ${time}",
-            ),
+            .CertNotValidYet(time:, not_before:) =>
+                out.write("it starts at ${not_before}, and it is ${time}"),
             .EmptyEkuExtension => out.write("the list of what its key is for is empty"),
             .EndEntityUsedAsCa => out.write("its issuer is no authority"),
             .ExtensionValueInvalid => out.write("an extension of it is wrong"),
@@ -152,9 +150,8 @@ impl Show for Error {
             .InvalidSignatureForPublicKey => out.write("its signature is wrong"),
             .MalformedDnsIdentifier => out.write("a name in it is none"),
             .MalformedNameConstraint => out.write("a name its issuer is held to is none"),
-            .MaximumNameConstraintComparisonsExceeded => out.write(
-                "it takes too many comparisons of names",
-            ),
+            .MaximumNameConstraintComparisonsExceeded =>
+                out.write("it takes too many comparisons of names"),
             .MaximumPathBuildCallsExceeded => out.write("there are too many ways to an authority"),
             .MaximumPathDepthExceeded => out.write("the way to an authority is too long"),
             .MaximumSignatureChecksExceeded => out.write("it takes too many signatures"),
@@ -165,13 +162,11 @@ impl Show for Error {
             .TrailingData => out.write("something follows where it ends"),
             .UnknownIssuer => out.write("no authority that is trusted signed it"),
             .UnsupportedCertVersion => out.write("it is not of version 3"),
-            .UnsupportedCriticalExtension => out.write(
-                "an extension it asks to be heeded is unknown",
-            ),
+            .UnsupportedCriticalExtension =>
+                out.write("an extension it asks to be heeded is unknown"),
             .UnsupportedSignatureAlgorithm => out.write("its signature is of an unknown algorithm"),
-            .UnsupportedSignatureAlgorithmForPublicKey => {
-                out.write("its signature is of another algorithm than its issuer's key")
-            },
+            .UnsupportedSignatureAlgorithmForPublicKey =>
+                out.write("its signature is of another algorithm than its issuer's key"),
         }
     }
 }

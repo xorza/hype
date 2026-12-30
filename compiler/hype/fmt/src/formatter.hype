@@ -50,7 +50,7 @@ impl Formatter {
         match ast.node(ast.root()) {
             .File(docs:, when:, items:) => file(&mut formatter, docs, when, items),
             .Hon(value) => hon(&mut formatter, value),
-            _ => { panic("a root is a `File` or a `Hon`") },
+            _ => panic("a root is a `File` or a `Hon`"),
         }
         formatter.last_comments()
         assert(formatter.kind() == TokenKind.Eof)

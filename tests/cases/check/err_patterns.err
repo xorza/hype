@@ -178,17 +178,17 @@ fn takes_mut(s: &Round) { match s { Round.Circle(mut r) => {}, _ => {} } }
 src/main.hype:152:35: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
 fn takes_all(s: &Kept) { mut Kept(n:) = s }
                                   ^
-src/main.hype:154:62: error: this is behind a `&`, and only a `&mut` changes what it refers to
-fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
-                                                             ^^^
-src/main.hype:155:66: error: this is behind a `&`, and only a `&mut` changes what it refers to
-fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
-                                                                 ^^^
+src/main.hype:154:60: error: this is behind a `&`, and only a `&mut` changes what it refers to
+fn behind_shared(s: &Round) { match s { Round.Circle(r) => r.n = 1, _ => {} } }
+                                                           ^^^
+src/main.hype:155:64: error: this is behind a `&`, and only a `&mut` changes what it refers to
+fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => r.n = 1, _ => {} } }
+                                                               ^^^
 src/main.hype:158:54: error: this is behind a `&`, and only a `&mut` changes what it refers to
 fn shared_holder(h: &Has) { match h.s { Round.Circle(r) => {}, _ => {} } }
                                                      ^
 src/main.hype:160:30: error: this `match` does not cover `May.Is(Round.Empty)`
-fn uncovered(h: Has) { match h.v { May.Is(Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
+fn uncovered(h: Has) { match h.v { May.Is(Round.Circle(r)) => r.n = 2, May.Not => {} } }
                              ^^^
 src/main.hype:162:11: error: the result refers to `s`, which ends with the call
     match &s { Round.Circle(r) => r, _ => loop { } } }

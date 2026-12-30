@@ -192,9 +192,8 @@ impl Portal {
         while self.bus.next()? is Some(message) {
             match message {
                 .Reply(to:, body:) if to == HELLO_SERIAL => self.name = text_of(heap, &body),
-                .Reply(to:, body:) if to == self.version_asked => {
-                    self.has_files = Some(self.name is Some(_) && version_of(&body) >= VERSION_MIN)
-                },
+                .Reply(to:, body:) if to == self.version_asked =>
+                    self.has_files = Some(self.name is Some(_) && version_of(&body) >= VERSION_MIN),
                 .Error(to) if to == self.version_asked => self.has_files = Some(false),
                 .Error(to) => {
                     let at = self.asked.iter().position(|it| it.serial == to)
@@ -206,7 +205,7 @@ impl Portal {
                     finish(&mut self.asked, at, events, chosen(heap, &body))
                 },
                 .Signal(sender:, name: "NameOwnerChanged", body:, ..) if sender == BUS &&
-                        is_gone(&body) => { finish_all(heap, &mut self.asked, events) },
+                        is_gone(&body) => finish_all(heap, &mut self.asked, events),
                 _ => { },
             }
         }
@@ -243,7 +242,7 @@ fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut Deque<Event>) {
 
 /// The object of an answer, by the [portal's rule](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html).
 fn request_path(heap: Heap, name: &Str, token: &Str) -> String {
-    let sender = name.strip_prefix(':') else { name }
+    let sender = name.strip_prefix(':') else name
     let sender = sender.replace(heap, '.', "_")
     String.from(heap, "${DESKTOP_PATH}/request/${sender}/${token}")
 }

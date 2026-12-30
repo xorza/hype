@@ -76,13 +76,11 @@ impl TextInput {
     ) {
         unsafe {
             match *event {
-                .Enter(surface) => {
-                    if window_of(windows, surface) is Some(window) {
-                        self.focus = Some(window.id)
-                        self.shown = None
-                        if &window.text_area is Some(area) {
-                            self.show(area)
-                        }
+                .Enter(surface) => if window_of(windows, surface) is Some(window) {
+                    self.focus = Some(window.id)
+                    self.shown = None
+                    if &window.text_area is Some(area) {
+                        self.show(area)
                     }
                 },
                 .Leave(_) => self.leave(events),

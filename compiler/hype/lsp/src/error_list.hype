@@ -123,7 +123,7 @@ impl ErrorList {
 
 pub fn file_of(diagnostic: &Diagnostic) -> FileId {
     match diagnostic.place {
-        .Nowhere => { panic("an editor is told of files alone") },
+        .Nowhere => panic("an editor is told of files alone"),
         .File(file) => file,
         .Span(at) => at.file,
     }

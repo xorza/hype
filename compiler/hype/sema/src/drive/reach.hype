@@ -377,10 +377,9 @@ impl Reach {
                         assert(!is_unsized(program, from))
                         self.tables.push(Made(ty: from, of: ty, node:))
                     },
-                    .Assign(value: .Function(def), ..) => { self.functions.push((def:, node:)) },
-                    .Assign(value: .Own(place:, ty:), ..) => {
-                        self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:))
-                    },
+                    .Assign(value: .Function(def), ..) => self.functions.push((def:, node:)),
+                    .Assign(value: .Own(place:, ty:), ..) =>
+                        self.tables.push(Made(ty: mir.place_ty(program, place), of: ty, node:)),
                     _ => { },
                 }
             }
@@ -450,7 +449,7 @@ impl Reach {
         let mir = program.instances.mir_mut(caller)
         let callee = match &mut mir.blocks[block].terminator {
             .Call(callee:, ..) => callee,
-            _ => { panic("found as a call") },
+            _ => panic("found as a call"),
         }
         *callee = written
         Ok(())
@@ -482,7 +481,7 @@ impl Reach {
             .Fn(..) => {
                 let (def:, args:) = match program.types[ty] {
                     .Closure(ClosureTy(def:, args:)) => (def:, args:),
-                    _ => { panic("a `fn` is made of a closure") },
+                    _ => panic("a `fn` is made of a closure"),
                 }
                 self.slots.push(reached_by(program, Instance(def:, args:), caller, node))
                 Vec.new(program.heap)

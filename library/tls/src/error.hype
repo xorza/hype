@@ -250,9 +250,8 @@ impl From<CertificateError> for Error {
 /// What the peer is told of a message that cannot be read.
 pub fn alert_of_message(error: InvalidMessage) -> AlertDescription {
     match error {
-        .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) => {
-            AlertDescription.IllegalParameter
-        },
+        .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) =>
+            AlertDescription.IllegalParameter,
         .UnknownHelloRetryRequestExtension => AlertDescription.UnsupportedExtension,
         _ => AlertDescription.DecodeError,
     }
@@ -280,9 +279,8 @@ impl Show for Error {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
             .InappropriateMessage(got) => out.write("received unexpected message: ${got}"),
-            .InappropriateHandshakeMessage(got) => {
-                out.write("received unexpected handshake message: ${got}")
-            },
+            .InappropriateHandshakeMessage(got) =>
+                out.write("received unexpected handshake message: ${got}"),
             .InvalidMessage(error) => out.write("received corrupt message: ${error}"),
             .NoCertificatesPresented => out.put("peer sent no certificates"),
             .DecryptError => out.put("cannot decrypt peer's message"),

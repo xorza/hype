@@ -99,9 +99,8 @@ fn mark_at_random(function: &mut Function, random: &mut Random) {
                 1 => Shown.Const(u64.from(random.below(8))),
                 2 => Shown.Value(ValueId.new(random.below(2))),
                 _ if before > insts.start() &&
-                        function.insts[ValueId.new(before - 1)].class == Class.Word => {
-                    Shown.Value(ValueId.new(before - 1))
-                },
+                        function.insts[ValueId.new(before - 1)].class == Class.Word =>
+                    Shown.Value(ValueId.new(before - 1)),
                 _ => Shown.Const(8),
             }
             let bytes = Bytes(offset: 0, size: 8)

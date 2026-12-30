@@ -274,7 +274,7 @@ impl HonSource {
                 }
                 return Ok(c)
             },
-            _ => { fail self.cursor.broken() },
+            _ => fail self.cursor.broken(),
         }
         self.cursor.at += 1
         Ok(c)
@@ -286,7 +286,7 @@ impl HonSource {
         mut value = 0_u32
         while self.cursor.at < start + len {
             let byte = self.cursor.peek() else { fail self.cursor.broken() }
-            value = value * 16 + (char.from(byte).digit(16) else break)
+            value = value * 16 + (char.from(byte).digit(16) else { break })
             self.cursor.at += 1
         }
         let count = self.cursor.at - start

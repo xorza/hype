@@ -109,7 +109,7 @@ fn everywhere(n: Never) {
     let operand = 1_u8 + n
     let other = n + 1_u8
     let chosen = if true { 1_u8 } else { n }
-    let some = optional else n
+    let some = optional else { n }
     let caught = fails() catch _ { n }
     let from_other = n..1_u8
     let to_other = 1_u8..n
@@ -137,7 +137,7 @@ impl Held {
         }
         match n {
             comptime for v in Self.variants {
-                v(a) => { comptime for f in v.fields { let x: u8 = a.get<f>() } },
+                v(a) => comptime for f in v.fields { let x: u8 = a.get<f>() },
             }
         }
     }

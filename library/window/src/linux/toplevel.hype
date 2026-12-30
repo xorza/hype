@@ -217,19 +217,15 @@ impl Toplevel {
     /// Whether the event is of an object of this window.
     pub fn is_of(self: &Self, event: &wayland_protocol.Event) -> bool {
         match *event {
-            .WlCallback(object:, ..) => {
-                self.frame is Some(frame) && frame.is_same(object) ||
-                    self.turn is Some(turn) && turn.is_same(object)
-            },
+            .WlCallback(object:, ..) => self.frame is Some(frame) && frame.is_same(object) ||
+                self.turn is Some(turn) && turn.is_same(object),
             .WlSurface(object:, ..) => self.surface.is_same(object),
-            .WpFractionalScaleV1(object:, ..) => {
-                self.fractional is Some(fractional) && fractional.scale.is_same(object)
-            },
+            .WpFractionalScaleV1(object:, ..) =>
+                self.fractional is Some(fractional) && fractional.scale.is_same(object),
             .XdgSurface(object:, ..) => self.xdg_surface.is_same(object),
             .XdgToplevel(object:, ..) => self.toplevel.is_same(object),
-            .ZxdgToplevelDecorationV1(object:, ..) => {
-                self.decoration is Some(decoration) && decoration.is_same(object)
-            },
+            .ZxdgToplevelDecorationV1(object:, ..) =>
+                self.decoration is Some(decoration) && decoration.is_same(object),
             _ => false,
         }
     }
@@ -247,24 +243,17 @@ impl Toplevel {
                     news.pace.show()
                 },
                 // The scale of a surface with no fraction. It is of the picture after this one.
-                .WlSurface(event: .PreferredBufferScale(factor), ..) => {
-                    if self.fractional is None {
-                        self.set_scale(u32.from(factor) * 120, news)
-                    }
+                .WlSurface(event: .PreferredBufferScale(factor), ..) => if self.fractional is None {
+                    self.set_scale(u32.from(factor) * 120, news)
                 },
-                .WlSurface(event: .Enter(output), ..) => {
-                    if output is Some(output) {
-                        self.outputs.push(output)
-                    }
+                .WlSurface(event: .Enter(output), ..) => if output is Some(output) {
+                    self.outputs.push(output)
                 },
-                .WlSurface(event: .Leave(output), ..) => {
-                    if output is Some(output) {
-                        self.leave_output(output)
-                    }
+                .WlSurface(event: .Leave(output), ..) => if output is Some(output) {
+                    self.leave_output(output)
                 },
-                .WpFractionalScaleV1(event: .PreferredScale(scale), ..) => {
-                    self.set_scale(scale, news)
-                },
+                .WpFractionalScaleV1(event: .PreferredScale(scale), ..) =>
+                    self.set_scale(scale, news),
                 .XdgToplevel(event: .Configure(width:, height:, states:), ..) => {
                     self.shape.ask(width, height)
                     let states = (*states).numbers()
@@ -286,9 +275,8 @@ impl Toplevel {
                         minimize: has.contains(&XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE),
                     )
                 },
-                .ZxdgToplevelDecorationV1(event: .Configure(mode), ..) => {
-                    self.is_bar_ours = mode != ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
-                },
+                .ZxdgToplevelDecorationV1(event: .Configure(mode), ..) =>
+                    self.is_bar_ours = mode != ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE,
                 .XdgToplevel(event: .Close, ..) => news.is_close_asked = true,
                 .XdgSurface(event: .Configure(serial), ..) => {
                     self.settle_bar()
@@ -408,9 +396,8 @@ impl Toplevel {
             }
             let extent = self.shape.extent()
             match self.fractional {
-                Some(fractional) => {
-                    fractional.viewport.set_destination(extent.width, extent.height)
-                },
+                Some(fractional) =>
+                    fractional.viewport.set_destination(extent.width, extent.height),
                 None => self.surface.set_buffer_scale(i32.from(self.shape.scale())),
             }
             let is_hidden = self.bar_height() == 0

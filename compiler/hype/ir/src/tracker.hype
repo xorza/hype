@@ -198,9 +198,8 @@ impl Tracker {
         }
         let value = now[value.index()] else { return Shown.Nowhere }
         match made(&writer.out, value) {
-            Some(.Address(slot:, offset:)) => {
-                Shown.Address(slot: self.slots[slot.index()], offset:)
-            },
+            Some(.Address(slot:, offset:)) =>
+                Shown.Address(slot: self.slots[slot.index()], offset:),
             Some(shown) => shown,
             None => Shown.Value(value),
         }
@@ -228,12 +227,10 @@ impl Tracker {
             }
             if variable.home is Some(Home(base:, offset:)) {
                 variable.home = match base {
-                    .Slot(slot) => slots[slot.index()].map(
-                        |slot| Home(base: Base.Slot(slot), offset:),
-                    ),
-                    .Value(value) => now[value.index()].map(
-                        |value| based(&writer.out, value, offset),
-                    ),
+                    .Slot(slot) =>
+                        slots[slot.index()].map(|slot| Home(base: Base.Slot(slot), offset:)),
+                    .Value(value) =>
+                        now[value.index()].map(|value| based(&writer.out, value, offset)),
                     .Name(_) => variable.home,
                 }
             }
@@ -326,9 +323,8 @@ fn made(function: &Function, value: ValueId) -> Option<Shown> {
 /// The home that is `offset` bytes past where a value points.
 fn based(function: &Function, value: ValueId, offset: u64) -> Home {
     match made(function, value) {
-        Some(.Address(slot:, offset: past)) => {
-            Home(base: Base.Slot(slot), offset: past.wrapping_add(offset))
-        },
+        Some(.Address(slot:, offset: past)) =>
+            Home(base: Base.Slot(slot), offset: past.wrapping_add(offset)),
         Some(.Name(name)) => Home(base: Base.Name(name), offset:),
         _ => Home(base: Base.Value(value), offset:),
     }

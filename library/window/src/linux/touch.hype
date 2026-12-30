@@ -36,7 +36,7 @@ impl Touch {
         inbox: &mut Inbox,
     ) {
         match *event {
-            .Down(serial:, time:, surface:, id:, x:, y:) => {
+            .Down(serial:, time:, surface:, id:, x:, y:) =>
                 if zone_of(windows, surface) is Some((at:, zone:)) {
                     let place = Place(x:, y:)
                     let window = windows[at].id
@@ -48,8 +48,7 @@ impl Touch {
                     self.on_bars.push(finger)
                     let press = finger.press(seat, serial, time, true)
                     unsafe { windows[at].press(press, inbox.news_mut(window)) }
-                }
-            },
+                },
             .Motion(id:, x:, y:, ..) => {
                 let place = Place(x:, y:)
                 match self.on_bars.iter_mut().find(|it| it.number == id) {

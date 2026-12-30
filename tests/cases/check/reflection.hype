@@ -36,7 +36,7 @@ fn variants<T>() {
 fn arms<E>(e: &E, own: E) -> E {
     match e {
         comptime for v in E.variants {
-            v(a) => { comptime for f in v.fields { let x = &a.get<f>() } }
+            v(a) => comptime for f in v.fields { let x = &a.get<f>() }
         }
     }
     match own {

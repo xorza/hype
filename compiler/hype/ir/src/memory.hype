@@ -250,9 +250,8 @@ impl Memory {
                     let from = Address(base: from.base, index: from.index, offset: at)
                     found = Some(Part.Copied(offset:, from:, size: min(whole - past, size - done)))
                 },
-                .Fresh(whole) if past < whole && found is None => {
-                    found = Some(Part.Fresh(offset:, size: min(whole - past, size - done)))
-                },
+                .Fresh(whole) if past < whole && found is None =>
+                    found = Some(Part.Fresh(offset:, size: min(whole - past, size - done))),
                 _ => { },
             }
         }
@@ -281,9 +280,8 @@ impl Memory {
                 .Copied(size:, ..) | .Fresh(size) => size,
             }
             let is_source_kept = match cell.has {
-                .Copied(from:, size:) => {
-                    is_kept(function, params, written, Written(to: from, size:))
-                },
+                .Copied(from:, size:) =>
+                    is_kept(function, params, written, Written(to: from, size:)),
                 .Value(..) | .Fresh(..) => true,
             }
             if is_source_kept &&
@@ -404,8 +402,10 @@ fn of(function: &Function, params: usize, at: Address) -> Of {
             .Text(..) | .Global(..) | .Table(..) => Of.Constant,
             _ => Of.Unknown,
         },
-        .Param if at.base.index() < params => {
-            if function.has_result && at.base.index() == 0 { Of.Out } else { Of.Given }
+        .Param if at.base.index() < params => if function.has_result && at.base.index() == 0 {
+            Of.Out
+        } else {
+            Of.Given
         },
         _ => Of.Unknown,
     }

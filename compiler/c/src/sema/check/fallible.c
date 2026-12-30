@@ -241,6 +241,20 @@ static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
     }
     return make_expr(c, n, RETURN, primitive("Never"), make_variant(c, n, result, 1, held));
 }
+// Tells of an `else` whose value stands in braces, and of one with no value that stands in none.
+static void refuse_fallback(Checker *c, const Node *n, Type type) {
+    const Node *held = only_expression(n);
+    if (type.kind == NEVER) {
+        if (n->kind != N_BLOCK) {
+            check_error(c, n,
+                        "what gives no value stands in braces after an `else`, as `x else { "
+                        "return None }`");
+        }
+    } else if (held && type.kind != UNKNOWN &&
+               !(held->kind == N_BINARY && tag_of(held, R_OP) >= V_ASSIGN)) {
+        check_error(c, n, "a value after an `else` takes no braces, as `x else 0`");
+    }
+}
 Expr *split_fallible(Checker *c, const Node *n) {
     const Node *operand = required(n, R_VALUE);
     Expr *source = pattern_subject(c, check_as(c, operand, unknown_type(), PLACE));
@@ -294,6 +308,9 @@ Expr *split_fallible(Checker *c, const Node *n) {
     } else {
         const Role role = n->kind == N_ELSE ? R_OTHERWISE : R_HANDLER;
         other = check_as(c, required(n, role), success, GIVEN);
+        if (n->kind == N_ELSE) {
+            refuse_fallback(c, required(n, role), other->type);
+        }
     }
     c->bindings = outer;
     first->next = match_arm(c, n, absent, other);

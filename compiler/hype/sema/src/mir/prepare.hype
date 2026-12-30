@@ -43,9 +43,8 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Repor
     }
     for block in &mir.blocks {
         match block.terminator {
-            .Switch(value:, ..) | .Assert(cond: value, ..) => {
-                prepare_operand(program, mir, value, def, errors)?
-            },
+            .Switch(value:, ..) | .Assert(cond: value, ..) =>
+                prepare_operand(program, mir, value, def, errors)?,
             .Call(args:, dest:, ..) => {
                 for operand in mir.operands(args) {
                     prepare_operand(program, mir, *operand, def, errors)?
@@ -58,14 +57,13 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Repor
     }
     for statement in &mir.statements {
         match *statement {
-            .Assign(value: .Measure(ty:, ..), ..) => {
-                prepare_ty(program, ty, &mir.env, def, errors)?
-            },
+            .Assign(value: .Measure(ty:, ..), ..) =>
+                prepare_ty(program, ty, &mir.env, def, errors)?,
             // What a pointer steps over, or a table tells the size of.
             .Assign(value: .Offset(pointer:, ..), ..) |
             .Assign(value: .Distance(pointer:, ..), ..) |
-            .Assign(value: .Erase(operand: pointer, ..), ..) => {
-                // A constant's value is held, so it is not too large.
+            // A constant's value is held, so it is not too large.
+            .Assign(value: .Erase(operand: pointer, ..), ..) =>
                 if pointer is .Copy(place) | .Move(place) {
                     prepare_ty(
                         program,
@@ -74,8 +72,7 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Repor
                         def,
                         errors,
                     )?
-                }
-            },
+                },
             _ => { },
         }
     }
@@ -146,13 +143,8 @@ fn prepare_place(
                 pointee
             },
             .Field(field) => field_ty_in(program, ty, field, &mir.env),
-            .VariantField(variant:, field:) => variant_field_ty_in(
-                program,
-                ty,
-                variant,
-                field,
-                &mir.env,
-            ),
+            .VariantField(variant:, field:) =>
+                variant_field_ty_in(program, ty, variant, field, &mir.env),
             .Index(..) => elem(program, ty),
             .Range(..) => {
                 if program.types[ty] != TyKind.StrTy {

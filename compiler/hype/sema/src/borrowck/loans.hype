@@ -103,9 +103,8 @@ fn pass(
             continue
         }
         match mir.blocks[block].terminator {
-            .Switch(value:, ..) | .Assert(cond: value, ..) => {
-                used(borrowck, at, read(value), state, each)
-            },
+            .Switch(value:, ..) | .Assert(cond: value, ..) =>
+                used(borrowck, at, read(value), state, each),
             .Call(args:, dest:, ..) => {
                 let args = mir.operands(args)
                 for arg in args {
@@ -161,9 +160,8 @@ fn pass_statement(
         activate(borrowck, at, operand, state, each)
     }
     match value {
-        .Discriminant(place) | .Len(place) => {
-            used(borrowck, at, deep(place, UseKind.Read), state, each)
-        },
+        .Discriminant(place) | .Len(place) =>
+            used(borrowck, at, deep(place, UseKind.Read), state, each),
         // The closure is moved where it is, and stays there lent.
         .Own(place: lent, ..) => {
             let kind = UseKind.Lend(Mutability.Mutable)
@@ -184,7 +182,7 @@ fn pass_statement(
     kill(borrowck, place, state)
     // A place behind a pointer is lent with no loan.
     match value {
-        .Ref(..) | .Own(..) => {
+        .Ref(..) | .Own(..) =>
             if borrowck.solved.loan_at.get(&borrowck.solved.points.index(at)) is Some(loan) {
                 // One whose reference nothing reads ends as it is made.
                 let next = Point(block: at.block, statement: at.statement + 1)
@@ -193,8 +191,7 @@ fn pass_statement(
                 } else {
                     state.remove(*loan).drop()
                 }
-            }
-        },
+            },
         _ => { },
     }
 }
@@ -292,9 +289,8 @@ fn is_destroyed_through(
     for nth in 0..steps.len() {
         if nth >= reached {
             match borrowck.of.program.types[ty] {
-                .Adt(def:, ..) => {
-                    is_owned = is_owned || !is_through && has_destructor(borrowck.of.program, def)
-                },
+                .Adt(def:, ..) =>
+                    is_owned = is_owned || !is_through && has_destructor(borrowck.of.program, def),
                 .Ref(mutability: .Shared, ..) if steps[nth] == Projection.Deref => return false,
                 _ => { },
             }

@@ -103,9 +103,8 @@ fn regions_at<R: Copy>(
                         }
                     },
                     .Written(..) => of_each(next..next + count, written.as_slice(), found),
-                    .Assoc(declared:, ty:) => {
-                        regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found)
-                    },
+                    .Assoc(declared:, ty:) =>
+                        regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found),
                     .Inferred => panic("an impl's type is declared"),
                 }
                 next += count
@@ -185,7 +184,7 @@ fn through_impl<R: Copy>(
 ) -> Option<(ty: TyId, args: Vec<ArgRegions<R>>, regions: Vec<R>)> {
     let trait_def = match program.defs[assocty.item].parent {
         .Trait(trait_def) => trait_def,
-        _ => { panic("an associated type is a trait's") },
+        _ => panic("an associated type is a trait's"),
     }
     mut given = Vec<&ArgRegions<R>>.new(program.heap)
     for arg in &program.types.args[assocty.args] {
@@ -220,7 +219,7 @@ fn through_impl<R: Copy>(
         let given = &given[nth]
         let (declared:, ty:) = match declared, given.arg {
             .Ty(declared), .Ty(ty) => (declared:, ty:),
-            _, _ => { continue },
+            _, _ => continue,
         }
         mut next = 0_usize
         declared_regions(program, declared, ty, |region, count| {
@@ -233,7 +232,7 @@ fn through_impl<R: Copy>(
                     slot.push_all(run)
                 },
                 .Written(..) => written.push_all(run),
-                .Assoc(..) | .Inferred => { panic("an impl's header holds no associated type") },
+                .Assoc(..) | .Inferred => panic("an impl's header holds no associated type"),
             }
             next = end
         })

@@ -96,9 +96,7 @@ impl Live {
     pub fn has(self: &Self, function: &Function, value: ValueId) -> bool {
         match function.insts[value].op {
             // What it says is of use where something else reads what it is said of.
-            .Holds(test) => {
-                self.is_there(function, test.lhs) && self.is_there(function, test.rhs)
-            },
+            .Holds(test) => self.is_there(function, test.lhs) && self.is_there(function, test.rhs),
             _ => self.are[value.index()],
         }
     }

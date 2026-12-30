@@ -1,9 +1,9 @@
 use formatter.{Formatter, Place}
-use formatter.item.{annotation, assigned, assigned_value, effects, is_item, item, returned}
+use formatter.item.{annotation, assigned, assigned_value, effects, item, returned}
 use formatter.list.{
     Brackets, Items, comma_items, comma_list, empty, end_list, index_value, start_list,
 }
-use layout.{Mark, Op}
+use layout.{GroupKind, Mark, Op}
 use syntax.node.{BinaryOp, NO_NODES, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
@@ -31,7 +31,7 @@ impl TermIndent {
 /// A statement of a block, or an item in one.
 local fn statement(f: &mut Formatter, id: NodeId, place: Place) {
     let node = f.node(id)
-    if is_item(node) {
+    if node.is_item() {
         item(f, id)
         return
     }
@@ -66,9 +66,8 @@ local fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option<Mark>
             value(f, inner)
             f.take(TokenKind.RParen)
         },
-        .Tuple(fields) => {
-            comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Argument).drop()
-        },
+        .Tuple(fields) =>
+            comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Argument).drop(),
         .ArrayLiteral(items) => {
             let brackets = if are_short(f, items) { Brackets.Filled } else { Brackets.Tight }
             comma_list(f, TokenKind.LBracket, items, brackets, Items.Argument).drop()
@@ -179,9 +178,8 @@ local fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option<Mark>
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
-        .Try(..) | .Await(..) | .Call(..) | .Index(..) | .Generic(..) | .Field(..) => {
-            postfix(f, id)
-        },
+        .Try(..) | .Await(..) | .Call(..) | .Index(..) | .Generic(..) | .Field(..) =>
+            postfix(f, id),
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
@@ -212,7 +210,7 @@ local fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option<Mark>
             f.take(TokenKind.LParen)
             f.take(TokenKind.RParen)
         },
-        _ => { panic("the node is no expression") },
+        _ => panic("the node is no expression"),
     }
     None
 }
@@ -224,7 +222,7 @@ fn are_short(f: &Formatter, items: NodeList) -> bool {
         mut id = *one
         loop {
             match f.node(id) {
-                .Unary(operand:, ..) => { id = operand },
+                .Unary(operand:, ..) => id = operand,
                 .Int | .Float | .Char => break,
                 _ => return false,
             }
@@ -386,7 +384,7 @@ fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
     mut id = id
     loop {
         let (condition:, then:, otherwise:) = match f.node(id) {
-            .If(condition:, then:, otherwise:) => { (condition:, then:, otherwise:) },
+            .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
             _ => break,
         }
         f.word(TokenKind.KwIf)
@@ -409,7 +407,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
         .Fields(fields) => (items: fields, brackets: Brackets.Braces, of: Items.FieldValue),
         .Arms(arms) => (items: arms, brackets: Brackets.Lines, of: Items.Arm),
         .Block(statements) => return write_statements(f, statements, place),
-        _ => { panic("a body is a block or a list in braces") },
+        _ => panic("a body is a block or a list in braces"),
     }
     f.take(TokenKind.LBrace)
     if f.ast.list(items).is_empty() {
@@ -424,7 +422,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
 local fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
     let statements = match f.node(block) {
         .Block(statements) => statements,
-        _ => { panic("the grammar has a block here") },
+        _ => panic("the grammar has a block here"),
     }
     let mark = f.open()
     write_statements(f, statements, place)
@@ -444,8 +442,7 @@ fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
     let before = statements.len() - 1
     let last = statements[before]
     let node = f.node(last)
-    let is_expression = !is_item(node) && !(node is .Let(..) | .Defer(..))
-    let is_value = before == 0 && is_expression && place == Place.Value
+    let is_value = before == 0 && !node.is_statement() && place == Place.Value
     let brackets = if is_value { Brackets.Braces } else { Brackets.Lines }
     start_list(f, brackets)
     for nth in 0..before {
@@ -486,7 +483,7 @@ local fn closure_param(f: &mut Formatter, param: NodeId) {
             value(f, pattern)
             annotation(f, ty)
         },
-        _ => { panic("a list of closure parameters holds nothing else") },
+        _ => panic("a list of closure parameters holds nothing else"),
     }
 }
 
@@ -496,7 +493,7 @@ fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId)
             value(f, lhs)
             f.space()
             operator(f, op)
-            assigned_value(f, rhs)
+            assigned_value(f, GroupKind.Head, rhs)
         },
         _ => write_terms(f, id, TermIndent.One),
     }
@@ -521,7 +518,7 @@ fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option
     let (lhs:, rhs:) = match f.node(id) {
         .Binary(lhs:, rhs:, ..) => (lhs:, rhs:),
         .Is(value: given, pattern:) => (lhs: given, rhs: pattern),
-        _ => { panic("an operator has a level") },
+        _ => panic("an operator has a level"),
     }
     terms_from(f, lhs, of, levels).drop()
     if level_of(f, lhs) != Some(of) {
@@ -608,7 +605,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 f.take(TokenKind.LParen)
                 f.take(TokenKind.RParen)
             },
-            _ => { panic("only what follows an expression is a link") },
+            _ => panic("only what follows an expression is a link"),
         }
     }
     if mark is Some(mark) {
@@ -746,7 +743,7 @@ fn piece(f: &mut Formatter, piece: NodeId) {
             }
             f.take(TokenKind.SubstClose)
         },
-        _ => { panic("a string holds nothing else") },
+        _ => panic("a string holds nothing else"),
     }
 }
 

@@ -101,9 +101,8 @@ fn trait_signature(program: &Program, item: DefId) -> Option<Signature> {
     match program.defs.signatures[item] {
         .Done(Ok(signature)) => Some(signature),
         .Done(Err(_)) => None,
-        .Pending | .Running => {
-            panic("the signature of ${def_path(program, item)} is read before a table is made")
-        },
+        .Pending | .Running =>
+            panic("the signature of ${def_path(program, item)} is read before a table is made"),
     }
 }
 
@@ -239,7 +238,7 @@ fn names_self(program: &Program, arg: Arg) -> bool {
     }
     let ty = match arg {
         .Ty(ty) => ty,
-        .Value(_) => { return true },
+        .Value(_) => return true,
     }
     match program.types[ty] {
         .Param(_) => true,
@@ -273,7 +272,7 @@ export fn vtable(program: &Program, ty: TyId, of: TyId) -> VTableId {
 export fn upcast_slot(program: &Program, from: TyId, to: TyId) -> Option<usize> {
     let from = match program.types[from] {
         .Dyn(from) => from.unmarked(),
-        _ => { return None },
+        _ => return None,
     }
     let upcasts = program.tables.upcasts.get(&from) else {
         panic("an upcast of a body that runs is reached with it")

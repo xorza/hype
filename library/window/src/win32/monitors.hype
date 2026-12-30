@@ -36,10 +36,8 @@ pub fn list(heap: Heap) -> Vec<Monitor> {
         let name = narrow(heap, info.szDevice.as_slice())
         let path = paths.iter().find(|it| unsafe { is_of(*it, &info) })
         let (description:, refresh_hz:) = match path {
-            Some(path) => (
-                description: unsafe { friendly_name(heap, path) },
-                refresh_hz: refresh_of(path),
-            ),
+            Some(path) =>
+                (description: unsafe { friendly_name(heap, path) }, refresh_hz: refresh_of(path)),
             None => (description: String.new(heap), refresh_hz: 0.0),
         }
         monitors.push(

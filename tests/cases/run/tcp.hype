@@ -285,11 +285,9 @@ async fn read_hurried{Net, Tasks}(
         ).await()
         match len {
             Ok(0) => return Ok((count:, stopped:)),
-            Ok(len) => {
-                for byte in &into[..len] {
-                    assert(*byte == u8.from(count % 251))
-                    count += 1
-                }
+            Ok(len) => for byte in &into[..len] {
+                assert(*byte == u8.from(count % 251))
+                count += 1
             },
             Err(.TimedOut) => stopped += 1,
             Err(error) => fail error,

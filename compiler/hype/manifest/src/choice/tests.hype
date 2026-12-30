@@ -111,7 +111,7 @@ fn needs(needs: &Str) -> Root {
 fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> String {
     let chosen = match settle(heap, root, packages) {
         Ok(chosen) => chosen.move(),
-        Err(conflict) => { return String.from(heap, &conflict) },
+        Err(conflict) => return String.from(heap, &conflict),
     }
     mut text = String.new(heap)
     for name in asked.split_whitespace() {
@@ -417,7 +417,7 @@ test "a pin puts another package in the place of one that lies in a folder" fn(h
     let Dependency(source:, ..) = &root.dependencies()[0]
     let release = match source {
         .Repository(release) => release,
-        .Folder(_) => { panic("it is a release") },
+        .Folder(_) => panic("it is a release"),
     }
     mut roots = Roots.new(heap)
     assert(!roots.is_replaced("mona.a", 1))
@@ -537,7 +537,7 @@ test "a package is held to its name and its tag" fn(heap: Heap) {
         let given = fetched(heap, origin, manifest(heap, one.name, one.version, ""))
         let conflict = match choice.give(&given) {
             Err(conflict) => conflict.move(),
-            Ok(_) => { panic("it is refused") },
+            Ok(_) => panic("it is refused"),
         }
         assert(String.from(heap, &conflict).as_str() == one.text)
     }

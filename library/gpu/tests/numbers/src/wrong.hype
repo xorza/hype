@@ -30,9 +30,8 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
             options.shape = Shape.Volume(2)
             options.is_drawn_to = false
         })?.drop(),
-        "a blend of numbers" => pipeline(bench, &[Format.R32Uint], |options| {
-            options.blend = Blend.Over
-        })?.drop(),
+        "a blend of numbers" =>
+            pipeline(bench, &[Format.R32Uint], |options| { options.blend = Blend.Over })?.drop(),
         "samples drawn as numbers" => pipeline(bench, &[Format.R32Uint], |options| {
             options.samples = Samples.Four
         })?.drop(),

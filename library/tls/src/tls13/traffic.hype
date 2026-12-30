@@ -47,10 +47,9 @@ impl Traffic {
                 let tickets = self.tickets.as_mut() else { fail inappropriate_message(m) }
                 tickets.receive(common, new_ticket)
             },
-            .Handshake(parsed: .KeyUpdate(key_update), ..) => {
-                self.handle_key_update(common, *key_update)?
-            },
-            _ => { fail inappropriate_message(m) },
+            .Handshake(parsed: .KeyUpdate(key_update), ..) =>
+                self.handle_key_update(common, *key_update)?,
+            _ => fail inappropriate_message(m),
         }
         return Ok(())
     }

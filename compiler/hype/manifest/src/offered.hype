@@ -166,9 +166,8 @@ fn around(heap: Heap, tokens: &Tokens, text: &Str, word: Span) -> Option<Around>
                 let start = if is_named { at - 1 } else { at }
                 // What has no name before it is in no field, and the outermost in none either.
                 field = match last_before(tokens, tokens.get(TokenId.new(start)).start) {
-                    Some(colon) if tokens.kind_at(colon) == TokenKind.Colon => {
-                        Some(label(tokens, text, colon)?)
-                    },
+                    Some(colon) if tokens.kind_at(colon) == TokenKind.Colon =>
+                        Some(label(tokens, text, colon)?),
                     _ => Some(""),
                 }
             },

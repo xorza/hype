@@ -392,7 +392,7 @@ local fn with_(
     // A block that has no implementation would say so at each call in it.
     let effect_def = match effect_def, ty != checker.error {
         Ok(effect_def), true => effect_def,
-        _, _ => { return checker.error_expr(node) },
+        _, _ => return checker.error_expr(node),
     }
     let referred = implementation_behind(checker, effect_def, ty)
     let is_changed = !is_shared_effect(checker.names.program, effect_def)

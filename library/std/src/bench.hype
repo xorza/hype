@@ -99,7 +99,7 @@ impl Reading {
 
 /// How many blocks this program has asked its heap for.
 pub fn allocation_count() -> u64 {
-    let counts = unsafe { heap_counts() } else panic("a bench and a test count the heap")
+    let counts = unsafe { heap_counts() } else { panic("a bench and a test count the heap") }
     counts.blocks
 }
 

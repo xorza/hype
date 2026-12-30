@@ -116,11 +116,11 @@ impl ExpectClientHello {
     ) -> Result<ServerState, Error> {
         let (parsed:, encoded:): (parsed: &HandshakePayload, encoded: &[u8]) = match &m.payload {
             .Handshake(parsed:, encoded:) => (parsed:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         let client_hello = match parsed {
             .ClientHello(hello) => hello,
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         let sni = self.process_client_hello(common, client_hello)?
         let is_retry = self.previous_hello is Some(_)
@@ -171,17 +171,15 @@ impl ExpectClientHello {
         )
 
         match suite {
-            .Tls13(suite) => {
-                tls13
-                    .CompleteClientHelloHandling(
-                        config:,
-                        transcript: transcript.move().start_hash(suite.hash()),
-                        is_retry:,
-                        suite:,
-                        chosen: chosen.move(),
-                    )
-                    .handle_client_hello(common, client_hello, parsed, encoded)
-            },
+            .Tls13(suite) => tls13
+                .CompleteClientHelloHandling(
+                    config:,
+                    transcript: transcript.move().start_hash(suite.hash()),
+                    is_retry:,
+                    suite:,
+                    chosen: chosen.move(),
+                )
+                .handle_client_hello(common, client_hello, parsed, encoded),
             .Tls12(suite) => {
                 mut transcript = if config.client_auth is Some(_) {
                     transcript.move().start_hash_and_keep(suite.hash())
@@ -226,12 +224,10 @@ impl ExpectClientHello {
         mut sni: Option<String> = None
         match client_hello.extensions.server_name.as_ref() {
             Some(.SingleDnsName(name)) => sni = Some(String.from(common.heap, name)),
-            Some(.Invalid) => {
-                fail common.misbehaved(
-                    AlertDescription.IllegalParameter,
-                    PeerMisbehaved.ServerNameMustContainOneHostName,
-                )
-            },
+            Some(.Invalid) => fail common.misbehaved(
+                AlertDescription.IllegalParameter,
+                PeerMisbehaved.ServerNameMustContainOneHostName,
+            ),
             Some(.IpAddress) | None => { },
         }
         if self.previous_hello.as_ref() is Some(previous) && !is_same_host(&previous.sni, &sni) {

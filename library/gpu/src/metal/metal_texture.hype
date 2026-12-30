@@ -26,10 +26,8 @@ pub unsafe fn new_image(
 ) -> Result<ImageHandle, GpuError> {
     let set = &driver.methods.descriptor
     let (kind:, depth:) = match options.shape {
-        .Flat if options.samples != Samples.One => (
-            kind: metal.MTLTextureType2DMultisample,
-            depth: 1_u32,
-        ),
+        .Flat if options.samples != Samples.One =>
+            (kind: metal.MTLTextureType2DMultisample, depth: 1_u32),
         .Flat => (kind: metal.MTLTextureType2D, depth: 1),
         .Layers(_) => (kind: metal.MTLTextureType2DArray, depth: 1),
         .Cube => (kind: metal.MTLTextureTypeCube, depth: 1),

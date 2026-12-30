@@ -72,7 +72,7 @@ impl KxGroup {
         peer_pub_key: &[u8],
     ) -> Result<(pub_key: Vec<u8>, secret: SecretBlock), Error> {
         let curve = match self {
-            .X25519MlKem768 => { return start_and_complete_hybrid(heap, peer_pub_key) },
+            .X25519MlKem768 => return start_and_complete_hybrid(heap, peer_pub_key),
             .X25519 => Curve.X25519,
             .Secp256r1 => Curve.P256,
             .Secp384r1 => Curve.P384,
@@ -89,12 +89,10 @@ impl KxGroup {
             ecdh.PrivateKey.generate{Random}(curve),
         )
         match self {
-            .X25519MlKem768 => {
-                ActiveKeyExchange.Hybrid(
-                    post_quantum: Box.new(heap, DecapsulationKey.generate{Random}()),
-                    classical: ecdh.PrivateKey.generate{Random}(Curve.X25519),
-                )
-            },
+            .X25519MlKem768 => ActiveKeyExchange.Hybrid(
+                post_quantum: Box.new(heap, DecapsulationKey.generate{Random}()),
+                classical: ecdh.PrivateKey.generate{Random}(Curve.X25519),
+            ),
             .X25519 => generate(Curve.X25519),
             .Secp256r1 => generate(Curve.P256),
             .Secp384r1 => generate(Curve.P384),
@@ -124,13 +122,11 @@ impl ActiveKeyExchange {
 
     pub fn group(self: &Self) -> KxGroup {
         match self {
-            .Ecdh(key) => {
-                match key.public_key().curve() {
-                    .X25519 => KxGroup.X25519,
-                    .P256 => KxGroup.Secp256r1,
-                    .P384 => KxGroup.Secp384r1,
-                    _ => panic("no group is of another curve"),
-                }
+            .Ecdh(key) => match key.public_key().curve() {
+                .X25519 => KxGroup.X25519,
+                .P256 => KxGroup.Secp256r1,
+                .P384 => KxGroup.Secp384r1,
+                _ => panic("no group is of another curve"),
             },
             .Hybrid(..) => KxGroup.X25519MlKem768,
         }
@@ -143,9 +139,8 @@ impl ActiveKeyExchange {
     pub fn hybrid_component(self: &Self) -> Option<(group: KxGroup, pub_key: &[u8])> {
         match self {
             .Ecdh(_) => None,
-            .Hybrid(classical:, ..) => {
-                Some((group: KxGroup.X25519, pub_key: classical.public_key().as_bytes()))
-            },
+            .Hybrid(classical:, ..) =>
+                Some((group: KxGroup.X25519, pub_key: classical.public_key().as_bytes())),
         }
     }
 

@@ -60,7 +60,7 @@ fn end_of_use(file: &SourceFile, tokens: &Tokens, nth: usize) -> usize {
     mut is_open = false
     loop {
         match tokens.kind_at(at) {
-            .LBrace => { is_open = true },
+            .LBrace => is_open = true,
             .RBrace if is_open => return line_of(at),
             .Ident | .Dot | .Comma => { },
             .Newline if is_open => { },
@@ -99,7 +99,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec<
             .RParen => TokenKind.LParen,
             .RBrace => TokenKind.LBrace,
             .RBracket => TokenKind.LBracket,
-            _ => { continue },
+            _ => continue,
         }
         // One that closes nothing is passed over, and one left open is by what closes around it.
         if !open.iter().any(|one| one.kind == opening) {

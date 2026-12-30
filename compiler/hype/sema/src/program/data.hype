@@ -105,9 +105,9 @@ impl Data {
         let text = match types[ty] {
             .Ref(pointee:, ..) => match types[pointee] {
                 .Slice(text) => text,
-                _ => { panic("it is a slice") },
+                _ => panic("it is a slice"),
             },
-            _ => { panic("a slice is lent") },
+            _ => panic("a slice is lent"),
         }
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
         for one in texts {

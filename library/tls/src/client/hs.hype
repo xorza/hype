@@ -68,9 +68,7 @@ impl ClientState {
         }
         *self = match replace(self, ClientState.Failed) {
             .ExpectServerHello(state) => state.move().handle(common, &m)?,
-            .ExpectServerHelloOrHelloRetryRequest(state) => {
-                state.move().handle_first(common, &m)?
-            },
+            .ExpectServerHelloOrHelloRetryRequest(state) => state.move().handle_first(common, &m)?,
             .ExpectEncryptedExtensions(state) => state.move().handle(common, &m)?,
             .ExpectCertificateOrCertReq(state) => state.move().handle(common, m.move())?,
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
@@ -116,9 +114,8 @@ impl ClientState {
 
     pub fn into_traffic(self: Self) -> (traffic: Traffic, sessions: Option<Sessions>) {
         match self.move() {
-            .ExpectTraffic(traffic:, sessions:) => {
-                (traffic: traffic.move(), sessions: Some(sessions.move()))
-            },
+            .ExpectTraffic(traffic:, sessions:) =>
+                (traffic: traffic.move(), sessions: Some(sessions.move())),
             .Tls12(state) => (traffic: state.move().into_traffic(), sessions: None),
             _ => unreachable(),
         }
@@ -291,11 +288,9 @@ fn emit_client_hello_for_retry{Clock}(
         asks_for_ticket = false
     }
     match input.resuming.as_ref() {
-        Some(.Tls13(session)) => {
-            exts.preshared_key_offer = Some(
-                tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
-            )
-        },
+        Some(.Tls13(session)) => exts.preshared_key_offer = Some(
+            tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
+        ),
         Some(.Tls12(session)) if !session.common.ticket.is_empty() => {
             let ticket = Vec.from_slice(heap, session.common.ticket.as_slice())
             exts.session_ticket = Some(ClientSessionTicket.Offer(Payload(bytes: ticket.move())))
@@ -382,10 +377,9 @@ impl ExpectServerHello {
     fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result<ClientState, Error> {
         let (server_hello:, encoded:): (server_hello: &ServerHelloPayload, encoded: &[u8]) =
             match &m.payload {
-                .Handshake(parsed: .ServerHello(hello), encoded:) => {
-                    (server_hello: hello, encoded: *encoded)
-                },
-                _ => { fail inappropriate_message(m) },
+                .Handshake(parsed: .ServerHello(hello), encoded:) =>
+                    (server_hello: hello, encoded: *encoded),
+                _ => fail inappropriate_message(m),
             }
         let exts = &server_hello.extensions
 
@@ -397,18 +391,14 @@ impl ExpectServerHello {
         match server_version {
             .Tls13 => { },
             .Tls12 if exts.selected_version is None => { },
-            .Tls12 => {
-                fail common.misbehaved(
-                    AlertDescription.IllegalParameter,
-                    PeerMisbehaved.SelectedTls12UsingTls13VersionExtension,
-                )
-            },
-            _ => {
-                fail common.send_fatal_alert(
-                    AlertDescription.ProtocolVersion,
-                    Error.PeerIncompatible(PeerIncompatible.ServerDoesNotSupportTls12Or13),
-                )
-            },
+            .Tls12 => fail common.misbehaved(
+                AlertDescription.IllegalParameter,
+                PeerMisbehaved.SelectedTls12UsingTls13VersionExtension,
+            ),
+            _ => fail common.send_fatal_alert(
+                AlertDescription.ProtocolVersion,
+                Error.PeerIncompatible(PeerIncompatible.ServerDoesNotSupportTls12Or13),
+            ),
         }
 
         if server_hello.compression_method != Compression.Null {

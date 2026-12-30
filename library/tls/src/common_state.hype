@@ -320,12 +320,10 @@ impl CommonState {
         match key_update_request {
             .UpdateNotRequested => Ok(false),
             .UpdateRequested => Ok(self.queued_key_update_message is None),
-            .Unknown(_) => {
-                fail self.send_fatal_alert(
-                    AlertDescription.IllegalParameter,
-                    Error.InvalidMessage(InvalidMessage.InvalidKeyUpdate),
-                )
-            },
+            .Unknown(_) => fail self.send_fatal_alert(
+                AlertDescription.IllegalParameter,
+                Error.InvalidMessage(InvalidMessage.InvalidKeyUpdate),
+            ),
         }
     }
 
@@ -518,9 +516,9 @@ test "what is written goes in records of 16 KiB, as many as there is room for" f
     mut common = CommonState.new(heap, Side.Client, &[])
     common.start_traffic()
     let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)
-    let before = Usage.heap() else panic("a test counts its heap")
+    let before = Usage.heap() else { panic("a test counts its heap") }
     assert(common.buffer_plaintext(payload.as_slice()) is Ok(65536))
-    let after = Usage.heap() else panic("a test counts its heap")
+    let after = Usage.heap() else { panic("a test counts its heap") }
     assert(after.blocks == before.blocks + 1)
     // Four full ones, each with its header.
     assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)

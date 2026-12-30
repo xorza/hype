@@ -138,18 +138,16 @@ impl Trust {
                 let roots = &authorities.roots
                 webpki.verify_server_cert(heap, roots, end_entity, intermediates, server_name, now)
             },
-            .System(extra_roots:, ..) => {
-                system.verify_server_cert(
-                    heap,
-                    extra_roots.as_slice(),
-                    end_entity,
-                    intermediates,
-                    server_name,
-                    ocsp_response,
-                    now,
-                    network_time,
-                )
-            },
+            .System(extra_roots:, ..) => system.verify_server_cert(
+                heap,
+                extra_roots.as_slice(),
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+                network_time,
+            ),
         }
     }
 }
@@ -158,9 +156,8 @@ impl Show for TrustError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
             .NoAuthorities => out.put("the system has no list of authorities to trust"),
-            .Unreadable(error) => {
-                out.write("the system's list of authorities to trust cannot be read: ${error}")
-            },
+            .Unreadable(error) =>
+                out.write("the system's list of authorities to trust cannot be read: ${error}"),
         }
     }
 }

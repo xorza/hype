@@ -82,7 +82,7 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, 
     let node = resolver.program.defs[def].node
     let (safety:, mutability:, written:) = match resolver.node(node) {
         .ExternLet(safety:, mutability:, ty: written, ..) => (safety:, mutability:, written:),
-        _ => { panic("a variable of a library is declared by itself") },
+        _ => panic("a variable of a library is declared by itself"),
     }
     if safety == Safety.Safe {
         let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
@@ -169,7 +169,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Repo
     for nth in 0..params.len() {
         let (name:, written:) = match resolver.node(resolver.nth(params, nth)) {
             .Param(name:, ty: written, ..) => (name:, written:),
-            _ => { panic("a tree with no error holds whole parameters") },
+            _ => panic("a tree with no error holds whole parameters"),
         }
         let ty = ty(resolver, written, audience)
         tys.push(ty)

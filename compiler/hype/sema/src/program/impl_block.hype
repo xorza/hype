@@ -76,10 +76,8 @@ impl OwnerRef {
             },
             .Slice(elem) => (owner: Owner.Slice, args: types.args.intern(&[Arg.Ty(elem)])),
             .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
-            .Ptr(mutability:, pointee:) => (
-                owner: Owner.Ptr(mutability),
-                args: types.args.intern(&[Arg.Ty(pointee)]),
-            ),
+            .Ptr(mutability:, pointee:) =>
+                (owner: Owner.Ptr(mutability), args: types.args.intern(&[Arg.Ty(pointee)])),
             _ => return None,
         }
         Some(OwnerRef(owner:, args:))

@@ -64,11 +64,8 @@ impl Format {
             .Rgba8 | .Rgb10A2 | .Rg16Float => plain(4),
             .Rgba16Float => plain(8),
             // An encoded one is written by no shader, and neither is one with blue first.
-            .Rgba8Srgb | .Bgra8 | .Bgra8Srgb => Traits(
-                bytes: 4,
-                is_blended: true,
-                has_samples: true,
-            ),
+            .Rgba8Srgb | .Bgra8 | .Bgra8Srgb =>
+                Traits(bytes: 4, is_blended: true, has_samples: true),
             .R32Float => wide(4),
             .Rg32Float => wide(8),
             .Rgba32Float => wide(16),

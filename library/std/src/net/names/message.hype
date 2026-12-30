@@ -70,7 +70,7 @@ impl Question {
         for word in &[0x0100_u16, 1, 0, 0, if has_size { 1 } else { 0 }] {
             push(&mut bytes, *word)
         }
-        let plain = name.strip_suffix(".") else { name }
+        let plain = name.strip_suffix(".") else name
         for label in plain.split(".") {
             bytes.push(u8.from(label.len()))
             bytes.push_all(label.as_bytes())
@@ -98,7 +98,7 @@ impl Question {
                 name.append(".")
             }
             let end = at + 1 + usize.from(self.bytes[at])
-            name.append(Str.from_bytes(&self.bytes.as_slice()[at + 1..end]) else { "?" })
+            name.append(Str.from_bytes(&self.bytes.as_slice()[at + 1..end]) else "?")
             at = end
         }
         name

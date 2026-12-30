@@ -162,9 +162,8 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) {
         let action = plan.actions[nth]
         plan.actions[nth] = match action {
             .Inst(..) => continue,
-            .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => {
-                Action.Move(to:, from: other, class: Class.Word)
-            },
+            .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) =>
+                Action.Move(to:, from: other, class: Class.Word),
             .Store(value:, ..) | .CopyWords(to: value, ..) => Action.Store(value:, from: other),
             .Pass(offset:, bytes:, ..) => Action.Pass(offset:, bytes:, from: other),
         }

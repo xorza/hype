@@ -687,7 +687,7 @@ let origin = Point(x: 0, y: 0)                  // a struct value has parenthese
 
 - **What says nothing is an error**, so a thing has one spelling: parentheses around the whole of a condition, a pattern or a type, or around others, and what the table shows. A head in parentheses that ends with a block or holds an `else` or a `catch` keeps them, `if (flag else false) { }`, as the `{` after it is read as the body's.
   - Refused: warnings, or a formatter that takes them out, by which both forms are right to a reader, as `gofmt -s` and Clippy have it.
-- **A block of one expression is written in one way**: bare after `=>`, `.Red => return None`, an assignment among it; after the `else` of an `Option` a value bare, `else 0`, and what leaves in braces, `else { return None }`; after `catch` in braces, `catch _ { 0 }`. The branches of an `if` have braces always.
+- **A block of one expression is written in one way**: bare after `=>`, `.Red => return None`, an assignment among it; after the `else` of an `Option` a value bare, `else 0`, and what gives none in braces, `else { return None }` and `else { panic("no name") }`, as its type says; after `catch` in braces, `catch _ { 0 }`. The branches of an `if` have braces always.
 - **What reads in two ways is an error that shows the parentheses.** Beside those of the table it is an operator, a `?` or a call after the `}` of an `if`, a `match`, a `catch`, a loop or a block, and `let Shape(size:) = x else { return }`, whose pattern takes every value, so the `else` is of an `Option`: `let Shape(size:) = (x else { return })`. An `unsafe { … }` goes on, as it is written around the smallest part.
 
 **Brackets**

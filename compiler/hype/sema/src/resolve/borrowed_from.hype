@@ -72,11 +72,9 @@ local fn named_sources(
                 let nodes = Vec<NodeId>.new(resolver.program.heap)
                 return Ok(Some(NamedSources(sources: NO_SOURCES, nodes: nodes.move())))
             },
-            .Static => {
-                fail resolver.error(
-                    SemaError.Borrow(BorrowError.From(why: FromWhy.StaticBeside, at:)),
-                )
-            },
+            .Static => fail resolver.error(
+                SemaError.Borrow(BorrowError.From(why: FromWhy.StaticBeside, at:)),
+            ),
             .Inner(param) => (node: param, names_inner: true),
             _ => (node: written, names_inner: false),
         }

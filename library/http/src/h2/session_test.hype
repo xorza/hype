@@ -119,9 +119,8 @@ impl Talk {
             None => String.from(self.heap, "nothing yet"),
             Some(Err(error)) => String.from(self.heap, error),
             Some(Ok(0)) => String.from(self.heap, "the end"),
-            Some(Ok(count)) => {
-                String.from(self.heap, Str.from_bytes(&room[..count]) else { panic("a text") })
-            },
+            Some(Ok(count)) =>
+                String.from(self.heap, Str.from_bytes(&room[..count]) else { panic("a text") }),
         }
     }
 }

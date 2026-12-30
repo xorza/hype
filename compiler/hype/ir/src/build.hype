@@ -413,9 +413,8 @@ impl Building {
                 for nth in 0..cases.len() {
                     let test = match switched {
                         .Variant(read) => self.variant_test(read, usize.from(cases[nth].value)),
-                        .Number(value) => {
-                            Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value))
-                        },
+                        .Number(value) =>
+                            Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value)),
                     }
                     let is_last = nth + 1 == cases.len()
                     // The next case's block is the one written next.
@@ -860,9 +859,8 @@ impl Building {
     /// What an operand that is a reference or a pointer points to.
     fn pointee_of(self: &Self, operand: Operand) -> TyId {
         match operand {
-            .Copy(place) | .Move(place) => self.program.pointee(
-                self.mir.place_ty(self.program, place),
-            ),
+            .Copy(place) | .Move(place) =>
+                self.program.pointee(self.mir.place_ty(self.program, place)),
             .Const(..) => panic("a reference that is read is no constant"),
         }
     }
@@ -1164,9 +1162,8 @@ impl Building {
                 let zero = self.word(0)
                 self.push(Op.Int(op: BinOp.Sub, ty:, lhs: zero, rhs: operand.value), Class.Word)
             },
-            .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) => {
-                float.unary(self, op, ty, operand.value)
-            },
+            .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) =>
+                float.unary(self, op, ty, operand.value),
             .CountOnes, .Int(_) => self.push(Op.Count(op:, value: operand.value), Class.Word),
             .LeadingZeros, .Int(ty) => {
                 let count = self.push(Op.Count(op:, value: operand.value), Class.Word)

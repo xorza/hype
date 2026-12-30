@@ -25,7 +25,7 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
 
 fn answer(heap: Heap, line: &Str) -> &Str from static {
     mut words = line.split(" ")
-    mut word = || words.next() else panic("a line is too short")
+    mut word = || words.next() else { panic("a line is too short") }
     let authorities = certificates(heap, word()) else { return "error" }
     let end_entity = certificates(heap, word()) else { return "error" }
     let intermediates = certificates(heap, word()) else { return "error" }

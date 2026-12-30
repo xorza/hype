@@ -363,6 +363,7 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
              "parentheses, or give it a name"),
         [ERR_LONG_FALLBACK] =
             "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`",
+        [ERR_BLOCK_AS_ARM] = "one expression after `=>` takes no braces, as `.Red => return None`",
         [ERR_NOT_BEFORE_COMPARISON] =
             "a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`",
         [ERR_OPERATOR_TWICE] =

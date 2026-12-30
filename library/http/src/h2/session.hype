@@ -1109,9 +1109,8 @@ impl Session {
             .Length(..) => fail HttpError.BodyLength,
             .Stopped => panic("why it was not sent is known"),
             .Unknown(false) => match trailers {
-                Some(trailers) if !trailers.is_empty() => {
-                    self.put_headers(id, &[], trailers, &[], true)
-                },
+                Some(trailers) if !trailers.is_empty() =>
+                    self.put_headers(id, &[], trailers, &[], true),
                 _ => self.put_header(Kind.Data, 0, END_STREAM, id),
             },
         }

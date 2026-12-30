@@ -282,7 +282,7 @@ impl ExpectEncryptedExtensions {
         mut hs = hs.move()
         let (exts:, encoded:) = match &m.payload {
             .Handshake(parsed: .EncryptedExtensions(exts), encoded:) => (exts:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         hs.transcript.add(encoded)
 
@@ -379,11 +379,9 @@ impl ExpectCertificate {
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_chain:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .CertificateTls13(cert_chain), encoded:) => (
-                cert_chain: cert_chain.move(),
-                encoded:,
-            ),
-            _ => { fail unexpected },
+            .Handshake(parsed: .CertificateTls13(cert_chain), encoded:) =>
+                (cert_chain: cert_chain.move(), encoded:),
+            _ => fail unexpected,
         }
         hs.transcript.add(encoded)
 
@@ -423,10 +421,9 @@ impl ExpectCertificateVerify {
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_verify:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .CertificateVerify(cert_verify), encoded:) => {
-                (cert_verify: cert_verify.move(), encoded:)
-            },
-            _ => { fail unexpected },
+            .Handshake(parsed: .CertificateVerify(cert_verify), encoded:) =>
+                (cert_verify: cert_verify.move(), encoded:),
+            _ => fail unexpected,
         }
         if server_cert.cert_chain.is_empty() {
             fail Error.NoCertificatesPresented
@@ -505,7 +502,7 @@ impl ExpectFinished {
         mut transcript = transcript.move()
         let (finished:, encoded:) = match &m.payload {
             .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
 
         let handshake_hash = transcript.current_hash()

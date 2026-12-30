@@ -36,40 +36,29 @@ impl EditError {
 impl Show for EditError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            .NoManifest => {
-                out.put(
-                    "there is no such file: one that says `Package(name: \"owner.package\")` makes a package",
-                )
-            },
+            .NoManifest => out.put(
+                "there is no such file: one that says `Package(name: \"owner.package\")` makes a package",
+            ),
             .Known(label:, name:) => out.write(
                 "`${Untrusted.of(name)}` is a dependency already, `${Untrusted.of(label)}`: `hype update ${Untrusted.of(label)}` moves it to its newest version",
             ),
-            .Taken(label) => {
-                out.write(
-                    "another dependency has the name `${Untrusted.of(label)}`: `--as` gives this one its own",
-                )
-            },
-            .NoName(label) => {
-                out.write(
-                    "`${Untrusted.of(label)}` is no name of a dependency: `--as` gives it one",
-                )
-            },
-            .Library => {
-                out.put(
-                    "every package has `core` and `std` with no entry, and no other dependency is named so",
-                )
-            },
+            .Taken(label) => out.write(
+                "another dependency has the name `${Untrusted.of(label)}`: `--as` gives this one its own",
+            ),
+            .NoName(label) => out.write(
+                "`${Untrusted.of(label)}` is no name of a dependency: `--as` gives it one",
+            ),
+            .Library => out.put(
+                "every package has `core` and `std` with no entry, and no other dependency is named so",
+            ),
             .NoVersion(repository) => out.write(
                 "`${Untrusted.of(repository)}` has no tag of a version, as `v1.4.0`: `--at` takes a commit",
             ),
-            .Several(repository:, ..) => {
-                out.write(
-                    "`${Untrusted.of(repository)}` has several packages, and the command takes the folder of one",
-                )
-            },
-            .NoDependency(label) => out.write(
-                "no dependency has the name `${Untrusted.of(label)}`",
+            .Several(repository:, ..) => out.write(
+                "`${Untrusted.of(repository)}` has several packages, and the command takes the folder of one",
             ),
+            .NoDependency(label) =>
+                out.write("no dependency has the name `${Untrusted.of(label)}`"),
         }
     }
 }

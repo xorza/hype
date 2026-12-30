@@ -49,7 +49,7 @@ fn main{Out}() -> u8 {
     let at: *mut Array<u8, 32> = &mut text
     let format: *u8 = \"%.2f %ld %.1f\\0\".as_bytes().as_ptr()
     let len = unsafe { snprintf(at.cast(), 32, format, fmod(7.5, 2.0), -3_i64, 0.5_f64) }
-    Out.print(Str.from_bytes(&text[..usize.from(len)]) else { \"\" })
+    Out.print(Str.from_bytes(&text[..usize.from(len)]) else \"\")
     7
 }
 

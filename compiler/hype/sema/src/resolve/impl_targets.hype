@@ -41,7 +41,7 @@ pub fn impl_targets(resolver: &mut Resolver) {
         resolver.scope = Scope.of_impl(resolver.program, block)
         let written = match resolver.node(node) {
             .Impl(ty: written, ..) => written,
-            _ => { panic("a block's node is its `impl`") },
+            _ => panic("a block's node is its `impl`"),
         }
         if resolver.is_effect_named(written) {
             let target = resolver.gathering(
@@ -64,16 +64,11 @@ pub fn impl_targets(resolver: &mut Resolver) {
             _, .Error => Err(resolver.assert_reported()),
             .Own, _ => own_target(resolver, ty, &scope, module, written),
             _, _ if resolver.program.types.facts(ty).holds_error => Err(resolver.assert_reported()),
-            .Lang, .Adt(..) => {
-                Err(resolver.error(SemaError.Lang(LangError.LangImplOfType(at))))
-            },
-            .Lang, .Tuple(..) => {
-                Err(resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
-            },
+            .Lang, .Adt(..) => Err(resolver.error(SemaError.Lang(LangError.LangImplOfType(at)))),
+            .Lang, .Tuple(..) => Err(resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))),
             _, _ if resolver.program.sources.core !=
-                    Some(resolver.program.sources.modules[module].package) => {
-                Err(resolver.error(SemaError.Lang(LangError.LangImplElsewhere(at))))
-            },
+                    Some(resolver.program.sources.modules[module].package) =>
+                Err(resolver.error(SemaError.Lang(LangError.LangImplElsewhere(at)))),
             .Integer, .Param(..) => whole_target(resolver, Owner.Integer, &[Arg.Ty(ty)], at),
             // A block's parameters would be the type's, and these have none.
             .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
@@ -87,12 +82,10 @@ pub fn impl_targets(resolver: &mut Resolver) {
                 Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at))))
             },
             .Lang, .Slice(elem) => whole_target(resolver, Owner.Slice, &[Arg.Ty(elem)], at),
-            .Lang, .ArrayTy(elem:, len:) => {
-                whole_target(resolver, Owner.ArrayTy, &[Arg.Ty(elem), Arg.Value(len)], at)
-            },
-            .Lang, .Ptr(mutability:, pointee:) => {
-                whole_target(resolver, Owner.Ptr(mutability), &[Arg.Ty(pointee)], at)
-            },
+            .Lang, .ArrayTy(elem:, len:) =>
+                whole_target(resolver, Owner.ArrayTy, &[Arg.Ty(elem), Arg.Value(len)], at),
+            .Lang, .Ptr(mutability:, pointee:) =>
+                whole_target(resolver, Owner.Ptr(mutability), &[Arg.Ty(pointee)], at),
             .Integer, _ => Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at)))),
             .Lang,
             .Int(..) |
@@ -104,8 +97,8 @@ pub fn impl_targets(resolver: &mut Resolver) {
             .ExternFn(..) |
             .Param(..) |
             .Assoc(..) => Err(resolver.error(SemaError.Lang(LangError.LangImplForm(at)))),
-            .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
-            .Lang, .Infer(..) => { panic("a type written is stated") },
+            .Lang, .Closure(..) => panic("a closure's type is written nowhere"),
+            .Lang, .Infer(..) => panic("a type written is stated"),
         }
         resolver.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
     }
@@ -119,7 +112,7 @@ fn place_items(resolver: &mut Resolver) {
         let block = parent.block() else { continue }
         let owner = match resolver.program.defs.impls[block].of {
             .Ty(target: .Done(Ok(target)), ..) => target.owner,
-            _ => { continue },
+            _ => continue,
         }
         let operation = match owner {
             .Effect(def) => resolver.program.members.item(def, name),

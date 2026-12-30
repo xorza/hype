@@ -104,14 +104,10 @@ impl ManifestError {
                     "every package has `core` and `std` with no entry, and no other dependency is named so",
                 at:,
             ),
-            .DependencyOfLibrary(at) => (
-                message: "every package depends on this one, so it depends on none",
-                at:,
-            ),
-            .LibraryGrant(at) => (
-                message: "this package comes with the compiler, and needs no grant",
-                at:,
-            ),
+            .DependencyOfLibrary(at) =>
+                (message: "every package depends on this one, so it depends on none", at:),
+            .LibraryGrant(at) =>
+                (message: "this package comes with the compiler, and needs no grant", at:),
             .NoDependency(at) => (message: "no dependency has this name", at:),
             .MemberName(at) => (message: "a member of the workspace has this name", at:),
             .DuplicateFolder(at) => (
@@ -149,51 +145,40 @@ impl Form {
     fn expected(self: Self) -> &Str {
         match self {
             .Package => "a package states its name, as `Package(name: \"mona.game\")`",
-            .Workspace => {
-                "a workspace lists its packages, as `Workspace(members: (game: \"game\"))`"
-            },
+            .Workspace =>
+                "a workspace lists its packages, as `Workspace(members: (game: \"game\"))`",
             .Field => "expected a field with its name before it, as `version: \"1.4.0\"`",
             .Bool => "expected `true` or `false`",
             .Text => "expected a string on one line, with no substitution",
-            .Dependencies => {
-                "expected dependencies by their names, as `(json: Path(\"../json\"))`"
-            },
+            .Dependencies => "expected dependencies by their names, as `(json: Path(\"../json\"))`",
             .Source => "expected where the package is, as `Path(\"../std\")`",
-            .Git => {
-                "a package of a repository is written as `Git(url: \"https://example.org/mona/json\", name: \"mona.json\", at: Tag(\"v1.4.0\"), hash: \"h2:…\")`, with a `folder` where it is not at the root: `hype add` writes one"
-            },
+            .Git =>
+                "a package of a repository is written as `Git(url: \"https://example.org/mona/json\", name: \"mona.json\", at: Tag(\"v1.4.0\"), hash: \"h2:…\")`, with a `folder` where it is not at the root: `hype add` writes one",
             .At => "expected a tag or a commit, as `Tag(\"v1.4.0\")`",
             .Options => "expected options by their names, as `(audio: false, tracks_max: 8_usize)`",
             .OptionValue => "expected `true`, `false` or a number, as `8_usize`",
-            .SetOptions => {
-                "expected dependencies by their names, each with its options, as `(json: (comments: true))`"
-            },
+            .SetOptions =>
+                "expected dependencies by their names, each with its options, as `(json: (comments: true))`",
             .Members =>
                 "expected folders by their names, as `(game: \"game\", std: \"library/std\")`",
-            .Member => {
-                "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one"
-            },
+            .Member =>
+                "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one",
             .Packages => "expected an array of packages' names, as `[\"mona.sqlite\"]`",
-            .Effects => {
-                "expected effects by their names, each with the packages that may use it, as `(Fs: [\"mona.toml\"])`"
-            },
-            .Name => {
-                "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`"
-            },
-            .Executable => {
-                "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`"
-            },
+            .Effects =>
+                "expected effects by their names, each with the packages that may use it, as `(Fs: [\"mona.toml\"])`",
+            .Name =>
+                "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
+            .Executable =>
+                "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
             .Version => "expected a version of three numbers, as `\"1.4.0\"`",
             .Macos => "expected a version of macOS from 13 on, as `26`: each program needs 12",
-            .Repository => {
-                "expected a repository's address, by `https` or `ssh`, as `\"https://example.org/mona/json\"`"
-            },
+            .Repository =>
+                "expected a repository's address, by `https` or `ssh`, as `\"https://example.org/mona/json\"`",
             .Inward => "expected the package's folder in its repository, as `\"library/std\"`",
             .Tag => "expected the tag of a version, as `\"v1.4.0\"`",
             .Commit => "expected a commit by its whole name, 40 digits of base 16 in lower case",
-            .Hash => {
-                "expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case"
-            },
+            .Hash =>
+                "expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case",
         }
     }
 }

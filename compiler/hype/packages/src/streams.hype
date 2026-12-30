@@ -50,7 +50,7 @@ impl Printed {
     }
 
     fn keep(self: &Self, bytes: &[u8]) {
-        let text = Str.from_bytes(bytes) else panic("the compiler prints texts alone")
+        let text = Str.from_bytes(bytes) else { panic("the compiler prints texts alone") }
         self.text.lock(|all| all.append(text))
     }
 }

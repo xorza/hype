@@ -108,7 +108,7 @@ fn listed(heap: Heap, completion: &Completion) -> String {
         let mark = match item.rank {
             .Near => "",
             .Module => "'",
-            .Language => { continue },
+            .Language => continue,
             .Away => "<",
         }
         let form = match item.form {

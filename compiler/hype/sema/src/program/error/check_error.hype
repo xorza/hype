@@ -146,6 +146,10 @@ pub enum CheckError {
     /// `let Some(n) = value else other`, at the `else`: a reader takes it for the way out where the
     /// pattern does not match.
     ElseOfLet(at: Location),
+    /// A value in braces after an `else`.
+    FallbackInBraces(at: Location),
+    /// What gives no value in no braces after an `else`.
+    BareExit(at: Location),
     /// A `return` with no value where `ret` holds a `()`, an `Option` or a `Result`.
     BareReturn(ret: TyId, of: FallibleKind, at: Location),
     /// `defer f()?`, at the `?`.
@@ -363,10 +367,8 @@ impl CheckError {
                         program.heap,
                         "the closure that calls it is not: one is written `async ||`",
                     ),
-                    .Comptime => String.from(
-                        program.heap,
-                        "nothing waits as the program is compiled",
-                    ),
+                    .Comptime =>
+                        String.from(program.heap, "nothing waits as the program is compiled"),
                     .Defer => String.from(program.heap, "what is deferred does not wait"),
                 }
                 let message = String.from(program.heap, "${callee} is `async`, and ${why}")
@@ -428,24 +430,20 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .MissingField(name:, at:) => {
-                (
-                    message: String.from(
-                        program.heap,
-                        "the field `${program.symbols[name]}` is missing",
-                    ),
-                    location: at,
-                )
-            },
-            .SetTwice(name:, at:) => {
-                (
-                    message: String.from(
-                        program.heap,
-                        "the field `${program.symbols[name]}` is written twice",
-                    ),
-                    location: at,
-                )
-            },
+            .MissingField(name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the field `${program.symbols[name]}` is missing",
+                ),
+                location: at,
+            ),
+            .SetTwice(name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the field `${program.symbols[name]}` is written twice",
+                ),
+                location: at,
+            ),
             .UnlabeledField(at) => (
                 message: String.from(
                     program.heap,
@@ -511,12 +509,10 @@ impl CheckError {
             ),
             .TryReturn(of:, at:) => {
                 let message = match of {
-                    .ResultTy => {
-                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
-                    },
-                    .OptionTy => {
-                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
-                    },
+                    .ResultTy =>
+                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`",
+                    .OptionTy =>
+                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`",
                 }
                 (message: String.from(program.heap, message), location: at)
             },
@@ -541,12 +537,10 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .LabeledArgument(at) => {
-                (
-                    message: String.from(program.heap, "a call does not name its arguments"),
-                    location: at,
-                )
-            },
+            .LabeledArgument(at) => (
+                message: String.from(program.heap, "a call does not name its arguments"),
+                location: at,
+            ),
             .ArgumentCount(expected:, found:, at:) => {
                 let arguments = if expected == 1 { "argument" } else { "arguments" }
                 (
@@ -657,6 +651,20 @@ impl CheckError {
                 ),
                 location: at,
             ),
+            .FallbackInBraces(at) => (
+                message: String.from(
+                    program.heap,
+                    "a value after an `else` takes no braces, as `x else 0`",
+                ),
+                location: at,
+            ),
+            .BareExit(at) => (
+                message: String.from(
+                    program.heap,
+                    "what gives no value stands in braces after an `else`, as `x else { return None }`",
+                ),
+                location: at,
+            ),
             .BareReturn(ret:, of:, at:) => (
                 message: String.from(
                     program.heap,
@@ -671,19 +679,15 @@ impl CheckError {
                 ),
                 location: at,
             ),
-            .DeferForm(at) => (
-                message: String.from(program.heap, "`defer` takes a call"),
+            .DeferForm(at) =>
+                (message: String.from(program.heap, "`defer` takes a call"), location: at),
+            .JumpFromDefer(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` cannot leave a deferred call",
+                ),
                 location: at,
             ),
-            .JumpFromDefer(at) => {
-                (
-                    message: String.from(
-                        program.heap,
-                        "`${text_at(program, at)}` cannot leave a deferred call",
-                    ),
-                    location: at,
-                )
-            },
         }
         told(message.move(), location, notes.move())
     }
@@ -724,7 +728,7 @@ impl NumberFunction {
     pub fn of(of: TyKind, name: &Str) -> Option<Self> {
         match of, name {
             .Int(..) | .Float(..) | .Char, "from" => Some(NumberFunction.From),
-            .Int(..) | .Float(..) | .Char, "checked_from" => { Some(NumberFunction.CheckedFrom) },
+            .Int(..) | .Float(..) | .Char, "checked_from" => Some(NumberFunction.CheckedFrom),
             .Int(..) | .Float(..), "wrapping_from" => Some(NumberFunction.WrappingFrom),
             _, _ => None,
         }

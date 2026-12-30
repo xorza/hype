@@ -173,9 +173,8 @@ impl ComptimeError {
                     .Value => "what is read of a type",
                 }
                 let has = match what {
-                    .Ty => {
-                        "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one"
-                    },
+                    .Ty =>
+                        "`name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one",
                     .Field => "`name`, `type`, `has_default` and `default` are read of one",
                     .Variant => "`name`, `index` and `fields` are read of one",
                     .List => "`len()` counts one, and a `comptime for` goes through it",
@@ -396,10 +395,9 @@ pub enum Reflecting {
 fn computed_name(program: &Program, def: DefId) -> String {
     let ast = program.sources.ast(program.def_file(def))
     match ast.node(program.defs[def].node) {
-        .Comptime(inner) if ast.node(inner) is .Match(..) => {
-            String.from(program.heap, "what this matches")
-        },
-        .Comptime(..) | .If(..) => { String.from(program.heap, "this condition") },
+        .Comptime(inner) if ast.node(inner) is .Match(..) =>
+            String.from(program.heap, "what this matches"),
+        .Comptime(..) | .If(..) => String.from(program.heap, "this condition"),
         _ => String.from(program.heap, "`${item_name(program, def)}`"),
     }
 }

@@ -309,11 +309,10 @@ impl Walking {
         let known = self.known
         let lost = min(start + 1, end)
         match action {
-            .Inst(value) if !(known.selected.insts[value.index()].op is .Given(..)) => {
+            .Inst(value) if !(known.selected.insts[value.index()].op is .Given(..)) =>
                 for reg in known.selected.needs[value.index()].lost.iter() {
                     self.lose(reg, lost)
-                }
-            },
+                },
             .Store(value:, ..) | .CopyWords(to: value, ..) => self.lose_memory(value, lost),
             _ => { },
         }
@@ -345,15 +344,13 @@ impl Walking {
                 }
             },
             .Stop => { },
-            .Branch(yes:, no:, ..) => {
-                // One way's moves stand apart.
-                if yes.index() == id.index() + 1 {
-                    self.go_aside(id, 1, no)
-                    self.go(id, 0, yes)
-                } else {
-                    self.go_aside(id, 0, yes)
-                    self.go(id, 1, no)
-                }
+            // One way's moves stand apart.
+            .Branch(yes:, no:, ..) => if yes.index() == id.index() + 1 {
+                self.go_aside(id, 1, no)
+                self.go(id, 0, yes)
+            } else {
+                self.go_aside(id, 0, yes)
+                self.go(id, 1, no)
             },
         }
     }
@@ -582,9 +579,8 @@ struct Change { to: AnyReg, value: Option<ValueId> }
 /// What an action writes to a register, where each has what `regs` says.
 fn change(known: &Known, action: Action, regs: &Contents) -> Option<Change> {
     match action {
-        .Inst(value) if known.function.insts[value].class != Class.Nothing => {
-            Some(Change(to: known.plan.given[value.index()]?, value: Some(value)))
-        },
+        .Inst(value) if known.function.insts[value].class != Class.Nothing =>
+            Some(Change(to: known.plan.given[value.index()]?, value: Some(value))),
         .Move(to:, from:, ..) => Some(Change(to:, value: regs.get(from))),
         .Load(to:, value:) | .Remake(to:, value:) => Some(Change(to:, value: Some(value))),
         .CopyWords(..) => Some(Change(to: known.registers.scratch, value: None)),

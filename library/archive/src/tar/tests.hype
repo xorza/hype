@@ -53,14 +53,12 @@ pub fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
                 show(&mut out, entry)
                 last = Some((count: 0, sum: Adler32.new(), size: entry.size))
             },
-            .Bytes(bytes) => {
-                match last.as_mut() {
-                    Some(last) => {
-                        last.count += u64.from(bytes.len())
-                        last.sum.add(*bytes)
-                    },
-                    None => panic("bytes are of an entry"),
-                }
+            .Bytes(bytes) => match last.as_mut() {
+                Some(last) => {
+                    last.count += u64.from(bytes.len())
+                    last.sum.add(*bytes)
+                },
+                None => panic("bytes are of an entry"),
             },
             .End => if rest.is_empty() {
                 close(&mut out, &last)

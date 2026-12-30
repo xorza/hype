@@ -81,9 +81,11 @@ export trait Decode {
                     from.variant_end(&found)?
                     return Ok(
                         v(comptime for f in v.fields {
-                            f.name: slots.field<f.name>().move() else {
-                                of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
-                            },
+                            f.name: slots.field<f.name>().move() else of_nothing(
+                                from,
+                                start,
+                                FIELDS.field<f.name>().by(S.names()),
+                            )?,
                         }),
                     )
                 }

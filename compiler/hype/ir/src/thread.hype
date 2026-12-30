@@ -598,7 +598,7 @@ impl Threader {
                 }
                 function.marks[nth].shown = match self.stands[value.index()] {
                     Some(Stand(param:, block:)) if id.index() < self.ends.len() &&
-                            self.dominators.is_dominated(id, block) => { Shown.Value(param) },
+                            self.dominators.is_dominated(id, block) => Shown.Value(param),
                     _ => Shown.Nowhere,
                 }
             }
@@ -687,9 +687,8 @@ fn idle(function: &Function, id: BlockId) -> Option<Idle> {
                 !ty.is_signed() &&
                 simplify.constant(function, rhs) == Some(1) &&
                 // The count goes no further than its type does.
-                simplify.bound(function, test.rhs) <= simplify.largest_word(ty) => {
-            Some(Idle(count:, next:, body:, to:))
-        },
+                simplify.bound(function, test.rhs) <= simplify.largest_word(ty) =>
+            Some(Idle(count:, next:, body:, to:)),
         _ => None,
     }
 }

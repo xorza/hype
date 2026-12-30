@@ -42,9 +42,8 @@ pub fn new_error(
     renaming: Option<&Renaming>,
 ) -> Option<String> {
     let is_one = |a: &String, b: &String| a == b || match renaming {
-        Some(renaming) => {
-            renaming.of(after.heap, a.as_str()) == renaming.of(after.heap, b.as_str())
-        },
+        Some(renaming) =>
+            renaming.of(after.heap, a.as_str()) == renaming.of(after.heap, b.as_str()),
         None => false,
     }
     let found = errors_of(after)

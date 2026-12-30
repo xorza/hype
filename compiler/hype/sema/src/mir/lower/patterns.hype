@@ -27,9 +27,8 @@ fn cases_of(hir: &Hir, pat: PatId) -> usize {
     match hir.tables.pats[pat] {
         .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => 1,
         .Deref(pat) => cases_of(hir, pat),
-        .Fields(fields) | .Variant(fields:, ..) => {
-            cases_of_all(hir, hir.tables.pat_lists.get(fields))
-        },
+        .Fields(fields) | .Variant(fields:, ..) =>
+            cases_of_all(hir, hir.tables.pat_lists.get(fields)),
         .Or(sides) => {
             mut count = 0_usize
             for side in hir.tables.pat_lists.get(sides) {
@@ -57,9 +56,8 @@ fn choose(lowerer: &mut Lowerer, pat: PatId, mut case: usize) {
     match hir.tables.pats[pat] {
         .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => { },
         .Deref(pat) => choose(lowerer, pat, case),
-        .Fields(fields) | .Variant(fields:, ..) => {
-            choose_all(lowerer, hir.tables.pat_lists.get(fields), case)
-        },
+        .Fields(fields) | .Variant(fields:, ..) =>
+            choose_all(lowerer, hir.tables.pat_lists.get(fields), case),
         .Or(sides) => {
             for side in hir.tables.pat_lists.get(sides) {
                 let count = cases_of(hir, *side)
@@ -96,10 +94,8 @@ local fn bindings_of(lowerer: &mut Lowerer, pat: PatId) {
         .Binding(binding) | .Lent(binding:, ..) => lowerer.pat_bindings.push(binding),
         .Deref(pat) => bindings_of(lowerer, pat),
         .Wild | .Literal(..) | .Text(..) => { },
-        .Fields(fields) | .Variant(fields:, ..) => {
-            for field in hir.tables.pat_lists.get(fields) {
-                bindings_of(lowerer, *field)
-            }
+        .Fields(fields) | .Variant(fields:, ..) => for field in hir.tables.pat_lists.get(fields) {
+            bindings_of(lowerer, *field)
         },
         .Or(sides) => bindings_of(lowerer, hir.tables.pat_lists.get(sides)[0]),
     }
@@ -296,7 +292,7 @@ local fn test_pattern(
         .Literal(literal) => {
             let value = match hir.tables.exprs[literal] {
                 .Literal(value) => value,
-                _ => { panic("a literal pattern's expression is a literal") },
+                _ => panic("a literal pattern's expression is a literal"),
             }
             let bits = match lowerer.program.types.values[value] {
                 .Unit => return,
@@ -319,9 +315,8 @@ local fn test_pattern(
                     lowerer.builder.push(is_equal, value, node)
                     return lowerer.builder.switch_to(Operand.Copy(is_equal), 1, fail_, node)
                 },
-                .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
-                    panic("a text's pattern is no literal's")
-                },
+                .Text(..) | .Param(..) | .Named(..) | .Infer(..) =>
+                    panic("a text's pattern is no literal's"),
             }
             lowerer.builder.note_read(place, read_node)
             return lowerer.builder.switch_to(Operand.Copy(place), bits, fail_, node)

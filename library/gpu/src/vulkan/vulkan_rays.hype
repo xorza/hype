@@ -206,12 +206,8 @@ fn info_of(
 
 fn triangles(shape: &MeshShape, places: Option<&RayPlaces>) -> VkAccelerationStructureGeometryKHR {
     let (from:, stride:, indices:, size:) = match places {
-        Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) => (
-            from: vertices.address,
-            stride: *stride,
-            indices: place.address,
-            size: *size,
-        ),
+        Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) =>
+            (from: vertices.address, stride: *stride, indices: place.address, size: *size),
         None => (from: 0_u64, stride: 12_u64, indices: 0_u64, size: IndexSize.Four),
     }
     let data = VkAccelerationStructureGeometryTrianglesDataKHR(

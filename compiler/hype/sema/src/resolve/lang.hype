@@ -140,7 +140,7 @@ pub fn lang_shapes(resolver: &mut Resolver) {
         if resolver.program.lang.get(*given) is Some(given) {
             let at = resolver.program.def_location(given)
             match lang_def(resolver, *needed, *by, at) {
-                Err(reported) => { wrong = Some(reported) },
+                Err(reported) => wrong = Some(reported),
                 _ => { },
             }
         }
@@ -186,9 +186,7 @@ fn agrees(resolver: &mut Resolver, item: LangItem, signature: Signature) -> bool
     match item {
         // What the heap keeps.
         .RuntimeFree => match first_param(resolver, LangItem.RuntimeAlloc) {
-            Some(state) => {
-                resolver.program.types.lists[signature.params].first() == Some(&state)
-            },
+            Some(state) => resolver.program.types.lists[signature.params].first() == Some(&state),
             None => true,
         },
         .NextCase | .MadeValue => match resolver.program.lang.get(LangItem.TestCases) {
@@ -203,9 +201,8 @@ fn agrees(resolver: &mut Resolver, item: LangItem, signature: Signature) -> bool
             },
             None => false,
         },
-        .BoxGet | .BoxGetMut => {
-            is_unsized(resolver.program, resolver.program.pointee(signature.ret))
-        },
+        .BoxGet | .BoxGetMut =>
+            is_unsized(resolver.program, resolver.program.pointee(signature.ret)),
         // What `Hash.hash` adds to. That of a trait that takes something else is told of there.
         .HashNumber => match hashed_into(resolver) {
             Some(into) => resolver.program.types.lists[signature.params][1] == into,

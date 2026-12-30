@@ -75,13 +75,11 @@ fn check_presented_id_conforms_to_constraints(
 
             // Avoid having a catch-all branch here which might fail open on new variants
             let matches = match name, base {
-                .DnsName(name), .DnsName(base) => {
-                    dns_name.presented_id_matches_reference_id(
-                        name,
-                        IdRole.NameConstraint(*subtrees),
-                        base,
-                    )?
-                },
+                .DnsName(name), .DnsName(base) => dns_name.presented_id_matches_reference_id(
+                    name,
+                    IdRole.NameConstraint(*subtrees),
+                    base,
+                )?,
                 .DnsName(_), _ => continue,
 
                 // Reject any uses of directory name constraints; we don't implement this.
@@ -99,16 +97,15 @@ fn check_presented_id_conforms_to_constraints(
                 .DirectoryName, .DirectoryName => *subtrees == Subtrees.Excluded,
                 .DirectoryName, _ => continue,
 
-                .IpAddress(name), .IpAddress(base) => {
-                    ip_address.presented_id_matches_constraint(name, base)?
-                },
+                .IpAddress(name), .IpAddress(base) =>
+                    ip_address.presented_id_matches_constraint(name, base)?,
                 .IpAddress(_), _ => continue,
 
                 // We currently don't support URI constraints -- fail closed for now.
                 //
                 // Rejection is achieved by not matching any PermittedSubtrees, and matching all ExcludedSubtrees.
-                .UniformResourceIdentifier, .UniformResourceIdentifier => *subtrees ==
-                    Subtrees.Excluded,
+                .UniformResourceIdentifier, .UniformResourceIdentifier =>
+                    *subtrees == Subtrees.Excluded,
                 .UniformResourceIdentifier, _ => continue,
 
                 // RFC 4280 says "If a name constraints extension that is marked as critical imposes constraints on a
@@ -116,25 +113,18 @@ fn check_presented_id_conforms_to_constraints(
                 // extension of a subsequent certificate, then the application MUST either process the constraint or reject
                 // the certificate." Later, the CABForum agreed to support non-critical constraints, so it is important to
                 // reject the cert without considering whether the name constraint it critical.
-                .Unsupported(name_tag), .Unsupported(base_tag) if name_tag == base_tag => {
-                    fail Error.NameConstraintViolation
-                },
+                .Unsupported(name_tag), .Unsupported(base_tag) if name_tag == base_tag =>
+                    fail Error.NameConstraintViolation,
                 .Unsupported(_), _ => continue,
             }
 
             match *subtrees {
-                .Permitted => {
-                    if matches {
-                        has_permitted_subtrees_match = true
-                    } else {
-                        has_permitted_subtrees_mismatch = true
-                    }
+                .Permitted => if matches {
+                    has_permitted_subtrees_match = true
+                } else {
+                    has_permitted_subtrees_mismatch = true
                 },
-                .Excluded => {
-                    if matches {
-                        fail Error.NameConstraintViolation
-                    }
-                },
+                .Excluded => if matches { fail Error.NameConstraintViolation },
             }
         }
 

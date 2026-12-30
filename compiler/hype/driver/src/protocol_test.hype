@@ -72,7 +72,7 @@ fn built{Clock, Env, Fs, Metrics, Out, Processes, Threads}(
     }
     mut graph = match PackageGraph.asked{Fs}(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
-        Err(_) => { panic("it is one") },
+        Err(_) => panic("it is one"),
     }
     mut session = Session.new(heap, host(), Some(kind))
     mut told = String.new(heap)

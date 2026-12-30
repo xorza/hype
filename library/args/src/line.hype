@@ -80,13 +80,10 @@ impl Line {
                         reading.line.command.as_str(),
                     ),
                 ),
-                Ok(.Version) => fail Stop.Version(
-                    String.from(heap, "${about.name} ${about.version}\n"),
-                ),
-                Err(error) => {
-                    if wrong is None {
-                        wrong = Some(reading.line.wrong(heap, error.move()))
-                    }
+                Ok(.Version) =>
+                    fail Stop.Version(String.from(heap, "${about.name} ${about.version}\n")),
+                Err(error) => if wrong is None {
+                    wrong = Some(reading.line.wrong(heap, error.move()))
                 },
             }
         }

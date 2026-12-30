@@ -79,12 +79,10 @@ impl BorrowError {
                         program.heap,
                         "${place} ends while a reference to it is still used",
                     ),
-                    .ResultTy => {
-                        String.from(
-                            program.heap,
-                            "the result refers to ${place}, which ends with the call",
-                        )
-                    },
+                    .ResultTy => String.from(
+                        program.heap,
+                        "the result refers to ${place}, which ends with the call",
+                    ),
                     .Pointer => String.from(
                         program.heap,
                         "${place} ends while a raw pointer to it is kept",
@@ -101,9 +99,8 @@ impl BorrowError {
                         "a text with `\${…}` ends with its statement: `String.from` keeps it",
                         at,
                     ),
-                    .Statement(at:, is_text: false) => {
-                        note(program, "a value in no place ends with its statement", at)
-                    },
+                    .Statement(at:, is_text: false) =>
+                        note(program, "a value in no place ends with its statement", at),
                 }
                 if uncopied is Some(ty) {
                     let message = if program.types[ty] is .Closure(..) {
@@ -216,34 +213,25 @@ impl BorrowError {
                     ""
                 }
                 let rule = match rule {
-                    .Params => {
-                        "a function's result depends on its one parameter that holds a reference"
-                    },
+                    .Params =>
+                        "a function's result depends on its one parameter that holds a reference",
                     .SelfBorrow => "a method's result depends on `self` alone",
                     .From => "a result with a `from` depends on what that names alone",
                     .Static => "`from static` says that it refers to nothing lent",
                     .Closure => "a closure's result depends on what its `fn` type says alone",
-                    .SelfInner => {
-                        "the result of a method that takes `self` by value depends on what that refers to alone"
-                    },
-                    .Assoc => {
-                        "a trait's associated type depends on what `self` and the trait's arguments refer to alone"
-                    },
-                    .Unseen => {
-                        "the trait's signature, which a caller goes by, does not show that"
-                    },
-                    .Param => {
-                        "what a result holds of a type parameter comes from the values given of that type alone"
-                    },
-                    .Operation => {
-                        "an operation's result depends on its one other parameter that holds a reference"
-                    },
-                    .Given => {
-                        "what a closure gives for a type parameter holds no reference that a call lends it"
-                    },
-                    .Constant => {
-                        "a result with no parameter that holds a reference refers to the program's constant data alone"
-                    },
+                    .SelfInner =>
+                        "the result of a method that takes `self` by value depends on what that refers to alone",
+                    .Assoc =>
+                        "a trait's associated type depends on what `self` and the trait's arguments refer to alone",
+                    .Unseen => "the trait's signature, which a caller goes by, does not show that",
+                    .Param =>
+                        "what a result holds of a type parameter comes from the values given of that type alone",
+                    .Operation =>
+                        "an operation's result depends on its one other parameter that holds a reference",
+                    .Given =>
+                        "what a closure gives for a type parameter holds no reference that a call lends it",
+                    .Constant =>
+                        "a result with no parameter that holds a reference refers to the program's constant data alone",
                 }
                 (
                     message: String.from(

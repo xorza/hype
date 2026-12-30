@@ -43,10 +43,8 @@ fn print{Out}(text: &Str) {
 
 fn print_args{Env, Out}() {
     match Env.args() {
-        Ok(args) => {
-            for nth in 1..args.len() {
-                print(args[nth])
-            }
+        Ok(args) => for nth in 1..args.len() {
+            print(args[nth])
         },
         Err(error) => print(if error.index == 2 { "the second is not UTF-8" } else { "wrong" }),
     }
@@ -431,8 +429,8 @@ fn main{Env, Out, Threads}() {
     CALL
     let args = Env.args() catch _ { return }
     match args[1] {
-        \"down\" => { down(1).drop() },
-        \"wide\" => { wide(1).drop() },
+        \"down\" => down(1).drop(),
+        \"wide\" => wide(1).drop(),
         \"thread\" => {
             let first = here()
             Threads.run(2, |_| {

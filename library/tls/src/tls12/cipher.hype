@@ -29,20 +29,16 @@ pub struct KeyBlockShape {
 impl KeyBlockShape {
     pub fn of(algorithm: AeadAlgorithm) -> KeyBlockShape {
         match algorithm {
-            .Aes128Gcm | .Aes256Gcm => {
-                KeyBlockShape(
-                    enc_key_len: algorithm.key_len(),
-                    fixed_iv_len: 4,
-                    explicit_nonce_len: 8,
-                )
-            },
-            .ChaCha20Poly1305 => {
-                KeyBlockShape(
-                    enc_key_len: algorithm.key_len(),
-                    fixed_iv_len: NONCE_SIZE,
-                    explicit_nonce_len: 0,
-                )
-            },
+            .Aes128Gcm | .Aes256Gcm => KeyBlockShape(
+                enc_key_len: algorithm.key_len(),
+                fixed_iv_len: 4,
+                explicit_nonce_len: 8,
+            ),
+            .ChaCha20Poly1305 => KeyBlockShape(
+                enc_key_len: algorithm.key_len(),
+                fixed_iv_len: NONCE_SIZE,
+                explicit_nonce_len: 0,
+            ),
         }
     }
 }

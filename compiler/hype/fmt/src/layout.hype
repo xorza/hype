@@ -62,7 +62,7 @@ pub fn spelled(kind: TokenKind) -> &Str {
         .LBrace => "{",
         .RBrace => "}",
         .RParen => ")",
-        _ => { panic("another token is the source text's") },
+        _ => panic("another token is the source text's"),
     }
 }
 
@@ -85,6 +85,8 @@ pub enum GroupKind {
     /// What follows an `=`, whose one line end stands first: it is taken where the text up to
     /// the first line end that may be taken inside does not fit, or up to the first of its tail, where it has one.
     Head,
+    /// What follows a `=>`: as a `Head`, and its line end is taken as well where all of it fits the next line and not this.
+    Arm,
 }
 
 /// What a group's line ends that are always taken leave open.
@@ -136,8 +138,12 @@ impl Layout {
     pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) {
         let end = self.at()
         self.ops.push(Op.Close)
-        let kind = self.group(mark).kind
         let hard_count = self.hard_count(mark.at, end)
+        let kind = match self.group(mark).kind {
+            // It is whole on no line.
+            .Arm if hard_count > 0 => GroupKind.Head,
+            kind => kind,
+        }
         // What ends a line in the value leaves the value's start where it is.
         let fit = if hard_count == 0 || kind == GroupKind.Head {
             Fit.Line
@@ -160,7 +166,7 @@ impl Layout {
     fn group(self: &Self, mark: Mark) -> Group {
         match self.ops[mark.at] {
             .Open(group) => group,
-            _ => { panic("a mark is a group's") },
+            _ => panic("a mark is a group's"),
         }
     }
 

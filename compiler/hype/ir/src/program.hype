@@ -209,9 +209,8 @@ fn calls_library(program: &Program, function: &Function) -> bool {
 /// of.
 fn imported(program: &Program, op: Op) -> Option<DefId> {
     match op {
-        .Call(callee: .Extern(callee), ..) if program.is_extern(callee) => {
-            Some(program.instances[callee].def)
-        },
+        .Call(callee: .Extern(callee), ..) if program.is_extern(callee) =>
+            Some(program.instances[callee].def),
         .Name(.Import(def)) => Some(def),
         _ => None,
     }
@@ -227,14 +226,14 @@ fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
         for inst in &function.insts {
             let def = imported(program, inst.op) else { continue }
             let name = program.name(def)
-            let other = *(called.get(&name) else { &def })
+            let other = *(called.get(&name) else &def)
             if program.library_of(def) != program.library_of(other) {
                 fail Unbuilt.TwoLibraries(callee: def, other:)
             }
             called.insert(name, other).drop()
             let library = program.library_of(def) else { continue }
             let file = program.target.library_name(library).name
-            let other = *(files.get(&file) else { &def })
+            let other = *(files.get(&file) else &def)
             if program.library_of(other) != Some(library) {
                 fail Unbuilt.OneFile(callee: def, other:)
             }
@@ -700,9 +699,8 @@ fn named_functions(program: &Program, op: Op) -> NamedFunctions {
         .Syscall(run: Some(instance), ..) => Some(instance),
         // Those of a table are its slots', whichever of them are called. A table it names calls
         // some of the same.
-        .Name(.Table(table)) => {
-            return NamedFunctions(one: None, slots: program.tables.slots(table))
-        },
+        .Name(.Table(table)) =>
+            return NamedFunctions(one: None, slots: program.tables.slots(table)),
         _ => None,
     }
     NamedFunctions(one:, slots: &[])

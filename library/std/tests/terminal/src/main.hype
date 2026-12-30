@@ -77,12 +77,11 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
                 }
                 say(heap, &file, &"open")
             },
-            .Pressed(key: .Char('t'), held: _) => {
+            .Pressed(key: .Char('t'), held: _) =>
                 match Tasks.timeout(WHILE, async || late(&mut screen).await()).await() {
                     Ok(event) => say(heap, &file, &event),
                     Err(_) => say(heap, &file, &"nothing for a while"),
-                }
-            },
+                },
             _ => { },
         }
     }

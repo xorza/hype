@@ -115,7 +115,7 @@ pub trait Fields {
             Self(comptime for f in Self.fields {
                 f.name: match slots.field<f.name>().move() {
                     .Read(value) => value.move(),
-                    _ => { return None },
+                    _ => return None,
                 },
             }),
         )
@@ -146,7 +146,7 @@ pub trait Fields {
             // One with no name is told of as the fields are read.
             let name = match ast.node(*arg) {
                 .Labeled(name:, ..) => name,
-                _ => { continue },
+                _ => continue,
             }
             let at = ast.tokens().span(reader.text, name)
             comptime for f in Self.fields {

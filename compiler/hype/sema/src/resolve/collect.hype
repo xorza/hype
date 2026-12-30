@@ -91,7 +91,7 @@ impl Collector {
         for root in &roots {
             open.push(Open(package: *root, is_ready: false))
             loop {
-                let Open(package:, is_ready:) = open.pop() else break
+                let Open(package:, is_ready:) = open.pop() else { break }
                 if is_ready {
                     for id in modules.ids() {
                         if modules[id].package == package {
@@ -192,12 +192,10 @@ impl Collector {
                     let member = self.nth(module, items, nth)
                     match self.program.sources.ast(file).node(member), of {
                         .Fn(..), _ => self.declare(module, member, Parent.Impl(block)),
-                        .AssocType(..), .Trait(..) => {
-                            self.declare(module, member, Parent.Impl(block))
-                        },
-                        .ComptimeLet(..), .Ty(..) => {
-                            self.declare(module, member, Parent.Impl(block))
-                        },
+                        .AssocType(..), .Trait(..) =>
+                            self.declare(module, member, Parent.Impl(block)),
+                        .ComptimeLet(..), .Ty(..) =>
+                            self.declare(module, member, Parent.Impl(block)),
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
@@ -274,18 +272,10 @@ impl Collector {
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
-            .Struct(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.Struct,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
-            .Enum(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.Enum,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
+            .Struct(attributes:, visibility:, name:, ..) =>
+                (kind: DefKind.Struct, name:, visibility:, attributes: Some(attributes)),
+            .Enum(attributes:, visibility:, name:, ..) =>
+                (kind: DefKind.Enum, name:, visibility:, attributes: Some(attributes)),
             .Trait(attributes:, visibility:, safety:, name:, ..) => {
                 if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name)
@@ -293,30 +283,14 @@ impl Collector {
                 }
                 (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
             },
-            .Effect(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.Effect,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
-            .ComptimeLet(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.Comptime,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
-            .ExternLet(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.ExternLet,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
-            .Labeled(name:, ..) => (
-                kind: DefKind.Comptime,
-                name:,
-                visibility: Visibility.Exported,
-                attributes: None,
-            ),
+            .Effect(attributes:, visibility:, name:, ..) =>
+                (kind: DefKind.Effect, name:, visibility:, attributes: Some(attributes)),
+            .ComptimeLet(attributes:, visibility:, name:, ..) =>
+                (kind: DefKind.Comptime, name:, visibility:, attributes: Some(attributes)),
+            .ExternLet(attributes:, visibility:, name:, ..) =>
+                (kind: DefKind.ExternLet, name:, visibility:, attributes: Some(attributes)),
+            .Labeled(name:, ..) =>
+                (kind: DefKind.Comptime, name:, visibility: Visibility.Exported, attributes: None),
             .AssocType(attributes:, name:, ..) => (
                 kind: DefKind.AssocType,
                 name:,
@@ -329,13 +303,12 @@ impl Collector {
         let visibility = match parent {
             .Trait(def) => self.program.defs[def].visibility,
             .Module | .Impl(..) => visibility,
-            .Struct(..) | .Body(..) => {
-                panic("a default and a closure are declared with what they are in")
-            },
+            .Struct(..) | .Body(..) =>
+                panic("a default and a closure are declared with what they are in"),
         }
         let at = self.program.token_location(file, name)
         let lang = match attributes {
-            Some(attributes) if parent is .Module => { self.lang(module, kind, name, attributes) },
+            Some(attributes) if parent is .Module => self.lang(module, kind, name, attributes),
             _ => Ok(None),
         }
         let ast = self.program.sources.ast(file)
@@ -351,13 +324,11 @@ impl Collector {
         }
         // The second of a lang item is not declared, as the first holds its name.
         match lang {
-            Ok(Some(item)) => {
-                if self.program.lang.get(item) is Some(first) {
-                    let first = self.program.def_location(first)
-                    let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
-                    self.program.report(error).drop()
-                    return
-                }
+            Ok(Some(item)) => if self.program.lang.get(item) is Some(first) {
+                let first = self.program.def_location(first)
+                let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
+                self.program.report(error).drop()
+                return
             },
             _ => { },
         }
@@ -366,9 +337,8 @@ impl Collector {
             .Module => self.program.sources.modules[module].items.get(&symbol).map(|item| *item),
             .Trait(def) => self.program.members.item(def, symbol),
             .Impl(block) => self.program.members.impl_item(block, symbol),
-            .Struct(..) | .Body(..) => {
-                panic("a default and a closure are declared with what they are in")
-            },
+            .Struct(..) | .Body(..) =>
+                panic("a default and a closure are declared with what they are in"),
         }
         if first is Some(first) {
             let first = self.program.def_location(first)
@@ -378,9 +348,8 @@ impl Collector {
         if attributes is Some(attributes) {
             // A function of a trait's impl has the name the trait gives it, and is deprecated there.
             let of = match parent {
-                .Impl(block) if self.program.defs.impls[block].of is .Trait(..) => {
-                    MarkedPlace.TraitImpl
-                },
+                .Impl(block) if self.program.defs.impls[block].of is .Trait(..) =>
+                    MarkedPlace.TraitImpl,
                 .Module => MarkedPlace.Module,
                 _ => MarkedPlace.Own,
             }
@@ -409,17 +378,14 @@ impl Collector {
             .Module => self.program.sources.modules[module].items.insert(symbol, def).drop(),
             .Trait(owner) => self.program.members.push_item(owner, symbol, def),
             // A type's functions are found by the type, once it is read.
-            .Impl(block) => {
-                if self.program.defs.impls[block].of is .Trait(..) {
-                    self.program.members.push_impl_item(block, symbol, def)
-                }
+            .Impl(block) => if self.program.defs.impls[block].of is .Trait(..) {
+                self.program.members.push_impl_item(block, symbol, def)
             },
-            .Struct(..) | .Body(..) => {
-                panic("a default and a closure are declared with what they are in")
-            },
+            .Struct(..) | .Body(..) =>
+                panic("a default and a closure are declared with what they are in"),
         }
         match lang {
-            Ok(Some(item)) => { self.program.lang.set(item, def) },
+            Ok(Some(item)) => self.program.lang.set(item, def),
             _ => { },
         }
         if parent is .Module && attributes is Some(attributes) {
@@ -562,9 +528,8 @@ impl Collector {
                 continue
             }
             let error = match LangMarker.read(ast, ast.marker(text, attribute)) {
-                .Bare | .Malformed => SemaError.Lang(
-                    LangError.LangForm(self.program.node_location(file, attribute)),
-                ),
+                .Bare | .Malformed =>
+                    SemaError.Lang(LangError.LangForm(self.program.node_location(file, attribute))),
                 .Named(named) => {
                     let at = self.program.node_location(file, named)
                     let marker = token_text(ast.tokens(), text, ast.first_token(named))

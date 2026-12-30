@@ -272,6 +272,16 @@ impl Ast {
         node
     }
 
+    /// The expression that is all a block holds.
+    export fn only_expression(self: &Self, node: NodeId) -> Option<NodeId> {
+        let one = match self.node(node) {
+            .Block(statements) if statements.len() == 1 => self.list(statements)[0],
+            _ => return None,
+        }
+        let held = self.node(one)
+        (!held.is_statement() && held != Node.Error).then(|| one)
+    }
+
     export fn node(self: &Self, id: NodeId) -> Node {
         let at = id.index()
         let start = usize.from(self.word_starts[at])
@@ -371,9 +381,8 @@ impl Ast {
         node.fields(|name, shown| {
             has_field = true
             match shown {
-                .Token(Some(token)) => out.append(
-                    " ${name}=${token_text(&self.tokens, text, token)}",
-                ),
+                .Token(Some(token)) =>
+                    out.append(" ${name}=${token_text(&self.tokens, text, token)}"),
                 .Tag(tag) => out.append(" ${name}=${tag}"),
                 .Token(None) | .Node(..) | .List(..) => { },
             }
@@ -392,14 +401,12 @@ impl Ast {
                 out.append("${name}: ")
                 self.dump_node(text, child, indent + 1, out)
             },
-            .List(list) => {
-                if !list.is_empty() {
-                    push_indent(indent + 1, out)
-                    out.append("${name}:\n")
-                    for child in self.list(list) {
-                        push_indent(indent + 2, out)
-                        self.dump_node(text, *child, indent + 2, out)
-                    }
+            .List(list) => if !list.is_empty() {
+                push_indent(indent + 1, out)
+                out.append("${name}:\n")
+                for child in self.list(list) {
+                    push_indent(indent + 2, out)
+                    self.dump_node(text, *child, indent + 2, out)
                 }
             },
             .Token(..) | .Tag(..) | .Node(None) => { },

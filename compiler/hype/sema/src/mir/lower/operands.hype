@@ -137,7 +137,7 @@ fn data_named(lowerer: &Lowerer, expr: ExprId) -> Option<ExprId> {
     mut expr = expr
     loop {
         match lowerer.hir.tables.exprs[expr] {
-            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
+            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => expr = base,
             .Global(..) | .Constant(..) => return Some(expr),
             _ => return None,
         }
@@ -177,9 +177,8 @@ local fn operand_in_temp(lowerer: &mut Lowerer, heap: Heap, expr: ExprId) -> Ope
 local fn is_inert(lowerer: &Lowerer, expr: ExprId) -> bool {
     mut expr = match lowerer.hir.tables.exprs[expr] {
         .Move(place) => place,
-        .Unary(operand: value, ..) | .Convert(value:, ..) | .Len(value) => {
-            return is_inert(lowerer, value)
-        },
+        .Unary(operand: value, ..) | .Convert(value:, ..) | .Len(value) =>
+            return is_inert(lowerer, value),
         .Binary(lhs:, rhs:, ..) => return is_inert(lowerer, lhs) && is_inert(lowerer, rhs),
         .MulAdd(floats) => return floats.iter().all(|float| is_inert(lowerer, *float)),
         _ => expr,
@@ -222,10 +221,8 @@ local fn reads_loan(lowerer: &Lowerer, expr: ExprId) -> bool {
     match lowerer.hir.tables.exprs[expr] {
         .Field(..) | .Index(..) | .Deref(..) | .Move(..) => is_behind_loan(lowerer, expr),
         // What a call is given a reference to, it reads until it has given its result.
-        .Call(args:, ..) => lowerer.hir.tables.lists
-            .get(args)
-            .iter()
-            .any(|arg| lends(lowerer, *arg)),
+        .Call(args:, ..) =>
+            lowerer.hir.tables.lists.get(args).iter().any(|arg| lends(lowerer, *arg)),
         .CallFn(callee:, args:) => lends(lowerer, callee) ||
             lowerer.hir.tables.lists.get(args).iter().any(|arg| lends(lowerer, *arg)),
         .Unary(operand: value, ..) |
@@ -266,7 +263,7 @@ local fn is_behind_loan(lowerer: &Lowerer, expr: ExprId) -> bool {
     loop {
         expr = match lowerer.hir.tables.exprs[expr] {
             .Move(place) => place,
-            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { base },
+            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
             .Deref(reference) => {
                 is_behind = true
                 reference
@@ -365,8 +362,8 @@ local fn push_values(
 /// Whether one of the `count` operands is lent of a place that is put off, in the binding that `read` is in too.
 fn is_lent_late(lowerer: &Lowerer, count: usize, read: ExprId, expr: &fn(usize) -> ExprId) -> bool {
     (0..count).any(|nth| match lowerer.hir.tables.exprs[expr(nth)] {
-        .Ref(borrow: .TwoPhase, place:) => is_late(lowerer, place) &&
-            !is_of_other(lowerer, read, place),
+        .Ref(borrow: .TwoPhase, place:) =>
+            is_late(lowerer, place) && !is_of_other(lowerer, read, place),
         _ => false,
     })
 }

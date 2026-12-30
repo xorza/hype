@@ -173,7 +173,7 @@ fn power_of_two(value: u64) -> Option<u64> {
 }
 
 pub fn float_ty(class: Class) -> FloatType {
-    class.float() else panic("a float is of a float's class")
+    class.float() else { panic("a float is of a float's class") }
 }
 
 /// A float that is computed here. Machines give a NaN of different bits, so one stays theirs, of a
@@ -233,9 +233,8 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             }
             match function.insts[value].op {
                 .Const(bits) => Simpler.Const(int.extend(ty, bits)),
-                .Extend(ty: inner, value:) if inner.bits() >= ty.bits() => {
-                    Simpler.Op(Op.Extend(ty:, value:))
-                },
+                .Extend(ty: inner, value:) if inner.bits() >= ty.bits() =>
+                    Simpler.Op(Op.Extend(ty:, value:)),
                 _ => Simpler.Same,
             }
         },
@@ -265,9 +264,8 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             // A vector is not what its low bits are, and neither is a word that a smaller float dropped some of.
             .Bits(from) if function.insts[from].class == class &&
                     !class.is_vector() &&
-                    bound(function, from) <= most_bits(function.insts[value].class) => {
-                Simpler.Value(from)
-            },
+                    bound(function, from) <= most_bits(function.insts[value].class) =>
+                Simpler.Value(from),
             _ => Simpler.Same,
         },
         _ => Simpler.Same,
@@ -344,14 +342,18 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
             Ok(bits) => Simpler.Const(bits),
             Err(_) => same,
         },
-        Some(_), None if is_symmetric(op) => {
-            return Simpler.Op(Op.Int(op:, ty:, lhs: rhs, rhs: lhs))
-        },
+        Some(_), None if is_symmetric(op) =>
+            return Simpler.Op(Op.Int(op:, ty:, lhs: rhs, rhs: lhs)),
         _, None => return match op, function.insts[lhs].op {
             // What was added is what the sum is past the rest of it.
-            .SubWrapping, .Int(op: .AddWrapping, ty: inner, lhs: a, rhs: b) if inner == ty => {
-                if a == rhs { Simpler.Value(b) } else if b == rhs { Simpler.Value(a) } else { same }
-            },
+            .SubWrapping, .Int(op: .AddWrapping, ty: inner, lhs: a, rhs: b) if inner == ty =>
+                if a == rhs {
+                    Simpler.Value(b)
+                } else if b == rhs {
+                    Simpler.Value(a)
+                } else {
+                    same
+                },
             _, _ => same,
         },
         None, Some(number) => number,
@@ -360,7 +362,7 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
     let is_unsigned = !ty.is_signed()
     match op {
         .Add | .Sub | .AddWrapping | .SubWrapping | .BitOr | .BitXor | .Shl | .Shr if number == 0 =>
-            { return Simpler.Value(lhs) },
+            return Simpler.Value(lhs),
         .Mul | .MulWrapping | .Div if number == 1 => return Simpler.Value(lhs),
         .Mul | .MulWrapping | .BitAnd if number == 0 => return Simpler.Const(0),
         .Rem if number == 1 => return Simpler.Const(0),
@@ -384,9 +386,8 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
     }
     // Two of one operator, each with a constant, are one.
     let (inner:, inner_ty:, first:, second:) = match function.insts[lhs].op {
-        .Int(op: inner, ty: inner_ty, lhs: first, rhs: second) => {
-            (inner:, inner_ty:, first:, second:)
-        },
+        .Int(op: inner, ty: inner_ty, lhs: first, rhs: second) =>
+            (inner:, inner_ty:, first:, second:),
         _ => return same,
     }
     let second = constant(function, second) else { return same }

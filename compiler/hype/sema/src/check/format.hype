@@ -228,7 +228,7 @@ fn substitution(
                 value = checker.push(Expr.Deref(value), pointee, node)
                 of = pointee
             },
-            _ => { break },
+            _ => break,
         }
     }
     if of == shown && kind == PieceKind.Text {

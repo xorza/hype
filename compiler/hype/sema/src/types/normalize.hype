@@ -159,13 +159,11 @@ fn find_assoc(program: &mut Program, assoc: AssocTy, bounds: Bounds) -> TyId {
         }
         match solve(program, goal, env) {
             Ok(.Impl(block:, args:)) => (block:, args:),
-            Ok(.Builtin) if program.lang.get(LangItem.IntoIterator) == Some(goal.def) => {
-                return self_ty
-            },
+            Ok(.Builtin) if program.lang.get(LangItem.IntoIterator) == Some(goal.def) =>
+                return self_ty,
             Ok(.Bound) => return stated_in(program, assoc, &env) else itself,
-            Err(_) if !program.types.args_facts(assoc.args).holds_infer => {
-                return program.types.intern(TyKind.Error)
-            },
+            Err(_) if !program.types.args_facts(assoc.args).holds_infer =>
+                return program.types.intern(TyKind.Error),
             _ => return itself,
         }
     }

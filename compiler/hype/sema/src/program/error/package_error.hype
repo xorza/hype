@@ -161,7 +161,7 @@ pub fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location
     let package = &program.sources.packages[package]
     let manifest = match package.manifest() {
         Ok(manifest) => manifest,
-        Err(_) => { panic("a package with a name") },
+        Err(_) => panic("a package with a name"),
     }
     (
         name: manifest.name().text.as_str(),

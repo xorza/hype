@@ -638,9 +638,8 @@ impl Op {
     export fn operands(self: &Self) -> Operands {
         match *self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
-            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) | .Vector(lhs:, rhs:, ..) => {
-                Operands.two(lhs, rhs)
-            },
+            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) | .Vector(lhs:, rhs:, ..) =>
+                Operands.two(lhs, rhs),
             .VectorShift(value:, count:, ..) => Operands.two(value, count),
             .Lookup(table:, places:) => Operands.two(table, places),
             .Concat(low:, high:, ..) | .Narrowed(low:, high: Some(high)) => Operands.two(low, high),
@@ -706,18 +705,15 @@ impl Op {
             .FloatToInt(ty:, value:) => Op.FloatToInt(ty:, value: now(value)),
             .FloatToFloat(value) => Op.FloatToFloat(now(value)),
             .Bits(value) => Op.Bits(now(value)),
-            .Vector(op:, lanes:, lhs:, rhs:) => {
-                Op.Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs))
-            },
-            .VectorShift(op:, lanes:, value:, count:) => {
-                Op.VectorShift(op:, lanes:, value: now(value), count: now(count))
-            },
-            .VectorMulAdd(lanes:, a:, b:, c:) => {
-                Op.VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c))
-            },
+            .Vector(op:, lanes:, lhs:, rhs:) =>
+                Op.Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs)),
+            .VectorShift(op:, lanes:, value:, count:) =>
+                Op.VectorShift(op:, lanes:, value: now(value), count: now(count)),
+            .VectorMulAdd(lanes:, a:, b:, c:) =>
+                Op.VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c)),
             .Splat(lanes:, value:) => Op.Splat(lanes:, value: now(value)),
             .Lookup(table:, places:) => Op.Lookup(table: now(table), places: now(places)),
-            .Select(mask:, yes:, no:) => { Op.Select(mask: now(mask), yes: now(yes), no: now(no)) },
+            .Select(mask:, yes:, no:) => Op.Select(mask: now(mask), yes: now(yes), no: now(no)),
             .Concat(by:, low:, high:) => Op.Concat(by:, low: now(low), high: now(high)),
             .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
             .Widened(is_upper:, value:) => Op.Widened(is_upper:, value: now(value)),
@@ -728,9 +724,7 @@ impl Op {
             },
             .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
             .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
-            .Store(access:, to:, value:) => {
-                Op.Store(access:, to: to.by(now), value: now(value))
-            },
+            .Store(access:, to:, value:) => Op.Store(access:, to: to.by(now), value: now(value)),
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
             .Fresh(at:, size:) => Op.Fresh(at: now(at), size:),
             .MulWide(lhs:, rhs:) => Op.MulWide(lhs: now(lhs), rhs: now(rhs)),
@@ -740,9 +734,8 @@ impl Op {
             .AtomicLoad(at) => Op.AtomicLoad(now(at)),
             .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
             .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),
-            .AtomicCompareSwap(at:, old:, new:) => {
-                Op.AtomicCompareSwap(at: now(at), old: now(old), new: now(new))
-            },
+            .AtomicCompareSwap(at:, old:, new:) =>
+                Op.AtomicCompareSwap(at: now(at), old: now(old), new: now(new)),
             .Check(test:, kind:) => Op.Check(test: test.by(now), kind:),
             .Holds(test) => Op.Holds(test.by(now)),
             .Call(callee:, args:) => Op.Call(callee: callee.by(now), args:),

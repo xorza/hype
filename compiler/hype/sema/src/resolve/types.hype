@@ -102,12 +102,10 @@ fn ty_of_any_size(
             let pointee = ty_behind(resolver, operand, audience, Behind.Address)
             return reference(resolver, Mutability.Mutable, pointee)
         },
-        .Unary(op: .Deref, operand:) => {
-            return pointer(resolver, Mutability.Shared, operand, audience)
-        },
-        .Unary(op: .DerefMut, operand:) => {
-            return pointer(resolver, Mutability.Mutable, operand, audience)
-        },
+        .Unary(op: .Deref, operand:) =>
+            return pointer(resolver, Mutability.Shared, operand, audience),
+        .Unary(op: .DerefMut, operand:) =>
+            return pointer(resolver, Mutability.Mutable, operand, audience),
         .Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, audience, behind, node),
         .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => {
             let returned = Returned(ret:, from:)
@@ -242,15 +240,13 @@ fn ty_of_any_size(
             let ty = resolver.intern(TyKind.StrTy)
             return stands(resolver, ty, behind, node)
         },
-        Ok(.Builtin(.SelfType)) => { panic("`Self` is named as the struct it stands for") },
+        Ok(.Builtin(.SelfType)) => panic("`Self` is named as the struct it stands for"),
         Ok(.Builtin(.LangVariant(..))) => not_a_type(resolver, node),
-        Ok(.Builtin(.Lang(..))) => { panic("the library's items are named as they are") },
+        Ok(.Builtin(.Lang(..))) => panic("the library's items are named as they are"),
         Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
-            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .Comptime => not_a_type(
-                resolver,
-                node,
-            ),
+            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .Comptime =>
+                not_a_type(resolver, node),
             .Struct | .Enum | .TypeName => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
             .AssocType => panic("an associated type is named after its type"),
@@ -430,9 +426,8 @@ fn param_ty(
         return not_generic(resolver, node)
     }
     match param.kind {
-        .Ty(marks:, ..) => resolver.intern(
-            TyKind.Param(ParamTy(index: nth, name: param.name, marks:)),
-        ),
+        .Ty(marks:, ..) =>
+            resolver.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
         .Value(..) => {
             let kind = not_a_type(resolver, node)
             resolver.intern(kind)
@@ -649,10 +644,8 @@ fn hold_args(resolver: &mut Resolver, named: NamedType) {
 pub fn marked_arg(resolver: &mut Resolver, arg: MarkedArg) {
     match &mut resolver.declarations {
         Some(declarations) => declarations.marked_args.push(arg),
-        None => {
-            if arg.fault(resolver.program) is Some(fault) {
-                refuse_misplaced(resolver.program, Misplaced(ty: arg.ty, fault:, at: arg.at))
-            }
+        None => if arg.fault(resolver.program) is Some(fault) {
+            refuse_misplaced(resolver.program, Misplaced(ty: arg.ty, fault:, at: arg.at))
         },
     }
 }
@@ -693,9 +686,8 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
         .StrLiteral(pieces) if ty == ValueTy.Text => return text_arg(resolver, node, pieces),
         .StatedType(..) => fail stated_elsewhere(resolver, node),
         .Int => (literal: node, is_negative: false),
-        .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
-            (literal: operand, is_negative: true)
-        },
+        .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int =>
+            (literal: operand, is_negative: true),
         .Name => {
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
@@ -725,9 +717,8 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: ValueTy) -> Result<V
                 },
                 None => match resolver.name_of_item(token)? {
                     .Def(def) => comptime_arg(resolver, def, node, ty),
-                    .Module(..) | .Variant(..) | .Builtin(..) => {
-                        fail value_arg_error(resolver, node, ty)
-                    },
+                    .Module(..) | .Variant(..) | .Builtin(..) =>
+                        fail value_arg_error(resolver, node, ty),
                 },
             }
         },
@@ -779,7 +770,7 @@ fn reflected_arg(
     let value = match read, ty {
         .Text(text), .Text => Value.Text(text),
         .Index(nth), .Int(.Usize) => Value.Int(ty: IntType.Usize, bits: u64.from(nth)),
-        _, _ => { fail value_arg_error(resolver, node, ty) },
+        _, _ => fail value_arg_error(resolver, node, ty),
     }
     Ok(resolver.program.types.values.intern(value))
 }
@@ -842,7 +833,7 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
     let slot = resolver.program.defs.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
-        _ => { panic("a parameter with a default is read") },
+        _ => panic("a parameter with a default is read"),
     }
     match ty {
         .Done(Ok(ty)) => {
@@ -874,7 +865,7 @@ local fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Result<T
 fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy<TyId>) {
     let default = match &mut resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
-        _ => { panic("a parameter with a default is read") },
+        _ => panic("a parameter with a default is read"),
     }
     default.ty = ty
 }
@@ -936,7 +927,7 @@ fn fn_ty(
     let (threads:, result_from:) =
         match threads, result_from, is_known && resolver.program.types[ret] != TyKind.Error {
             Ok(threads), Ok(result_from), true => (threads:, result_from:),
-            _, _, _ => { return resolver.intern(TyKind.Error) },
+            _, _, _ => return resolver.intern(TyKind.Error),
         }
     resolver.intern(
         TyKind.Fn(

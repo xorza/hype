@@ -70,15 +70,11 @@ impl Monitors {
             return false
         }
         match *event {
-            .Geometry(transform:, ..) => {
-                // A quarter of a turn and three of them, mirrored or not, are the odd ones.
-                output.is_on_side = transform % 2 == 1
-            },
-            .Mode(flags:, width:, height:, refresh:) => {
-                if flags & WL_OUTPUT_MODE_CURRENT != 0 {
-                    output.mode = Pixels(width: u32.from(width), height: u32.from(height))
-                    output.monitor.refresh_hz = f64.from(refresh) / 1000.0
-                }
+            // A quarter of a turn and three of them, mirrored or not, are the odd ones.
+            .Geometry(transform:, ..) => output.is_on_side = transform % 2 == 1,
+            .Mode(flags:, width:, height:, refresh:) => if flags & WL_OUTPUT_MODE_CURRENT != 0 {
+                output.mode = Pixels(width: u32.from(width), height: u32.from(height))
+                output.monitor.refresh_hz = f64.from(refresh) / 1000.0
             },
             .Name(name) => output.monitor.name = String.from(heap, unsafe { text(name) }),
             .Description(it) => output.monitor.description = String.from(heap, unsafe { text(it) }),

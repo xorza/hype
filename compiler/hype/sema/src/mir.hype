@@ -139,12 +139,10 @@ impl Terminator {
     /// Each block it may go on to: its cases', of the lists `cases` of its body, then the other one.
     pub fn successors(self: Self, cases: &Slices<Case>) -> Successors from cases {
         match self {
-            .Goto(next) | .Call(next:, ..) | .Drop(next:, ..) | .Assert(next:, ..) => {
-                Successors(cases: &[], next: 0, last: Some(next))
-            },
-            .Switch(cases: listed, otherwise:, ..) => {
-                Successors(cases: &cases[listed], next: 0, last: Some(otherwise))
-            },
+            .Goto(next) | .Call(next:, ..) | .Drop(next:, ..) | .Assert(next:, ..) =>
+                Successors(cases: &[], next: 0, last: Some(next)),
+            .Switch(cases: listed, otherwise:, ..) =>
+                Successors(cases: &cases[listed], next: 0, last: Some(otherwise)),
             .Return => Successors(cases: &[], next: 0, last: None),
         }
     }
@@ -170,17 +168,10 @@ impl Terminator {
                     otherwise: numbers[otherwise.index()],
                 )
             },
-            .Call(callee:, args:, dest:, next:) => Terminator.Call(
-                callee:,
-                args:,
-                dest:,
-                next: numbers[next.index()],
-            ),
-            .Assert(cond:, kind:, next:) => Terminator.Assert(
-                cond:,
-                kind:,
-                next: numbers[next.index()],
-            ),
+            .Call(callee:, args:, dest:, next:) =>
+                Terminator.Call(callee:, args:, dest:, next: numbers[next.index()]),
+            .Assert(cond:, kind:, next:) =>
+                Terminator.Assert(cond:, kind:, next: numbers[next.index()]),
             .Drop(place:, next:) => Terminator.Drop(place:, next: numbers[next.index()]),
             .Return => Terminator.Return,
         }
@@ -256,9 +247,8 @@ impl Projection {
         for step in projection {
             ty = match *step {
                 .Field(field) => field_ty_in(program, ty, field, env),
-                .VariantField(variant:, field:) => {
-                    variant_field_ty_in(program, ty, variant, field, env)
-                },
+                .VariantField(variant:, field:) =>
+                    variant_field_ty_in(program, ty, variant, field, env),
                 .Deref => program.pointee(ty),
                 .Index(..) => elem(program, ty),
                 .Range(..) => range_ty(program, ty),
@@ -603,7 +593,7 @@ impl Mir {
         for nth in 0..self.statements.len() {
             let (to:, operand:, ty:) = match self.statements[nth] {
                 .Assign(place: to, value: .Erase(operand:, ty:)) => (to:, operand:, ty:),
-                _ => { continue },
+                _ => continue,
             }
             let from = operand.place() else { panic("a reference erased is no constant") }
             if program.pointee(self.place_ty(program, from)) == ty {
@@ -627,7 +617,7 @@ impl Mir {
         for nth in 0..self.statements.len() {
             let (to:, rvalue:) = match self.statements[nth] {
                 .Assign(place: to, value: rvalue) => (to:, rvalue:),
-                _ => { continue },
+                _ => continue,
             }
             let rvalue = match rvalue {
                 .Use(value) => Rvalue.Use(constant(program, value, args)),
@@ -636,10 +626,8 @@ impl Mir {
                     lhs: constant(program, lhs, args),
                     rhs: constant(program, rhs, args),
                 ),
-                .Unary(op:, operand:) => Rvalue.Unary(
-                    op:,
-                    operand: constant(program, operand, args),
-                ),
+                .Unary(op:, operand:) =>
+                    Rvalue.Unary(op:, operand: constant(program, operand, args)),
                 .MulAdd(floats) => Rvalue.MulAdd(
                     [
                         constant(program, floats[0], args),
@@ -647,29 +635,19 @@ impl Mir {
                         constant(program, floats[2], args),
                     ],
                 ),
-                .Convert(conversion:, operand:, to:) => Rvalue.Convert(
-                    conversion:,
-                    operand: constant(program, operand, args),
-                    to:,
-                ),
-                .Aggregate(ty:, fields:) => Rvalue.Aggregate(
-                    ty: subst(program, ty, args, bounds),
-                    fields:,
-                ),
+                .Convert(conversion:, operand:, to:) =>
+                    Rvalue.Convert(conversion:, operand: constant(program, operand, args), to:),
+                .Aggregate(ty:, fields:) =>
+                    Rvalue.Aggregate(ty: subst(program, ty, args, bounds), fields:),
                 .Repeat(ty:, value:) => Rvalue.Repeat(
                     ty: subst(program, ty, args, bounds),
                     value: constant(program, value, args),
                 ),
-                .Variant(ty:, variant:, fields:) => Rvalue.Variant(
-                    ty: subst(program, ty, args, bounds),
-                    variant:,
-                    fields:,
-                ),
+                .Variant(ty:, variant:, fields:) =>
+                    Rvalue.Variant(ty: subst(program, ty, args, bounds), variant:, fields:),
                 .Unsize(operand) => Rvalue.Unsize(constant(program, operand, args)),
-                .Erase(operand:, ty:) => Rvalue.Erase(
-                    operand:,
-                    ty: subst(program, ty, args, bounds),
-                ),
+                .Erase(operand:, ty:) =>
+                    Rvalue.Erase(operand:, ty: subst(program, ty, args, bounds)),
                 .Own(place:, ty:) => Rvalue.Own(place:, ty: subst(program, ty, args, bounds)),
                 .Pointer(operand) => Rvalue.Pointer(constant(program, operand, args)),
                 .Cast(operand) => Rvalue.Cast(constant(program, operand, args)),
@@ -678,10 +656,8 @@ impl Mir {
                     pointer: constant(program, pointer, args),
                     count: constant(program, count, args),
                 ),
-                .Measure(measure:, ty:) => Rvalue.Measure(
-                    measure:,
-                    ty: subst(program, ty, args, bounds),
-                ),
+                .Measure(measure:, ty:) =>
+                    Rvalue.Measure(measure:, ty: subst(program, ty, args, bounds)),
                 .MeasureOf(measure:, pointer:, ty:) => {
                     let ty = subst(program, ty, args, bounds)
                     if is_unsized(program, ty) {
@@ -700,34 +676,25 @@ impl Mir {
                 ),
                 .Address(operand) => Rvalue.Address(constant(program, operand, args)),
                 .FromAddress(operand) => Rvalue.FromAddress(constant(program, operand, args)),
-                .LendConstant(def:, args: of) => Rvalue.LendConstant(
-                    def:,
-                    args: subst_args(program, of, args, bounds),
-                ),
+                .LendConstant(def:, args: of) =>
+                    Rvalue.LendConstant(def:, args: subst_args(program, of, args, bounds)),
                 .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) | .Function(..) => continue,
             }
             self.statements[nth] = Statement.Assign(place: to, value: rvalue)
         }
         for block in self.blocks.ids() {
             match &mut self.blocks[block].terminator {
-                .Switch(value:, ..) | .Assert(cond: value, ..) => {
-                    *value = constant(program, *value, args)
-                },
-                .Call(callee:, ..) => {
-                    *callee = match *callee {
-                        .Item(def:, args: inner) => Callee.Item(
-                            def:,
-                            args: subst_args(program, inner, args, bounds),
-                        ),
-                        .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, bounds)),
-                        .Pointer(params:, ret:) => Callee.Pointer(
-                            params: subst_tys(program, params, args, bounds),
-                            ret: subst(program, ret, args, bounds),
-                        ),
-                        .Instance(..) | .Virtual(..) => {
-                            panic("a generic body's calls are as lowered")
-                        },
-                    }
+                .Switch(value:, ..) | .Assert(cond: value, ..) =>
+                    *value = constant(program, *value, args),
+                .Call(callee:, ..) => *callee = match *callee {
+                    .Item(def:, args: inner) =>
+                        Callee.Item(def:, args: subst_args(program, inner, args, bounds)),
+                    .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, bounds)),
+                    .Pointer(params:, ret:) => Callee.Pointer(
+                        params: subst_tys(program, params, args, bounds),
+                        ret: subst(program, ret, args, bounds),
+                    ),
+                    .Instance(..) | .Virtual(..) => panic("a generic body's calls are as lowered"),
                 },
                 .Goto(..) | .Drop(..) | .Return => { },
             }
@@ -748,10 +715,8 @@ pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir, signa
 export fn callee_types(program: &Program, callee: Callee) -> (params: &[TyId], ret: TyId) {
     match callee {
         .Instance(callee) => program.signature_types(callee),
-        .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
-            params: &program.types.lists[params],
-            ret:,
-        ),
+        .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) =>
+            (params: &program.types.lists[params], ret:),
         .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
     }
 }

@@ -155,13 +155,13 @@ impl Constraints {
         let program = of.program
         // A value an array is made of, at its position.
         match program.types[ty], step {
-            .ArrayTy(elem:, ..), .Field(..) => { return TypedPlace(ty: elem, regions:) },
+            .ArrayTy(elem:, ..), .Field(..) => return TypedPlace(ty: elem, regions:),
             _, _ => { },
         }
         let part = Projection.ty_of(program, ty, &[step], &of.mir.env)
         let position = match step {
             .Field(field) => field,
-            .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
+            .VariantField(variant:, field:) => variant_field_index(program, ty, variant, field),
             // A value of an array, and a slice of it, has the array's.
             .Index(..) | .Range(..) => return TypedPlace(ty: part, regions:),
             .Deref => panic("what a reference refers to is no part of it"),
@@ -212,9 +212,8 @@ impl Constraints {
         for step in steps {
             let TypedPlace(ty:, regions:) = reached
             reached = match *step {
-                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
-                    self.part(of, ty, regions, *step, at)
-                },
+                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) =>
+                    self.part(of, ty, regions, *step, at),
                 .Deref => match program.types[ty] {
                     .Ref(mutability:, pointee:) => {
                         derefs.push((region: self.regions.nth(regions, 0), mutability:))

@@ -25,11 +25,11 @@ impl Usage for SystemUsage {
 
 test "the heap and the system tell of what a program takes" fn{Usage}(heap: Heap) {
     let size = 64 * 1024 * 1024_usize
-    let before = Usage.heap() else panic("a test counts its heap")
-    let had = Usage.memory_max() else panic("each system tells it")
+    let before = Usage.heap() else { panic("a test counts its heap") }
+    let had = Usage.memory_max() else { panic("each system tells it") }
     mut bytes = Vec<u8>.new(heap)
     bytes.reserve(size)
-    let after = Usage.heap() else panic("a test counts its heap")
+    let after = Usage.heap() else { panic("a test counts its heap") }
     assert(after.blocks == before.blocks + 1)
     assert(after.bytes == before.bytes + u64.from(size))
     assert(after.mapped_max >= u64.from(size))
@@ -38,7 +38,7 @@ test "the heap and the system tell of what a program takes" fn{Usage}(heap: Heap
         bytes.push(u8.wrapping_from(nth))
     }
     // Each page was written, so the system has given it.
-    let has = Usage.memory_max() else panic("each system tells it")
+    let has = Usage.memory_max() else { panic("each system tells it") }
     assert(has >= u64.from(size))
     assert(has >= had)
     assert(Usage.processor_time().ns > start.ns)

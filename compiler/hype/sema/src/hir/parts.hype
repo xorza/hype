@@ -47,11 +47,10 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) {
             push(out, callee, Turn.Once)
             push_all(hir, out, args, Turn.Once)
         },
-        .Struct(inits) | .Variant(inits:, ..) => {
+        .Struct(inits) | .Variant(inits:, ..) =>
             for init in items_of(hir.tables.inits.as_slice(), inits) {
                 push(out, init.value, Turn.Once)
-            }
-        },
+            },
         .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
         .Index(base:, index:) => {
             push(out, base, Turn.Once)

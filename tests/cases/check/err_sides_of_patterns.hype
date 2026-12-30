@@ -10,22 +10,22 @@ fn sides(p: Pick, q: Pick, r: Pick, s: Pick, t: Pick) {
     }
     match q {
         Pick.A(n:, ..) | Pick.C(n) => { },
-        Pick.B(n: a) | Pick.D => { a.drop() },
+        Pick.B(n: a) | Pick.D => a.drop(),
     }
     match r {
-        Pick.A(n:, s:) | Pick.B(n) => { s.len().drop() },
+        Pick.A(n:, s:) | Pick.B(n) => s.len().drop(),
         Pick.C(mut n) | Pick.D => { },
     }
     match s {
-        Pick.A(n: LIMIT, ..) | Pick.B(n) => { n.drop() },
+        Pick.A(n: LIMIT, ..) | Pick.B(n) => n.drop(),
         Pick.A(n: a, s: a) | Pick.B(a) => { },
         _ => { },
     }
     match t {
-        Pick.A(n: mut a, ..) | Pick.B(a) => { a = 2 },
+        Pick.A(n: mut a, ..) | Pick.B(a) => a = 2,
         Pick.A(n: a, ..) | Pick.B(mut a) | Pick.C(b) => { },
-        Pick.Nope(a) | Pick.B(a) => { a.drop() },
-        Pick.A(nope: a, ..) | Pick.B(a) => { a.drop() },
+        Pick.Nope(a) | Pick.B(a) => a.drop(),
+        Pick.A(nope: a, ..) | Pick.B(a) => a.drop(),
     }
 }
 fn main() { }

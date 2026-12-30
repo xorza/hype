@@ -118,9 +118,8 @@ impl Shape {
         callee: Callee,
     ) -> Option<Self> {
         match callee {
-            .Function(called) | .Extern(called) => {
-                Some(Self.of_instance(heap, program, leaves, called))
-            },
+            .Function(called) | .Extern(called) =>
+                Some(Self.of_instance(heap, program, leaves, called)),
             .Pointer(ty:, ..) => {
                 let types = program.extern_fn_types(ty)
                 Some(Self.of_types(heap, program, leaves, Linkage.Extern, types))

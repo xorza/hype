@@ -195,12 +195,10 @@ impl<M: Machine> Emitter<M> {
         match action {
             .Inst(value) => self.inst(value),
             .Move(to:, from:, class:) => self.asm.mov_any(to, from, class),
-            .Load(to:, value:) => {
-                self.asm.load_low(to, self.frame.spill(value), self.bytes_kept(value))
-            },
-            .Store(value:, from:) => {
-                self.asm.store_low(from, self.frame.spill(value), self.bytes_kept(value))
-            },
+            .Load(to:, value:) =>
+                self.asm.load_low(to, self.frame.spill(value), self.bytes_kept(value)),
+            .Store(value:, from:) =>
+                self.asm.store_low(from, self.frame.spill(value), self.bytes_kept(value)),
             .CopyWords(to:, from:) => {
                 let by = self.registers.scratch
                 for nth in 0..self.bytes_kept(to) / 8 {

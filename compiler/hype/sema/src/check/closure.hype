@@ -137,7 +137,7 @@ local fn closure(
     for nth in 0..params.len() {
         let (pattern:, ty:) = match checker.names.node(checker.names.nth(params, nth)) {
             .ClosureParam(pattern:, ty:) => (pattern:, ty:),
-            _ => { panic("a closure's parameters are its own") },
+            _ => panic("a closure's parameters are its own"),
         }
         let declared = match stated {
             Some(taken) => Some(checker.names.program.types.lists[taken.fn_ty.params][nth]),
@@ -254,8 +254,8 @@ fn closure_param(
 fn has_error(checker: &Checker, exprs: Run) -> bool {
     for nth in exprs {
         match checker.body.hir.exprs[ExprId.new(nth)] {
-            .Error => { return true },
-            .Call(callee:, ..) if is_misread(checker.names.program, callee) => { return true },
+            .Error => return true,
+            .Call(callee:, ..) if is_misread(checker.names.program, callee) => return true,
             _ => { },
         }
     }
@@ -350,21 +350,19 @@ local fn is_fn_taken(checker: &mut Checker, expect: Expect) -> bool {
 local fn fn_taken(checker: &mut Checker, expect: Expect) -> Option<Taken> {
     // A `Box<fn>` is called as a `&fn` is, any number of times.
     match expect {
-        .Boxed(fn_ty:, ..) => { return Some(Taken(env: Env.Shared, fn_ty:, ty: None)) },
+        .Boxed(fn_ty:, ..) => return Some(Taken(env: Env.Shared, fn_ty:, ty: None)),
         _ => { },
     }
     let ty = resolved(checker, expect.ty()?)
     let (env:, fn_ty:) = match checker.kind(ty) {
         .Ref(mutability:, pointee:) => match checker.kind(pointee) {
-            .Fn(fn_ty) => {
-                (
-                    env: match mutability {
-                        .Shared => Env.Shared,
-                        .Mutable => Env.Mutable,
-                    },
-                    fn_ty:,
-                )
-            },
+            .Fn(fn_ty) => (
+                env: match mutability {
+                    .Shared => Env.Shared,
+                    .Mutable => Env.Mutable,
+                },
+                fn_ty:,
+            ),
             _ => return None,
         },
         .Fn(fn_ty) => (env: Env.Owned, fn_ty:),
@@ -740,7 +738,7 @@ local fn refuse_fn_of_closure(checker: &mut Checker) {
             }
         }
     }
-    let at = checker.names.at(written else return)
+    let at = checker.names.at(written else { return })
     checker.names.error(SemaError.Check(CheckError.ClosureInFn(at))).drop()
 }
 

@@ -66,12 +66,10 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
                 None => false,
             },
         .Adt(args:, ..) => of_args(program, args),
-        .Tuple(fields) => program.types.tuples[fields]
-            .iter()
-            .any(|field| names_room(program, field.ty)),
-        .ArrayTy(elem: of, ..) | .Slice(of) | .Ref(pointee: of, ..) | .Ptr(pointee: of, ..) => {
-            names_room(program, of)
-        },
+        .Tuple(fields) =>
+            program.types.tuples[fields].iter().any(|field| names_room(program, field.ty)),
+        .ArrayTy(elem: of, ..) | .Slice(of) | .Ref(pointee: of, ..) | .Ptr(pointee: of, ..) =>
+            names_room(program, of),
         _ => false,
     }
 }

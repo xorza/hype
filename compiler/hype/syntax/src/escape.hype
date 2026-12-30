@@ -77,8 +77,8 @@ impl Digits {
     fn scan(text: &Str, start: usize, max: usize) -> Digits {
         mut digits = Digits(end: start, value: 0)
         while digits.end < start + max {
-            let byte = scan.byte_at(text, digits.end) else break
-            digits.value = digits.value * 16 + (byte.digit(16) else break)
+            let byte = scan.byte_at(text, digits.end) else { break }
+            digits.value = digits.value * 16 + (byte.digit(16) else { break })
             digits.end += 1
         }
         digits

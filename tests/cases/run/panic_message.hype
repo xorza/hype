@@ -29,7 +29,7 @@ fn half(n: i64) -> Option<i64> {
 }
 
 fn half_or_panic(n: i64) -> i64 {
-    let whole = half(n) else panic("${n} is odd")
+    let whole = half(n) else { panic("${n} is odd") }
     let same = if whole < n { whole } else { panic("${n} has no half") }
     match same {
         0 => panic("nothing"),

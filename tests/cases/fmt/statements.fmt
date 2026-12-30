@@ -71,7 +71,7 @@ fn more() -> i32 {
     }
     comptime match target.os {
         .Linux | .Macos => f(),
-        .Windows => { g() },
+        .Windows => g(),
     }
     let n = comptime match os {
         .Linux => 1,
@@ -124,7 +124,7 @@ fn more() -> i32 {
     P(comptime if A { x:, y: } else { x: })
     match shape {
         Shape.Dot => 0,
-        Shape.Box(w:, h: 1..2) | Shape.Line => { w * h }, // the box
+        Shape.Box(w:, h: 1..2) | Shape.Line => w * h, // the box
         // before the last
 
         _ => {
@@ -175,7 +175,7 @@ fn more() -> i32 {
     match a, b.c {
         .Circle(r), None if r > 0 => r,
         Shape.Dot | .Box(w:, ..), _ => 0,
-        _, _ if a is .Dot && b => { 1 },
+        _, _ if a is .Dot && b => 1,
     }
     match a_function_with_a_long_name(with_an_argument),
             another_function_of_a_long_name(and_another_argument) {
@@ -212,4 +212,35 @@ fn after() {
         w:, // on
         3,
     )
+}
+fn arms() {
+    match kind {
+        // Whole on its line, at the last column, and one past it.
+        .First => a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_),
+        .Second =>
+            a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_),
+        .Third(a:, b:) =>
+            a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_of_it),
+        .Fourth(a:, b:) =>
+            a_function_with_a_long_name(with_an_argument, and_another_argument) && and_a_third,
+        .Fifth(a:, b:) =>
+            at.the_place[with_an_argument] = a_function_with_a_long_name(and_another_argument),
+        // Whole on neither.
+        .Sixth => a_function_with_a_long_name(
+            with_an_argument,
+            and_another_argument,
+            and_a_third_of_them,
+            and_a_fourth,
+        ),
+        // What ends in a block stays where the block opens.
+        .Seventh => each_of_them_with_a_long_name(with_an_argument, and_another_argument, |one| {
+            one.f()
+            one.g()
+        }),
+        .Eighth(a:, b:) => if a_function_with_a_long_name(with_an_argument) {
+            and_another_argument
+        } else {
+            and_a_third
+        },
+    }
 }

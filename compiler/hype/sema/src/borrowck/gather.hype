@@ -112,21 +112,19 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
             let at = Point(block:, statement:)
             let (place:, value:) = match each {
                 .Assign(place:, value:) => (place:, value:),
-                _ => { continue },
+                _ => continue,
             }
             let TypedPlace(regions: dest, ..) = gatherer.place(place, at)
             match value {
                 .Use(operand) => relate_use(gatherer, operand, place, dest, at),
                 // A slice of an array has the regions the array has, and a pointer moved
                 // those it had.
-                .Unsize(operand) | .Offset(pointer: operand, ..) => {
+                .Unsize(operand) | .Offset(pointer: operand, ..) =>
                     if gatherer.operand(operand, at) is Some(TypedPlace(ty:, regions: value)) {
                         gatherer.to.relate(gatherer.of, ty, value, dest, Variance.Covariant, at)
-                    }
-                },
-                .Erase(operand:, ty: to) => {
-                    relate_erased(gatherer, heap, closures, operand, to, place, dest, at)
-                },
+                    },
+                .Erase(operand:, ty: to) =>
+                    relate_erased(gatherer, heap, closures, operand, to, place, dest, at),
                 .Ref(borrow:, place: lent) => {
                     let TypedPlace(ty:, regions: inner) = lend(
                         gatherer,
@@ -158,13 +156,11 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                     let to = mir.place_ty(program, place)
                     tie_given(gatherer, closures, ty, captured, to, dest, at)
                 },
-                .Aggregate(ty:, fields:) => {
-                    relate_fields(gatherer, heap, each, ty, None, fields, dest, at)
-                },
-                .Variant(ty:, variant:, fields:) => {
-                    relate_fields(gatherer, heap, each, ty, Some(variant), fields, dest, at)
-                },
-                .Repeat(ty: whole, value: operand) => {
+                .Aggregate(ty:, fields:) =>
+                    relate_fields(gatherer, heap, each, ty, None, fields, dest, at),
+                .Variant(ty:, variant:, fields:) =>
+                    relate_fields(gatherer, heap, each, ty, Some(variant), fields, dest, at),
+                .Repeat(ty: whole, value: operand) =>
                     if gatherer.operand(operand, at) is Some(TypedPlace(ty:, regions: given)) {
                         let step = Projection.Field(0)
                         let TypedPlace(regions: elem, ..) = gatherer.to.part(
@@ -175,8 +171,7 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                             at,
                         )
                         gatherer.to.relate(gatherer.of, ty, given, elem, Variance.Covariant, at)
-                    }
-                },
+                    },
                 .Pointer(operand) => relate_pointer(gatherer, operand, place, dest, at),
                 .Binary(..) |
                 .Unary(..) |
@@ -193,19 +188,18 @@ fn constrain(gatherer: &mut Gatherer, heap: Heap, closures: &Map<DefId, ClosureF
                 .Address(..) => { },
                 // The values of the slice have the regions they had through the pointer,
                 // which bounds no loan of its own.
-                .Parts(pointer:, ..) => {
+                .Parts(pointer:, ..) =>
                     if gatherer.operand(pointer, at) is Some(TypedPlace(ty:, regions: value)) {
                         let (mutability:, pointee:) = match program.types[ty] {
                             .Ptr(mutability:, pointee:) => (mutability:, pointee:),
-                            _ => { panic("a slice is made of a pointer") },
+                            _ => panic("a slice is made of a pointer"),
                         }
                         let variance = match mutability {
                             .Shared => Variance.Covariant,
                             .Mutable => Variance.Invariant,
                         }
                         gatherer.to.relate(gatherer.of, pointee, value, dest.inner(), variance, at)
-                    }
-                },
+                    },
                 // A cast pointer points to a value of another type, which holds what it
                 // holds as the code that casts it says, as Rust's `as` relates nothing,
                 // and so does one a system gave. The bytes of a text and a text of bytes
@@ -449,11 +443,11 @@ fn tie_given(
     let program = gatherer.of.program
     let def = match program.types[closure] {
         .Closure(closure) => closure.def,
-        _ => { panic("it is a closure's type") },
+        _ => panic("it is a closure's type"),
     }
     let given = match program.types[to] {
         .Fn(fn_ty) => &program.types.positions[fn_ty.given],
-        _ => { panic("a closure is taken as a `fn`") },
+        _ => panic("a closure is taken as a `fn`"),
     }
     // One whose body is wrong has none.
     let facts = closures.get(&def) else { return }
@@ -574,7 +568,7 @@ fn constrain_call(
         },
         // Nothing C returns is held to what it is given.
         .Pointer(..) => return,
-        .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
+        .Instance(..) | .Virtual(..) => panic("a body is checked as it is lowered"),
     }
     // The effects that a `fn` uses are passed after what its type writes.
     let args = &gatherer.of.mir.operands(args)[first..first + program.types.lists[declared].len()]

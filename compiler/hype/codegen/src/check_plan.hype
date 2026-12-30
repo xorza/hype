@@ -180,9 +180,8 @@ impl Running {
     fn given_to(self: &Self, from: BlockId, to: BlockId, value: ValueId) -> ValueId {
         let params = self.function.blocks[to].params
         match self.function.blocks[from].end {
-            .Jump(args:, ..) if params.contains(value.index()) => {
-                self.function.list(args)[value.index() - params.start()]
-            },
+            .Jump(args:, ..) if params.contains(value.index()) =>
+                self.function.list(args)[value.index() - params.start()],
             _ => value,
         }
     }
@@ -309,10 +308,9 @@ impl Running {
         for pass in items_of(self.selected.passes.as_slice(), needs.passed) {
             let is_there = match pass.to {
                 .Reg(reg) => self.has(reg, pass.value),
-                .Stack(offset:, ..) => {
-                    self.passed.get(&offset) is Some(there) && *there == Some(pass.value) ||
-                        self.is_any(pass.value)
-                },
+                .Stack(offset:, ..) => self.passed.get(&offset) is Some(there) &&
+                    *there == Some(pass.value) ||
+                    self.is_any(pass.value),
             }
             if !is_there {
                 return Some(pass.value)

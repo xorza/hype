@@ -53,9 +53,8 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
             let ty = checker.names.in_instance(ty)
             trait_functions(checker, ty, On.Name, &mut functions)
         },
-        Some(Ok((before: .Trait(def), ..))) => {
-            functions_of_trait(checker, def, true, On.Name, &mut functions)
-        },
+        Some(Ok((before: .Trait(def), ..))) =>
+            functions_of_trait(checker, def, true, On.Name, &mut functions),
         Some(Ok((before: .Effect(def), ..))) => {
             own_constants(checker, Owner.Effect(def), &mut constants)
             own_functions(checker, Owner.Effect(def), None, &mut functions)
@@ -96,9 +95,8 @@ local fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: Nod
                 let of_value = checker.ty(value)
                 let ty = behind_references(checker, of_value)
                 match checker.kind(ty) {
-                    .Adt(def:, args:) if !is_enum(checker.names.program, ty) => {
-                        offer_fields(checker, FieldsOf.Struct(def:, args:), &mut fields)
-                    },
+                    .Adt(def:, args:) if !is_enum(checker.names.program, ty) =>
+                        offer_fields(checker, FieldsOf.Struct(def:, args:), &mut fields),
                     .Tuple(..) => offer_fields(checker, FieldsOf.Tuple(ty), &mut fields),
                     _ => { },
                 }

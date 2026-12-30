@@ -89,7 +89,7 @@ impl Sequences {
             }
             match step(&self.bytes.as_slice()[self.at..], is_all) {
                 .More => return None,
-                .Nothing(len) => { self.at += len },
+                .Nothing(len) => self.at += len,
                 .TooLong(len) => {
                     self.is_passing = !is_all
                     self.at += len
@@ -206,7 +206,7 @@ fn first_char(bytes: &[u8]) -> First {
         }
         return First.Start
     }
-    let text = Str.from_bytes(&bytes[..len]) else return First.Wrong
+    let text = Str.from_bytes(&bytes[..len]) else { return First.Wrong }
     match text.chars().next() {
         Some(c) => First.Char(c:, len:),
         None => First.Wrong,
@@ -232,15 +232,13 @@ fn step(bytes: &[u8], is_all: bool) -> Step {
         return if is_all { alone } else { Step.More }
     }
     match bytes[1] {
-        byte if byte == ESC => {
-            // One terminal puts an ESC before the sequence of a key for Alt, and a person may press Esc twice.
-            if bytes.len() == 2 {
-                if is_all { alone } else { Step.More }
-            } else if bytes[2] == BRACKET || bytes[2] == LETTER_O {
-                with_alt(step(&bytes[1..], is_all))
-            } else {
-                alone
-            }
+        // One terminal puts an ESC before the sequence of a key for Alt, and a person may press Esc twice.
+        byte if byte == ESC => if bytes.len() == 2 {
+            if is_all { alone } else { Step.More }
+        } else if bytes[2] == BRACKET || bytes[2] == LETTER_O {
+            with_alt(step(&bytes[1..], is_all))
+        } else {
+            alone
         },
         byte if byte == BRACKET => sequence(bytes, is_all),
         byte if byte == LETTER_O => {
@@ -331,7 +329,7 @@ fn sequence(bytes: &[u8], is_all: bool) -> Step {
         return Step.Nothing(end)
     }
     let len = end + 1
-    let numbers = Numbers.read(&bytes[2..end]) else return Step.Nothing(len)
+    let numbers = Numbers.read(&bytes[2..end]) else { return Step.Nothing(len) }
     if bytes[end] == 0x7e && numbers.get(0, 0) == Some(200) {
         return Step.Paste(len)
     }
@@ -356,16 +354,14 @@ impl Numbers {
                     nth += 1
                     part = 0
                 },
-                0x3a => { part += 1 },
-                digit if digit >= 0x30 && digit <= 0x39 => {
-                    if nth < 3 && part < 3 {
-                        let before = match all[nth][part] {
-                            Some(number) => number,
-                            None => 0,
-                        }
-                        // More digits than a number of any key has.
-                        all[nth][part] = Some(min(before, 0xff_ffff) * 10 + u32.from(digit - 0x30))
+                0x3a => part += 1,
+                digit if digit >= 0x30 && digit <= 0x39 => if nth < 3 && part < 3 {
+                    let before = match all[nth][part] {
+                        Some(number) => number,
+                        None => 0,
                     }
+                    // More digits than a number of any key has.
+                    all[nth][part] = Some(min(before, 0xff_ffff) * 10 + u32.from(digit - 0x30))
                 },
                 _ => return None,
             }

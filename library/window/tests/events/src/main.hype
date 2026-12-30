@@ -115,9 +115,8 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                     Out.print("Woken")
                     window.ask_redraw(session)
                 },
-                .Resized(size:, scale:, ..) => {
-                    Out.print("Resized ${size.width} ${size.height} ${scale}")
-                },
+                .Resized(size:, scale:, ..) =>
+                    Out.print("Resized ${size.width} ${size.height} ${scale}"),
                 .CloseAsked(_) => {
                     Out.print("CloseAsked")
                     session.stop()
@@ -166,29 +165,24 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 .Text(text:, ..) => Out.print("Text ${text}"),
                 .PointerMoved(place:, ..) => Out.print("PointerMoved ${place.x} ${place.y}"),
                 .PointerLeft(_) => Out.print("PointerLeft"),
-                .Pressed(button:, is_down:, modifiers:, ..) => {
-                    tell_with(*modifiers, String.from(heap, "Pressed ${button} ${is_down}"))
-                },
-                .Scrolled(by:, modifiers:, ..) => {
-                    tell_with(*modifiers, String.from(heap, "Scrolled ${by}"))
-                },
-                .Touched(finger:, phase:, place:, ..) => {
-                    Out.print("Touched ${finger} ${phase} ${place.x} ${place.y}")
-                },
+                .Pressed(button:, is_down:, modifiers:, ..) =>
+                    tell_with(*modifiers, String.from(heap, "Pressed ${button} ${is_down}")),
+                .Scrolled(by:, modifiers:, ..) =>
+                    tell_with(*modifiers, String.from(heap, "Scrolled ${by}")),
+                .Touched(finger:, phase:, place:, ..) =>
+                    Out.print("Touched ${finger} ${phase} ${place.x} ${place.y}"),
                 .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
                 .DeleteAround(before:, after:, ..) => Out.print("DeleteAround ${before} ${after}"),
                 .ClipboardRead(text) => Out.print("ClipboardRead ${text}"),
                 .FilesOver(place:, ..) => Out.print("FilesOver ${place.x} ${place.y}"),
                 .FilesLeft(_) => Out.print("FilesLeft"),
-                .FilesDropped(place:, paths:, ..) => {
-                    Out.print("FilesDropped ${place.x} ${place.y} ${paths}")
-                },
+                .FilesDropped(place:, paths:, ..) =>
+                    Out.print("FilesDropped ${place.x} ${place.y} ${paths}"),
                 .FilesChosen(paths:, ..) => Out.print("FilesChosen ${paths}"),
                 .PadPlugged(pad:, name:) => Out.print("PadPlugged ${pad.number} ${name}"),
                 .PadUnplugged(pad) => Out.print("PadUnplugged ${pad.number}"),
-                .PadPressed(pad:, button:, is_down:) => {
-                    Out.print("PadPressed ${pad.number} ${button} ${is_down}")
-                },
+                .PadPressed(pad:, button:, is_down:) =>
+                    Out.print("PadPressed ${pad.number} ${button} ${is_down}"),
                 .PadMoved(pad:, axis:, to:) => Out.print("PadMoved ${pad.number} ${axis} ${to}"),
                 .MenuChosen(id) => {
                     Out.print("MenuChosen ${id}")

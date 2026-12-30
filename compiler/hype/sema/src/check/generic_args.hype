@@ -94,13 +94,11 @@ local fn method_args(
         }
         let of_impl = checker.names.program.defs.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.types.args[owner_args][nth] {
-            .Ty(marks:, ..), .Ty(ty) => {
-                if marks != type_marks {
-                    let at = checker.names.at(node)
-                    checker.body.pending.held.push(
-                        MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
-                    )
-                }
+            .Ty(marks:, ..), .Ty(ty) => if marks != type_marks {
+                let at = checker.names.at(node)
+                checker.body.pending.held.push(
+                    MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
+                )
             },
             _, _ => { },
         }
@@ -206,7 +204,7 @@ local fn push_args(
             None => None,
         }
         let arg: Result<Arg, Reported> = match stated, param.kind {
-            Some(arg), _ => { types.arg(&mut checker.names, def, param, arg, Audience.Module) },
+            Some(arg), _ => types.arg(&mut checker.names, def, param, arg, Audience.Module),
             None, .Ty(marks: stated, ..) => {
                 mut marks = stated
                 if is_trait_self {
@@ -273,9 +271,8 @@ local fn forget_ty(checker: &mut Checker, ty: TyId) {
     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         .Infer(var) => checker.body.infer.bind(var, checker.error),
-        .Ref(pointee: inner, ..) | .Ptr(pointee: inner, ..) | .Slice(inner) => {
-            forget_ty(checker, inner)
-        },
+        .Ref(pointee: inner, ..) | .Ptr(pointee: inner, ..) | .Slice(inner) =>
+            forget_ty(checker, inner),
         .ArrayTy(elem:, len:) => {
             forget_ty(checker, elem)
             forget_value(checker, len)
@@ -310,10 +307,8 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
         Ok(value) => Ok(values[value]),
         Err(reported) => Err(reported),
     } {
-        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(
-            index,
-            Err(checker.names.assert_reported()),
-        ),
+        Ok(.Infer(index:, ..)) =>
+            checker.body.infer.bind_value(index, Err(checker.names.assert_reported())),
         _ => { },
     }
 }

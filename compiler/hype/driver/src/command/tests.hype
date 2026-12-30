@@ -254,9 +254,8 @@ test "an update names what moves" fn(heap: Heap) {
     let args = ["update", "json", "std"]
     for count in &[0_usize, 2] {
         match asked(heap, &args[..*count + 1]) {
-            .Update(update) => assert(
-                texts(heap, update.labels.as_slice()).as_slice() == &args[1..*count + 1],
-            ),
+            .Update(update) =>
+                assert(texts(heap, update.labels.as_slice()).as_slice() == &args[1..*count + 1]),
             _ => panic("an update is asked for"),
         }
     }

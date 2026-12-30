@@ -139,9 +139,8 @@ impl Slot {
                 _ => false,
             },
             .Callee => value is .Field(..) || Slot.Postfix.is_apart(value),
-            .Postfix => {
-                is_open || value is .Binary(..) | .Range(..) | .Is(..) | .Unary(..) | .Dyn(..)
-            },
+            .Postfix =>
+                is_open || value is .Binary(..) | .Range(..) | .Is(..) | .Unary(..) | .Dyn(..),
         }
     }
 }
@@ -150,9 +149,4 @@ impl Slot {
 fn is_looser(inner: BinaryOp, op: BinaryOp, is_left: bool) -> bool {
     let (inner:, outer:) = (inner: Power.of(inner), outer: Power.of(op))
     inner < outer || inner == outer && (!is_left || op.is_comparison())
-}
-
-/// Whether what stands in a block may stand alone for it, as a value.
-pub fn is_value(node: Node) -> bool {
-    !(node is .Let(..) | .Defer(_) | .ComptimeLet(..))
 }

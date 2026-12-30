@@ -60,11 +60,9 @@ impl Clipboard {
             match *event {
                 .Send(fd:, ..) => self.send(source, File(number: fd)),
                 // Another program gave something.
-                .Cancelled => {
-                    if &self.given is Some(given) && given.source.is_same(source) {
-                        source.destroy()
-                        self.given = None
-                    }
+                .Cancelled => if &self.given is Some(given) && given.source.is_same(source) {
+                    source.destroy()
+                    self.given = None
                 },
                 _ => { },
             }

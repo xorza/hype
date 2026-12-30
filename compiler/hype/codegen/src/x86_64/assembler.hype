@@ -210,10 +210,8 @@ impl Machine for X64Assembler {
                         needs.lost.add(AnyReg.general(lost))
                         needs.lost.add(AnyReg.general(result))
                     },
-                    .Shl | .Shr => {
-                        if rhs is Some(rhs) && rhs >= 0 && rhs < i64.from(ty.bits()) {
-                            needs.operands[1] = Need.Inside
-                        }
+                    .Shl | .Shr => if rhs is Some(rhs) && rhs >= 0 && rhs < i64.from(ty.bits()) {
+                        needs.operands[1] = Need.Inside
                     },
                     _ => {
                         if rhs is Some(_) {
@@ -227,14 +225,13 @@ impl Machine for X64Assembler {
                     },
                 }
             },
-            .Compare(test) | .Check(test:, ..) => {
+            .Compare(test) | .Check(test:, ..) =>
                 if kind_of(function.insts[test.rhs].class) == RegKind.General {
                     if held(function, test.rhs) is Some(_) ||
                             HighBits.of(function, test) is Some(_) {
                         needs.operands[1] = Need.Inside
                     }
-                }
-            },
+                },
             .Load(from:, ..) => needs.operands[0] = Need.of_base(function, from.base),
             .Store(access:, to:, value:) => {
                 needs.operands[0] = Need.of_base(function, to.base)
@@ -250,15 +247,11 @@ impl Machine for X64Assembler {
                 needs.operands[0] = Need.of_base(function, to)
                 needs.operands[1] = Need.of_base(function, from)
             },
-            .Splat(value:, ..) => {
-                if constant(function, value) is Some(_) {
-                    needs.operands[0] = Need.Inside
-                }
+            .Splat(value:, ..) => if constant(function, value) is Some(_) {
+                needs.operands[0] = Need.Inside
             },
-            .VectorShift(count:, ..) => {
-                if constant(function, count) is Some(_) {
-                    needs.operands[1] = Need.Inside
-                }
+            .VectorShift(count:, ..) => if constant(function, count) is Some(_) {
+                needs.operands[1] = Need.Inside
             },
             .Vector(op: .Lt, lanes: .U64, ..) => needs.lost.add(AnyReg.float(SECOND_TEMP)),
             // The halves are in the first two of the registers a call gives its results in.
@@ -388,9 +381,7 @@ impl Machine for X64Assembler {
     fn write(self: &mut Self, step: Step, mut site: Site) {
         let Step(function:, op:, class:, result:, places:, memory:) = step
         match op {
-            .Int(op:, ty:, rhs:, ..) => {
-                self.int(op, ty, &step, constant(function, rhs), &mut site)
-            },
+            .Int(op:, ty:, rhs:, ..) => self.int(op, ty, &step, constant(function, rhs), &mut site),
             .Float(op:, ..) => {
                 let op = match op {
                     .Add => FloatOp.Add,
@@ -490,9 +481,8 @@ impl Machine for X64Assembler {
                 }
             },
             .Extend(ty:, ..) => self.extend(given(result), word(places[0]), ty),
-            .IntToFloat(ty:, ..) => {
-                self.int_to_float(ty, FloatSize.of_class(class), given_fp(result), word(places[0]))
-            },
+            .IntToFloat(ty:, ..) =>
+                self.int_to_float(ty, FloatSize.of_class(class), given_fp(result), word(places[0])),
             .FloatToInt(ty:, value:) => {
                 let size = FloatSize.of_class(function.insts[value].class)
                 self.float_to_int(size, ty, given(result), fp(places[0]))
@@ -503,9 +493,7 @@ impl Machine for X64Assembler {
                 self.push(match function.insts[value].class, class {
                     // Of four, of which one is meant.
                     .F16, .F32 => Inst.Packed(of: TO_F32, size:, rd:, rn: XMM0, rm: rn),
-                    .F32, .F16 => {
-                        Inst.PackedBy(of: TO_F16, size:, rd: rn, rn: XMM0, rm: rd, by: 0)
-                    },
+                    .F32, .F16 => Inst.PackedBy(of: TO_F16, size:, rd: rn, rn: XMM0, rm: rd, by: 0),
                     _, _ => Inst.FloatToFloat(to: FloatSize.of_class(class), rd:, rn:),
                 })
             },
@@ -532,9 +520,8 @@ impl Machine for X64Assembler {
             .Load(access:, from:) => {
                 let from = self.reached(from, places)
                 match access {
-                    .F16 | .F32 | .F64 | .V16 | .V32 | .V64 | .V128 | .V256 => {
-                        self.load_fp(given_fp(result), from, access.bytes())
-                    },
+                    .F16 | .F32 | .F64 | .V16 | .V32 | .V64 | .V128 | .V256 =>
+                        self.load_fp(given_fp(result), from, access.bytes()),
                     _ => {
                         let width = Width.of(access.bytes())
                         let extension = match access.int() {
@@ -575,20 +562,17 @@ impl Machine for X64Assembler {
             .LaneBits(..) => vector.write(self, step),
             .Copy(size:, ..) => self.copy(base_of(places[0]), base_of(places[1]), size),
             .Hidden(..) => self.mov(given(result), word(places[0])),
-            .MulWide(..) | .MulHigh(..) => self.push(
-                Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(places[1])),
-            ),
+            .MulWide(..) | .MulHigh(..) =>
+                self.push(Inst.Unary(op: UnaryOp.Mul, width: Width.X, rd: word(places[1]))),
             .EvenTiming(..) => panic("no processor of the kind has it"),
             // A plain load: the store is the one that waits, as compilers
             // [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).
-            .AtomicLoad(..) => {
-                self.load(
-                    Width.X,
-                    Extension.Zero,
-                    given(result),
-                    Mem(base: word(places[0]), offset: 0),
-                )
-            },
+            .AtomicLoad(..) => self.load(
+                Width.X,
+                Extension.Zero,
+                given(result),
+                Mem(base: word(places[0]), offset: 0),
+            ),
             .AtomicStore(..) => self.swap(TEMP, word(places[0]), word(places[1])),
             .AtomicSwap(..) => {
                 let rd = given(result)
@@ -1031,7 +1015,7 @@ impl X64Assembler {
     /// `rd = lhs * rhs`, its low 64 bits, and the overflow flag of a signed one.
     fn product(self: &mut Self, rd: Reg, lhs: Reg, rhs: Place) {
         match rhs {
-            .Const(bits) => { self.push(Inst.ImulImm(rd:, rn: lhs, imm: i64.wrapping_from(bits))) },
+            .Const(bits) => self.push(Inst.ImulImm(rd:, rn: lhs, imm: i64.wrapping_from(bits))),
             _ => {
                 let rhs = word(rhs)
                 if rd == rhs {
@@ -1210,7 +1194,7 @@ impl X64Assembler {
             let at = self.reached(from, [places[1], places[2], places[2]])
             let width = Width.of(access.bytes())
             self.push(match places[0] {
-                .Const(bits) => { Inst.CmpImmAt(width:, at:, imm: i64.wrapping_from(bits)) },
+                .Const(bits) => Inst.CmpImmAt(width:, at:, imm: i64.wrapping_from(bits)),
                 rn if is_first => Inst.CmpAt(width:, rn: word(rn), at:),
                 rd => Inst.BinaryAt(op: BinaryOp.Cmp, width:, rd: word(rd), at:),
             })
@@ -1220,9 +1204,7 @@ impl X64Assembler {
         if kind_of(class) == RegKind.General {
             let lhs = word(places[0])
             let is_masked = match self.masked {
-                Some((reg:, at:)) => {
-                    reg == lhs && at == self.code.here() && !self.code.is_led_to()
-                },
+                Some((reg:, at:)) => reg == lhs && at == self.code.here() && !self.code.is_led_to(),
                 None => false,
             }
             match places[1] {

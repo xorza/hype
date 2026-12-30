@@ -136,11 +136,7 @@ impl Composition {
             },
             Some(_) => self.end(window, events),
             // With neither of the two it is given up.
-            None => {
-                if what & imm32.GCS_RESULTSTR == 0 {
-                    self.end(window, events)
-                }
-            },
+            None => if what & imm32.GCS_RESULTSTR == 0 { self.end(window, events) },
         }
     }
 

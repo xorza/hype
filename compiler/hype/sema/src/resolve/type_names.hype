@@ -137,7 +137,7 @@ fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Head {
     if resolver.scope.local(before) is Some(_) {
         return Head.Value
     }
-    let module = imported_module(resolver, before) else return Head.Value
+    let module = imported_module(resolver, before) else { return Head.Value }
     let name = resolver.symbol(name)
     match resolver.program.sources.modules[module].items.get(&name) {
         Some(def) => item_head(resolver, *def),

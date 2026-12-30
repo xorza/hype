@@ -91,8 +91,8 @@ impl ServerConfig {
         // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
         let client_auth = self.client_auth.as_ref() else { return true }
         match session.client_cert_chain.as_ref() {
-            Some(chain) => client_auth.authorities.verify_client(heap, chain, Clock.time()) is
-                Ok(_),
+            Some(chain) =>
+                client_auth.authorities.verify_client(heap, chain, Clock.time()) is Ok(_),
             // It is of before certificates were asked for.
             None => client_auth.need != ClientCertificate.Required,
         }

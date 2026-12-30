@@ -171,13 +171,11 @@ impl Types {
                 self.file.put_uleb(count)
                 self.file.put_uleb(0)
             },
-            .Struct(fields) => {
-                self.put_struct(
-                    object.text(ty.name),
-                    ty.size,
-                    items_of(object.fields.as_slice(), fields),
-                )
-            },
+            .Struct(fields) => self.put_struct(
+                object.text(ty.name),
+                ty.size,
+                items_of(object.fields.as_slice(), fields),
+            ),
             .Enum(tag:, variants:) => {
                 file.put_uleb(STRUCT)
                 file.put_text(object.text(ty.name))

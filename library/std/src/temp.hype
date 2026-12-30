@@ -21,9 +21,8 @@ impl TempFolder {
     export fn new{Env, Fs, Random}(heap: Heap) -> Result<TempFolder, IoError> from Fs {
         comptime if target.os != Os.Windows {
             match Env.var("TMPDIR") {
-                Ok(Some(folder)) if path.is_absolute(folder) => {
-                    return TempFolder.new_in(heap, folder)
-                },
+                Ok(Some(folder)) if path.is_absolute(folder) =>
+                    return TempFolder.new_in(heap, folder),
                 Ok(_) => { },
                 Err(_) => fail IoError.NotUtf8,
             }

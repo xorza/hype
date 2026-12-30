@@ -142,12 +142,10 @@ local fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
 local fn owner_named(checker: &mut Checker, named: Named) -> Option<Owner> {
     let kind = match named {
-        .Def(def) => {
-            return match checker.names.program.defs[def].kind {
-                .Struct | .Enum => Some(Owner.Adt(def)),
-                .Effect => Some(Owner.Effect(def)),
-                _ => None,
-            }
+        .Def(def) => return match checker.names.program.defs[def].kind {
+            .Struct | .Enum => Some(Owner.Adt(def)),
+            .Effect => Some(Owner.Effect(def)),
+            _ => None,
         },
         .Builtin(.ArrayTy) => return Some(Owner.ArrayTy),
         .Builtin(.StrTy) => return Some(Owner.StrTy),
@@ -192,9 +190,8 @@ fn array_args(
     }
     let ty = checker.names.in_instance(ty)
     match checker.kind(ty) {
-        .ArrayTy(elem:, len:) if elem != checker.error => {
-            Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
-        },
+        .ArrayTy(elem:, len:) if elem != checker.error =>
+            Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])),
         _ => fail checker.names.assert_reported(),
     }
 }

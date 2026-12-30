@@ -78,7 +78,7 @@ pub fn receive_finished(
 ) -> Result<(), Error> {
     let (finished:, encoded:) = match &m.payload {
         .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
-        _ => { fail inappropriate_message(m) },
+        _ => fail inappropriate_message(m),
     }
     common.check_aligned_handshake()?
     let expected = secrets.verify_data(&transcript.current_hash(), common.side.peer())
@@ -94,7 +94,7 @@ pub fn receive_finished(
 pub fn receive_traffic(common: &mut CommonState, m: &Message) -> Result<(), Error> {
     match &m.payload {
         .ApplicationData(payload) => common.take_received_plaintext(*payload),
-        _ => { fail inappropriate_message(m) },
+        _ => fail inappropriate_message(m),
     }
     return Ok(())
 }

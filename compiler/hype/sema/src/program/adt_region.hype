@@ -78,12 +78,8 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
         },
         // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
         // `T` and `*mut T` invariant.
-        .Ptr(mutability:, pointee:) => regions_of_type(
-            program,
-            pointee,
-            behind(program, mutability, pointee, outer),
-            each,
-        ),
+        .Ptr(mutability:, pointee:) =>
+            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each),
         // How long what the value holds, or what its closure captured, lives: `dyn Trait + 'a`
         // to Rust.
         .Dyn(DynTy(args:, ..)) => {
@@ -125,12 +121,10 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
                 }
             }
         },
-        .Tuple(fields) => {
-            for field in &program.types.tuples[fields] {
-                regions_of_type(program, field.ty, outer, each)
-            }
+        .Tuple(fields) => for field in &program.types.tuples[fields] {
+            regions_of_type(program, field.ty, outer, each)
         },
-        .ArrayTy(elem:, ..) | .Slice(elem) => { regions_of_type(program, elem, outer, each) },
+        .ArrayTy(elem:, ..) | .Slice(elem) => regions_of_type(program, elem, outer, each),
         _ => { },
     }
 }
@@ -175,10 +169,8 @@ pub fn is_in_doubt(program: &Program, ty: TyId) -> bool {
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => is_in_doubt(program, inner),
         .Tuple(..) => program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
-        .Adt(def:, ..) => {
-            program.adts.facts().in_doubt.contains(def) ||
-                program.types.any_part(ty, |part| is_part_in_doubt(program, part))
-        },
+        .Adt(def:, ..) => program.adts.facts().in_doubt.contains(def) ||
+            program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
         _ => false,
     }
 }
@@ -194,14 +186,11 @@ fn is_part_in_doubt(program: &Program, part: Arg) -> bool {
 pub fn surely_refers(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(..) | .Fn(..) | .Dyn(..) => true,
-        .Adt(def:, ..) => {
-            program.adts.facts().regions.contains(&def) &&
-                !program.adts.facts().in_doubt.contains(def) ||
-                program.types.any_part(ty, |part| part_surely_refers(program, part))
-        },
-        .Ptr(..) | .ArrayTy(..) | .Slice(_) | .Tuple(..) => {
-            program.types.any_part(ty, |part| part_surely_refers(program, part))
-        },
+        .Adt(def:, ..) => program.adts.facts().regions.contains(&def) &&
+            !program.adts.facts().in_doubt.contains(def) ||
+            program.types.any_part(ty, |part| part_surely_refers(program, part)),
+        .Ptr(..) | .ArrayTy(..) | .Slice(_) | .Tuple(..) =>
+            program.types.any_part(ty, |part| part_surely_refers(program, part)),
         _ => false,
     }
 }

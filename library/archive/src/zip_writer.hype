@@ -64,9 +64,8 @@ impl ZipWriter {
         }
         let packed = match self.method {
             .Stored => None,
-            .Deflate(effort) => Some(
-                (method: 8_u64, bytes: Format.Raw.pack(self.heap, held, effort)),
-            ),
+            .Deflate(effort) =>
+                Some((method: 8_u64, bytes: Format.Raw.pack(self.heap, held, effort))),
             .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.heap, held, effort))),
         }
         mut (method:, data:) = (method: 0_u64, data: held)

@@ -166,6 +166,21 @@ err_spellings.hype:83:9: error: a variable is declared by `mut` alone, as `mut n
 err_spellings.hype:84:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut (b, c) = d
         ^^^
+err_spellings.hype:91:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+        .One => { return 1 },
+                ^
+err_spellings.hype:92:17: error: one expression after `=>` takes no braces, as `.Red => return None`
+        .Two => { b = 2 },
+                ^
+err_spellings.hype:93:19: error: one expression after `=>` takes no braces, as `.Red => return None`
+        .Three => {
+                  ^
+err_spellings.hype:97:18: error: one expression after `=>` takes no braces, as `.Red => return None`
+        .Four => { { d } },
+                 ^
+err_spellings.hype:106:32: error: one expression after `=>` takes no braces, as `.Red => return None`
+        .Ten => match j { _ => { k } },
+                               ^
 
 File
   items:
@@ -720,3 +735,94 @@ File
           Let
             pattern: MutBind name=e
             value: Int 2
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=arms
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  VariantName name=One
+                value: Block
+                  statements:
+                    Return
+                      value: Int 1
+              Arm
+                patterns:
+                  VariantName name=Two
+                value: Block
+                  statements:
+                    Binary op=Assign
+                      lhs: Name b
+                      rhs: Int 2
+              Arm
+                patterns:
+                  VariantName name=Three
+                value: Block
+                  statements:
+                    If
+                      condition: Name b
+                      then: Block
+                        statements:
+                          Call
+                            callee: Name c
+              Arm
+                patterns:
+                  VariantName name=Four
+                value: Block
+                  statements:
+                    Block
+                      statements:
+                        Name d
+              Arm
+                patterns:
+                  VariantName name=Five
+                value: Block
+              Arm
+                patterns:
+                  VariantName name=Six
+                value: Block
+                  statements:
+                    Let
+                      pattern: Name e
+                      value: Int 1
+              Arm
+                patterns:
+                  VariantName name=Seven
+                value: Block
+                  statements:
+                    Defer
+                      value: Call
+                        callee: Name f
+              Arm
+                patterns:
+                  VariantName name=Eight
+                value: Block
+                  statements:
+                    Call
+                      callee: Name g
+                    Call
+                      callee: Name h
+              Arm
+                patterns:
+                  VariantName name=Nine
+                value: Unsafe
+                  body: Block
+                    statements:
+                      Call
+                        callee: Name i
+              Arm
+                patterns:
+                  VariantName name=Ten
+                value: Match
+                  scrutinees:
+                    Name j
+                  arms:
+                    Arm
+                      patterns:
+                        Wildcard _
+                      value: Block
+                        statements:
+                          Name k

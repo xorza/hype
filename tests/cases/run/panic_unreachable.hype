@@ -23,7 +23,7 @@ fn name(n: i64) -> &Str {
 
 fn size(n: i64) -> Size {
     let found = if n > 0 { Some(n) } else { None }
-    let width = found else unreachable()
+    let width = found else { unreachable() }
     Size(width:, height: 2)
 }
 

@@ -36,7 +36,7 @@ pub comptime LOCAL: Array<Ip, 2> = [LOCAL_V6, LOCAL_V4]
 /// [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761#section-6.3), so that no server is asked for it.
 pub fn is_local(name: &Str) -> bool {
     mut last = ""
-    for label in (name.strip_suffix(".") else { name }).split(".") {
+    for label in (name.strip_suffix(".") else name).split(".") {
         last = label
     }
     last.eq_ignoring_ascii_case("localhost")
@@ -45,7 +45,7 @@ pub fn is_local(name: &Str) -> bool {
 /// Whether every system takes a text for the same name. One that is not in ASCII is to be given as it is asked
 /// for, `xn--`, and what ends in a number is an address in an old form, `127.1`, to some.
 pub fn is_name(name: &Str) -> bool {
-    let plain = name.strip_suffix(".") else { name }
+    let plain = name.strip_suffix(".") else name
     if plain.is_empty() || plain.len() > NAME_MAX {
         return false
     }

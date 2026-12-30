@@ -98,7 +98,7 @@ pub fn variant_field_ty_in(
 pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: usize) -> usize {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
-        _ => { panic("a variant is an enum's") },
+        _ => panic("a variant is an enum's"),
     }
     let all = adt_fields(program, def) else { panic("an enum whose variants are read") }
     variants_of(program, ty)[variant].fields.start() + field - all.start()
@@ -118,7 +118,7 @@ pub fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyI
 pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
-        _ => { panic("a field is a struct's, an enum's or a tuple's") },
+        _ => panic("a field is a struct's, an enum's or a tuple's"),
     }
     let fields = adt_fields(program, def) else { panic("a field of a type whose fields are read") }
     program.adts.fields[fields.start() + field].ty
@@ -128,7 +128,7 @@ pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
 fn struct_run(program: &Program, ty: TyId) -> Run {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
-        _ => { panic("a field is a struct's or a tuple's") },
+        _ => panic("a field is a struct's or a tuple's"),
     }
     let def = match program.adts.shapes.get(&ty) {
         Some(shape) => shape.def,
@@ -144,7 +144,7 @@ fn struct_run(program: &Program, ty: TyId) -> Run {
 export fn variants_of(program: &Program, ty: TyId) -> &[Variant] {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
-        _ => { panic("a variant is an enum's") },
+        _ => panic("a variant is an enum's"),
     }
     variants(program, def)
 }

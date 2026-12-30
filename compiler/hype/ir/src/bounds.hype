@@ -81,11 +81,7 @@ impl KnownBounds {
                 self.narrow(function, lhs, b)
                 self.narrow(function, rhs, a)
             },
-            .Ne => {
-                if b.least == b.most {
-                    self.leave_out(function, lhs, b.least)
-                }
-            },
+            .Ne => if b.least == b.most { self.leave_out(function, lhs, b.least) },
             .Below if b.most > 0 && a.least < ALL.most => {
                 self.narrow(function, lhs, Bounds(least: 0, most: b.most - 1))
                 self.narrow(function, rhs, Bounds(least: a.least + 1, most: ALL.most))
@@ -94,9 +90,8 @@ impl KnownBounds {
                 self.narrow(function, lhs, Bounds(least: 0, most: b.most))
                 self.narrow(function, rhs, Bounds(least: a.least, most: ALL.most))
             },
-            .Above | .AboveEq => {
-                self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs))
-            },
+            .Above | .AboveEq =>
+                self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs)),
             _ => { },
         }
     }
@@ -124,8 +119,8 @@ impl KnownBounds {
         let b = self.of(function, rhs)
         let most = largest_word(ty)
         match op {
-            .Add | .AddWrapping if op == BinOp.Add || fits(a.most, b.most, most) => {
-                // Where no run comes, a word may be known to be more than its type holds.
+            // Where no run comes, a word may be known to be more than its type holds.
+            .Add | .AddWrapping if op == BinOp.Add || fits(a.most, b.most, most) =>
                 if b.least <= most && a.least <= most - b.least {
                     let least = a.least + b.least
                     self.narrow(
@@ -134,8 +129,7 @@ impl KnownBounds {
                         Bounds(least:, most: sum_up_to(a.most, b.most, most)),
                     )
                     self.narrow(function, lhs, Bounds(least: 0, most: most - b.least))
-                }
-            },
+                },
             // What is added goes round to less where the number is as far below zero.
             .AddWrapping if b.least == b.most &&
                     0 < b.most &&
@@ -145,20 +139,16 @@ impl KnownBounds {
                 let bounds = Bounds(least: a.least - less, most: a.most - less)
                 self.narrow(function, value, bounds)
             },
-            .Sub | .SubWrapping if op == BinOp.Sub || a.least >= b.most => {
-                if a.most >= b.least {
-                    let least = if a.least > b.most { a.least - b.most } else { 0 }
-                    self.narrow(function, value, Bounds(least:, most: a.most - b.least))
-                    self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))
-                }
+            .Sub | .SubWrapping if op == BinOp.Sub || a.least >= b.most => if a.most >= b.least {
+                let least = if a.least > b.most { a.least - b.most } else { 0 }
+                self.narrow(function, value, Bounds(least:, most: a.most - b.least))
+                self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))
             },
-            .Shr if b.least == b.most && b.most < 64 => {
-                self.narrow(
-                    function,
-                    value,
-                    Bounds(least: a.least >> b.most, most: a.most >> b.most),
-                )
-            },
+            .Shr if b.least == b.most && b.most < 64 => self.narrow(
+                function,
+                value,
+                Bounds(least: a.least >> b.most, most: a.most >> b.most),
+            ),
             .BitAnd => self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most))),
             // It has no bit above the highest of either, and all that each has.
             .BitOr => self.narrow(
@@ -166,33 +156,28 @@ impl KnownBounds {
                 value,
                 Bounds(least: max(a.least, b.least), most: ones_over(a.most | b.most)),
             ),
-            .BitXor => {
-                self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most)))
-            },
-            .Mul | .MulWrapping if op == BinOp.Mul || product_fits(a.most, b.most, most) => {
-                // Where no run comes, a word may be known to be more than its type holds.
+            .BitXor =>
+                self.narrow(function, value, Bounds(least: 0, most: ones_over(a.most | b.most))),
+            // Where no run comes, a word may be known to be more than its type holds.
+            .Mul | .MulWrapping if op == BinOp.Mul || product_fits(a.most, b.most, most) =>
                 if product_fits(a.least, b.least, most) {
                     let a_most = if b.least > 0 { min(a.most, most / b.least) } else { a.most }
                     let is_known = product_fits(a_most, b.most, most)
                     let to = if is_known { a_most * b.most } else { most }
                     self.narrow(function, value, Bounds(least: a.least * b.least, most: to))
                     self.narrow(function, lhs, Bounds(least: 0, most: a_most))
-                }
-            },
-            .Shl if b.least == b.most && b.most < 64 && a.most <= most >> b.most => {
-                self.narrow(
-                    function,
-                    value,
-                    Bounds(least: a.least << b.most, most: a.most << b.most),
-                )
-            },
+                },
+            .Shl if b.least == b.most && b.most < 64 && a.most <= most >> b.most => self.narrow(
+                function,
+                value,
+                Bounds(least: a.least << b.most, most: a.most << b.most),
+            ),
             .Div if b.most > 0 => {
                 let most = a.most / max(b.least, 1)
                 self.narrow(function, value, Bounds(least: a.least / b.most, most:))
             },
-            .Rem if b.most > 0 => {
-                self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1)))
-            },
+            .Rem if b.most > 0 =>
+                self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1))),
             _ => { },
         }
     }

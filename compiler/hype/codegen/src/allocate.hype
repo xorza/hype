@@ -484,11 +484,9 @@ impl Allocating {
                     written.add(reg)
                     self.move_to(To.Reg(reg), pass.value)
                 },
-                .Stack(offset:, bytes:) => {
-                    if self.source(pass.value) is Some(from) {
-                        let class = self.function.insts[pass.value].class
-                        self.by.moves.pass(offset, bytes, from, class)
-                    }
+                .Stack(offset:, bytes:) => if self.source(pass.value) is Some(from) {
+                    let class = self.function.insts[pass.value].class
+                    self.by.moves.pass(offset, bytes, from, class)
                 },
             }
         }

@@ -1303,13 +1303,11 @@ test "of two documents of one file the last one stands for it" fn(heap: Heap) {
     }
     while talk.work() is Some(work) {
         match work.move() {
-            .Place(name:, ..) => {
-                talk.server.placed(
-                    name.as_str(),
-                    Some(real_path(heap, "/w/src/a.hype")),
-                    &mut talk.out,
-                )
-            },
+            .Place(name:, ..) => talk.server.placed(
+                name.as_str(),
+                Some(real_path(heap, "/w/src/a.hype")),
+                &mut talk.out,
+            ),
             work => talk.does(work.move()),
         }
     }

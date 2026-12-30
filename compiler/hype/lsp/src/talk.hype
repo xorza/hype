@@ -134,9 +134,8 @@ impl Talk {
                 mut program = program(heap, self.files.as_slice(), home, &texts)
                 let right = self.right
                 let is_right = |package: PackageId| match &reason, &before {
-                    .Trial(..), Some(before) => {
-                        before.is_taken(package) && is_as_before(before, &program, package)
-                    },
+                    .Trial(..), Some(before) =>
+                        before.is_taken(package) && is_as_before(before, &program, package),
                     _, _ => match right {
                         .Nothing => false,
                         .Dependencies => !program.sources.packages[package].is_built(),

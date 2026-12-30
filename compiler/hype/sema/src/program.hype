@@ -202,7 +202,7 @@ impl Program {
             Some(workspace) => match self.sources.workspaces.get(&workspace) {
                 Some(Ok(workspace)) => Standing.Member(Some(workspace)),
                 Some(Err(_)) => Standing.Member(None),
-                None => { panic("the file of a workspace") },
+                None => panic("the file of a workspace"),
             },
         }
         mut errors = Vec<ManifestError>.new(self.heap)
@@ -295,7 +295,7 @@ impl Program {
         file: SourceFile,
     ) -> ModuleId {
         let KnownFile(file:, ast:) = self.known(file.move())
-        let ast = ast.move() else { Ast.parse_as(self.heap, file.text(), self.unreadable()) }
+        let ast = ast.move() else Ast.parse_as(self.heap, file.text(), self.unreadable())
         self.add_parsed(package, path, file.move(), ast.move())
     }
 
@@ -481,7 +481,7 @@ impl Program {
 
     fn set_comptime(self: &mut Self, of: ComptimeOf, computed: Lazy<Comptime>) {
         match of {
-            .Def(def) => { self.defs.comptimes[def] = computed },
+            .Def(def) => self.defs.comptimes[def] = computed,
             .Instance(instance) => self.comptimes.of_instances.insert(instance, computed).drop(),
         }
     }
@@ -708,7 +708,7 @@ impl Program {
         match self.sources.workspaces.get(&file) {
             Some(Ok(workspace)) => Ok(workspace),
             Some(Err(reported)) => fail *reported,
-            None => { panic("the file of a workspace") },
+            None => panic("the file of a workspace"),
         }
     }
 
@@ -771,9 +771,8 @@ impl Program {
     /// The type of the parts of a type that is the library's `Simd`.
     export fn simd_part(self: &Self, ty: TyId) -> Option<TyId> {
         match self.types[ty] {
-            .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) => {
-                Some(args_ty(self, args, 0))
-            },
+            .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) =>
+                Some(args_ty(self, args, 0)),
             _ => None,
         }
     }
@@ -914,7 +913,7 @@ impl Program {
     export fn pointee(self: &Self, ty: TyId) -> TyId {
         let pointee = match self.types[ty] {
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) => pointee,
-            _ => { panic("only a reference and a pointer are read through") },
+            _ => panic("only a reference and a pointer are read through"),
         }
         pointee
     }
@@ -957,7 +956,7 @@ impl Program {
     pub fn signature(self: &Self, def: DefId) -> Signature {
         let signature = match self.defs.signatures[def] {
             .Done(Ok(signature)) => signature,
-            _ => { panic("a function of a program with no error has its signature") },
+            _ => panic("a function of a program with no error has its signature"),
         }
         signature
     }
@@ -1047,7 +1046,7 @@ impl Program {
         let file = self.sources.modules[self.defs[owner].module].file
         let name = match self.sources.ast(file).node(field.node) {
             .FieldDecl(name:, ..) => name,
-            _ => { panic("a field's node is its declaration") },
+            _ => panic("a field's node is its declaration"),
         }
         self.node_location(file, name)
     }

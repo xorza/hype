@@ -117,9 +117,8 @@ local fn may_lack(state: &State, path: MovePathId) -> bool {
 fn apply(paths: &MovePaths, mir: &Mir, effect_def: Effect, state: &mut State) {
     match effect_def {
         .Read(..) => { },
-        .Move(place) | .Drop(place) | .Deinit(place) => {
-            give(paths, mir, place, Holding.Nothing, state)
-        },
+        .Move(place) | .Drop(place) | .Deinit(place) =>
+            give(paths, mir, place, Holding.Nothing, state),
         .Write(place) => give(paths, mir, place, Holding.Value, state),
     }
 }
@@ -344,9 +343,8 @@ fn written(lowered: &Lowered, at: Point, before: &[Effect], effect_def: Effect) 
     let mir = &lowered.mir
     match effect_def {
         // Only a place the body names is read where it may hold no value.
-        .Read(place) | .Move(place) => {
-            Some(read_after(lowered, at, before, place) else mir.node_of(at))
-        },
+        .Read(place) | .Move(place) =>
+            Some(read_after(lowered, at, before, place) else mir.node_of(at)),
         // A part is written by a statement that is the assignment, and a call gives its
         // result to a whole local.
         .Write(..) => {

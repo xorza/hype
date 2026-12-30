@@ -63,8 +63,8 @@ impl SigningKey {
             .Ecdsa(own) => curve_of(algorithm) == Some(own.public_key().curve()) &&
                 ecdsa.PublicKey.from_bytes(own.public_key().curve(), key) is Some(key) &&
                 own.public_key().as_bytes() == key.as_bytes(),
-            .Ed25519(own) => algorithm == &alg_id.ED25519 &&
-                own.public_key().as_bytes().as_slice() == key,
+            .Ed25519(own) =>
+                algorithm == &alg_id.ED25519 && own.public_key().as_bytes().as_slice() == key,
         }
     }
 
@@ -104,18 +104,12 @@ impl SigningKey {
         match self {
             .Rsa(key) => {
                 let signature = match scheme {
-                    .RsaPssSha512 => key.sign_pss{Random}(
-                        HashName.Sha512,
-                        &sha512.sum512(message),
-                    )?,
-                    .RsaPssSha384 => key.sign_pss{Random}(
-                        HashName.Sha384,
-                        &sha512.sum384(message),
-                    )?,
-                    .RsaPssSha256 => key.sign_pss{Random}(
-                        HashName.Sha256,
-                        &sha256.sum256(message),
-                    )?,
+                    .RsaPssSha512 =>
+                        key.sign_pss{Random}(HashName.Sha512, &sha512.sum512(message))?,
+                    .RsaPssSha384 =>
+                        key.sign_pss{Random}(HashName.Sha384, &sha512.sum384(message))?,
+                    .RsaPssSha256 =>
+                        key.sign_pss{Random}(HashName.Sha256, &sha256.sum256(message))?,
                     .RsaPkcs1Sha512 => key.sign_pkcs1v15(HashName.Sha512, &sha512.sum512(message))?,
                     .RsaPkcs1Sha384 => key.sign_pkcs1v15(HashName.Sha384, &sha512.sum384(message))?,
                     .RsaPkcs1Sha256 => key.sign_pkcs1v15(HashName.Sha256, &sha256.sum256(message))?,

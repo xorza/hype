@@ -99,9 +99,8 @@ impl Seat {
     ) {
         unsafe {
             match event {
-                .WlSeat(event: .Capabilities(capabilities), ..) => {
-                    self.equip(*capabilities, globals, inbox)
-                },
+                .WlSeat(event: .Capabilities(capabilities), ..) =>
+                    self.equip(*capabilities, globals, inbox),
                 .WlKeyboard(event:, ..) => {
                     if *event is .Key(serial:, ..) {
                         self.serial = serial
@@ -118,10 +117,8 @@ impl Seat {
                         mouse.take(event, self.object, windows, inbox)
                     }
                 },
-                .ZwpTextInputV3(event:, ..) => {
-                    if &mut self.text_input is Some(input) {
-                        input.take(event, windows, &mut inbox.events)
-                    }
+                .ZwpTextInputV3(event:, ..) => if &mut self.text_input is Some(input) {
+                    input.take(event, windows, &mut inbox.events)
                 },
                 .WlDataDevice(..) => self.tell_data(event, windows, inbox),
                 .WlDataOffer(..) => self.tell_data(event, windows, inbox),

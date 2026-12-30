@@ -4,6 +4,7 @@ use code.{Code, is_place}
 use collections.id.items_of
 use hir.{Arm, ExprId, Pat, PatId}
 use program.adt.variants_of
+use program.ty.TyKind
 use program.variant.Variant
 use syntax.node.NodeId
 use types.ownership.acts_at_end
@@ -36,6 +37,8 @@ export struct TestedArm {
     export test: Test,
     /// Whether its value is that alone which its pattern binds.
     export gives_bound: bool,
+    /// Whether it gives no value, as what leaves does.
+    export gives_nothing: bool,
 }
 
 /// A `match` of one value with two arms.
@@ -190,7 +193,8 @@ fn tested_arm(code: &Code, arm: Arm) -> Option<TestedArm> {
         },
         _, _ => false,
     }
-    Some(TestedArm(test: test(code, pat), gives_bound:))
+    let gives_nothing = code.program.types[hir.tables.tys[value]] == TyKind.NeverTy
+    Some(TestedArm(test: test(code, pat), gives_bound:, gives_nothing:))
 }
 
 fn test(code: &Code, pat: PatId) -> Test {
@@ -222,9 +226,8 @@ fn binds(code: &Code, pat: PatId) -> bool {
     match hir.tables.pats[pat] {
         .Binding(_) | .Lent(..) => true,
         .Deref(inner) => binds(code, inner),
-        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
-            hir.tables.pat_lists.get(parts).iter().any(|one| binds(code, *one))
-        },
+        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) =>
+            hir.tables.pat_lists.get(parts).iter().any(|one| binds(code, *one)),
         .Wild | .Literal(_) | .Text(..) => false,
     }
 }

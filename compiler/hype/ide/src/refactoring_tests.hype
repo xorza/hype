@@ -176,9 +176,9 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
                 "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => 6,\n    }\n    seen(value)\n}\n",
         ),
         (
-            text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => { panic(\"\") } }›) }\n",
+            text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => panic(\"\") }›) }\n",
             written:
-                "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => { panic(\"\") },\n    }\n    seen(value)\n}\n",
+                "fn f(a: u8) -> u8 {\n    let value: u8 = match a {\n        1 => 5,\n        _ => panic(\"\"),\n    }\n    seen(value)\n}\n",
         ),
         (
             text: "fn f(a: u8) -> u8 { seen(‹match a { 1 => 5, _ => a }›) }\n",
@@ -574,6 +574,13 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
                 "fn f(a: &Held) -> u8 { let ‹b› = if a.n() == 1 { 1_u8 } else { 2 }\n    b + 1 }\n",
             written: "fn f(a: &Held) -> u8 {\n    (if a.n() == 1 { 1_u8 } else { 2 }) + 1\n}\n",
         ),
+        // One expression is all that is left of the block of an arm.
+        (
+            text:
+                "fn f(a: u8) -> u8 { match a { 1 => { let ‹b› = a * 2\n    seen(b) }, _ => 0 } }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    match a {\n        1 => seen(a * 2),\n        _ => 0,\n    }\n}\n",
+        ),
         // A type that its annotation alone states.
         (
             text: "fn f(a: u8) -> u8 { let ‹b›: u8 = 1\n    a + b }\n",
@@ -860,6 +867,13 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
             written:
                 "pub struct Own { n: u8, m: u8 }\nimpl Own {\n    fn sum(self: Self) -> u8 { self.n + self.m }\n}\nfn f(own: Own) -> u8 {\n    {\n        let this = own.move()\n        this.n + this.m\n    }\n}\n",
         ),
+        // All that an arm does, with the comment on it.
+        (
+            text:
+                "fn g(a: u8) {\n    // Why.\n    seen(a).drop() // It is.\n}\nfn f(a: u8) { match a { 1 => ‹g›(a), _ => { } } }\n",
+            written:
+                "fn g(a: u8) {\n    // Why.\n    seen(a).drop() // It is.\n}\nfn f(a: u8) {\n    match a {\n        1 =>\n            // Why.\n            seen(a).drop(), // It is.\n        _ => { },\n    }\n}\n",
+        ),
         // What a function gives away by ending with it.
         (
             text:
@@ -1039,7 +1053,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         // An arm that does nothing goes.
         (
             title: IF,
-            text: "fn f(a: u8) { ‹match› a { 0 | 1 => { seen(a).drop() }, _ => { } } }\n",
+            text: "fn f(a: u8) { ‹match› a { 0 | 1 => seen(a).drop(), _ => { } } }\n",
             written: "fn f(a: u8) {\n    if a is 0 | 1 {\n        seen(a).drop()\n    }\n}\n",
         ),
         // The second is a test of its own.
@@ -1107,7 +1121,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             text:
                 "fn f(a: Result<u8, bool>) { ‹if› a is Err(b) {\n    // Why.\n    seen(1).drop() } }\n",
             written:
-                "fn f(a: Result<u8, bool>) {\n    match a {\n        Err(b) => {\n            // Why.\n            seen(1).drop()\n        },\n        Ok(_) => { },\n    }\n}\n",
+                "fn f(a: Result<u8, bool>) {\n    match a {\n        Err(b) =>\n            // Why.\n            seen(1).drop(),\n        Ok(_) => { },\n    }\n}\n",
         ),
         (
             title: MATCH,
@@ -1148,7 +1162,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             text:
                 "fn f(a: Option<u8>, value: u8) -> u8 { let n = a ‹else› { return value }\n    n }\n",
             written:
-                "fn f(a: Option<u8>, value: u8) -> u8 {\n    let n = match a {\n        Some(value_2) => value_2,\n        None => { return value },\n    }\n    n\n}\n",
+                "fn f(a: Option<u8>, value: u8) -> u8 {\n    let n = match a {\n        Some(value_2) => value_2,\n        None => return value,\n    }\n    n\n}\n",
         ),
         (
             title: MATCH,
@@ -1166,13 +1180,13 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             title: MATCH,
             text: "fn f(a: Result<u8, u8>) -> u8 { a ‹catch› e { e + 1 } }\n",
             written:
-                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(e) => { e + 1 },\n    }\n}\n",
+                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(e) => e + 1,\n    }\n}\n",
         ),
         (
             title: MATCH,
             text: "fn f(a: Result<u8, u8>) -> u8 { a ‹catch› _ { 1 } }\n",
             written:
-                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(_) => { 1 },\n    }\n}\n",
+                "fn f(a: Result<u8, u8>) -> u8 {\n    match a {\n        Ok(value) => value,\n        Err(_) => 1,\n    }\n}\n",
         ),
         (
             title: ELSE,
@@ -1189,9 +1203,21 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         (
             title: ELSE,
             text:
-                "enum One { Only(n: u8) }\nfn f(a: Option<One>) -> u8 { let .Only(n) = ‹match› a.move() { Some(one) => one.move(), None => { return 1 } }\n    n }\n",
+                "enum One { Only(n: u8) }\nfn f(a: Option<One>) -> u8 { let .Only(n) = ‹match› a.move() { Some(one) => one.move(), None => return 1 }\n    n }\n",
             written:
                 "enum One { Only(n: u8) }\nfn f(a: Option<One>) -> u8 {\n    let .Only(n) = (a.move() else { return 1 })\n    n\n}\n",
+        ),
+        // What gives no value is in braces, whatever it is.
+        (
+            title: ELSE,
+            text: "fn f(a: Option<u8>) -> u8 { ‹match› a { Some(n) => n, None => panic(\"\") } }\n",
+            written: "fn f(a: Option<u8>) -> u8 {\n    a else { panic(\"\") }\n}\n",
+        ),
+        (
+            title: MATCH,
+            text: "fn f(a: Option<u8>) -> u8 { a ‹else› { panic(\"\") } }\n",
+            written:
+                "fn f(a: Option<u8>) -> u8 {\n    match a {\n        Some(value) => value,\n        None => panic(\"\"),\n    }\n}\n",
         ),
         // A long fallback is in parentheses.
         (
@@ -1202,7 +1228,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         (
             title: ELSE,
             text:
-                "fn f(a: Option<u8>) -> u8 { seen(‹match› a { Some(n) => n, None => { return 1 } }) }\n",
+                "fn f(a: Option<u8>) -> u8 { seen(‹match› a { Some(n) => n, None => return 1 }) }\n",
             written: "fn f(a: Option<u8>) -> u8 {\n    seen(a else { return 1 })\n}\n",
         ),
         (
@@ -1218,7 +1244,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ),
         (
             title: CATCH,
-            text: "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Err(_) => { 2 }, Ok(n) => n } }\n",
+            text: "fn f(a: Result<u8, u8>) -> u8 { ‹match› a { Err(_) => 2, Ok(n) => n } }\n",
             written: "fn f(a: Result<u8, u8>) -> u8 {\n    a catch _ { 2 }\n}\n",
         ),
         (

@@ -1,0 +1,53 @@
+//- package.hon
+Package(name: "corpus.err_fallback_spellings")
+//- src/main.hype
+fn stop() -> Never { panic("stop") }
+fn say() { }
+
+// A value after an `else` stands bare, and what gives none in braces, by its type and not by a word.
+fn values(o: Option<i32>, mut n: i32) -> i32 {
+    let a = o else { 0 }
+    let b = o else { n + 1 }
+    let c = o else { if n == 1 { 1 } else { return 2 } }
+    let d = o else { o else { 3 } }
+    let e = o else return 1
+    let f = o else stop()
+    let g = o else loop { }
+    let h = o else if n == 1 { return 1 } else { stop() }
+    loop {
+        let i = o else break
+        let j = o else continue
+    }
+    a + b + c + d
+}
+fn units(o: Option<()>, mut n: i32) {
+    o else { say() }
+    o else { n = 1 }
+    o else { }
+    o else say()
+}
+fn right(o: Option<i32>) -> i32 {
+    let a = o else 0
+    let b = o else { stop() }
+    let c = o else { return 1 }
+    let d = o else {
+        say()
+        2
+    }
+    let e = o else o else { return 3 }
+    a + b + c + d + e
+}
+
+// Of what is wrong its spelling is not known to be.
+fn wrong(o: Option<i32>) {
+    let a = o else { missing }
+    let b = o else missing()
+}
+
+// One that is of a type `Never` in one instance is a value all the same.
+fn of_any<T>(o: Option<T>, other: fn() -> T) -> T { o.move() else other() }
+
+fn main() {
+    of_any<i32>(None, || 1).drop()
+    of_any<Never>(None, stop)
+}

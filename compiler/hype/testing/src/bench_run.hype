@@ -35,9 +35,8 @@ impl OlderBuildError {
             Report.of_path(heap, path.move(), String.from(heap, message))
         }
         match self.move() {
-            .NotRun(executable:, cause:) => {
-                Report.of_path(heap, executable.move(), String.from(heap, "${cause}"))
-            },
+            .NotRun(executable:, cause:) =>
+                Report.of_path(heap, executable.move(), String.from(heap, "${cause}")),
             .NoBenches(executable) => of_path(
                 executable.move(),
                 "this tells no benches: `hype bench` of the older code builds one that does",
@@ -214,11 +213,9 @@ fn failure(heap: Heap, name: &Str, why: &Failure) -> String {
     text.append(if why.is_older { " in the older build\n" } else { "\n" })
     match &why.end {
         .Failed(outcome) => outcome.show(heap, &mut text),
-        .Untimed => {
-            text.append(
-                "    it has timed nothing: neither `run` nor `run_on` of its `Bench` was called\n",
-            )
-        },
+        .Untimed => text.append(
+            "    it has timed nothing: neither `run` nor `run_on` of its `Bench` was called\n",
+        ),
         .NotRun(cause) => text.append("    not run: ${*cause}\n"),
     }
     text.move()
@@ -271,9 +268,8 @@ impl Script for Benches {
         let name = if command.args.is_empty() { "" } else { command.args[0] }
         let (status:, output:) = match name {
             "" => (status: 0_u32, output: if is_old { "\u{0}a: gone\n\u{0}a: b\n" } else { "" }),
-            "a: b" | "a: new" => {
-                (status: 0, output: if is_old { "\u{0}15 20 10\n" } else { "\u{0}12 0 10\n" })
-            },
+            "a: b" | "a: new" =>
+                (status: 0, output: if is_old { "\u{0}15 20 10\n" } else { "\u{0}12 0 10\n" }),
             "a: fails" => (status: 101, output: "no\n"),
             "a: ends" => (status: 0, output: ""),
             _ => fail IoError.NotFound,

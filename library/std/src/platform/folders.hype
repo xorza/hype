@@ -64,11 +64,8 @@ impl OpenFolder {
     pub unsafe fn open_below(self: &Self, name: &[u8]) -> Result<OpenFolder, IoError> {
         let place = unsafe {
             comptime match target.os {
-                .Linux | .Macos => posix_files.open_folder(
-                    posix_files.file_of(self.place),
-                    name,
-                    Links.Itself,
-                ),
+                .Linux | .Macos =>
+                    posix_files.open_folder(posix_files.file_of(self.place), name, Links.Itself),
                 .Windows => windows_folder.open_below(self.place, name),
             }
         }?
@@ -80,9 +77,8 @@ impl OpenFolder {
     pub unsafe fn remove(self: &Self, name: &[u8], what: Wanted) -> Result<(), IoError> {
         unsafe {
             comptime match target.os {
-                .Linux | .Macos => {
-                    posix_files.remove_at(posix_files.file_of(self.place), name, what)
-                },
+                .Linux | .Macos =>
+                    posix_files.remove_at(posix_files.file_of(self.place), name, what),
                 .Windows => windows_folder.remove_below(self.place, name, what),
             }
         }
@@ -95,9 +91,8 @@ impl OpenFolder {
         }
         unsafe {
             comptime match target.os {
-                .Linux | .Macos => {
-                    posix_files.look_below(posix_files.file_of(self.place), entry.name)
-                },
+                .Linux | .Macos =>
+                    posix_files.look_below(posix_files.file_of(self.place), entry.name),
                 .Windows => windows_folder.look_below(self.place, entry.name),
             }
         }
@@ -206,14 +201,12 @@ impl Names {
             comptime match target.os {
                 .Linux => linux.read_entries(self.folder.place, into, self.is_first),
                 .Macos => macos.read_entries(self.folder.place, into, self.is_first),
-                .Windows => {
-                    windows_folder.read_entries(
-                        self.folder.place,
-                        into,
-                        self.is_first,
-                        &mut self.told,
-                    )
-                },
+                .Windows => windows_folder.read_entries(
+                    self.folder.place,
+                    into,
+                    self.is_first,
+                    &mut self.told,
+                ),
             }
         }
     }

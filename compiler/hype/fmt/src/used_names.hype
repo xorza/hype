@@ -12,7 +12,7 @@ pub struct UsedNames { pub module: Vec<TokenId>, pub names: Vec<TokenId> }
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option<UsedNames> {
     let (path:, list:) = match ast.node(item) {
         .Use(path:, names:) => (path:, list: names),
-        _ => { return None },
+        _ => return None,
     }
     let tokens = ast.tokens()
     mut module = Vec<TokenId>.new(heap)

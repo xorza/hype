@@ -172,10 +172,8 @@ fn solve_at(
         return Ok(Source.Builtin)
     }
     match program.types[self_arg(program, goal)] {
-        .Dyn(dyn_ty) => {
-            if dyn_traits(program, dyn_ty).contains(&goal) {
-                return Ok(Source.Dyn(dyn_ty))
-            }
+        .Dyn(dyn_ty) => if dyn_traits(program, dyn_ty).contains(&goal) {
+            return Ok(Source.Dyn(dyn_ty))
         },
         _ => { },
     }
@@ -238,11 +236,10 @@ fn solve_impl(
     for nth in 0..params.len() {
         match program.defs.generic_params[params.start() + nth].kind,
                 program.types.args[args][nth] {
-            .Ty(marks:, ..), .Ty(ty) => {
+            .Ty(marks:, ..), .Ty(ty) =>
                 if marks.closing == Closing.Dropped && is_must_close(program, ty) {
                     fail search.unmet(program.heap, goal, UnmetWhy.MustClose)
-                }
-            },
+                },
             _, _ => { },
         }
     }
@@ -283,10 +280,8 @@ fn solve_thread(
         .ExternFn(..) |
         .Infer(..) |
         .Error => Vec.new(program.heap),
-        .Ref(mutability: .Shared, pointee:) => Vec.from(
-            program.heap,
-            [Part(step: None, which: ThreadTrait.Sync, ty: pointee)],
-        ),
+        .Ref(mutability: .Shared, pointee:) =>
+            Vec.from(program.heap, [Part(step: None, which: ThreadTrait.Sync, ty: pointee)]),
         .Ref(mutability: .Mutable, pointee: held) | .ArrayTy(elem: held, ..) | .Slice(held) =>
             Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
         .Tuple(fields) => {
@@ -467,7 +462,7 @@ fn builtin_copy(
         let args = program.types.args.intern(&[Arg.Ty(part)])
         let sub = TraitRef(def: goal.def, args:)
         match holds(program, sub, depth + 1, search) {
-            Err(unmet) => { return Some(Err(unmet.move())) },
+            Err(unmet) => return Some(Err(unmet.move())),
             _ => { },
         }
     }

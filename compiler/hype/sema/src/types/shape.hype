@@ -33,7 +33,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
     assert(is_concrete(program, ty))
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
-        _ => { panic("a derived struct is a struct") },
+        _ => panic("a derived struct is a struct"),
     }
     if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.defs.struct_fields[*shape] {
@@ -81,7 +81,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Reported> {
 local fn held_fields(program: &mut Program, ty: TyId) -> Option<Run> {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
-        _ => { panic("a field is a struct's or an enum's") },
+        _ => panic("a field is a struct's or an enum's"),
     }
     if !is_derived(program, def) {
         settle_fields(program, def)

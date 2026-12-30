@@ -109,13 +109,11 @@ pub fn trait_impls(resolver: &mut Resolver) {
         let self_ty = self_arg(resolver.program, header)
         if header.def == copy {
             match resolver.program.types[self_ty] {
-                .Adt(def:, ..) => {
-                    if has_destructor(resolver.program, def) {
-                        let at = resolver.program.header_location(block)
-                        resolver
-                            .error(SemaError.Trait(TraitError.CopyOfDestroyed(ty: self_ty, at:)))
-                            .drop()
-                    }
+                .Adt(def:, ..) => if has_destructor(resolver.program, def) {
+                    let at = resolver.program.header_location(block)
+                    resolver
+                        .error(SemaError.Trait(TraitError.CopyOfDestroyed(ty: self_ty, at:)))
+                        .drop()
                 },
                 _ => { },
             }
@@ -310,7 +308,7 @@ fn is_fn_of_trait(
 ) -> bool {
     let (signature:, expected:) = match signature(resolver, def), signature(resolver, declared) {
         Ok(signature), Ok(expected) => (signature:, expected:),
-        _, _ => { return false },
+        _, _ => return false,
     }
     // An operation that uses an effect is reported as one, on either side.
     let is_effect_used = signature.effects != NO_EFFECTS || expected.effects != NO_EFFECTS
@@ -436,7 +434,7 @@ fn is_fn_of_trait(
     }
     let (written:, returned:) = match resolver.node(resolver.program.defs[def].node) {
         .Fn(params:, ret:, from:, ..) => (written: params, returned: Returned(ret:, from:)),
-        _ => { panic("a function's node is its declaration") },
+        _ => panic("a function's node is its declaration"),
     }
     // Where the trait's result writes no reference, the impl's needs no word for its own.
     let is_from_alike = if region_count(resolver.program, expected.ret) == 0 {
@@ -487,7 +485,7 @@ fn say_all(program: &mut Program, bounds: &[StatedBound], asked: &[StatedBound])
 fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
     let owner = match resolver.program.defs[item].parent {
         .Trait(owner) => owner,
-        _ => { panic("the item is a trait's") },
+        _ => panic("the item is a trait's"),
     }
     owner
 }
@@ -506,7 +504,7 @@ fn self_marks(resolver: &Resolver, def: DefId) -> Marks {
     let first = resolver.program.defs.generics[def].start()
     let marks = match resolver.program.defs.generic_params[first].kind {
         .Ty(marks:, ..) => marks,
-        _ => { panic("a trait's first parameter is its type, `Self`") },
+        _ => panic("a trait's first parameter is its type, `Self`"),
     }
     marks
 }
@@ -543,7 +541,7 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             let item = *(program.members
                 .items_of(header.def)
                 .iter()
-                .find(|item| program.defs[**item].kind == DefKind.AssocType) else return)
+                .find(|item| program.defs[**item].kind == DefKind.AssocType) else { return })
             if has_dyn(resolver.program, header) {
                 resolver.error(SemaError.Trait(TraitError.ImplOfAnyDyn(ty:, item:, at:))).drop()
             }
@@ -559,7 +557,7 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
     let ImplBlock(module:, of:, ..) = resolver.program.defs.impls[block]
     let safety = match of {
         .Trait(safety:, ..) => safety,
-        _ => { panic("the block is an impl of a trait") },
+        _ => panic("the block is an impl of a trait"),
     }
     let at = resolver.program.header_location(block)
     let ty = self_arg(resolver.program, header)
@@ -567,14 +565,12 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
         .Safe, .Safe => return,
         .Safe, .Unsafe => SemaError.Trait(TraitError.ImplUnsafe(at)),
         .Unsafe, .Safe => SemaError.Trait(TraitError.ImplSafe(trait_def: header.def, at:)),
-        .Unsafe, .Unsafe => {
-            if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
-                SemaError.Trait(TraitError.ThreadImplOfBuiltin(ty:, at:))
-            } else if resolver.program.is_unsafe_refused(module) {
-                SemaError.Resolve(ResolveError.UnsafeRefused(at))
-            } else {
-                return
-            }
+        .Unsafe, .Unsafe => if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
+            SemaError.Trait(TraitError.ThreadImplOfBuiltin(ty:, at:))
+        } else if resolver.program.is_unsafe_refused(module) {
+            SemaError.Resolve(ResolveError.UnsafeRefused(at))
+        } else {
+            return
         },
     }
     resolver.error(error).drop()

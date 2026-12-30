@@ -19,9 +19,8 @@ pub fn write_match(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     match form.ast().node(form.node) {
         .If(condition:, then:, otherwise:) => of_if(&form, condition, then, otherwise, rewrite),
         .Else(value:, otherwise:) => of_fallible(&form, value, None, otherwise, rewrite),
-        .Catch(value:, name:, handler:) => {
-            of_fallible(&form, value, Some(Error(name:)), handler, rewrite)
-        },
+        .Catch(value:, name:, handler:) =>
+            of_fallible(&form, value, Some(Error(name:)), handler, rewrite),
         _ => None,
     }
 }
@@ -49,12 +48,12 @@ fn of_if(
     written.text(" {\n")
     written.kept(pattern)
     written.text(" => ")
-    written.kept(form.alone(then) else then)
+    written.kept(then)
     written.text(",\n")
     write_others(form, pattern, &tested, &mut written)
     written.text(" => ")
     match otherwise {
-        Some(otherwise) => written.kept(form.alone(otherwise) else otherwise),
+        Some(otherwise) => written.kept(otherwise),
         None => written.text("{ }"),
     }
     written.text(",\n}")

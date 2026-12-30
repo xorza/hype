@@ -40,13 +40,7 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
         // A block and the statement it is.
         ("fn f() {\n", "{\n", "", "}\n", 127),
         ("fn f() {\n", "comptime if a {\n", "", "}\n", 84),
-        (
-            "fn f() {\n",
-            "comptime match x {\n_ => {\n",
-            "",
-            "}\n}\n",
-            63,
-        ),
+        ("fn f() {\n", "comptime match x {\n_ => ", "1", "\n}\n", 84),
         ("fn f() { let ", "A(", "a", ")", 252),
         ("struct S { a: ", "*", "u8", "", 253),
         ("struct S { a: ", "V<", "u8", ">", 253),

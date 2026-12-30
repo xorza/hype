@@ -40,8 +40,8 @@ impl InferTable {
         // A variable is bound to the end of another's steps, never to itself, so they end.
         loop {
             match values[end] {
-                .Infer(index:, ..) if self.values[index] is Some(next) => { end = next? },
-                _ => { break },
+                .Infer(index:, ..) if self.values[index] is Some(next) => end = next?,
+                _ => break,
             }
         }
         Ok(end)
@@ -73,15 +73,15 @@ impl InferTable {
         mut end = ty
         loop {
             match types[end] {
-                .Infer(var) if self.vars[var.index] is Some(next) => { end = next },
-                _ => { break },
+                .Infer(var) if self.vars[var.index] is Some(next) => end = next,
+                _ => break,
             }
         }
         mut at = ty
         while at != end {
             let var = match types[at] {
                 .Infer(var) => var,
-                _ => { panic("only a variable is bound") },
+                _ => panic("only a variable is bound"),
             }
             at = replace(&mut self.vars[var.index], Some(end)) else {
                 panic("a variable on the way is bound")

@@ -294,7 +294,7 @@ fn body_params(checker: &mut Checker, written: &Function, signature: Signature) 
         let (mutability:, name:, written:) =
             match checker.names.node(checker.names.nth(params, nth)) {
                 .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
-                _ => { panic("a tree with no error holds whole parameters") },
+                _ => panic("a tree with no error holds whole parameters"),
             }
         let ty = checker.names.program.types.lists[signature.params][nth]
         checker.declare(name, ty, mutability).drop()
@@ -304,11 +304,9 @@ fn body_params(checker: &mut Checker, written: &Function, signature: Signature) 
         }
     }
     match linkage, ret {
-        .Extern, Some(written) => {
-            if !is_returned_by_c(checker.names.program, signature.ret) {
-                let at = checker.names.at(written)
-                checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
-            }
+        .Extern, Some(written) => if !is_returned_by_c(checker.names.program, signature.ret) {
+            let at = checker.names.at(written)
+            checker.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
         },
         _, _ => { },
     }

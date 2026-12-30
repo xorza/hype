@@ -212,11 +212,10 @@ impl Cut {
         match hir.tables.pats[pat] {
             .Binding(binding) | .Lent(binding:, ..) => out.push(binding),
             .Deref(inner) => self.push_bound(inner, out),
-            .Fields(inner) | .Variant(fields: inner, ..) => {
+            .Fields(inner) | .Variant(fields: inner, ..) =>
                 for one in hir.tables.pat_lists.get(inner) {
                     self.push_bound(*one, out)
-                }
-            },
+                },
             // Each side binds the same.
             .Or(sides) => if hir.tables.pat_lists.get(sides).first() is Some(side) {
                 self.push_bound(*side, out)
@@ -298,11 +297,10 @@ impl Cut {
             let ty = hir.tables.bindings[*binding].ty
             let is_own = self.holds_token(token)
             match hir.tables.bindings[*binding].role {
-                .Effect(def) | .Implementation(def) => {
+                .Effect(def) | .Implementation(def) =>
                     if !is_own && !inside.is_empty() && !apart.used_effects.contains(&def) {
                         apart.used_effects.push(def)
-                    }
-                },
+                    },
                 .Pattern | .Made => { },
                 .Named if is_own => if !outside.is_empty() {
                     let is_changed = outside.iter().any(|one| self.code.use_of(*one) == Use.Changes)
@@ -356,14 +354,14 @@ impl Cut {
             }
             match self.code.use_of(*one) {
                 .Reads => { },
-                .Lends => { is_lent = true },
-                .Changes => { is_changed = true },
+                .Lends => is_lent = true,
+                .Changes => is_changed = true,
                 .ChangesBehind => if is_mut_reference {
                     is_changed_behind = true
                 } else {
                     is_changed = true
                 },
-                .Gives => { is_given = true },
+                .Gives => is_given = true,
                 .GivesPart => return None,
             }
         }

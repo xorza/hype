@@ -190,15 +190,14 @@ impl Machine for A64Assembler {
                     needs.operands[1] = Need.Any
                 }
             },
-            .Compare(test) | .Check(test:, ..) => {
+            .Compare(test) | .Check(test:, ..) =>
                 if kind_of(function.insts[test.rhs].class) == RegKind.General {
                     if constant(function, test.rhs) is Some(rhs) {
                         if is_imm_either(rhs) || HighBits.of(function, test) is Some(_) {
                             needs.operands[1] = Need.Inside
                         }
                     }
-                }
-            },
+                },
             .Load(from:, ..) => if from.index is None {
                 needs.operands[0] = Need.of_base(function, from.base)
             },
@@ -216,15 +215,11 @@ impl Machine for A64Assembler {
                 needs.operands[0] = Need.of_base(function, to)
                 needs.operands[1] = Need.of_base(function, from)
             },
-            .Splat(value:, ..) => {
-                if constant(function, value) is Some(_) {
-                    needs.operands[0] = Need.Inside
-                }
+            .Splat(value:, ..) => if constant(function, value) is Some(_) {
+                needs.operands[0] = Need.Inside
             },
-            .VectorShift(count:, ..) => {
-                if constant(function, count) is Some(_) {
-                    needs.operands[1] = Need.Inside
-                }
+            .VectorShift(count:, ..) => if constant(function, count) is Some(_) {
+                needs.operands[1] = Need.Inside
             },
             _ => { },
         }
@@ -363,9 +358,8 @@ impl Machine for A64Assembler {
                 let by = width.bits() - u64.from(by)
                 self.push(Inst.RotateRight(width:, rd: given(result), rn: word(places[0]), by:))
             },
-            .SwapBytes(width:, ..) => {
-                self.push(Inst.SwapBytes(width:, rd: given(result), rn: word(places[0])))
-            },
+            .SwapBytes(width:, ..) =>
+                self.push(Inst.SwapBytes(width:, rd: given(result), rn: word(places[0]))),
             .Compare(test) => {
                 let cond = self.flags(function, test, places)
                 self.push(Inst.Cset(rd: given(result), cond:))
@@ -388,16 +382,14 @@ impl Machine for A64Assembler {
                 let size = FloatSize.of_class(function.insts[value].class)
                 self.push(Inst.FloatToInt(extension:, size:, rd: given(result), rn: fp(places[0])))
             },
-            .FloatToFloat(value) => {
-                self.push(
-                    Inst.Fcvt(
-                        from: FloatSize.of_class(function.insts[value].class),
-                        to: FloatSize.of_class(class),
-                        rd: given_fp(result),
-                        rn: fp(places[0]),
-                    ),
-                )
-            },
+            .FloatToFloat(value) => self.push(
+                Inst.Fcvt(
+                    from: FloatSize.of_class(function.insts[value].class),
+                    to: FloatSize.of_class(class),
+                    rd: given_fp(result),
+                    rn: fp(places[0]),
+                ),
+            ),
             .Bits(value) => match function.insts[value].class, class {
                 .Word, _ => {
                     let size = FloatSize.of_bits(class)
@@ -423,16 +415,13 @@ impl Machine for A64Assembler {
             .Load(access:, from:) => self.load_from(access, from, places, result),
             .Store(access:, to:, ..) => self.store_to(access, to, places),
             .Copy(size:, ..) => self.copy(places[0], places[1], size),
-            .MulHigh(..) => {
-                self.arith(BinaryOp.Umulh, given(result), word(places[0]), word(places[1]))
-            },
+            .MulHigh(..) =>
+                self.arith(BinaryOp.Umulh, given(result), word(places[0]), word(places[1])),
             .MulWide(..) => panic("the halves are two instructions"),
             .Hidden(..) => self.push(mov(given(result), word(places[0]))),
             .EvenTiming(by:, ..) => self.set_even_timing(given(result), word(places[0]), by),
             .AtomicLoad(..) => self.push(Inst.Ldar(rt: given(result), base: word(places[0]))),
-            .AtomicStore(..) => {
-                self.push(Inst.Stlr(rt: word(places[1]), base: word(places[0])))
-            },
+            .AtomicStore(..) => self.push(Inst.Stlr(rt: word(places[1]), base: word(places[0]))),
             .AtomicSwap(..) => {
                 let rt = given(result)
                 self.push(Inst.Swpal(rs: word(places[1]), rt:, base: word(places[0])))

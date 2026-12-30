@@ -312,9 +312,8 @@ impl<T, A: Alloc> Iterator for Iter<T, A> {
         let Found(number:, slot:) = self.walk.next(&self.map.slots, &self.map.taken)?
         self.left -= 1
         match unsafe { &*slot } {
-            .Taken(version:, value:) => {
-                Some((id: Id(slot: u32.from(number), version: *version), value:))
-            },
+            .Taken(version:, value:) =>
+                Some((id: Id(slot: u32.from(number), version: *version), value:)),
             _ => unreachable(),
         }
     }
@@ -334,9 +333,8 @@ impl<T, A: Alloc> Iterator for IterMut<T, A> {
         self.left -= 1
         // No slot is given twice.
         match unsafe { &mut *slot } {
-            .Taken(version:, value:) => {
-                Some((id: Id(slot: u32.from(number), version: *version), value:))
-            },
+            .Taken(version:, value:) =>
+                Some((id: Id(slot: u32.from(number), version: *version), value:)),
             _ => unreachable(),
         }
     }

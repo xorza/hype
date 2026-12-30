@@ -238,14 +238,12 @@ impl HereQuestion {
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
         match what {
-            .Hover => {
-                if hover(program, file, at) is Some(hover) {
-                    let contents = markdown(hover.text.as_str())
-                    let range = range(source, hover.at, encoding)
-                    answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)
-                } else {
-                    answer_null(heap, id, out)
-                }
+            .Hover => if hover(program, file, at) is Some(hover) {
+                let contents = markdown(hover.text.as_str())
+                let range = range(source, hover.at, encoding)
+                answer(heap, id, HoverAnswer(contents: contents.move(), range:), out)
+            } else {
+                answer_null(heap, id, out)
             },
             .Definition => {
                 let places = definitions(program, file, at)
@@ -265,12 +263,10 @@ impl HereQuestion {
                 }
                 answer(heap, id, highlights.move(), out)
             },
-            .Parameters => {
-                if parameters(program, file, at) is Some(parameters) {
-                    answer(heap, id, signature_help(heap, &parameters), out)
-                } else {
-                    answer_null(heap, id, out)
-                }
+            .Parameters => if parameters(program, file, at) is Some(parameters) {
+                answer(heap, id, signature_help(heap, &parameters), out)
+            } else {
+                answer_null(heap, id, out)
             },
             .Renamable => {
                 let of = renamable(program, folder, file, at)?

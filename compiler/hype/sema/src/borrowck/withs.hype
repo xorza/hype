@@ -40,7 +40,7 @@ impl Ask {
         for hold in EffectHolds.new(borrowck.of.program, self.effect_def, borrowck.of.body.def)
             .of(ty) {
             match hold.region {
-                None => { self.of_param = true },
+                None => self.of_param = true,
                 Some(region) => if hold.is_own() {
                     self.regions.push(borrowck.solved.regions.nth(of_value, region))
                 },
@@ -104,9 +104,8 @@ local fn check_withs(
             // Of an implementation's operation, `self` comes first, and it alone is of a type with parameters.
             if is_kept &&
                     (match of {
-                        .Given(position:, ..) => {
-                            position < borrowck.solved.regions.of_local(Mir.param(0)).len()
-                        },
+                        .Given(position:, ..) =>
+                            position < borrowck.solved.regions.of_local(Mir.param(0)).len(),
                         .Param => true,
                         .Captured(_) => false,
                     }) {
@@ -176,22 +175,20 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Vec<Ask> {
         asked.clear()
         // What a function is passed for its effects, after the arguments written, is in force.
         let given = match callee {
-            .Item(def:, ..) => {
-                if operation_of(program, def) is Some(effect_def) {
-                    // What a `with` put in force was held to answer there.
-                    if is_in_force(borrowck, mir.operands(args)[0]) {
-                        continue
-                    }
-                    // An implementation asks nothing it is given.
-                    asked.push(effect_def)
-                    Run.new(0, 1)
-                } else {
-                    let signature = program.signature(def)
-                    for used in &program.types.effects[signature.effects] {
-                        asked.push(used.def)
-                    }
-                    Run.new(0, written_count(program, signature))
+            .Item(def:, ..) => if operation_of(program, def) is Some(effect_def) {
+                // What a `with` put in force was held to answer there.
+                if is_in_force(borrowck, mir.operands(args)[0]) {
+                    continue
                 }
+                // An implementation asks nothing it is given.
+                asked.push(effect_def)
+                Run.new(0, 1)
+            } else {
+                let signature = program.signature(def)
+                for used in &program.types.effects[signature.effects] {
+                    asked.push(used.def)
+                }
+                Run.new(0, written_count(program, signature))
             },
             .Fn(fn_ty) => {
                 for ty in &program.types.lists[fn_ty.params] {
@@ -289,17 +286,14 @@ fn closures_asking(
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
             let (ty:, closure:) = match mir.statements(block)[statement] {
-                .Assign(place:, value: .Aggregate(ty:, ..)) => {
-                    (ty:, closure: ClosureAt.Made(place))
-                },
+                .Assign(place:, value: .Aggregate(ty:, ..)) =>
+                    (ty:, closure: ClosureAt.Made(place)),
                 .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) => (
                     ty: program.pointee(mir.place_ty(program, from)),
                     closure: ClosureAt.Taken(place),
                 ),
-                .Assign(place:, value: .Own(place: from, ..)) => (
-                    ty: mir.place_ty(program, from),
-                    closure: ClosureAt.Taken(place),
-                ),
+                .Assign(place:, value: .Own(place: from, ..)) =>
+                    (ty: mir.place_ty(program, from), closure: ClosureAt.Taken(place)),
                 _ => continue,
             }
             let def = match program.types[ty] {
@@ -329,14 +323,14 @@ fn closure_asking(
     mut regions = Vec<RegionId>.new(heap)
     mut of_param = false
     match of, closure {
-        .Param, _ => { of_param = true },
+        .Param, _ => of_param = true,
         .Captured(position), .Made(place) => {
             let TypedPlace(regions: of_closure, ..) = borrowck.place(place)
             regions.push(borrowck.solved.regions.nth(of_closure, position))
         },
-        .Given(position:, name:), .Taken(place) => {
+        .Given(position:, name:), .Taken(place) =>
             match given_to_closure(borrowck, heap, place, position, at) {
-                Some(given) => { regions = given.move() },
+                Some(given) => regions = given.move(),
                 None => {
                     let at = borrowck.of.location(node)
                     let error = SemaError.Effect(EffectError.AskedOfCaller(effect_def:, name:, at:))
@@ -345,8 +339,7 @@ fn closure_asking(
                         errors.push(error)
                     }
                 },
-            }
-        },
+            },
         .Captured(_), .Taken(_) => { },
         .Given(..), .Made(_) => { },
     }

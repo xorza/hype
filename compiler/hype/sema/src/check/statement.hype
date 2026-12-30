@@ -105,8 +105,7 @@ local fn block(
     mut value: Option<ExprId> = None
     for nth in 0..statements.len() {
         let node_of = checker.names.nth(statements, nth)
-        let is_statement = checker.names.node(node_of) is .Let(..) | .ComptimeLet(..) | .Defer(..)
-        if nth + 1 == statements.len() && !is_statement {
+        if nth + 1 == statements.len() && !checker.names.node(node_of).is_statement() {
             // The block's value is no statement: it belongs to the one the block is in.
             value = Some(checker.expr(node_of, expect))
         } else {
@@ -151,10 +150,8 @@ fn let_(
         None => Expect.Anything,
     }
     let (name:, mutability:) = match checker.names.node(pattern) {
-        .Name if !is_lang_variant(&checker.names, checker.names.first_token(pattern)) => (
-            name: checker.names.first_token(pattern),
-            mutability: Mutability.Shared,
-        ),
+        .Name if !is_lang_variant(&checker.names, checker.names.first_token(pattern)) =>
+            (name: checker.names.first_token(pattern), mutability: Mutability.Shared),
         .MutBind(name) => (name:, mutability: Mutability.Mutable),
         _ => {
             if checker.names.node(value) is .Else(value: taken, otherwise:) &&
@@ -565,9 +562,8 @@ local fn return_(checker: &mut Checker, value: Option<NodeId>, node: NodeId) -> 
     if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         let error = match fallible(checker, ret) {
-            Some(fallible) if resolved(checker, fallible.value) == checker.unit => {
-                CheckError.BareReturn(ret:, of: fallible.kind, at:)
-            },
+            Some(fallible) if resolved(checker, fallible.value) == checker.unit =>
+                CheckError.BareReturn(ret:, of: fallible.kind, at:),
             _ => CheckError.Mismatch(expected: ret, found: checker.unit, at:),
         }
         checker.names.error(SemaError.Check(error)).drop()

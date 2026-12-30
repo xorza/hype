@@ -61,9 +61,9 @@ fn returns(id: u32) -> Result<i32, u32> {
     let inner: Result<i32, u32> = Err(id)
     match id {
         1 => Err(id),
-        2 => { Err(id) },
+        2 => Err(id),
         3 => Result.Err(id),
-        4 => { return inner.move() },
+        4 => return inner.move(),
         _ => inner.move(),
     }
 }

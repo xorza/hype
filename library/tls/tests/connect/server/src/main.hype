@@ -87,7 +87,7 @@ async fn serve{Clock, Net, Out, Random, Tasks}(
         Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
-    let protocol = stream.protocol(heap) else { String.from(heap, "-") }
+    let protocol = stream.protocol(heap) else String.from(heap, "-")
     let is_known = !stream.peer_certificates(heap).is_empty()
     Out.print("${stream.handshake_kind()} ${protocol} ${is_known}")
 

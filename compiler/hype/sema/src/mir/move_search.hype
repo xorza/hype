@@ -82,10 +82,8 @@ impl MoveSearch {
         mut next = 0_usize
         loop {
             match self.last_end(from, path) {
-                .Moved(node:, at: moved_at) => return (
-                    moved: node,
-                    is_of_earlier_turn: next > 0 && moved_at >= at,
-                ),
+                .Moved(node:, at: moved_at) =>
+                    return (moved: node, is_of_earlier_turn: next > 0 && moved_at >= at),
                 .Given => { },
                 .Start => for block in self.preds.of(from.block.index()) {
                     if !self.is_queued.contains(*block) {

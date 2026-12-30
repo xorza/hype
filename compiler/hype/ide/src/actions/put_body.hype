@@ -3,7 +3,7 @@
 use actions.asked.Asked
 use actions.rewrite.Rewrite
 use actions.selected.has_comment
-use actions.slot.{Parents, Slot, is_value}
+use actions.slot.{Parents, Slot}
 use actions.stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use actions.type_text.type_text
 use edit.{Edit, NewName, Piece, splice}
@@ -188,7 +188,7 @@ impl PutBody {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
             _ => return None,
         }
-        if !is_value(ast.node(statement)) ||
+        if ast.node(statement).is_statement() ||
                 has_comment(ast, text, ast.first_token(self.body), ast.last_token(self.body)) ||
                 self.placed.iter().any(|one| !*one) {
             return None
@@ -382,9 +382,8 @@ impl PutBody {
                     let end = tokens.get(past).start
                     changes.push(Edit(at: Span.new(*start, end), pieces: Vec.new(program.heap)))
                     match names.at(end).first()?.meaning {
-                        .Declared(node) => {
-                            rewrite.name(def_of(program, node)?) catch _ { return None }
-                        },
+                        .Declared(node) =>
+                            rewrite.name(def_of(program, node)?) catch _ { return None },
                         _ => return None,
                     }
                 },

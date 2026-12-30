@@ -159,7 +159,7 @@ local fn tuple_value(
     expect: Expect,
 ) -> ExprId {
     let stated = match expect.ty().map(|ty| resolved(checker, ty)) {
-        Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
+        Some(ty) if checker.kind(ty) is .Tuple(..) => Some(ty),
         _ => None,
     }
     let mark = checker.walk.stack.len()
@@ -282,11 +282,11 @@ local fn fields_len(checker: &mut Checker, of: FieldsOf) -> Option<usize> {
 local fn positional_field(checker: &mut Checker, of: FieldsOf) -> Option<TyId> {
     let (ty:, variant:) = match of {
         .Variant(ty:, variant:) => (ty:, variant:),
-        _ => { return None },
+        _ => return None,
     }
     let args = match checker.kind(ty) {
         .Adt(args:, ..) => args,
-        _ => { panic("a variant is an enum's") },
+        _ => panic("a variant is an enum's"),
     }
     let items = variant_fields(checker.names.program, ty, variant)
     if items.len() != 1 {
@@ -335,7 +335,7 @@ local fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Symbol {
             let fields = adt_fields(program, def) else { panic("a struct with fields read") }
             adt.fields(program, fields)[field].name
         },
-        .Variant(ty:, variant:) => { variant_fields(program, ty, variant)[field].name },
+        .Variant(ty:, variant:) => variant_fields(program, ty, variant)[field].name,
         .Tuple(ty) => adt.field_symbol(program, ty, field),
     }
 }
@@ -361,7 +361,7 @@ local fn field_position(
         .Variant(ty:, variant:) => {
             let def = match program.types[ty] {
                 .Adt(def:, ..) => def,
-                _ => { panic("a variant is an enum's") },
+                _ => panic("a variant is an enum's"),
             }
             (owner: def, node: variant_fields(program, ty, variant)[nth].node)
         },
@@ -383,7 +383,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
         .Variant(ty:, variant:) => {
             let def = match checker.kind(ty) {
                 .Adt(def:, ..) => def,
-                _ => { panic("a variant is an enum's") },
+                _ => panic("a variant is an enum's"),
             }
             (
                 found: variant_fields(checker.names.program, ty, variant)
@@ -395,7 +395,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
         .Tuple(ty) => {
             let fields = match checker.kind(ty) {
                 .Tuple(fields) => fields,
-                _ => { panic("a tuple's fields are a tuple's") },
+                _ => panic("a tuple's fields are a tuple's"),
             }
             let fields = &checker.names.program.types.tuples[fields]
             let found = fields.iter().position(|field| field.name == symbol)
@@ -422,7 +422,7 @@ local fn field_visible_ty(
         .Variant(ty:, variant:) => {
             let args = match checker.kind(ty) {
                 .Adt(args:, ..) => args,
-                _ => { panic("a variant is an enum's") },
+                _ => panic("a variant is an enum's"),
             }
             let declared = variant_fields(checker.names.program, ty, variant)[field].ty
             Ok(generic_args.declared(checker, declared, args))
@@ -735,11 +735,9 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
     let symbol = field_symbol(checker, of, field)
     let at = checker.names.at(node)
     let default = match of {
-        .Struct(def:, args:) => {
-            checker.names.program.members.field_defaults
-                .get(&MemberKey(def:, name: symbol))
-                .map(|default| (def: *default, args:))
-        },
+        .Struct(def:, args:) => checker.names.program.members.field_defaults
+            .get(&MemberKey(def:, name: symbol))
+            .map(|default| (def: *default, args:)),
         .Variant(..) | .Tuple(..) => None,
     }
     let (def:, args:) = default else {
@@ -836,7 +834,7 @@ fn init(
                 },
             }
         },
-        _ => { fail unlabeled(checker, node) },
+        _ => fail unlabeled(checker, node),
     }
     let field = field_position(checker, of, name) catch _ {
         place(checker, value, Expect.Ty(checker.error)).drop()

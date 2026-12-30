@@ -122,21 +122,19 @@ main.lent(message: &mut Message, inner: &(a: &mut Point, n: i32)) -> &i32
               y: Or: i32
                 Literal 0: i32
                 Literal 1: i32
-        Block: ()
-          value: Assign: ()
-            Deref: i32
-              Binding x: &mut i32
-            Literal 2: i32
+        Assign: ()
+          Deref: i32
+            Binding x: &mut i32
+          Literal 2: i32
       Arm: ()
         Deref: &mut Message
           Variant Carry: Message
             pack: Binding &mut pack: Pack
-        Block: ()
-          value: Assign: ()
-            Field weight: u32
-              Deref: Pack
-                Binding pack: &mut Pack
-            Literal 1: u32
+        Assign: ()
+          Field weight: u32
+            Deref: Pack
+              Binding pack: &mut Pack
+          Literal 1: u32
       Arm: ()
         Wild: &mut Message
         Block: ()

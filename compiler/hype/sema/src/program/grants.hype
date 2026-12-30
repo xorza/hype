@@ -144,7 +144,7 @@ pub fn missing_grants(program: &Program, file: FileId) -> Diagnostic {
     }
     let rules = match rules_of(program, listing.built[0]) {
         Ok(rules) => rules,
-        Err(_) => { panic("a file that is wrong refuses nothing") },
+        Err(_) => panic("a file that is wrong refuses nothing"),
     }
     // Once for each name: that two packages have one is an error of its own.
     mut missing = Vec<Grant>.new(heap)

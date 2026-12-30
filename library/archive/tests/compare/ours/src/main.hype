@@ -19,9 +19,9 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
     let input = In.read_text(heap)?
     for line in input.as_str().lines() {
         mut words = line.split("\t")
-        let operation = words.next() else panic("a line is empty")
-        let archive = words.next() else panic("an archive was to be there")
-        let to = words.next() else panic("a place was to be there")
+        let operation = words.next() else { panic("a line is empty") }
+        let archive = words.next() else { panic("an archive was to be there") }
+        let to = words.next() else { panic("a place was to be there") }
         let bytes = read(heap, archive)?
         match operation {
             "extract" => match extract{Fs}(heap, bytes.as_slice(), to, LIMITS) {
@@ -29,7 +29,7 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
                 Err(why) => Out.print("${why}"),
             },
             "again" => {
-                let as_zip = words.next() else panic("a zip was to be there")
+                let as_zip = words.next() else { panic("a zip was to be there") }
                 again(heap, bytes.as_slice(), to, as_zip)?
                 Out.print("done")
             },
@@ -74,7 +74,7 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
         let name = entry.name.as_str()
         tar.add(entry, value.bytes.as_slice())
         if &entry.kind is .SameAs(first) {
-            let place = places.get(first.as_str()) else panic("it is the same as none")
+            let place = places.get(first.as_str()) else { panic("it is the same as none") }
             let copy = Entry(
                 name: String.from(heap, name),
                 is_program: entry.is_program,

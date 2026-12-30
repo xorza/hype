@@ -321,9 +321,7 @@ impl Codec for ServerNamePayload {
 fn host_name(heap: Heap, raw: &[u8]) -> ServerNamePayload {
     let text = Str.from_bytes(raw) else { return ServerNamePayload.Invalid }
     match ServerName.parse(text) {
-        Some(.DnsName(name)) => {
-            ServerNamePayload.SingleDnsName(String.from(heap, name.as_str()))
-        },
+        Some(.DnsName(name)) => ServerNamePayload.SingleDnsName(String.from(heap, name.as_str())),
         Some(.IpAddress(_)) => ServerNamePayload.IpAddress,
         None => ServerNamePayload.Invalid,
     }
@@ -1514,9 +1512,8 @@ impl HandshakePayload {
             .HelloRetryRequest(_) => HandshakeType.HelloRetryRequest,
             .Certificate(_) | .CertificateTls13(_) => HandshakeType.Certificate,
             .ServerKeyExchange(_) => HandshakeType.ServerKeyExchange,
-            .CertificateRequest(_) | .CertificateRequestTls13(_) => {
-                HandshakeType.CertificateRequest
-            },
+            .CertificateRequest(_) | .CertificateRequestTls13(_) =>
+                HandshakeType.CertificateRequest,
             .CertificateVerify(_) => HandshakeType.CertificateVerify,
             .ServerHelloDone => HandshakeType.ServerHelloDone,
             .EndOfEarlyData => HandshakeType.EndOfEarlyData,
@@ -1566,9 +1563,8 @@ impl HandshakePayload {
                     HandshakePayload.ServerHello(shp.move())
                 }
             },
-            .Certificate if is_tls13 => {
-                HandshakePayload.CertificateTls13(CertificatePayloadTls13.read(&mut sub)?)
-            },
+            .Certificate if is_tls13 =>
+                HandshakePayload.CertificateTls13(CertificatePayloadTls13.read(&mut sub)?),
             .Certificate => HandshakePayload.Certificate(CertificateChain.read(&mut sub)?),
             .ServerKeyExchange => HandshakePayload.ServerKeyExchange(Payload.read(&mut sub)?),
             .ServerHelloDone => {
@@ -1576,37 +1572,30 @@ impl HandshakePayload {
                 HandshakePayload.ServerHelloDone
             },
             .ClientKeyExchange => HandshakePayload.ClientKeyExchange(Payload.read(&mut sub)?),
-            .CertificateRequest if is_tls13 => {
-                HandshakePayload.CertificateRequestTls13(
-                    CertificateRequestPayloadTls13.read(&mut sub)?,
-                )
-            },
-            .CertificateRequest => {
-                HandshakePayload.CertificateRequest(CertificateRequestPayload.read(&mut sub)?)
-            },
-            .CertificateVerify => {
-                HandshakePayload.CertificateVerify(DigitallySignedStruct.read(&mut sub)?)
-            },
-            .NewSessionTicket if is_tls13 => {
-                HandshakePayload.NewSessionTicketTls13(NewSessionTicketPayloadTls13.read(&mut sub)?)
-            },
-            .NewSessionTicket => {
-                HandshakePayload.NewSessionTicket(NewSessionTicketPayload.read(&mut sub)?)
-            },
-            .EncryptedExtensions => {
-                HandshakePayload.EncryptedExtensions(ServerExtensions.read(&mut sub)?)
-            },
+            .CertificateRequest if is_tls13 => HandshakePayload.CertificateRequestTls13(
+                CertificateRequestPayloadTls13.read(&mut sub)?,
+            ),
+            .CertificateRequest =>
+                HandshakePayload.CertificateRequest(CertificateRequestPayload.read(&mut sub)?),
+            .CertificateVerify =>
+                HandshakePayload.CertificateVerify(DigitallySignedStruct.read(&mut sub)?),
+            .NewSessionTicket if is_tls13 => HandshakePayload.NewSessionTicketTls13(
+                NewSessionTicketPayloadTls13.read(&mut sub)?,
+            ),
+            .NewSessionTicket =>
+                HandshakePayload.NewSessionTicket(NewSessionTicketPayload.read(&mut sub)?),
+            .EncryptedExtensions =>
+                HandshakePayload.EncryptedExtensions(ServerExtensions.read(&mut sub)?),
             .KeyUpdate => HandshakePayload.KeyUpdate(KeyUpdateRequest.read(&mut sub)?),
             .EndOfEarlyData => {
                 sub.expect_empty()?
                 HandshakePayload.EndOfEarlyData
             },
             .Finished => HandshakePayload.Finished(Payload.read(&mut sub)?),
-            .CertificateStatus => {
-                HandshakePayload.CertificateStatus(CertificateStatus.read(&mut sub)?)
-            },
+            .CertificateStatus =>
+                HandshakePayload.CertificateStatus(CertificateStatus.read(&mut sub)?),
             // not legal on wire
-            .MessageHash | .HelloRetryRequest => { fail InvalidMessage.UnexpectedMessage },
+            .MessageHash | .HelloRetryRequest => fail InvalidMessage.UnexpectedMessage,
             _ => HandshakePayload.Unknown(typ:, message: Payload.read(&mut sub)?),
         }
 

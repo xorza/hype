@@ -129,23 +129,21 @@ local fn entries(program: &mut Program, part: Part) {
         let entry = Entry.of_test(kind)
         let made = entry_instance(program, entry, def)
         match made {
-            Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
-                if !program.has_error() &&
-                        kind == built &&
-                        program.sources.packages[package].is_built() &&
-                        is_test_there(program, def) {
-                    let error = match ends {
-                        .Status => None,
-                        .Fallible(error) => Some(error),
-                    }
-                    let start = match runs {
-                        .Alike => start(program, entry, instance, error, None),
-                        .Drawn => start_cases(program, instance, error, 1),
-                        .Cases(count) => start_cases(program, instance, error, count),
-                    }
-                    let test = Test(def:, runs:, has_effects:)
-                    started.push((package:, run: TestRun(test:, start:)))
+            Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => if !program.has_error() &&
+                    kind == built &&
+                    program.sources.packages[package].is_built() &&
+                    is_test_there(program, def) {
+                let error = match ends {
+                    .Status => None,
+                    .Fallible(error) => Some(error),
                 }
+                let start = match runs {
+                    .Alike => start(program, entry, instance, error, None),
+                    .Drawn => start_cases(program, instance, error, 1),
+                    .Cases(count) => start_cases(program, instance, error, count),
+                }
+                let test = Test(def:, runs:, has_effects:)
+                started.push((package:, run: TestRun(test:, start:)))
             },
             _ => { },
         }
@@ -204,7 +202,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Sta
     // One that could not be read, or has a type that could not, is reported as that.
     let signature = match program.defs.signatures[def] {
         .Done(Ok(signature)) if !signature.holds_error(&program.types) => signature,
-        _ => { return None },
+        _ => return None,
     }
     let heap = program.lang.get(LangItem.Heap)
     let written = written_count(program, signature)
@@ -237,7 +235,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option<Sta
         program.report(SemaError.Instance(InstanceError.EntrySignature(entry:, at:))).drop()
     }
     match ends {
-        Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
+        Some(.Fallible(error)) => entry_error(program, entry, error, at),
         _ => { },
     }
     if signature.asyncness == Asyncness.Async && program.lang.get(LangItem.RuntimeRun) is None {
@@ -327,7 +325,7 @@ fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option<EntryR
     }
     let (def:, args:) = match program.types[ret] {
         .Adt(def:, args:) => (def:, args:),
-        _ => { return None },
+        _ => return None,
     }
     if program.lang.get(LangItem.ResultTy) != Some(def) {
         return None
@@ -351,7 +349,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
         program.report(SemaError.Instance(InstanceError.EntryErrorKept(entry:, ty:, at:))).drop()
         return
     }
-    let def = program.lang.get(LangItem.Show) else unreachable()
+    let def = program.lang.get(LangItem.Show) else { unreachable() }
     let args = program.types.args.intern(&[Arg.Ty(ty)])
     let goal = program.trait_ref(def, args)
     if solve(program, goal, NO_BOUNDS) is Err(_) {

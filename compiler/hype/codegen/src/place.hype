@@ -81,9 +81,8 @@ impl Place {
         match reach {
             .Own => Some(self),
             .Through(offset) => Some(Place.At(self.pointed(i64.wrapping_from(offset))?)),
-            .Lent(offset) => {
-                Some(Place.At(Place.At(self.pointed(i64.wrapping_from(offset))?).pointed(0)?))
-            },
+            .Lent(offset) =>
+                Some(Place.At(Place.At(self.pointed(i64.wrapping_from(offset))?).pointed(0)?)),
         }
     }
 
@@ -112,7 +111,7 @@ impl Place {
         match self {
             .Reg(reg) |
             .At(Address(base: .Reg(reg), ..)) |
-            .Address(Address(base: .Reg(reg), ..)) => { Some(reg) },
+            .Address(Address(base: .Reg(reg), ..)) => Some(reg),
             _ => None,
         }
     }

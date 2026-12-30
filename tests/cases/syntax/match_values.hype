@@ -4,7 +4,7 @@ fn f() {
     match a { .Circle(r) if r > 0 => r, .Rect(w:, ..) | .Empty => 0, _ => 1 }
     match a, b {
         Some(.Circle(r)), None if g(r) is Some(n) &&
-            n > 0 => { n },
+            n > 0 => n,
         _, .Empty => 0,
     }
     if a is .Circle(_) | .Empty { }

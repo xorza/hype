@@ -5,7 +5,7 @@ use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, en
 use formatter.run_line.RunLine
 use formatter.use_run.{UseLine, use_run}
 use layout.{GroupKind, Mark, Op}
-use syntax.node.{NO_NODES, Node, NodeId, NodeList, Visibility}
+use syntax.node.{NO_NODES, NodeId, NodeList, Visibility}
 use syntax.token.TokenKind
 use used_names.used_names
 
@@ -91,7 +91,7 @@ local fn attribute(f: &mut Formatter, attribute: NodeId) {
     f.take(TokenKind.At)
     match f.node(attribute) {
         .Attribute(inner) => value(f, inner),
-        _ => { panic("a list of attributes holds nothing else") },
+        _ => panic("a list of attributes holds nothing else"),
     }
 }
 
@@ -318,7 +318,7 @@ local fn generic_param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
             f.take(TokenKind.Ident)
             annotation(f, Some(ty))
         },
-        _ => { panic("a list of generic parameters holds nothing else") },
+        _ => panic("a list of generic parameters holds nothing else"),
     }
     None
 }
@@ -370,7 +370,7 @@ local fn param(f: &mut Formatter, param: NodeId) -> Option<Mark> {
     f.take(TokenKind.Ident)
     match f.node(param) {
         .Param(ty:, ..) => annotation(f, Some(ty)),
-        _ => { panic("a list of parameters holds nothing else") },
+        _ => panic("a list of parameters holds nothing else"),
     }
     None
 }
@@ -418,7 +418,7 @@ local fn used_effect(f: &mut Formatter, used: NodeId) -> Option<Mark> {
     f.eat_word(TokenKind.KwDyn)
     match f.node(used) {
         .UsedEffect(effect_path:, ..) => value(f, effect_path),
-        _ => { panic("a list of effects holds nothing else") },
+        _ => panic("a list of effects holds nothing else"),
     }
     None
 }
@@ -437,7 +437,7 @@ local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
             write_visibility(f, visibility)
             value(f, name)
             annotation(f, Some(ty))
-            let default = default else return None
+            let default = default else { return None }
             f.space()
             assigned(f, TokenKind.Eq, default)
         },
@@ -447,8 +447,8 @@ local fn member(f: &mut Formatter, member: NodeId) -> Option<Mark> {
 
 local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
     let (docs:, attributes:, fields:) = match f.node(variant) {
-        .Variant(docs:, attributes:, fields:, ..) => { (docs:, attributes:, fields:) },
-        _ => { panic("a list of variants holds nothing else") },
+        .Variant(docs:, attributes:, fields:, ..) => (docs:, attributes:, fields:),
+        _ => panic("a list of variants holds nothing else"),
     }
     write_docs(f, docs)
     inline_attributes(f, attributes)
@@ -462,17 +462,18 @@ local fn variant(f: &mut Formatter, variant: NodeId) -> Option<Mark> {
 /// `= value`, from the `=` or the `=>`.
 local fn assigned(f: &mut Formatter, sign: TokenKind, value: NodeId) -> Option<Mark> {
     f.take(sign)
-    assigned_value(f, value)
+    let kind = if sign == TokenKind.FatArrow { GroupKind.Arm } else { GroupKind.Head }
+    assigned_value(f, kind, value)
 }
 
 /// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
 /// one.
-local fn assigned_value(f: &mut Formatter, value: NodeId) -> Option<Mark> {
+local fn assigned_value(f: &mut Formatter, kind: GroupKind, value: NodeId) -> Option<Mark> {
     if f.is_in_subst {
         f.space()
         return expression(f, value, Place.Value)
     }
-    let mark = f.layout.open(GroupKind.Head)
+    let mark = f.layout.open(kind)
     let is_commented = f.is_commented()
     f.indent()
     f.line(true)
@@ -492,20 +493,4 @@ fn has_head(f: &Formatter, value: NodeId) -> bool {
         node => node,
     }
     block is .If(..) | .Match(..) | .While(..) | .For(..) | .With(..)
-}
-
-/// Whether a statement of a block is an item, or the `comptime` binding both have.
-local fn is_item(node: Node) -> bool {
-    node is
-        .Fn(..) |
-            .Test(..) |
-            .Struct(..) |
-            .Enum(..) |
-            .Trait(..) |
-            .Effect(..) |
-            .Impl(..) |
-            .AssocType(..) |
-            .Use(..) |
-            .ComptimeLet(..) |
-            .ExternLet(..)
 }

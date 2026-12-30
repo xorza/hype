@@ -16,6 +16,7 @@ use source.source_file.FileId
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
+use syntax.token.{TokenId, TokenKind}
 use text_edit.{TextEdit, difference}
 use used_lines.UsedLines
 
@@ -70,7 +71,7 @@ impl Rewrite {
     pub fn item_around(self: &Self, at: Span) -> Span {
         let ast = self.program.sources.ast(self.file)
         let text = self.program.sources.files()[self.file].text()
-        let item = ast.item_at(text, at) else panic("a body is in an item")
+        let item = ast.item_at(text, at) else { panic("a body is in an item") }
         ast.span(text, item)
     }
 
@@ -166,16 +167,14 @@ impl Rewrite {
                 for piece in &edit.pieces {
                     match piece {
                         .Text(text) => written.append(text.as_str()),
-                        .Kept(file:, at:) => {
-                            written.append(self.program.sources.files()[*file].slice(*at))
-                        },
+                        .Kept(file:, at:) =>
+                            written.append(self.program.sources.files()[*file].slice(*at)),
                         .Short(file:, name:, ..) => {
                             written.append(self.program.sources.files()[*file].slice(*name))
                             written.append(":")
                         },
-                        .Declares(name) | .Reads(name) => {
-                            written.append(self.names[name.index].as_str())
-                        },
+                        .Declares(name) | .Reads(name) =>
+                            written.append(self.names[name.index].as_str()),
                     }
                 }
                 done = edit.at.end()
@@ -185,6 +184,7 @@ impl Rewrite {
                 continue
             }
             written.append(&text[done..at.end()])
+            let written = bared(heap, written.move())
             let tree = Ast.parse(heap, written.as_str())
             if !tree.errors().is_empty() {
                 fail String.from(heap, "what is written would not be read as it is meant")
@@ -202,4 +202,46 @@ impl Rewrite {
         changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
         Ok(Finished(changes: changes.move(), standing: standing.move()))
     }
+}
+
+/// `text` with no braces around what is all that an arm does, as an action may leave one expression of several.
+fn bared(heap: Heap, text: String) -> String {
+    let tree = Ast.parse(heap, text.as_str())
+    let span_of = |token: TokenId| tree.tokens().span(text.as_str(), token)
+    let written = text.as_str()
+    // What goes, and what stands there then.
+    mut cuts = Vec<(at: Span, by: &Str, kept: Span)>.new(heap)
+    for node in tree.ids() {
+        let value = match tree.node(node) {
+            .Arm(value:, ..) => value,
+            _ => continue,
+        }
+        let held = tree.only_expression(value) else { continue }
+        let open = span_of(tree.first_token(value))
+        cuts.push((at: open, by: "", kept: Span.new(open.end(), open.end())))
+        // A comment after it is one on the arm, whose comma stands before that.
+        let close = span_of(tree.last_token(value))
+        let end = tree.span(written, held).end()
+        let after = tree.last_token(value).index() + 1
+        let rest = if tree.tokens().kind_at(after) == TokenKind.Comma {
+            span_of(TokenId.new(after)).end()
+        } else {
+            close.end()
+        }
+        cuts.push((at: Span.new(end, rest), by: ",", kept: Span.new(end, close.start())))
+    }
+    if cuts.is_empty() {
+        return text.move()
+    }
+    cuts.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+    mut out = String.new(heap)
+    mut done = 0_usize
+    for cut in &cuts {
+        out.append(&written[done..cut.at.start()])
+        out.append(cut.by)
+        out.append(&written[cut.kept.start()..cut.kept.end()])
+        done = cut.at.end()
+    }
+    out.append(&written[done..])
+    out
 }

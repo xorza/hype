@@ -64,9 +64,7 @@ local fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, call: Exp
             lowerer.operand_stack.truncate(mark)
             lowerer.builder.push(holds, Rvalue.Binary(op:, lhs:, rhs:), cond_node)
         },
-        .Lent(callee:, generics:) => {
-            call_item(lowerer, callee, generics, mark, holds, cond_node)
-        },
+        .Lent(callee:, generics:) => call_item(lowerer, callee, generics, mark, holds, cond_node),
     }
     let failed = lowerer.builder.block()
     let next = lowerer.builder.block()
@@ -159,9 +157,8 @@ fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Operand {
 fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option<Comparison> {
     let hir = lowerer.hir
     match hir.tables.exprs[cond] {
-        .Binary(op:, lhs:, rhs:) if op.is_comparison() => {
-            Some(Comparison(op:, sides: [lhs, rhs], by: Compared.Operator))
-        },
+        .Binary(op:, lhs:, rhs:) if op.is_comparison() =>
+            Some(Comparison(op:, sides: [lhs, rhs], by: Compared.Operator)),
         .Call(callee:, generics:, args:) => {
             let op = match operator_of(lowerer.program, callee)? {
                 .Binary(op) if op.is_comparison() => op,

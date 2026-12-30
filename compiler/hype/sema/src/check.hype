@@ -252,49 +252,24 @@ impl Checker {
             .Unit => constant(self, Value.Unit, self.unit, node),
             .StrLiteral(pieces) => string(self, pieces, node, expect),
             .Name => name(self, node, expect),
-            .Closure(asyncness:, capture:, params:, body:) => closure(
-                self,
-                node,
-                asyncness,
-                capture,
-                params,
-                body,
-                expect,
-            ),
+            .Closure(asyncness:, capture:, params:, body:) =>
+                closure(self, node, asyncness, capture, params, body, expect),
             .Block(statements) => block(self, statements, node, expect),
             .Unsafe(body) => unsafe_block(self, body, node, expect),
-            .With(effect_path: effect_def, value:, body:) => with_(
-                self,
-                effect_def,
-                value,
-                body,
-                node,
-                expect,
-            ),
-            .If(condition:, then:, otherwise:) => if_else(
-                self,
-                condition,
-                then,
-                otherwise,
-                node,
-                expect,
-            ),
+            .With(effect_path: effect_def, value:, body:) =>
+                with_(self, effect_def, value, body, node, expect),
+            .If(condition:, then:, otherwise:) =>
+                if_else(self, condition, then, otherwise, node, expect),
             .Comptime(inner) => if holds_items(self, inner) {
                 let at = self.names.at(node)
                 self.names.error(SemaError.Comptime(ComptimeError.ComptimeFields(at))).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
-                    .For(pattern:, iterable:, body:) => comptime_for(
-                        self,
-                        pattern,
-                        iterable,
-                        body,
-                        node,
-                    ),
-                    .Match(scrutinees:, arms:) => {
-                        comptime_match(self, scrutinees, arms, node, expect)
-                    },
+                    .For(pattern:, iterable:, body:) =>
+                        comptime_for(self, pattern, iterable, body, node),
+                    .Match(scrutinees:, arms:) =>
+                        comptime_match(self, scrutinees, arms, node, expect),
                     _ => comptime_if(self, inner, node, expect),
                 }
             },
@@ -325,9 +300,8 @@ impl Checker {
             .Return(value) => return_(self, value, node),
             .Unary(op:, operand:) => unary(self, op, operand, node, expect),
             .Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
-            .Range(start: Some(start), end: Some(end), limits:) => {
-                range_value(self, start, end, limits, node, expect)
-            },
+            .Range(start: Some(start), end: Some(end), limits:) =>
+                range_value(self, start, end, limits, node, expect),
             .Range(..) => panic("a range with no end is an index's, which reads it itself"),
             .Call(callee:, used_effects:, args:) => {
                 let called = call(self, callee, used_effects, args, node, expect)
@@ -339,9 +313,8 @@ impl Checker {
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Index(base:, index: at) => index(self, base, at, node),
             .Generic(base:, args:) => generic_value(self, base, args, node, expect),
-            .Match(scrutinees:, arms:) => {
-                match_(self, scrutinees, arms, ArmValues.Written, node, expect)
-            },
+            .Match(scrutinees:, arms:) =>
+                match_(self, scrutinees, arms, ArmValues.Written, node, expect),
             .Fail(value) => fail_(self, value, node),
             .Try(value) => try_(self, value, node),
             .Else(value:, otherwise:) => else_(self, value, otherwise, node),

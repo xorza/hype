@@ -174,7 +174,7 @@ impl Kept {
             },
             .Ref(mutability:, pointee:) => (reference: Some(mutability), pointee:),
             .Ptr(pointee:, ..) => (reference: None, pointee:),
-            .Fn(..) | .ExternFn(..) => { fail Unkept.Reference },
+            .Fn(..) | .ExternFn(..) => fail Unkept.Reference,
             // A number is its bytes, each of which the run wrote, and those of some types are not all a value.
             _ => {
                 match memory.bytes(at, count * size) {
@@ -198,7 +198,7 @@ impl Kept {
             },
         }
         let (elem:, count:) = match program.types[pointee] {
-            .Dyn(..) | .Fn(..) => { fail Unkept.Reference },
+            .Dyn(..) | .Fn(..) => fail Unkept.Reference,
             .StrTy | .Slice(..) => {
                 let len = at.moved(PAIR_SECOND)?
                 let count = memory.read(len, Scalar.Int(IntType.Usize).size())?
@@ -267,11 +267,11 @@ impl Kept {
             open.push((place:, link: link + 1))
             let to = match self.places.get(&links[link].to.start()) {
                 Some(to) => *to,
-                None => { continue },
+                None => continue,
             }
             match states[to] {
                 .New => open.push((place: to, link: 0)),
-                .Open => { fail Unkept.Reference },
+                .Open => fail Unkept.Reference,
                 .Done => { },
             }
         }

@@ -712,6 +712,10 @@ static Node *arm(Parser *p) {
     Node *guard = eat(p, T_IF) ? condition(p) : NULL;
     expect(p, T_FAT_ARROW);
     Node *value = action(p);
+    // Of a block that nothing closes it is not known what it holds.
+    if (value->last < p->sure_end && only_expression(value)) {
+        problem(p, value->first, ERR_BLOCK_AS_ARM);
+    }
     return MAKE(p, start, ARM, LIST_OF(PATTERNS, patterns), CHILD_OF(GUARD, guard),
                 CHILD_OF(VALUE, value));
 }

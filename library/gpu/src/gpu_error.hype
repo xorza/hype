@@ -82,9 +82,8 @@ impl Show for GpuError {
             .NoDevice => out.write(
                 "no GPU of this machine has all that is needed of Vulkan 1.4, or on a Mac Metal 4",
             ),
-            .CannotPresent(lacks) => out.write(
-                "the device cannot present to this surface: ${lacks}",
-            ),
+            .CannotPresent(lacks) =>
+                out.write("the device cannot present to this surface: ${lacks}"),
             .OutOfMemory => out.write("the memory for the GPU is full"),
             .Lost => out.write("the GPU was reset or taken away"),
             .SurfaceLost => out.write("the surface of the window is no more"),

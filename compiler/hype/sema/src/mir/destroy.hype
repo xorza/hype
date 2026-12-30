@@ -62,7 +62,7 @@ impl Destroyer {
             let block = BlockId.new(each)
             let (place:, next:, node:) = match destroyer.mir.blocks[block] {
                 Block(terminator: .Drop(place:, next:), node:, ..) => (place:, next:, node:),
-                _ => { continue },
+                _ => continue,
             }
             let ty = destroyer.mir.place_ty(destroyer.program, place)
             if may_destroy(destroyer.program, ty) {
@@ -96,19 +96,17 @@ impl Destroyer {
                     }
                 }
             },
-            .Tuple(..) | .Closure(..) => {
-                for field in (0..field_count(self.program, ty)).rev() {
-                    let part = field_ty(self.program, ty, field)
-                    if may_destroy(self.program, part) {
-                        let at = self.mir.project(heap, place, Projection.Field(field))
-                        next = self.end_part(heap, at, part, next, node)
-                    }
+            .Tuple(..) | .Closure(..) => for field in (0..field_count(self.program, ty)).rev() {
+                let part = field_ty(self.program, ty, field)
+                if may_destroy(self.program, part) {
+                    let at = self.mir.project(heap, place, Projection.Field(field))
+                    next = self.end_part(heap, at, part, next, node)
                 }
             },
             .ArrayTy(elem:, len:) => {
                 let len = match self.program.types.values[len] {
                     .Int(bits: len, ..) => len,
-                    _ => { panic("an array of a body that runs has a number of values") },
+                    _ => panic("an array of a body that runs has a number of values"),
                 }
                 if len > 0 {
                     let len = self.usize_ty(len)
@@ -140,7 +138,7 @@ impl Destroyer {
         }
         let def = match self.program.types[ty] {
             .Adt(def:, ..) => def,
-            _ => { return next },
+            _ => return next,
         }
         if !has_destructor(self.program, def) {
             return next

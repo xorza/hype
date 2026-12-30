@@ -99,14 +99,8 @@ impl<R: Copy> Goal<R> {
         for nth in 0..program.types.args[put].len() {
             let arg = program.types.args[put][nth]
             let regions = match program.types.args[declared.args][nth], arg {
-                .Ty(declared), .Ty(ty) => bound_regions(
-                    program,
-                    declared,
-                    ty,
-                    trait_ref,
-                    env,
-                    unnamed,
-                ),
+                .Ty(declared), .Ty(ty) =>
+                    bound_regions(program, declared, ty, trait_ref, env, unnamed),
                 _, _ => Vec.new(program.heap),
             }
             given.push(ArgRegions.new(program.heap, arg, regions.move()))
@@ -129,10 +123,8 @@ fn bound_regions<R: Copy>(
     declared_regions(program, declared, ty, |region, count| {
         match region {
             .Param(param) => regions.push_all(env[param].regions.as_slice()),
-            .Written(..) => {
-                for _ in 0..count {
-                    regions.push(unnamed(Unnamed.Any(trait_ref)))
-                }
+            .Written(..) => for _ in 0..count {
+                regions.push(unnamed(Unnamed.Any(trait_ref)))
             },
             .Assoc(declared:, ty:) => {
                 mut found = Vec<OfRegion<R>>.new(program.heap)
@@ -316,9 +308,8 @@ impl SameRegions {
 local fn made_by(program: &Program, statement: Statement) -> Option<Instance> {
     match statement {
         .Assign(value: .Aggregate(ty:, ..) | .Variant(ty:, ..), ..) => match program.types[ty] {
-            .Adt(def:, args:) if !program.defs.bounds[def].is_empty() => Some(
-                Instance(def:, args:),
-            ),
+            .Adt(def:, args:) if !program.defs.bounds[def].is_empty() =>
+                Some(Instance(def:, args:)),
             _ => None,
         },
         _ => None,
@@ -328,9 +319,8 @@ local fn made_by(program: &Program, statement: Statement) -> Option<Instance> {
 /// What a statement hides behind a `dyn` or a `fn`.
 local fn erased_by(program: &Program, mir: &Mir, statement: Statement) -> Option<Erased> {
     match statement {
-        .Assign(value: .Erase(operand: .Copy(place) | .Move(place), ty:), ..) => {
-            Some(Erased(from: program.pointee(mir.place_ty(program, place)), to: ty))
-        },
+        .Assign(value: .Erase(operand: .Copy(place) | .Move(place), ty:), ..) =>
+            Some(Erased(from: program.pointee(mir.place_ty(program, place)), to: ty)),
         _ => None,
     }
 }
@@ -581,7 +571,7 @@ impl Classes {
         let own = &goal.args[0]
         let ty = match own.arg {
             .Ty(ty) => ty,
-            _ => { panic("a trait's `Self` is a type") },
+            _ => panic("a trait's `Self` is a type"),
         }
         let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
         let trait_args = trait_arg_count(program, dyn_ty)
@@ -721,7 +711,7 @@ impl Classes {
                 let given = &args[nth]
                 let (declared:, ty:) = match program.types.args[header.args][nth], given.arg {
                     .Ty(declared), .Ty(ty) => (declared:, ty:),
-                    _, _ => { continue },
+                    _, _ => continue,
                 }
                 mut next = 0_usize
                 declared_regions(program, declared, ty, |region, count| {
@@ -729,10 +719,8 @@ impl Classes {
                     if region is .Param(param) {
                         let here = &given.regions[next..end]
                         match &env[param] {
-                            Some(first) => {
-                                for nth in 0..count {
-                                    self.join(first[nth], here[nth])
-                                }
+                            Some(first) => for nth in 0..count {
+                                self.join(first[nth], here[nth])
                             },
                             None => env[param] = Some(Vec.from_slice(program.heap, here)),
                         }

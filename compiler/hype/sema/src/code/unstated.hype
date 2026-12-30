@@ -63,9 +63,8 @@ impl Open {
         match ast.node(node) {
             .Int | .Float => self.number(node, node),
             // A sign is a part of the number.
-            .Unary(op: .Neg, operand:) if ast.node(operand) is .Int | .Float => {
-                self.number(operand, node)
-            },
+            .Unary(op: .Neg, operand:) if ast.node(operand) is .Int | .Float =>
+                self.number(operand, node),
             .Paren(value) |
             .Labeled(value:, ..) |
             .Unary(operand: value, ..) |
@@ -181,8 +180,8 @@ impl Open {
         mut said = Said.Type
         for node in nodes {
             match self.part(*node) {
-                .Place => { said = Said.Place },
-                .Nothing if said != Said.Place => { said = Said.Nothing },
+                .Place => said = Said.Place,
+                .Nothing if said != Said.Place => said = Said.Nothing,
                 _ => { },
             }
         }
@@ -212,8 +211,8 @@ impl Open {
         mut said = Said.NoValue
         for node in nodes {
             match self.part(*node) {
-                .Nothing => { said = Said.Nothing },
-                .Place if said != Said.Nothing => { said = Said.Place },
+                .Nothing => said = Said.Nothing,
+                .Place if said != Said.Nothing => said = Said.Place,
                 .Type => {
                     self.numbers.truncate(start)
                     return Said.Type

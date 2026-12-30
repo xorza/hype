@@ -65,7 +65,7 @@ src/main.hype:10:4: note: declared here
 fn of_linux() { }
    ^^^^^^^^
 src/main.hype:33:36: error: `of_tests` is there only where `test` holds, which is not known here
-    comptime match test { false => of_tests(), true => { comptime if test { of_tests() } } }
+    comptime match test { false => of_tests(), true => comptime if test { of_tests() } }
                                    ^^^^^^^^
 src/main.hype:37:4: note: declared here
 fn of_tests() { }

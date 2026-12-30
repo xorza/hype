@@ -169,7 +169,7 @@ impl Memory {
     /// What a pointer written as `word` points to.
     fn pointer_of(self: &Self, word: u64) -> Pointer {
         let identity = word >> 32
-        let base = *(self.named.get(&u32.from(identity)) else { &Base.Ended })
+        let base = *(self.named.get(&u32.from(identity)) else &Base.Ended)
         let life = match base {
             .Stack(_) | .Heap(_) => self.slot(base).life,
             .Ended => identity,
@@ -221,7 +221,7 @@ impl Memory {
         self.range(at, 0)?.drop()
         let id = match at.base {
             .Heap(id) => id,
-            _ => { fail Undefined.FreeMismatch },
+            _ => fail Undefined.FreeMismatch,
         }
         let block = &self.heap[id.index()].slot
         if at.offset != 0 || block.size != layout.size || block.align != layout.align {
@@ -540,9 +540,8 @@ impl Memory {
         variant: usize,
     ) -> Result<(), Undefined> {
         match tag.value(variant) {
-            Some(TagValue(offset:, scalar:, number:)) => {
-                self.write(at.moved(offset)?, scalar.size(), number)
-            },
+            Some(TagValue(offset:, scalar:, number:)) =>
+                self.write(at.moved(offset)?, scalar.size(), number),
             None => Ok(()),
         }
     }

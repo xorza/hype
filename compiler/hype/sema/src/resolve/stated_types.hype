@@ -148,7 +148,7 @@ local fn stated_types(
         }
         let (name:, value:) = match resolver.node(arg) {
             .StatedType(name:, value:) => (name:, value:),
-            _ => { continue },
+            _ => continue,
         }
         let ty = ty_behind(resolver, value, audience, Behind.Mark)
         let item = item_named(resolver, def, name) catch reported {

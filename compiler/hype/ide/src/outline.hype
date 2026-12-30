@@ -66,32 +66,21 @@ impl Outline {
         let ast = self.ast
         match ast.node(id) {
             .Fn(docs:, name:, ..) => self.named(id, docs, name, function, None),
-            .Test(docs:, name:, ..) => { self.named(id, docs, name, SymbolKind.Function, None) },
-            .Struct(docs:, name:, members:, ..) => {
-                self.named(id, docs, name, SymbolKind.Struct, Some(members))
-            },
-            .Enum(docs:, name:, variants:, ..) => {
-                self.named(id, docs, name, SymbolKind.Enum, Some(variants))
-            },
+            .Test(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Function, None),
+            .Struct(docs:, name:, members:, ..) =>
+                self.named(id, docs, name, SymbolKind.Struct, Some(members)),
+            .Enum(docs:, name:, variants:, ..) =>
+                self.named(id, docs, name, SymbolKind.Enum, Some(variants)),
             .Variant(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variant, None),
-            .FieldDecl(docs:, name:, ..) if !self.is_missing(name) => {
-                self.named(id, docs, ast.first_token(name), SymbolKind.Field, None)
-            },
-            .Trait(docs:, name:, items:, ..) => {
-                self.named(id, docs, name, SymbolKind.Trait, Some(items))
-            },
-            .Effect(docs:, name:, items:, ..) => {
-                self.named(id, docs, name, SymbolKind.Effect, Some(items))
-            },
-            .AssocType(docs:, name:, ..) => {
-                self.named(id, docs, name, SymbolKind.AssocType, None)
-            },
-            .ComptimeLet(docs:, name:, ..) => {
-                self.named(id, docs, name, SymbolKind.Constant, None)
-            },
-            .ExternLet(docs:, name:, ..) => {
-                self.named(id, docs, name, SymbolKind.Variable, None)
-            },
+            .FieldDecl(docs:, name:, ..) if !self.is_missing(name) =>
+                self.named(id, docs, ast.first_token(name), SymbolKind.Field, None),
+            .Trait(docs:, name:, items:, ..) =>
+                self.named(id, docs, name, SymbolKind.Trait, Some(items)),
+            .Effect(docs:, name:, items:, ..) =>
+                self.named(id, docs, name, SymbolKind.Effect, Some(items)),
+            .AssocType(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.AssocType, None),
+            .ComptimeLet(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Constant, None),
+            .ExternLet(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variable, None),
             .Labeled(name:, ..) => self.named(id, NO_NODES, name, SymbolKind.Entry, None),
             .Impl(docs:, implemented:, ty:, items:, ..) if !self.is_missing(ty) => {
                 mut name = String.from(self.heap, "impl ")

@@ -98,12 +98,10 @@ impl Source {
         match self {
             .Stick(axis:, least:, most:) => tilt(raw, axis, least, most),
             .Turned(axis:, least:, most:) => 0.0 - tilt(raw, axis, least, most),
-            .Trigger(axis:, least:, most:) => {
-                part(
-                    i64.from(raw.axes[usize.from(axis)]) - i64.from(least),
-                    i64.from(most) - i64.from(least),
-                )
-            },
+            .Trigger(axis:, least:, most:) => part(
+                i64.from(raw.axes[usize.from(axis)]) - i64.from(least),
+                i64.from(most) - i64.from(least),
+            ),
             _ => if self.is_down(raw) { 1.0 } else { 0.0 },
         }
     }

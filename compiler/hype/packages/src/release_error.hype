@@ -64,14 +64,11 @@ impl Show for ReleaseError {
             } else {
                 out.write("has no package in the folder `${Untrusted.of(folder)}`")
             },
-            .FileName(path) => {
-                out.write(
-                    "holds the file `${Untrusted.of(path)}`, a name that not every system can have beside the others",
-                )
-            },
-            .NameNotText(shown) => out.write(
-                "holds the file `${Untrusted.of(shown)}`, whose name is not UTF-8",
+            .FileName(path) => out.write(
+                "holds the file `${Untrusted.of(path)}`, a name that not every system can have beside the others",
             ),
+            .NameNotText(shown) =>
+                out.write("holds the file `${Untrusted.of(shown)}`, whose name is not UTF-8"),
             .TooLarge => out.write("holds more than 64 MiB of `.hype` and `.hon` files"),
             .TooManyNames => out.write("has more files or tags than `git` lists in 64 MiB"),
             .NotKept => out.write("is not fetched: `hype check` fetches it"),

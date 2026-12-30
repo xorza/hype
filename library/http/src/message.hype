@@ -154,7 +154,7 @@ pub fn host_of(
             fail Malformed.BadHost
         }
     }
-    let host = named else { said else { return Ok(None) } }
+    let host = named else said else { return Ok(None) }
     if !is_host(host) {
         fail Malformed.BadHost
     }

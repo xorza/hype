@@ -136,7 +136,7 @@ fn give_needs(
                 .Folder(node) => *node,
                 .Name(name) => match chosen.names.get(name) {
                     Some(taken) => node_of(*taken),
-                    None => { panic("each name asked for has a package") },
+                    None => panic("each name asked for has a package"),
                 },
             })
         }
@@ -226,10 +226,8 @@ fn named_repositories(
 fn held<T>(heap: Heap, root: &Str, said: Result<T, Conflict>) -> Result<T, LoadError> {
     match said.move() {
         Ok(given) => Ok(given.move()),
-        Err(conflict) => fail LoadError.Conflict(
-            root: String.from(heap, root),
-            conflict: conflict.move(),
-        ),
+        Err(conflict) =>
+            fail LoadError.Conflict(root: String.from(heap, root), conflict: conflict.move()),
     }
 }
 

@@ -242,9 +242,8 @@ impl Show for CppName {
             .Unit => out.put("tuple$<>"),
             .NeverTy => out.put("never$"),
             .StrTy => out.put("str$"),
-            .ArrayTy(elem:, len:) => {
-                out.write("array$<${self.of(elem)},${value_text(program, len)}>")
-            },
+            .ArrayTy(elem:, len:) =>
+                out.write("array$<${self.of(elem)},${value_text(program, len)}>"),
             .Slice(elem) => {
                 out.put("slice$<")
                 self.of(elem).end(out)
@@ -296,9 +295,8 @@ impl Show for CppName {
                 }
                 out.put(" >")
             },
-            .Param(_) | .Assoc(_) | .Infer(_) | .Error => {
-                panic("what a program holds is of a known type")
-            },
+            .Param(_) | .Assoc(_) | .Infer(_) | .Error =>
+                panic("what a program holds is of a known type"),
         }
     }
 }

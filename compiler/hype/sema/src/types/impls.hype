@@ -119,7 +119,7 @@ fn match_args(
 fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option<Arg>]) -> bool {
     match pattern, target {
         .Ty(pattern), .Ty(target) => match_ty(program, pattern, target, bindings),
-        .Value(pattern), .Value(target) => { match_value(program, pattern, target, bindings) },
+        .Value(pattern), .Value(target) => match_value(program, pattern, target, bindings),
         _, _ => false,
     }
 }
@@ -169,17 +169,15 @@ local fn match_ty(
         .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => def ==
             to &&
             match_args(program, &program.types.args[args], &program.types.args[to_args], bindings),
-        .Dyn(dyn_ty), .Dyn(to) => {
-            dyn_ty.def == to.def &&
-                dyn_ty.stated == to.stated &&
-                dyn_ty.threads == to.threads &&
-                match_args(
-                    program,
-                    &program.types.args[dyn_ty.args],
-                    &program.types.args[to.args],
-                    bindings,
-                )
-        },
+        .Dyn(dyn_ty), .Dyn(to) => dyn_ty.def == to.def &&
+            dyn_ty.stated == to.stated &&
+            dyn_ty.threads == to.threads &&
+            match_args(
+                program,
+                &program.types.args[dyn_ty.args],
+                &program.types.args[to.args],
+                bindings,
+            ),
         .Fn(declared), .Fn(fn_ty) => {
             let count = program.types.lists[declared.params].len()
             declared.head == fn_ty.head &&
@@ -209,12 +207,10 @@ local fn match_ty(
                 }) &&
                 match_ty(program, ret, to_ret, bindings)
         },
-        .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) => mutability ==
-            to &&
-            match_ty(program, pointee, to_pointee, bindings),
-        .Ptr(mutability:, pointee:), .Ptr(mutability: to, pointee: to_pointee) => mutability ==
-            to &&
-            match_ty(program, pointee, to_pointee, bindings),
+        .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) =>
+            mutability == to && match_ty(program, pointee, to_pointee, bindings),
+        .Ptr(mutability:, pointee:), .Ptr(mutability: to, pointee: to_pointee) =>
+            mutability == to && match_ty(program, pointee, to_pointee, bindings),
         .Tuple(fields), .Tuple(to) => {
             let fields = &program.types.tuples[fields]
             let to = &program.types.tuples[to]
@@ -225,13 +221,8 @@ local fn match_ty(
                     field.name == to.name && match_ty(program, field.ty, to.ty, bindings)
                 })
         },
-        .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) => match_ty(
-            program,
-            elem,
-            to,
-            bindings,
-        ) &&
-            match_value(program, len, to_len, bindings),
+        .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) =>
+            match_ty(program, elem, to, bindings) && match_value(program, len, to_len, bindings),
         .Slice(elem), .Slice(to) => match_ty(program, elem, to, bindings),
         _, _ => pattern == target,
     }

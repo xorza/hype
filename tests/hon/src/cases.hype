@@ -83,7 +83,7 @@ fn is_value<T: Decode + Encode + Eq + Show>(heap: Heap, name: &Str, text: &Str, 
 test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
     for name in names(heap, "valid") {
         let text = text_of(heap, "valid", name.as_str())
-        let stem = name.as_str().strip_suffix(".hon") else panic("it ends so")
+        let stem = name.as_str().strip_suffix(".hon") else { panic("it ends so") }
         let beside = String.from(heap, "${stem}.json")
         let expected = text_of(heap, "valid", beside.as_str())
         if text.as_str().contains("Save(") {
@@ -96,8 +96,8 @@ test "each valid file is the value beside it" fn{Fs}(heap: Heap) {
 
 /// `text` is refused, at the line that its first comment names.
 fn is_refused<T: Decode>(heap: Heap, name: &Str, text: &Str) {
-    let (after: head, ..) = text.split_once("// wrong at ") else panic("${name} says no line")
-    let (before: line, ..) = head.split_once(":") else panic("${name} says no line")
+    let (after: head, ..) = text.split_once("// wrong at ") else { panic("${name} says no line") }
+    let (before: line, ..) = head.split_once(":") else { panic("${name} says no line") }
     let line = usize.parse(line) catch _ { panic("${name} says no line") }
     let read: Result<T, ReadError> = hon.read(heap, text)
     let error = match read.move() {

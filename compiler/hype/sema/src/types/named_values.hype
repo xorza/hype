@@ -81,7 +81,7 @@ pub fn compute_named(program: &mut Program, place: ValuePlace) -> Result<(), Rep
     let ValuePlace(value: named, nth:) = place
     let (def:, ty:) = match program.types.values[named] {
         .Named(def:, ty:, ..) => (def:, ty:),
-        _ => { panic("a value that is named is kept as its name") },
+        _ => panic("a value that is named is kept as its name"),
     }
     let at = location_named(program, named, nth)
     if computed_arg(program, def_named(def), ty, at)? is Some(_) {
@@ -223,7 +223,7 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
         let file = program.def_file(def)
         let node = match program.sources.ast(file).node(field.node) {
             .FieldDecl(ty:, ..) => ty,
-            _ => { panic("a field's node is its declaration") },
+            _ => panic("a field's node is its declaration"),
         }
         let within = program.node_location(file, node)
         if is_wrong {

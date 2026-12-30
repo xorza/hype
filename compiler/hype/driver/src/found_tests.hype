@@ -302,7 +302,7 @@ impl FoundTests {
             }
             let checked = match &mut self.stage {
                 .Checked(checked) => checked,
-                _ => { panic("it is checked") },
+                _ => panic("it is checked"),
             }
             let root = self.of[nth].root
             let tests = checked.session.program.tests(checked.roots[root]) else {
@@ -363,7 +363,7 @@ impl FoundTests {
         match &self.stage {
             .Read(packages:, ..) => &packages.keys,
             .Checked(checked) => &checked.keys,
-            .Wrong => { panic("a command ends with what is wrong") },
+            .Wrong => panic("a command ends with what is wrong"),
         }
     }
 }

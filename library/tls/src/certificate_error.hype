@@ -63,9 +63,8 @@ impl CertificateError {
 
             .InvalidSignatureForPublicKey => CertificateError.BadSignature,
             .UnsupportedSignatureAlgorithm => CertificateError.UnsupportedSignatureAlgorithm,
-            .UnsupportedSignatureAlgorithmForPublicKey => {
-                CertificateError.UnsupportedSignatureAlgorithmForPublicKey
-            },
+            .UnsupportedSignatureAlgorithmForPublicKey =>
+                CertificateError.UnsupportedSignatureAlgorithmForPublicKey,
 
             .RequiredEkuNotFound => CertificateError.InvalidPurpose,
 
@@ -80,20 +79,16 @@ impl Show for CertificateError {
             .BadEncoding => out.put("the certificate is not correctly encoded"),
             .Expired(None) => out.put("the certificate has expired"),
             .Expired(Some(not_after)) => out.write("the certificate expired at ${not_after}"),
-            .NotValidYet(not_before) => {
-                out.write("the certificate is not valid before ${not_before}")
-            },
+            .NotValidYet(not_before) =>
+                out.write("the certificate is not valid before ${not_before}"),
             .Revoked => out.put("the certificate is revoked"),
             .UnknownIssuer => out.put("the certificate is of no authority that is trusted"),
             .BadSignature => out.put("the certificate is not signed by its issuer"),
-            .UnsupportedSignatureAlgorithm => {
-                out.put("the certificate is signed by an algorithm that is not taken")
-            },
-            .UnsupportedSignatureAlgorithmForPublicKey => {
-                out.put(
-                    "the certificate is signed by an algorithm that its issuer's key is not for",
-                )
-            },
+            .UnsupportedSignatureAlgorithm =>
+                out.put("the certificate is signed by an algorithm that is not taken"),
+            .UnsupportedSignatureAlgorithmForPublicKey => out.put(
+                "the certificate is signed by an algorithm that its issuer's key is not for",
+            ),
             .NotValidForName => out.put("the certificate is not for this name"),
             .InvalidPurpose => out.put("the certificate is for another purpose"),
             .Other(error) => out.write("the certificate is refused: ${error}"),

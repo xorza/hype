@@ -35,14 +35,9 @@ impl Operators {
             let block = BlockId.new(each)
             let written = &operators.mir.blocks[block]
             let (def:, generics:, args:, dest:, next:) = match written.terminator {
-                .Call(callee: .Item(def:, args: generics), args:, dest:, next:) => (
-                    def:,
-                    generics:,
-                    args:,
-                    dest:,
-                    next:,
-                ),
-                _ => { continue },
+                .Call(callee: .Item(def:, args: generics), args:, dest:, next:) =>
+                    (def:, generics:, args:, dest:, next:),
+                _ => continue,
             }
             let node = written.node
             let called = Instance(def:, args: generics)
@@ -112,9 +107,7 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => {
-                panic("it is no binary operator")
-            },
+            .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => panic("it is no binary operator"),
         }
     }
 

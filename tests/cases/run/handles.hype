@@ -236,9 +236,8 @@ fn children{Out}() -> Result<(), IoError> {
     }
     with Processes = Scripted(status: 5, waited: &waited, stopped: &stopped) {
         match started().stop{Processes}() {
-            Err(.NotKilled(child:, why:)) => Out.print(
-                "${why}, ${child.move().wait{Processes}()?}",
-            ),
+            Err(.NotKilled(child:, why:)) =>
+                Out.print("${why}, ${child.move().wait{Processes}()?}"),
             Ok(_) | Err(.Lost(_)) => panic("it may not be killed"),
         }
     }

@@ -34,9 +34,7 @@ pub enum Undefined {
 impl Show for Undefined {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match self {
-            .OutOfBounds => {
-                "a value is read or written past its end, or a pointer moved past it"
-            },
+            .OutOfBounds => "a value is read or written past its end, or a pointer moved past it",
             .Dead => "a reference or a pointer is used after what it refers to ended",
             .ReadOnly => "the program's data, which never changes, is written to",
             .Unset => "a byte that was never written is read",
@@ -44,12 +42,10 @@ impl Show for Undefined {
             .NoPointer => "bytes that hold no pointer are used as one",
             .PointerRead => "the bytes of a pointer are read as a number",
             .Invalid => "a value is read that its type does not have",
-            .FreeMismatch => {
-                "memory is freed that the heap did not give, or with another size or alignment than it was asked"
-            },
-            .Apart => {
-                "the distance of two pointers is asked that do not point into one value a whole number of values apart"
-            },
+            .FreeMismatch =>
+                "memory is freed that the heap did not give, or with another size or alignment than it was asked",
+            .Apart =>
+                "the distance of two pointers is asked that do not point into one value a whole number of values apart",
             .Overlap => "bytes are copied to a place that shares some with where they are",
             .Relocked => "a lock is taken again inside itself, which would wait for ever",
             .NotLocked => "a lock is given up that is not held",

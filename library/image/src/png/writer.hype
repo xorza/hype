@@ -57,18 +57,11 @@ fn put_color(heap: Heap, file: &mut Vec<u8>, color: &Color) {
             data.push_all(Format.Zlib.pack(heap, icc.as_slice(), Effort.Default).as_slice())
             put_chunk(file, "iCCP", data.as_slice())
         },
-        .Coded(cicp) => {
-            put_chunk(
-                file,
-                "cICP",
-                &[
-                    cicp.primaries,
-                    cicp.transfer,
-                    cicp.matrix,
-                    if cicp.is_full_range { 1 } else { 0 },
-                ],
-            )
-        },
+        .Coded(cicp) => put_chunk(
+            file,
+            "cICP",
+            &[cicp.primaries, cicp.transfer, cicp.matrix, if cicp.is_full_range { 1 } else { 0 }],
+        ),
     }
 }
 
@@ -90,13 +83,13 @@ fn filtered(heap: Heap, image: &Image, effort: Effort) -> Vec<u8> {
         let bytes = &mut row.as_mut_slice()[BEFORE..BEFORE + row_len]
         match image.samples() {
             .Bits8(samples) => bytes.copy_from(&samples.as_slice()[y * count..(y + 1) * count]),
-            .Bits16(samples) => {
-                for (at:, item: sample) in (&samples.as_slice()[y * count..(y + 1) * count])
-                    .iter()
-                    .enumerate() {
-                    bytes[at * 2] = u8.wrapping_from(*sample >> 8)
-                    bytes[at * 2 + 1] = u8.wrapping_from(*sample)
-                }
+            .Bits16(samples) => for (at:, item: sample) in (&samples.as_slice()[
+                y * count..(y + 1) * count
+            ])
+                .iter()
+                .enumerate() {
+                bytes[at * 2] = u8.wrapping_from(*sample >> 8)
+                bytes[at * 2 + 1] = u8.wrapping_from(*sample)
             },
         }
         mut best = FAST

@@ -121,9 +121,7 @@ local fn reference(
     let place = match hint {
         // What an array refers to is taken where a slice is stated: the values' type
         // goes to the array, and the reference is held to the slice.
-        .Ty(pointee) if checker.kind(pointee) is .Slice(..) => {
-            checker.infer_expr(operand, hint)
-        },
+        .Ty(pointee) if checker.kind(pointee) is .Slice(..) => checker.infer_expr(operand, hint),
         _ => place(checker, operand, hint),
     }
     if mutability == Mutability.Mutable {
@@ -190,7 +188,7 @@ local fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
         let ty = checker.ty(expr)
         let pointee = match checker.kind(ty) {
             .Ref(pointee:, ..) => pointee,
-            _ => { return expr },
+            _ => return expr,
         }
         expr = checker.push(Expr.Deref(expr), pointee, checker.node(expr))
     }
@@ -204,7 +202,7 @@ local struct Boxed { pub value: TyId, pub alloc: TyId }
 local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
     let (def:, args:) = match checker.kind(ty) {
         .Adt(def:, args:) => (def:, args:),
-        _ => { return None },
+        _ => return None,
     }
     let args = &checker.names.program.types.args[args]
     if args.len() != 2 || checker.names.program.lang.get(LangItem.Box) != Some(def) {
@@ -226,7 +224,7 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Option<ExprId> {
     boxed(checker, ty)?.drop()
     let args = match checker.kind(ty) {
         .Adt(args:, ..) => args,
-        _ => { panic("a `Box` is a struct") },
+        _ => panic("a `Box` is a struct"),
     }
     let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])
     let place = through_references(checker, expr)
@@ -264,7 +262,7 @@ local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<
     let ty = behind_references(checker, ty)
     let (def:, args:) = match checker.kind(ty) {
         .Adt(def:, args:) => (def:, args:),
-        _ => { return None },
+        _ => return None,
     }
     let is_struct = checker.names.program.defs[def].kind == DefKind.Struct
     if !is_struct ||
@@ -274,7 +272,7 @@ local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<
     let of = struct_fields(checker, def, args, checker.node(base)) catch _ { return None }
     let (def:, args:) = match of {
         .Struct(def:, args:) => (def:, args:),
-        _ => { panic("a struct's fields are a struct's") },
+        _ => panic("a struct's fields are a struct's"),
     }
     let name = checker.field_name(name)
     let field = *checker.names.program.adts.field_indices.get(&MemberKey(def:, name: name.symbol))?
@@ -284,9 +282,8 @@ local fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option<
     ty = resolved(checker, ty)
     loop {
         ty = match checker.kind(ty) {
-            .Fn(..) | .ExternFn(..) | .Closure(..) => {
-                return Some(field_of(checker, base, name, checker.node(base)))
-            },
+            .Fn(..) | .ExternFn(..) | .Closure(..) =>
+                return Some(field_of(checker, base, name, checker.node(base))),
             .Ref(pointee:, ..) => pointee,
             _ => boxed(checker, ty)?.value,
         }
@@ -321,7 +318,7 @@ fn changeable_from(
     mut changed: Option<BindingId> = None
     while changed is None {
         match checker.body.hir.exprs[expr] {
-            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
+            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => expr = base,
             .Deref(reference) => {
                 if lent_mut(checker, reference) is Some((place: base, of:)) {
                     // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
@@ -347,18 +344,16 @@ fn changeable_from(
                 if mutability == Mutability.Shared {
                     let named = match checker.body.hir.exprs[reference] {
                         .Call(callee:, ..) if checker.names.program.defs[callee].kind ==
-                                DefKind.ExternLet => { Some(callee) },
+                                DefKind.ExternLet => Some(callee),
                         _ => None,
                     }
                     checker.names
                         .error(match change {
-                            .Assign | .Borrow if named is Some(declared) => {
-                                SemaError.Place(PlaceError.LibraryLet(at:, declared:))
-                            },
+                            .Assign | .Borrow if named is Some(declared) =>
+                                SemaError.Place(PlaceError.LibraryLet(at:, declared:)),
                             .Run => SemaError.Place(PlaceError.RunBehindShared(at)),
-                            .Assign | .Borrow => SemaError.Place(
-                                PlaceError.BehindShared(through:, at:),
-                            ),
+                            .Assign | .Borrow =>
+                                SemaError.Place(PlaceError.BehindShared(through:, at:)),
                         })
                         .drop()
                     return
@@ -501,9 +496,8 @@ local fn field_of(
     let base = through_references(checker, base)
     let ty = known(checker, checker.body.hir.tys[base], checker.node(base))
     let of = match checker.kind(ty) {
-        .Adt(def:, args:) if checker.names.program.defs[def].kind == DefKind.Struct => {
-            struct_fields(checker, def, args, node) catch _ { return checker.error_expr(node) }
-        },
+        .Adt(def:, args:) if checker.names.program.defs[def].kind == DefKind.Struct =>
+            struct_fields(checker, def, args, node) catch _ { return checker.error_expr(node) },
         .Tuple(..) => FieldsOf.Tuple(ty),
         .Error => return checker.error_expr(node),
         _ => {

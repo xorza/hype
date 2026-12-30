@@ -54,7 +54,7 @@ local fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option<LendingCall> {
     let args = lowerer.hir.tables.lists.get(args)
     let from = match lowerer.hir.tables.exprs[args[0]] {
         .Ref(place:, ..) => place,
-        _ => { panic("what is indexed, or the `Box`, is lent to the call") },
+        _ => panic("what is indexed, or the `Box`, is lent to the call"),
     }
     Some(
         LendingCall(

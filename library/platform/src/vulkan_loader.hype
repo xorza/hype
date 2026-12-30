@@ -36,9 +36,8 @@ impl Loader {
     /// Runs what the drivers of the machine do as they are loaded.
     export unsafe fn open() -> Result<Loader, LoadError> {
         let found = comptime match target.os {
-            .Linux => unsafe {
-                dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0")
-            },
+            .Linux =>
+                unsafe { dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0") },
             .Macos => fail LoadError.NotSupported,
             .Windows => unsafe { system_library.find("vulkan-1.dll\0", "vkGetInstanceProcAddr\0") },
         }

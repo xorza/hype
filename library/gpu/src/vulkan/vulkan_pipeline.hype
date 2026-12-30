@@ -18,12 +18,8 @@ pub unsafe fn new_draw_pipeline(
 ) -> Result<VkPipeline, GpuError> {
     // The one that has a task runs it first. The others leave its place, the last, unused.
     let (shader:, kind:, topology:, task:) = match options.geometry {
-        .Vertices(shader:, topology:) => (
-            shader:,
-            kind: vulkan.VK_SHADER_STAGE_VERTEX_BIT,
-            topology:,
-            task: None,
-        ),
+        .Vertices(shader:, topology:) =>
+            (shader:, kind: vulkan.VK_SHADER_STAGE_VERTEX_BIT, topology:, task: None),
         // The driver reads no topology of it.
         .Meshes(shader:, task:) => (
             shader:,

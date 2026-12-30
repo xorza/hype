@@ -47,32 +47,26 @@ impl Show for Flaw {
                 "`${short}` of `${field}` is not one letter of `a` to `z` or `A` to `Z`, but for `h`",
             ),
             .SameLetter(field:, other:) => out.write("`${other}` and `${field}` have one letter"),
-            .PlaceWithLetter(field) => out.write(
-                "`${field}` is told by its place, and has no letter",
-            ),
-            .PlaceOfNoValue(field) => out.write(
-                "`${field}` is told by its place, and a `bool` by its name",
-            ),
+            .PlaceWithLetter(field) =>
+                out.write("`${field}` is told by its place, and has no letter"),
+            .PlaceOfNoValue(field) =>
+                out.write("`${field}` is told by its place, and a `bool` by its name"),
             .PlaceAndRest(field) => out.write("`${field}` is a `Place` or a `Rest`"),
-            .AfterAll(field) => out.write(
-                "nothing is left for `${field}`, as the place before it takes all",
-            ),
-            .RequiredAfterOptional(field) => out.write(
-                "`${field}` has to be given, and the place before it may be left out",
-            ),
+            .AfterAll(field) =>
+                out.write("nothing is left for `${field}`, as the place before it takes all"),
+            .RequiredAfterOptional(field) =>
+                out.write("`${field}` has to be given, and the place before it may be left out"),
             .OneRest(field) => out.write("`${field}` is a second `Rest`"),
             .NoVec(field) => out.write("`${field}` is a `Rest` and no `Vec`"),
             .AlwaysTrue(field) => out.write("`${field}` is `true` whether it is given or not"),
             .OneSub(field) => out.write("`${field}` is a second `Sub`"),
-            .PlaceBesideSub => out.put(
-                "a struct with a `Sub` has no `Place`, as a word would be either",
-            ),
+            .PlaceBesideSub =>
+                out.put("a struct with a `Sub` has no `Place`, as a word would be either"),
             .RestBesideSub => out.put(
                 "a struct with a `Sub` has no `Rest`, as what follows `--` is the command's",
             ),
-            .NoStruct(command) => out.write(
-                "`${command}` holds more than one struct, that of its arguments",
-            ),
+            .NoStruct(command) =>
+                out.write("`${command}` holds more than one struct, that of its arguments"),
         }
     }
 }

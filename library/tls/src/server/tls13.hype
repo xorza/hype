@@ -481,10 +481,9 @@ impl ExpectCertificate {
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (certp:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .CertificateTls13(certp), encoded:) => {
-                (certp: certp.move(), encoded:)
-            },
-            _ => { fail unexpected },
+            .Handshake(parsed: .CertificateTls13(certp), encoded:) =>
+                (certp: certp.move(), encoded:),
+            _ => fail unexpected,
         }
         hs.transcript.add(encoded)
 
@@ -530,7 +529,7 @@ impl ExpectCertificateVerify {
         mut hs = hs.move()
         let (sig:, encoded:) = match &m.payload {
             .Handshake(parsed: .CertificateVerify(sig), encoded:) => (sig:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         let message = construct_client_verify_message(&hs.transcript.current_hash())
         verify_tls13_signature(
@@ -557,7 +556,7 @@ impl ExpectFinished {
         mut transcript = transcript.move()
         let (finished:, encoded:) = match &m.payload {
             .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
 
         let handshake_hash = transcript.current_hash()

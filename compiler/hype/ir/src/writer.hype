@@ -221,13 +221,11 @@ impl Writer {
     /// Adds an instruction as it is.
     pub fn append(self: &mut Self, op: Op, class: Class) -> ValueId {
         match op {
-            .Store(access:, to:, ..) => { self.write(Some(Written(to:, size: access.bytes()))) },
-            .Copy(to:, size:, ..) => {
-                self.write(Some(Written(to: self.address(Address.of(to)), size:)))
-            },
-            .Fresh(at:, size:) => {
-                self.write(Some(Written(to: self.address(Address.of(at)), size:)))
-            },
+            .Store(access:, to:, ..) => self.write(Some(Written(to:, size: access.bytes()))),
+            .Copy(to:, size:, ..) =>
+                self.write(Some(Written(to: self.address(Address.of(to)), size:))),
+            .Fresh(at:, size:) =>
+                self.write(Some(Written(to: self.address(Address.of(at)), size:))),
             // What another thread did before is seen after an atomic operation.
             .Hidden(..) |
             .EvenTiming(..) |
@@ -288,7 +286,7 @@ impl Writer {
             }
         }
         match op {
-            .Int(op: .BitOr, lhs:, rhs:, ..) => {
+            .Int(op: .BitOr, lhs:, rhs:, ..) =>
                 if JoinedLoad.of(&self.out, &self.memory, lhs, rhs) is Some(joined) {
                     let JoinedLoad(access:, from:, is_turned:) = joined.move()
                     let load = self.push(Op.Load(access:, from:), Class.Word)
@@ -299,22 +297,19 @@ impl Writer {
                         Op.SwapBytes(width: SwapWidth.of(access), value: load),
                         Class.Word,
                     )
-                }
-            },
+                },
             // Its check is one by itself, as what is known may say that it holds, and the product is a shift by some numbers.
-            .Int(op: .Mul, ty:, lhs:, rhs:) if !ty.is_signed() => {
+            .Int(op: .Mul, ty:, lhs:, rhs:) if !ty.is_signed() =>
                 if simplify.constant(&self.out, rhs) is Some(by) && by > 0 {
                     let last = self.constant(simplify.largest_word(ty) / by, Class.Word)
                     self.check(Test(cond: Cond.BelowEq, lhs:, rhs: last), PanicKind.Overflow)
                     return self.push(Op.Int(op: BinOp.MulWrapping, ty:, lhs:, rhs:), class)
-                }
-            },
-            .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if !ty.is_signed() => {
-                // By a power of two it is a shift or a mask by now, and by zero it is not reached.
+                },
+            // By a power of two it is a shift or a mask by now, and by zero it is not reached.
+            .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if !ty.is_signed() =>
                 if simplify.constant(&self.out, rhs) is Some(by) && by.count_ones() > 1 {
                     return self.divided(lhs, by, op)
-                }
-            },
+                },
             // One that panics did so before.
             .Int(..) |
             .Float(..) |
@@ -540,22 +535,19 @@ impl Writer {
         let (op:, ty:, lhs:, rhs:) = match op {
             .Int(op:, ty:, lhs:, rhs:) if !ty.is_signed() => (op:, ty:, lhs:, rhs:),
             .Extend(ty:, value:) if self.bounds.of(&self.out, value).most <=
-                    simplify.largest_positive(ty) => { return Simpler.Value(value) },
+                    simplify.largest_positive(ty) => return Simpler.Value(value),
             _ => return simpler,
         }
         // A check for an overflow goes where what is known says that there is none.
         let unchecked = match op {
             .Add if self.bounds.sum_fits(&self.out, ty, lhs, rhs) => BinOp.AddWrapping,
-            .Sub if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(false) => {
-                BinOp.SubWrapping
-            },
+            .Sub if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(false) =>
+                BinOp.SubWrapping,
             .Mul if self.bounds.product_fits(&self.out, ty, lhs, rhs) => BinOp.MulWrapping,
-            .Div if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) => {
-                return Simpler.Const(0)
-            },
-            .Rem if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) => {
-                return Simpler.Value(lhs)
-            },
+            .Div if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) =>
+                return Simpler.Const(0),
+            .Rem if self.decided(Test(cond: Cond.Below, lhs:, rhs:)) is .Always(true) =>
+                return Simpler.Value(lhs),
             _ => return simpler,
         }
         Simpler.Op(Op.Int(op: unchecked, ty:, lhs:, rhs:))

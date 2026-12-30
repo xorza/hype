@@ -208,8 +208,8 @@ impl Checked {
                     match self.blocks_of[value.index()] {
                         None => false,
                         // A step may have given it parameters since.
-                        Some(of) if of == block => value.index() < at ||
-                            self.function.insts[*value].op is .Param,
+                        Some(of) if of == block =>
+                            value.index() < at || self.function.insts[*value].op is .Param,
                         Some(of) => self.dominators.is_dominated(block, of),
                     })
             if !is_given {
@@ -268,9 +268,7 @@ impl Checked {
                 return Ok(())
             },
             .Vector(op: .AesRound | .AesLastRound | .MulCarryless, ..) if inst.class !=
-                    Class.V128 => {
-                fail Fault.WrongClass(block:, value: inst.op.operands().own()[0])
-            },
+                    Class.V128 => fail Fault.WrongClass(block:, value: inst.op.operands().own()[0]),
             .VectorShift(value:, count:, ..) => {
                 self.reads(block, count, Class.Word)?
                 return self.reads(block, value, inst.class)
@@ -338,12 +336,10 @@ fn is_stated(inst: Inst) -> bool {
 /// What an instruction gives, or what it is said to where that is its own to say.
 fn class_of(inst: Inst) -> Class {
     match inst.op {
-        .Param | .Const(..) | .Undefined | .Bits(..) | .Given(..) => {
-            if inst.class == Class.Nothing { Class.Word } else { inst.class }
-        },
-        .Float(..) | .FloatUnary(..) | .MulAdd(..) | .IntToFloat(..) | .FloatToFloat(..) => {
-            if inst.class.float() is Some(_) { inst.class } else { Class.F64 }
-        },
+        .Param | .Const(..) | .Undefined | .Bits(..) | .Given(..) =>
+            if inst.class == Class.Nothing { Class.Word } else { inst.class },
+        .Float(..) | .FloatUnary(..) | .MulAdd(..) | .IntToFloat(..) | .FloatToFloat(..) =>
+            if inst.class.float() is Some(_) { inst.class } else { Class.F64 },
         .Vector(..) |
         .VectorShift(..) |
         .VectorMulAdd(..) |
@@ -379,7 +375,7 @@ fn class_of(inst: Inst) -> Class {
         .Holds(..) |
         .Fresh(..) |
         .Call(..) |
-        .MulWide(..) => { Class.Nothing },
+        .MulWide(..) => Class.Nothing,
     }
 }
 

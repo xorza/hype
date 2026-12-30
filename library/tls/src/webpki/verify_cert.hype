@@ -272,9 +272,8 @@ fn check_basic_constraints(
     match role {
         .EndEntity if is_ca => fail Error.CaUsedAsEndEntity,
         .Issuer if !is_ca => fail Error.EndEntityUsedAsCa,
-        .Issuer if path_len_constraint is Some(len) && sub_ca_count > len => {
-            fail Error.PathLenConstraintViolated
-        },
+        .Issuer if path_len_constraint is Some(len) && sub_ca_count > len =>
+            fail Error.PathLenConstraintViolated,
         _ => { },
     }
     input.end(Error.BadDer)

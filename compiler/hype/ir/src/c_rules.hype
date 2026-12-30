@@ -62,25 +62,21 @@ impl CRules {
                 1 | 2 | 4 | 8 => parts.push(Leaf(offset: 0, access: Access.raw(size))),
                 _ => return false,
             },
-            .Aapcs64 => {
-                if alike_floats(program, ty, size) is Some(access) {
-                    for nth in 0..size / access.bytes() {
-                        parts.push(Leaf(offset: nth * access.bytes(), access:))
-                    }
-                } else if size <= WORDS_BYTES_MAX {
-                    add_words(size, parts)
-                } else {
-                    return false
+            .Aapcs64 => if alike_floats(program, ty, size) is Some(access) {
+                for nth in 0..size / access.bytes() {
+                    parts.push(Leaf(offset: nth * access.bytes(), access:))
                 }
+            } else if size <= WORDS_BYTES_MAX {
+                add_words(size, parts)
+            } else {
+                return false
             },
-            .SystemV => {
-                if size <= WORDS_BYTES_MAX {
-                    add_eights(program, ty, size, parts)
-                } else if way == Way.Given {
-                    add_words(size, parts)
-                } else {
-                    return false
-                }
+            .SystemV => if size <= WORDS_BYTES_MAX {
+                add_eights(program, ty, size, parts)
+            } else if way == Way.Given {
+                add_words(size, parts)
+            } else {
+                return false
             },
         }
         true

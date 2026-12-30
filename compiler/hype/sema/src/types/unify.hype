@@ -128,9 +128,8 @@ impl Sides {
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
             // A value that is only named yet may be any.
-            _, _ => return a.arg == b.arg ||
-                names_value(program, a.arg) ||
-                names_value(program, b.arg),
+            _, _ =>
+                return a.arg == b.arg || names_value(program, a.arg) || names_value(program, b.arg),
         }
         // A type that names a parameter is another type on the other side, whose own it names.
         if x == y && !program.types.facts(x).holds_param {
@@ -142,8 +141,8 @@ impl Sides {
         let of = Sides(program:, a: a.side, b: b.side)
         let inner = depth + 1
         match program.types[x], program.types[y] {
-            .Adt(def:, args:), .Adt(def: other, args: other_args) => def == other &&
-                of.unify_args(args, other_args, holes, inner),
+            .Adt(def:, args:), .Adt(def: other, args: other_args) =>
+                def == other && of.unify_args(args, other_args, holes, inner),
             .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: other, args: other_args)) =>
                 def == other && of.unify_args(args, other_args, holes, inner),
             .Dyn(dyn_ty), .Dyn(other) => dyn_ty.def == other.def &&
@@ -310,7 +309,7 @@ fn holds_hole(
     }
     let ty = match arg.arg {
         .Ty(ty) => ty,
-        _ => { return false },
+        _ => return false,
     }
     program.types.any_part(
         ty,

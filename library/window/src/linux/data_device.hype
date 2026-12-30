@@ -72,30 +72,26 @@ impl DataDevice {
                         offer.end()
                     }
                 },
-                .WlDataOffer(object:, event: .Offer(mime_type)) => {
+                .WlDataOffer(object:, event: .Offer(mime_type)) =>
                     if &mut self.offered is Some(offer) && offer.object.is_same(*object) {
                         offer.add(text(*mime_type))
-                    }
-                },
+                    },
                 // The one it names is what was offered last, and where it names none nothing was.
                 .WlDataDevice(event: .Selection(_), ..) => {
                     let offered = mem.replace(&mut self.offered, None)
                     self.clipboard.select(offered)
                 },
-                .WlDataDevice(event: .Enter(serial:, surface:, x:, y:, ..), ..) => {
+                .WlDataDevice(event: .Enter(serial:, surface:, x:, y:, ..), ..) =>
                     if mem.replace(&mut self.offered, None) is Some(offer) {
                         let place = Place(x: *x, y: *y)
                         self.drag.enter(offer, *serial, *surface, place, windows, events)
-                    }
-                },
-                .WlDataDevice(event: .Motion(x:, y:, ..), ..) => {
-                    self.drag.move_to(Place(x: *x, y: *y), events)
-                },
+                    },
+                .WlDataDevice(event: .Motion(x:, y:, ..), ..) =>
+                    self.drag.move_to(Place(x: *x, y: *y), events),
                 .WlDataDevice(event: .Leave, ..) => self.drag.leave(events),
                 .WlDataDevice(event: .Drop, ..) => self.drag.drop_files(events),
-                .WlDataOffer(object:, event: .Action(action)) => {
-                    self.drag.set_action(*object, *action)
-                },
+                .WlDataOffer(object:, event: .Action(action)) =>
+                    self.drag.set_action(*object, *action),
                 .WlDataSource(object:, event:) => self.clipboard.take(*object, event),
                 _ => { },
             }

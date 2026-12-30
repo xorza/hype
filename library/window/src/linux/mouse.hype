@@ -62,7 +62,7 @@ impl Mouse {
         inbox: &mut Inbox,
     ) {
         match *event {
-            .Enter(serial:, surface:, surface_x:, surface_y:) => {
+            .Enter(serial:, surface:, surface_x:, surface_y:) =>
                 if zone_of(windows, surface) is Some((at:, zone:)) {
                     let place = Place(x: surface_x, y: surface_y)
                     self.over = Some(Over(window: windows[at].id, zone:, place:, serial:))
@@ -71,8 +71,7 @@ impl Mouse {
                         unsafe { self.show(windows[at].cursor) }
                     }
                     self.move_to(place, windows, inbox)
-                }
-            },
+                },
             .Leave(..) => {
                 if self.over is Some(over) {
                     if over.zone == Zone.Content {
@@ -83,35 +82,30 @@ impl Mouse {
                 }
                 self.over = None
             },
-            .Motion(surface_x:, surface_y:, ..) => {
-                self.move_to(Place(x: surface_x, y: surface_y), windows, inbox)
-            },
-            .Button(serial:, time:, button:, state:) => {
-                if self.over is Some(over) {
-                    let is_down = state == WL_POINTER_BUTTON_STATE_PRESSED
-                    let button = button_of(button)
-                    if over.zone == Zone.Content {
-                        inbox.mouse.press(over.window, button, is_down, &mut inbox.events)
-                    } else if with_id(windows, over.window) is Some(window) {
-                        let press = Press(
-                            seat:,
-                            serial:,
-                            time_ms: time,
-                            button:,
-                            is_down:,
-                            zone: over.zone,
-                            place: over.place,
-                        )
-                        unsafe { window.press(press, inbox.news_mut(over.window)) }
-                    }
+            .Motion(surface_x:, surface_y:, ..) =>
+                self.move_to(Place(x: surface_x, y: surface_y), windows, inbox),
+            .Button(serial:, time:, button:, state:) => if self.over is Some(over) {
+                let is_down = state == WL_POINTER_BUTTON_STATE_PRESSED
+                let button = button_of(button)
+                if over.zone == Zone.Content {
+                    inbox.mouse.press(over.window, button, is_down, &mut inbox.events)
+                } else if with_id(windows, over.window) is Some(window) {
+                    let press = Press(
+                        seat:,
+                        serial:,
+                        time_ms: time,
+                        button:,
+                        is_down:,
+                        zone: over.zone,
+                        place: over.place,
+                    )
+                    unsafe { window.press(press, inbox.news_mut(over.window)) }
                 }
             },
-            .Axis(axis:, value:, ..) => {
-                if axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL {
-                    self.scrolled.points.x += value
-                } else {
-                    self.scrolled.points.y += value
-                }
+            .Axis(axis:, value:, ..) => if axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL {
+                self.scrolled.points.x += value
+            } else {
+                self.scrolled.points.y += value
             },
             .AxisValue120(axis:, value120:) => self.turn(axis, value120),
             // Of a compositor that does not know parts of a notch, which sends no `AxisValue120`.
@@ -164,10 +158,8 @@ impl Mouse {
         let over = self.over else { return }
         unsafe {
             match shape_of(cursor) {
-                Some(shape) => {
-                    if self.shapes is Some(shapes) {
-                        shapes.set_shape(over.serial, shape)
-                    }
+                Some(shape) => if self.shapes is Some(shapes) {
+                    shapes.set_shape(over.serial, shape)
                 },
                 None => self.object.set_cursor(over.serial, None, 0, 0),
             }

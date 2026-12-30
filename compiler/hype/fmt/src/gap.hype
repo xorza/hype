@@ -34,7 +34,7 @@ impl Gap {
         mut at = start
         while at < end {
             match char.from(bytes[at]) {
-                '\n' => { self.line_ends += 1 },
+                '\n' => self.line_ends += 1,
                 '/' => {
                     let line = &text[at..end]
                     let line = &line[..(line.find('\n') else line.len())]

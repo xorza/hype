@@ -185,7 +185,7 @@ impl Fields {
             Some(authority) => Some(authority.as_str()),
             None => None,
         }
-        let host = host_of(authority, &headers)? else { "" }
+        let host = host_of(authority, &headers)? else ""
         if host.is_empty() {
             fail HttpError.Malformed(Malformed.BadHost)
         }

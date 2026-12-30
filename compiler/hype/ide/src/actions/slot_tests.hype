@@ -100,7 +100,7 @@ comptime VALUES: Array<&Str, 41> = [
     "for a in b { }",
     "while a { }",
     "loop { }",
-    "{ a }",
+    "{ a\n b }",
     "with A = b { c }",
 ]
 

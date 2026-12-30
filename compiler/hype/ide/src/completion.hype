@@ -179,10 +179,8 @@ export fn completion(
         },
         .Module(of) => offers.items_of(*of, Rank.Module, Form.Call),
         .Used(package:, path:) => offers.used(*package, *path),
-        .Field(fields) => {
-            for field in fields {
-                offers.field(*field, Form.Label)
-            }
+        .Field(fields) => for field in fields {
+            offers.field(*field, Form.Label)
         },
         .Variant(def) => offers.variants(*def),
         .Name(locals:, sense:) => offers.names(locals.as_slice(), *sense),
@@ -283,7 +281,7 @@ impl Offers {
         // It is called once its trait is brought in.
         let trait_def = match self.program.defs[function.def].parent {
             .Trait(def) => def,
-            _ => { panic("a function of a type is in the scope of each module") },
+            _ => panic("a function of a type is in the scope of each module"),
         }
         // One whose name the module has for another thing cannot be.
         let module = &self.program.sources.modules[self.module]
@@ -418,7 +416,7 @@ impl Offers {
                 Ok(.Def(def)) => if self.may_be(def, sense) {
                     self.item(def, Rank.Module, Form.Call)
                 },
-                Ok(.Module(_)) => { self.plain(program.text(*name), ItemKind.Module, Rank.Module) },
+                Ok(.Module(_)) => self.plain(program.text(*name), ItemKind.Module, Rank.Module),
                 Err(_) => { },
             }
         }

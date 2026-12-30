@@ -132,10 +132,8 @@ unsafe fn of_vertices(
 ) -> (info: Id, pipeline: MetalPipeline) {
     let set = &driver.methods.descriptor
     let (kind:, topology:) = match topology {
-        .Points => (
-            kind: metal.MTLPrimitiveTypePoint,
-            topology: metal.MTLPrimitiveTopologyClassPoint,
-        ),
+        .Points =>
+            (kind: metal.MTLPrimitiveTypePoint, topology: metal.MTLPrimitiveTopologyClassPoint),
         .Lines => (kind: metal.MTLPrimitiveTypeLine, topology: metal.MTLPrimitiveTopologyClassLine),
         .Triangles => (
             kind: metal.MTLPrimitiveTypeTriangle,

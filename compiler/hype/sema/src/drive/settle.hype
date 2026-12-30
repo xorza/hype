@@ -108,11 +108,10 @@ pub fn compute_conditions(program: &mut Program) {
         let at = program.node_location(program.sources.modules[module].file, node)
         // What is wrong with it is reported.
         match comptime_of(program, def, at, &[]) {
-            Ok(Comptime(value: .Value(value), ..)) => {
+            Ok(Comptime(value: .Value(value), ..)) =>
                 if program.types.values[value] == Value.Bool(false) {
                     program.conditions.absent.push(Absent(module:, of:))
-                }
-            },
+                },
             _ => { },
         }
     }

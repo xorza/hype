@@ -190,10 +190,10 @@ impl Parser {
         mut depth = 0_u32
         loop {
             match self.nth(end) {
-                .LParen => { depth += 1 },
-                .RParen if depth <= 1 => { break },
-                .RParen => { depth -= 1 },
-                .Newline | .Eof => { return None },
+                .LParen => depth += 1,
+                .RParen if depth <= 1 => break,
+                .RParen => depth -= 1,
+                .Newline | .Eof => return None,
                 _ => { },
             }
             end += 1
@@ -329,13 +329,17 @@ impl Parser {
         self.error_at(TokenId.new(self.pos), kind)
     }
 
-    /// Reports `kind` at `token`, unless the lexer reported that token as no token.
-    pub fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
-        let is_sure = match self.limit.sure_end {
+    /// Whether `token` stands before a `{` that nothing closes, or is one.
+    pub fn is_sure(self: &Self, token: TokenId) -> bool {
+        match self.limit.sure_end {
             Some(sure_end) => token.index() < sure_end,
             None => true,
         }
-        let is_told = self.last_error == Some(token) || !is_sure
+    }
+
+    /// Reports `kind` at `token`, unless the lexer reported that token as no token.
+    pub fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
+        let is_told = self.last_error == Some(token) || !self.is_sure(token)
         let tokens = self.ast.tokens()
         if self.is_abandoned || is_told || tokens.get(token).kind == TokenKind.Invalid {
             return
@@ -378,10 +382,8 @@ impl Parser {
         }
         node.fields(|_, shown| match shown {
             .Node(Some(child)) => add(child),
-            .List(list) => {
-                for child in self.ast.list(list) {
-                    add(*child)
-                }
+            .List(list) => for child in self.ast.list(list) {
+                add(*child)
             },
             .Token(..) | .Node(None) | .Tag(..) => { },
         })
@@ -442,6 +444,10 @@ impl Parser {
         self.ast.first_token(node)
     }
 
+    pub fn last_token(self: &Self, node: NodeId) -> TokenId {
+        self.ast.last_token(node)
+    }
+
     /// Notes that a block which is an expression was just read.
     pub fn after_block(self: &mut Self) {
         self.block_end = Some(self.pos)
@@ -463,6 +469,10 @@ impl Parser {
 
     pub fn node(self: &Self, id: NodeId) -> Node {
         self.ast.node(id)
+    }
+
+    pub fn only_expression(self: &Self, node: NodeId) -> Option<NodeId> {
+        self.ast.only_expression(node)
     }
 
     pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
@@ -995,10 +1005,9 @@ impl Parser {
             return self.test(kind, start, marks)
         }
         match self.kind() {
-            .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
-                self.type_item(start, marks, visibility, safety)
-            },
-            .KwImpl => { self.implementation(start, marks, safety) },
+            .KwStruct | .KwEnum | .KwTrait | .KwEffect =>
+                self.type_item(start, marks, visibility, safety),
+            .KwImpl => self.implementation(start, marks, safety),
             .KwUse => {
                 self.skip()
                 self.use_path(start)
@@ -1159,7 +1168,7 @@ impl Parser {
     fn test(self: &mut Self, kind: TestKind, start: usize, marks: Marks) -> NodeId {
         self.skip()
         let start_of_name = TokenId.new(self.pos)
-        let name = self.plain_text(SyntaxErrorKind.TestName(kind)) else { start_of_name }
+        let name = self.plain_text(SyntaxErrorKind.TestName(kind)) else start_of_name
         mut asyncness = Asyncness.Plain
         mut params = NO_NODES
         mut ret: Option<NodeId> = None

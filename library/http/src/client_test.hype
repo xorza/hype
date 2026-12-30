@@ -1140,12 +1140,10 @@ test "however an answer comes in pieces, it is read as one thing or refused as o
             assert(first.headers.size() == second.headers.size())
             assert(first.trailers.size() == second.trailers.size())
         },
-        Err(first) => {
-            if second is Err(second) {
-                assert(first == second)
-            } else {
-                panic("`${says}` is read and refused")
-            }
+        Err(first) => if second is Err(second) {
+            assert(first == second)
+        } else {
+            panic("`${says}` is read and refused")
         },
     }
 }

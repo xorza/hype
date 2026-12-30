@@ -97,23 +97,17 @@ impl PlaceError {
                     location: at,
                 )
             },
-            .NotAPlace(at) => (
-                message: String.from(program.heap, "this cannot be assigned to"),
+            .NotAPlace(at) =>
+                (message: String.from(program.heap, "this cannot be assigned to"), location: at),
+            .BehindShared(through:, at:) => (
+                message: String.from(program.heap, match through {
+                    .Reference =>
+                        "this is behind a `&`, and only a `&mut` changes what it refers to",
+                    .Pointer =>
+                        "this is behind a `*T`, and only a `*mut T` changes what it points to",
+                }),
                 location: at,
             ),
-            .BehindShared(through:, at:) => {
-                (
-                    message: String.from(program.heap, match through {
-                        .Reference => {
-                            "this is behind a `&`, and only a `&mut` changes what it refers to"
-                        },
-                        .Pointer => {
-                            "this is behind a `*T`, and only a `*mut T` changes what it points to"
-                        },
-                    }),
-                    location: at,
-                )
-            },
             .LibraryLet(at:, declared:) => {
                 notes = note(program, "declared here", program.def_location(declared))
                 let message =

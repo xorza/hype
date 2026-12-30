@@ -97,7 +97,7 @@ fn gives(heap: Heap, args: &[&Str], change: fn(&mut Test)) {
     change(&mut wanted)
     match Test.parse(heap, &ABOUT, args) {
         Ok(test) => assert(test == wanted),
-        Err(stop) => { panic("${told(heap, stop.move())}") },
+        Err(stop) => panic("${told(heap, stop.move())}"),
     }
 }
 
@@ -287,7 +287,7 @@ test "a command is one of an enum's, and its options stand with those above it" 
     }
     match Command.parse(heap, &ABOUT, &["remote", "list"]) {
         Ok(.Remote(remote)) => assert(remote.command is .List),
-        _ => { panic("a list is asked for") },
+        _ => panic("a list is asked for"),
     }
     assert(!(Command.parse(heap, &ABOUT, &["--verbose", "clean-up"]) is Ok(_)))
 }

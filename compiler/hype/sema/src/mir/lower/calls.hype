@@ -106,7 +106,7 @@ fn lower_unit_call(
             let value = lowerer.operand_stack[mark]
             let ty = match lowerer.program.types.args[generics][0] {
                 .Ty(ty) => ty,
-                _ => { panic("what is forgotten is of a type") },
+                _ => panic("what is forgotten is of a type"),
             }
             forget(lowerer, ty, value, node)
         },

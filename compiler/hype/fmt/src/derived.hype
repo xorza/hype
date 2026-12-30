@@ -37,9 +37,9 @@ fn is_path(ast: &Ast, path: NodeId) -> bool {
     mut node = path
     loop {
         match ast.node(node) {
-            .Field(base:, ..) => { node = base },
-            .Name => { return true },
-            _ => { return false },
+            .Field(base:, ..) => node = base,
+            .Name => return true,
+            _ => return false,
         }
     }
 }

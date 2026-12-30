@@ -51,15 +51,11 @@ impl BuildError {
     pub fn render(self: &Self, heap: Heap, program: &Program, page: Page, out: &mut String) {
         let of = |path: &String| String.from(heap, path.as_str())
         let report = match self {
-            .Codegen(cause) => return cause
-                .diagnostic(program)
-                .render(program.sources.files(), page, out),
+            .Codegen(cause) =>
+                return cause.diagnostic(program).render(program.sources.files(), page, out),
             .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")),
-            .Output(path:, cause:) => Report.of_path(
-                heap,
-                of(path),
-                String.from(heap, "${*cause}"),
-            ),
+            .Output(path:, cause:) =>
+                Report.of_path(heap, of(path), String.from(heap, "${*cause}")),
             .NoFile(path) => Report.of_path(heap, of(path), String.from(heap, "is no file")),
         }
         report.render(page, out)
@@ -76,12 +72,10 @@ pub enum RunError {
 impl RunError {
     pub fn report(self: Self, heap: Heap) -> Report {
         match self.move() {
-            .Start(program:, cause:) => {
-                Report.of_path(heap, program.move(), String.from(heap, "${cause}"))
-            },
-            .Ended(ended) => {
-                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}"))
-            },
+            .Start(program:, cause:) =>
+                Report.of_path(heap, program.move(), String.from(heap, "${cause}")),
+            .Ended(ended) =>
+                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")),
         }
     }
 }

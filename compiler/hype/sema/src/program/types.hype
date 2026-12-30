@@ -268,14 +268,12 @@ impl Types {
         }
         match arg {
             .Value(value) => out.push(value),
-            .Ty(ty) => {
-                self
-                    .any_part(ty, |part| {
-                        self.values_named(part, out)
-                        false
-                    })
-                    .drop()
-            },
+            .Ty(ty) => self
+                .any_part(ty, |part| {
+                    self.values_named(part, out)
+                    false
+                })
+                .drop(),
         }
     }
 

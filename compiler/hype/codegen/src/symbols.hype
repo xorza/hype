@@ -150,9 +150,8 @@ impl Symbols {
                 .Table(id) => self.table(program, id),
                 .HeapState(runtime) => self.heap_state(program, runtime),
                 .StartData => self.start_data(),
-                .Function(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn => panic(
-                    "a function is no data",
-                ),
+                .Function(..) | .ThreadEntry(..) | .FaultEntry(..) | .SignalReturn =>
+                    panic("a function is no data"),
             },
         })
     }
@@ -235,7 +234,7 @@ impl Symbols {
                 let name = mir.locals[id].symbol() else { panic("a variable has a name") }
                 (name:, ty: mir.locals[id].ty)
             },
-            .Captured(nth) => { (name: mir.captured[nth].name, ty: mir.captured_ty(program, nth)) },
+            .Captured(nth) => (name: mir.captured[nth].name, ty: mir.captured_ty(program, nth)),
         }
         let name = match self.names.get(&name) {
             Some(name) => *name,
@@ -258,9 +257,7 @@ impl Symbols {
     /// named it before something of the code was left out.
     fn base(self: &Self, name: Name) -> Option<Base> {
         Some(match name {
-            .Function(instance) => {
-                Base.Function(*self.functions.get(&Item.Instance(instance))?)
-            },
+            .Function(instance) => Base.Function(*self.functions.get(&Item.Instance(instance))?),
             .Text(id) => Base.Datum(*self.texts.get(&id)?),
             .Global(id) => Base.Datum(*self.globals.get(&id)?),
             .Table(id) => Base.Datum(*self.tables.get(&id)?),

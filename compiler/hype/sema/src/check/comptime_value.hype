@@ -206,16 +206,13 @@ pub fn compute(
                 ),
             )
         },
-        .Undefined(what:, at:) => SemaError.Comptime(
-            ComptimeError.ComptimeUndefined(def:, what:, inside: at),
-        ),
-        .Extern(.Function(callee)) => {
-            SemaError.Comptime(ComptimeError.ComptimeExtern(def:, callee:))
-        },
+        .Undefined(what:, at:) =>
+            SemaError.Comptime(ComptimeError.ComptimeUndefined(def:, what:, inside: at)),
+        .Extern(.Function(callee)) =>
+            SemaError.Comptime(ComptimeError.ComptimeExtern(def:, callee:)),
         .Extern(.Syscall) => SemaError.Comptime(ComptimeError.ComptimeSyscall(def)),
-        .OutOfFuel => SemaError.Comptime(
-            ComptimeError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
-        ),
+        .OutOfFuel =>
+            SemaError.Comptime(ComptimeError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel)),
         .TooDeep(at) => SemaError.Comptime(ComptimeError.ComptimeTooDeepCalls(def:, at:)),
     }
     fail program.report(error)
@@ -254,19 +251,15 @@ fn comptime_body(
             params.push(heap_ty)
             (value: body, stated: Some(ret))
         },
-        .ComptimeLet(ty:, value:, ..) => {
-            (value:, stated: match known, ty {
-                Some(known), _ => Some(known),
-                None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
-                None, None => None,
-            })
-        },
-        .Comptime(inner) => {
-            match checker.names.node(inner) {
-                .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
-                .Match(..) => (value: inner, stated: Some(checker.usize_ty)),
-                _ => panic("it computes no comptime value"),
-            }
+        .ComptimeLet(ty:, value:, ..) => (value:, stated: match known, ty {
+            Some(known), _ => Some(known),
+            None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
+            None, None => None,
+        }),
+        .Comptime(inner) => match checker.names.node(inner) {
+            .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
+            .Match(..) => (value: inner, stated: Some(checker.usize_ty)),
+            _ => panic("it computes no comptime value"),
         },
         // The one after an `else` among a struct's members.
         .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
@@ -288,9 +281,8 @@ fn comptime_body(
     checker.flow.ret = if params.is_empty() { None } else { stated }
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
-        .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {
-            match_(checker, scrutinees, arms, ArmValues.Places, value, Expect.Anything)
-        },
+        .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) =>
+            match_(checker, scrutinees, arms, ArmValues.Places, value, Expect.Anything),
         _ => checker.expr(value, match stated {
             None => Expect.Anything,
             Some(each) if params.is_empty() => Expect.Ty(each),
@@ -353,13 +345,9 @@ fn comptime_fn(
     audience: Audience,
 ) -> Result<(heap_ty: TyId, ret: TyId), Reported> {
     let (asyncness:, params:, ret:, lists:) = match checker.names.node(signature) {
-        .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => (
-            asyncness:,
-            params:,
-            ret:,
-            lists: [from, used_effects, marks],
-        ),
-        _ => { panic("a function's type is before its body") },
+        .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) =>
+            (asyncness:, params:, ret:, lists: [from, used_effects, marks]),
+        _ => panic("a function's type is before its body"),
     }
     mut more = (params.len() > 1).then(|| checker.names.nth(params, 1))
     for list in &lists {
@@ -381,7 +369,7 @@ fn comptime_fn(
     let at = checker.names.at(param)
     let (mutability:, name:, ty:) = match checker.names.node(param) {
         .Param(mutability:, name:, ty:) => (mutability:, name:, ty:),
-        _ => { fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at))) },
+        _ => fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at))),
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
@@ -410,7 +398,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let own = replace(&mut checker.names.scope.file, set.file)
     let value = match checker.names.node(set.field) {
         .Labeled(value:, ..) => value,
-        _ => { panic("an option is set by a field") },
+        _ => panic("an option is set by a field"),
     }
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
@@ -437,9 +425,8 @@ fn is_told_through(checker: &Checker, at: NodeId, node: NodeId) -> bool {
     match checker.names.node(at) {
         _ if at == node => true,
         .Paren(operand) | .Unary(op: .Not, operand:) => is_told_through(checker, operand, node),
-        .Binary(op: .And | .Or, lhs:, rhs:) => {
-            is_told_through(checker, lhs, node) || is_told_through(checker, rhs, node)
-        },
+        .Binary(op: .And | .Or, lhs:, rhs:) =>
+            is_told_through(checker, lhs, node) || is_told_through(checker, rhs, node),
         _ => false,
     }
 }
@@ -509,7 +496,7 @@ local fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generi
 local fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let (name:, ty:, value:) = match checker.names.node(node) {
         .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
-        _ => { panic("a `comptime` binding's node") },
+        _ => panic("a `comptime` binding's node"),
     }
     let symbol = checker.names.symbol(name)
     // A type, or a field of one, is no value: the name stands for it.
@@ -618,7 +605,7 @@ local fn comptime_match(
     for at in 0..arms.len() {
         match checker.names.node(checker.names.nth(arms, at)) {
             .Arm(value:, ..) => values.push((node: value, known: known[at])),
-            _ => { panic("a `comptime match` has arms alone") },
+            _ => panic("a `comptime match` has arms alone"),
         }
     }
     chosen_of(checker, values.as_slice(), Some(nth), true, node, expect)
@@ -693,7 +680,7 @@ local struct Picked {
 local fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result<Picked, Reported> {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
-        _ => { panic("a `comptime` here is before an `if`") },
+        _ => panic("a `comptime` here is before an `if`"),
     }
     let holds = picks(checker, condition, node)?
     let then = Some((node: then, known: known_where(&mut checker.names, condition, true)))

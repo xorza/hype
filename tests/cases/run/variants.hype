@@ -82,10 +82,8 @@ fn bump<T>(x: &mut T) {
             comptime if v.name == "Empty" {
                 v(_) => print_nothing(),
             } else if v.name != "Label" {
-                v(a) => {
-                    comptime for f in v.fields {
-                        a.get<f>() += 1.0
-                    }
+                v(a) => comptime for f in v.fields {
+                    a.get<f>() += 1.0
                 },
             }
         }

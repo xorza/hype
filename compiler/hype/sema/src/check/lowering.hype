@@ -36,7 +36,7 @@ pub fn keep_lowered(checker: &mut Checker, def: DefId, mir: Mir, signature: Sign
     let program = &mut *checker.names.program
     if program.defs.generics[def].is_empty() {
         let instance = program.defs.specialized.get(&def).map(|found| *found)
-        let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
+        let instance = instance else program.instances.name(Instance(def:, args: NO_ARGS))
         keep_mir(program, instance, mir.move(), signature)
     } else {
         program.instances.keep_generic(program.heap, def, &mir)

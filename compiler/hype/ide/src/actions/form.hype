@@ -2,8 +2,7 @@
 
 use actions.asked.Asked
 use actions.rewrite.Rewrite
-use actions.selected.has_comment
-use actions.slot.{Parents, Slot, is_value}
+use actions.slot.{Parents, Slot}
 use edit.Piece
 use sema.code.Code
 use sema.program.Program
@@ -33,9 +32,8 @@ impl TestForm {
                 continue
             }
             let keyword = match ast.node(node) {
-                .Else(value:, ..) | .Catch(value:, ..) => {
-                    TokenId.new(ast.last_token(value).index() + 1)
-                },
+                .Else(value:, ..) | .Catch(value:, ..) =>
+                    TokenId.new(ast.last_token(value).index() + 1),
                 _ => ast.first_token(node),
             }
             let at = ast.tokens().span(text, keyword)
@@ -64,19 +62,6 @@ impl TestForm {
             },
             None => false,
         }
-    }
-
-    /// The one value that a block is, where no comment stands beside it and it may be a value with no block.
-    pub fn alone(self: &Self, block: NodeId) -> Option<NodeId> {
-        let ast = self.ast()
-        let one = match ast.node(block) {
-            .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
-            _ => return None,
-        }
-        let text = self.text()
-        let is_commented = has_comment(ast, text, ast.first_token(block), ast.first_token(one)) ||
-            has_comment(ast, text, ast.last_token(one), ast.last_token(block))
-        (is_value(ast.node(one)) && !is_commented).then(|| one)
     }
 }
 

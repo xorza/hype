@@ -101,9 +101,7 @@ export fn range(ty: IntType) -> (min: Number, max: Number) {
             let end = 1_u64 << (width - 1)
             (min: Number.new(true, end), max: Number.new(false, end - 1))
         },
-        .Unsigned => {
-            (min: Number.new(false, 0), max: Number.new(false, U64_MAX >> (64 - width)))
-        },
+        .Unsigned => (min: Number.new(false, 0), max: Number.new(false, U64_MAX >> (64 - width))),
     }
 }
 

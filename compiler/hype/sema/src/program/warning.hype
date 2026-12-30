@@ -39,30 +39,22 @@ fn message(program: &Program, kind: WarningKind) -> String {
             program.heap,
             "`${program.symbols[name]}` is deprecated: ${program.symbols[text]}",
         ),
-        .NotImplemented => String.from(
-            program.heap,
-            "`not_implemented` is called: a run that comes here ends",
-        ),
+        .NotImplemented =>
+            String.from(program.heap, "`not_implemented` is called: a run that comes here ends"),
         .UnreadResult(name) => String.from(
             program.heap,
             "nothing reads the `Result` in `${program.symbols[name]}`, so an error in it is lost: `_` in its place loses it on purpose",
         ),
-        .UnreadImport(name) => String.from(
-            program.heap,
-            "nothing in this file reads `${program.symbols[name]}`",
-        ),
-        .EffectUnused(effect_def) => String.from(
-            program.heap,
-            "this call does not use `${program.name(effect_def)}`",
-        ),
+        .UnreadImport(name) =>
+            String.from(program.heap, "nothing in this file reads `${program.symbols[name]}`"),
+        .EffectUnused(effect_def) =>
+            String.from(program.heap, "this call does not use `${program.name(effect_def)}`"),
         .EffectOfPackage(effect_def) => String.from(
             program.heap,
             "a call within a package does not name what it uses: `${program.name(effect_def)}` is left out",
         ),
-        .EffectSaid(effect_def) => String.from(
-            program.heap,
-            "what is called says `${program.name(effect_def)}` already",
-        ),
+        .EffectSaid(effect_def) =>
+            String.from(program.heap, "what is called says `${program.name(effect_def)}` already"),
         .UnusedGrant(package:, effect_name:) => String.from(
             program.heap,
             "`${named(program, package).name}` does not use `${program.symbols[effect_name]}`: while it is listed, nothing tells of a version that starts to",

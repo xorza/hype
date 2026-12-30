@@ -60,8 +60,8 @@ export fn sees(
         program.sources.modules[module].package
     match audience(program, module, visibility) {
         .Module => from == module,
-        .Under(path) => is_in_package &&
-            is_under(program, program.sources.modules[from].path, path),
+        .Under(path) =>
+            is_in_package && is_under(program, program.sources.modules[from].path, path),
         .Package => is_in_package,
         .Everyone => true,
     }

@@ -84,7 +84,7 @@ local fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, node: No
     match step {
         .Index(index) => check(lowerer, BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
         .Range(start:, end:) => check_range(lowerer, of, Some(start), Some(end), len, node),
-        .Field(..) | .VariantField(..) | .Deref => { panic("only an index or a range is checked") },
+        .Field(..) | .VariantField(..) | .Deref => panic("only an index or a range is checked"),
     }
 }
 

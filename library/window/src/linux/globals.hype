@@ -62,24 +62,17 @@ impl Globals {
                     take(&mut self.wm_base, registry, name, version)
                     listener.listen(self.wm_base())
                 },
-                "zxdg_decoration_manager_v1" => take(
-                    &mut self.decorations,
-                    registry,
-                    name,
-                    version,
-                ),
+                "zxdg_decoration_manager_v1" =>
+                    take(&mut self.decorations, registry, name, version),
                 "wp_viewporter" => take(&mut self.viewporter, registry, name, version),
-                "wp_fractional_scale_manager_v1" => {
-                    take(&mut self.fractional_scales, registry, name, version)
-                },
-                "wp_cursor_shape_manager_v1" => {
-                    take(&mut self.cursor_shapes, registry, name, version)
-                },
+                "wp_fractional_scale_manager_v1" =>
+                    take(&mut self.fractional_scales, registry, name, version),
+                "wp_cursor_shape_manager_v1" =>
+                    take(&mut self.cursor_shapes, registry, name, version),
                 "wp_pointer_warp_v1" => take(&mut self.pointer_warp, registry, name, version),
                 // Before this version of 2015 its devices are not given back.
-                "wl_data_device_manager" if version >= 3 => {
-                    take(&mut self.data_devices, registry, name, version)
-                },
+                "wl_data_device_manager" if version >= 3 =>
+                    take(&mut self.data_devices, registry, name, version),
                 "wl_shm" => take(&mut self.shm, registry, name, version),
                 "wl_subcompositor" => take(&mut self.subcompositor, registry, name, version),
                 "zwp_text_input_manager_v3" => take(&mut self.text_inputs, registry, name, version),

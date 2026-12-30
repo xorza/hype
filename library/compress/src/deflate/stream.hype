@@ -128,19 +128,17 @@ impl Stages for Stream {
                     self.crc.add(self.held.first(6))
                     self.stage = Stage.GzipMore(flags)
                 },
-                Stage.GzipMore(flags) => {
-                    self.stage = if flags & HAS_EXTRA != 0 {
-                        Stage.GzipExtraLen(flags ^ HAS_EXTRA)
-                    } else if flags & HAS_NAME != 0 {
-                        Stage.GzipName(flags ^ HAS_NAME)
-                    } else if flags & HAS_COMMENT != 0 {
-                        Stage.GzipName(flags ^ HAS_COMMENT)
-                    } else if flags & HAS_SUM != 0 {
-                        Stage.GzipSum(flags ^ HAS_SUM)
-                    } else {
-                        self.crc = Crc32.new()
-                        Stage.BodyStart
-                    }
+                Stage.GzipMore(flags) => self.stage = if flags & HAS_EXTRA != 0 {
+                    Stage.GzipExtraLen(flags ^ HAS_EXTRA)
+                } else if flags & HAS_NAME != 0 {
+                    Stage.GzipName(flags ^ HAS_NAME)
+                } else if flags & HAS_COMMENT != 0 {
+                    Stage.GzipName(flags ^ HAS_COMMENT)
+                } else if flags & HAS_SUM != 0 {
+                    Stage.GzipSum(flags ^ HAS_SUM)
+                } else {
+                    self.crc = Crc32.new()
+                    Stage.BodyStart
                 },
                 Stage.GzipExtraLen(flags) => {
                     if !self.held.hold(input, read, 2) {

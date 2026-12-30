@@ -17,7 +17,7 @@ fn living(heap: Heap) -> u8 {
     *(kept else &0_u8)
 }
 fn put_all<T: Copy, I: Iterator<Item = T>>(mut it: I, into: &mut Vec<T>) {
-    loop { into.push(it.next() else return) }
+    loop { into.push(it.next() else { return }) }
 }
 fn put_ended(heap: Heap) -> usize {
     mut all: Vec<&u8> = Vec.new(heap)

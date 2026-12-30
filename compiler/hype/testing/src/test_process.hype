@@ -212,7 +212,7 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
             assert(!child.is_waited)
             child.is_waited = true
             assert(child.is_killed || child.ended is Some(_))
-            Ok(child.ended else { Ended.Killed(9) })
+            Ok(child.ended else Ended.Killed(9))
         })
     }
 

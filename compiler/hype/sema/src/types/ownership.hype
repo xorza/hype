@@ -71,15 +71,13 @@ local fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         },
         // A closure is written where a `fn` is taken, and moved there.
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => CopyRule.Moved,
-        .Tuple(fields) => {
-            CopyRule.Parts({
-                let found = program.types.tuples[fields]
-                    .iter()
-                    .map(|field| field.ty)
-                    .collect(program.heap)
-                found.move()
-            })
-        },
+        .Tuple(fields) => CopyRule.Parts({
+            let found = program.types.tuples[fields]
+                .iter()
+                .map(|field| field.ty)
+                .collect(program.heap)
+            found.move()
+        }),
         .ArrayTy(elem:, ..) => CopyRule.Parts(Vec.from(program.heap, [elem])),
         .Adt(..) | .Param(..) | .Assoc(..) => CopyRule.Impl,
     }
@@ -92,9 +90,8 @@ pub fn needs_drop(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(..) | .Param(..) | .Assoc(..) | .Fn(..) => true,
         .Closure(..) => needs_drop(program, captures(program, ty)),
-        .Tuple(fields) => program.types.tuples[fields]
-            .iter()
-            .any(|field| needs_drop(program, field.ty)),
+        .Tuple(fields) =>
+            program.types.tuples[fields].iter().any(|field| needs_drop(program, field.ty)),
         .ArrayTy(elem:, ..) => needs_drop(program, elem),
         .Bool |
         .Char |
@@ -158,12 +155,10 @@ pub fn may_destroy(program: &Program, ty: TyId) -> bool {
 /// [`may_destroy`], with each type parameter taken as `params` says.
 fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
-        .Adt(def:, args:) => {
-            program.adts.destroys().contains(&def) ||
-                type_args(program, def, args).any(
-                    |arg| arg.is_by_value && destroys_with(program, arg.ty, params),
-                )
-        },
+        .Adt(def:, args:) => program.adts.destroys().contains(&def) ||
+            type_args(program, def, args).any(
+                |arg| arg.is_by_value && destroys_with(program, arg.ty, params),
+            ),
         .Tuple(fields) => program.types.tuples[fields]
             .iter()
             .any(|field| destroys_with(program, field.ty, params)),
@@ -238,16 +233,13 @@ pub fn is_must_close(program: &Program, ty: TyId) -> bool {
 /// says.
 fn closes(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
-        .Adt(def:, args:) => {
-            program.adts.facts().must_close.contains(&def) ||
-                type_args(program, def, args).any(
-                    |arg| arg.is_by_value && closes(program, arg.ty, params),
-                )
-        },
-        .Tuple(fields) => program.types.tuples[fields]
-            .iter()
-            .any(|field| closes(program, field.ty, params)),
-        .Param(param) => { params == Params.AsMarked && param.marks.closing == Closing.MustClose },
+        .Adt(def:, args:) => program.adts.facts().must_close.contains(&def) ||
+            type_args(program, def, args).any(
+                |arg| arg.is_by_value && closes(program, arg.ty, params),
+            ),
+        .Tuple(fields) =>
+            program.types.tuples[fields].iter().any(|field| closes(program, field.ty, params)),
+        .Param(param) => params == Params.AsMarked && param.marks.closing == Closing.MustClose,
         // An array of one is refused where it is written, and no closure captures one, whose captures are not
         // known until its body's end.
         _ => false,

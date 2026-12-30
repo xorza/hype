@@ -140,6 +140,11 @@ const Node *required(const Node *node, Role role) {
     }
     return value;
 }
+const Node *only_expression(const Node *n) {
+    const Node *held = n->kind == N_BLOCK ? child(n, R_STATEMENTS) : NULL;
+    const bool alone = held && !held->next && held->kind > N_DEFER && held->kind != N_ERROR;
+    return alone ? held : NULL;
+}
 
 static bool is_postfix(NodeKind kind) {
     return kind == N_CALL || kind == N_INDEX || kind == N_GENERIC || kind == N_FIELD ||

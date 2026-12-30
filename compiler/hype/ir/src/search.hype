@@ -300,9 +300,8 @@ fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
         _ => return false,
     }
     let is_same_way = match function.blocks[b.to].end {
-        .Branch(yes: other_yes, no: other_no, ..) => {
-            goes_alike(function, yes, other_yes) && goes_alike(function, no, other_no)
-        },
+        .Branch(yes: other_yes, no: other_no, ..) =>
+            goes_alike(function, yes, other_yes) && goes_alike(function, no, other_no),
         _ => false,
     }
     // Before the test there is nothing, or the load of what it is of.
@@ -368,9 +367,9 @@ fn goes_alike(function: &Function, a: BlockId, b: BlockId) -> bool {
         return true
     }
     match function.blocks[a].end, function.blocks[b].end {
-        .Jump(to:, args:), .Jump(to: other, args: others) if to == other => {
-            is_empty(function, a) && is_empty(function, b) && is_given_alike(function, args, others)
-        },
+        .Jump(to:, args:), .Jump(to: other, args: others) if to == other => is_empty(function, a) &&
+            is_empty(function, b) &&
+            is_given_alike(function, args, others),
         _, _ => false,
     }
 }

@@ -28,9 +28,8 @@ export enum FolderError {
 impl Show for FolderError {
     fn show(self: &Self, out: &mut Writer) {
         match *self {
-            .NotSet(variable) => out.write(
-                "the variable `${variable}` holds no path from the root",
-            ),
+            .NotSet(variable) =>
+                out.write("the variable `${variable}` holds no path from the root"),
             .NotUtf8(variable) => out.write("the variable `${variable}` is not UTF-8"),
         }
     }

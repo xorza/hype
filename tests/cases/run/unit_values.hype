@@ -20,8 +20,8 @@ fn each(n: i32) -> i32 {
     mut count = 0_i32
     let u = match n {
         0 => f(),
-        1 => { count += 1 },
-        2 => { count = 2 },
+        1 => count += 1,
+        2 => count = 2,
         3 => if count == 0 { count = 3 },
         4 => while count < 4 {
             count += 1

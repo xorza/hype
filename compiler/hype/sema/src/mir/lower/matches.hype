@@ -271,12 +271,10 @@ local fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
         .Lent(binding: lent, ..) => lent == binding,
         .Deref(pat) => is_lent(lowerer, pat, binding),
         .Wild | .Binding(..) | .Literal(..) | .Text(..) => false,
-        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
-            lowerer.hir.tables.pat_lists
-                .get(parts)
-                .iter()
-                .any(|part| is_lent(lowerer, *part, binding))
-        },
+        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => lowerer.hir.tables.pat_lists
+            .get(parts)
+            .iter()
+            .any(|part| is_lent(lowerer, *part, binding)),
     }
 }
 

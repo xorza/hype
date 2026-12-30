@@ -22,7 +22,7 @@ async fn next{Net, Out}(title: &Str, socket: &UdpSocket, of: Address) {
     mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
     match socket.receive{Net}(&mut room).await() {
         Ok(message) => {
-            let text = Str.from_bytes(&room[..message.count]) else { "no text" }
+            let text = Str.from_bytes(&room[..message.count]) else "no text"
             tell("${title}: ${message.count} `${text}` ${message.from == of}")
         },
         Err(error) => tell("${title}: ${error}"),

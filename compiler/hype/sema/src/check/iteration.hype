@@ -159,10 +159,8 @@ local fn for_(
     let ty = known_or_assoc(checker, checker.body.hir.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
-        Ok(.Range(ty: int, limits:)) => { count(checker, value, int, limits, pattern, body, node) },
-        Ok(.Items(elem:, borrow:)) => {
-            positions(checker, value, elem, borrow, pattern, body, node)
-        },
+        Ok(.Range(ty: int, limits:)) => count(checker, value, int, limits, pattern, body, node),
+        Ok(.Items(elem:, borrow:)) => positions(checker, value, elem, borrow, pattern, body, node),
         Ok(.Iterator) => iterate(checker, value, pattern, body, node),
         Ok(.IntoIterator) => {
             let ty = checker.ty(value)
@@ -187,30 +185,25 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver
     match checker.kind(ty) {
         .Error => fail checker.names.assert_reported(),
         .NeverTy => return Ok(LoopOver.Unmade),
-        .Adt(def:, args:) => {
-            if limits_of(checker, def) is Some(limits) &&
-                    range_bound(checker, args) is Some(bound) {
-                let bound = known_or_assoc(checker, bound, iterable)
-                match checker.kind(bound) {
-                    .Int(int) => return Ok(LoopOver.Range(ty: int, limits:)),
-                    .Error => fail checker.names.assert_reported(),
-                    // A number, whose type is asked for here, whatever states it after this.
-                    .Infer(..) => {
-                        not_known(checker, bound, iterable).drop()
-                        fail checker.names.assert_reported()
-                    },
-                    .NeverTy => return Ok(LoopOver.Unmade),
-                    _ => { },
-                }
-            }
-        },
-        .Ref(mutability:, pointee:) => {
-            match checker.kind(pointee) {
-                .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    return Ok(LoopOver.Items(elem:, borrow: Borrow.of(mutability)))
+        .Adt(def:, args:) => if limits_of(checker, def) is Some(limits) &&
+                range_bound(checker, args) is Some(bound) {
+            let bound = known_or_assoc(checker, bound, iterable)
+            match checker.kind(bound) {
+                .Int(int) => return Ok(LoopOver.Range(ty: int, limits:)),
+                .Error => fail checker.names.assert_reported(),
+                // A number, whose type is asked for here, whatever states it after this.
+                .Infer(..) => {
+                    not_known(checker, bound, iterable).drop()
+                    fail checker.names.assert_reported()
                 },
+                .NeverTy => return Ok(LoopOver.Unmade),
                 _ => { },
             }
+        },
+        .Ref(mutability:, pointee:) => match checker.kind(pointee) {
+            .ArrayTy(elem:, ..) | .Slice(elem) =>
+                return Ok(LoopOver.Items(elem:, borrow: Borrow.of(mutability))),
+            _ => { },
         },
         _ => { },
     }
@@ -373,7 +366,7 @@ fn positions(
     let start = checker.push(Expr.Let(pat:, value: zero), checker.unit, node)
     let pointee = match checker.kind(reference_ty) {
         .Ref(pointee:, ..) => pointee,
-        _ => { panic("a `for` takes a reference to an array or a slice by position") },
+        _ => panic("a `for` takes a reference to an array or a slice by position"),
     }
     let at = checker.push(Expr.Binding(position), usize_ty, node)
     let of = checker.push(Expr.Binding(items), reference_ty, node)

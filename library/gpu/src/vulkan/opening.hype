@@ -355,9 +355,8 @@ impl Shared {
                     Presenting(
                         surface: load(loader.commands(heap, instance))?,
                         window: comptime match target.os {
-                            .Windows => WindowCommands.Win32(
-                                load(loader.commands(heap, instance))?,
-                            ),
+                            .Windows =>
+                                WindowCommands.Win32(load(loader.commands(heap, instance))?),
                             _ => WindowCommands.Wayland(load(loader.commands(heap, instance))?),
                         },
                         swapchain: load(device_commands(heap, instance_commands, device))?,

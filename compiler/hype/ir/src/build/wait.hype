@@ -223,7 +223,7 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
         frame: (target.frame is Some(_)).then(|| ValueId.new(first)),
         table: (target.table is Some(_)).then(|| ValueId.new(first + b.by.classes.len() - 1)),
     )
-    let of_callee = target.frame else { b.past(FRAME, wait.callee) }
+    let of_callee = target.frame else b.past(FRAME, wait.callee)
     let is_over = call_run(b, callee, target.table, of_callee, TASK)
     let test = Test(cond: Cond.Ne, lhs: is_over, rhs: b.word(0))
     b.end(End.Branch(test:, yes: after(b, block, 4), no: after(b, block, 3)))
@@ -243,7 +243,7 @@ local fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
         b.end(End.Stop)
         return
     }
-    let of_callee = target.frame else { b.past(FRAME, wait.callee) }
+    let of_callee = target.frame else b.past(FRAME, wait.callee)
     let from = b.past(of_callee, result_offset(b.program, ret))
     let to = b.place(dest)
     b.copy(to, whole(from, ret), ret)
@@ -291,7 +291,7 @@ fn call_frame(
         },
         .Turn => panic("the end of a turn calls nothing"),
     }
-    let to = target.frame else { b.past(FRAME, wait.callee) }
+    let to = target.frame else b.past(FRAME, wait.callee)
     let start = b.word(0)
     b.store_at(to, STATE, STATE_ACCESS, start)
     for nth in 0..args.len() {

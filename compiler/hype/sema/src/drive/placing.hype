@@ -86,10 +86,8 @@ impl Placing {
             .Given => return room == RoomOf.Local(RESULT),
         }
         match room, other {
-            .Local(a), .Local(b) => {
-                self.apart[a.index()].contains(b) ||
-                    self.waits_of[a.index()].intersects(&self.waits_of[b.index()])
-            },
+            .Local(a), .Local(b) => self.apart[a.index()].contains(b) ||
+                self.waits_of[a.index()].intersects(&self.waits_of[b.index()]),
             .Local(local), .Wait(nth) => self.is_at(local, nth),
             .Wait(nth), .Local(local) => self.is_at(local, nth),
             // One is over before the next.

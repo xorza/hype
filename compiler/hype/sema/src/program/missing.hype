@@ -73,7 +73,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
                 let arms = record.missing_arms.get(at) else { continue }
                 (at:, what: What.Arms(arms))
             },
-            .Check(.MethodOfUnnamed(at:, traits:, ..)) => { (at:, what: What.Used(traits)) },
+            .Check(.MethodOfUnnamed(at:, traits:, ..)) => (at:, what: What.Used(traits)),
             .Trait(.ImplItemMissing(at:, declared:)) => {
                 if program.defs[declared].kind != DefKind.Fn {
                     continue
@@ -94,7 +94,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec<Missing>
             },
             .Check(.NotAwaited(at:, ..)) => (at:, what: What.Await),
             .Place(.NotMutable(at:, declared:, ..)) => (at:, what: What.Mut(declared.span)),
-            _ => { continue },
+            _ => continue,
         }
         let is_here = at.file == file &&
             at.span.start() <= within.end() &&
@@ -147,9 +147,8 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option<DefId>
         return None
     }
     let declared = match parent {
-        .Impl(block) if operation_of(program, user) is Some(effect_of) => {
-            return (program.traits.effect_defaults.get(&effect_of) != Some(&block)).then(|| user)
-        },
+        .Impl(block) if operation_of(program, user) is Some(effect_of) =>
+            return (program.traits.effect_defaults.get(&effect_of) != Some(&block)).then(|| user),
         .Impl(block) => match program.defs.impls[block].header() {
             Some(header) => program.members.item(header.def, name)?,
             None => return Some(user),
@@ -158,12 +157,10 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option<DefId>
         .Struct(_) | .Body(_) => return None,
     }
     match program.defs.signatures[declared] {
-        .Done(Ok(signature)) => {
-            program.types.effects[signature.effects]
-                .iter()
-                .any(|used| used.def == effect_def)
-                .then(|| user)
-        },
+        .Done(Ok(signature)) => program.types.effects[signature.effects]
+            .iter()
+            .any(|used| used.def == effect_def)
+            .then(|| user),
         _ => None,
     }
 }

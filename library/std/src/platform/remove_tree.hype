@@ -92,13 +92,11 @@ impl Removal {
             }
             match self.open(at) {
                 Ok(folder) => self.levels[at].folder = Some(folder),
-                Err(.NotFound) => { return self.forget(at) },
+                Err(.NotFound) => return self.forget(at),
                 // Since it was listed, a file or a link took its place.
-                Err(.NotAFolder) if at > 0 => {
-                    return match self.remove(at, Wanted.File) {
-                        Ok(_) | Err(.NotFound) => self.forget(at),
-                        Err(why) => self.let_stay(at, why),
-                    }
+                Err(.NotAFolder) if at > 0 => return match self.remove(at, Wanted.File) {
+                    Ok(_) | Err(.NotFound) => self.forget(at),
+                    Err(why) => self.let_stay(at, why),
                 },
                 Err(why) => return self.let_stay(at, why),
             }
@@ -166,9 +164,8 @@ impl Removal {
         let level = &mut self.levels[at]
         match removed {
             Ok(_) | Err(.NotFound) => self.forget(at),
-            Err(.NotEmpty) if level.has_removed && level.passes < PASSES_MAX => {
-                level.is_unread = true
-            },
+            Err(.NotEmpty) if level.has_removed && level.passes < PASSES_MAX =>
+                level.is_unread = true,
             // Something else took its place, which opening it again tells of.
             Err(.NotAFolder) if at > 0 && level.passes < PASSES_MAX => {
                 level.is_unread = true

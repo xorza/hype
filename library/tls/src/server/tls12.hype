@@ -367,10 +367,9 @@ impl ExpectCertificate {
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_chain:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .Certificate(cert_chain), encoded:) => {
-                (cert_chain: cert_chain.move(), encoded:)
-            },
-            _ => { fail unexpected },
+            .Handshake(parsed: .Certificate(cert_chain), encoded:) =>
+                (cert_chain: cert_chain.move(), encoded:),
+            _ => fail unexpected,
         }
         hs.transcript.add(encoded)
 
@@ -414,10 +413,9 @@ impl ExpectClientKx {
         ) = hs.move()
         mut transcript = transcript.move()
         let (client_kx:, encoded:) = match &m.payload {
-            .Handshake(parsed: .ClientKeyExchange(client_kx), encoded:) => {
-                (client_kx:, encoded: *encoded)
-            },
-            _ => { fail inappropriate_message(m) },
+            .Handshake(parsed: .ClientKeyExchange(client_kx), encoded:) =>
+                (client_kx:, encoded: *encoded),
+            _ => fail inappropriate_message(m),
         }
         transcript.add(encoded)
         let ems_seed = if using_ems { Some(transcript.current_hash()) } else { None }
@@ -443,16 +441,11 @@ impl ExpectClientKx {
             send_ticket:,
         )
         match client_cert.move() {
-            Some(client_cert) => {
-                Ok(
-                    Tls12State.ExpectCertificateVerify(
-                        ExpectCertificateVerify(
-                            ending: ending.move(),
-                            client_cert: client_cert.move(),
-                        ),
-                    ),
-                )
-            },
+            Some(client_cert) => Ok(
+                Tls12State.ExpectCertificateVerify(
+                    ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
+                ),
+            ),
             None => Ok(Tls12State.ExpectCcs(ending.move())),
         }
     }
@@ -467,7 +460,7 @@ impl ExpectCertificateVerify {
         mut ending = ending.move()
         let (sig:, encoded:) = match &m.payload {
             .Handshake(parsed: .CertificateVerify(sig), encoded:) => (sig:, encoded: *encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         // They are kept where a certificate is asked for.
         let messages = ending.transcript.take_messages() else { unreachable() }
@@ -524,7 +517,7 @@ impl Ending {
             client_cert_chain: client_cert_chain.move(),
         )
         // If we can't produce a ticket for some reason, we can't report an error. Send an empty one.
-        let ticket = self.config.seal_session(heap, &session) else { Vec.new(heap) }
+        let ticket = self.config.seal_session(heap, &session) else Vec.new(heap)
         let payload = NewSessionTicketPayload(
             lifetime_hint: TICKET_LIFETIME_S,
             ticket: PayloadU16.new(ticket.move()),

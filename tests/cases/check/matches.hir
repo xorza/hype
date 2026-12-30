@@ -85,20 +85,18 @@ main.grown(name: &mut Name, sign: &Sign) -> ()
           Deref: i32
             Binding text: &mut i32
           Literal 0: i32
-        Block: ()
-          value: Assign Add: ()
-            Deref: i32
-              Binding text: &mut i32
-            Literal 1: i32
+        Assign Add: ()
+          Deref: i32
+            Binding text: &mut i32
+          Literal 1: i32
       Arm: ()
         Wild: &mut Name
         Wild: &Sign
-        Block: ()
-          value: Assign: ()
-            Field text: i32
-              Deref: Name
-                Binding name: &mut Name
-            Literal 0: i32
+        Assign: ()
+          Field text: i32
+            Deref: Name
+              Binding name: &mut Name
+          Literal 0: i32
       Binding name: &mut Name
       Binding sign: &Sign
 main.named(shape: &Shape) -> bool

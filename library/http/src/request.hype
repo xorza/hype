@@ -55,7 +55,7 @@ impl Request {
     /// What stands before the `?` of `target`.
     export fn path(self: &Self) -> &Str {
         let target = self.target.as_str()
-        let end = target.find("?") else { target.len() }
+        let end = target.find("?") else target.len()
         &target[..end]
     }
 

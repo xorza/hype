@@ -87,7 +87,7 @@ impl GivenFs {
             inside = parent(inside) else { return Some(String.from(heap, path)) }
         }
         let rest = &path[inside.len()..]
-        let rest = rest.strip_prefix('/') else { rest }
+        let rest = rest.strip_prefix('/') else rest
         Some(join(heap, self.given.folder.as_str(), rest))
     }
 }

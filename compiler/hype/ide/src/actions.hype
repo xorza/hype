@@ -91,14 +91,12 @@ impl Fix {
         match self {
             .BringIn(path) => rewrite.bring_in(path.as_str()),
             .Arms(at) => write_arms(program, file, *at, rewrite)?,
-            .Functions(at:, functions:) => {
-                write_functions(program, file, *at, functions.as_slice(), rewrite)?
-            },
+            .Functions(at:, functions:) =>
+                write_functions(program, file, *at, functions.as_slice(), rewrite)?,
             .Fields(at:, fields:) => write_fields(program, file, *at, fields.as_slice(), rewrite)?,
             .Effect(used:, user:) => write_effect(program, *used, *user, rewrite)?,
-            .CallEffects(at:, effects:) => {
-                write_call_effects(program, file, *at, effects.as_slice(), rewrite)?
-            },
+            .CallEffects(at:, effects:) =>
+                write_call_effects(program, file, *at, effects.as_slice(), rewrite)?,
             .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())),
         }
         Ok(())
@@ -235,10 +233,8 @@ impl Offers {
                 }
                 return
             },
-            .Arms(_) => (
-                title: String.from(heap, "Write the arms that are left out"),
-                fix: Fix.Arms(at),
-            ),
+            .Arms(_) =>
+                (title: String.from(heap, "Write the arms that are left out"), fix: Fix.Arms(at)),
             .Functions(functions) => (
                 title: String.from(heap, "Write the functions that are left out"),
                 fix: Fix.Functions(at:, functions: functions.move()),
@@ -332,9 +328,8 @@ impl Action {
                 let trial = Trial.written(program, standing.move(), message.as_str())
                 Ok(Tried(changes: changes.move(), trial: trial.move()))
             },
-            .Refactor(refactoring:, selection:) => {
-                self.refactored(program, *refactoring, *selection, rewrite.move())
-            },
+            .Refactor(refactoring:, selection:) =>
+                self.refactored(program, *refactoring, *selection, rewrite.move()),
         }
     }
 
@@ -347,7 +342,7 @@ impl Action {
     ) -> Result<Tried, String> {
         names_known(program)?
         let asked = Asked.new(program, self.file, selection)
-        refactoring.write(&asked, &mut rewrite) else panic("it was offered")
+        refactoring.write(&asked, &mut rewrite) else { panic("it was offered") }
         Finished(let changes:, let standing:) = rewrite.move().finish()?
         let trial = Trial.Refactored(standing: standing.move(), errors: errors_of(program))
         Ok(Tried(changes: changes.move(), trial: trial.move()))

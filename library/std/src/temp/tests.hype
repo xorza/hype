@@ -114,9 +114,8 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
         comptime match target.os {
             .Linux => assert(own.as_str() == "/tmp/"),
             // The user's own, below `/var/folders`.
-            .Macos => assert(
-                own.as_str().starts_with("/var/folders/") && own.as_str().ends_with("/T/"),
-            ),
+            .Macos =>
+                assert(own.as_str().starts_with("/var/folders/") && own.as_str().ends_with("/T/")),
             .Windows => assert(own.as_str().ends_with("\\")),
         }
         assert(place(heap, Set.To(""))? == own)

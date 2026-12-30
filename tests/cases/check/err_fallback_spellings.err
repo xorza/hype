@@ -1,0 +1,42 @@
+src/main.hype:6:20: error: a value after an `else` takes no braces, as `x else 0`
+    let a = o else { 0 }
+                   ^^^^^
+src/main.hype:7:20: error: a value after an `else` takes no braces, as `x else 0`
+    let b = o else { n + 1 }
+                   ^^^^^^^^^
+src/main.hype:8:20: error: a value after an `else` takes no braces, as `x else 0`
+    let c = o else { if n == 1 { 1 } else { return 2 } }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:9:20: error: a value after an `else` takes no braces, as `x else 0`
+    let d = o else { o else { 3 } }
+                   ^^^^^^^^^^^^^^^^
+src/main.hype:9:29: error: a value after an `else` takes no braces, as `x else 0`
+    let d = o else { o else { 3 } }
+                            ^^^^^
+src/main.hype:10:20: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+    let e = o else return 1
+                   ^^^^^^^^
+src/main.hype:11:20: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+    let f = o else stop()
+                   ^^^^^^
+src/main.hype:12:20: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+    let g = o else loop { }
+                   ^^^^^^^^
+src/main.hype:13:20: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+    let h = o else if n == 1 { return 1 } else { stop() }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:24: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+        let i = o else break
+                       ^^^^^
+src/main.hype:16:24: error: what gives no value stands in braces after an `else`, as `x else { return None }`
+        let j = o else continue
+                       ^^^^^^^^
+src/main.hype:21:12: error: a value after an `else` takes no braces, as `x else 0`
+    o else { say() }
+           ^^^^^^^^^
+src/main.hype:40:22: error: `missing` is not declared
+    let a = o else { missing }
+                     ^^^^^^^
+src/main.hype:41:20: error: `missing` is not declared
+    let b = o else missing()
+                   ^^^^^^^

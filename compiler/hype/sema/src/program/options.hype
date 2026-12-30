@@ -83,7 +83,7 @@ pub fn set_options(program: &mut Program) {
         }
         let stated = match program.sources.workspaces.get(&workspace) {
             Some(Ok(stated)) => stated,
-            _ => { continue },
+            _ => continue,
         }
         mut options = Vec<PackageOption>.new(program.heap)
         for one in &stated.rules().set_options {

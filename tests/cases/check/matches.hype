@@ -77,8 +77,8 @@ fn taken(slot: Slot, name: Name) -> i32 {
 // Through a reference that changes what it leads to.
 fn grown(name: &mut Name, sign: &Sign) {
     match name, sign {
-        Name(text:), .Above if *text > 0 => { *text += 1 },
-        _, _ => { name.text = 0 },
+        Name(text:), .Above if *text > 0 => *text += 1,
+        _, _ => name.text = 0,
     }
 }
 

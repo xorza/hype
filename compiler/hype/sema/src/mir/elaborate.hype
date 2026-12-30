@@ -351,9 +351,7 @@ impl Elaborator {
         node: NodeId,
     ) -> Terminator {
         let has_flag = match path {
-            Some(path) => {
-                self.flow.paths.with_inner(path).any(|inner| self.flag(inner) is Some(_))
-            },
+            Some(path) => self.flow.paths.with_inner(path).any(|inner| self.flag(inner) is Some(_)),
             None => false,
         }
         let cleared = if has_flag { path } else { None }

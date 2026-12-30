@@ -116,17 +116,15 @@ local fn settle_body(checker: &mut Checker) {
         let ty = checker.bounded(ty, checker.body.hir.nodes[expr])
         checker.body.hir.tys[expr] = ty
         match checker.body.hir.exprs[expr] {
-            .Call(generics:, ..) => {
-                match settled_args(checker, generics) {
-                    Ok(resolved) => {
-                        let generics = match &mut checker.body.hir.exprs[expr] {
-                            .Call(generics:, ..) => generics,
-                            _ => unreachable(),
-                        }
-                        *generics = resolved
-                    },
-                    Err(_) => checker.body.hir.tys[expr] = checker.error,
-                }
+            .Call(generics:, ..) => match settled_args(checker, generics) {
+                Ok(resolved) => {
+                    let generics = match &mut checker.body.hir.exprs[expr] {
+                        .Call(generics:, ..) => generics,
+                        _ => unreachable(),
+                    }
+                    *generics = resolved
+                },
+                Err(_) => checker.body.hir.tys[expr] = checker.error,
             },
             .Constant(def:, generics:) => match settled_args(checker, generics) {
                 Ok(generics) => {

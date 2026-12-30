@@ -292,9 +292,8 @@ impl Conditions {
                 let operator = if holds { "==" } else { "!=" }
                 match fact {
                     .Built(kind) => out.append("${if holds { "" } else { "!" }}${kind.word()}"),
-                    .Arch(arch) => {
-                        out.append("target.arch ${operator} Arch.${variant_name(&arch)}")
-                    },
+                    .Arch(arch) =>
+                        out.append("target.arch ${operator} Arch.${variant_name(&arch)}"),
                     .Os(os) => out.append("target.os ${operator} Os.${variant_name(&os)}"),
                     .Asked(asked) => {
                         let written = self.written[asked.index()].as_str()

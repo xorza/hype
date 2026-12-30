@@ -294,12 +294,12 @@ impl Pages for Counted {
 test "a block of its own pages is kept up to a bound" {
     mut pool = Pool.new(Counted(mapped: 0, limit: !0_usize), 0)
     unsafe {
-        let first = pool.alloc(CUT_MAX + 1, 8) else panic("no memory")
+        let first = pool.alloc(CUT_MAX + 1, 8) else { panic("no memory") }
         assert(pool.pages.mapped == 8192)
         let address = first.address()
         pool.free(first, CUT_MAX + 1, 8)
         assert(pool.kept == 8192)
-        let again = pool.alloc(8192, PAGE) else panic("no memory")
+        let again = pool.alloc(8192, PAGE) else { panic("no memory") }
         assert(again.address() == address)
         assert(pool.kept == 0)
         assert(pool.pages.mapped == 8192)
@@ -307,7 +307,7 @@ test "a block of its own pages is kept up to a bound" {
         // Five of the largest, of which four are kept.
         mut blocks: Array<*mut u8, 5> = [again, again, again, again, again]
         for nth in 0..blocks.len() {
-            blocks[nth] = pool.alloc(BLOCK_MAX - 1, 8) else panic("no memory")
+            blocks[nth] = pool.alloc(BLOCK_MAX - 1, 8) else { panic("no memory") }
         }
         assert(pool.pages.mapped == 8192 + 5 * BLOCK_MAX)
         for block in &blocks {
@@ -319,12 +319,12 @@ test "a block of its own pages is kept up to a bound" {
         assert(pool.pages.mapped == KEPT_MAX)
 
         // One past the largest is mapped as it is, and goes back.
-        let large = pool.alloc(BLOCK_MAX + 1, 8) else panic("no memory")
+        let large = pool.alloc(BLOCK_MAX + 1, 8) else { panic("no memory") }
         assert(pool.pages.mapped == KEPT_MAX + BLOCK_MAX + PAGE)
         pool.free(large, BLOCK_MAX + 1, 8)
         assert(pool.pages.mapped == KEPT_MAX)
         for _ in 0..4_u32 {
-            let block = pool.alloc(BLOCK_MAX, 8) else panic("no memory")
+            let block = pool.alloc(BLOCK_MAX, 8) else { panic("no memory") }
             pool.pages.unmap(block, BLOCK_MAX)
         }
         assert(pool.kept == 0)
@@ -341,7 +341,7 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
     held.reserve(count)
     unsafe {
         for i in 0..count {
-            let block = pool.alloc(4096, PAGE) else panic("no memory")
+            let block = pool.alloc(4096, PAGE) else { panic("no memory") }
             assert(block.address() % PAGE == 0)
             assert(mark_of(block) == 7)
             *block = u8.wrapping_from(i)
@@ -351,7 +351,7 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
         assert(pool.alloc(4096, PAGE) is None)
         let hole = held[7].address()
         pool.free(held[7], 4096, PAGE)
-        held[7] = pool.alloc(4096, PAGE) else panic("no memory")
+        held[7] = pool.alloc(4096, PAGE) else { panic("no memory") }
         assert(held[7].address() == hole)
         *held[7] = 7
         // The stride is coprime to the odd block count, opening several runs before any empties.
@@ -363,16 +363,16 @@ test "empty runs change class and share the limit with larger blocks" fn(heap: H
         }
         assert(pool.kept == KEPT_MAX)
         assert(pool.pages.mapped == KEPT_MAX)
-        let small = pool.alloc(2048, 8) else panic("no memory")
+        let small = pool.alloc(2048, 8) else { panic("no memory") }
         assert(pool.pages.mapped == KEPT_MAX)
         assert(pool.kept == KEPT_MAX - RUN)
         assert(mark_of(small) == 7)
-        let large = pool.alloc(8192, 8) else panic("no memory")
+        let large = pool.alloc(8192, 8) else { panic("no memory") }
         pool.free(large, 8192, 8)
         pool.free(small, 2048, 8)
         assert(pool.kept == KEPT_MAX - RUN + 8192)
         assert(pool.pages.mapped == pool.kept)
-        let reused = pool.alloc(8192, 8) else panic("no memory")
+        let reused = pool.alloc(8192, 8) else { panic("no memory") }
         pool.pages.unmap(reused, 8192)
         unmap_spare_runs(&mut pool)
         assert(pool.pages.mapped == 0)
@@ -395,8 +395,8 @@ pub unsafe fn unmap_spare_runs<P: Pages>(pool: &mut Pool<P>) {
 @when(test)
 fn apart(pool: &mut Pool<Counted>, size: usize, align: usize) -> isize {
     unsafe {
-        let first = pool.alloc(size, align) else panic("no memory")
-        let second = pool.alloc(size, align) else panic("no memory")
+        let first = pool.alloc(size, align) else { panic("no memory") }
+        let second = pool.alloc(size, align) else { panic("no memory") }
         let distance = second.offset_from(first)
         pool.free(second, size, align)
         pool.free(first, size, align)
@@ -419,11 +419,11 @@ test "blocks lie one after the other by size and alignment" {
     }
     unsafe {
         assert(pool.pages.mapped == RUN)
-        let block = pool.alloc(24, 8) else panic("no memory")
+        let block = pool.alloc(24, 8) else { panic("no memory") }
         let address = block.address()
-        let next = pool.alloc(24, 8) else panic("no memory")
+        let next = pool.alloc(24, 8) else { panic("no memory") }
         pool.free(block, 24, 8)
-        let again = pool.alloc(32, 1) else panic("no memory")
+        let again = pool.alloc(32, 1) else { panic("no memory") }
         assert(again.address() == address)
         pool.free(again, 32, 1)
         pool.free(next, 24, 8)

@@ -91,9 +91,9 @@ pub unsafe fn memory_max() -> Option<u64> {
 test "pages start where they are asked to" {
     unsafe {
         // Two in a row with a page between, so one of them has to be moved.
-        let first = map(65536, 65536) else panic("no memory")
-        let between = map(4096, 4096) else panic("no memory")
-        let second = map(65536, 65536) else panic("no memory")
+        let first = map(65536, 65536) else { panic("no memory") }
+        let between = map(4096, 4096) else { panic("no memory") }
+        let second = map(65536, 65536) else { panic("no memory") }
         assert(first.address() % 65536 == 0)
         assert(second.address() % 65536 == 0)
         // Every byte is there, and zero.

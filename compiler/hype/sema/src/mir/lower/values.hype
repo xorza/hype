@@ -97,9 +97,7 @@ local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: 
             lowerer.builder.note_read(of, node)
             Rvalue.Len(of)
         },
-        .Unary(op:, operand:) => {
-            Rvalue.Unary(op:, operand: lower_operand(lowerer, heap, operand))
-        },
+        .Unary(op:, operand:) => Rvalue.Unary(op:, operand: lower_operand(lowerer, heap, operand)),
         .MulAdd(floats) => {
             let mark = lowerer.operand_stack.len()
             push_operands(lowerer, heap, 3, |nth| floats[nth])
@@ -108,9 +106,8 @@ local fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: 
             lowerer.operand_stack.truncate(mark)
             Rvalue.MulAdd(floats)
         },
-        .Convert(conversion:, value:, to:) => {
-            Rvalue.Convert(conversion:, operand: lower_operand(lowerer, heap, value), to:)
-        },
+        .Convert(conversion:, value:, to:) =>
+            Rvalue.Convert(conversion:, operand: lower_operand(lowerer, heap, value), to:),
         .Binary(op:, lhs:, rhs:) => {
             let pair = operand_pair(lowerer, heap, lhs, rhs)
             Rvalue.Binary(op:, lhs: pair[0], rhs: pair[1])

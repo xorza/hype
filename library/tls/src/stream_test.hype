@@ -125,7 +125,7 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
     let certificates = tls.peer_certificates(heap)
     Seen(
         kind: tls.handshake_kind(),
-        protocol: tls.protocol(heap) else { String.from(heap, "") },
+        protocol: tls.protocol(heap) else String.from(heap, ""),
         peer: if certificates.is_empty() {
             Vec.new(heap)
         } else {

@@ -103,9 +103,8 @@ impl Document {
     pub fn ask_again(self: &mut Self) {
         self.place = match replace(&mut self.place, Place.NoPath) {
             .Asked(path) | .Missing(path) => Place.Asked(path.move()),
-            .Known(uri:, path:, ..) => {
-                Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked)
-            },
+            .Known(uri:, path:, ..) =>
+                Place.Known(uri: uri.move(), path: path.move(), home: Home.Unasked),
             .NoPath => Place.NoPath,
         }
     }

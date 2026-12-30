@@ -371,9 +371,8 @@ impl Framer {
                 align: max(whole.align, room.layout.align),
             )
             match room.of {
-                .Local(local) => {
-                    locals[local.index()] = Some(Spot(offset:, is_home: stays.contains(local)))
-                },
+                .Local(local) =>
+                    locals[local.index()] = Some(Spot(offset:, is_home: stays.contains(local))),
                 .Wait(nth) => {
                     waits[nth].callee = offset
                     waits[nth].words += offset

@@ -35,16 +35,14 @@ local fn convert(b: &mut Building, conversion: Conversion, operand: Read, to: Co
             }
             return Read(value:, scalar: Scalar.Bool)
         },
-        .Exact => {
-            if fit(b, operand.value, from, to) is Some((first:, second:)) {
-                let kind = match to {
-                    .Char => PanicKind.NotChar,
-                    .Number(..) => PanicKind.Overflow,
-                }
-                b.push(Op.Check(test: first, kind:), Class.Nothing).drop()
-                if second is Some(second) {
-                    b.push(Op.Check(test: second, kind:), Class.Nothing).drop()
-                }
+        .Exact => if fit(b, operand.value, from, to) is Some((first:, second:)) {
+            let kind = match to {
+                .Char => PanicKind.NotChar,
+                .Number(..) => PanicKind.Overflow,
+            }
+            b.push(Op.Check(test: first, kind:), Class.Nothing).drop()
+            if second is Some(second) {
+                b.push(Op.Check(test: second, kind:), Class.Nothing).drop()
             }
         },
         .Wrapping => { },
@@ -147,9 +145,7 @@ fn fit(
             let extended = b.push(Op.Extend(ty: to, value:), Class.Word)
             Test(cond: Cond.Eq, lhs: extended, rhs: value)
         },
-        .Signed, .Unsigned if to.bits() == 64 => {
-            Test(cond: Cond.Ge, lhs: value, rhs: b.word(0))
-        },
+        .Signed, .Unsigned if to.bits() == 64 => Test(cond: Cond.Ge, lhs: value, rhs: b.word(0)),
         // One below zero is past every number of `to` as one without a sign.
         _, _ => Test(cond: Cond.BelowEq, lhs: value, rhs: b.word(largest(to))),
     }
@@ -252,10 +248,8 @@ impl FloatBounds {
                     end:,
                 )
             },
-            .Unsigned => FloatBounds(
-                least: Least.Excluded(bits(from, -1.0)),
-                end: pow2(from, width),
-            ),
+            .Unsigned =>
+                FloatBounds(least: Least.Excluded(bits(from, -1.0)), end: pow2(from, width)),
         }
     }
 }

@@ -48,7 +48,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option<Result<Signature, 
     }
     let (stated:, value:) = match resolver.node(node) {
         .ComptimeLet(ty: stated, value:, ..) => (stated:, value:),
-        _ => { panic("a constant is a `comptime` binding") },
+        _ => panic("a constant is a `comptime` binding"),
     }
     let ty_written = match resolver.node(value) {
         .ComptimeFn(signature:, ..) => match resolver.node(signature) {

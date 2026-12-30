@@ -106,9 +106,8 @@ impl Asked {
     pub fn found(self: Self, reader: &mut Reader, standing: Standing) -> Option<Dependency> {
         let Asked(name:, at:, value_at:, from:) = self.move()
         let shared = match standing {
-            .Member(Some(workspace)) => {
-                workspace.dependencies().iter().find(|one| one.name == name)
-            },
+            .Member(Some(workspace)) =>
+                workspace.dependencies().iter().find(|one| one.name == name),
             _ => None,
         }
         match from.move() {

@@ -29,9 +29,8 @@ pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> TyPair {
         inner = part
     }
     let message = match told_apart(program, inner) {
-        Some(names) => {
-            String.from(program.heap, "${names.second} stands where ${names.first} is asked for")
-        },
+        Some(names) =>
+            String.from(program.heap, "${names.second} stands where ${names.first} is asked for"),
         None => String.from(
             program.heap,
             "both read the same, and are of different `fn`s: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
@@ -72,18 +71,15 @@ fn part_apart(program: &Program, of: Differing) -> Option<Differing> {
         .Slice(a), .Slice(b) => differing(a, b),
         .Ptr(pointee: a, ..), .Ptr(pointee: b, ..) => differing(a, b),
         .Ref(pointee: a, ..), .Ref(pointee: b, ..) => differing(a, b),
-        .Adt(def: a, args: a_args), .Adt(def: b, args: b_args) if a == b => {
-            arg_apart(program, a_args, b_args)
-        },
+        .Adt(def: a, args: a_args), .Adt(def: b, args: b_args) if a == b =>
+            arg_apart(program, a_args, b_args),
         .Closure(a), .Closure(b) if a.def == b.def => arg_apart(program, a.args, b.args),
         .Assoc(a), .Assoc(b) if a.item == b.item => arg_apart(program, a.args, b.args),
-        .Dyn(a), .Dyn(b) if a.def == b.def && a.stated == b.stated => {
-            arg_apart(program, a.args, b.args)
-        },
+        .Dyn(a), .Dyn(b) if a.def == b.def && a.stated == b.stated =>
+            arg_apart(program, a.args, b.args),
         .Fn(a), .Fn(b) => signature_apart(program, a.params, a.ret, b.params, b.ret),
-        .ExternFn(params: a_params, ret: a), .ExternFn(params: b_params, ret: b) => {
-            signature_apart(program, a_params, a, b_params, b)
-        },
+        .ExternFn(params: a_params, ret: a), .ExternFn(params: b_params, ret: b) =>
+            signature_apart(program, a_params, a, b_params, b),
         .Tuple(a), .Tuple(b) => {
             let (a:, b:) = (a: &types.tuples[a], b: &types.tuples[b])
             if a.len() != b.len() {

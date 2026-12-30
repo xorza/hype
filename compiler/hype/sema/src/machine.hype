@@ -262,16 +262,15 @@ impl Machine {
                         let at = node_at(program, frame, mir.nodes[nth])
                         return Some(Outcome.Panicked(kind:, at:))
                     },
-                    Err(.Undefined(what)) => {
-                        return Some(undefined(program, frame, mir.nodes[nth], what))
-                    },
+                    Err(.Undefined(what)) =>
+                        return Some(undefined(program, frame, mir.nodes[nth], what)),
                 }
             }
             if !self.take_step() {
                 return Some(Outcome.OutOfFuel)
             }
             match self.finish(frame, body, block_id) {
-                Ok(.Block(target)) => { block_id = target },
+                Ok(.Block(target)) => block_id = target,
                 Ok(.Frame) => return None,
                 Ok(.Ended(outcome)) => return Some(outcome),
                 Err(what) => return Some(undefined(program, frame, block.node, what)),
@@ -329,9 +328,7 @@ impl Machine {
                     },
                     // Nothing the compiler computes holds an address of a function.
                     .Pointer(..) => fail Undefined.NoPointer,
-                    .Item(..) | .Fn(..) => {
-                        panic("a call of a body that runs is of its instance")
-                    },
+                    .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
                 }
                 self.go_on(id)
                 if program.intrinsic_of(callee) is Some(intrinsic) {
@@ -416,7 +413,7 @@ impl Machine {
         let call = &caller_mir.blocks[caller.block]
         let (dest:, next:) = match call.terminator {
             .Call(dest:, next:, ..) => (dest:, next:),
-            _ => { panic("a caller waits at a call") },
+            _ => panic("a caller waits at a call"),
         }
         // The result goes to its place as the caller has it when the call ends.
         let waiting = Body(mir: caller_mir, locals: caller.locals)
@@ -468,9 +465,8 @@ impl Machine {
                     // A reference is aligned as it is made; a pointer, where it is read
                     // through.
                     match program.types[through] {
-                        .Ptr(..) => {
-                            self.memory.aligned(at, Machine.measured(program, ty, len)?.align)?
-                        },
+                        .Ptr(..) =>
+                            self.memory.aligned(at, Machine.measured(program, ty, len)?.align)?,
                         _ => { },
                     }
                 },
@@ -571,7 +567,7 @@ impl Machine {
         let Located(at:, ty:, ..) = self.place(body, place)?
         let scalar = match repr(program, ty) {
             .Scalar(scalar) => scalar,
-            _ => { panic("an operand that is computed with fits a register") },
+            _ => panic("an operand that is computed with fits a register"),
         }
         let raw = self.memory.read(at, scalar.size())?
         let bits = scalar.read(raw) else { fail Undefined.Invalid }
@@ -613,7 +609,7 @@ impl Machine {
             .Const(value) => {
                 let text = match program.types.values[value] {
                     .Text(text) => text,
-                    _ => { panic("a `&Str` constant is a text") },
+                    _ => panic("a `&Str` constant is a text"),
                 }
                 self.literal(text)
             },
@@ -706,7 +702,7 @@ impl Machine {
                         assert(op == UnOp.Not)
                         operand ^ 1
                     },
-                    .Char | .Pointer | .Unit => { panic("no operator takes one") },
+                    .Char | .Pointer | .Unit => panic("no operator takes one"),
                 }
                 self.memory.write(to, scalar.size(), bits)?
             },
@@ -735,9 +731,8 @@ impl Machine {
             },
             .LendConstant(..) => panic("a body that runs names what each constant computed"),
             .Function(..) => panic("one is refused where the compiler reaches it"),
-            .Lend(global) => {
-                self.memory.write_pointer(to, Pointer.into_data(LinkTarget.Global(global), 0))?
-            },
+            .Lend(global) =>
+                self.memory.write_pointer(to, Pointer.into_data(LinkTarget.Global(global), 0))?,
             // To a slice, with its number of values after where it is.
             .Ref(place:, ..) => {
                 let lent = self.place(body, place)?
@@ -779,13 +774,11 @@ impl Machine {
                 let len = array_len(program, program.pointee(ty))
                 self.write_second(to, len else { panic("an array states its number of values") })?
             },
-            .Aggregate(ty:, fields:) => {
-                for nth in 0..body.mir.operands[fields].len() {
-                    let operand = body.mir.operands[fields][nth]
-                    let field = field_slot(program, ty, nth)
-                    let to = to.moved(field.offset)?
-                    self.store(body, operand, to, field.ty)?
-                }
+            .Aggregate(ty:, fields:) => for nth in 0..body.mir.operands[fields].len() {
+                let operand = body.mir.operands[fields][nth]
+                let field = field_slot(program, ty, nth)
+                let to = to.moved(field.offset)?
+                self.store(body, operand, to, field.ty)?
             },
             // The first, then what is written copied after itself, twice as much each time.
             .Repeat(ty:, value:) => {
@@ -817,12 +810,11 @@ impl Machine {
                 let position = Scalar.Int(position(program, of.ty))
                 self.memory.write(to, position.size(), u64.from(variant))?
             },
-            .Pointer(operand) | .Cast(operand) => { self.store(body, operand, to, ty)? },
+            .Pointer(operand) | .Cast(operand) => self.store(body, operand, to, ty)?,
             // A pointer of the run has no address: the number is the pointer still, which a
             // system call takes, and undefined where it is computed with.
-            .Address(operand) => {
-                self.memory.write_pointer(to, self.held_pointer(body, operand)?.to)?
-            },
+            .Address(operand) =>
+                self.memory.write_pointer(to, self.held_pointer(body, operand)?.to)?,
             .Offset(step:, pointer:, count:) => {
                 let (ty:, to: at) = self.held_pointer(body, pointer)?
                 let (bits: count, ..) = self.scalar(body, count)?

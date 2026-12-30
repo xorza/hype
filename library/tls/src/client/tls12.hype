@@ -221,10 +221,9 @@ impl ExpectCertificate {
         mut hs = hs.move()
         let unexpected = inappropriate_message(&m)
         let (cert_chain:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .Certificate(cert_chain), encoded:) => {
-                (cert_chain: cert_chain.move(), encoded:)
-            },
-            _ => { fail unexpected },
+            .Handshake(parsed: .Certificate(cert_chain), encoded:) =>
+                (cert_chain: cert_chain.move(), encoded:),
+            _ => fail unexpected,
         }
         hs.transcript.add(encoded)
         Ok(
@@ -256,9 +255,8 @@ impl ExpectServerKx {
         mut server_cert = server_cert.move()
         let unexpected = inappropriate_message(&m)
         let (opaque_kx:, encoded:) = match m.payload.move() {
-            .Handshake(parsed: .ServerKeyExchange(opaque_kx), encoded:) => {
-                (opaque_kx: opaque_kx.move(), encoded:)
-            },
+            .Handshake(parsed: .ServerKeyExchange(opaque_kx), encoded:) =>
+                (opaque_kx: opaque_kx.move(), encoded:),
             .Handshake(parsed: .CertificateStatus(status), encoded:) if may_send_cert_status => {
                 hs.transcript.add(encoded)
                 server_cert.ocsp_response = status.move().ocsp_response.bytes.move()
@@ -272,7 +270,7 @@ impl ExpectServerKx {
                     ),
                 )
             },
-            _ => { fail unexpected },
+            _ => fail unexpected,
         }
         hs.transcript.add(encoded)
 
@@ -323,7 +321,7 @@ impl ExpectServerDone {
                 return Ok(Tls12State.ExpectServerDone(state.move()))
             },
             .Handshake(parsed: .ServerHelloDone, encoded:) => state.hs.transcript.add(*encoded),
-            _ => { fail inappropriate_message(m) },
+            _ => fail inappropriate_message(m),
         }
         common.check_aligned_handshake()?
         if state.server_cert.cert_chain.is_empty() {
@@ -480,7 +478,7 @@ impl Ending {
         let unexpected = inappropriate_message(&m)
         let (nst:, encoded:) = match m.payload.move() {
             .Handshake(parsed: .NewSessionTicket(nst), encoded:) => (nst: nst.move(), encoded:),
-            _ => { fail unexpected },
+            _ => fail unexpected,
         }
         ending.transcript.add(encoded)
         Ok(Tls12State.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move()))))

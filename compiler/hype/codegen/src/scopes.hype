@@ -276,9 +276,8 @@ pub fn is_param(program: &Program, variable: Variable) -> bool {
 /// function: a parameter, and what a closure captured.
 fn block_of(program: &Program, variable: Variable) -> Option<Span> {
     match variable.named {
-        .Local(id) if !is_param(program, variable) => {
-            program.mir(variable.instance).locals[id].known
-        },
+        .Local(id) if !is_param(program, variable) =>
+            program.mir(variable.instance).locals[id].known,
         _ => None,
     }
 }

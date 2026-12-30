@@ -98,12 +98,10 @@ impl Printer {
             .Token(kind) => self.write(spelled(kind)),
             .Derive => self.write(DERIVE),
             .Space => self.pend(Pending.Space),
-            .Line(is_spaced:, is_blank:) => {
-                if self.is_broken() {
-                    self.line_end(is_blank)
-                } else if is_spaced {
-                    self.pend(Pending.Space)
-                }
+            .Line(is_spaced:, is_blank:) => if self.is_broken() {
+                self.line_end(is_blank)
+            } else if is_spaced {
+                self.pend(Pending.Space)
             },
             .Fill => {
                 let is_taken = self.is_broken() && !self.next_fits(at)
@@ -129,26 +127,14 @@ impl Printer {
                 self.write(source(self.text, span))
                 self.pend(Pending.LineEnd)
             },
-            .CommaIfBroken => {
-                if self.is_broken() {
-                    self.write(",")
-                }
-            },
+            .CommaIfBroken => if self.is_broken() { self.write(",") },
             .Open(group) => {
                 let mode = self.choose(at, group)
                 self.modes.push(mode)
             },
             .Close => self.modes.pop().drop(),
-            .Indent(levels) => {
-                if self.is_broken() {
-                    self.indent += levels
-                }
-            },
-            .Dedent(levels) => {
-                if self.is_broken() {
-                    self.indent -= levels
-                }
-            },
+            .Indent(levels) => if self.is_broken() { self.indent += levels },
+            .Dedent(levels) => if self.is_broken() { self.indent -= levels },
         }
     }
 
@@ -221,7 +207,7 @@ impl Printer {
             },
             .Head | .Broken => { },
         }
-        if group.kind == GroupKind.Head {
+        if group.kind != GroupKind.Whole {
             let is_head = group.fit != Fit.Broken && self.starts_here(at, group)
             return if is_head { Mode.Head } else { Mode.Broken }
         }
@@ -232,7 +218,7 @@ impl Printer {
         if group.fit != Fit.Broken && tail != at {
             let len = match self.ops[tail] {
                 .Open(last) => last.len,
-                _ => { panic("a tail is a group") },
+                _ => panic("a tail is a group"),
             }
             if self.fits(at, Until.Tail(at: tail, end: tail + len), self.next_column()) {
                 return Mode.UpTo(tail)
@@ -241,16 +227,19 @@ impl Printer {
         Mode.Broken
     }
 
-    /// Whether the value in `group`, a `Head` that opens at `at`, starts on this line. What stands before the `{` of an
+    /// Whether the value in `group`, a `Head` or an `Arm` that opens at `at`, starts on this line. What stands before the `{` of an
     /// `if`, a `match` or a loop is its start, and moves only to where it is whole.
     fn starts_here(self: &Self, at: usize, group: Group) -> bool {
-        if group.tail == 0 {
-            return self.fits(at, Until.First, self.next_column())
-        }
-        let until = Until.Of(at + group.tail)
         // The group's own line end is measured as a space.
-        self.fits(at, until, self.next_column()) ||
-            !self.fits(at, until, (self.indent + 1) * LEVEL - 1)
+        let below = (self.indent + 1) * LEVEL - 1
+        if group.tail != 0 {
+            let until = Until.Of(at + group.tail)
+            return self.fits(at, until, self.next_column()) || !self.fits(at, until, below)
+        }
+        let is_whole_below = group.kind == GroupKind.Arm &&
+            !self.fits(at, Until.End, self.next_column()) &&
+            self.fits(at, Until.End, below)
+        !is_whole_below && self.fits(at, Until.First, self.next_column())
     }
 
     /// The column the next piece is written at.
@@ -267,11 +256,11 @@ impl Printer {
         mut column = self.column + 1
         for next in at + 1..self.ops.len() {
             match self.ops[next] {
-                .Text(span) => { column += cells_of(source(self.text, span)) },
-                .Token(kind) => { column += cells_of(spelled(kind)) },
-                .Derive => { column += DERIVE.len() },
-                .CommaIfBroken => { column += 1 },
-                .Space => { column += 1 },
+                .Text(span) => column += cells_of(source(self.text, span)),
+                .Token(kind) => column += cells_of(spelled(kind)),
+                .Derive => column += DERIVE.len(),
+                .CommaIfBroken => column += 1,
+                .Space => column += 1,
                 _ => break,
             }
         }
@@ -291,10 +280,10 @@ impl Printer {
         for next in at + 1..self.ops.len() {
             let op = self.ops[next]
             match op {
-                .Text(span) => { column += cells_of(source(self.text, span)) },
-                .Token(kind) => { column += cells_of(spelled(kind)) },
-                .Derive => { column += DERIVE.len() },
-                .Space => { column += 1 },
+                .Text(span) => column += cells_of(source(self.text, span)),
+                .Token(kind) => column += cells_of(spelled(kind)),
+                .Derive => column += DERIVE.len(),
+                .Space => column += 1,
                 .Line(..) | .Fill => {
                     let is_taken = if is_after {
                         // One of a group not chosen yet may be.
@@ -322,26 +311,23 @@ impl Printer {
                         column += 1
                     }
                 },
-                .Hard(..) | .TextLine | .TextEnd | .Comment(..) | .Trailing(..) => { return true },
+                .Hard(..) | .TextLine | .TextEnd | .Comment(..) | .Trailing(..) => return true,
                 .Open(..) => {
                     depth += 1
                     if until == Until.Of(next) {
                         depth_of_tail = depth
                     }
                 },
-                .Close => {
-                    if depth > 0 {
-                        depth -= 1
-                        is_after = is_after || depth == 0
-                    } else {
-                        around -= 1
-                    }
+                .Close => if depth > 0 {
+                    depth -= 1
+                    is_after = is_after || depth == 0
+                } else {
+                    around -= 1
                 },
-                .CommaIfBroken => {
+                .CommaIfBroken =>
                     if is_after && depth == 0 && self.modes[around - 1] == Mode.Broken {
                         column += 1
-                    }
-                },
+                    },
                 .Indent(..) | .Dedent(..) | .TextStart => { },
             }
             if column > COLUMNS {

@@ -169,8 +169,8 @@ impl TlsStream {
                 fail TlsError.Tls(error)
             }
             let in_handshake = match handled {
-                .Read(count) => { return Ok(count) },
-                .Finished => { return Ok(0) },
+                .Read(count) => return Ok(count),
+                .Finished => return Ok(0),
                 .NeedsMore(in_handshake) => in_handshake,
             }
             // As the word that there is no other handshake, for which the other end may wait.

@@ -23,7 +23,7 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
         .Const(value) => {
             match lowerer.program.types.values[value] {
                 .Text(..) | .Param(ty: .Text, ..) => { },
-                _ => { panic("the one constant that is a reference is a text's") },
+                _ => panic("the one constant that is a reference is a text's"),
             }
             let pointee = lowerer.program.types.intern(TyKind.StrTy)
             let ty = lowerer.lent_ty(pointee)
@@ -103,16 +103,14 @@ local fn lower_intrinsic(
                 Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
             }
         },
-        .Add | .Sub => {
-            Rvalue.Offset(
-                step: match intrinsic {
-                    .Add => Step.Forward,
-                    _ => Step.Back,
-                },
-                pointer: args[0],
-                count: args[1],
-            )
-        },
+        .Add | .Sub => Rvalue.Offset(
+            step: match intrinsic {
+                .Add => Step.Forward,
+                _ => Step.Back,
+            },
+            pointer: args[0],
+            count: args[1],
+        ),
         .Cast | .CastMut => Rvalue.Cast(args[0]),
         .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
             let reference = lowerer.operand_stack[mark]
@@ -125,9 +123,8 @@ local fn lower_intrinsic(
         .FromAddress => Rvalue.FromAddress(args[0]),
         .Filled => Rvalue.Repeat(ty: lowerer.ty(call), value: args[0]),
         .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
-        .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
-            panic("what may panic ends its block")
-        },
+        .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
+            panic("what may panic ends its block"),
         .DropInPlace => panic("a drop ends its block"),
         .Syscall |
         .AtomicLoad |
@@ -151,7 +148,7 @@ local fn lower_intrinsic(
         .CopyBytes |
         .RandomWord |
         .StartData |
-        .PanicText => { panic("a call stays one") },
+        .PanicText => panic("a call stays one"),
     }
 }
 

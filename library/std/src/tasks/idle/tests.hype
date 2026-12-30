@@ -34,9 +34,8 @@ impl Workers {
     fn wake(self: &mut Self, wake: Wake) {
         match wake {
             .Nobody => { },
-            .Signal(nth) => assert(
-                self.doing[nth] == Doing.Waiting || self.doing[nth] == Doing.Entered,
-            ),
+            .Signal(nth) =>
+                assert(self.doing[nth] == Doing.Waiting || self.doing[nth] == Doing.Entered),
             .Poller => { },
             .Start(nth) => {
                 assert(self.doing[nth] == Doing.Nothing)

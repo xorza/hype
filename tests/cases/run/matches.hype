@@ -111,8 +111,8 @@ fn all{Out}(say: &fn(i64)) {
     // A guard reads through what it is lent, and the arm changes it.
     mut shape = Shape.Rect(w: 3, h: 4)
     match &mut shape {
-        .Rect(w:, h:) if *w > *h => { *w = 0 },
-        .Rect(w:, h:) if *w < *h => { *h = *w },
+        .Rect(w:, h:) if *w > *h => *w = 0,
+        .Rect(w:, h:) if *w < *h => *h = *w,
         _ => { },
     }
     Out.print(area(&shape, &Shape.Empty))

@@ -57,10 +57,8 @@ impl Held {
     fn turns(n: &fn() -> Never) -> i32 {
         match n() {
             comptime for v in Self.variants {
-                v(a) => {
-                    comptime for f in v.fields {
-                        return a.get<f>()
-                    }
+                v(a) => comptime for f in v.fields {
+                    return a.get<f>()
                 },
             }
         }

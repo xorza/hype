@@ -345,9 +345,8 @@ impl Server {
     ) {
         match reason.move() {
             .Check => { },
-            .Completion(id:, name:, asked:) => {
-                return self.complete(folder, &id, name.as_str(), &asked, given.move(), out)
-            },
+            .Completion(id:, name:, asked:) =>
+                return self.complete(folder, &id, name.as_str(), &asked, given.move(), out),
             .Trial(trying) => {
                 let program = given.move() catch _ {
                     return self.refuse(&trying.id, FILES_CHANGED, out)
@@ -579,14 +578,12 @@ impl Server {
                 self.stage = Stage.Ended
                 answer_null(heap, id, out)
             },
-            "textDocument/formatting" => {
-                answer_formatted(heap, id, self.document(message)?, encoding, out)
-            },
-            "textDocument/documentSymbol" => {
-                answer_outline(heap, id, self.document(message)?, encoding, out)
-            },
+            "textDocument/formatting" =>
+                answer_formatted(heap, id, self.document(message)?, encoding, out),
+            "textDocument/documentSymbol" =>
+                answer_outline(heap, id, self.document(message)?, encoding, out),
             "textDocument/foldingRange" => answer_folds(heap, id, self.document(message)?, out),
-            _ => { fail Failure.UnknownMethod },
+            _ => fail Failure.UnknownMethod,
         }
         Ok(())
     }
@@ -607,9 +604,8 @@ impl Server {
     fn wrong(self: &Self, asked: &Asked) -> Option<Failure> {
         let document = self.documents.get(asked.name()?) else { return Some(Failure.BadParams) }
         match asked {
-            .Changes(AskedChanges(picked: .Action(version:, ..), ..)) => {
-                (*version != document.version).then(|| Failure.Changed)
-            },
+            .Changes(AskedChanges(picked: .Action(version:, ..), ..)) =>
+                (*version != document.version).then(|| Failure.Changed),
             _ => None,
         }
     }
@@ -643,7 +639,7 @@ impl Server {
         let document = self.documents.of_question(name)
         let reach = what.reach(&document.source, self.client.encoding)
         match self.workspaces.checked(document, reach) {
-            .Waits => { return false },
+            .Waits => return false,
             .Alone => answer_null(self.heap, id, out),
             .Checked(checked) => {
                 let encoding = self.client.encoding

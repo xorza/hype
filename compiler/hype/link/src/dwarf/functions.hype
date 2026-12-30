@@ -172,10 +172,8 @@ impl Writer {
         for nth in 0..self.scopes.steps.len() {
             match self.scopes.steps[nth] {
                 .Open(scope) => self.open(function, scope),
-                .Close(scope) => {
-                    if self.is_open(function, scope) {
-                        self.written.entries.put_uleb(0)
-                    }
+                .Close(scope) => if self.is_open(function, scope) {
+                    self.written.entries.put_uleb(0)
                 },
             }
         }

@@ -57,9 +57,8 @@ impl Listing {
     export fn path(self: &Self, heap: Heap, of: Stated) -> String {
         match of {
             .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE).shown.move(),
-            .Workspace(place) => {
-                self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE).shown.move()
-            },
+            .Workspace(place) =>
+                self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE).shown.move(),
         }
     }
 
@@ -139,7 +138,7 @@ impl Listing {
     ) -> Result<String, LoadError> {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {
-            .Repository(release) => { return Ok(String.from(heap, release.name.text.as_str())) },
+            .Repository(release) => return Ok(String.from(heap, release.name.text.as_str())),
             .Folder(path) => String.from(heap, path.as_str()),
         }
         let from = match of {

@@ -546,9 +546,7 @@ test "a command that prints more than is read of it is ended" fn{Env, Fs, Proces
         streams: Streams.Read(&[]),
     )
     match output_of(heap, &missing, 0) {
-        Err(.NotRun(program:, cause: .NotFound)) => {
-            assert(program.as_str() == "build/no-such-git")
-        },
+        Err(.NotRun(program:, cause: .NotFound)) => assert(program.as_str() == "build/no-such-git"),
         _ => panic("there is none"),
     }
 }

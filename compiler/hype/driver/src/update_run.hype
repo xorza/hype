@@ -171,27 +171,23 @@ fn candidates(
             continue
         }
         match &one.source {
-            .Repository(release) => {
-                match release.origin.at {
-                    .Tag(version) => candidates.push(
-                        Candidate(
-                            label: String.from(heap, label),
-                            name: String.from(heap, release.name.text.as_str()),
-                            at: one.at,
-                            origin: release.origin.copy(heap),
-                            version:,
-                        ),
+            .Repository(release) => match release.origin.at {
+                .Tag(version) => candidates.push(
+                    Candidate(
+                        label: String.from(heap, label),
+                        name: String.from(heap, release.name.text.as_str()),
+                        at: one.at,
+                        origin: release.origin.copy(heap),
+                        version:,
                     ),
-                    .Commit(_) => {
-                        let at = release.origin.at.shown(heap)
-                        stays.append("${path}: ${label} stays at the commit ${at}\n")
-                    },
-                }
+                ),
+                .Commit(_) => {
+                    let at = release.origin.at.shown(heap)
+                    stays.append("${path}: ${label} stays at the commit ${at}\n")
+                },
             },
-            .Folder(folder) => {
-                if is_named {
-                    stays.append("${path}: ${label} stays, as it lies in `${*folder}`\n")
-                }
+            .Folder(folder) => if is_named {
+                stays.append("${path}: ${label} stays, as it lies in `${*folder}`\n")
             },
         }
     }

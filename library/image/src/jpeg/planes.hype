@@ -79,10 +79,8 @@ impl Planes {
             .Bits8(samples) => (&mut narrow[..width * count]).copy_from(
                 &samples.as_slice()[from..from + width * count],
             ),
-            .Bits16(samples) => {
-                for x in 0..width * count {
-                    narrow[x] = of_wide(samples[from + x])
-                }
+            .Bits16(samples) => for x in 0..width * count {
+                narrow[x] = of_wide(samples[from + x])
             },
         }
         let start = y * self.stride
@@ -90,10 +88,8 @@ impl Planes {
         let brightness = &mut self.brightness.as_mut_slice()[start..end]
         match image.channels() {
             .Gray => (&mut brightness[..width]).copy_from(&narrow[..width]),
-            .GrayAlpha => {
-                for x in 0..width {
-                    brightness[x] = narrow[x * 2]
-                }
+            .GrayAlpha => for x in 0..width {
+                brightness[x] = narrow[x * 2]
             },
             .Rgb | .Rgba => {
                 let blue = &mut self.blue.full.as_mut_slice()[start..end]

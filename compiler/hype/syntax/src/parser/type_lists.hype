@@ -71,9 +71,8 @@ impl TypeLists {
                 },
                 // The effects of a function's type.
                 .LBrace if before == TokenKind.KwFn => self.open.push(Open.Group),
-                .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen => {
-                    self.open.push(Open.Group)
-                },
+                .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen =>
+                    self.open.push(Open.Group),
                 .LBrace => {
                     self.drop_types()
                     if !self.open.is_empty() {

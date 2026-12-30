@@ -101,9 +101,8 @@ impl Conversion {
 
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> {
     match from, to {
-        .Int(from), .Int(to) => {
-            Ok(int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow })
-        },
+        .Int(from), .Int(to) =>
+            Ok(int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }),
         .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
         .Float(from), .Int(to) => float_to_int(float_of(from, bits), to),
         .Float(from), .Float(to) => if from == to {

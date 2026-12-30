@@ -200,9 +200,7 @@ local fn value_call(
         return checker.error_expr(node)
     }
     let expr = match function {
-        .Wrapping(op) => {
-            Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, Expect.Ty(ty)))
-        },
+        .Wrapping(op) => Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, Expect.Ty(ty))),
         .Count(op) => return bit_count(checker, op, value, ty, node),
         .Float(op) => Expr.Unary(op:, operand: value),
         .MulAdd => {

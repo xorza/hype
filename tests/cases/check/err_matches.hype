@@ -97,7 +97,7 @@ fn takes(a: Maybe, b: Name) {
 fn changes(b: Name) {
     mut held = b.move()
     match held { Name(text: 1) if set(&mut held.text) => { }, _ => { } }
-    match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
+    match &mut held { Name(text:) if set(&mut held.text) => *text = 0, _ => { } }
     match held.move() { n if held.text > n.text => { }, _ => { } }
 }
 // Nor a reference or a pointer that what is matched is reached through.
@@ -109,7 +109,7 @@ fn leads(p: *mut Case) {
         .Num(n) if {
             r = &mut other
             true
-        } => { n.drop() },
+        } => n.drop(),
         _ => { },
     }
     mut whole = &c
@@ -117,7 +117,7 @@ fn leads(p: *mut Case) {
         Case(of: .Num(n), ..) if {
             whole = &other
             true
-        } => { n.drop() },
+        } => n.drop(),
         _ => { },
     }
     mut held = Holder(inner: &mut c)
@@ -125,7 +125,7 @@ fn leads(p: *mut Case) {
         .Num(n) if {
             held.inner = &mut other
             true
-        } => { n.drop() },
+        } => n.drop(),
         _ => { },
     }
     mut q = p

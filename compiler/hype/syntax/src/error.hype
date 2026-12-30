@@ -149,6 +149,8 @@ export enum SyntaxErrorKind {
     AfterBlock,
     /// A fallback after `else` with an operator of its own, at its start.
     LongFallback,
+    /// A block of one expression as all that an arm does, at the `{`.
+    BlockAsArm,
     /// `!a == b` or `!a is P`, at the `!`.
     NotBeforeComparison,
     /// `--a` or `!!a`, at the first.
@@ -214,9 +216,8 @@ impl SyntaxErrorKind {
 
     fn write_message(self: Self, out: &mut Writer) {
         let text = match self {
-            .ByteOrderMark => {
-                "this file starts with a byte order mark: run `hype fmt` to remove it"
-            },
+            .ByteOrderMark =>
+                "this file starts with a byte order mark: run `hype fmt` to remove it",
             .Hidden(c) => return describe(c, out),
             .InvalidCharacter(first) => return describe_invalid(first, out),
             .UnterminatedString => "the string is not closed on its line",
@@ -225,9 +226,8 @@ impl SyntaxErrorKind {
             .BlockIndent =>
                 "the lines of a text start with the same white space, of spaces or of tabs",
             .UnterminatedSubst => "the substitution is not closed on its line",
-            .TripleQuotes => {
-                "a text of several lines starts after a `\"` that ends its line, and a `\"` that starts a line as far in closes it"
-            },
+            .TripleQuotes =>
+                "a text of several lines starts after a `\"` that ends its line, and a `\"` that starts a line as far in closes it",
             .StrayDoc =>
                 "`///` stands right before an item, a field or a variant, above its attributes",
             .DocAfterCode => "documentation stands on a line of its own",
@@ -250,42 +250,33 @@ impl SyntaxErrorKind {
             .WhenPlace => "a condition stands before an item that has a name, or an `impl`",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
-            .PubOfOther => {
-                "`pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one"
-            },
+            .PubOfOther =>
+                "`pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one",
             .Unclosed => "nothing closes this `{`",
-            .TestName(.Bench) => {
-                "a bench is named by a text of one line, which is not empty and has no `\${}` and no `\\`"
-            },
-            .TestName(.Test) => {
-                "a test is named by a text of one line, which is not empty and has no `\${}` and no `\\`"
-            },
-            .LibraryName => {
-                "a library is named by a text of one line, which is not empty and has no `\${}` and no `\\`"
-            },
+            .TestName(.Bench) =>
+                "a bench is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
+            .TestName(.Test) =>
+                "a test is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
+            .LibraryName =>
+                "a library is named by a text of one line, which is not empty and has no `\${}` and no `\\`",
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             .LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
             .NameWithoutWord =>
                 "a new name takes a `let` or a `mut`, before it or before the brackets around it",
-            .SecondWord => {
-                "this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none"
-            },
+            .SecondWord =>
+                "this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none",
             .ArmGoesOn =>
                 "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it",
             .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
-            .ComptimeMatchInList => {
-                "a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`"
-            },
-            .ComptimeInPickedArms => {
-                "the arms of a `comptime match` are written out, with no `comptime` among them"
-            },
-            .FromInParens => {
-                "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"
-            },
-            .GenericEffect => {
-                "an effect takes no generic parameters, as its name alone stands for what implements it"
-            },
+            .ComptimeMatchInList =>
+                "a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`",
+            .ComptimeInPickedArms =>
+                "the arms of a `comptime match` are written out, with no `comptime` among them",
+            .FromInParens =>
+                "one name after `from` stands alone, and several in parentheses, as `from (a, b)`",
+            .GenericEffect =>
+                "an effect takes no generic parameters, as its name alone stands for what implements it",
             .ComptimeFn =>
                 "any function may run as the program is compiled, so `comptime` stands before none",
             .ComptimeParam =>
@@ -294,28 +285,24 @@ impl SyntaxErrorKind {
             .EmptyEffects => "`{}` with no effect in it is left out",
             .EmptyTypes => "`<>` with nothing in it is left out",
             .EmptyFields => "a variant with no fields is written with no `()`",
-            .CommaInParens => {
-                "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`"
-            },
+            .CommaInParens =>
+                "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`",
             .ImplOfEffect => "an effect stands alone, as `{Out}`, or after `dyn`",
             .AwaitOfNoCall =>
                 "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             .ChainedRange => "ranges do not chain: put one of them in parentheses",
-            .MinusBeforeNumber => {
-                "a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`"
-            },
-            .AssignmentAsValue => {
-                "an assignment gives no value: it is a statement, or all that an arm or a closure does"
-            },
+            .MinusBeforeNumber =>
+                "a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`",
+            .AssignmentAsValue =>
+                "an assignment gives no value: it is a statement, or all that an arm or a closure does",
             .StatedBeforeArgument =>
                 "an associated type is stated after the arguments, as in `Trait<i32, Item = u8>`",
-            .AfterBlock => {
-                "nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name"
-            },
-            .LongFallback => {
-                "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`"
-            },
+            .AfterBlock =>
+                "nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name",
+            .LongFallback =>
+                "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`",
+            .BlockAsArm => "one expression after `=>` takes no braces, as `.Red => return None`",
             .NotBeforeComparison =>
                 "a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`",
             .OperatorTwice =>

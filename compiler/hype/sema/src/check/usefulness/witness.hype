@@ -72,7 +72,7 @@ local fn write_arm(
             }
         },
         .Single, .Tuple(..) => { },
-        _, _ => { panic("a value that is missing is of a type taken apart") },
+        _, _ => panic("a value that is missing is of a type taken apart"),
     }
     out.append('(')
     mut separator = ""
@@ -129,7 +129,7 @@ local fn write_witness(
                 out.append("${int.value(int_ty, bits)}")
                 return
             },
-            _ => { panic("only an integer has an integer's constructor") },
+            _ => panic("only an integer has an integer's constructor"),
         },
         .Variant(variant) => match kind {
             .Adt(def:, ..) => {
@@ -139,7 +139,7 @@ local fn write_witness(
                     return
                 }
             },
-            _ => { panic("only an enum has variants") },
+            _ => panic("only an enum has variants"),
         },
         .Single => match kind {
             .Unit => {
@@ -153,11 +153,9 @@ local fn write_witness(
             },
             .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name]),
             .Tuple(..) => { },
-            _ => { panic("no other type has one constructor") },
+            _ => panic("no other type has one constructor"),
         },
-        .Float(..) | .Char(..) | .Text(..) => {
-            panic("no witness names a float, a `char` or a text")
-        },
+        .Float(..) | .Char(..) | .Text(..) => panic("no witness names a float, a `char` or a text"),
     }
     out.append('(')
     mut has_rest = false

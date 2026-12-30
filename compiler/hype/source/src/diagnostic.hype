@@ -144,9 +144,8 @@ impl Diagnostic {
                 out.append("${Untrusted(text: files[file].name())}: ${label.on(page)}: ")
                 push_line(self.message.as_str(), out)
             },
-            .Span(at) => {
-                render_place(&files[at.file], at.span, label, self.message.as_str(), page, out)
-            },
+            .Span(at) =>
+                render_place(&files[at.file], at.span, label, self.message.as_str(), page, out),
         }
         if &self.lines is Some(lines) {
             for line in lines.as_str().lines() {
@@ -157,16 +156,14 @@ impl Diagnostic {
         let note_label = Label(text: "note", style: NOTE)
         for note in &self.notes {
             match note.location {
-                Some(at) => {
-                    render_place(
-                        &files[at.file],
-                        at.span,
-                        note_label,
-                        note.message.as_str(),
-                        page,
-                        out,
-                    )
-                },
+                Some(at) => render_place(
+                    &files[at.file],
+                    at.span,
+                    note_label,
+                    note.message.as_str(),
+                    page,
+                    out,
+                ),
                 None => {
                     out.append("${note_label.on(page)}: ")
                     push_line(note.message.as_str(), out)
@@ -296,7 +293,7 @@ impl Groups {
             return at
         }
         mut groups = Groups(line:, at: line.len() - chars.as_str().len())
-        let group = groups.next_back() else panic("a character is in a group")
+        let group = groups.next_back() else { panic("a character is in a group") }
         group.start
     }
 
@@ -306,7 +303,7 @@ impl Groups {
         let first = chars.next()?
         loop {
             self.at = self.line.len() - chars.as_str().len()
-            let next = chars.next() else break
+            let next = chars.next() else { break }
             if cells(next) != 0 {
                 break
             }

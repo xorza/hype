@@ -100,7 +100,7 @@ impl Image {
                 let to = &mut wide.as_mut_slice()[at * 4..at * 4 + 4]
                 match channels {
                     .Gray => (&mut to[..3]).copy_from(&[from[0], from[0], from[0]]),
-                    .GrayAlpha => { to.copy_from(&[from[0], from[0], from[0], from[1]]) },
+                    .GrayAlpha => to.copy_from(&[from[0], from[0], from[0], from[1]]),
                     _ => (&mut to[..3]).copy_from(from),
                 }
             }

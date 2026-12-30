@@ -146,10 +146,8 @@ impl Defs {
                 self.specialized.insert(id, of).drop()
                 self.struct_fields[id] = Lazy.Running
             },
-            .Computed(Some(owner)) => {
-                if self.specialized.get(&owner) is Some(instance) {
-                    self.specialized.insert(id, *instance).drop()
-                }
+            .Computed(Some(owner)) => if self.specialized.get(&owner) is Some(instance) {
+                self.specialized.insert(id, *instance).drop()
             },
             .Closure(owner) => {
                 let (generics:, bounds:) = (

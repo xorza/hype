@@ -123,14 +123,13 @@ impl PatternError {
             ),
             .FieldsForm(of:, at:) => {
                 let form = match of {
-                    .Ty(..) | .Def(..) => { "is a struct, written with its fields in `()`" },
-                    .Variant(def:, variant:) => {
+                    .Ty(..) | .Def(..) => "is a struct, written with its fields in `()`",
+                    .Variant(def:, variant:) =>
                         if variants(program, def)[variant].fields.is_empty() {
                             "has no fields, and is written with no `()`"
                         } else {
                             "has fields, which a value of it sets, as a struct's"
-                        }
-                    },
+                        },
                 }
                 (message: String.from(program.heap, "${of.phrase(program)} ${form}"), location: at)
             },
@@ -206,24 +205,18 @@ impl PatternError {
             .OrBinding(name:, differs:, at:) => {
                 let name = &program.symbols[name]
                 let message = match differs {
-                    .Missing => {
-                        String.from(
-                            program.heap,
-                            "the first side of `|` binds `${name}`, and this one does not",
-                        )
-                    },
-                    .Extra => {
-                        String.from(
-                            program.heap,
-                            "this side of `|` binds `${name}`, and the first does not",
-                        )
-                    },
-                    .Mutability => {
-                        String.from(
-                            program.heap,
-                            "the sides of `|` bind `${name}` as `mut` and not",
-                        )
-                    },
+                    .Missing => String.from(
+                        program.heap,
+                        "the first side of `|` binds `${name}`, and this one does not",
+                    ),
+                    .Extra => String.from(
+                        program.heap,
+                        "this side of `|` binds `${name}`, and the first does not",
+                    ),
+                    .Mutability => String.from(
+                        program.heap,
+                        "the sides of `|` bind `${name}` as `mut` and not",
+                    ),
                 }
                 (message: message.move(), location: at)
             },

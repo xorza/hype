@@ -44,9 +44,8 @@ local fn reflected_value(checker: &mut Checker, reflected: Reflected, node: Node
             .Adt(args:, ..) => named_constant(checker, def, args, node),
             _ => panic("a struct's field alone has a default"),
         },
-        .OfParam => {
-            panic("a body that asks what a type parameter is, is read in an instance of it")
-        },
+        .OfParam =>
+            panic("a body that asks what a type parameter is, is read in an instance of it"),
         .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
             checker.expected(Expected.Value, node)
             checker.error_expr(node)
@@ -121,9 +120,8 @@ local fn each_turn(
 /// Whether `inner`, after a `comptime`, holds the fields of a value or the arms of a `match`: no expression.
 local fn holds_items(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
-        .If(then: body, ..) | .For(body:, ..) => {
-            checker.names.node(body) is .Fields(..) | .Arms(..)
-        },
+        .If(then: body, ..) | .For(body:, ..) =>
+            checker.names.node(body) is .Fields(..) | .Arms(..),
         _ => false,
     }
 }
@@ -140,9 +138,8 @@ local struct Asked {
 impl Asked {
     local fn of(names: &Resolver, written: Option<WrittenArgs>, args: NodeList) -> Option<Self> {
         match written {
-            Some(written) if written.args.len() == 1 && args.is_empty() => Some(
-                Asked(of: names.nth(written.args, 0), in_parentheses: false),
-            ),
+            Some(written) if written.args.len() == 1 && args.is_empty() =>
+                Some(Asked(of: names.nth(written.args, 0), in_parentheses: false)),
             None if args.len() == 1 => Some(Asked(of: names.nth(args, 0), in_parentheses: true)),
             _ => None,
         }
@@ -273,7 +270,7 @@ fn payload(checker: &mut Checker, node: NodeId) -> Option<(fields: FieldsIn, fir
 fn local_at(checker: &mut Checker, node: NodeId) -> Option<Local> {
     match checker.names.node(node) {
         .Name => { },
-        _ => { return None },
+        _ => return None,
     }
     let name = checker.names.symbol(checker.names.first_token(node))
     checker.names.scope.local(name)
@@ -319,7 +316,7 @@ local fn payload_field(
     }
     let (ty:, nth:) = match of {
         .Variant(of: ty, nth:) => (ty:, nth:),
-        _ => { panic("a pattern binds all that a variant holds") },
+        _ => panic("a pattern binds all that a variant holds"),
     }
     let fields = FieldsOf.Variant(ty:, variant: nth)
     let found = match known_field_name(checker, asked.of) {
@@ -368,11 +365,9 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Re
     }
     let at = checker.names.at(name)
     match checker.body.hir.exprs[value] {
-        .Literal(value) => {
-            match checker.names.program.types.values[value] {
-                .Text(symbol) => { return Ok(FieldName(symbol:, at:, is_written: false)) },
-                _ => { },
-            }
+        .Literal(value) => match checker.names.program.types.values[value] {
+            .Text(symbol) => return Ok(FieldName(symbol:, at:, is_written: false)),
+            _ => { },
         },
         _ => { },
     }

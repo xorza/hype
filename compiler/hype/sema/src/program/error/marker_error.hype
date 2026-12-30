@@ -140,12 +140,10 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> String {
         .Default => "`@default` stands on the `impl` of an effect",
         .Own =>
             "no such marker stands here: a program's own is of a field, a variant, a type or a function",
-        .Unknown => {
-            return String.from(
-                program.heap,
-                "the compiler has no marker `${text_at(program, at)}`, and one of the program's own is a struct, named with a capital",
-            )
-        },
+        .Unknown => return String.from(
+            program.heap,
+            "the compiler has no marker `${text_at(program, at)}`, and one of the program's own is a struct, named with a capital",
+        ),
     }
     String.from(program.heap, place)
 }

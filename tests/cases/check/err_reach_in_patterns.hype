@@ -52,20 +52,20 @@ fn left(kept: &Kept) -> i32 {
 
 unsafe fn lent_by_pointers(p: *&mut Option<i32>, q: *mut &mut Option<i32>) {
     unsafe {
-        match *p { Some(x) => { *x = 1 }, None => { } }
+        match *p { Some(x) => *x = 1, None => { } }
         // A `*mut` lends all that it leads to.
-        match *q { Some(x) => { *x = 1 }, None => { } }
+        match *q { Some(x) => *x = 1, None => { } }
     }
 }
 
 fn lent_by_arrays(items: &[&mut Option<i32>], mine: &mut [&mut Option<i32>]) {
-    match items[0] { Some(x) => { *x = 1 }, None => { } }
-    match mine[0] { Some(x) => { *x = 1 }, None => { } }
+    match items[0] { Some(x) => *x = 1, None => { } }
+    match mine[0] { Some(x) => *x = 1, None => { } }
 }
 
 fn lent_by_fields(h: &Holder, mine: Holder) {
-    match h.o { Some(x) => { *x = 1 }, None => { } }
-    match mine.o { Some(x) => { *x = 1 }, None => { } }
+    match h.o { Some(x) => *x = 1, None => { } }
+    match mine.o { Some(x) => *x = 1, None => { } }
     if h.o is Some(x) { *x = 1 }
 }
 
@@ -74,7 +74,7 @@ fn lent_once(o: &&mut (a: i32, b: i32), h: &Holder) {
     let (a:, b:) = *o
     *a = 1
     *b = 1
-    match h.o { Some(x) if *x == 1 => { *x = 1 }, Some(x) => { *x = 2 }, None => { } }
+    match h.o { Some(x) if *x == 1 => *x = 1, Some(x) => *x = 2, None => { } }
 }
 
 fn main() { }

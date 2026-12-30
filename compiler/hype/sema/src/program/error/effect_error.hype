@@ -74,75 +74,63 @@ impl EffectError {
                 ),
                 location: at,
             ),
-            .EffectForm(why:, at:) => {
-                (
-                    message: match why {
-                        .Extern => String.from(
-                            program.heap,
-                            "an external function is passed no implementation, and names its effect alone, as `{Out}`",
-                        ),
-                        .Impl => String.from(
-                            program.heap,
-                            "an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`",
-                        ),
-                        .Call => String.from(
-                            program.heap,
-                            "a call names the effect that it uses alone, as `{Fs}`",
-                        ),
-                        .FnTy(name) => String.from(
-                            program.heap,
-                            "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
-                        ),
-                    },
-                    location: at,
-                )
-            },
+            .EffectForm(why:, at:) => (
+                message: match why {
+                    .Extern => String.from(
+                        program.heap,
+                        "an external function is passed no implementation, and names its effect alone, as `{Out}`",
+                    ),
+                    .Impl => String.from(
+                        program.heap,
+                        "an implementation is passed no other, and names the effect that it asks alone, as `{Fs}`",
+                    ),
+                    .Call => String.from(
+                        program.heap,
+                        "a call names the effect that it uses alone, as `{Fs}`",
+                    ),
+                    .FnTy(name) => String.from(
+                        program.heap,
+                        "the effect of a `fn` type is a `dyn`, `fn{dyn ${program.symbols[name]}}()`, as its code is reached through a table",
+                    ),
+                },
+                location: at,
+            ),
             .EffectTwice(at) => (
                 message: String.from(program.heap, "this effect is already in the list"),
                 location: at,
             ),
             .ImplUses(why:, at:) => (
                 message: String.from(program.heap, match why {
-                    .OfTrait => {
-                        "the impl of a trait declares no effect: each of its functions has those that the trait gives it"
-                    },
+                    .OfTrait =>
+                        "the impl of a trait declares no effect: each of its functions has those that the trait gives it",
                     .OfType =>
                         "an `impl` block declares no effect: each of its functions says its own",
-                    .Default => {
-                        "a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask"
-                    },
+                    .Default =>
+                        "a `@default` implementation uses no effect: a program starts with it, and it keeps nothing to ask",
                 }),
                 location: at,
             ),
-            .OperationForm(why:, at:) => {
-                (
-                    message: String.from(program.heap, match why {
-                        .NoSelf => "an operation of an effect takes `self`",
-                        .ByValue => {
-                            "an operation of an effect takes `self` by reference, as the implementation is there for the next one"
-                        },
-                        .Generic => {
-                            "an operation of an effect takes no generic parameters, as a table holds one function for it"
-                        },
-                        .SelfType => {
-                            "an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation"
-                        },
-                        .Body => {
-                            "an operation of an effect has no body: each implementation gives its own"
-                        },
-                        .Uses => "an operation of an effect declares no effect",
-                    }),
-                    location: at,
-                )
-            },
+            .OperationForm(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .NoSelf => "an operation of an effect takes `self`",
+                    .ByValue =>
+                        "an operation of an effect takes `self` by reference, as the implementation is there for the next one",
+                    .Generic =>
+                        "an operation of an effect takes no generic parameters, as a table holds one function for it",
+                    .SelfType =>
+                        "an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation",
+                    .Body =>
+                        "an operation of an effect has no body: each implementation gives its own",
+                    .Uses => "an operation of an effect declares no effect",
+                }),
+                location: at,
+            ),
             .EffectBlock(why:, at:) => (
                 message: String.from(program.heap, match why {
-                    .Generic => {
-                        "an `impl` block of an effect takes no generic parameters: each of its functions has its own"
-                    },
-                    .SelfName => {
-                        "an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares"
-                    },
+                    .Generic =>
+                        "an `impl` block of an effect takes no generic parameters: each of its functions has its own",
+                    .SelfName =>
+                        "an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares",
                 }),
                 location: at,
             ),
@@ -262,12 +250,10 @@ impl EffectError {
                         program.heap,
                         "what `${program.symbols[name]}` holds may be a closure that uses `${effect_def}`",
                     ),
-                    .Param => {
-                        String.from(
-                            program.heap,
-                            "a value of a type parameter may be a closure that uses `${effect_def}`",
-                        )
-                    },
+                    .Param => String.from(
+                        program.heap,
+                        "a value of a type parameter may be a closure that uses `${effect_def}`",
+                    ),
                 }
                 (
                     message: String.from(
@@ -300,10 +286,8 @@ impl EffectError {
             },
             .AskedOutside(effect_def:, name:, user:, at:) => {
                 let what = match name {
-                    Some(name) => String.from(
-                        program.heap,
-                        "what `${program.symbols[name]}` holds",
-                    ),
+                    Some(name) =>
+                        String.from(program.heap, "what `${program.symbols[name]}` holds"),
                     None => String.from(program.heap, "a value of a type parameter"),
                 }
                 let effect_name = program.name(effect_def)
@@ -338,16 +322,12 @@ impl EffectError {
 /// What `callee` is in an error's text.
 fn callee_phrase(program: &Program, callee: EffectCallee) -> String {
     match callee {
-        .Function(callee) | .Given(def: callee, ..) | .Operation(callee) => String.from(
-            program.heap,
-            "`${item_name(program, callee)}`",
-        ),
+        .Function(callee) | .Given(def: callee, ..) | .Operation(callee) =>
+            String.from(program.heap, "`${item_name(program, callee)}`"),
         .Fn => String.from(program.heap, "this `fn`"),
         .Reference => String.from(program.heap, "a reference to its implementation"),
-        .Implementation(effect_def) => String.from(
-            program.heap,
-            "this implementation of `${program.name(effect_def)}`",
-        ),
+        .Implementation(effect_def) =>
+            String.from(program.heap, "this implementation of `${program.name(effect_def)}`"),
     }
 }
 

@@ -30,7 +30,7 @@ fn of() -> Counted {
 fn total<@unsized I: Iterator<Item = i32>>(it: &mut I) -> i32 {
     mut sum = 0_i32
     loop {
-        sum += it.next() else return sum
+        sum += it.next() else { return sum }
     }
 }
 fn first<T, I: Iterator<Item = T>>(it: &mut I) -> Option<T> {
@@ -39,13 +39,13 @@ fn first<T, I: Iterator<Item = T>>(it: &mut I) -> Option<T> {
 fn summed<T, I: Iterator<Item = T>>(it: &mut I, of: &fn(T) -> i32) -> i32 {
     mut sum = 0_i32
     loop {
-        sum += of(it.next() else return sum)
+        sum += of(it.next() else { return sum })
     }
 }
 fn collected<T: Copy, I: Iterator<Item = T>>(heap: Heap, mut it: I) -> Vec<T> {
     mut all = Vec<T>.new(heap)
     loop {
-        all.push(it.next() else break)
+        all.push(it.next() else { break })
     }
     all
 }
@@ -154,7 +154,7 @@ fn zipped<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<A, B>)
     pairs(it)
 }
 fn deeper<I: Iterator<Item = (first: (first: u8, second: u8), second: u8)>>(it: &mut I) -> u8 {
-    let (first:, second:) = it.next() else return 0
+    let (first:, second:) = it.next() else { return 0 }
     first.first + first.second + second
 }
 fn twice<A: Iterator<Item = u8>, B: Iterator<Item = u8>>(it: &mut Zipped<Zipped<A, B>, B>) -> u8 {

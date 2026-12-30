@@ -222,23 +222,16 @@ impl TextureOptions {
             )
         }
         match self.shape {
-            .Layers(count) if count == 0 || count > TEXTURE_LAYERS_MAX => {
-                panic("the texture `${label}` has ${count} layers, not 1 to ${TEXTURE_LAYERS_MAX}")
-            },
-            .Volume(depth) if depth == 0 || depth > TEXTURE_DEPTH_MAX => {
-                panic("the texture `${label}` is ${depth} deep, not 1 to ${TEXTURE_DEPTH_MAX}")
-            },
-            .Volume(_) if width > TEXTURE_DEPTH_MAX || height > TEXTURE_DEPTH_MAX => {
-                panic(
-                    "a volume is ${TEXTURE_DEPTH_MAX} wide and high at most: `${label}` is larger",
-                )
-            },
-            .Volume(_) if self.is_drawn_to => {
-                panic("no pass draws to a volume, as `${label}` is")
-            },
-            .Volume(_) if self.format.is_depth() => {
-                panic("no volume is in `${self.format}`, as `${label}` is")
-            },
+            .Layers(count) if count == 0 || count > TEXTURE_LAYERS_MAX =>
+                panic("the texture `${label}` has ${count} layers, not 1 to ${TEXTURE_LAYERS_MAX}"),
+            .Volume(depth) if depth == 0 || depth > TEXTURE_DEPTH_MAX =>
+                panic("the texture `${label}` is ${depth} deep, not 1 to ${TEXTURE_DEPTH_MAX}"),
+            .Volume(_) if width > TEXTURE_DEPTH_MAX || height > TEXTURE_DEPTH_MAX => panic(
+                "a volume is ${TEXTURE_DEPTH_MAX} wide and high at most: `${label}` is larger",
+            ),
+            .Volume(_) if self.is_drawn_to => panic("no pass draws to a volume, as `${label}` is"),
+            .Volume(_) if self.format.is_depth() =>
+                panic("no volume is in `${self.format}`, as `${label}` is"),
             .Cube if width != height => panic("the cube `${label}` is not as high as it is wide"),
             _ => { },
         }

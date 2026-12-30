@@ -156,9 +156,8 @@ fn implied(resolver: &mut Resolver, node: NodeId, test: TestIs, depth: u32) -> C
                 resolver.program.conditions.split_either(lhs, rhs)
             }
         },
-        .Name if test == TestIs.Word && built_word(resolver, node) is Some(kind) => {
-            split(resolver, Some(Fact.Built(kind)))
-        },
+        .Name if test == TestIs.Word && built_word(resolver, node) is Some(kind) =>
+            split(resolver, Some(Fact.Built(kind))),
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
                 return told
@@ -288,9 +287,8 @@ fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) 
 /// Whether the name at `token` is what a body declares, or a generic parameter.
 fn is_of_body(resolver: &Resolver, token: TokenId) -> bool {
     match symbol_at(resolver, token) {
-        Some(name) => {
-            resolver.scope.local(name) is Some(_) || resolver.generic_named(name) is Some(_)
-        },
+        Some(name) =>
+            resolver.scope.local(name) is Some(_) || resolver.generic_named(name) is Some(_),
         None => false,
     }
 }
@@ -318,7 +316,7 @@ pub fn known_in_arms(
     for nth in 0..arms.len() {
         let (patterns:, guard:) = match resolver.node(resolver.nth(arms, nth)) {
             .Arm(patterns:, guard:, ..) => (patterns:, guard:),
-            _ => { panic("a `comptime match` has arms alone") },
+            _ => panic("a `comptime match` has arms alone"),
         }
         mut taken = before
         mut passed: Option<ConditionId> = None

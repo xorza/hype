@@ -199,17 +199,12 @@ impl TraitError {
                 let of_trait = program.name(given_by)
                 // The type of a slice, an array or a pointer has no name before a dot.
                 let own_name = match of {
-                    .Ty(ty) if program.types[ty] is .ArrayTy(..) | .Slice(..) | .Ptr(..) => {
-                        String.new(program.heap)
-                    },
-                    .Ty(ty) => String.from(
-                        program.heap,
-                        "`${ty_name(program, ty)}.${name}(value)` or ",
-                    ),
-                    .Def(def) | .Variant(def:, ..) => String.from(
-                        program.heap,
-                        "`${program.name(def)}.${name}(value)` or ",
-                    ),
+                    .Ty(ty) if program.types[ty] is .ArrayTy(..) | .Slice(..) | .Ptr(..) =>
+                        String.new(program.heap),
+                    .Ty(ty) =>
+                        String.from(program.heap, "`${ty_name(program, ty)}.${name}(value)` or "),
+                    .Def(def) | .Variant(def:, ..) =>
+                        String.from(program.heap, "`${program.name(def)}.${name}(value)` or "),
                 }
                 let message = String.from(
                     program.heap,
@@ -511,12 +506,10 @@ impl TraitError {
                             Some(_)
                         // What such a type hides, it says itself.
                         let says = match program.types[self_ty] {
-                            .Fn(..) | .Dyn(..) if is_thread => {
-                                String.from(
-                                    program.heap,
-                                    ", as it does not end with `+ ${program.name(goal.def)}`",
-                                )
-                            },
+                            .Fn(..) | .Dyn(..) if is_thread => String.from(
+                                program.heap,
+                                ", as it does not end with `+ ${program.name(goal.def)}`",
+                            ),
                             _ => String.new(program.heap),
                         }
                         String.from(program.heap, "${ty} does not implement ${of}${says}")
@@ -696,12 +689,9 @@ impl TraitError {
             .ImplSafety(declared:, at:, declared_at:) => {
                 notes = note(program, "declared here", declared_at)
                 let message = match declared {
-                    .Unsafe => {
-                        "the trait declares this an `unsafe fn`, and the impl writes it `fn`"
-                    },
-                    .Safe => {
-                        "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
-                    },
+                    .Unsafe =>
+                        "the trait declares this an `unsafe fn`, and the impl writes it `fn`",
+                    .Safe => "the trait declares this a `fn`, and the impl writes it `unsafe fn`",
                 }
                 (message: String.from(program.heap, message), location: at)
             },

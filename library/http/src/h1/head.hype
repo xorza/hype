@@ -98,7 +98,7 @@ impl RequestLine {
         if Scheme.of(parts.before) is None {
             fail Malformed.BadTarget
         }
-        let end = parts.after.find_where(|c| c == '/' || c == '?') else { parts.after.len() }
+        let end = parts.after.find_where(|c| c == '/' || c == '?') else parts.after.len()
         let path = &parts.after[end..]
         if path.starts_with("?") {
             fail Malformed.BadTarget
@@ -131,7 +131,7 @@ pub fn machine_of(
     if version == Version.V11 && headers.get("host") is None {
         fail Malformed.BadHost
     }
-    Ok(host_of(named, headers)? else { "" })
+    Ok(host_of(named, headers)? else "")
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
@@ -287,7 +287,7 @@ test "the first line of a request has a method, a target and a version" {
         let read = RequestLine.parse(line.as_bytes()) catch why { panic("`${*line}`: ${why}") }
         assert(read.method == *method)
         assert(read.target == *target)
-        assert((read.host else { "" }) == *host)
+        assert((read.host else "") == *host)
         assert(read.version == *version)
     }
     for (line:, why:) in &[

@@ -11,7 +11,7 @@ use std.out.Out
 fn total(it: &mut dyn Iterator<Item = i32>) -> i32 {
     mut sum = 0_i32
     loop {
-        sum += it.next() else return sum
+        sum += it.next() else { return sum }
     }
 }
 

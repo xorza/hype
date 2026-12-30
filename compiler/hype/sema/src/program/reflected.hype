@@ -55,12 +55,10 @@ impl FieldsIn {
     local fn name(self: Self, program: &Program) -> String {
         match self {
             .Ty(ty) => String.from(program.heap, ty_name(program, ty)),
-            .Variant(of:, nth:) => {
-                String.from(
-                    program.heap,
-                    "${ty_name(program, of)}.${variant_name(program, of, nth)}",
-                )
-            },
+            .Variant(of:, nth:) => String.from(
+                program.heap,
+                "${ty_name(program, of)}.${variant_name(program, of, nth)}",
+            ),
         }
     }
 }
@@ -69,7 +67,7 @@ impl FieldsIn {
 pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
     match of {
         .Ty(ty) => field_symbol(program, ty, nth),
-        .Variant(of:, nth: variant) => { variant_fields(program, of, variant)[nth].name },
+        .Variant(of:, nth: variant) => variant_fields(program, of, variant)[nth].name,
     }
 }
 
@@ -77,7 +75,7 @@ pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
 pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option<DefId> {
     let ty = match of {
         .Ty(ty) => ty,
-        .Variant(..) => { return None },
+        .Variant(..) => return None,
     }
     match program.types[ty] {
         .Adt(def:, ..) => match program.members.field_defaults.get(

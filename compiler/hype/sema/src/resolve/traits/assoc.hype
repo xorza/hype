@@ -34,7 +34,7 @@ pub fn assoc_values(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
         let block = match resolver.program.defs[def] {
             Def(kind: .AssocType, parent: .Impl(block), ..) => block,
-            _ => { continue },
+            _ => continue,
         }
         let header = resolver.program.defs.impls[block].header() else { continue }
         assoc_value(resolver, def, block, header).drop()
@@ -60,7 +60,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
                 let node = resolver.program.defs[def].node
                 let (attributes:, bounds:, ty:) = match resolver.node(node) {
                     .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),
-                    _ => { panic("an associated type's node is its declaration") },
+                    _ => panic("an associated type's node is its declaration"),
                 }
                 // What it may be, the trait says.
                 if !attributes.is_empty() || bounds is Some(_) {
@@ -194,7 +194,7 @@ pub fn member_ty(
 fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
     let block = match resolver.current_parent() {
         Some(.Impl(block)) => block,
-        _ => { panic("`Self` of an impl is read in an item of one") },
+        _ => panic("`Self` of an impl is read in an item of one"),
     }
     let symbol = resolver.symbol(name)
     let def = match resolver.program.members.impl_item(block, symbol) {

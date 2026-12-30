@@ -173,15 +173,13 @@ impl Sample for u8 {
                     }
                 }
             },
-            .Rgb if layout.clear is Some(clear) => {
-                for x in 0..width {
-                    let pixel = &row[x * 3..x * 3 + 3]
-                    into.push_all(pixel)
-                    let is_clear = u16.from(pixel[0]) == clear[0] &&
-                        u16.from(pixel[1]) == clear[1] &&
-                        u16.from(pixel[2]) == clear[2]
-                    into.push(if is_clear { 0 } else { 255 })
-                }
+            .Rgb if layout.clear is Some(clear) => for x in 0..width {
+                let pixel = &row[x * 3..x * 3 + 3]
+                into.push_all(pixel)
+                let is_clear = u16.from(pixel[0]) == clear[0] &&
+                    u16.from(pixel[1]) == clear[1] &&
+                    u16.from(pixel[2]) == clear[2]
+                into.push(if is_clear { 0 } else { 255 })
             },
             _ => into.push_all(row),
         }

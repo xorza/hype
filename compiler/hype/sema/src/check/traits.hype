@@ -329,7 +329,7 @@ fn fresh_args(checker: &mut Checker, block: ImplId) -> Option<ArgsId> {
         let types = &mut checker.names.program.types
         let arg = match checker.names.program.defs.generic_params[nth].kind {
             .Ty(..) => Arg.Ty(checker.body.infer.fresh(VarKind.Any, types)),
-            .Value(Ok(ty)) => { Arg.Value(checker.body.infer.fresh_value(ty, &mut types.values)) },
+            .Value(Ok(ty)) => Arg.Value(checker.body.infer.fresh_value(ty, &mut types.values)),
             .Value(Err(_)) => return None,
         }
         args.push(arg)

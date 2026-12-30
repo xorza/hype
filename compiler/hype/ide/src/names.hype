@@ -101,12 +101,11 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
     Some(match meaning {
         .Declared(node) => {
             let name = program.sources.ast(node.file).declared_name(node.node)
-            program.token_location(node.file, name else panic("what is meant has a name"))
+            program.token_location(node.file, name else { panic("what is meant has a name") })
         },
         .Binding(place) => program.token_location(place.file, place.token),
-        .Module(module) => {
-            Location(file: program.sources.modules[module].file(), span: Span.new(0, 0))
-        },
+        .Module(module) =>
+            Location(file: program.sources.modules[module].file(), span: Span.new(0, 0)),
         .Undeclared => return None,
     })
 }

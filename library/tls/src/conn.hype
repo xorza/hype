@@ -297,11 +297,9 @@ impl<S: Handler> ConnectionCore<S> {
             //   CCS message. Only TLS 1.3 requires these heuristics.
             // * We have not yet decrypted any messages from the peer - if we have we don't expect any plaintext.
             // * The payload size is indicative of a plaintext alert message.
-            .Alert => {
-                self.common_state.is_tls13() &&
-                    !self.common_state.record_layer.has_decrypted() &&
-                    record.end - record.start <= 2
-            },
+            .Alert => self.common_state.is_tls13() &&
+                !self.common_state.record_layer.has_decrypted() &&
+                record.end - record.start <= 2,
             _ => false,
         }
         is_allowed && self.hs_deframer.is_aligned()
@@ -345,7 +343,7 @@ impl<S: Handler> ConnectionCore<S> {
             },
             .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec) =>
                 AlertDescription.UnexpectedMessage,
-            _ => { return error },
+            _ => return error,
         }
         self.common_state.send_fatal_alert(alert, error)
     }
@@ -424,14 +422,11 @@ impl<S: Handler> ConnectionCore<S> {
         self.check_error()?
         let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
         match traffic {
-            .Tls13(traffic) => {
-                // It has no difference between none and an empty one.
-                traffic.export_keying_material(output, label, context else &[])
-            },
-            .Tls12(secrets) if secrets.extended_ms => {
-                secrets.export_keying_material(output, label, context)
-            },
-            .Tls12(_) => { fail Error.ExporterUnavailable },
+            // It has no difference between none and an empty one.
+            .Tls13(traffic) => traffic.export_keying_material(output, label, context else &[]),
+            .Tls12(secrets) if secrets.extended_ms =>
+                secrets.export_keying_material(output, label, context),
+            .Tls12(_) => fail Error.ExporterUnavailable,
         }
         return Ok(())
     }

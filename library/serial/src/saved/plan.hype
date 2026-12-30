@@ -130,33 +130,24 @@ impl Planner {
         let to = self.now.nodes[now]
         let held = Some(at)
         Ok(match (from:, to:) {
-            (from: .Maybe(a), to: .Maybe(b)) => Step.Maybe(
-                self.step_of(Pair(was: a, now: b), held, Found.Itself),
-            ),
-            (from: _, to: .Maybe(b)) => Step.Always(
-                self.step_of(Pair(was:, now: b), held, Found.Itself),
-            ),
+            (from: .Maybe(a), to: .Maybe(b)) =>
+                Step.Maybe(self.step_of(Pair(was: a, now: b), held, Found.Itself)),
+            (from: _, to: .Maybe(b)) =>
+                Step.Always(self.step_of(Pair(was:, now: b), held, Found.Itself)),
             (from: .Plain(a), to: .Plain(b)) if a.fits(b) => Step.Plain(a),
-            (from: .List(a), to: .List(b)) => Step.List(
-                self.step_of(Pair(was: a, now: b), held, Found.Item),
-            ),
-            (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other => Step.Row(
-                of: self.step_of(Pair(was: a, now: b), held, Found.Item),
-                len:,
-            ),
+            (from: .List(a), to: .List(b)) =>
+                Step.List(self.step_of(Pair(was: a, now: b), held, Found.Item)),
+            (from: .Row(of: a, len:), to: .Row(of: b, len: other)) if len == other =>
+                Step.Row(of: self.step_of(Pair(was: a, now: b), held, Found.Item), len:),
             (from: .Map(key: a, value: c), to: .Map(key: b, value: d)) => Step.Map(
                 key: self.step_of(Pair(was: a, now: b), held, Found.Item),
                 value: self.step_of(Pair(was: c, now: d), held, Found.Item),
             ),
-            (from: .Fields(start: a, len:), to: .Fields(start: b, len: count)) => Step.Fields(
-                start: self.members(at, a, len, b, count),
-                len:,
-            ),
-            (from: .Variants(start: a, len:), to: .Variants(start: b, len: count)) => Step.Variants(
-                start: self.members(at, a, len, b, count),
-                len:,
-            ),
-            _ => { fail self.other_type(at, from.form(), to.form()) },
+            (from: .Fields(start: a, len:), to: .Fields(start: b, len: count)) =>
+                Step.Fields(start: self.members(at, a, len, b, count), len:),
+            (from: .Variants(start: a, len:), to: .Variants(start: b, len: count)) =>
+                Step.Variants(start: self.members(at, a, len, b, count), len:),
+            _ => fail self.other_type(at, from.form(), to.form()),
         })
     }
 
@@ -168,9 +159,7 @@ impl Planner {
             match planned.found {
                 .Itself => { },
                 .Item => error = error.move().in_field(self.heap, "[]"),
-                .Member(at) => {
-                    error = error.move().in_field(self.heap, self.now.members[at].name)
-                },
+                .Member(at) => error = error.move().in_field(self.heap, self.now.members[at].name),
             }
             planned = self.planned[planned.held else { return error.move() }]
         }
@@ -192,9 +181,8 @@ impl Planner {
         }
         for place in 0..count {
             let member = self.now.members[now + place]
-            let found = self.found(was, len, member.name) else {
-                self.found(was, len, member.was) else { continue }
-            }
+            let found = self.found(was, len, member.name) else self.found(was, len, member.was) else
+                { continue }
             let pair = Pair(was: self.was.members[was + found].of.at, now: member.of.at)
             let step = self.step_of(pair, Some(at), Found.Member(now + place))
             self.moves[start + found].to = Some(Target(place:, step:))

@@ -104,12 +104,11 @@ fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) ->
 pub fn effect_of_pair(program: &Program, ty: TyId) -> Option<DefId> {
     let pointee = match program.types[ty] {
         .Ref(pointee:, ..) => pointee,
-        _ => { return None },
+        _ => return None,
     }
     match program.types[pointee] {
-        .Dyn(DynTy(def:, threads:, ..)) if threads == NO_THREADS => is_effect(program, def).then(
-            || def,
-        ),
+        .Dyn(DynTy(def:, threads:, ..)) if threads == NO_THREADS =>
+            is_effect(program, def).then(|| def),
         _ => None,
     }
 }

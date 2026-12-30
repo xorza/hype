@@ -103,9 +103,8 @@ pub fn settled_fn(program: &mut Program, open: FnTy, written: Id<OpenFn>) -> FnT
     let count = fn_written_count(program, params)
     let types = DeclaredTypes.of_fn(&program.types.lists[params][..count], ret)
     let named = match from {
-        Some(from) if fault_of(program, &program.types.result_sources[from], types) is None => Some(
-            from,
-        ),
+        Some(from) if fault_of(program, &program.types.result_sources[from], types) is None =>
+            Some(from),
         _ => None,
     }
     let sources = match named {

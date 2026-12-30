@@ -244,7 +244,7 @@ impl Source for ByteSource {
         match self.byte()? {
             0 => Ok(false),
             1 => Ok(true),
-            _ => { fail ReadError.new(self.heap, ReadErrorKind.Malformed, at) },
+            _ => fail ReadError.new(self.heap, ReadErrorKind.Malformed, at),
         }
     }
 

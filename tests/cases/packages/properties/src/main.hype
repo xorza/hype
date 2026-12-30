@@ -40,7 +40,7 @@ impl Sum {
         match self {
             .Number(_) => false,
             .Add(left:, right:) => left.has_zero() || right.has_zero(),
-            .Divide(left:, right:) => { right.is_zero() || left.has_zero() || right.has_zero() },
+            .Divide(left:, right:) => right.is_zero() || left.has_zero() || right.has_zero(),
         }
     }
 

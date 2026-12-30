@@ -152,11 +152,9 @@ impl Leaves {
     fn add_whole(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
         match repr(program, ty) {
             .Scalar(scalar) => self.add_scalar(scalar, offset, start),
-            .Pair(first:, second:) => {
-                self.add_scalar(first, offset, start) &&
-                    self.add_scalar(second, offset + PAIR_SECOND, start)
-            },
-            .Aggregate => { panic("a value with parts is taken apart") },
+            .Pair(first:, second:) => self.add_scalar(first, offset, start) &&
+                self.add_scalar(second, offset + PAIR_SECOND, start),
+            .Aggregate => panic("a value with parts is taken apart"),
         }
     }
 

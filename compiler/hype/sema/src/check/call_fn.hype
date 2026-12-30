@@ -38,7 +38,7 @@ local fn call_fn(
     loop {
         let pointee = match checker.kind(ty) {
             .Ref(pointee:, ..) if checker.kind(pointee) is .Closure(..) | .Ref(..) => pointee,
-            _ => { break },
+            _ => break,
         }
         place = checker.push(Expr.Deref(place), pointee, callee)
         ty = pointee

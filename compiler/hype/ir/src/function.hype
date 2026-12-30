@@ -310,9 +310,8 @@ impl Function {
             self.replace_listed(op.operands().listed, now)
         }
         match block.end {
-            .Branch(test:, yes:, no:) => {
-                self.blocks[id].end = End.Branch(test: test.by(now), yes:, no:)
-            },
+            .Branch(test:, yes:, no:) =>
+                self.blocks[id].end = End.Branch(test: test.by(now), yes:, no:),
             .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now),
             .Stop => { },
         }

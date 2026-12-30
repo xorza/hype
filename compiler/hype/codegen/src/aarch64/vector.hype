@@ -122,12 +122,10 @@ local fn write(asm: &mut A64Assembler, step: Step) {
     let Step(op:, result:, places:, ..) = step
     mut writer = Writer(asm:)
     match op {
-        .Vector(op:, lanes:, ..) => {
-            writer.of_two(op, lanes, given_fp(result), fp(places[0]), fp(places[1]))
-        },
-        .VectorShift(op:, lanes:, ..) => {
-            writer.shift(op, lanes, given_fp(result), fp(places[0]), places[1])
-        },
+        .Vector(op:, lanes:, ..) =>
+            writer.of_two(op, lanes, given_fp(result), fp(places[0]), fp(places[1])),
+        .VectorShift(op:, lanes:, ..) =>
+            writer.shift(op, lanes, given_fp(result), fp(places[0]), places[1]),
         .VectorMulAdd(lanes:, ..) => {
             let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
             writer.mul_add(lanes, given_fp(result), a, b, c)
@@ -138,17 +136,14 @@ local fn write(asm: &mut A64Assembler, step: Step) {
             let (mask:, yes:, no:) = (mask: fp(places[0]), yes: fp(places[1]), no: fp(places[2]))
             writer.select(given_fp(result), mask, yes, no)
         },
-        .Concat(by:, ..) => {
-            writer.concat(u64.from(by), given_fp(result), fp(places[0]), fp(places[1]))
-        },
+        .Concat(by:, ..) =>
+            writer.concat(u64.from(by), given_fp(result), fp(places[0]), fp(places[1])),
         .Reversed(lanes:, ..) => writer.reversed(lanes, given_fp(result), fp(places[0])),
-        .Widened(is_upper:, ..) => {
-            writer.part(
-                if is_upper { FCVTL | UPPER } else { FCVTL },
-                given_fp(result),
-                fp(places[0]),
-            )
-        },
+        .Widened(is_upper:, ..) => writer.part(
+            if is_upper { FCVTL | UPPER } else { FCVTL },
+            given_fp(result),
+            fp(places[0]),
+        ),
         .Narrowed(high:, ..) => {
             let high = if high is Some(_) { Some(fp(places[1])) } else { None }
             writer.narrowed(given_fp(result), fp(places[0]), high)
@@ -236,9 +231,8 @@ impl Writer {
                 self.spread(lanes, rd, TEMP)
             },
             // `dup`, of the first part.
-            .Reg(reg) if reg.is_float() => {
-                self.part(0x4e00_0400 | lanes.bytes() << 16, rd, reg.fp())
-            },
+            .Reg(reg) if reg.is_float() =>
+                self.part(0x4e00_0400 | lanes.bytes() << 16, rd, reg.fp()),
             _ => self.spread(lanes, rd, word(value)),
         }
     }

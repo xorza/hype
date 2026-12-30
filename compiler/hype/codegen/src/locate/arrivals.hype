@@ -210,9 +210,8 @@ impl Arrivals {
                     state = match state, there {
                         None, there => there,
                         state, None => state,
-                        Some(state), Some(there) => {
-                            Some(if is_same(function, state, there) { state } else { State.Gone })
-                        },
+                        Some(state), Some(there) =>
+                            Some(if is_same(function, state, there) { state } else { State.Gone }),
                     }
                 }
                 let is_new = match self.at_start[block], state {

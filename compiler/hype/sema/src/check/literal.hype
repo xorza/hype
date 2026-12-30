@@ -37,7 +37,7 @@ local fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: E
     for nth in 0..pieces.len() {
         let piece = checker.names.nth(pieces, nth)
         match checker.names.node(piece) {
-            .Subst(..) => { return fmt(checker, pieces, node) },
+            .Subst(..) => return fmt(checker, pieces, node),
             _ => { },
         }
         let token = checker.names.first_token(piece)
@@ -180,11 +180,9 @@ local fn settle(checker: &mut Checker, marks: Marks) {
         let operand = checker.walk.negations[nth]
         let ty = checker.ty(operand)
         match checker.kind(ty) {
-            .Int(int) => {
-                if !int.is_signed() {
-                    let at = checker.names.at(checker.node(operand))
-                    checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
-                }
+            .Int(int) => if !int.is_signed() {
+                let at = checker.names.at(checker.node(operand))
+                checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
             },
             _ => { },
         }

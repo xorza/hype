@@ -177,7 +177,7 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
         let def = match program.types[ty] {
             .Adt(def:, ..) => def,
             // What these hold is not declared.
-            _ => { continue },
+            _ => continue,
         }
         let run = adt_fields(program, def) else { panic("its fields are filled in") }
         for nth in run {
@@ -203,10 +203,8 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
 /// bounds `env` hold: nothing reads them, so no body that holds one runs.
 pub fn is_broken(program: &Program, ty: TyId, env: &Run) -> bool {
     match program.types[ty] {
-        .Adt(..) | .Tuple(_) | .Closure(..) => {
-            program.layouts.get_in(&program.types, ty, env) is
-                .Unknown | .Held(lies: .Broken | .Filling(is_broken: true, ..), ..)
-        },
+        .Adt(..) | .Tuple(_) | .Closure(..) => program.layouts.get_in(&program.types, ty, env) is
+            .Unknown | .Held(lies: .Broken | .Filling(is_broken: true, ..), ..),
         .ArrayTy(elem:, ..) | .Slice(elem) => is_broken(program, elem, env),
         _ => false,
     }

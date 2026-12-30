@@ -220,9 +220,8 @@ impl Tree {
         let path = self.path(earlier.as_str())
         let source = File.open{Fs}(path.as_str(), OpenMode.Read) catch why {
             match why {
-                .NotFound | .NotAFolder | .IsAFolder => {
-                    fail self.bad_link(entry.name.as_str(), from)
-                },
+                .NotFound | .NotAFolder | .IsAFolder =>
+                    fail self.bad_link(entry.name.as_str(), from),
                 _ => fail ExtractError.of_file(self.heap, path.as_str(), why),
             }
         }

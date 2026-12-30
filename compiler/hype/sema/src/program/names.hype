@@ -162,7 +162,7 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) {
             out.push(def)
             push_args_defs(program, &program.types.args[args], out)
         },
-        .Assoc(AssocTy(args:, ..)) => { push_args_defs(program, &program.types.args[args], out) },
+        .Assoc(AssocTy(args:, ..)) => push_args_defs(program, &program.types.args[args], out),
         .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for param in &program.types.lists[params] {
                 push_defs(program, *param, out)
@@ -210,13 +210,11 @@ pub fn is_fmt(program: &Program, ty: TyId) -> bool {
 /// what the literal is.
 pub fn ty_phrase(program: &Program, ty: TyId) -> String {
     match program.types[ty] {
-        .Infer(var) => {
-            String.from(program.heap, match var.kind {
-                .Int => "an integer",
-                .Float => "a float",
-                .Any => "a type not known yet",
-            })
-        },
+        .Infer(var) => String.from(program.heap, match var.kind {
+            .Int => "an integer",
+            .Float => "a float",
+            .Any => "a type not known yet",
+        }),
         .Closure(..) => String.from(program.heap, "a closure"),
         _ => String.from(program.heap, "`${ty_name(program, ty)}`"),
     }
@@ -289,9 +287,7 @@ impl Show for ItemName {
         match program.defs[self.def].parent {
             .Module => { },
             .Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
-            .Trait(owner) | .Struct(owner) => {
-                out.write("${&symbols[program.defs[owner].name]}.")
-            },
+            .Trait(owner) | .Struct(owner) => out.write("${&symbols[program.defs[owner].name]}."),
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             .Impl(block) => match program.defs.impls[block].header(), owner(program, self.def) {
                 Some(header), _ => {
@@ -300,12 +296,10 @@ impl Show for ItemName {
                     let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
-                None, Some(.Adt(owner) | .Effect(owner)) => {
-                    out.write("${&symbols[program.defs[owner].name]}.")
-                },
-                None, Some(.Builtin(ty)) => {
-                    out.write("${TyName(program:, ty:, naming:, tail: Tail.Open)}.")
-                },
+                None, Some(.Adt(owner) | .Effect(owner)) =>
+                    out.write("${&symbols[program.defs[owner].name]}."),
+                None, Some(.Builtin(ty)) =>
+                    out.write("${TyName(program:, ty:, naming:, tail: Tail.Open)}."),
                 None, Some(.Integer) => out.put("T."),
                 None, Some(.StrTy) => out.put("Str."),
                 None, Some(.Slice) => out.put("[T]."),
@@ -640,13 +634,11 @@ impl Show for TyName {
                 })
                 self.part_before(pointee, self.tail).show(out)
             },
-            .Infer(var) => {
-                out.put(match var.kind {
-                    .Int => "{integer}",
-                    .Float => "{float}",
-                    .Any => "_",
-                })
-            },
+            .Infer(var) => out.put(match var.kind {
+                .Int => "{integer}",
+                .Float => "{float}",
+                .Any => "_",
+            }),
             .Error => out.put("{error}"),
         }
     }
@@ -660,7 +652,7 @@ fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
     while count > 0 {
         let default = match program.defs.generic_params[start + count - 1].kind {
             .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
-            _ => { break },
+            _ => break,
         }
         if args[count - 1] != Arg.Ty(default) {
             break

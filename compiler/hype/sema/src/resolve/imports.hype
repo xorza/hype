@@ -49,11 +49,11 @@ pub fn imports(resolver: &mut Resolver) {
         let items = match resolver.node(resolver.program.sources.ast(resolver.scope.file).root()) {
             .File(items:, ..) => items,
             // A package's options are its manifest.
-            _ => { continue },
+            _ => continue,
         }
         for nth in 0..items.len() {
             match resolver.node(resolver.nth(items, nth)) {
-                .Use(path:, names:) => { import(resolver, path, names) },
+                .Use(path:, names:) => import(resolver, path, names),
                 _ => { },
             }
         }
@@ -82,7 +82,7 @@ fn import(resolver: &mut Resolver, path: NodeId, names: NodeList) {
                 tokens.push(name)
                 node = base
             },
-            _ => { break },
+            _ => break,
         }
     }
     tokens.push(resolver.first_token(node))
@@ -123,7 +123,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         None => sources.packages[package].dependencies.get(&path[0]).map(|dependency| *dependency),
     }
     let (package:, start:) = match dependency {
-        Some(dependency) if path.len() > 1 => { (package: dependency, start: 1_usize) },
+        Some(dependency) if path.len() > 1 => (package: dependency, start: 1_usize),
         _ => (package:, start: 0),
     }
     if resolver.program.editor is Some(_) {

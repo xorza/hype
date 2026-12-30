@@ -45,22 +45,22 @@ local fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec<SemaErr
     mut operations = Vec<(at: Point, effect_def: DefId, place: Place)>.new(heap)
     for block in mir.blocks.ids() {
         match mir.blocks[block].terminator {
-            .Call(callee: .Item(def:, ..), args:, ..) => {
+            .Call(callee: .Item(def:, ..), args:, ..) =>
                 if operation_of(program, def) is Some(effect_def) {
                     let at = mir.end_of(block)
                     for arg in &mir.operands(args)[1..] {
                         match *arg {
-                            .Copy(place) | .Move(place) => {
-                                if may_reach(program, mir.place_ty(program, place)) &&
-                                        !is_shared_effect(program, effect_def) {
-                                    operations.push((effect_def:, place:, at:))
-                                }
+                            .Copy(place) | .Move(place) => if may_reach(
+                                program,
+                                mir.place_ty(program, place),
+                            ) &&
+                                    !is_shared_effect(program, effect_def) {
+                                operations.push((effect_def:, place:, at:))
                             },
                             _ => { },
                         }
                     }
-                }
-            },
+                },
             _ => { },
         }
     }
@@ -144,13 +144,10 @@ local fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec<PlaceRegions> {
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
             let (place:, erased:) = match mir.statements(block)[statement] {
-                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) => (
-                    place:,
-                    erased: program.pointee(mir.place_ty(program, from)),
-                ),
-                .Assign(place:, value: .Own(place: from, ..)) => {
-                    (place:, erased: mir.place_ty(program, from))
-                },
+                .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) =>
+                    (place:, erased: program.pointee(mir.place_ty(program, from))),
+                .Assign(place:, value: .Own(place: from, ..)) =>
+                    (place:, erased: mir.place_ty(program, from)),
                 _ => continue,
             }
             // An implementation made a pair is of a parameter that stands for one alone.

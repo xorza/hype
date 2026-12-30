@@ -81,9 +81,8 @@ impl World {
                 self.regs[r(11).index()] = 0
                 self.regs[to.index()] = MADE + value.index()
             },
-            .Pass(offset:, from:, ..) => {
-                self.passed[usize.from(offset / 8)] = self.regs[from.index()]
-            },
+            .Pass(offset:, from:, ..) =>
+                self.passed[usize.from(offset / 8)] = self.regs[from.index()],
             .Inst(..) => assert(false),
         }
     }

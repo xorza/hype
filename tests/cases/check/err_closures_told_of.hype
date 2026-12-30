@@ -28,7 +28,7 @@ fn b(s: &mut Shape) {
 
 fn c(s: &mut Shape, t: &mut Shape) {
     call(|| match s, t {
-        .Circle(x), .Circle(p) => { p.hp += 1 },
+        .Circle(x), .Circle(p) => p.hp += 1,
         _, _ => { },
     })
 }
@@ -189,7 +189,7 @@ fn c(pair: &&mut (a: Player, b: Player)) {
 
 fn d(pair: &&mut (a: Player, b: Player)) {
     call(|| match &mut pair.b {
-        p => { p.hp += 1 },
+        p => p.hp += 1,
     })
 }
 
@@ -205,14 +205,14 @@ fn f(pair: &&mut (a: Player, b: Player)) {
 
 fn g(s: &&mut Shape, t: &mut Shape) {
     call(|| match s, t {
-        .Circle(p), _ => { p.hp += 1 },
+        .Circle(p), _ => p.hp += 1,
         _, _ => { },
     })
 }
 
 fn h(s: &&mut Shape) {
     call(|| match s {
-        .Circle(p) => { p.hp += 1 },
+        .Circle(p) => p.hp += 1,
         _ => { },
     })
 }
@@ -258,7 +258,7 @@ fn c(pair: &mut (ax: Player, b: Player)) {
 
 fn d(pair: &mut (ax: Player, b: Player)) {
     call(|| match pair {
-        (b:, ax: Missing(_)) => { b.hp += 1 },
+        (b:, ax: Missing(_)) => b.hp += 1,
     })
 }
 //- src/of_wrong_places.hype

@@ -189,7 +189,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             for nth in 0..program.types.args[args].len() {
                 let arg = match program.types.args[args][nth] {
                     .Ty(arg) => arg,
-                    _ => { continue },
+                    _ => continue,
                 }
                 let inner = program.defs.generic_params[
                     program.defs.generics[def].start() + nth

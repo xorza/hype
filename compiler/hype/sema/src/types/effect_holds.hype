@@ -60,9 +60,8 @@ impl EffectHolds {
                 enclose(first, start, found)
                 next
             },
-            .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) => {
-                self.walk(inner, first, found)
-            },
+            .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) =>
+                self.walk(inner, first, found),
             .Tuple(fields) => {
                 mut next = first
                 for field in &program.types.tuples[fields] {
@@ -103,7 +102,7 @@ impl EffectHolds {
         mut next = first
         for arg in &self.program.types.args[args] {
             match *arg {
-                .Ty(arg) => { next = self.walk(arg, next, found) },
+                .Ty(arg) => next = self.walk(arg, next, found),
                 .Value(..) => { },
             }
         }
@@ -211,10 +210,8 @@ fn may_ask(program: &Program, ty: TyId, effect_def: DefId, seen: &mut Vec<DefId>
 fn kind_may_ask(program: &Program, kind: TyKind, effect_def: DefId, seen: &mut Vec<DefId>) -> bool {
     match kind {
         .Assoc(..) => true,
-        .Dyn(DynTy(def:, args:, ..)) => {
-            trait_may_ask(program, def, effect_def, seen) ||
-                args_may_ask(program, args, effect_def, seen)
-        },
+        .Dyn(DynTy(def:, args:, ..)) => trait_may_ask(program, def, effect_def, seen) ||
+            args_may_ask(program, args, effect_def, seen),
         .Fn(fn_ty) => may_ask(program, fn_ty.ret, effect_def, seen),
         _ => false,
     }
@@ -252,9 +249,8 @@ pub fn any_held(
             false
         },
         // In the types of its function's parameters, as the closure has them.
-        .Closure(closure) => {
-            any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one)
-        },
+        .Closure(closure) =>
+            any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one),
         .Adt(def:, args:) => {
             for arg in &program.types.args[args] {
                 match *arg {

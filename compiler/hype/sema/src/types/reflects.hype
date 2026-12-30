@@ -28,7 +28,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         .Fn(body: Some(body), ..) |
         .ComptimeLet(value: body, ..) |
         .FieldDecl(default: Some(body), ..) => body,
-        _ => { return false },
+        _ => return false,
     }
     let params = program.defs.generics[def]
     let params = &program.defs.generic_params[params.start()..params.end()]
@@ -62,15 +62,11 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
                 }
             },
             .Field(base:, name:) if named.param_at(base) &&
-                    is_of_type(token_text(ast.tokens(), text, name)) => { return true },
-            .ComptimeLet(..) if named.has_any(node) => { return true },
+                    is_of_type(token_text(ast.tokens(), text, name)) => return true,
+            .ComptimeLet(..) if named.has_any(node) => return true,
             .Comptime(inner) => {
                 match ast.node(inner) {
-                    .For(iterable:, ..) => {
-                        if named.has_any(iterable) {
-                            return true
-                        }
-                    },
+                    .For(iterable:, ..) => if named.has_any(iterable) { return true },
                     .Match(scrutinees:, arms:) => {
                         for value in ast.list(scrutinees) {
                             if named.has_any(*value) {
@@ -127,9 +123,8 @@ impl ParamsNamed {
     fn param_at(self: Self, node: NodeId) -> bool {
         match self.ast.node(node) {
             .Paren(inner) => self.param_at(inner),
-            .Name => self.is_param(
-                token_text(self.ast.tokens(), self.text, self.ast.first_token(node)),
-            ),
+            .Name =>
+                self.is_param(token_text(self.ast.tokens(), self.text, self.ast.first_token(node))),
             _ => false,
         }
     }
@@ -151,9 +146,8 @@ impl ParamsNamed {
 fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
     let bounds = program.defs.bounds_of(def)
     match program.symbols.find(name) {
-        Some(name) => {
-            bounds.iter().any(|bound| program.members.item(bound.trait_ref.def, name) is Some(_))
-        },
+        Some(name) =>
+            bounds.iter().any(|bound| program.members.item(bound.trait_ref.def, name) is Some(_)),
         None => false,
     }
 }
@@ -164,12 +158,12 @@ pub fn sees_as_impl(program: &Program, def: DefId) -> Option<(ty: TyId, module: 
     let Instance(def:, args:) = specialized(program, def)?
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
-        _ => { return None },
+        _ => return None,
     }
     let header = &program.types.args[args][..program.defs.generics[trait_def].len()]
     let ty = match header[0] {
         .Ty(ty) => ty,
-        _ => { panic("a trait's first parameter is its type, `Self`") },
+        _ => panic("a trait's first parameter is its type, `Self`"),
     }
     let (block:, ..) = match_impl(program, trait_def, header)?
     Some((ty:, module: program.defs.impls[block].module))

@@ -40,11 +40,8 @@ impl Held {
         mut lent = BitSet<Local>.new(heap, count)
         for statement in &mir.statements {
             match *statement {
-                .Assign(value: .Ref(place:, ..) | .Own(place:, ..), ..) => {
-                    if !flow.is_elsewhere(place) {
-                        lent.insert(place.local)
-                    }
-                },
+                .Assign(value: .Ref(place:, ..) | .Own(place:, ..), ..) =>
+                    if !flow.is_elsewhere(place) { lent.insert(place.local) },
                 _ => { },
             }
         }
@@ -54,12 +51,8 @@ impl Held {
         mut now = BitSet<Local>.new(heap, count)
         for block in mir.blocks.ids() {
             let (callee:, args:, dest:, next:) = match mir.blocks[block].terminator {
-                .Call(callee:, args:, dest:, next:) => (
-                    callee:,
-                    args: mir.operands(args),
-                    dest:,
-                    next:,
-                ),
+                .Call(callee:, args:, dest:, next:) =>
+                    (callee:, args: mir.operands(args), dest:, next:),
                 _ => continue,
             }
             if wait_of(program, mir, callee, args) is None {
@@ -151,9 +144,8 @@ fn named_at_end(program: &Program, mir: &Mir, block: BlockId) -> BitSet<Local> {
     effects_at(mir, at, &mut effects)
     for effect_def in &effects {
         match *effect_def {
-            .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => {
-                named.insert(place.local)
-            },
+            .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) =>
+                named.insert(place.local),
         }
     }
     named

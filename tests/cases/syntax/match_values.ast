@@ -76,9 +76,7 @@ File
                   rhs: Binary op=Gt
                     lhs: Name n
                     rhs: Int 0
-                value: Block
-                  statements:
-                    Name n
+                value: Name n
               Arm
                 patterns:
                   Wildcard _

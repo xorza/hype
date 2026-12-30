@@ -43,9 +43,8 @@ local fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
         _ => (callee: value, args: NO_NODES),
     }
     match constructor(checker, callee) {
-        Ok(.Struct(def:, written:)) => {
-            struct_value(checker, def, written, args, value, Expect.Anything)
-        },
+        Ok(.Struct(def:, written:)) =>
+            struct_value(checker, def, written, args, value, Expect.Anything),
         Ok(.Variant(..)) => {
             let at = checker.names.at(value)
             checker.names.error(SemaError.Marker(MarkerError.MarkerForm(at))).drop()
@@ -111,7 +110,7 @@ local fn marker_read(
             }
             // Of a body checked for every type, so a function of a bound's.
             match checker.kind(ty) {
-                .Param(..) => { return None },
+                .Param(..) => return None,
                 _ => { },
             }
             ty
@@ -125,12 +124,9 @@ local fn marker_read(
             let program = &*checker.names.program
             let declared = match of {
                 .Field(of: .Ty(ty), nth:) => field(program, ty, nth).node,
-                .Field(of: .Variant(of:, nth: variant), nth:) => variant_fields(
-                    program,
-                    of,
-                    variant,
-                )[nth].node,
-                .Variant(of:, nth:) => { variants_of(program, of)[nth].node },
+                .Field(of: .Variant(of:, nth: variant), nth:) =>
+                    variant_fields(program, of, variant)[nth].node,
+                .Variant(of:, nth:) => variants_of(program, of)[nth].node,
                 _ => program.defs[def].node,
             }
             Some(NodeKey(file: program.def_file(def), node: declared))
@@ -175,7 +171,7 @@ local fn marker_read(
 fn has_own_function(checker: &Checker, ty: TyId, name: Symbol) -> bool {
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
-        _ => { return false },
+        _ => return false,
     }
     checker.names.program.members.method(&checker.names.program.defs, Owner.Adt(def), name) is
         Some(_)

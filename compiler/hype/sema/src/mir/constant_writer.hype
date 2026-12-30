@@ -21,12 +21,11 @@ struct ConstantWriter { program: &mut Program, hir: &Hir, value: Constant }
 local fn is_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) -> bool {
     match hir.tables.exprs[expr] {
         .Global(_) => return true,
-        .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
-            // The run of one that waits lies in it, so each is a value of its own.
+        // The run of one that waits lies in it, so each is a value of its own.
+        .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) =>
             return inits.is_empty() &&
                 written_generic_count(program, def) == 0 &&
-                !program.is_async(def)
-        },
+                !program.is_async(def),
         _ => { },
     }
     let ty = hir.tables.tys[expr]
@@ -43,9 +42,8 @@ fn is_part_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) ->
     match hir.tables.exprs[expr] {
         .Literal(value) => !(program.types.values[value] is .Param(..)),
         .Global(_) => true,
-        .Ref(borrow: .Shared, place:) => {
-            is_copy(program, hir.tables.tys[place], env) && is_constant(program, hir, env, place)
-        },
+        .Ref(borrow: .Shared, place:) =>
+            is_copy(program, hir.tables.tys[place], env) && is_constant(program, hir, env, place),
         // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
         .Unsize(array) => {
             let is_slice = match program.types[ty] {
@@ -55,9 +53,8 @@ fn is_part_constant(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) ->
             is_slice && is_part_constant(program, hir, env, array)
         },
         // A closure is a struct of what it captures.
-        .Struct(inits) => {
-            !(program.types[ty] is .Closure(..)) && are_constant(program, hir, env, inits)
-        },
+        .Struct(inits) =>
+            !(program.types[ty] is .Closure(..)) && are_constant(program, hir, env, inits),
         .Variant(inits:, ..) => are_constant(program, hir, env, inits),
         .ArrayOf(items) => {
             for item in hir.tables.lists.get(items) {
@@ -137,11 +134,9 @@ impl ConstantWriter {
                 self.write(array, at)
                 self.value.len(at, len)
             },
-            .Struct(inits) => {
-                for nth in inits {
-                    let Init(field:, value:) = hir.tables.inits[nth]
-                    self.write(value, at + field_slot(self.program, ty, field).offset)
-                }
+            .Struct(inits) => for nth in inits {
+                let Init(field:, value:) = hir.tables.inits[nth]
+                self.write(value, at + field_slot(self.program, ty, field).offset)
             },
             .Variant(variant:, inits:) => {
                 if tag(self.program, ty).value(variant) is

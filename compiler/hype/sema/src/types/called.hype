@@ -27,7 +27,7 @@ pub enum Called {
 pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Reported> {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
-        _ => { return Ok(Called.Instance(Instance(def:, args:))) },
+        _ => return Ok(Called.Instance(Instance(def:, args:))),
     }
     let count = program.defs.generics[trait_def].len()
     // Most items have no parameter of their own.
@@ -55,11 +55,9 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
     }
     let (block:, impl_args:) = match found {
         Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
-        _ => {
-            // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
-            // there.
-            fail program.assert_reported()
-        },
+        // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
+        // there.
+        _ => fail program.assert_reported(),
     }
     let name = program.defs[def].name
     Ok(

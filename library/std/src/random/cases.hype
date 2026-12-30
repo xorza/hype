@@ -198,7 +198,7 @@ fn handed(heap: Heap) -> (of_values: Numbers, of_test: Numbers) {
 }
 
 fn argument(at: usize) -> &Str {
-    Str.from_bytes(unsafe { program.arg(at) }) else { "" }
+    Str.from_bytes(unsafe { program.arg(at) }) else ""
 }
 
 fn number(at: usize) -> u64 {

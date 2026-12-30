@@ -52,19 +52,17 @@ impl Message {
         let payload = match plain.typ {
             .ApplicationData => MessagePayload.ApplicationData(plain.payload),
             .Alert => MessagePayload.Alert(AlertMessagePayload.read(&mut r)?),
-            .Handshake => {
-                MessagePayload.Handshake(
-                    parsed: HandshakePayload.read_version(&mut r, plain.version)?,
-                    encoded: plain.payload,
-                )
-            },
+            .Handshake => MessagePayload.Handshake(
+                parsed: HandshakePayload.read_version(&mut r, plain.version)?,
+                encoded: plain.payload,
+            ),
             .ChangeCipherSpec => {
                 if plain.payload != &[1] {
                     fail InvalidMessage.InvalidCcs
                 }
                 MessagePayload.ChangeCipherSpec
             },
-            _ => { fail InvalidMessage.InvalidContentType },
+            _ => fail InvalidMessage.InvalidContentType,
         }
         Ok(Message(version: plain.version, payload: payload.move()))
     }

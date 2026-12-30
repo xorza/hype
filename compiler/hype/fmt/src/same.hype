@@ -78,9 +78,8 @@ fn other_node(heap: Heap, before: Side, after: Side, a: NodeId, b: NodeId) -> Op
                     let mine = token_text(before.ast.tokens(), before.text, mine)
                     (mine != token_text(after.ast.tokens(), after.text, others)).then(|| a)
                 },
-                .Node(Some(mine)), .Node(Some(others)) => {
-                    other_node(heap, before, after, mine, others)
-                },
+                .Node(Some(mine)), .Node(Some(others)) =>
+                    other_node(heap, before, after, mine, others),
                 .List(mine), .List(others) => {
                     mut mine = List(of: before, items: before.ast.list(mine), next: 0)
                     mut others = List(of: after, items: after.ast.list(others), next: 0)
@@ -131,9 +130,8 @@ impl List {
         let id = *self.items.get(self.next)?
         match self.of.ast.node(id) {
             .Use(..) if is_file => Some(Sorted.Uses),
-            .Attribute(_) if derived(self.of.ast, self.of.text, id) is Some(_) => {
-                Some(Sorted.Derives)
-            },
+            .Attribute(_) if derived(self.of.ast, self.of.text, id) is Some(_) =>
+                Some(Sorted.Derives),
             _ => None,
         }
     }

@@ -224,18 +224,14 @@ impl Lowerer {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         match hir.tables.exprs[expr] {
-            .Literal(value) => {
-                if self.program.types[self.ty(expr)] == TyKind.Unit {
-                    self.write_unit(dest, expr)
-                } else if dest.place() is Some(place) {
-                    self.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
-                }
+            .Literal(value) => if self.program.types[self.ty(expr)] == TyKind.Unit {
+                self.write_unit(dest, expr)
+            } else if dest.place() is Some(place) {
+                self.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
             },
-            .Global(..) | .Constant(..) => {
-                if dest.place() is Some(place) {
-                    let data = named_data(self, expr)
-                    self.builder.push(place, Rvalue.Use(Operand.Copy(data)), node)
-                }
+            .Global(..) | .Constant(..) => if dest.place() is Some(place) {
+                let data = named_data(self, expr)
+                self.builder.push(place, Rvalue.Use(Operand.Copy(data)), node)
             },
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
@@ -249,36 +245,22 @@ impl Lowerer {
                 let dest = self.place_of(dest, expr)
                 self.builder.push(dest, Rvalue.Use(value), node)
             },
-            .Let(..) | .Defer(..) => { panic("a `let` and a `defer` are statements of a block") },
+            .Let(..) | .Defer(..) => panic("a `let` and a `defer` are statements of a block"),
             .Match(scrutinees:, arms:) => {
                 let scrutinees = hir.tables.lists.get(scrutinees)
                 let arms = items_of(hir.tables.arms.as_slice(), arms)
                 lower_match(self, heap, scrutinees, arms, dest, node)
             },
-            .Call(callee:, generics:, args:) => lower_call(
-                self,
-                heap,
-                expr,
-                callee,
-                generics,
-                hir.tables.lists.get(args),
-                dest,
-            ),
-            .CallFn(callee:, args:) => lower_call_fn(
-                self,
-                heap,
-                expr,
-                callee,
-                hir.tables.lists.get(args),
-                dest,
-            ),
+            .Call(callee:, generics:, args:) =>
+                lower_call(self, heap, expr, callee, generics, hir.tables.lists.get(args), dest),
+            .CallFn(callee:, args:) =>
+                lower_call_fn(self, heap, expr, callee, hir.tables.lists.get(args), dest),
             .Function(def) => {
                 let dest = self.place_of(dest, expr)
                 self.builder.push(dest, Rvalue.Function(def), node)
             },
-            .Struct(inits) | .Variant(inits:, ..) => {
-                lower_struct(self, heap, expr, items_of(hir.tables.inits.as_slice(), inits), dest)
-            },
+            .Struct(inits) | .Variant(inits:, ..) =>
+                lower_struct(self, heap, expr, items_of(hir.tables.inits.as_slice(), inits), dest),
             .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest),
             .Slice(..) => panic("a slice is borrowed or indexed, and never read"),
             .Unsize(of) => lower_unsize(self, heap, expr, of, dest),
@@ -300,39 +282,20 @@ impl Lowerer {
                 let value = self.place_of(dest, expr)
                 lower_logic(self, heap, op, lhs, rhs, value, node)
             },
-            .Assign(op: None, place: target, value:) => lower_assign(
-                self,
-                heap,
-                expr,
-                target,
-                value,
-                dest,
-            ),
-            .Assign(op: Some(op), place:, value:) => lower_compound_assign(
-                self,
-                heap,
-                expr,
-                op,
-                place,
-                value,
-                dest,
-            ),
+            .Assign(op: None, place: target, value:) =>
+                lower_assign(self, heap, expr, target, value, dest),
+            .Assign(op: Some(op), place:, value:) =>
+                lower_compound_assign(self, heap, expr, op, place, value, dest),
             .Ref(borrow:, place: of) => lower_ref(self, heap, expr, borrow, of, dest),
             .Drop(value) => {
                 lower_drop(self, heap, value, node)
                 self.write_unit(dest, expr)
             },
-            .Block(stmts:, tail:) => self.lower_block(
-                heap,
-                expr,
-                hir.tables.lists.get(stmts),
-                tail,
-                dest,
-            ),
+            .Block(stmts:, tail:) =>
+                self.lower_block(heap, expr, hir.tables.lists.get(stmts), tail, dest),
             .If(cond:, then:, otherwise:) => self.lower_if(heap, expr, cond, then, otherwise, dest),
-            .Chosen(branches:, nth:) => {
-                lower_chosen(self, heap, hir.tables.lists.get(branches), nth, dest, node)
-            },
+            .Chosen(branches:, nth:) =>
+                lower_chosen(self, heap, hir.tables.lists.get(branches), nth, dest, node),
             .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest),
             .Loop(body) => self.lower_loop(heap, expr, body, dest),
             .Break | .Continue | .Return(..) => self.lower_jump(heap, expr),

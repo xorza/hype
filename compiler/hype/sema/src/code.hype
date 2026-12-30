@@ -255,9 +255,8 @@ impl Code {
             _ => return None,
         }
         match ast.node(callee) {
-            .Field(base:, name:) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove => {
-                Some(base)
-            },
+            .Field(base:, name:) if ast.tokens().kind_at(name.index()) == TokenKind.KwMove =>
+                Some(base),
             _ => None,
         }
     }
@@ -417,14 +416,12 @@ impl Code {
             .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(
                 self.program,
                 hir.tables.tys[expr],
-            ) => { Weight.Acts },
+            ) => Weight.Acts,
             // What is behind a pointer may be changed by anyone.
-            .Deref(value) => {
-                if self.program.types[hir.tables.tys[value]] is .Ref(..) {
-                    Weight.Quiet
-                } else {
-                    Weight.Acts
-                }
+            .Deref(value) => if self.program.types[hir.tables.tys[value]] is .Ref(..) {
+                Weight.Quiet
+            } else {
+                Weight.Acts
             },
             .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => Weight.Panics,
             .Unary(op: .Neg, operand:) => if is_int(operand) {
@@ -432,9 +429,8 @@ impl Code {
             } else {
                 Weight.Quiet
             },
-            .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .Shl | .Shr, lhs:, ..) => {
-                if is_int(lhs) { Weight.Panics } else { Weight.Quiet }
-            },
+            .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .Shl | .Shr, lhs:, ..) =>
+                if is_int(lhs) { Weight.Panics } else { Weight.Quiet },
             _ => Weight.Quiet,
         }
     }
@@ -443,8 +439,8 @@ impl Code {
     fn reads_changing(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
         match hir.tables.exprs[expr] {
-            .Binding(binding) => return hir.tables.bindings[binding].mutability ==
-                Mutability.Mutable,
+            .Binding(binding) =>
+                return hir.tables.bindings[binding].mutability == Mutability.Mutable,
             .Deref(_) => return true,
             // The place alone matters, and not what it holds.
             .Ref(place:, ..) => return self.is_moving(place),
@@ -477,16 +473,15 @@ impl Code {
             match hir.tables.exprs[parent] {
                 .Field(..) => { },
                 .Index(base:, ..) | .Slice(base:, ..) if base == child => { },
-                .Deref(_) if self.is_mut_reference(hir.tables.tys[child]) => { is_behind = true },
+                .Deref(_) if self.is_mut_reference(hir.tables.tys[child]) => is_behind = true,
                 .Ref(borrow:, ..) => return match borrow.mutability() {
                     .Shared => Use.Lends,
                     .Mutable => if is_behind { Use.ChangesBehind } else { Use.Changes },
                 },
                 .Move(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
                 .Drop(_) => return if is_whole { Use.Gives } else { Use.GivesPart },
-                .Assign(place:, ..) if place == child => {
-                    return if is_behind { Use.ChangesBehind } else { Use.Changes }
-                },
+                .Assign(place:, ..) if place == child =>
+                    return if is_behind { Use.ChangesBehind } else { Use.Changes },
                 // Whoever takes such a reference may change what is behind it.
                 _ => return if self.is_mut_reference(hir.tables.tys[child]) {
                     Use.ChangesBehind

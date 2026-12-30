@@ -13,11 +13,8 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Option<()> {
     let arms = two_arms(form.code, form.node)?
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
-        .Match(scrutinees:, arms:) => (
-            value: ast.list(scrutinees)[0],
-            first: ast.list(arms)[0],
-            second: ast.list(arms)[1],
-        ),
+        .Match(scrutinees:, arms:) =>
+            (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
         _ => return None,
     }
     let is_first = tests_first(&arms.first, &arms.second)?

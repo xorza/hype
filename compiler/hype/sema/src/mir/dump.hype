@@ -81,8 +81,8 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
                     out.append(" = ")
                     dump_rvalue(mir, program, rvalue, out)
                 },
-                .StorageLive(local) => { out.append("StorageLive(_${local.index()})") },
-                .StorageDead(local) => { out.append("StorageDead(_${local.index()})") },
+                .StorageLive(local) => out.append("StorageLive(_${local.index()})"),
+                .StorageDead(local) => out.append("StorageDead(_${local.index()})"),
                 .Deinit(place) => {
                     out.append("Deinit(")
                     dump_place(mir, program, place, out)
@@ -100,12 +100,11 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) {
                 out.append(" [")
                 // A case of a signed integer is its number, which its bits hold extended.
                 let int_ty = match value {
-                    .Copy(place) | .Move(place) => {
+                    .Copy(place) | .Move(place) =>
                         match program.types[mir.place_ty(program, place)] {
                             .Int(ty) => Some(ty),
                             _ => None,
-                        }
-                    },
+                        },
                     .Const(..) => None,
                 }
                 for case in &mir.cases[cases] {
@@ -180,7 +179,7 @@ fn dump_place(mir: &Mir, program: &Program, place: Place, out: &mut String) {
     for nth in 0..projection.len() {
         let part = projection[nth]
         match part {
-            .Field(field) => { text.append(".${field_name(program, ty, field)}") },
+            .Field(field) => text.append(".${field_name(program, ty, field)}"),
             .VariantField(variant:, field:) => {
                 let of_variant = &variant_fields(program, ty, variant)[field]
                 let name = &program.symbols[of_variant.name]
@@ -189,15 +188,13 @@ fn dump_place(mir: &Mir, program: &Program, place: Place, out: &mut String) {
                     "(${text} as ${variant_name(program, ty, variant)}).${name}",
                 )
             },
-            .Deref => {
-                text = if nth + 1 == projection.len() {
-                    String.from(program.heap, "*${text}")
-                } else {
-                    String.from(program.heap, "(*${text})")
-                }
+            .Deref => text = if nth + 1 == projection.len() {
+                String.from(program.heap, "*${text}")
+            } else {
+                String.from(program.heap, "(*${text})")
             },
-            .Index(local) => { text.append("[_${local.index()}]") },
-            .Range(start:, end:) => { text.append("[_${start.index()}.._${end.index()}]") },
+            .Index(local) => text.append("[_${local.index()}]"),
+            .Range(start:, end:) => text.append("[_${start.index()}.._${end.index()}]"),
         }
         ty = Projection.ty_of(program, ty, &[part], &mir.env)
     }
@@ -211,7 +208,7 @@ fn dump_operand(mir: &Mir, program: &Program, operand: Operand, out: &mut String
             out.append("move ")
             dump_place(mir, program, place, out)
         },
-        .Const(value) => { out.append("${typed_value_text(program, value)}") },
+        .Const(value) => out.append("${typed_value_text(program, value)}"),
     }
 }
 
@@ -266,9 +263,8 @@ fn dump_rvalue(mir: &Mir, program: &Program, rvalue: Rvalue, out: &mut String) {
             out.append('&')
             dump_global(program, global, out)
         },
-        .LendConstant(def:, args:) => {
-            out.append("&const ${def_path(program, def)}${args_text(program, args)}")
-        },
+        .LendConstant(def:, args:) =>
+            out.append("&const ${def_path(program, def)}${args_text(program, args)}"),
         .Ref(borrow:, place:) => {
             out.append(match borrow {
                 .Shared | .Matched => "&",
@@ -284,7 +280,7 @@ fn dump_rvalue(mir: &Mir, program: &Program, rvalue: Rvalue, out: &mut String) {
         } else {
             // A tuple is written as its value is, with no name.
             match program.types[ty] {
-                .Adt(..) => { out.append("${ty_name(program, ty)}") },
+                .Adt(..) => out.append("${ty_name(program, ty)}"),
                 _ => { },
             }
             out.append('(')

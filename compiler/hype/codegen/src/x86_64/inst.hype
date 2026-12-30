@@ -409,22 +409,20 @@ impl Inst {
     local fn encode(self: Self, bytes: &mut Vec<u8>) {
         mut out = Encoding.of(bytes)
         match self {
-            .MovImm(rd:, imm:) => {
-                if imm == 0 {
-                    out.reg(false, 0x31, rd.number, rd.number)
-                } else if imm >> 32 == 0 {
-                    // The upper half of the register is zeros.
-                    out.rex(false, 0, rd.number, false)
-                    out.byte(0xb8 + (rd.number & 7))
-                    out.imm32(i64.from(imm))
-                } else if is_imm32(i64.wrapping_from(imm)) {
-                    out.reg(true, 0xc7, 0, rd.number)
-                    out.imm32(i64.wrapping_from(imm))
-                } else {
-                    out.rex(true, 0, rd.number, false)
-                    out.byte(0xb8 + (rd.number & 7))
-                    out.imm64(imm)
-                }
+            .MovImm(rd:, imm:) => if imm == 0 {
+                out.reg(false, 0x31, rd.number, rd.number)
+            } else if imm >> 32 == 0 {
+                // The upper half of the register is zeros.
+                out.rex(false, 0, rd.number, false)
+                out.byte(0xb8 + (rd.number & 7))
+                out.imm32(i64.from(imm))
+            } else if is_imm32(i64.wrapping_from(imm)) {
+                out.reg(true, 0xc7, 0, rd.number)
+                out.imm32(i64.wrapping_from(imm))
+            } else {
+                out.rex(true, 0, rd.number, false)
+                out.byte(0xb8 + (rd.number & 7))
+                out.imm64(imm)
             },
             .Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
             .Load(width:, extension:, rd:, from:) => {
@@ -492,33 +490,26 @@ impl Inst {
             .Lea(width:, rd:, of:) => out.mem(is_long(width), 0x8d, rd.number, of),
             .LeaRip(rd) => out.past_next(0x8d, rd),
             .LoadRip(rd) => out.past_next(0x8b, rd),
-            .Binary(op:, width:, rd:, rn:) => {
-                out.reg(is_long(width), 8 * op.number() + 1, rn.number, rd.number)
-            },
-            .BinaryAt(op:, width:, rd:, at:) => {
-                out.sized_mem(width, 8 * op.number() + 2, rd, at)
-            },
-            .Imm(op:, width:, rd:, imm:) => {
-                if is_short(imm) {
-                    out.reg(is_long(width), 0x83, op.number(), rd.number)
-                    out.byte(u8.wrapping_from(imm))
-                } else {
-                    assert(is_imm32(imm))
-                    out.reg(is_long(width), 0x81, op.number(), rd.number)
-                    out.imm32(imm)
-                }
+            .Binary(op:, width:, rd:, rn:) =>
+                out.reg(is_long(width), 8 * op.number() + 1, rn.number, rd.number),
+            .BinaryAt(op:, width:, rd:, at:) => out.sized_mem(width, 8 * op.number() + 2, rd, at),
+            .Imm(op:, width:, rd:, imm:) => if is_short(imm) {
+                out.reg(is_long(width), 0x83, op.number(), rd.number)
+                out.byte(u8.wrapping_from(imm))
+            } else {
+                assert(is_imm32(imm))
+                out.reg(is_long(width), 0x81, op.number(), rd.number)
+                out.imm32(imm)
             },
             .Test(rd:, rn:) => out.reg(true, 0x85, rn.number, rd.number),
             .Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
-            .ImulImm(rd:, rn:, imm:) => {
-                if is_short(imm) {
-                    out.reg(true, 0x6b, rd.number, rn.number)
-                    out.byte(u8.wrapping_from(imm))
-                } else {
-                    assert(is_imm32(imm))
-                    out.reg(true, 0x69, rd.number, rn.number)
-                    out.imm32(imm)
-                }
+            .ImulImm(rd:, rn:, imm:) => if is_short(imm) {
+                out.reg(true, 0x6b, rd.number, rn.number)
+                out.byte(u8.wrapping_from(imm))
+            } else {
+                assert(is_imm32(imm))
+                out.reg(true, 0x69, rd.number, rn.number)
+                out.imm32(imm)
             },
             .Unary(op:, width:, rd:) => out.reg(is_long(width), 0xf7, op.number(), rd.number),
             .SpreadSign(width) => {
@@ -620,12 +611,15 @@ impl Inst {
                 let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x7e)
                 out.vex(of, size_bit(size), rn.number, 0, rd.number)
             },
-            .Float(op:, size:, rd:, rn:, rm:) => {
-                out.vex(scalar(size, float_opcode(op)), Size.Least, rd.number, rn.number, rm.number)
-            },
-            .Sqrt(size:, rd:, rn:) => {
-                out.vex(scalar(size, 0x51), Size.Least, rd.number, rn.number, rn.number)
-            },
+            .Float(op:, size:, rd:, rn:, rm:) => out.vex(
+                scalar(size, float_opcode(op)),
+                Size.Least,
+                rd.number,
+                rn.number,
+                rm.number,
+            ),
+            .Sqrt(size:, rd:, rn:) =>
+                out.vex(scalar(size, 0x51), Size.Least, rd.number, rn.number, rn.number),
             .Round(mode:, size:, rd:, rn:) => {
                 let opcode: u8 = if is_wide(size) { 0x0b } else { 0x0a }
                 let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
@@ -637,12 +631,10 @@ impl Inst {
                 let of = Vex(table: Table.X0f, prefix:, opcode: 0x2e)
                 out.vex(of, Size.Least, rn.number, 0, rm.number)
             },
-            .IntToFloat(size:, rd:, rn:) => {
-                out.vex(scalar(size, 0x2a), Size.Wide, rd.number, rd.number, rn.number)
-            },
-            .FloatToInt(size:, rd:, rn:) => {
-                out.vex(scalar(size, 0x2c), Size.Wide, rd.number, 0, rn.number)
-            },
+            .IntToFloat(size:, rd:, rn:) =>
+                out.vex(scalar(size, 0x2a), Size.Wide, rd.number, rd.number, rn.number),
+            .FloatToInt(size:, rd:, rn:) =>
+                out.vex(scalar(size, 0x2c), Size.Wide, rd.number, 0, rn.number),
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
                 let from = if is_wide(to) { FloatSize.S } else { FloatSize.D }
@@ -663,9 +655,8 @@ impl Inst {
                 out.vex_at(of, Size.Least, rn.number, to)
                 out.byte(0)
             },
-            .Packed(of:, size:, rd:, rn:, rm:) => {
-                out.vex(of, size, rd.number, rn.number, rm.number)
-            },
+            .Packed(of:, size:, rd:, rn:, rm:) =>
+                out.vex(of, size, rd.number, rn.number, rm.number),
             .PackedBy(of:, size:, rd:, rn:, rm:, by:) => {
                 out.vex(of, size, rd.number, rn.number, rm.number)
                 out.byte(by)
@@ -675,26 +666,19 @@ impl Inst {
                 out.byte(by)
             },
             .MaskBits(of:, size:, rd:, rn:) => out.vex(of, size, rd.number, 0, rn.number),
-            .LoadFp(size:, rd:, from:) => {
-                out.vex_at(scalar(size, 0x10), Size.Least, rd.number, from)
-            },
-            .StoreFp(size:, rn:, to:) => {
-                out.vex_at(scalar(size, 0x11), Size.Least, rn.number, to)
-            },
-            .LoadBlock(block:, rd:, from:) => {
-                out.vex_at(packed(0x10), block.size(), rd.number, from)
-            },
-            .StoreBlock(block:, rn:, to:) => {
-                out.vex_at(packed(0x11), block.size(), rn.number, to)
-            },
+            .LoadFp(size:, rd:, from:) =>
+                out.vex_at(scalar(size, 0x10), Size.Least, rd.number, from),
+            .StoreFp(size:, rn:, to:) => out.vex_at(scalar(size, 0x11), Size.Least, rn.number, to),
+            .LoadBlock(block:, rd:, from:) =>
+                out.vex_at(packed(0x10), block.size(), rd.number, from),
+            .StoreBlock(block:, rn:, to:) => out.vex_at(packed(0x11), block.size(), rn.number, to),
             .ZeroUpper => {
                 out.byte(0xc5)
                 out.byte(0xf8)
                 out.byte(0x77)
             },
-            .XorFp(rd:, rn:, rm:) => {
-                out.vex(packed(0x57), Size.Least, rd.number, rn.number, rm.number)
-            },
+            .XorFp(rd:, rn:, rm:) =>
+                out.vex(packed(0x57), Size.Least, rd.number, rn.number, rm.number),
         }
     }
 }

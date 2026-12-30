@@ -145,7 +145,7 @@ local fn behind_references(program: &Program, ty: TyId) -> TyKind {
     mut ty = ty
     loop {
         match program.types[ty] {
-            .Ref(pointee:, ..) => { ty = pointee },
+            .Ref(pointee:, ..) => ty = pointee,
             kind => return kind,
         }
     }
@@ -165,7 +165,7 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
             .Value(..) => continue,
         }
         match behind_references(resolver.program, ty) {
-            .Adt(def:, ..) if resolver.program.defs[def].module == module => { return true },
+            .Adt(def:, ..) if resolver.program.defs[def].module == module => return true,
             .Param(..) => return false,
             _ => { },
         }

@@ -180,7 +180,7 @@ impl Reach {
                     let at = program.token_location(file, token).span
                     let ast = program.sources.ast(file)
                     let text = program.sources.files()[file].text()
-                    let item = ast.item_at(text, at) else panic("a binding is in an item")
+                    let item = ast.item_at(text, at) else { panic("a binding is in an item") }
                     return Reach.Item(Location(file:, span: ast.span(text, item)))
                 },
                 .Declared(node) => if is_private(program, node) {

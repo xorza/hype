@@ -188,5 +188,5 @@ fn number(text: &Str) -> u32 {
 }
 
 fn text(bytes: &[u8]) -> &Str {
-    Str.from_bytes(bytes) else { "?" }
+    Str.from_bytes(bytes) else "?"
 }

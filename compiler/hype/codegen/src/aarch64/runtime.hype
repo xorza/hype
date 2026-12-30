@@ -95,7 +95,7 @@ impl Runtime {
         match self.system {
             .Linux => linux.exit(self.asm),
             .Macos => macos.exit_at_once(self.asm, self.names),
-            .Windows => { panic("no code is written for Windows on aarch64") },
+            .Windows => panic("no code is written for Windows on aarch64"),
         }
     }
 
@@ -130,7 +130,7 @@ impl Runtime {
         match self.system {
             .Linux => linux.write(self.asm, STDERR),
             .Macos => macos.write(self.asm, self.names, STDERR),
-            .Windows => { panic("no code is written for Windows on aarch64") },
+            .Windows => panic("no code is written for Windows on aarch64"),
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
         self.asm.push(cmp_imm(X0, 0))
@@ -146,7 +146,7 @@ impl Runtime {
         match self.system {
             .Linux => linux.exit(self.asm),
             .Macos => macos.exit(self.asm, self.names),
-            .Windows => { panic("no code is written for Windows on aarch64") },
+            .Windows => panic("no code is written for Windows on aarch64"),
         }
     }
 }

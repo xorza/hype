@@ -55,9 +55,8 @@ pub fn bounds(resolver: &mut Resolver) {
             Def(kind: .AssocType, parent: .Trait(trait_def), ..) if !own_assoc_bounds(
                 resolver.program,
                 def,
-            ).is_empty() => {
-                resolver.program.traits.bounded_assocs.push(TraitItem(trait_def:, item: def))
-            },
+            ).is_empty() =>
+                resolver.program.traits.bounded_assocs.push(TraitItem(trait_def:, item: def)),
             _ => { },
         }
     }
@@ -94,9 +93,10 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
             for nth in 0..resolver.program.traits.unread_bounds.len() {
                 match resolver.program.traits.unread_bounds[nth].of {
                     .Def(item) if resolver.program.defs[item].kind == DefKind.AssocType &&
-                            resolver.program.defs[item].parent == Parent.Trait(bound.def) => {
-                        copied.push(resolver.intern(TyKind.Assoc(AssocTy(item:, args: bound.args))))
-                    },
+                            resolver.program.defs[item].parent == Parent.Trait(bound.def) =>
+                        copied.push(
+                            resolver.intern(TyKind.Assoc(AssocTy(item:, args: bound.args))),
+                        ),
                     _ => { },
                 }
             }
@@ -129,7 +129,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>)
         .Trait(derived: Some(def), header:, ..) => {
             let header = match header {
                 .Done(Ok(header)) => header,
-                _ => { return },
+                _ => return,
             }
             bounds.push_all(resolver.program.defs.bounds_of(def))
             for nth in 0..resolver.scope.generic_scope.len() {
@@ -145,7 +145,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec<Bound>)
         .Trait(derived: None, ..) | .Ty(..) => {
             let generics = match resolver.node(node) {
                 .Impl(generics:, ..) => generics,
-                _ => { panic("a written block's node is its `impl`") },
+                _ => panic("a written block's node is its `impl`"),
             }
             param_bounds(resolver, generics, 0, Audience.Module, bounds)
         },
@@ -192,14 +192,8 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
     bounds.push_all(&resolver.program.defs.predicates[inherited.start()..inherited.end()])
     let before = outer_generic_count(resolver.program, def)
     match resolver.node(node) {
-        .Test(used_effects:, ..) => read_uses(
-            resolver,
-            def,
-            used_effects,
-            before,
-            audience,
-            bounds,
-        ),
+        .Test(used_effects:, ..) =>
+            read_uses(resolver, def, used_effects, before, audience, bounds),
         .Fn(generics:, used_effects:, ..) => {
             param_bounds(resolver, generics, before, audience, bounds)
             read_uses(resolver, def, used_effects, before + generics.len(), audience, bounds)
@@ -211,22 +205,19 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec<Bound>) {
             }
             param_bounds(resolver, generics, 1, audience, bounds)
         },
-        .AssocType(bounds: written, ty:, ..) => {
-            if parent is .Trait(owner) {
-                if ty is Some(_) {
-                    let at = resolver.program.def_location(def)
-                    resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
-                }
-                if written is Some(written) && own_args(resolver.program, owner) is Some(args) {
-                    let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
-                    let audience = audience_of(resolver.program, owner)
-                    bounds_of(resolver, written, ty, audience, bounds)
-                }
+        .AssocType(bounds: written, ty:, ..) => if parent is .Trait(owner) {
+            if ty is Some(_) {
+                let at = resolver.program.def_location(def)
+                resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
+            }
+            if written is Some(written) && own_args(resolver.program, owner) is Some(args) {
+                let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
+                let audience = audience_of(resolver.program, owner)
+                bounds_of(resolver, written, ty, audience, bounds)
             }
         },
-        .Struct(generics:, ..) | .Enum(generics:, ..) => {
-            param_bounds(resolver, generics, 0, audience, bounds)
-        },
+        .Struct(generics:, ..) | .Enum(generics:, ..) =>
+            param_bounds(resolver, generics, 0, audience, bounds),
         _ => { },
     }
 }
@@ -243,11 +234,11 @@ fn param_bounds(
     for nth in 0..list.len() {
         let bound = match resolver.node(resolver.nth(list, nth)) {
             .TypeParam(bound: Some(bound), ..) => bound,
-            _ => { continue },
+            _ => continue,
         }
         let ty = match resolver.param_arg(first + nth) {
             Ok(.Ty(ty)) => ty,
-            _ => { continue },
+            _ => continue,
         }
         bounds_of(resolver, bound, ty, audience, bounds)
     }
@@ -267,9 +258,8 @@ fn bounds_of(
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
         match asked(resolver, written, ty, audience, of) {
-            Ok(StatedBound(trait_ref:, stated:)) => {
-                bounds.push(Bound(trait_ref:, stated:, node: written))
-            },
+            Ok(StatedBound(trait_ref:, stated:)) =>
+                bounds.push(Bound(trait_ref:, stated:, node: written)),
             Err(_) => resolver.program.traits.unread_bounds.push(UnreadBound(of:, ty:)),
         }
     }
@@ -418,9 +408,8 @@ fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
     let run = resolver.program.defs.keep_bounds(left.as_slice())
     resolver.program.defs.bounds[def] = run
     match param_arg(resolver.program, resolver.program.defs.generics[def], 0) {
-        Ok(.Ty(ty)) => resolver.program.traits.unread_bounds.push(
-            UnreadBound(of: BoundsOf.Def(def), ty:),
-        ),
+        Ok(.Ty(ty)) =>
+            resolver.program.traits.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:)),
         _ => panic("a trait's first parameter is its type, `Self`"),
     }
 }

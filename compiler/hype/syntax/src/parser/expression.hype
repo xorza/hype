@@ -149,15 +149,15 @@ fn at_worded_pattern(parser: &Parser) -> bool {
     loop {
         let kind = parser.nth(n)
         match kind {
-            .LParen | .LBracket | .Lt => { depth += 1 },
-            .RParen | .RBracket | .Gt if depth > 0 => { depth -= 1 },
+            .LParen | .LBracket | .Lt => depth += 1,
+            .RParen | .RBracket | .Gt if depth > 0 => depth -= 1,
             .Eq | .Colon if depth == 0 => return has_word,
             .Ident | .Dot | .Pipe => { },
             // No pattern has a block, and a line of one goes on with what ends it, so each token is passed once.
             .LBrace | .RBrace | .Newline | .Eof => return false,
             _ if depth == 0 => return false,
-            .KwLet => { has_word = true },
-            .KwMut if !(before is .Amp | .AmpAmp | .Star) => { has_word = true },
+            .KwLet => has_word = true,
+            .KwMut if !(before is .Amp | .AmpAmp | .Star) => has_word = true,
             _ => { },
         }
         before = kind
@@ -954,6 +954,10 @@ fn arm(parser: &mut Parser) -> NodeId {
     let guard = parser.eat(TokenKind.KwIf).then(|| condition(parser))
     parser.expect(TokenKind.FatArrow).drop()
     let value = action(parser)
+    // Of a block that nothing closes it is not known what it holds.
+    if parser.is_sure(parser.last_token(value)) && parser.only_expression(value) is Some(_) {
+        parser.error_at(parser.first_token(value), SyntaxErrorKind.BlockAsArm)
+    }
     parser.finish(start, Node.Arm(patterns:, guard:, value:))
 }
 

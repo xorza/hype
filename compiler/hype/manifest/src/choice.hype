@@ -240,7 +240,7 @@ impl Choice {
                 .Folder(node:, ..) => Taken.Folder(*node),
                 .Release(release:, ..) => match self.places.get(&release.origin) {
                     Some(place) => Taken.Release(*place),
-                    None => { panic("a pin is asked for first") },
+                    None => panic("a pin is asked for first"),
                 },
             }
             names.insert(String.from(heap, name.as_str()), taken).drop()
@@ -250,7 +250,7 @@ impl Choice {
         }
         let taken = |name: &Str| match names.get(name) {
             Some(taken) => *taken,
-            None => { panic("each name asked for is fixed or chosen") },
+            None => panic("each name asked for is fixed or chosen"),
         }
         mut releases = Vec<SettledRelease>.new(heap)
         for node in &self.nodes {

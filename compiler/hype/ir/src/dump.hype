@@ -110,7 +110,7 @@ impl Dump {
         })
         let mir = self.program.mir(variable.instance)
         let name = match variable.named {
-            .Local(id) => mir.locals[id].symbol() else panic("a variable has a name"),
+            .Local(id) => mir.locals[id].symbol() else { panic("a variable has a name") },
             .Captured(nth) => mir.captured[nth].name,
         }
         self.out.append(self.program.text(name))

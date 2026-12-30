@@ -232,6 +232,6 @@ async fn tell{Clock, Net, Out, Random, Tasks}(
 
 fn print_answer{Out}(status: Status, came: Vec<u8>, trailers: &Headers, turn: &Mutex<()>) {
     let text = String.from_bytes(came.move()) else { panic("no text came") }
-    let sum = trailers.get("sum") else { "-" }
+    let sum = trailers.get("sum") else "-"
     turn.lock(|_| Out.print("${status.code()} ${sum}\n${text}"))
 }

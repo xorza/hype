@@ -628,13 +628,32 @@ impl Node {
         }
     }
 
+    /// Whether a statement of a block is an item, or the `comptime` binding both have.
+    export fn is_item(self: &Self) -> bool {
+        self is
+            .Fn(..) |
+                .Test(..) |
+                .Struct(..) |
+                .Enum(..) |
+                .Trait(..) |
+                .Effect(..) |
+                .Impl(..) |
+                .AssocType(..) |
+                .Use(..) |
+                .ComptimeLet(..) |
+                .ExternLet(..)
+    }
+
+    /// Whether a statement of a block is no expression.
+    export fn is_statement(self: &Self) -> bool {
+        self.is_item() || self is .Let(..) | .Defer(_)
+    }
+
     pub fn write(self: &Self, words: &mut Vec<u32>) {
         match self {
             comptime for v in Self.variants {
-                v(a) => {
-                    comptime for f in v.fields {
-                        a.get<f>().write(words)
-                    }
+                v(a) => comptime for f in v.fields {
+                    a.get<f>().write(words)
                 },
             }
         }
@@ -656,11 +675,9 @@ impl Node {
     pub fn fields(self: &Self, visit: &mut fn(&Str, Shown)) {
         match self {
             comptime for v in Self.variants {
-                v(a) => {
-                    comptime for f in v.fields {
-                        comptime name = label(f.name)
-                        visit(name, a.get<f>().shown())
-                    }
+                v(a) => comptime for f in v.fields {
+                    comptime name = label(f.name)
+                    visit(name, a.get<f>().shown())
                 },
             }
         }
@@ -671,10 +688,8 @@ impl Node {
         match self {
             comptime for v in Self.variants {
                 v(a) => match other {
-                    v(b) => {
-                        comptime for f in v.fields {
-                            visit(a.get<f>().shown(), b.get<f>().shown())
-                        }
+                    v(b) => comptime for f in v.fields {
+                        visit(a.get<f>().shown(), b.get<f>().shown())
                     },
                     _ => panic("the nodes are of one kind"),
                 },

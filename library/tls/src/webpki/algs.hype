@@ -81,59 +81,28 @@ impl Algorithm {
         signature: &[u8],
     ) -> bool {
         match self {
-            .EcdsaP256Sha256 => is_ecdsa(
-                ecdsa.Curve.P256,
-                public_key,
-                &sha256.sum256(message),
-                signature,
-            ),
-            .EcdsaP256Sha384 => is_ecdsa(
-                ecdsa.Curve.P256,
-                public_key,
-                &sha512.sum384(message),
-                signature,
-            ),
-            .EcdsaP384Sha256 => is_ecdsa(
-                ecdsa.Curve.P384,
-                public_key,
-                &sha256.sum256(message),
-                signature,
-            ),
-            .EcdsaP384Sha384 => is_ecdsa(
-                ecdsa.Curve.P384,
-                public_key,
-                &sha512.sum384(message),
-                signature,
-            ),
+            .EcdsaP256Sha256 =>
+                is_ecdsa(ecdsa.Curve.P256, public_key, &sha256.sum256(message), signature),
+            .EcdsaP256Sha384 =>
+                is_ecdsa(ecdsa.Curve.P256, public_key, &sha512.sum384(message), signature),
+            .EcdsaP384Sha256 =>
+                is_ecdsa(ecdsa.Curve.P384, public_key, &sha256.sum256(message), signature),
+            .EcdsaP384Sha384 =>
+                is_ecdsa(ecdsa.Curve.P384, public_key, &sha512.sum384(message), signature),
             .Ed25519 => ed25519.PublicKey.from_bytes(public_key) is Some(key) &&
                 key.verify(message, signature),
-            .RsaPssSha256 => is_pss(
-                public_key,
-                HashName.Sha256,
-                &sha256.sum256(message),
-                signature,
-            ),
-            .RsaPssSha384 => is_pss(
-                public_key,
-                HashName.Sha384,
-                &sha512.sum384(message),
-                signature,
-            ),
-            .RsaPssSha512 => is_pss(
-                public_key,
-                HashName.Sha512,
-                &sha512.sum512(message),
-                signature,
-            ),
-            .RsaPkcs1Sha256 | .RsaPkcs1Sha256AbsentParams => {
-                is_pkcs1(public_key, HashName.Sha256, &sha256.sum256(message), signature)
-            },
-            .RsaPkcs1Sha384 | .RsaPkcs1Sha384AbsentParams => {
-                is_pkcs1(public_key, HashName.Sha384, &sha512.sum384(message), signature)
-            },
-            .RsaPkcs1Sha512 | .RsaPkcs1Sha512AbsentParams => {
-                is_pkcs1(public_key, HashName.Sha512, &sha512.sum512(message), signature)
-            },
+            .RsaPssSha256 =>
+                is_pss(public_key, HashName.Sha256, &sha256.sum256(message), signature),
+            .RsaPssSha384 =>
+                is_pss(public_key, HashName.Sha384, &sha512.sum384(message), signature),
+            .RsaPssSha512 =>
+                is_pss(public_key, HashName.Sha512, &sha512.sum512(message), signature),
+            .RsaPkcs1Sha256 | .RsaPkcs1Sha256AbsentParams =>
+                is_pkcs1(public_key, HashName.Sha256, &sha256.sum256(message), signature),
+            .RsaPkcs1Sha384 | .RsaPkcs1Sha384AbsentParams =>
+                is_pkcs1(public_key, HashName.Sha384, &sha512.sum384(message), signature),
+            .RsaPkcs1Sha512 | .RsaPkcs1Sha512AbsentParams =>
+                is_pkcs1(public_key, HashName.Sha512, &sha512.sum512(message), signature),
         }
     }
 }

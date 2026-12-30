@@ -37,25 +37,21 @@ export fn repr(program: &Program, ty: TyId) -> Repr {
         .Adt(..) if is_address(known(program, ty).laid) => Repr.Scalar(Scalar.Pointer),
         // A closure's value is held in memory however small, so a function called
         // through a table is given where it is.
-        .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => { Repr.Aggregate },
+        .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => Repr.Aggregate,
         // The second word of an address of a `dyn` or a `fn`, and of a `fn` held by
         // value, is its table: in the interpreter the table's id, and its address in an
         // executable.
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => {
-            if is_unsized(program, pointee) {
-                Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize))
-            } else {
-                Repr.Scalar(Scalar.Pointer)
-            }
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => if is_unsized(program, pointee) {
+            Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize))
+        } else {
+            Repr.Scalar(Scalar.Pointer)
         },
         .Fn(..) => Repr.Pair(first: Scalar.Pointer, second: Scalar.Int(IntType.Usize)),
         .ExternFn(..) => Repr.Scalar(Scalar.Pointer),
-        .StrTy | .Slice(..) | .Dyn(..) => {
-            panic("a `Str`, a slice and a `dyn` are reached through an address alone")
-        },
-        .Param(..) | .Assoc(..) | .Infer(..) | .Error => {
-            panic("a type not known is the type of nothing in a body that runs")
-        },
+        .StrTy | .Slice(..) | .Dyn(..) =>
+            panic("a `Str`, a slice and a `dyn` are reached through an address alone"),
+        .Param(..) | .Assoc(..) | .Infer(..) | .Error =>
+            panic("a type not known is the type of nothing in a body that runs"),
     }
 }
 
@@ -141,17 +137,14 @@ export fn layout(program: &Program, ty: TyId) -> Option<Layout> {
         .Int(ty) => Some(Layout.int(ty)),
         .Float(ty) => Some(Layout.float(ty)),
         .Unit | .NeverTy => Some(EMPTY),
-        .Adt(..) | .Tuple(_) | .Closure(..) => {
-            program.layouts.laid(ty).map(|found| found.layout)
-        },
+        .Adt(..) | .Tuple(_) | .Closure(..) => program.layouts.laid(ty).map(|found| found.layout),
         .Param(..) | .Assoc(..) => None,
         .ArrayTy(elem:, len:) => match program.types.values[len] {
             .Int(bits:, ..) => layout(program, elem)?.repeat(bits),
             _ => None,
         },
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => {
-            Some(if is_unsized(program, pointee) { WIDE_POINTER } else { POINTER })
-        },
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) =>
+            Some(if is_unsized(program, pointee) { WIDE_POINTER } else { POINTER }),
         .Fn(..) => Some(WIDE_POINTER),
         .ExternFn(..) => Some(POINTER),
         // One held as a value, `Option<Str>`, is reported where it is written.
@@ -193,7 +186,7 @@ export fn array_len(program: &Program, ty: TyId) -> Option<u64> {
         .ArrayTy(len:, ..) => {
             let bits = match program.types.values[len] {
                 .Int(bits:, ..) => bits,
-                _ => { panic("an array of a body that runs has a number of values") },
+                _ => panic("an array of a body that runs has a number of values"),
             }
             Some(bits)
         },
@@ -351,9 +344,8 @@ fn fields_spare(program: &Program, fields: Run, offsets: &[u64]) -> Option<Spare
 pub fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Error | .StrTy | .Slice(..) | .Dyn(..) => true,
-        .Adt(..) | .Tuple(_) | .Closure(..) => {
-            !(program.layouts.get(ty) is .Held(lies: .TooLarge, ..))
-        },
+        .Adt(..) | .Tuple(_) | .Closure(..) =>
+            !(program.layouts.get(ty) is .Held(lies: .TooLarge, ..)),
         .ArrayTy(elem:, ..) => layout(program, elem) is None && has_reported(program, elem),
         _ => false,
     }
@@ -449,7 +441,7 @@ pub fn has_c_layout(program: &Program, def: DefId) -> bool {
     let text = program.sources.files()[file].text()
     let attributes = match ast.node(program.defs[def].node) {
         .Struct(attributes:, ..) => attributes,
-        _ => { return false },
+        _ => return false,
     }
     let attributes = ast.list(attributes)
     attributes.iter().any(|attribute| is_c_layout(ast, text, *attribute))

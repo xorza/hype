@@ -352,9 +352,8 @@ impl PackageGraph {
                 from: self.base_of(node, dependency),
                 path: String.from(self.heap, path.as_str()),
             ),
-            .Repository(release) => {
-                AskedAt.Release(String.from(self.heap, release.name.text.as_str()))
-            },
+            .Repository(release) =>
+                AskedAt.Release(String.from(self.heap, release.name.text.as_str())),
         })
     }
 
@@ -416,10 +415,8 @@ impl PackageGraph {
         workspace: Option<usize>,
     ) -> ManifestState {
         match self.manifest(&source, workspace) {
-            Ok(manifest) => ManifestState.Read(
-                source: Some(source.move()),
-                manifest: manifest.move(),
-            ),
+            Ok(manifest) =>
+                ManifestState.Read(source: Some(source.move()), manifest: manifest.move()),
             Err(report) => ManifestState.Wrong(source: source.move(), report: report.move()),
         }
     }
@@ -500,9 +497,7 @@ impl PackageGraph {
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
         let file = match stated.move() {
             Some(stated) => WorkspaceFile.Read(stated.move()),
-            None => {
-                WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, errors.as_slice()))
-            },
+            None => WorkspaceFile.Wrong(broken(heap, source.copy(heap), &ast, errors.as_slice())),
         }
         let place = self.workspaces.len()
         self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
@@ -722,7 +717,7 @@ impl PackageNode {
     pub fn text(self: &Self) -> &Str {
         match &self.file {
             .Read(source: Some(source), ..) => source.text(),
-            _ => { panic("it is required") },
+            _ => panic("it is required"),
         }
     }
 

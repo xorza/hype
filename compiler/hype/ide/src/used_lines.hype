@@ -147,7 +147,7 @@ test "a name is brought in where it stands" fn(heap: Heap) {
 test "a package that is named twice is written by its first name" fn(heap: Heap) {
     mut program = TestProgram(main: "", has_other: true).read(heap)
     let module = |file: usize| {
-        program.sources.module_of(FileId.new(file)) else panic("it is a module")
+        program.sources.module_of(FileId.new(file)) else { panic("it is a module") }
     }
     let (main:, far:) = (main: module(1), far: module(4))
     let of = |module: ModuleId| program.sources.modules[module].package

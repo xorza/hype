@@ -51,19 +51,15 @@ comptime TLS12_RSA_SCHEMES: Array<SignatureScheme, 6> = [
 impl Tls12CipherSuite {
     pub fn suite(self: Self) -> CipherSuite {
         match self.auth {
-            .Ecdsa => {
-                match self.aead {
-                    .Aes256Gcm => CipherSuite.TlsEcdheEcdsaWithAes256GcmSha384,
-                    .Aes128Gcm => CipherSuite.TlsEcdheEcdsaWithAes128GcmSha256,
-                    .ChaCha20Poly1305 => CipherSuite.TlsEcdheEcdsaWithChacha20Poly1305Sha256,
-                }
+            .Ecdsa => match self.aead {
+                .Aes256Gcm => CipherSuite.TlsEcdheEcdsaWithAes256GcmSha384,
+                .Aes128Gcm => CipherSuite.TlsEcdheEcdsaWithAes128GcmSha256,
+                .ChaCha20Poly1305 => CipherSuite.TlsEcdheEcdsaWithChacha20Poly1305Sha256,
             },
-            .Rsa => {
-                match self.aead {
-                    .Aes256Gcm => CipherSuite.TlsEcdheRsaWithAes256GcmSha384,
-                    .Aes128Gcm => CipherSuite.TlsEcdheRsaWithAes128GcmSha256,
-                    .ChaCha20Poly1305 => CipherSuite.TlsEcdheRsaWithChacha20Poly1305Sha256,
-                }
+            .Rsa => match self.aead {
+                .Aes256Gcm => CipherSuite.TlsEcdheRsaWithAes256GcmSha384,
+                .Aes128Gcm => CipherSuite.TlsEcdheRsaWithAes128GcmSha256,
+                .ChaCha20Poly1305 => CipherSuite.TlsEcdheRsaWithChacha20Poly1305Sha256,
             },
         }
     }

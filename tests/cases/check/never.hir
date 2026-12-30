@@ -74,27 +74,24 @@ main.Held.turns(n: Never, pair: (a: Never, b: i32), lent: &(a: Never)) -> ()
       Arm: ()
         Struct: Never
         Block: ()
-          value: Block: ()
       Arm: ()
         Struct: Never
           Binding a: Never
         Block: ()
-          value: Block: ()
-            Block: ()
-              Let x: u8
-                Binding a: Never
+          Block: ()
+            Let x: u8
+              Binding a: Never
       Arm: ()
         Struct: Never
           Binding a#1: Never
           Binding a#2: Never
         Block: ()
-          value: Block: ()
-            Block: ()
-              Let x#1: u8
-                Binding a#1: Never
-            Block: ()
-              Let x#2: u8
-                Binding a#2: Never
+          Block: ()
+            Let x#1: u8
+              Binding a#1: Never
+          Block: ()
+            Let x#2: u8
+              Binding a#2: Never
       Binding n: Never
 main.apart(n: Never) -> i32
   Block: Never
@@ -303,7 +300,8 @@ main.everywhere(n: Never) -> ()
           Binding else: u8
         Arm: Never
           Variant None: Option<u8>
-          Binding n: Never
+          Block: Never
+            value: Binding n: Never
         Binding optional: Option<u8>
     Let caught: i32
       Match: i32

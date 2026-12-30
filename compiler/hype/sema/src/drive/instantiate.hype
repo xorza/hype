@@ -218,7 +218,7 @@ local fn signature_with(
 ) -> Result<Signature, Reported> {
     let signature = match program.defs.signatures[def] {
         .Done(signature) => signature?,
-        _ => { panic("the signatures are read before an instance is made") },
+        _ => panic("the signatures are read before an instance is made"),
     }
     let bounds = Bounds.InForce(NO_BOUNDS)
     let params = subst_tys(program, signature.params, args, bounds)

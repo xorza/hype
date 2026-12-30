@@ -31,7 +31,7 @@ pub fn generics(resolver: &mut Resolver) {
         if !(of is .Trait(derived: Some(_), ..)) {
             let generics = match resolver.node(node) {
                 .Impl(generics:, ..) => generics,
-                _ => { panic("a written block's node is its `impl`") },
+                _ => panic("a written block's node is its `impl`"),
             }
             generic_list(resolver, generics, start, ParamsOf.Other, BoundsOf.Impl(block))
         }
@@ -61,7 +61,7 @@ pub fn generics(resolver: &mut Resolver) {
         }
         let (list:, of:) = match resolver.node(node) {
             .Fn(generics:, ..) => (list: generics, of: ParamsOf.Fn),
-            .Struct(generics:, ..) | .Enum(generics:, ..) => { (list: generics, of: ParamsOf.Adt) },
+            .Struct(generics:, ..) | .Enum(generics:, ..) => (list: generics, of: ParamsOf.Adt),
             .Trait(attributes:, generics:, ..) => {
                 let name = resolver.program.symbols.intern("Self")
                 let marks = trait_markers(resolver, attributes)
@@ -98,9 +98,8 @@ pub fn generics(resolver: &mut Resolver) {
         }
         generic_list(resolver, list, start, of, BoundsOf.Def(def))
         match resolver.node(node) {
-            .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) => {
-                effect_params(resolver, used_effects)
-            },
+            .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) =>
+                effect_params(resolver, used_effects),
             _ => { },
         }
         resolver.program.defs.generics[def] = Run.new(
@@ -160,9 +159,8 @@ fn generic_list(
                 }
                 (name:, kind: GenericKind.Ty(default:, marks:))
             },
-            .ValueParam(name:, ty:) => {
-                (name:, kind: GenericKind.Value(value_param_ty(resolver, ty, of)))
-            },
+            .ValueParam(name:, ty:) =>
+                (name:, kind: GenericKind.Value(value_param_ty(resolver, ty, of))),
             _ => panic("a tree with no error holds whole parameters"),
         }
         match kind, first_default {
@@ -187,7 +185,7 @@ fn generic_list(
             if first is Some(first) {
                 let first = match resolver.node(first) {
                     .TypeParam(name: first, ..) | .ValueParam(name: first, ..) => first,
-                    _ => { panic("a generic parameter's node is its declaration") },
+                    _ => panic("a generic parameter's node is its declaration"),
                 }
                 let at = resolver.at_token(name)
                 let first = resolver.at_token(first)
@@ -213,7 +211,7 @@ fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
         let node = resolver.nth(used_effects, nth)
         let effect_def = match resolver.node(node) {
             .UsedEffect(form: .Plain, effect_path: effect_def) => effect_def,
-            _ => { continue },
+            _ => continue,
         }
         // As a type prints, and no name a program writes.
         let name = String.from(
@@ -308,7 +306,7 @@ fn value_param_ty(
         None
     }
     match builtin {
-        Some(.Number(.Int(ty))) if !is_lent => { return Ok(ValueTy.Int(ty)) },
+        Some(.Number(.Int(ty))) if !is_lent => return Ok(ValueTy.Int(ty)),
         Some(.StrTy) if is_lent => {
             if of == ParamsOf.Fn {
                 return Ok(ValueTy.Text)

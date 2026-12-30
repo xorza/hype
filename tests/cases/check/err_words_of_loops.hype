@@ -2,10 +2,10 @@
 Package(name: "corpus.err_words_of_loops")
 //- src/main.hype
 fn g1<E>(e: &E) {
-    match e { comptime for v in E.variants { v(a) => { comptime for f in v.fields { let h = a.get<f() } } } }
+    match e { comptime for v in E.variants { v(a) => comptime for f in v.fields { let h = a.get<f() } } }
 }
 fn g2<E>(e: &E) {
-    match e { comptime for v in E.variants { v(a) => { comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } } }
+    match e { comptime for v in E.variants { v(a) => comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } }
 }
 fn g3<E>(e: &E) -> E {
     match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f() }) } }

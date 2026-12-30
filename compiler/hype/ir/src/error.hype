@@ -87,7 +87,7 @@ impl Unbuilt {
 }
 
 fn library(program: &Program, def: DefId) -> &Str {
-    program.library_of(def) else { "" }
+    program.library_of(def) else ""
 }
 
 fn the_other(program: &Program, def: DefId) -> Note {

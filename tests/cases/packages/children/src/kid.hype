@@ -71,12 +71,10 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),
         "crash" => crash(),
-        "much" => {
-            // 10,000 times 100 bytes.
-            for _ in 0..10_000_u64 {
-                Out.write(HUNDRED.as_bytes())?
-                Out.write_error(HUNDRED.as_bytes())?
-            }
+        // 10,000 times 100 bytes.
+        "much" => for _ in 0..10_000_u64 {
+            Out.write(HUNDRED.as_bytes())?
+            Out.write_error(HUNDRED.as_bytes())?
         },
         "wait" => pass(Duration.from_s(5)),
         "folder" => Out.print(Fs.real_path(heap, ".")?.as_str()),

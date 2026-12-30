@@ -5,10 +5,10 @@ src/by_patterns.hype:18:9: error: `&mut Shape` is not copyable, and is taken out
         other => { },
         ^^^^^
 src/by_patterns.hype:24:17: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
-        .Circle(x), .Circle(p) => { p.hp += 1 },
+        .Circle(x), .Circle(p) => p.hp += 1,
                 ^
 src/by_patterns.hype:24:29: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
-        .Circle(x), .Circle(p) => { p.hp += 1 },
+        .Circle(x), .Circle(p) => p.hp += 1,
                             ^
 src/by_patterns.hype:31:17: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
         .Circle(x), .Circle(p) => { },
@@ -44,10 +44,10 @@ src/by_wrong_patterns.hype:23:23: error: `(ax: Player, b: Player)` has no field 
         let (b:, ax:, c:) = pair
                       ^
 src/by_wrong_patterns.hype:30:10: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
-        (b:, ax: Missing(_)) => { b.hp += 1 },
+        (b:, ax: Missing(_)) => b.hp += 1,
          ^
 src/by_wrong_patterns.hype:30:18: error: `Missing` is not declared
-        (b:, ax: Missing(_)) => { b.hp += 1 },
+        (b:, ax: Missing(_)) => b.hp += 1,
                  ^^^^^^^
 src/called_once.hype:5:10: error: this is behind a reference, and what is not copyable is not moved out of one
         (self.f)()
@@ -169,12 +169,12 @@ src/through_references.hype:38:22: error: this is behind a `&`, and only a `&mut
 src/through_references.hype:43:15: error: this is behind a `&`, and only a `&mut` changes what it refers to
     call(|| { pair.b.hp += 1 })
               ^^^^^^^^^
-src/through_references.hype:48:28: error: this is behind a `&`, and only a `&mut` changes what it refers to
-        .Circle(p), _ => { p.hp += 1 },
-                           ^^^^
-src/through_references.hype:55:25: error: this is behind a `&`, and only a `&mut` changes what it refers to
-        .Circle(p) => { p.hp += 1 },
-                        ^^^^
+src/through_references.hype:48:26: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        .Circle(p), _ => p.hp += 1,
+                         ^^^^
+src/through_references.hype:55:23: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        .Circle(p) => p.hp += 1,
+                      ^^^^
 src/through_references.hype:63:13: error: this is behind a `&`, and only a `&mut` changes what it refers to
             p.hp += 1
             ^^^^

@@ -148,7 +148,7 @@ fn quote(text: &Str, out: &mut Writer) {
     out.put("\"")
     mut chars = text.chars()
     loop {
-        let c = chars.next() else break
+        let c = chars.next() else { break }
         match c {
             '$' => out.put(if chars.as_str().starts_with('{') { "\\$" } else { "$" }),
             '\'' => out.put("'"),
@@ -169,12 +169,10 @@ fn escape(c: char, out: &mut Writer) {
         '\'' => out.put("\\'"),
         '"' => out.put("\\\""),
         '\\' => out.put("\\\\"),
-        _ => {
-            if c.is_control() || cells_of(c) == 0 {
-                out.write("\\u{${u32.from(c):x}}")
-            } else {
-                out.write("${c}")
-            }
+        _ => if c.is_control() || cells_of(c) == 0 {
+            out.write("\\u{${u32.from(c):x}}")
+        } else {
+            out.write("${c}")
         },
     }
 }

@@ -205,30 +205,27 @@ fn state_declared(
                     scratch.found.push(OfRegion(position: next + nth, region: Some(own[nth])))
                 }
             },
-            .Assoc(declared:, ty:) => {
-                assoc_regions.regions(declared, program, ty, groups, next, &mut scratch.found)
-            },
+            .Assoc(declared:, ty:) =>
+                assoc_regions.regions(declared, program, ty, groups, next, &mut scratch.found),
             .Inferred => panic("a signature is declared"),
-            .Written(hides) => {
-                for position in next..next + count {
-                    if side == Side.ResultTy {
-                        scratch.written.push(position)
-                    }
-                    let is_exact = scratch.in_type[position].variance == Variance.Invariant
-                    if !hides || side == Side.Param && !is_exact {
+            .Written(hides) => for position in next..next + count {
+                if side == Side.ResultTy {
+                    scratch.written.push(position)
+                }
+                let is_exact = scratch.in_type[position].variance == Variance.Invariant
+                if !hides || side == Side.Param && !is_exact {
+                    continue
+                }
+                for param in 0..groups.len() {
+                    if side == Side.Param && !scratch.handed.contains(&param) {
                         continue
                     }
-                    for param in 0..groups.len() {
-                        if side == Side.Param && !scratch.handed.contains(&param) {
-                            continue
-                        }
-                        let group = &groups[param]
-                        for long in &group.regions {
-                            out.push(Stated(long: *long, short: regions[position]))
-                        }
-                        for long in &group.hidden {
-                            out.push(Stated(long: *long, short: regions[position]))
-                        }
+                    let group = &groups[param]
+                    for long in &group.regions {
+                        out.push(Stated(long: *long, short: regions[position]))
+                    }
+                    for long in &group.hidden {
+                        out.push(Stated(long: *long, short: regions[position]))
                     }
                 }
             },

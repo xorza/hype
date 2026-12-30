@@ -65,7 +65,7 @@ pub fn used_effects(
         let node = resolver.nth(used_effects, nth)
         let (form:, effect_def:) = match resolver.node(node) {
             .UsedEffect(form:, effect_path: effect_def) => (form:, effect_def:),
-            _ => { panic("a list of effects holds effects") },
+            _ => panic("a list of effects holds effects"),
         }
         let at = resolver.at(node)
         let passing = match of, form {
@@ -264,9 +264,8 @@ local fn impl_effects(resolver: &mut Resolver) {
         resolver.scope = Scope.of_impl(resolver.program, block)
         let why = match of {
             .Trait(header:, ..) => match header {
-                .Done(Ok(header)) if is_effect(resolver.program, header.def) => {
-                    (!attributes.is_empty()).then(|| ImplUsesWhy.Default)
-                },
+                .Done(Ok(header)) if is_effect(resolver.program, header.def) =>
+                    (!attributes.is_empty()).then(|| ImplUsesWhy.Default),
                 .Done(Ok(_)) => Some(ImplUsesWhy.OfTrait),
                 _ => continue,
             },
@@ -293,11 +292,11 @@ local fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef
     let node = resolver.program.defs.impls[block].node
     match resolver.program.defs.impls[block].of {
         .Trait(derived: None, ..) => { },
-        _ => { return },
+        _ => return,
     }
     let attributes = match resolver.node(node) {
         .Impl(attributes:, ..) => attributes,
-        _ => { panic("a written block's node is its `impl`") },
+        _ => panic("a written block's node is its `impl`"),
     }
     let file = resolver.scope.file
     let marker = resolver.program.sources
@@ -310,14 +309,12 @@ local fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef
     let self_ty = self_arg(resolver.program, header)
     let program = &*resolver.program
     let has_no_field = match program.types[self_ty] {
-        .Adt(def:, ..) => {
-            program.defs[def].kind == DefKind.Struct &&
-                program.defs.generics[def].is_empty() &&
-                (match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
-                    .Struct(members:, ..) => members.is_empty(),
-                    _ => false,
-                })
-        },
+        .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
+            program.defs.generics[def].is_empty() &&
+            (match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
+                .Struct(members:, ..) => members.is_empty(),
+                _ => false,
+            }),
         _ => false,
     }
     if !is_effect(resolver.program, header.def) || !has_no_field {

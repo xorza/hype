@@ -116,10 +116,10 @@ src/main.hype:83:11: note: lent here
     match held { Name(text: 1) if set(&mut held.text) => { }, _ => { } }
           ^^^^
 src/main.hype:84:47: error: `held` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
-    match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
+    match &mut held { Name(text:) if set(&mut held.text) => *text = 0, _ => { } }
                                               ^^^^^^^^^
 src/main.hype:84:11: note: lent here
-    match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
+    match &mut held { Name(text:) if set(&mut held.text) => *text = 0, _ => { } }
           ^^^^^^^^^
 src/main.hype:85:30: error: `held` was moved, and holds no value here
     match held.move() { n if held.text > n.text => { }, _ => { } }

@@ -66,7 +66,7 @@ fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
 fn root(ast: &Ast) -> NodeId {
     match ast.node(ast.root()) {
         .Hon(value) => value,
-        _ => { panic("the tree is a manifest's") },
+        _ => panic("the tree is a manifest's"),
     }
 }
 
@@ -74,7 +74,7 @@ fn root(ast: &Ast) -> NodeId {
 fn args(ast: &Ast, value: NodeId) -> &[NodeId] {
     match ast.node(value) {
         .Call(args:, ..) => ast.list(args),
-        _ => { panic("the file has no error") },
+        _ => panic("the file has no error"),
     }
 }
 
@@ -97,7 +97,7 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
     }
     let dependencies = match ast.node(value) {
         .Tuple(fields) => ast.list(fields),
-        _ => { panic("it has dependencies") },
+        _ => panic("it has dependencies"),
     }
     mut edited = String.new(heap)
     mut done = 0_usize
@@ -109,7 +109,7 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
         let one = &moved[next]
         let (name:, value:) = match ast.node(*dependency) {
             .Labeled(name:, value:) => (name:, value:),
-            _ => { panic("the file has no error") },
+            _ => panic("the file has no error"),
         }
         if ast.tokens().span(text, name) != one.at {
             continue
@@ -118,12 +118,12 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
         for field in args(&ast, value) {
             let (name:, value:) = match ast.node(*field) {
                 .Labeled(name:, value:) => (name:, value:),
-                _ => { panic("the file has no error") },
+                _ => panic("the file has no error"),
             }
             let written = match token_text(ast.tokens(), text, name) {
                 "at" => String.from(heap, "Tag(\"v${one.version}\")"),
                 "hash" => String.from(heap, "\"${one.hash}\""),
-                _ => { continue },
+                _ => continue,
             }
             let span = ast.span(text, value)
             edited.append("${&text[done..span.start()]}${written}")

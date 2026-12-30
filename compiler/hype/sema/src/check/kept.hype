@@ -73,9 +73,8 @@ fn push_packages(program: &Program, arg: Arg, packages: &mut Vec<PackageId>) {
         .Value(_) => return,
     }
     match program.types[ty] {
-        .Adt(def:, ..) | .Closure(ClosureTy(def:, ..)) | .Dyn(DynTy(def:, ..)) => {
-            packages.push(program.package_of(def))
-        },
+        .Adt(def:, ..) | .Closure(ClosureTy(def:, ..)) | .Dyn(DynTy(def:, ..)) =>
+            packages.push(program.package_of(def)),
         _ => { },
     }
     program.types
@@ -92,14 +91,14 @@ local fn leave_body(program: &mut Program, def: DefId, closures: &[DefId]) {
     if program.bodies.left is None {
         return
     }
-    let package = home_of(program, def) else return
+    let package = home_of(program, def) else { return }
     if program.sources.packages[package].is_built() ||
             program.sources.core == Some(package) ||
             program.sources.packages[package].is_proven() {
         return
     }
     let heap = program.heap
-    mut left = replace(&mut program.bodies.left, None) else return
+    mut left = replace(&mut program.bodies.left, None) else { return }
     if left.get(&package) is None {
         left.insert(package, BodyRows.new(heap)).drop()
     }
@@ -229,7 +228,7 @@ local fn take_body(program: &mut Program, def: DefId) -> bool {
         } else {
             let signature = program.signature(def)
             let instance = program.defs.specialized.get(&def).map(|instance| *instance)
-            let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
+            let instance = instance else program.instances.name(Instance(def:, args: NO_ARGS))
             program.instances.keep(heap, instance, &mir, signature)
         }
         program.defs.bodies[def] = Lazy.Done(Ok(BodyState.Kept))
@@ -367,7 +366,7 @@ fn four_packages(
 @when(test)
 fn names_of(program: &Program, package: PackageId, are_left: bool) -> String {
     mut names = String.new(program.heap)
-    let kept = program.bodies.taken.get(&package) else return names
+    let kept = program.bodies.taken.get(&package) else { return names }
     let declared = program.sources.packages[package].declared
     for place in 0..declared.len() {
         let def = DefId.new(declared.start() + place)

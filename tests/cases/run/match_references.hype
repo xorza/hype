@@ -26,7 +26,7 @@ fn grow(s: &mut Shape, heap: Heap) {
             *r += 1.0
             *name = String.from(heap, "changed")
         },
-        Shape.Many(of: Vec2(x:, y:), n: 1 | 2) => { *x = 9.0 },
+        Shape.Many(of: Vec2(x:, y:), n: 1 | 2) => *x = 9.0,
         _ => { },
     }
 }
@@ -74,13 +74,13 @@ fn main{Out}(heap: Heap) {
     Out.print(small(&1))
     mut held = Some(&mut v)
     match held.move() {
-        Some(Vec2(x:, y:)) => { *x = 4.0 },
+        Some(Vec2(x:, y:)) => *x = 4.0,
         None => { },
     }
     Out.print(v.x)
     apply(|| {
         match &mut v {
-            Vec2(x:, y:) => { *y = 8.0 },
+            Vec2(x:, y:) => *y = 8.0,
         }
     })
     Out.print(v.y)

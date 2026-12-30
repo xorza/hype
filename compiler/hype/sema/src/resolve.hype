@@ -311,7 +311,7 @@ impl Resolver {
     pub fn param_value(self: &mut Self, nth: usize) -> ValueId {
         let value = match self.param_arg(nth) {
             Ok(.Value(value)) => value,
-            _ => { panic("a value parameter of a type is a value") },
+            _ => panic("a value parameter of a type is a value"),
         }
         match self.scope.instance_args {
             Some(args) => subst_value(self.program, value, args),
@@ -651,13 +651,11 @@ impl Resolver {
         let named = self.stands_for(token)?
         let at = self.at_token(token)
         match named {
-            .Def(def) => {
-                // `Self` is another name of what it is written in.
-                if self.is_self_name(token) {
-                    self.note_def(token, def)
-                } else {
-                    self.used(def, at)
-                }
+            // `Self` is another name of what it is written in.
+            .Def(def) => if self.is_self_name(token) {
+                self.note_def(token, def)
+            } else {
+                self.used(def, at)
             },
             .Variant(def:, variant:) => self.used_variant(def, variant, at),
             .Module(module) => self.note(token, Meaning.Module(module)),
@@ -674,7 +672,7 @@ impl Resolver {
             self.offer_names(Sense.NoValue)
         }
         match Builtin.from_name(self.token_text(token)) {
-            Some(.LangVariant(item)) => { Ok(Named.Builtin(Builtin.LangVariant(item))) },
+            Some(.LangVariant(item)) => Ok(Named.Builtin(Builtin.LangVariant(item))),
             _ => self.name(token),
         }
     }
@@ -752,9 +750,7 @@ impl Resolver {
             Some(.PutOff(what: .Assoc, ..)) => TooEarly.Assoc,
             Some(.PutOff(what:, is_wrong: false)) => what,
             Some(.PutOff(..)) => return Ok(self.intern(TyKind.Error)),
-            _ if self.program.types.facts(ty).holds_error => {
-                return Ok(self.intern(TyKind.Error))
-            },
+            _ if self.program.types.facts(ty).holds_error => return Ok(self.intern(TyKind.Error)),
             _ => return Ok(ty),
         }
         // What is wrong with a `fn` type in it is told as it is read again.
@@ -776,9 +772,8 @@ impl Resolver {
                     .Whole => (what:, is_wrong: false),
                     .Wrong => (what:, is_wrong: true),
                     // The associated type is what is missing first: it is read before a value is computed.
-                    .PutOff(what: earlier, is_wrong:) => {
-                        (what: if earlier == TooEarly.Assoc { earlier } else { what }, is_wrong:)
-                    },
+                    .PutOff(what: earlier, is_wrong:) =>
+                        (what: if earlier == TooEarly.Assoc { earlier } else { what }, is_wrong:),
                 }
                 self.scope.kept = Some(Kept.PutOff(what:, is_wrong:))
             },

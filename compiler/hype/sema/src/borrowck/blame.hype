@@ -198,8 +198,8 @@ local fn node_of_use(borrowck: &Borrowck, at: Point, used: Use) -> NodeId {
 fn is_text(borrowck: &Borrowck, loan: LoanId) -> bool {
     let Loan(place:, at:, ..) = borrowck.solved.loans[loan]
     match borrowck.of.lowered.find_read(at, place) {
-        Some(node) => borrowck.of.program.sources.ast(borrowck.of.file).node(node) is
-            .StrLiteral(..),
+        Some(node) =>
+            borrowck.of.program.sources.ast(borrowck.of.file).node(node) is .StrLiteral(..),
         None => false,
     }
 }

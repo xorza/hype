@@ -111,6 +111,6 @@ fn head(heap: Heap, bytes: &[u8]) -> Result<Lists, ReadError> {
     match *lists {
         0 => Ok(Lists.ByRows),
         1 => Ok(Lists.ByColumns),
-        _ => { fail ReadError.new(heap, ReadErrorKind.OtherFormat, at) },
+        _ => fail ReadError.new(heap, ReadErrorKind.OtherFormat, at),
     }
 }

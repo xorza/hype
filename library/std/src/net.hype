@@ -246,7 +246,7 @@ async fn connect_first{Net, Tasks}(
     if won is Some(won) {
         return Ok(TcpStream(number: won.number, peer: won.peer, net:))
     }
-    fail error else { NetError.Stopped }
+    fail error else NetError.Stopped
 }
 
 /// What takes connections, until `close`. It asks the `Net` that made it, whichever is in force.

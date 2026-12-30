@@ -155,7 +155,7 @@ local fn captured_reach(checker: &Checker, binding: BindingId) -> Option<Reach> 
         // What it gives away makes it one called once.
         .Value if frame.env == Env.Owned || frame.env_by == EnvBy.Body => None,
         .Value => Some(Reach.Captured(binding:, value: CaptureWhy.CalledAgain)),
-        .Ref | .Mut => { Some(Reach.Captured(binding:, value: CaptureWhy.ByReference)) },
+        .Ref | .Mut => Some(Reach.Captured(binding:, value: CaptureWhy.ByReference)),
     }
 }
 
@@ -196,7 +196,7 @@ local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Reported
         let Captured(binding:, by:, name:, ..) = checker.body.hir.captures[nth]
         let Binding(ty:, role:, ..) = checker.body.hir.bindings[binding]
         match role {
-            .Effect(effect_def) => { held.push(ClosureEffect(field: name, effect_def:)) },
+            .Effect(effect_def) => held.push(ClosureEffect(field: name, effect_def:)),
             _ => { },
         }
         let ty = resolved(checker, ty)

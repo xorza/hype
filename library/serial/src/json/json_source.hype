@@ -150,7 +150,7 @@ impl JsonSource {
                 self.cursor.at += 1
                 return self.unicode()
             },
-            _ => { fail self.cursor.broken() },
+            _ => fail self.cursor.broken(),
         }
         self.cursor.at += 1
         Ok(c)
@@ -403,7 +403,7 @@ impl Source for JsonSource {
                 self.cursor.word("false")?
                 Ok(false)
             },
-            _ => { fail self.other(Kind.Bool) },
+            _ => fail self.other(Kind.Bool),
         }
     }
 
@@ -461,9 +461,7 @@ impl Source for JsonSource {
         mut chars = self.shown(text).chars()
         match (one: chars.next(), more: chars.next()) {
             (one: Some(c), more: None) => Ok(c),
-            _ => {
-                fail ReadError.new(self.cursor.heap, ReadErrorKind.WrongKind(Kind.Char), start)
-            },
+            _ => fail ReadError.new(self.cursor.heap, ReadErrorKind.WrongKind(Kind.Char), start),
         }
     }
 

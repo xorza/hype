@@ -20,7 +20,7 @@ export trait Iterator {
     /// Whether `holds` is true of any that are left, asked of each up to the first it is of.
     fn any(self: &mut Self, mut holds: &mut fn(Self.Item) -> bool) -> bool {
         loop {
-            let item = self.next() else return false
+            let item = self.next() else { return false }
             if holds(item.move()) {
                 return true
             }
@@ -30,7 +30,7 @@ export trait Iterator {
     /// Whether `holds` is true of all that are left, asked of each up to the first it is not of.
     fn all(self: &mut Self, mut holds: &mut fn(Self.Item) -> bool) -> bool {
         loop {
-            let item = self.next() else return true
+            let item = self.next() else { return true }
             if !holds(item.move()) {
                 return false
             }

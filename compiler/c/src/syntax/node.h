@@ -242,3 +242,5 @@ Span span_of(const Node *node);
 const char *node_text(Arena *arena, const Syntax *s, const Node *node);
 const Node *child(const Node *node, Role role);
 const Node *required(const Node *node, Role role);
+// The expression that is all a block holds, or NULL.
+const Node *only_expression(const Node *n);
