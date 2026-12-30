@@ -30,3 +30,21 @@ fn main() { }
 use core.missing.Absent
 fn put<T, I: Absent<Item = T>>(i: I) { }
 fn j() { let b = put }
+// So does one of the block that a function is in, and not one of the type alone.
+struct Blocked<T> { it: Option<T> }
+impl<T: Missing> Blocked<T> {
+    fn new() -> i32 { 1 }
+    fn made() -> Self { Blocked(it: None) }
+    fn of<U>(self: &Self) -> i32 { 1 }
+}
+fn k() { let a = Blocked.new() }
+fn l() { let a = Blocked.made() }
+fn m(it: &Blocked<u8>) { let a = it.of() }
+struct Bounded<T: Missing> { it: Option<T> }
+impl<T> Bounded<T> { fn new() -> i32 { 1 } }
+fn n() { let a = Bounded.new() }
+trait Making<T: Missing> { fn make<U>() -> i32 }
+impl Making<u8> for Made { fn make<U>() -> i32 { 1 } }
+fn o() { let a = Made.make() }
+fn p<M: Making<u8>>() { let a = M.make() }
+fn q() { let a = Blocked.new }

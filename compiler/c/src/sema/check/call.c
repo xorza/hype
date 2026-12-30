@@ -407,7 +407,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         // What is wrong with its place may be why nothing states one.
         abandon_inference(substitute(c->arena, g, f->result));
     }
-    if (f->invalid_signature) {
+    if (f->invalid_signature || is_misread(f)) {
         // What is wrong with it may be why nothing states one.
         (void)infer_missing(c, inference_site, stated);
         abandon_arguments(stated);
