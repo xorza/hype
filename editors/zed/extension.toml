@@ -13,5 +13,5 @@ languages = ["Hype"]
 # `rev`: the commit of the grammar's last change (`editors/AGENTS.md`).
 [grammars.hype]
 repository = "https://github.com/xorza/hype"
-rev = "a449d30ac7b06e5dd8fba9a322443a4f872b80ee"
+rev = "8a50bacfb6bf0780459fb86e2ca11de772258134"
 path = "editors/tree-sitter-hype"
