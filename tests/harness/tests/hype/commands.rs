@@ -450,6 +450,27 @@ fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
     );
     assert_not_loaded(asked, &no_src, "src: error: ");
 
+    // A path is shown with one separator, whoever wrote it.
+    #[cfg(windows)]
+    {
+        let above = SCRATCH.folder(
+            &asked.place("separators"),
+            &[
+                (
+                    "a/package.hon",
+                    br#"Package(name: "mona.a", dependencies: (b: Path("..\\b\\c")))"#,
+                ),
+                ("a/src/main.hype", b"fn main() { }"),
+            ],
+        );
+        for (folder, told) in [("no\\where", "no/where"), (".\\a\\", "a/../b/c")] {
+            assert_eq!(
+                asked.run(&above, &["check", folder]),
+                gave(1, "", &format!("{told}: error: no such file or folder\n"))
+            );
+        }
+    }
+
     // 0xff is in no UTF-8 text.
     let not_text = SCRATCH.folder(
         &asked.place("not_text"),
@@ -906,7 +927,13 @@ fn link_folder(root: &Path, to: &str, link: &str) {
     #[cfg(windows)]
     {
         let mut command = Command::new("cmd");
-        command.args(["/c", "mklink", "/J", link, &to.replace('/', "\\")]);
+        command.args([
+            "/c",
+            "mklink",
+            "/J",
+            &link.replace('/', "\\"),
+            &to.replace('/', "\\"),
+        ]);
         assert_eq!(ended(&mut command, root).end, End::Status(0));
     }
 }

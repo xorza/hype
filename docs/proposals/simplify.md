@@ -91,8 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- `compiler/hype/packages`: on Windows a path is shown as it was typed, so `check .\a` tells of `.\a\src/main.hype`.
-
 ## Wrong today, whatever is decided
 
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.

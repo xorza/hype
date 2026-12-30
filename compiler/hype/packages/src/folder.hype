@@ -38,6 +38,8 @@ impl Folder {
 
     /// The folder a command names. A path that starts at the current folder is shown without the `./`.
     pub fn asked{Fs}(heap: Heap, folder: &Str, reader: Reader) -> Result<Folder, LoadError> {
+        let folder = path.slashed(heap, folder)
+        let folder = folder.as_str()
         let real = of_path(heap, folder, Fs.real_path(heap, folder))?
         if reader is .Editor(..) {
             return Ok(Folder.of_real(heap, real.move()))
@@ -53,6 +55,8 @@ impl Folder {
         to: &Str,
         reader: Reader,
     ) -> Result<Folder, LoadError> {
+        let to = path.slashed(heap, to)
+        let to = to.as_str()
         let written = path.join(heap, self.shown.as_str(), to)
         let real = real_path(heap, self.real.as_str(), to)
         let real = of_path(heap, written.as_str(), real.move())?
@@ -86,6 +90,8 @@ impl Folder {
                     return Folder.local(heap, *shown, real.move())
                 }
             }
+            let shown = path.slashed(heap, real.as_str())
+            return Folder.local(heap, shown.as_str(), real.move())
         }
         Folder.of_real(heap, real.move())
     }

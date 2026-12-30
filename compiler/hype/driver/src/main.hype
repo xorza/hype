@@ -318,7 +318,7 @@ fn build_package{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(
     mut alone = PackageGraph.of_package{Fs}(heap, folder.copy(heap), Reader.Command)
     // What is wrong with it is told after what is wrong with the package.
     let output = match output {
-        Some(output) => Ok(String.from(heap, output)),
+        Some(output) => Ok(path.slashed(heap, output)),
         None => destination.of_program(heap, graph, node, target),
     }
     let packages = ReadPackages.read(heap, &mut alone, target, None, made)?

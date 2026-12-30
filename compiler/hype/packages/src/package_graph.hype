@@ -10,7 +10,7 @@ use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
-use core.path.join
+use core.path.{join, slashed}
 use core.string.String
 use core.vec.Vec
 use folder.Folder
@@ -510,7 +510,8 @@ impl PackageGraph {
                 path.as_str(),
             )
             let package = &self.nodes[node]
-            let is_here = package.workspace == Some(place) && package.folder.real == own
+            let real = slashed(heap, package.folder.real.as_str())
+            let is_here = package.workspace == Some(place) && real == own
             if !is_here && !(package.file is .Unread(_)) {
                 let workspace = self.workspace_file(place)
                 fail LoadError.StrayMember(workspace: workspace.move(), member: path.move())
@@ -648,8 +649,8 @@ fn old_manifest{Fs}(heap: Heap, folder: &Folder) -> Option<LoadError> {
     None
 }
 
-/// Where the member `inner` of a workspace lies, by the real path of the workspace's folder. It is the real path of the
-/// member too, unless a link leads there.
+/// Where the member `inner` of a workspace lies, by the real path of the workspace's folder and with one separator. It is
+/// the real path of the member too, unless a link leads there.
 fn member_folder(heap: Heap, folder: &Str, inner: &Str) -> String {
     mut path = String.from(heap, folder)
     if inner != ROOT {
@@ -657,7 +658,7 @@ fn member_folder(heap: Heap, folder: &Str, inner: &Str) -> String {
             path = join(heap, path.as_str(), name)
         }
     }
-    path.move()
+    slashed(heap, path.as_str())
 }
 
 /// The folder `inner` of `folder`, or `folder` itself where that is empty.

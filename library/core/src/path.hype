@@ -1,8 +1,9 @@
 //! The parts of a path: names, with a `/` between, and on Windows a `/` or a `\`. No file is asked
 //! for: a path's parts are its text's. On Windows it may start with a drive, `C:`, or a share, `//server/share`.
 
-use alloc.Alloc
+use alloc.{Alloc, Heap}
 use cmp.min
+use iter.Iterator
 use marker.Copy
 use panic.assert
 use string.String
@@ -70,6 +71,23 @@ export fn join<A: Alloc>(alloc: A, folder: &Str, path: &Str) -> String<A> {
     }
     joined.append(path)
     joined.move()
+}
+
+/// `path` with a `/` between its names on every system, so that one is shown alike however it was written: one that
+/// starts with `\\?\` is as it was, as Windows takes a `/` there for a part of a name.
+export fn slashed<A: Alloc>(alloc: A, path: &Str) -> String<A> {
+    mut text = String.new(alloc.move())
+    if target.os != Os.Windows || has_mark(path.as_bytes()) {
+        text.append(path)
+        return text.move()
+    }
+    for (at: nth, item: part) in path.split('\\').enumerate() {
+        if nth > 0 {
+            text.append("/")
+        }
+        text.append(part)
+    }
+    text.move()
 }
 
 /// Whether `path` starts with the names of the folder `folder` and goes on: by their texts, so each is to be
@@ -182,6 +200,21 @@ fn start_of_name(path: &[u8], end: usize) -> usize {
 fn dot_of(name: &Str) -> Option<usize> {
     let at = name.rfind('.')?
     if at == 0 { None } else { Some(at) }
+}
+
+test "a path is shown with one separator" fn(heap: Heap) {
+    let paths = [
+        (path: "", shown: ""),
+        (path: "a/b", shown: "a/b"),
+        (path: ".\\a\\b/c\\", shown: "./a/b/c/"),
+        (path: "C:\\a", shown: "C:/a"),
+        (path: "\\\\server\\share\\a", shown: "//server/share/a"),
+        (path: "\\\\?\\C:\\a", shown: "\\\\?\\C:\\a"),
+    ]
+    for one in &paths {
+        let shown = if target.os == Os.Windows { one.shown } else { one.path }
+        assert(slashed(heap, one.path).as_str() == shown)
+    }
 }
 
 test "a path is inside of the folder it starts with" {
