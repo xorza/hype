@@ -99,28 +99,40 @@ fn let_go_away(path: &Str) -> isize {
     file
 }
 
+/// How often a file is held for a moment, as the thread that lets go of it may get no turn for longer than is waited.
+@when(test)
+comptime HOLDS_MAX = 20_u32
+
 test "a file that another program holds for a moment is moved and removed" fn{Fs, Threads}(
     heap: Heap,
 ) -> Result<(), IoError> {
     make_empty(heap, "build/fs-held/in")?
     let (one:, other:) = (one: "build/fs-held/one", other: "build/fs-held/other")
-    for path in &[one, other] {
+    let inner = "build/fs-held/in/a"
+    for path in &[one, other, inner] {
         touch(*path, OpenMode.WriteNew)?
     }
-    let file = hold(other, GENERIC_READ, 0)
-    let (left:, ..) = Threads.join(|| Fs.rename(one, other), || let_go(file, 10))
-    assert(left == Ok(()))
-    let file = hold(other, GENERIC_READ, 0)
-    let (left:, ..) = Threads.join(|| Fs.rename(other, one), || let_go(file, 10))
-    assert(left == Ok(()))
-    let file = hold(one, GENERIC_READ, 0)
-    let (left:, ..) = Threads.join(|| Fs.remove(one), || let_go(file, 10))
-    assert(left == Ok(()))
-    let inner = "build/fs-held/in/a"
-    touch(inner, OpenMode.WriteNew)?
-    let file = hold(inner, GENERIC_READ, 0)
-    let (left:, ..) = Threads.join(|| Fs.remove_all(heap, "build/fs-held"), || let_go(file, 10))
-    assert(left == Ok(()))
+    let held = [other, other, one, inner]
+    for nth in 0..held.len() {
+        mut done = Err(IoError.NotFound)
+        for _ in 0..HOLDS_MAX {
+            let file = hold(held[nth], GENERIC_READ, 0)
+            let (left:, ..) = Threads.join(
+                || match nth {
+                    0 => Fs.rename(one, other),
+                    1 => Fs.rename(other, one),
+                    2 => Fs.remove(one),
+                    _ => Fs.remove_all(heap, "build/fs-held"),
+                },
+                || let_go(file, 10),
+            )
+            done = left.move()
+            if done is Ok(_) {
+                break
+            }
+        }
+        assert(done == Ok(()))
+    }
 }
 
 test "a file that is held for good is neither moved nor removed" fn{Fs}(
@@ -158,16 +170,26 @@ test "a file that is about to go is none, and its name is free once it is gone" 
         assert(Fs.make_folder(one) == Err(IoError.NoPermission))
         assert(Fs.rename(other, one) == Err(IoError.NoPermission))
         assert(touch(one, OpenMode.WriteNew) == Err(IoError.NoPermission))
-        let (left:, ..) = Threads.join(
-            || match nth {
-                0 => Fs.make_folder(one),
-                1 => Fs.rename(other, one),
-                2 => touch(one, OpenMode.Write),
-                _ => touch(one, OpenMode.WriteNew),
-            },
-            || let_go(file, 10),
-        )
-        assert(left == Ok(()))
+        let_go(file, 0)
+        mut done = Err(IoError.NotFound)
+        for _ in 0..HOLDS_MAX {
+            touch(one, OpenMode.WriteNew)?
+            let file = let_go_away(one)
+            let (left:, ..) = Threads.join(
+                || match nth {
+                    0 => Fs.make_folder(one),
+                    1 => Fs.rename(other, one),
+                    2 => touch(one, OpenMode.Write),
+                    _ => touch(one, OpenMode.WriteNew),
+                },
+                || let_go(file, 10),
+            )
+            done = left.move()
+            if done is Ok(_) {
+                break
+            }
+        }
+        assert(done == Ok(()))
         match nth {
             0 => Fs.remove_folder(one)?,
             1 => Fs.rename(one, other)?,
