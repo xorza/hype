@@ -91,8 +91,15 @@ typedef enum {
     LI_COUNT
 } Lang;
 
+// An item of `core` that a file sees with no `use`.
+typedef struct PreludeItem PreludeItem;
+struct PreludeItem {
+    const Item *item;
+    const PreludeItem *next;
+};
 typedef struct {
     const Item *items[LI_COUNT];
+    const PreludeItem *prelude;
     // Whether one is told to be of another shape. A body is built by them, so none is checked then,
     // that of a value among them.
     bool wrong;

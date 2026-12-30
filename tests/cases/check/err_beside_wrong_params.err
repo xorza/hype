@@ -40,9 +40,6 @@ src/main.hype:14:8: error: an operation of an effect takes no generic parameters
 src/main.hype:14:20: error: `Missing` is not declared
     fn b<T>(self: &Missing) -> Self { panic("") }
                    ^^^^^^^
-src/main.hype:14:39: error: `panic` is not declared
-    fn b<T>(self: &Missing) -> Self { panic("") }
-                                      ^^^^^
 src/main.hype:15:23: error: `i32` is the language's name, and a program cannot declare it
     fn c(self: &Self, i32: i32)
                       ^^^

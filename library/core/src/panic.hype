@@ -7,11 +7,13 @@ use text_buffer.show_buffered
 /// Prints where it is called and `message` on the standard error, and ends the program with
 /// the status 101: `panic("no level ${n}")`. At compile time it is a compile error.
 @intrinsic
+@prelude
 export fn panic(message: Fmt) -> Never
 
 /// Panics where it is called, `reached unreachable code`: for a place that the lines around it show no
 /// run comes to. It is checked in every build. Where they do not show it, `panic` says why.
 @intrinsic
+@prelude
 export fn unreachable() -> Never
 
 /// Panics where it is called, `not implemented`: for code that is still to be written. Each call of
@@ -22,6 +24,7 @@ export fn not_implemented() -> Never
 /// Panics where it is called and `holds` is false. A comparison written in it, `assert(a == b)`, is
 /// printed with both its sides, and with the type of a side that has no `Show`.
 @intrinsic
+@prelude
 export fn assert(holds: bool)
 
 /// What an `assert` of a comparison runs where it does not hold: `place` as `panic_at` takes it.

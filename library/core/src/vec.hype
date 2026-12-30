@@ -25,6 +25,7 @@ comptime FILLED_MAX = 1024_usize
 /// Values of one type, one after another in memory of `alloc`, which it asks for more as they
 /// come. `Vec<T>` is on the heap, whose allocator has no byte, and `Vec<T, &Arena>` on an
 /// arena, which it cannot outlive.
+@prelude
 export struct Vec<T, A: Alloc = Heap> {
     start: *mut T,
     len: usize,

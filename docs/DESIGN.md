@@ -2157,6 +2157,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@exact` | a type parameter of a struct or an enum | its [lifetimes](#lifetimes) are exact |
 | `@layout(c)` | a struct | [`unsafe` code relies on its layout](#unsafe-code) |
 | `@lang(name)` | an item of the library | the compiler must find it, as `Option` or `Destroy` |
+| `@prelude` | an `export` item of `core` | every file [sees it](#modules) with no `use` |
 | `@intrinsic` | a function with no body | the compiler supplies it |
 | `@inline`, `@cold` | a function with a body | hints of speed, that change nothing it does |
 | `@cases(100)` | a test | [how often it runs](#tests-and-benches) |

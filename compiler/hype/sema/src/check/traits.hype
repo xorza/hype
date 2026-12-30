@@ -21,7 +21,7 @@ use program.error.trait_error.TraitError
 use program.goal.{Bounds, StatedPair, Unmet, UnmetWhy, self_arg}
 use program.impl_block.ImplId
 use program.lang.LangItem
-use program.module.ModuleId
+use program.module.{Entity, ModuleId}
 use program.reported.Reported
 use program.trait_ref.{NO_STATED, StatedBound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId, VarKind}
@@ -693,16 +693,7 @@ fn has_function(program: &Program, def: DefId, name: Symbol) -> bool {
     }
 }
 
-/// Whether the module `module` declares or imports `def`.
+/// Whether `def` has its name in the file of `module`.
 local fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
-    if program.defs[def].module == module {
-        return true
-    }
-    for (value: import, ..) in &program.sources.modules[module].imports {
-        match import.target {
-            Ok(.Def(found)) => if found == def { return true },
-            _ => { },
-        }
-    }
-    false
+    program.sources.named(module, program.defs[def].name) == Some(Ok(Entity.Def(def)))
 }

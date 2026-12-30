@@ -17,9 +17,9 @@ use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use value.symbol.Symbol
 
-/// The module a `use` brought in under `name`.
+/// The module that `name` stands for.
 pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option<ModuleId> {
-    match resolver.program.sources.modules[resolver.scope.module].imports.get(&name)?.target {
+    match resolver.program.sources.named(resolver.scope.module, name)? {
         Ok(.Module(module)) => Some(module),
         Ok(.Def(..)) | Err(_) => None,
     }

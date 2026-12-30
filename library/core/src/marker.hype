@@ -4,6 +4,7 @@
 /// implemented for a struct or an enum whose every field is copied, most often by
 /// `@derive(Copy)`.
 @lang(copy)
+@prelude
 export trait Copy { }
 
 /// A type whose value may go to another thread or task. Every type is that holds no pointer, no closure

@@ -10,6 +10,7 @@ use marker.Copy
 /// `Circle(2.0)` where the variant has one field, or its name alone, `Empty`, where it has none.
 @lang(show)
 @unsized
+@prelude
 export trait Show {
     /// Writes the text of the value to `out`.
     fn show(self: &Self, out: &mut Writer) {
@@ -52,6 +53,7 @@ export trait Show {
 
 /// Where the text of a value goes, piece by piece.
 @lang(writer)
+@prelude
 export struct Writer {
     sink: &mut fn(&Str),
     /// Whether the value stands inside another, so a text is told from what is around it.

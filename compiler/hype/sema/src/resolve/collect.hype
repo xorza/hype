@@ -4,6 +4,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
+use manifest.library.Library
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
@@ -18,7 +19,7 @@ use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
 use program.marker.{Marked, MarkedPlace, MarkerKind, check_markers, is_name}
 use program.member_key.MemberKey
-use program.module.ModuleId
+use program.module.{Module, ModuleId}
 use program.package.PackageId
 use program.reflected.is_of_type
 use program.reported.Reported
@@ -426,6 +427,9 @@ impl Collector {
             Ok(Some(item)) => { self.program.lang.set(item, def) },
             _ => { },
         }
+        if parent is .Module && attributes is Some(attributes) {
+            self.prelude(def, attributes)
+        }
         match self.program.sources.ast(file).node(item) {
             .Trait(items:, ..) | .Effect(items:, ..) => {
                 for nth in 0..items.len() {
@@ -452,6 +456,33 @@ impl Collector {
             },
             .Enum(attributes:, ..) => self.derives(module, def, attributes),
             _ => { },
+        }
+    }
+
+    /// Has every file see `def`, an item of a module, where a marker of `attributes` says so.
+    fn prelude(self: &mut Self, def: DefId, attributes: NodeList) {
+        let Def(module:, name:, visibility:, ..) = self.program.defs[def]
+        let Module(package:, file:, ..) = self.program.sources.modules[module]
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(module, attributes, nth)
+            if MarkerKind.of(self.program, file, attribute) != MarkerKind.Prelude {
+                continue
+            }
+            let is_seen = visibility == Visibility.Exported
+            if self.program.sources.library_of(package) != Some(Library.Core) || !is_seen {
+                let at = self.program.node_location(file, attribute)
+                let error = MarkerError.Misplaced(kind: MarkerKind.Prelude, at:)
+                self.program.report(SemaError.Marker(error)).drop()
+            } else if self.program.sources.prelude.get(&name) is Some(first) {
+                let error = ResolveError.Redeclared(
+                    at: self.program.def_location(def),
+                    first: self.program.def_location(*first),
+                )
+                self.program.report(SemaError.Resolve(error)).drop()
+            } else {
+                self.program.sources.prelude.insert(name, def).drop()
+            }
+            return
         }
     }
 

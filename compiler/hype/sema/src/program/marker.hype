@@ -21,6 +21,7 @@ pub enum MarkerKind {
     Derive,
     /// `@lang(option)`, and `@lang` or `@lang(integer)` of an `impl` block.
     Lang,
+    Prelude,
     /// `@layout(c)`.
     Layout,
     Deprecated,
@@ -46,6 +47,7 @@ impl MarkerKind {
         match (marker.name else ""), marker.args {
             "derive", Some(traits) if !traits.is_empty() => MarkerKind.Derive,
             "lang", _ => MarkerKind.Lang,
+            "prelude", None => MarkerKind.Prelude,
             "layout", _ => MarkerKind.Layout,
             "deprecated", _ => MarkerKind.Deprecated,
             "cases", _ => MarkerKind.Cases,
@@ -135,6 +137,15 @@ impl Marked {
                     .Binding(.Module) |
                     .Impl |
                     .TraitImpl,
+            // The package and who sees it are asked where the item is declared.
+            .Prelude => self is
+                .Struct |
+                    .Enum(..) |
+                    .Fn(of: .Module, ..) |
+                    .ExternFn |
+                    .Trait |
+                    .Effect |
+                    .Binding(.Module),
             .Layout => self == Marked.Struct,
             .Deprecated => self is
                 .Struct |

@@ -499,22 +499,12 @@ impl Resolver {
         Some(self.at_token(import.name))
     }
 
-    /// The item that `name` stands for in the module, by an item or by a `use`.
+    /// The item that `name` stands for in the module.
     pub fn item_known(self: &Self, name: Symbol) -> Option<DefId> {
-        let module = &self.program.sources.modules[self.scope.module]
-        if module.items.get(&name) is Some(def) {
-            return Some(*def)
-        }
-        match module.imports.get(&name)?.target {
+        match self.program.sources.named(self.scope.module, name)? {
             Ok(.Def(def)) => Some(def),
             _ => None,
         }
-    }
-
-    /// Whether an item or a `use` of the module has the name `name`, one that is wrong too.
-    fn is_item_named(self: &Self, name: Symbol) -> bool {
-        let module = &self.program.sources.modules[self.scope.module]
-        module.items.contains(&name) || module.imports.contains(&name)
     }
 
     /// Whether what is written at `node` names an effect.
@@ -815,12 +805,8 @@ impl Resolver {
     /// What the name at `token` stands for in the module.
     fn stands_for(self: &mut Self, token: TokenId) -> Result<Named, Reported> {
         let name = self.symbol(token)
-        let module = &self.program.sources.modules[self.scope.module]
-        if module.items.get(&name) is Some(def) {
-            return Named.Def(*def)
-        }
-        if module.imports.get(&name) is Some(import) {
-            return match import.target {
+        if self.program.sources.named(self.scope.module, name) is Some(named) {
+            return match named {
                 Ok(entity) => Ok(Named.from(entity)),
                 Err(reported) => fail reported,
             }
@@ -908,7 +894,8 @@ impl Resolver {
             let name = self.symbol(token)
             // A local or a type parameter is declared, and is no module either.
             let is_own = self.generic_named(name) is Some(_) ||
-                self.scope.local(name) is Some(_) && !self.is_item_named(name)
+                self.scope.local(name) is Some(_) &&
+                    self.program.sources.named(self.scope.module, name) is None
             if !is_own {
                 let named = self.name_of_item(token)?
                 if root == node && named is .Module(module) {

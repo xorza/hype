@@ -115,18 +115,11 @@ impl Rewrite {
         let program = self.program
         let name = program.name(def)
         let of = program.defs[def]
-        let module = &program.sources.modules[self.module]
-        if module.items.get(&of.name) is Some(own) {
-            if *own != def {
-                fail self.is_taken(name)
-            }
+        if program.sources.named(self.module, of.name) == Some(Ok(Entity.Def(def))) {
             return Ok(())
         }
-        if module.imports.get(&of.name) is Some(import) {
-            if import.target != Ok(Entity.Def(def)) {
-                fail self.is_taken(name)
-            }
-            return Ok(())
+        if program.sources.modules[self.module].declares(of.name) {
+            fail self.is_taken(name)
         }
         if Builtin.from_name(name) is Some(_) {
             return Ok(())

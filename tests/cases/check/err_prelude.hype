@@ -1,0 +1,42 @@
+//- package.hon
+Package(name: "hype.core")
+//- src/main.hype
+// What a marker has every file see: an item that every package may name, one of a name.
+@prelude
+export struct Vec { }
+
+@prelude
+struct Hidden { }
+
+@prelude
+pub trait Near { fn near(self: &Self) }
+
+@prelude @prelude
+export fn twice() { }
+
+@prelude(1)
+export fn given() { }
+
+impl Vec {
+    @prelude
+    export fn new() -> Vec { Vec() }
+}
+
+@prelude
+impl Near for Vec { fn near(self: &Self) { } }
+
+struct Holder { @prelude vec: Vec }
+//- src/other.hype
+@prelude
+export enum Vec { A }
+
+fn seen() -> bool { Vec.A }
+//- src/user.hype
+fn uses() -> Vec {
+    twice()
+    given()
+    let hidden = Hidden()
+    let other = main.Vec()
+    Vec.new().near()
+    Vec.new()
+}

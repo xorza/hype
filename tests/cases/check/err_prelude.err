@@ -1,0 +1,45 @@
+src/main.hype:5:1: error: `@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`
+@prelude
+^^^^^^^^
+src/main.hype:8:1: error: `@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`
+@prelude
+^^^^^^^^
+src/main.hype:11:10: error: `@prelude` is written twice
+@prelude @prelude
+         ^^^^^^^^
+src/main.hype:11:1: note: the first is here
+@prelude @prelude
+^^^^^^^^
+src/main.hype:14:1: error: the compiler has no marker `@prelude(1)`, and one of the program's own is a struct, named with a capital
+@prelude(1)
+^^^^^^^^^^^
+src/main.hype:18:5: error: `@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`
+    @prelude
+    ^^^^^^^^
+src/main.hype:22:1: error: `@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`
+@prelude
+^^^^^^^^
+src/main.hype:25:17: error: `@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`
+struct Holder { @prelude vec: Vec }
+                ^^^^^^^^
+src/other.hype:2:13: error: `Vec` is already declared
+export enum Vec { A }
+            ^^^
+src/main.hype:3:15: note: the first is here
+export struct Vec { }
+              ^^^
+src/other.hype:4:21: error: expected `bool`, found `Vec`
+fn seen() -> bool { Vec.A }
+                    ^^^^^
+src/user.hype:3:5: error: `given` is not declared
+    given()
+    ^^^^^
+src/user.hype:4:18: error: `Hidden` is not declared
+    let hidden = Hidden()
+                 ^^^^^^
+src/user.hype:5:17: error: `main` is not declared
+    let other = main.Vec()
+                ^^^^
+src/user.hype:6:15: error: `Vec` has no method `near`
+    Vec.new().near()
+              ^^^^

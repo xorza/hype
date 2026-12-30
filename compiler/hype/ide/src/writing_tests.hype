@@ -405,10 +405,18 @@ test "a call tells what it takes" fn(heap: Heap) {
 
 test "what `core` has is offered with its line" fn(heap: Heap) {
     for (text:, expected:) in &[
-        (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hash <Hasher"),
+        (text: "// core\nfn f(a: Hash|) { }\n", expected: "<Hasher"),
         (text: "use cor|\n// core\n", expected: "'core 'shapes"),
+        // Every file sees `Eq`.
+        (text: "// core\nuse core.cmp.E|\n", expected: "Ordering min max"),
     ] {
         let completion = completed(heap, *text) else { panic("a place") }
         assert(listed(heap, &completion).as_str() == *expected)
     }
+    let seen = completed(heap, "// core\nstruct Vec { }\nfn f() { V| }\n") else { panic("a place") }
+    let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
+    assert(ranks.collect(heap).as_slice() == &[Rank.Module])
+    let seen = completed(heap, "// core\nfn f() { V| }\n") else { panic("a place") }
+    let ranks = seen.items.iter().filter(|item| item.name.as_str() == "Vec").map(|item| item.rank)
+    assert(ranks.collect(heap).as_slice() == &[Rank.Language])
 }

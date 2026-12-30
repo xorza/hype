@@ -46,18 +46,12 @@ src/main.hype:20:5: error: the result refers to `pair.a`, which ends with the ca
 src/main.hype:20:5: note: a value in no place ends with its statement
     pair.a.move().as_str()
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:27:6: error: `Eq` is not declared
-impl Eq for Row { fn eq(self: &Self, other: &Self) -> bool { true } }
-     ^^
 src/main.hype:29:14: error: `row` ends while a reference to it is still used
     let a = &row.move()[0]
              ^^^
 src/main.hype:29:5: note: a value in no place ends with its statement
     let a = &row.move()[0]
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:32:45: error: `Row` does not implement `Eq`
-fn compared(row: Row, other: Row) -> bool { row.move() == other.move() }
-                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:33:30: error: the result refers to `row.move().at`, which ends with the call
 fn field(row: Row) -> &i32 { &row.move().at }
                              ^^^^^^^^^^^^^^

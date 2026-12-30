@@ -131,6 +131,7 @@ export enum Rank {
     Near,
     /// What the module declares or brings in.
     Module,
+    /// What every file sees.
     Language,
     /// What a `use` has to bring in.
     Away,
@@ -292,18 +293,13 @@ impl Offers {
         }
         let name = self.program.name(trait_def)
         // One whose name the module has for another thing cannot be.
-        if !self.sees(trait_def) || self.names_one(self.program.defs[trait_def].name) {
+        let module = &self.program.sources.modules[self.module]
+        if !self.sees(trait_def) || module.declares(self.program.defs[trait_def].name) {
             return
         }
         if self.bring_in(function.def, self.program.defs[trait_def].module, name) {
             self.method(function)
         }
-    }
-
-    /// Whether the module declares or brings in something by the name.
-    fn names_one(self: &Self, name: Symbol) -> bool {
-        let module = &self.program.sources.modules[self.module]
-        module.items.contains(&name) || module.imports.contains(&name)
     }
 
     /// Has the one added last be the function of a type.
@@ -391,7 +387,9 @@ impl Offers {
         }
         if program.sources.packages[package].modules.get(&path) is Some(module) {
             for (key: name, value: def) in &program.sources.modules[*module].items {
-                if self.sees(*def) && !imports.contains(name) {
+                let is_seen = imports.contains(name) ||
+                    program.sources.prelude.get(name) == Some(def)
+                if self.sees(*def) && !is_seen {
                     self.item(*def, Rank.Near, Form.Nothing)
                 }
             }
@@ -429,6 +427,11 @@ impl Offers {
                 },
                 Ok(.Module(_)) => { self.plain(program.text(*name), ItemKind.Module, Rank.Module) },
                 Err(_) => { },
+            }
+        }
+        for (key: name, value: def) in &program.sources.prelude {
+            if seen.insert(*name) && self.may_be(*def, sense) {
+                self.item(*def, Rank.Language, Form.Call)
             }
         }
         for name in &builtin.NAMES {

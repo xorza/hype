@@ -19,6 +19,10 @@ static const MarkerSpec specs[MARK_COUNT] = {
          .bare = false,
          .place =
              "`@lang` stands on an item of a module, and on an `impl` block of a built-in type"},
+    [MARK_PRELUDE] = {.name = "prelude",
+                      .bare = true,
+                      .place = "`@prelude` stands on an `export` item of `core`, whose name every "
+                               "file then sees with no `use`"},
     [MARK_LAYOUT] = {.name = "layout",
                      .bare = false,
                      .place =
@@ -114,6 +118,9 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     case MARK_LANG:
         // The item it names is of one kind, which is asked where it is read.
         return (item && !within) || n->kind == N_IMPL;
+    case MARK_PRELUDE:
+        // The package and who sees it are asked where the item is declared.
+        return item && !within;
     case MARK_LAYOUT:
         return n->kind == N_STRUCT;
     case MARK_DEPRECATED:
@@ -143,6 +150,10 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
         break;
     }
     return false;
+}
+
+void misplaced_marker(Syntax *s, const Node *attr) {
+    diagnose(s, (Problem){.span = span_of(attr), .text = specs[marker_kind(s, attr)].place});
 }
 
 void place_markers(Syntax *s, const Node *n, const Node *parent) {
@@ -179,7 +190,7 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
                 "`, and one of the program's own is a struct, named with a capital");
             diagnose(s, (Problem){.span = span, .text = start});
         } else if (!takes_marker(kind, n, parent)) {
-            diagnose(s, (Problem){.span = span, .text = specs[kind].place});
+            misplaced_marker(s, a);
         } else if (kind == MARK_DERIVE || kind == MARK_LANG || kind == MARK_OWN) {
             // Two of `@derive` name traits of their own, a second `@lang` is told where what it
             // names is read, and two of the program's own differ in their types.

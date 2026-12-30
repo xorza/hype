@@ -25,6 +25,7 @@ export unsafe trait Alloc {
 /// hold: in an executable the heap is the runtime's, and in the interpreter the
 /// interpreter's, which finds a use of what was freed.
 @lang(heap)
+@prelude
 export struct Heap { private: () }
 
 impl Copy for Heap { }

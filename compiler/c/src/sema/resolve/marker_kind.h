@@ -5,6 +5,7 @@
 typedef enum {
     MARK_DERIVE,
     MARK_LANG,
+    MARK_PRELUDE,
     MARK_LAYOUT,
     MARK_DEPRECATED,
     MARK_CASES,
@@ -28,5 +29,7 @@ MarkerKind marker_kind(const Syntax *s, const Node *attr);
 const Token *marker_name(const Node *attr);
 // Whether a marker of the kind says something of `n`, which `parent` holds.
 bool takes_marker(MarkerKind kind, const Node *n, const Node *parent);
+// Tells of the marker `attr`, which says nothing where it stands.
+void misplaced_marker(Syntax *s, const Node *attr);
 // Tells of each marker of `n` that says nothing of it, and of each that is there already.
 void place_markers(Syntax *s, const Node *n, const Node *parent);

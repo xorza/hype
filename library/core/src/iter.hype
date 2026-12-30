@@ -6,6 +6,7 @@ use vec.Vec
 
 /// What gives the values, one a call, until it gives `None`: what `for` goes through.
 @lang(iterator)
+@prelude
 export trait Iterator {
     type Item
 

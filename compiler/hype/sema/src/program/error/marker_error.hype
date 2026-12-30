@@ -126,6 +126,8 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> String {
     let place = match kind {
         .Derive => "`@derive` stands on a struct or an enum",
         .Lang => "`@lang` stands on an item of a module, and on an `impl` block of a built-in type",
+        .Prelude =>
+            "`@prelude` stands on an `export` item of `core`, whose name every file then sees with no `use`",
         .Layout => "`@layout(c)` stands on a struct: an enum's layout is the compiler's",
         .Deprecated =>
             "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant",

@@ -115,6 +115,7 @@ fn left(word: u64, by: u64) -> u64 {
 /// integer, a `bool` and a `char` have it with no `impl`; a float has none, as a NaN is not equal to itself.
 @lang(hash)
 @unsized
+@prelude
 export trait Hash {
     fn hash(self: &Self, into: &mut Hasher) {
         comptime if Self.is_enum {

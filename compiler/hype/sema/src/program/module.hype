@@ -60,6 +60,11 @@ impl Module {
         )
     }
 
+    /// Whether an item or a `use` of the file has the name `name`, one that is wrong too.
+    export fn declares(self: &Self, name: Symbol) -> bool {
+        self.items.contains(&name) || self.imports.contains(&name)
+    }
+
     export fn file(self: &Self) -> FileId {
         self.file
     }

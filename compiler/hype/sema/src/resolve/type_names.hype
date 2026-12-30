@@ -117,12 +117,8 @@ fn name_head(resolver: &mut Resolver, token: TokenId) -> Head {
             .Value(..) => Head.Value,
         }
     }
-    let module = &resolver.program.sources.modules[resolver.scope.module]
-    if module.items.get(&name) is Some(def) {
-        return item_head(resolver, *def)
-    }
-    if module.imports.get(&name) is Some(found) {
-        return match found.target {
+    if resolver.program.sources.named(resolver.scope.module, name) is Some(named) {
+        return match named {
             Ok(.Def(def)) => item_head(resolver, def),
             Ok(.Module(..)) => Head.Value,
             Err(_) => Head.Ty,

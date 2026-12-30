@@ -8,12 +8,14 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use manifest.library.Library
 use manifest.workspace.Workspace
-use program.module.{Module, ModuleId}
+use program.def.DefId
+use program.module.{Entity, Module, ModuleId}
 use program.package.{LibraryFrom, Package, PackageId, PathId}
 use program.reported.Reported
 use program.trees.Trees
 use source.source_file.{FileId, SourceFile}
 use syntax.ast.Ast
+use value.symbol.Symbol
 
 /// Each file has its tree and what it is the text of from when it is [added](Self.add).
 export struct Sources {
@@ -32,6 +34,8 @@ export struct Sources {
     /// The one that every other but `core` sees by the name `std`. A `core` that takes the place of the compiler's may have
     /// none beside it.
     export std: Option<PackageId>,
+    /// The items of `core` that a file sees with no `use`, each under its name.
+    export prelude: Map<Symbol, DefId>,
     /// The workspaces its packages are members of, by their files.
     pub workspaces: Map<FileId, Result<Workspace, Reported>>,
     /// Those of the program this one is read after, less those that are taken.
@@ -50,6 +54,7 @@ impl Sources {
             packages: Table.new(heap),
             core: None,
             std: None,
+            prelude: Map.new(heap),
             workspaces: Map.new(heap),
             trees: trees.move(),
         )
@@ -79,6 +84,23 @@ impl Sources {
         let next = ModuleId.new(self.modules.len())
         let file = self.add(file.move(), ast.move(), Some(next))
         self.modules.push(Module.new(heap, package, path, parent, file))
+    }
+
+    /// What `name` stands for in the file of `module`, where no body and no parameter declares it: an item, what a `use`
+    /// brings in, or an item of the [prelude](Self.prelude).
+    export fn named(
+        self: &Self,
+        module: ModuleId,
+        name: Symbol,
+    ) -> Option<Result<Entity, Reported>> {
+        let module = &self.modules[module]
+        if module.items.get(&name) is Some(def) {
+            return Some(Ok(Entity.Def(*def)))
+        }
+        if module.imports.get(&name) is Some(import) {
+            return Some(import.target)
+        }
+        self.prelude.get(&name).map(|def| Ok(Entity.Def(*def)))
     }
 
     export fn library(self: &Self, library: Library) -> Option<PackageId> {

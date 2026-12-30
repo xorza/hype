@@ -55,9 +55,6 @@ src/main.hype:40:8: error: an operation of an effect takes `self` by reference, 
 src/main.hype:41:8: error: an operation of an effect takes no generic parameters, as a table holds one function for it
     fn generic<T>(self: &Self) -> Self { panic("") }
        ^^^^^^^
-src/main.hype:41:42: error: `panic` is not declared
-    fn generic<T>(self: &Self) -> Self { panic("") }
-                                         ^^^^^
 src/main.hype:42:8: error: an operation of an effect has no body: each implementation gives its own
     fn body(self: &Self, other: Self) -> i32 { 1 }
        ^^^^

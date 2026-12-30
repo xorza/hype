@@ -1,0 +1,95 @@
+//- package.hon
+Package(
+    name: "corpus.prelude",
+)
+//- src/main.hype
+//! What each file sees of the library with no `use`.
+
+use own
+use std.out.Out
+
+@derive(Copy, Eq, Hash, Ord, Show)
+struct Place { x: i32, y: i32 }
+
+struct Down { left: u8 }
+
+impl Iterator for Down {
+    type Item = u8
+
+    fn next(self: &mut Self) -> Option<u8> {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        Some(self.left)
+    }
+}
+
+struct Failure { place: Place }
+
+impl From<Place> for Failure {
+    fn from(place: Place) -> Failure {
+        Failure(place:)
+    }
+}
+
+fn failing(place: Place) -> Result<u8, Failure> {
+    Err(place)?
+}
+
+fn main{Out}(heap: Heap) {
+    let one = Place(x: 1, y: 2)
+    let other = Place(x: 2, y: 1)
+    assert(one != other && one < other)
+    mut places: Map<Place, String> = Map.new(heap)
+    places.insert(one, String.from(heap, "one")).drop()
+    mut seen: Set<Place> = Set.new(heap)
+    let is_new = seen.insert(other)
+    let sizes = Vec.from(heap, [1_u8, 2, 3])
+    let boxed = Box.new(heap, sizes.len())
+    Out.print("${one} ${places.contains(&one)} ${is_new} ${seen.contains(&one)} ${*boxed}")
+    let count = Down(left: 4).filter(|left| *left != 2).count()
+    Out.print("${count}")
+    match failing(other) {
+        Ok(_) => unreachable(),
+        Err(failure) => Out.print("${failure.place}"),
+    }
+    own.go(heap)
+    if sizes.len() == 4 {
+        panic("it has three")
+    }
+}
+//- src/own.hype
+//! A name that a file declares itself stands for that in it, and in no other.
+
+use own.brought.Set
+use std.out.Out
+
+struct Vec { len: usize }
+
+trait Hash {
+    fn hash(self: &Self) -> &Str
+}
+
+impl Hash for Vec {
+    fn hash(self: &Self) -> &Str {
+        "of its own"
+    }
+}
+
+fn assert(holds: bool) -> bool {
+    !holds
+}
+
+pub fn go{Out}(heap: Heap) {
+    let vec = Vec(len: 3)
+    Out.print("${vec.len} ${vec.hash()} ${assert(false)} ${Set(heap:).len()}")
+}
+//- src/own/brought.hype
+pub struct Set { pub heap: Heap }
+
+impl Set {
+    pub fn len(self: &Self) -> usize {
+        Vec.filled(self.heap, 7, 0_u8).len()
+    }
+}

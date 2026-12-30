@@ -9,6 +9,7 @@ use words.{WORD, first_marked, word_at}
 /// every field is, and a value of an enum to one of the same variant whose every field is.
 @lang(eq)
 @unsized
+@prelude
 export trait Eq {
     fn eq(self: &Self, other: &Self) -> bool {
         comptime if Self.is_enum {
@@ -113,6 +114,7 @@ export enum Ordering { Less, Equal, Greater }
 /// differs has it, and a value of an enum where its variant is written, and then where its fields have it.
 @lang(ord)
 @unsized
+@prelude
 export trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         comptime if Self.is_enum {

@@ -1,3 +1,4 @@
+#include "marker_kind.h"
 #include "sema/check/reflection.h"
 #include "traits.h"
 #include <assert.h>
@@ -64,6 +65,7 @@ size_t name_hash(const char *name) {
     return hash;
 }
 static Item *slot(const Scope *scope, const char *name) {
+    assert(scope->capacity);
     size_t i = name_hash(name) % scope->capacity;
     const size_t start = i;
     while (scope->slots[i].name && strcmp(scope->slots[i].name, name) != 0) {
@@ -74,13 +76,26 @@ static Item *slot(const Scope *scope, const char *name) {
     }
     return &scope->slots[i];
 }
+static const Item *prelude_item(const LangItems *lang, const char *name) {
+    for (const PreludeItem *p = lang->prelude; p; p = p->next) {
+        if (!strcmp(p->item->name, name)) {
+            return p->item;
+        }
+    }
+    return NULL;
+}
 const Item *item_named(const Module *module, const char *name) {
     if (!module->scope) {
         return NULL;
     }
     const Item *item = slot(module->scope, name);
-    // One that a module declares itself is a lang item, and may be another than the program's.
-    return item->name ? item : module->scope->lang->items[implicit_type(name)];
+    if (item->name) {
+        // One that a module declares itself is a lang item, and may be another than the program's.
+        return item;
+    }
+    const LangItems *lang = module->scope->lang;
+    const Lang implicit = implicit_type(name);
+    return implicit == LI_NONE ? prelude_item(lang, name) : lang->items[implicit];
 }
 static Item *insert(Module *m, const Token *at, const char *name) {
     Syntax *s = m->syntax;
@@ -347,6 +362,26 @@ static void imports(Program *program, Module *m) {
         }
     }
 }
+// Has every file see `item`, where a marker of it says so.
+static void read_prelude(LangItems *lang, const Package *package, const Item *item) {
+    Syntax *s = item->module->syntax;
+    for (const Node *a = child(item->node, R_ATTRIBUTES); a; a = a->next) {
+        if (marker_kind(s, a) != MARK_PRELUDE) {
+            continue;
+        }
+        const Item *first = prelude_item(lang, item->name);
+        if (package->library != LIBRARY_CORE || tag_of(item->node, R_VISIBILITY) != V_EXPORTED) {
+            misplaced_marker(s, a);
+        } else if (first) {
+            redeclared_in(s, item->at, item->name, first->module->syntax, first->at);
+        } else {
+            PreludeItem *added = NEW(s->arena, PreludeItem, 1);
+            *added = (PreludeItem){.item = item, .next = lang->prelude};
+            lang->prelude = added;
+        }
+        return;
+    }
+}
 static void collect(LangItems *lang, Package *package, Module *m) {
     Syntax *s = m->syntax;
     Arena *arena = s->arena;
@@ -416,6 +451,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (kind != LI_NONE) {
             lang->items[kind] = item;
         }
+        read_prelude(lang, package, item);
         if (package->role != ROLE_EMBEDDED) {
             check_markers(m, m->root, n);
         }
@@ -446,12 +482,23 @@ static int by_source(const void *left, const void *right) {
     }
     return (a->at->span.start > b->at->span.start) - (a->at->span.start < b->at->span.start);
 }
+// The next trait from `p` on that has its name in the file of `m`.
+static const PreludeItem *prelude_trait(const Module *m, const PreludeItem *p) {
+    while (p && (p->item->node->kind != N_TRAIT || item_named(m, p->item->name) != p->item)) {
+        p = p->next;
+    }
+    return p;
+}
 static void list_traits(const Module *m) {
     Scope *scope = m->scope;
+    const PreludeItem *prelude = scope->lang->prelude;
     size_t count = 0;
     for (size_t i = 0; i < scope->capacity; ++i) {
         const Item *item = &scope->slots[i];
         count += item->node && item->node->kind == N_TRAIT;
+    }
+    for (const PreludeItem *p = prelude_trait(m, prelude); p; p = prelude_trait(m, p->next)) {
+        count++;
     }
     if (!count) {
         return;
@@ -462,6 +509,9 @@ static void list_traits(const Module *m) {
         if (item->node && item->node->kind == N_TRAIT) {
             scope->traits[scope->trait_count++] = item->value.trait;
         }
+    }
+    for (const PreludeItem *p = prelude_trait(m, prelude); p; p = prelude_trait(m, p->next)) {
+        scope->traits[scope->trait_count++] = p->item->value.trait;
     }
     qsort((void *)scope->traits, count, sizeof *scope->traits, by_source);
 }

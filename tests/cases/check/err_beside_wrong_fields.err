@@ -52,9 +52,6 @@ src/main.hype:28:5: note: it ends here
 src/main.hype:30:28: error: `Missing` is not declared
 struct Army { units: Array<Missing, 2> }
                            ^^^^^^^
-src/main.hype:34:51: error: `panic` is not declared
-    fn index(self: &Self, index: usize) -> &i32 { panic("") }
-                                                  ^^^^^
 src/main.hype:40:49: error: `Missing` is not declared
 fn sets(mut army: Army, mut whole: Whole, unit: Missing) {
                                                 ^^^^^^^
