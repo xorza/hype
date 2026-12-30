@@ -1,25 +1,17 @@
 //! Work that goes on while other work waits: a task is run by a thread that is free, and holds none while
 //! it waits.
 
-use clock.{Clock, Duration}
+use clock.Duration
 use core.alloc.Heap
-use core.box.Box
-use core.cmp.{Eq, max, min}
+use core.cmp.Eq
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.{Copy, Send, Sync}
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.vec.Vec
 use erased.Erased
 use given.Given
-use tasks.group.Group
 use tasks.place.{Handed, Original, Place}
-use tasks.pool.Request
-use tasks.run.end_turn
-use tasks.scope.Scope
-use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
-use tasks.timers.{Calls, Deadline, NEVER, Timer}
-use thread_start.Call
 
 /// What runs several closures that wait at once, and has what waits return early. Its implementations are of this
 /// package alone, as nobody else can run a `Job`.
@@ -56,7 +48,7 @@ export effect Tasks {
 
 /// What a task of `repeat` runs.
 @derive(Copy)
-export struct Job { closure: Erased }
+export struct Job { pub closure: Erased }
 
 /// When `both` is to end.
 @derive(Copy, Eq)
@@ -217,243 +209,4 @@ pub async unsafe fn run_each<@must_close T: Send>{Tasks}(
         }
         Some(Job(closure: unsafe { places[nth].start(item.move()) }))
     }).await()
-}
-
-/// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.
-async unsafe fn until_it_waits(task: *mut Task, deadline: *mut Deadline, job: &mut async fn()) {
-    unsafe {
-        spend(task).await()
-        // Within another of no time that one stops both.
-        if (*task).due is Some(_) {
-            job().await()
-            return
-        }
-        let budget = (*task).budget
-        (*task).due = Some(deadline)
-        (*task).budget = BUDGET
-        job().await()
-        if (*task).due is Some(_) {
-            (*task).due = None
-            (*task).budget = budget
-        }
-    }
-}
-
-/// The scheduler a program's `main` is run by.
-pub struct SystemTasks { }
-
-@default
-impl Tasks for SystemTasks {
-    async fn both(
-        self: &Self,
-        left: &mut async fn() + Send,
-        right: &mut async fn() + Send,
-        until: Until,
-    ) {
-        let parent = this_task().await()
-        unsafe {
-            let scheduler = &*(*parent).scheduler
-            mut group = Group.new(parent, Some(0), until == Until.OneEnds)
-            let at: *mut Group = &mut group
-            let worker = (*parent).worker
-            mut a = Task.new((*parent).scheduler, worker, Erased.new(left), Some(at), 0)
-            mut b = Task.new((*parent).scheduler, worker, Erased.new(right), Some(at), 1)
-            let first: *mut Task = &mut a
-            let second: *mut Task = &mut b
-            scheduler.waits.lock(|waits| unsafe {
-                Group.open(at)
-                Task.settle(first, waits)
-                Task.settle(second, waits)
-            })
-            scheduler.put_two(first, second, worker)
-            end_group(at).await()
-        }
-    }
-
-    async fn repeat(
-        self: &Self,
-        heap: Heap,
-        at_most: usize,
-        next: &mut async fn(usize) -> Option<Job>,
-    ) {
-        assert(at_most > 0)
-        let parent = this_task().await()
-        unsafe {
-            let scheduler = &*(*parent).scheduler
-            mut group = Group.new(parent, None, false)
-            let at: *mut Group = &mut group
-            scheduler.waits.lock(|_| unsafe { Group.open(at) })
-            // Each in memory of its own, so none moves as the list grows.
-            mut tasks: Vec<Box<Task>> = Vec.new(heap)
-            loop {
-                let ended = ended_of(at, at_most, tasks.len()).await()
-                let nth = match ended {
-                    Some(task) => (*task).nth,
-                    None => tasks.len(),
-                }
-                let job = next(nth).await() else { break }
-                let made = Task.new(
-                    (*parent).scheduler,
-                    (*parent).worker,
-                    job.closure,
-                    Some(at),
-                    nth,
-                )
-                if nth < tasks.len() {
-                    *tasks[nth] = made.move()
-                } else {
-                    tasks.push(Box.new(heap, made.move()))
-                }
-                let task: *mut Task = &mut *tasks[nth]
-                scheduler.waits.lock(|waits| unsafe { Task.settle(task, waits) })
-                scheduler.put(task, Task.as_caller(parent))
-            }
-            end_group(at).await()
-        }
-    }
-
-    async fn stop_after(self: &Self, time: Duration, job: &mut async fn()) -> bool {
-        let task = this_task().await()
-        unsafe {
-            let scheduler = &*(*task).scheduler
-            mut deadline = Deadline(
-                scope: Scope.new(task, Some((*task).scope)),
-                timer: Timer.new(after(scheduler.now_ns(), time), Calls.Task(task)),
-                is_late: false,
-            )
-            let at: *mut Deadline = &mut deadline
-            deadline.timer.calls = Calls.Deadline(at)
-            deadline.timer.worker = (*task).worker
-            scheduler.waits.lock(|_| unsafe {
-                let outer = (*task).scope
-                (*at).scope.is_stopped.store((*outer).is_stopped.load())
-                (*task).scope = &mut (*at).scope
-            })
-            if time.ns > 0 {
-                scheduler.set(&mut (*at).timer, (*task).worker)
-                job().await()
-            } else {
-                until_it_waits(task, at, job).await()
-            }
-            // First, so that nothing stops the scope once it is none of the task's.
-            scheduler.unset(&mut (*at).timer)
-            scheduler.waits.lock(|_| unsafe {
-                (*task).scope = (*at).scope.outer else { panic("a part of a task is in the whole") }
-                (*at).is_late
-            })
-        }
-    }
-
-    async fn block(self: &Self, job: &mut fn() + Send) {
-        let task = this_task().await()
-        unsafe {
-            if Task.is_of_world(task) {
-                // Another thread would bring an order that nobody picks.
-                job()
-                let_others(task).await()
-                return
-            }
-            let pool = &(*(*task).scheduler).pool
-            let call = Call.new(job)
-            mut request = Request.new(&call, task, None)
-            pool.run(&mut request)
-            pool.finish(&mut request, || false).await().drop()
-        }
-    }
-
-    async fn sleep(self: &Self, time: Duration) -> Result<(), Stopped> {
-        let task = this_task().await()
-        unsafe { begin(task).await()? }
-        unsafe {
-            let scheduler = &*(*task).scheduler
-            mut timer = Timer.new(after(scheduler.now_ns(), time), Calls.Task(task))
-            let at: *mut Timer = &mut timer
-            scheduler.set(at, (*task).worker)
-            loop {
-                if Task.is_stopped(task) {
-                    scheduler.unset(at)
-                    fail Stopped()
-                }
-                if !scheduler.is_set(at) {
-                    return Ok(())
-                }
-                end_turn().await()
-            }
-        }
-    }
-}
-
-/// Waits until each task of a group has ended, and closes it.
-async unsafe fn end_group(group: *mut Group) {
-    unsafe {
-        let scheduler = &*(*(*group).parent).scheduler
-        loop {
-            let is_over = scheduler.waits.lock(|_| unsafe {
-                (*group).calls_at = Some(0)
-                let is_over = (*group).count == 0
-                if is_over {
-                    Group.close(group)
-                }
-                is_over
-            })
-            if is_over {
-                return
-            }
-            end_turn().await()
-        }
-    }
-}
-
-/// A task of a group that has ended, whose place another takes, or `None` where the group has had
-/// `count` places and may have more. At `at_most` it waits for one.
-async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Option<*mut Task> {
-    unsafe {
-        let scheduler = &*(*(*group).parent).scheduler
-        loop {
-            let ended = scheduler.waits.lock(|_| unsafe {
-                let ended = (*group).ended
-                match ended {
-                    Some(task) => {
-                        (*group).ended = (*task).after
-                        (*group).calls_at = None
-                    },
-                    None => (*group).calls_at = Some(at_most - 1),
-                }
-                ended
-            })
-            if ended is Some(_) || count < at_most {
-                return ended
-            }
-            end_turn().await()
-        }
-    }
-}
-
-/// When `time` has passed after `now`, both of the clock of a scheduler. A time below zero is up at once.
-fn after(now: i64, time: Duration) -> i64 {
-    // The last there is comes after 292 years.
-    now + min(max(time.ns, 0), NEVER - 1 - now)
-}
-
-test "a time that has passed is up at once, and the longest never comes" {
-    let time = |ns: i64| Duration(ns:)
-    assert(after(7, time(-1)) == 7)
-    assert(after(7, time(0)) == 7)
-    assert(after(7, time(5)) == 12)
-    assert(after(7, time(NEVER)) == NEVER - 1)
-    assert(after(NEVER - 1, time(5)) == NEVER - 1)
-}
-
-test "a short sleep is shorter than a tick of the system" async fn{Clock, Tasks}() {
-    mut shortest = Duration(ns: NEVER)
-    for _ in 0..50_u32 {
-        let start = Clock.now()
-        Tasks.sleep(Duration.from_ms(1)).await().drop()
-        let took = Clock.now() - start
-        assert(took >= Duration.from_ms(1))
-        shortest = min(shortest, took)
-    }
-    // Windows counts in ticks of 15.6 ms, and one that follows another would end at the next. A system that is busy makes some
-    // long, but not each.
-    assert(shortest < Duration.from_ms(8))
 }

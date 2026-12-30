@@ -1,7 +1,6 @@
 //! What the system tells a program from outside it.
 
 use tasks.{Stopped, WaitError}
-use tasks.scheduler.Scheduler
 
 /// The requests to stop that a program is made: Ctrl-C, a service manager's, and its terminal closed. An
 /// implementation names one who listens by a number of its own, which `StopRequest` alone passes to it.
@@ -37,28 +36,5 @@ impl StopRequest {
     export fn close{Signals}(self: Self) {
         let StopRequest(number:, signals:) = self
         signals.end(number)
-    }
-}
-
-struct SystemSignals { }
-
-@default
-impl Signals for SystemSignals {
-    fn start(self: &Self) -> usize {
-        unsafe {
-            let scheduler = &*Scheduler.of_program()
-            scheduler.requests.listen(&scheduler.poller)
-        }
-    }
-
-    async fn wait(self: &Self, number: usize) -> Result<(), Stopped> {
-        unsafe { (*Scheduler.of_program()).requests.wait(number).await() }
-    }
-
-    fn end(self: &Self, _number: usize) {
-        unsafe {
-            let scheduler = &*Scheduler.of_program()
-            scheduler.requests.close(&scheduler.poller)
-        }
     }
 }

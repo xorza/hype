@@ -18,8 +18,9 @@ use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.{Accepted, Bound, Received, source_of}
 use random.Random
-use tasks.{SystemTasks, Tasks, run_each}
+use tasks.{Tasks, run_each}
 use tasks.place.Original
+use tasks.system.SystemTasks
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.

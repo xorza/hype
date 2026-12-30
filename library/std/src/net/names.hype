@@ -9,7 +9,8 @@ use core.vec.Vec
 use net.address.{Ip, LOCAL_V4, LOCAL_V6}
 use net.names.{resolver, system}
 use net.net_error.NetError
-use tasks.{SystemTasks, Tasks}
+use tasks.Tasks
+use tasks.system.SystemTasks
 
 /// The most characters of a name, by [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.4).
 comptime NAME_MAX = 253_usize

@@ -7,11 +7,11 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use erased.Erased
+use heap.pool.{PAGE, pages_of}
+use heap.pools
+use heap.pools.{Counts, IS_COUNTED, Pools}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, panic_end}
 use platform.{linux_child, system}
-use pool.{PAGE, pages_of}
-use pools
-use pools.{Counts, IS_COUNTED, Pools}
 use thread_start.ThreadStart
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the

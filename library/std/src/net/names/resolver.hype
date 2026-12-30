@@ -24,7 +24,8 @@ use net.net_error.NetError
 use platform.system
 use random.Random
 use random.system.runtime_random
-use tasks.{SystemTasks, Tasks}
+use tasks.Tasks
+use tasks.system.SystemTasks
 use tasks.world.{Weather, World}
 
 /// What the servers together said of one kind of address of a name.

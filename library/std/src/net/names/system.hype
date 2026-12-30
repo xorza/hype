@@ -17,7 +17,7 @@ use net.family.Family
 use net.names.ADDRESSES_MAX
 use net.net_error.NetError
 use net.raw_address.RawAddress
-use tasks.pool.{Block, Request}
+use tasks.blocking.{Block, Request}
 use tasks.task.{Task, this_task}
 use thread_start.{Placed, PlacedWork}
 

@@ -297,9 +297,6 @@ Commands ── finish() ──> CommandsHandle ──> Device.submit(commands, 
 std/net.hype              the effect, Bound, Accepted, Received
 std/net/system.hype       SystemNet, which alone picks a system's way
 std/net/{stream,udp_socket,connector}.hype
-std/tasks.hype            the effect, its errors, join, race, each, timeout, blocking
-std/tasks/system.hype     SystemTasks; the same for threads and signals
-std/tasks/blocking.hype   the threads for `blocking`; `pool` and `pools` of the heap go to `heap/`
 std/log/{lines,line_log}.hype
 std/platform/system.hype  one for each subject: files, folders, memory, threads, terminal, clock
 std/platform/contract.hype   the types that the systems and `system` share, so neither names the other
@@ -357,9 +354,8 @@ what a program names, and come with batch 9 of `simplify.md`. A test comes with 
 
 ## Batch 6: `std` tasks, threads and signals
 
-- [ ] Moves alone: the layout of 1.9 for `tasks`, `threads`, `signals` and the two pools of the heap.
-- [ ] **run** `tasks.hype:309`: `Tasks.each` runs what comes one at a time one after another (1.6). A test holds it to its number at once.
-- [ ] **read** `tasks/pool.hype:135`: a request may wait for ever where the system refuses a thread as another goes idle. One function places a request.
+- [ ] **run** `tasks/system.hype`: `Tasks.each` runs what comes one at a time one after another (1.6). A test holds it to its number at once.
+- [ ] **read** `tasks/blocking.hype:135`: a request may wait for ever where the system refuses a thread as another goes idle. One function places a request.
 - [ ] **read** `tasks/operation.hype:140`: on Windows, `leave` asks for the cancel after it let go of the lock, when another worker may have given the memory back. Ask within it.
 - [ ] **open** `tasks/poller/macos.hype:62`: a far timer panics, as the system refuses a wait of over some 10^8 s. Hold it to 10^6 s, as [Go](https://github.com/golang/go/blob/master/src/runtime/netpoll_kqueue.go) does. `Tasks.sleep` of the longest `Duration` on a Mac shows it.
 - [ ] **read** `tasks/worker.hype:211`: a worker that takes several tasks of another tells nobody of the rest.

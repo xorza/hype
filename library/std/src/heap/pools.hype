@@ -5,11 +5,11 @@ use core.marker.Copy
 use core.mem.size_of
 use core.panic.{assert, panic}
 use core.ptr.from_address
+use heap.pool
+use heap.pool.{PAGE, Pages, Pool, RUN, is_large, mark_of}
 use intrinsics.{atomic_compare_swap, atomic_load}
 use options
 use platform.system
-use pool
-use pool.{PAGE, Pages, Pool, RUN, is_large, mark_of}
 
 /// How many pools there are, a power of two.
 pub comptime COUNT = 64_usize

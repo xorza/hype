@@ -17,10 +17,10 @@ use intrinsics.{atomic_compare_swap, atomic_load}
 use net.family.Family
 use platform.system
 use runtime
+use tasks.blocking.{Pool, THREADS_MAX, start_thread}
 use tasks.group.Group
 use tasks.idle.{Idle, Look, Standing, Wake}
 use tasks.poller.{EVENTS_SIZE, Poller}
-use tasks.pool.{Pool, THREADS_MAX, start_thread}
 use tasks.queue.Queue
 use tasks.requests.Requests
 use tasks.scope.Scope
