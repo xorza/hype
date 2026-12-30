@@ -303,6 +303,10 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         }
     }
     const char *imported = token_text(s, at);
+    if (target && target == prelude_item(m->scope->lang, imported)) {
+        named(s, at, imported, "` needs no `use`: every file sees it");
+        return;
+    }
     // Where the name is the language's, it stays what the language has it be.
     Item *use = check_name(s, at, imported) ? insert(m, at, imported) : NULL;
     if (!use) {

@@ -32,6 +32,9 @@ export enum Vec { A }
 
 fn seen() -> bool { Vec.A }
 //- src/user.hype
+use main.{Near, Vec}
+use main.twice
+
 fn uses() -> Vec {
     twice()
     given()

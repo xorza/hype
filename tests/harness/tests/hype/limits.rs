@@ -489,7 +489,7 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
 fn the_end_of_types_in_types_is_as_long_as_they_are_many() {
     let mut text = String::from(
         "//- package.hon\nPackage(name: \"corpus.nested\", has_unsafe: true)\n\
-         //- src/main.hype\nuse core.ops.Destroy\nuse core.panic.assert\n\n\
+         //- src/main.hype\nuse core.ops.Destroy\n\n\
          struct Ended { told: *mut i32 }\n\
          impl Destroy for Ended {\n    fn destroy(self: &mut Self) { unsafe { *self.told += 1 } }\n}\n\
          enum E0 { A(of: Ended), B(of: Ended) }\n",

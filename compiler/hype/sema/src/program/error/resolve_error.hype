@@ -26,6 +26,8 @@ pub enum ResolveError {
     FmtField(at: Location),
     /// A `use` whose path leads to no module and no item of one.
     UnresolvedPath(at: Location),
+    /// A `use` of what every file sees with none. `at` is the name.
+    NeedsNoUse(at: Location),
     /// A name nothing declares. `at` is the name.
     Unresolved(at: Location),
     /// A name used where it is not seen: `seen` tells who sees it. `at` is the name.
@@ -168,6 +170,13 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "`${text_at(program, at)}` is the language's name, and a program cannot declare it",
+                ),
+                location: at,
+            ),
+            .NeedsNoUse(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` needs no `use`: every file sees it",
                 ),
                 location: at,
             ),

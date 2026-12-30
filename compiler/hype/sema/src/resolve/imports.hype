@@ -164,7 +164,11 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         Ok(.Def(def)) => resolver.note_def(last, def),
         Err(_) => { },
     }
-
+    if resolver.program.sources.prelude.get(&name) is Some(def) && target == Ok(Entity.Def(*def)) {
+        let at = resolver.at_token(last)
+        resolver.error(SemaError.Resolve(ResolveError.NeedsNoUse(at))).drop()
+        return
+    }
     if resolver.declarable(last) is Err(_) {
         return
     }

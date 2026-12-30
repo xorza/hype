@@ -31,15 +31,18 @@ export struct Vec { }
 src/other.hype:4:21: error: expected `bool`, found `Vec`
 fn seen() -> bool { Vec.A }
                     ^^^^^
-src/user.hype:3:5: error: `given` is not declared
+src/user.hype:1:17: error: `Vec` needs no `use`: every file sees it
+use main.{Near, Vec}
+                ^^^
+src/user.hype:2:10: error: `twice` needs no `use`: every file sees it
+use main.twice
+         ^^^^^
+src/user.hype:6:5: error: `given` is not declared
     given()
     ^^^^^
-src/user.hype:4:18: error: `Hidden` is not declared
+src/user.hype:7:18: error: `Hidden` is not declared
     let hidden = Hidden()
                  ^^^^^^
-src/user.hype:5:17: error: `main` is not declared
+src/user.hype:8:17: error: `main` is not declared
     let other = main.Vec()
                 ^^^^
-src/user.hype:6:15: error: `Vec` has no method `near`
-    Vec.new().near()
-              ^^^^
