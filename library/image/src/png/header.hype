@@ -1,5 +1,6 @@
 use core.cmp.Eq
 use core.marker.Copy
+use image.SIDE_MAX
 use png.chunk.number
 
 /// What stands in `IHDR`.
@@ -40,7 +41,7 @@ impl Header {
         }
         let width = number(&data[..4])
         let height = number(&data[4..8])
-        if width == 0 || width > 0x7fff_ffff || height == 0 || height > 0x7fff_ffff {
+        if width == 0 || width > SIDE_MAX || height == 0 || height > SIDE_MAX {
             return None
         }
         let depth = data[8]

@@ -80,9 +80,10 @@ impl File {
             }
             match marker {
                 0xd9 => return reader.end(start),
-                // It stands alone, and says nothing.
+                // They stand alone, and say nothing. Some writers put a restart behind the last data too.
                 0x01 => continue,
-                _ if marker >= 0xd0 && marker <= 0xd8 => fail ImageError.Malformed(start),
+                _ if marker >= 0xd0 && marker <= 0xd7 => continue,
+                0xd8 => fail ImageError.Malformed(start),
                 _ => (),
             }
             if bytes.len() - at < 2 {
@@ -242,9 +243,6 @@ impl Reader {
         if data[5] != 1 && data[5] != 3 {
             fail ImageError.Unsupported(Unsupported.JpegColors)
         }
-        if u64.from(width) * u64.from(height) > self.limits.pixels_max {
-            fail ImageError.TooLarge
-        }
         mut frame = Frame(
             width:,
             height:,
@@ -269,12 +267,21 @@ impl Reader {
             .any(|part| frame.across % part.across != 0 || frame.down % part.down != 0) {
             fail ImageError.Unsupported(Unsupported.JpegSampling)
         }
+        self.hold(&frame)?
         // A block takes a bit at the least.
         if blocks / 8 > self.bytes.len() {
             fail ImageError.CutShort
         }
         frame.make_room()
         self.frame = Some(frame.move())
+    }
+
+    /// Holds what the picture takes against the limit, by what is known of how it is turned.
+    fn hold(self: &Self, frame: &Frame) -> Result<(), ImageError> {
+        if frame.bytes_held(self.turn != UPRIGHT) > self.limits.bytes_max {
+            fail ImageError.TooLarge
+        }
+        Ok(())
     }
 
     fn color(self: &Self) -> Color {
@@ -336,8 +343,10 @@ impl Reader {
                 fail ImageError.Malformed(start)
             }
         }
+        // Exif may stand behind the frame.
+        self.hold(&frame)?
         if frame.is_progressive {
-            finish(&mut frame) else { fail ImageError.Malformed(start) }
+            finish(self.heap, &mut frame) else { fail ImageError.Malformed(start) }
         }
         let is_named_rgb = frame.parts.len() == 3 &&
             frame.parts[0].id == 0x52 &&

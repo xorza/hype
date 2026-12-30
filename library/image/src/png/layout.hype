@@ -50,6 +50,11 @@ impl Layout {
         self.clear = Some(clear)
     }
 
+    /// How many bytes a pixel of the picture takes.
+    pub fn pixel_len(self: &Self) -> usize {
+        self.channels().count() * if self.header.depth == 16 { 2 } else { 1 }
+    }
+
     pub fn channels(self: &Self) -> Channels {
         match self.header.kind {
             .Gray => if self.clear is Some(_) { Channels.GrayAlpha } else { Channels.Gray },

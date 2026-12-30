@@ -11,19 +11,20 @@ pub struct MadeCodes {
     pub words: Array<u32, 256>,
 }
 
-/// As long as a code may be before it is made to fit.
-comptime LONGEST = 32_usize
 /// A symbol that comes once and is never written, for no code to be all ones.
 comptime NOBODY = 256_usize
+/// As long as a code may be before it is made to fit: of 257 symbols each is beside all that are rarer.
+comptime LONGEST = 256_usize
 
 impl MadeCodes {
     /// By how often each of the 256 symbols comes.
-    pub fn new(heap: Heap, times: &Array<u32, 256>) -> MadeCodes {
+    pub fn new(heap: Heap, times: &Array<u64, 256>) -> MadeCodes {
         let lens = lens_of(times)
-        mut counts: Array<usize, 33> = Array.filled(0)
+        mut counts: Array<usize, 257> = Array.filled(0)
         for len in &lens {
             counts[usize.from(*len)] += 1
         }
+        let count = lens.len() - counts[0]
         counts[0] = 0
         fit(&mut counts)
         // The longest one is nobody's.
@@ -38,12 +39,14 @@ impl MadeCodes {
             symbols: Vec.new(heap),
             words: Array.filled(0),
         )
-        for len in 1..LONGEST + 1 {
+        mut len = 1_u16
+        while made.symbols.len() < count - 1 {
             for symbol in 0..NOBODY {
-                if usize.from(lens[symbol]) == len {
+                if lens[symbol] == len {
                     made.symbols.push(u8.from(symbol))
                 }
             }
+            len += 1
         }
         mut code = 0_u32
         mut place = 0_usize
@@ -61,8 +64,8 @@ impl MadeCodes {
 }
 
 /// The lengths of a Huffman code, 0 for a symbol that never comes. Of two that are as rare the later one goes first.
-fn lens_of(times: &Array<u32, 256>) -> Array<u8, 257> {
-    mut left: Array<u32, 257> = Array.filled(0)
+fn lens_of(times: &Array<u64, 256>) -> Array<u16, 257> {
+    mut left: Array<u64, 257> = Array.filled(0)
     (&mut left.as_mut_slice()[..NOBODY]).copy_from(times.as_slice())
     left[NOBODY] = 1
     // The tree that each symbol is in, by its first one.
@@ -70,7 +73,7 @@ fn lens_of(times: &Array<u32, 256>) -> Array<u8, 257> {
     for symbol in 0..NOBODY + 1 {
         trees[symbol] = symbol
     }
-    mut lens: Array<u8, 257> = Array.filled(0)
+    mut lens: Array<u16, 257> = Array.filled(0)
     loop {
         mut rarest: Option<usize> = None
         mut next: Option<usize> = None
@@ -102,7 +105,7 @@ fn lens_of(times: &Array<u32, 256>) -> Array<u8, 257> {
 }
 
 /// Makes none longer than 16: of two that are too long and differ by their last bit one takes what both had before it, and the other goes beside a shorter one.
-fn fit(counts: &mut Array<usize, 33>) {
+fn fit(counts: &mut Array<usize, 257>) {
     for back in 0..LONGEST - 16 {
         let len = LONGEST - back
         while counts[len] > 0 {

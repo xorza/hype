@@ -142,22 +142,28 @@ test "a profile is written, in parts where it is long" fn(heap: Heap) {
     }
 }
 
-comptime COUNTS: Array<u8, 16> = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 7]
+/// What libjpeg makes of so many symbols.
+comptime COUNTS: Array<(symbols: usize, counts: Array<u8, 16>), 2> = [
+    (symbols: 20, counts: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 7]),
+    (symbols: 40, counts: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 2, 27]),
+]
 
 test "no code is longer than 16 bits" fn(heap: Heap) {
-    // Of 20 symbols each comes twice as often as the one before it, so by Huffman alone the first would have 20 bits. This is what libjpeg makes of them.
-    mut times: Array<u32, 256> = Array.filled(0)
-    for nth in 0..20_usize {
-        times[nth] = 1 << u32.from(nth)
-    }
-    let made = MadeCodes.new(heap, &times)
-    assert(made.counts == COUNTS)
-    assert(made.symbols.len() == 20)
-    for nth in 0..20_usize {
-        assert(made.symbols[nth] == 19 - u8.from(nth))
+    // Each symbol comes twice as often as the one before it, so by Huffman alone the first would have as many bits as there are symbols.
+    for (symbols:, counts:) in &COUNTS {
+        mut times: Array<u64, 256> = Array.filled(0)
+        for nth in 0..*symbols {
+            times[nth] = 1 << u64.from(nth)
+        }
+        let made = MadeCodes.new(heap, &times)
+        assert(made.counts == *counts)
+        assert(made.symbols.len() == *symbols)
+        for nth in 0..*symbols {
+            assert(usize.from(made.symbols[nth]) == *symbols - 1 - nth)
+        }
     }
     // One alone has a bit, as no code is all ones.
-    mut times: Array<u32, 256> = Array.filled(0)
+    mut times: Array<u64, 256> = Array.filled(0)
     times[7] = 5
     let made = MadeCodes.new(heap, &times)
     assert(made.symbols.as_slice() == &[7])

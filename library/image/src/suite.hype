@@ -28,6 +28,25 @@ impl Case {
     }
 }
 
+/// What Exif has of a picture whose top is at the right.
+pub comptime ON_ITS_SIDE: &[u8] = &[
+    0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0,
+]
+
+/// Changes some of the bytes, by numbers of which each says a place, a change and a byte.
+pub fn change(bytes: &mut Vec<u8>, edits: &[u32]) {
+    for edit in edits {
+        let at = usize.from(*edit >> 10) % bytes.len()
+        let byte = u8.wrapping_from(*edit)
+        match *edit >> 8 & 3 {
+            0 => bytes[at] = 0xff,
+            1 => bytes[at] = 0,
+            2 => bytes[at] = byte,
+            _ => bytes[at] ^= 1 << byte % 8,
+        }
+    }
+}
+
 /// Holds what is read of each file to what is wanted.
 pub fn hold(
     heap: Heap,
@@ -47,7 +66,7 @@ pub fn hold(
 }
 
 /// What a suite says of a picture.
-fn told(heap: Heap, image: &Image) -> String {
+pub fn told(heap: Heap, image: &Image) -> String {
     mut sum = Adler32.new()
     let bits = match image.samples() {
         .Bits8(samples) => {

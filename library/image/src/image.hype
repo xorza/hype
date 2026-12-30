@@ -17,6 +17,9 @@ export struct Image {
     export color: Color,
 }
 
+/// The longest side that a PNG has a number for.
+pub comptime SIDE_MAX = 0x7fff_ffff_u32
+
 /// What each pixel is, its numbers in this order. An alpha of 0 is clear, and the others are not multiplied by it.
 @derive(Copy, Eq, Show)
 export enum Channels { Gray, GrayAlpha, Rgb, Rgba }
@@ -49,10 +52,13 @@ impl Samples {
 }
 
 impl Image {
-    /// One with these samples, of which there have to be as many as the size and the channels ask.
+    /// One with these samples, of which there have to be as many as the size and the channels ask. A side is 1 pixel at the least and 2,147,483,647 at the
+    /// most, as PNG has it.
     export fn new(width: u32, height: u32, channels: Channels, samples: Samples) -> Image {
         assert(width > 0)
+        assert(width <= SIDE_MAX)
         assert(height > 0)
+        assert(height <= SIDE_MAX)
         assert(samples.len() == usize.from(width) * usize.from(height) * channels.count())
         Image(width:, height:, channels:, samples: samples.move(), color: Color.Unsaid)
     }

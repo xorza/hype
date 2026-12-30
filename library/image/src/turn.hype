@@ -1,7 +1,7 @@
 //! How a camera was held.
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
@@ -14,6 +14,9 @@ pub struct Turn {
     turns_x: bool,
     turns_y: bool,
 }
+
+/// How many pixels a block has each way.
+comptime SIDE = 64_usize
 
 pub comptime UPRIGHT = Turn(swaps: false, turns_x: false, turns_y: false)
 
@@ -85,18 +88,62 @@ impl Turn {
         if self == UPRIGHT {
             return samples.move()
         }
+        let samples = samples.as_slice()
+        match count {
+            1 => self.turned<1, T>(heap, samples, width, height),
+            2 => self.turned<2, T>(heap, samples, width, height),
+            3 => self.turned<3, T>(heap, samples, width, height),
+            _ => {
+                assert(count == 4)
+                self.turned<4, T>(heap, samples, width, height)
+            },
+        }
+    }
+
+    /// The same of `COUNT` numbers a pixel, block by block: where the rows are columns, one row takes a pixel of every row there is, more than a cache keeps.
+    fn turned<comptime COUNT: usize, T: Copy>(
+        self: Self,
+        heap: Heap,
+        samples: &[T],
+        width: u32,
+        height: u32,
+    ) -> Vec<T> {
         let (width: across, height: down) = self.size_of(width, height)
+        let across = usize.from(across)
+        let down = usize.from(down)
         let width = usize.from(width)
-        let height = usize.from(height)
-        mut upright = Vec.new(heap)
-        upright.reserve(samples.len())
-        for y in 0..usize.from(down) {
-            for x in 0..usize.from(across) {
-                let (x:, y:) = if self.swaps { (x: y, y: x) } else { (x:, y:) }
-                let from_x = if self.turns_x { width - 1 - x } else { x }
-                let from_y = if self.turns_y { height - 1 - y } else { y }
-                let at = (from_y * width + from_x) * count
-                upright.push_all(&samples.as_slice()[at..at + count])
+        // The pixel that comes first, and how far the ones behind it and below it are, which may be before it.
+        let first_x = if self.turns_x { width - 1 } else { 0 }
+        let first_y = if self.turns_y { usize.from(height) - 1 } else { 0 }
+        let first = first_y * width + first_x
+        let of_x = if self.turns_x { !0_usize } else { 1 }
+        let of_y = if self.turns_y { 0_usize.wrapping_sub(width) } else { width }
+        let (behind:, below:) = if self.swaps {
+            (behind: of_y, below: of_x)
+        } else {
+            (behind: of_x, below: of_y)
+        }
+        mut upright = Vec.filled(heap, samples.len(), samples[0])
+        let into = upright.as_mut_slice()
+        for top in 0..(down + SIDE - 1) / SIDE {
+            for left in 0..(across + SIDE - 1) / SIDE {
+                let left = left * SIDE
+                let len = min(SIDE, across - left)
+                for y in top * SIDE..min((top + 1) * SIDE, down) {
+                    let to = y * across + left
+                    let row = &mut into[to * COUNT..(to + len) * COUNT]
+                    mut from = first
+                        .wrapping_add(y.wrapping_mul(below))
+                        .wrapping_add(left.wrapping_mul(behind))
+                    for x in 0..len {
+                        let pixel = &samples[from * COUNT..from * COUNT + COUNT]
+                        let to = &mut row[x * COUNT..x * COUNT + COUNT]
+                        for nth in 0..COUNT {
+                            to[nth] = pixel[nth]
+                        }
+                        from = from.wrapping_add(behind)
+                    }
+                }
             }
         }
         upright.move()
@@ -176,5 +223,36 @@ test "each orientation of Exif brings the picture upright" fn(heap: Heap) {
         let size = turn.size_of(*width, height)
         assert(size.width == 2)
         assert(size.height == 3)
+    }
+}
+
+test "a picture of more than a block is turned, whatever a pixel has" fn(heap: Heap) {
+    let width = SIDE + 1
+    let height = SIDE * 2 + 3
+    for count in 1..5_usize {
+        mut samples: Vec<u16> = Vec.new(heap)
+        for nth in 0..width * height * count {
+            samples.push(u16.from(nth))
+        }
+        for orientation in 1..9_u16 {
+            let turn = Turn.of(orientation)
+            let size = turn.size_of(u32.from(width), u32.from(height))
+            let copy = Vec.from_slice(heap, samples.as_slice())
+            let upright = turn.back(heap, copy.move(), u32.from(width), u32.from(height), count)
+            assert(upright.len() == samples.len())
+            for y in 0..usize.from(size.height) {
+                for x in 0..usize.from(size.width) {
+                    let (x: from_x, y: from_y) = if turn.swaps { (x: y, y: x) } else { (x:, y:) }
+                    let from_x = if turn.turns_x { width - 1 - from_x } else { from_x }
+                    let from_y = if turn.turns_y { height - 1 - from_y } else { from_y }
+                    for nth in 0..count {
+                        assert(
+                            usize.from(upright[(y * usize.from(size.width) + x) * count + nth]) ==
+                                (from_y * width + from_x) * count + nth,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

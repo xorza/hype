@@ -14,6 +14,7 @@ Packages kept beside the compiler, as the items the compiler finds in `core` and
 - **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any. `linked.hype` has none either, as the compiler names what is in it.
 - **An effect and its types are in one file and what asks the system for them in another**, `fs.hype` and `fs/system.hype`, so `platform` names the types of the first and is named by the second alone.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **A limit is stated in what it protects**: bytes that are held, bytes that are copied, or time in all, as `ReadLimits` of `image`. An input gets past one that counts something else by costing what is not counted.
 
 ## Its tests and scripts
 

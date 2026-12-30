@@ -66,6 +66,18 @@ impl Frame {
         blocks
     }
 
+    /// How many bytes are held at once until it is a picture: its samples and the frequencies of a progressive one, then the samples and the picture,
+    /// and then that one twice where it is turned.
+    pub fn bytes_held(self: &Self, is_turned: bool) -> usize {
+        mut samples = 0_usize
+        for part in &self.parts {
+            samples += part.blocks_across * part.blocks_down * 64
+        }
+        let known = if self.is_progressive { samples * 2 } else { 0 }
+        let picture = usize.from(self.width) * usize.from(self.height) * self.parts.len()
+        max(samples + max(known, picture), if is_turned { picture * 2 } else { 0 })
+    }
+
     pub fn make_room(self: &mut Self) {
         for part in &mut self.parts {
             let blocks = part.blocks_across * part.blocks_down

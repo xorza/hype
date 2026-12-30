@@ -1,10 +1,11 @@
 use core.marker.Copy
 
-/// What a file may ask for. The size that its head says is held against it, before room is made for the picture.
+/// What a file may ask for. It is held against what its head says, before room is made for the picture.
 @derive(Copy)
 export struct ReadLimits {
-    /// 268 million, which are 1 GiB as four bytes each.
-    export pixels_max: u64 = 268_435_456,
+    /// How many bytes may be held at once for the picture and all that it is made of on the way. A photo takes 4.5 a pixel, 6 where it is turned back, and
+    /// 9 at the most, so 2 GiB are room for one of 200 million pixels.
+    export bytes_max: usize = 2_147_483_648,
     /// How many times a JPEG may go over its picture, which a few bytes can ask for. Those of the usual programs do so 10 times.
     export scans_max: u32 = 100,
 }

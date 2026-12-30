@@ -39,17 +39,7 @@ bytes ── step ──> Err ── the test ends        bytes ── step ─�
 ```
 
 - **Each package that reads a format has a test `whatever comes`.** It turns bytes and lengths, cuts the input into pieces, goes on for some calls after an error,
-  and gives what was read to each writer. `compress` and `archive` have one, and their readers in pieces keep an error for good.
-
-## 1.2 A limit counts something other than the cost
-
-A limit exists at each place, and an input gets past it by costing what is not counted.
-
-| What is counted | What it costs | Then |
-|---|---|---|
-| the pixels of a picture | 268 M of them are said to be 1 GiB, and take 3.2 to 8.6 GB | `bytes_max` of all that `read` holds |
-
-**A limit is stated in what it protects**: bytes held, bytes copied, or time in all.
+  and gives what was read to each writer. `compress`, `archive` and `image` have one, and the readers in pieces keep an error for good.
 
 ## 1.3 An error is dropped where it was understood
 
@@ -364,15 +354,6 @@ surface of the GPU, whichever the program lets go of last.
 The batches up to 12 mend what is wrong and build the insides. They are part of batch 2 of [`simplify.md`](../proposals/simplify.md#order), before the language changes and after
 batch 1 of the [C compiler's review](bootstrap-c.md), whose rule on what outlives what holds for the library too. Each stands alone but for what it names. Those from 13 on change
 what a program names, and come with batch 9 of `simplify.md`. A test comes with each bug: the input is in the item.
-
-## Batch 5: `image`
-
-- [ ] **read** `jpeg/bits.hype:68`: a file of 271 KB with no data makes up more than 2^32 bits, and panics. Stop as soon as `is_past()` holds, asked once a row at the least, which also ends the work for a file cut short.
-- [ ] **read** `jpeg/file.hype:85`: a restart marker behind the last data is refused, where [Go](https://github.com/golang/go/blob/master/src/image/jpeg/reader.go) passes over it for encoders that write one.
-- [ ] **read** `png/header.hype:88`: a picture of 2^31 - 1 squared overflows under a limit near the largest number. **read** `png/writer.hype:20`: it writes sides that no PNG may have.
-- [ ] **open** `jpeg/code_maker.hype:23`: a code of 33 bits would pass the end of `counts`. Room for all lengths, or halve the counts.
-- [ ] `read_limits.hype`: `bytes_max` of all that `read` holds, from the head of the file (1.2). `jpeg.hype:18` lets go of its planes before the picture is turned.
-- [ ] `turn.hype:93`: a photo that lies on its side is turned a pixel at a time, down its columns. Time one with orientation 1 and 6; past a tenth more, go by blocks.
 
 ## Batch 6: `std` tasks, threads and signals
 

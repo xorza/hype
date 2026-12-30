@@ -8,8 +8,13 @@ Pictures read from the bytes of their files and written to them, in safe code. P
   - Refused: a field that says it, which who does not know of it shows a photo on its side by.
 - **Colors are told and not converted.** A conversion waits for a program that shows more than sRGB.
 - **A file that is broken or cut short is an error, and no part of a picture.** What PNG calls ancillary is passed over where it is wrong, as its third edition asks.
+- **A side has 2,147,483,647 pixels at the most**, which `Image.new` holds each picture to, so writing a PNG has no error.
+- **A picture is turned block by block**, as a row that takes a pixel of each row there is leaves the cache behind. Turning a photo of 12 million pixels takes 32 ms so, and took 51 on a high-end x86-64 laptop.
 - **What libpng, Go and browsers all let pass, passes here**: a color past the end of the palette is black, and data after the last row is not looked at.
-- **`ReadLimits` is checked against the size in the header, before room is made**, and so is whether so few packed bytes can give so much: Deflate makes 1,032 bytes of one at the most. A file of 100 bytes that says it is a gigabyte is `CutShort`.
+- **`ReadLimits` counts the bytes that are held at once**, for the picture and all that it is made of, before room is made. A count of pixels says little: one of a photo takes 4.5 bytes to 9, by its samples and how it is coded, and it is memory that a server has to protect.
+  - The usual limit is 2 GiB, as a photo of 200 million pixels that lies on its side takes 1.2 GB.
+  - Refused: the 512 MiB of Rust's [`image`](https://docs.rs/crate/image/0.25.1/source/src/io/mod.rs), which such a photo does not pass.
+- **Whether so few packed bytes can give so much is asked before room is made too**: Deflate makes 1,032 bytes of one at the most. A file of 100 bytes that says it is a gigabyte is `CutShort`.
 
 ## PNG
 
@@ -25,7 +30,7 @@ Pictures read from the bytes of their files and written to them, in safe code. P
   - Cost: speedups that change a bit are not taken.
 - **Baseline and progressive, of 8 bits, gray and color.** Four colors, 12 bits, arithmetic coding and the lossless kind are `Unsupported`, and so is a component that is a fraction as large as another, which no usual program writes.
 - **A progressive file that never sends the low bits is shown as it is.** libjpeg smooths [such ones](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdcoefct.c) between the blocks, which is the one place where the pixels differ.
-- **Bytes between the data and a marker, and after the end, are passed over**, as all others do: cameras leave them. Data that ends too early, a scan that says a bit twice and one with no tables are errors, where libjpeg warns and gives what it has.
+- **Bytes between the data and a marker, a restart behind the last data, and what comes after the end are passed over**, as [all others](https://github.com/golang/go/blob/master/src/image/jpeg/reader.go) do: cameras and encoders leave them. Data that ends too early, a scan that says a bit twice and one with no tables are errors, where libjpeg warns and gives what it has.
 - **How often a file goes over its picture is limited**, as [a small one can ask for much work](https://libjpeg-turbo.org/pmwiki/uploads/About/TwoIssueswiththeJPEGStandard.pdf). It is 100, as [`zune-jpeg`](https://github.com/etemesi254/zune-image/blob/dev/crates/zune-core/src/options/decoder.rs) has it.
 - **The colors are guessed as libjpeg does**: by JFIF, then by what Adobe's programs say, then by the components' names.
 - **What is written is what `cjpeg -baseline -optimize` writes with the same sampling, to the byte**: baseline, with codes made for the picture, which every program reads. A progressive file is [3 to 5% smaller](../../docs/research/2026-12-26-args-math-images-desktop.md#jpeg-measured), and is not written until somebody needs it.

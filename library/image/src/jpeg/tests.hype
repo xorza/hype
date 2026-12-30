@@ -5,12 +5,12 @@ use color.Color
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
-use image.Image
+use image.{Channels, Image, Samples}
 use image_error.{ImageError, Unsupported}
-use jpeg.read
+use jpeg.{read, write}
 use jpeg.suite.SUITE
 use read_limits.ReadLimits
-use suite.{Case, hold}
+use suite.{Case, ON_ITS_SIDE, change, hold}
 
 test "each picture is what libjpeg makes of it, to the bit" fn(heap: Heap) {
     hold(heap, SUITE, &read)
@@ -73,7 +73,7 @@ test "nothing that is wrong stops the program" fn(heap: Heap) {
             let was = file[at]
             for byte in &[0_u8, was ^ 1, was ^ 0x10, 0xff] {
                 file[at] = *byte
-                match read(heap, file.as_slice(), &ReadLimits(pixels_max: 10_000)) {
+                match read(heap, file.as_slice(), &ReadLimits(bytes_max: 100_000)) {
                     Ok(image) => assert(image.width() > 0),
                     Err(_) => (),
                 }
@@ -83,18 +83,101 @@ test "nothing that is wrong stops the program" fn(heap: Heap) {
     }
 }
 
+@cases(1_000)
+test "whatever comes is an error or a picture that can be written" fn(
+    heap: Heap,
+    pick: u8,
+    edits: Vec<u32>,
+) {
+    mut file = SUITE[usize.from(pick) % SUITE.len()].bytes(heap)
+    change(&mut file, edits.as_slice())
+    let first = read(heap, file.as_slice(), &ReadLimits(bytes_max: 1 << 20)) catch _ { return }
+    let written = write(heap, &first, 90) catch why { panic("${why}") }
+    let again = read(heap, written.as_slice(), &ReadLimits()) catch why { panic("${why}") }
+    assert(again.width() == first.width())
+    assert(again.height() == first.height())
+    assert(again.channels() == first.channels())
+}
+
+test "a scan with no data ends before its picture does" fn(heap: Heap) {
+    // Each block would take 16 + 15 bits 64 times, all of them 0: more than 2^32 in as many blocks as the file may ask for.
+    let code: Array<u8, 16> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    mut codes: Vec<u8> = Vec.new(heap)
+    for kind in &[0_u8, 0x10] {
+        codes.push(*kind)
+        codes.push_all(&code)
+        codes.push(15)
+    }
+    mut steps: Vec<u8> = Vec.filled(heap, 65, 1)
+    steps[0] = 0
+    let words: Vec<u8> = Vec.filled(heap, 65_000, 0)
+    let file = with_segments(
+        heap,
+        &[0xff, 0xd8, 0xff, 0xd9],
+        &[
+            (marker: 0xfe, data: words.as_slice()),
+            (marker: 0xfe, data: words.as_slice()),
+            (marker: 0xfe, data: words.as_slice()),
+            (marker: 0xfe, data: words.as_slice()),
+            (marker: 0xfe, data: words.as_slice()),
+            (marker: 0xdb, data: steps.as_slice()),
+            (marker: 0xc4, data: codes.as_slice()),
+            // 2,200 by 65,535 in gray.
+            (marker: 0xc0, data: &[8, 0x08, 0x98, 0xff, 0xff, 1, 1, 0x11, 0]),
+            (marker: 0xda, data: &[1, 1, 0, 0, 63, 0]),
+        ],
+    )
+    match read(heap, file.as_slice(), &ReadLimits()) {
+        Ok(_) => panic("it is read"),
+        Err(why) => assert(why is .Malformed(_)),
+    }
+}
+
 test "no room is made for what is too large, or cannot be there" fn(heap: Heap) {
-    // 17 by 11.
+    // 17 by 11, whose samples are 3 by 2 blocks of 64.
     mut file = case("gray").bytes(heap)
-    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 187)) is Ok(_))
-    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 186)) is Err(ImageError.TooLarge))
+    assert(read(heap, file.as_slice(), &ReadLimits(bytes_max: 571)) is Ok(_))
+    assert(read(heap, file.as_slice(), &ReadLimits(bytes_max: 570)) is Err(ImageError.TooLarge))
     let size = place(file.as_slice(), 0xc0) + 5
     file[size] = 0x30
     file[size + 2] = 0x30
     assert(read(heap, file.as_slice(), &ReadLimits()) is Err(ImageError.CutShort))
+    // 160 by 160 with half as many colors each way: 38,400 samples, and 76,800 of the picture, which is there twice where it is turned.
+    let whole = Image.new(
+        160,
+        160,
+        Channels.Rgb,
+        Samples.Bits8(Vec.filled(heap, 160 * 160 * 3, 7_u8)),
+    )
+    let upright = write(heap, &whole, 50) catch why { panic("${why}") }
+    mut exif: Vec<u8> = Vec.from_slice(heap, "Exif\0\0".as_bytes())
+    exif.push_all(ON_ITS_SIDE)
+    let exif = [(marker: 0xe1_u8, data: exif.as_slice())]
+    let before = with_segments(heap, upright.as_slice(), &exif)
+    // Where the scan ends.
+    let end = upright.len() - 2
+    mut behind: Vec<u8> = Vec.from_slice(heap, &upright.as_slice()[..end])
+    behind.push_all(&with_segments(heap, &upright.as_slice()[end - 2..], &exif).as_slice()[2..])
+    for (file:, bytes:) in &[
+        (file: &upright, bytes: 115_200_usize),
+        (file: &before, bytes: 153_600),
+        (file: &behind, bytes: 153_600),
+    ] {
+        assert(read(heap, file.as_slice(), &ReadLimits(bytes_max: *bytes)) is Ok(_))
+        assert(
+            read(heap, file.as_slice(), &ReadLimits(bytes_max: *bytes - 1)) is
+                Err(ImageError.TooLarge),
+        )
+    }
     // Six of a gray picture, as `cjpeg` has them.
     let progressive = case("gray progressive").bytes(heap)
     assert(read(heap, progressive.as_slice(), &ReadLimits(scans_max: 6)) is Ok(_))
+    // The samples of 5 by 3 blocks, and two bytes of each while they are not made.
+    assert(read(heap, progressive.as_slice(), &ReadLimits(bytes_max: 2_880)) is Ok(_))
+    assert(
+        read(heap, progressive.as_slice(), &ReadLimits(bytes_max: 2_879)) is
+            Err(ImageError.TooLarge),
+    )
     assert(
         read(heap, progressive.as_slice(), &ReadLimits(scans_max: 5)) is Err(ImageError.TooLarge),
     )
@@ -188,7 +271,8 @@ test "what others let pass passes here" fn(heap: Heap) {
     mut filled: Vec<u8> = Vec.from_slice(heap, &made.as_slice()[..2])
     filled.push_all(&[0xff, 0xff])
     filled.push_all(&made.as_slice()[2..end])
-    filled.push_all(&[0, 7, 0xff, 0, 0xff, 0xff])
+    // A restart behind the last data too.
+    filled.push_all(&[0, 7, 0xff, 0, 0xff, 0xff, 0xff, 0xd3])
     filled.push_all(&made.as_slice()[end..])
     let found = read(heap, filled.as_slice(), &ReadLimits()) catch error { panic("${error}") }
     assert(bytes_of(&found) == bytes_of(&whole))

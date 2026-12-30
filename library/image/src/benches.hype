@@ -1,0 +1,79 @@
+//! How long the picture of a camera takes, 12 million pixels in color, as it is held upright and on its side.
+@when(bench) module
+
+use compress.effort.Effort
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
+use image.{Channels, Image, Samples}
+use jpeg
+use png
+use png.chunk.put_chunk
+use read_limits.ReadLimits
+use std.bench.Bench
+
+comptime WIDTH = 4_000_usize
+comptime HEIGHT = 3_000_usize
+
+/// What Exif says of one whose top is at the right.
+comptime ON_ITS_SIDE: Array<u8, 22> = [
+    0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0,
+]
+
+/// Slopes with some grain, as of a sky and what is before it.
+fn photo(heap: Heap) -> Image {
+    mut samples: Vec<u8> = Vec.new(heap)
+    samples.reserve(WIDTH * HEIGHT * 3)
+    mut seed = 1_u32
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345)
+            let grain = usize.from(seed >> 28)
+            for color in 0..3_usize {
+                samples.push(u8.wrapping_from((x + y * color) / 16 + grain))
+            }
+        }
+    }
+    Image.new(u32.from(WIDTH), u32.from(HEIGHT), Channels.Rgb, Samples.Bits8(samples.move()))
+}
+
+fn read_jpeg(heap: Heap, bench: Bench, is_on_its_side: bool) {
+    let file = jpeg.write(heap, &photo(heap), 85) catch _ { panic("a JPEG has it") }
+    mut turned: Vec<u8> = Vec.from_slice(heap, &file.as_slice()[..2])
+    if is_on_its_side {
+        turned.push_all(&[0xff, 0xe1, 0, 2 + 6 + 22])
+        turned.push_all("Exif\0\0".as_bytes())
+        turned.push_all(ON_ITS_SIDE.as_slice())
+    }
+    turned.push_all(&file.as_slice()[2..])
+    bench.run(|| jpeg.read(heap, turned.as_slice(), &ReadLimits()) catch _ {
+        panic("it was written")
+    })
+}
+
+bench "a JPEG is read" fn(heap: Heap, bench: Bench) {
+    read_jpeg(heap, bench.move(), false)
+}
+
+bench "a JPEG on its side is read" fn(heap: Heap, bench: Bench) {
+    read_jpeg(heap, bench.move(), true)
+}
+
+fn read_png(heap: Heap, bench: Bench, is_on_its_side: bool) {
+    mut file = png.write(heap, &photo(heap), Effort.Fast)
+    if is_on_its_side {
+        // Before the end, of 12 bytes.
+        file.truncate(file.len() - 12)
+        put_chunk(&mut file, "eXIf", ON_ITS_SIDE.as_slice())
+        put_chunk(&mut file, "IEND", &[])
+    }
+    bench.run(|| png.read(heap, file.as_slice(), &ReadLimits()) catch _ { panic("it was written") })
+}
+
+bench "a PNG is read" fn(heap: Heap, bench: Bench) {
+    read_png(heap, bench.move(), false)
+}
+
+bench "a PNG on its side is read" fn(heap: Heap, bench: Bench) {
+    read_png(heap, bench.move(), true)
+}

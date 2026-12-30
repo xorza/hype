@@ -213,7 +213,7 @@ fn blocks_of(
 
 /// Those of the first frequencies and of the others, of brightness and then of the differences.
 fn codes_of(heap: Heap, blocks: &Blocks, tables: usize) -> Vec<MadeCodes> {
-    mut times: Array<Array<u32, 256>, 4> = Array.filled(Array.filled(0))
+    mut times: Array<Array<u64, 256>, 4> = Array.filled(Array.filled(0))
     blocks.each_symbol(
         &mut |table: usize, symbol: u8, _bits: u32| times[table][usize.from(symbol)] += 1,
     )

@@ -1,6 +1,7 @@
 use color.{Cicp, Color}
 use compress.deflate.Format
 use core.alloc.Heap
+use core.cmp.max
 use core.iter.Iterator
 use core.vec.Vec
 use image_error.{ImageError, Unsupported}
@@ -46,9 +47,6 @@ impl Parts {
             fail ImageError.Malformed(first.at)
         }
         let header = Header.of(first.data) else { fail ImageError.Malformed(first.at) }
-        if u64.from(header.width) * u64.from(header.height) > limits.pixels_max {
-            fail ImageError.TooLarge
-        }
         mut parts = Parts(
             layout: Layout.new(header),
             color: Color.Unsaid,
@@ -104,6 +102,13 @@ impl Parts {
         }
         if header.kind == Kind.Palette && parts.layout.palette.count == 0 {
             fail ImageError.Malformed(parts.data[0].at)
+        }
+        // Beside the picture there are four rows at the most, and one that is turned is there twice. What is within the limit has a `raw_len` too, as so
+        // many rows are more than all filters.
+        let height = usize.from(header.height)
+        let rows = if parts.turn == UPRIGHT { height + 4 } else { max(height * 2, height + 4) }
+        if rows > limits.bytes_max / (usize.from(header.width) * parts.layout.pixel_len()) {
+            fail ImageError.TooLarge
         }
         // No room is made for what so few bytes cannot give.
         if header.raw_len() / GROWTH_MAX > packed_len {

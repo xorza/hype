@@ -14,14 +14,16 @@ use read_limits.ReadLimits
 
 /// The picture of a file, gray or in color. Its samples are those that libjpeg-turbo gives by its defaults, to the bit. One that Exif says was turned is turned back.
 export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<Image, ImageError> {
-    let file = File.read(heap, bytes, limits)?
-    let frame = &file.frame
+    let File(frame:, is_rgb:, turn:, color:) = File.read(heap, bytes, limits)?
     let channels = if frame.parts.len() == 1 { Channels.Gray } else { Channels.Rgb }
-    let samples = samples_of(heap, frame, file.is_rgb)
-    let (width:, height:) = file.turn.size_of(frame.width, frame.height)
-    let upright = file.turn.back(heap, samples.move(), frame.width, frame.height, channels.count())
+    let samples = samples_of(heap, &frame, is_rgb)
+    let Frame(width:, height:, parts:, ..) = frame.move()
+    // They are let go of before the picture is there twice.
+    parts.drop()
+    let upright = turn.back(heap, samples.move(), width, height, channels.count())
+    let (width:, height:) = turn.size_of(width, height)
     mut image = Image.new(width, height, channels, Samples.Bits8(upright.move()))
-    image.color = file.color.move()
+    image.color = color.move()
     image.move()
 }
 

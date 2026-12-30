@@ -1,5 +1,6 @@
 //! What the bits of a scan say of its blocks.
 
+use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
@@ -98,8 +99,12 @@ pub fn read_scan(
                 }
             }
         }
+        // One that ends too early asks for no more work than a row.
+        if state.bits.is_past() {
+            return None
+        }
     }
-    if state.bits.is_past() { None } else { Some(state.bits.marker()) }
+    Some(state.bits.marker())
 }
 
 impl State {
@@ -291,8 +296,8 @@ impl State {
     }
 }
 
-/// Makes the samples of a progressive picture, once all of its scans are read. None where a component had none.
-pub fn finish(frame: &mut Frame) -> Option<()> {
+/// Makes the samples of a progressive picture, once all of its scans are read, and lets go of what they are made of. None where a component had none.
+pub fn finish(heap: Heap, frame: &mut Frame) -> Option<()> {
     for part in &mut frame.parts {
         let steps = part.steps.as_ref()?
         let stride = part.blocks_across * 8
@@ -309,6 +314,7 @@ pub fn finish(frame: &mut Frame) -> Option<()> {
                 )
             }
         }
+        part.known = Vec.new(heap)
     }
     Some(())
 }
