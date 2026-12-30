@@ -9,6 +9,7 @@ one the system holds the edge of a window for a real pointer alone, and that is 
 import faulthandler
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +31,10 @@ class Program(Spoken):
         # What is asked of an object that is gone ends the program, and is not asked of what is in its place.
         with_hand = {**os.environ, "DYLD_INSERT_LIBRARIES": str(hand), "NSZombieEnabled": "YES"} | ({"HAND_TICKS": "1"} if has_ticks else {})
         super().__init__(*command, stdin=subprocess.PIPE, env=with_hand)
+
+    def of_system(self, told):
+        # What an object that is gone becomes is a class of its own, which two threads may make at once.
+        return re.match(r"objc\[\d+\]: Class _NSZombie_\w+ is implemented in both ", told) is not None
 
     # The system says so of its own accord too, as a menu bar goes away or comes back, and to a program that starts just then.
     def line(self, but=(), wanted=None):

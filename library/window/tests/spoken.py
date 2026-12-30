@@ -39,7 +39,13 @@ class Spoken:
 
     def read(self):
         for line in self.process.stdout:
-            self.lines.put(line.decode().rstrip("\r\n"))
+            told = line.decode().rstrip("\r\n")
+            if not self.of_system(told):
+                self.lines.put(told)
+
+    def of_system(self, told):
+        """Whether the system wrote `told` among the program's own lines, and it says nothing of the program."""
+        return False
 
     def rest(self):
         said = []
