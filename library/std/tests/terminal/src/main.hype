@@ -31,7 +31,7 @@ comptime WHILE: Duration = Duration(ns: 100_000_000)
 
 async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let file = File.open{Fs}(asked.file.as_str(), OpenMode.Append)?
     defer file.close{Fs}()
@@ -91,7 +91,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
 }
 
 async fn late{Screens}(screen: &mut Screen) -> Result<Event, TimedOut> {
-    screen.next{Screens}().await() catch _ { fail TimedOut() }
+    Ok(screen.next{Screens}().await() catch _ { fail TimedOut() })
 }
 
 /// At once, as the program may end at any time.

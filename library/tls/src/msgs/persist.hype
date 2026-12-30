@@ -152,11 +152,13 @@ impl Codec for ServerSessionValue {
             client_cert_chain = Some(CertificateChain.read(r)?)
         }
         r.expect_empty()?
-        ServerSessionValue(
-            sni: sni.move(),
-            cipher_suite:,
-            master_secret: master_secret.move(),
-            client_cert_chain: client_cert_chain.move(),
+        Ok(
+            ServerSessionValue(
+                sni: sni.move(),
+                cipher_suite:,
+                master_secret: master_secret.move(),
+                client_cert_chain: client_cert_chain.move(),
+            ),
         )
     }
 }

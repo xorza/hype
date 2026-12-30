@@ -38,13 +38,13 @@ test "returns a status" fn() -> u8 { 0 }
 
 test "returns a number" fn() -> i32 { 0 }
 
-test "returns a status or an error" fn() -> Result<u8, Hidden> { 0 }
+test "returns a status or an error" fn() -> Result<u8, Hidden> { Ok(0) }
 
 test "has no default" fn{Clock}() { }
 
 test "has a dyn" fn{dyn Clock}() { }
 
-test "hides its error" fn() -> Result<(), Hidden> { }
+test "hides its error" fn() -> Result<(), Hidden> { Ok(()) }
 
 @off(false)
 test "unknown marker" { }

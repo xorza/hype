@@ -57,6 +57,7 @@ impl Gpu for SystemGpu {
             panic("the commands draw to a frame, whose `present` submits them")
         }
         commands.submit(&FrameSync())?.drop()
+        Ok(())
     }
 
     fn wait(self: &Self, device: &Device) -> Result<(), GpuError> {

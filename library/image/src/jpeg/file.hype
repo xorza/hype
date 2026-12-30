@@ -163,6 +163,7 @@ impl Reader {
         if !is_right {
             fail ImageError.Malformed(start)
         }
+        Ok(())
     }
 
     /// Takes tables of codes, by B.2.4.2.
@@ -271,6 +272,7 @@ impl Reader {
         }
         frame.make_room()
         self.frame = Some(frame.move())
+        Ok(())
     }
 
     /// Holds what the picture takes against the limit, by what is known of how it is turned.
@@ -324,13 +326,13 @@ impl Reader {
                 component.missing[nth] = u8.from(scan.after)
             }
         }
-        read_scan(frame, &scan, &self.tables, self.bytes, at) else {
+        Ok(read_scan(frame, &scan, &self.tables, self.bytes, at) else {
             fail if is_open(self.bytes, at) {
                 ImageError.CutShort
             } else {
                 ImageError.Malformed(start)
             }
-        }
+        })
     }
 
     fn end(self: &mut Self, start: usize) -> Result<File, ImageError> {
@@ -349,14 +351,16 @@ impl Reader {
             frame.parts[0].id == 0x52 &&
             frame.parts[1].id == 0x47 &&
             frame.parts[2].id == 0x42
-        File(
-            is_rgb: !self.is_jfif && match self.adobe {
-                Some(colors) => colors == 0,
-                None => is_named_rgb,
-            },
-            frame: frame.move(),
-            turn: self.turn,
-            color: self.color(),
+        Ok(
+            File(
+                is_rgb: !self.is_jfif && match self.adobe {
+                    Some(colors) => colors == 0,
+                    None => is_named_rgb,
+                },
+                frame: frame.move(),
+                turn: self.turn,
+                color: self.color(),
+            ),
         )
     }
 }

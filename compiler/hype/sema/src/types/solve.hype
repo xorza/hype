@@ -127,7 +127,7 @@ pub fn solve_asked(program: &mut Program, asked: StatedBound, env: Run) -> Resul
             chain: Vec.new(program.heap),
             why: UnmetWhy.States(other),
         ),
-        None => source,
+        None => Ok(source),
     }
 }
 
@@ -169,18 +169,18 @@ fn solve_at(
             )
             holds_asked(program, asked, depth + 1, search)?
         }
-        return Source.Builtin
+        return Ok(Source.Builtin)
     }
     match program.types[self_arg(program, goal)] {
         .Dyn(dyn_ty) => {
             if dyn_traits(program, dyn_ty).contains(&goal) {
-                return Source.Dyn(dyn_ty)
+                return Ok(Source.Dyn(dyn_ty))
             }
         },
         _ => { },
     }
     if env_holds(program, goal, &search.env) {
-        return Source.Bound
+        return Ok(Source.Bound)
     }
     solve_impl(program, goal, depth, search)
 }
@@ -351,12 +351,12 @@ fn solve_thread(
         },
         .Dyn(dyn_ty) => if dyn_ty.threads.has(which) ||
                 dyn_traits(program, dyn_ty).contains(&goal) {
-            return Source.Dyn(dyn_ty)
+            return Ok(Source.Dyn(dyn_ty))
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },
         .Param(..) | .Assoc(..) => if env_holds(program, goal, &search.env) {
-            return Source.Bound
+            return Ok(Source.Bound)
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
         },

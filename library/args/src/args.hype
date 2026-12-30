@@ -31,7 +31,7 @@ export trait Args {
     fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result<Self, Stop> {
         let shape = Self.shape(heap)
         let line = Line.read(heap, page, about, &shape, args)?
-        Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) }
+        Ok(Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) })
     }
 
     /// The library's own: what a line may hold.
@@ -90,7 +90,7 @@ export trait Args {
 /// The arguments after the program's name.
 pub fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
     match Env.args() {
-        Ok(args) => if args.is_empty() { args } else { &args[1..] },
+        Ok(args) => if args.is_empty() { Ok(args) } else { Ok(&args[1..]) },
         Err(error) => fail Stop.Wrong(
             error: UsageError.NotUtf8(error.index),
             command: String.from(heap, about.name),
@@ -126,7 +126,7 @@ fn shown<T: Value>(heap: Heap, default: &T) -> Option<String> {
     }
     mut text = String.new(heap)
     default.write(&mut Writer.new(|part| text.append(part)))
-    text
+    Some(text.move())
 }
 
 /// Where the reading of a struct is in its parts.

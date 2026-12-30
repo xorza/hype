@@ -37,5 +37,5 @@ pub fn emit_certificate_verify{Random}(
     let sig = key.sign(heap, scheme, message.as_slice()) else { fail Error.SigningFailed }
     let verify = DigitallySignedStruct.new(scheme, sig.move())
     flight.add(transcript, &HandshakePayload.CertificateVerify(verify.move()))
-    return ()
+    return Ok(())
 }

@@ -20,5 +20,5 @@ src/main.hype:21:17: note: this field
 struct Holder { text: Text }
                 ^^^^
 src/main.hype:23:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
-test "gives an error" fn() -> Result<(), Text> { }
+test "gives an error" fn() -> Result<(), Text> { Ok(()) }
       ^^^^^^^^^^^^^^

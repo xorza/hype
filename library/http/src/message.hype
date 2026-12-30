@@ -131,11 +131,11 @@ pub fn length_said(headers: &Headers) -> Result<Option<u64>, Malformed> {
 
 /// Whether the client wants to be told that its body is read, before it sends that.
 pub fn expects(headers: &Headers) -> Result<bool, Malformed> {
-    let expected = headers.get("expect") else { return false }
+    let expected = headers.get("expect") else { return Ok(false) }
     if !expected.eq_ignoring_ascii_case("100-continue") {
         fail Malformed.UnknownExpectation
     }
-    true
+    Ok(true)
 }
 
 /// Whom a request is for, as what stands before its headers names it or they do, which say one thing: `None` where neither does.
@@ -158,7 +158,7 @@ pub fn host_of(
     if !is_host(host) {
         fail Malformed.BadHost
     }
-    Some(host)
+    Ok(Some(host))
 }
 
 /// Whether a text names a machine, with a port or without, or is empty, as that of a request that has no machine is.

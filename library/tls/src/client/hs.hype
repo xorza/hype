@@ -78,7 +78,7 @@ impl ClientState {
             .ExpectFinished(state) => state.move().handle(common, &m)?,
             .AwaitVerdict(_) | .ExpectTraffic(..) | .Tls12(_) | .Failed => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     /// The certificate that waits for a verdict, before which no message is handled.
@@ -102,7 +102,7 @@ impl ClientState {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     /// What there is once both sides agreed on keys.
@@ -150,13 +150,13 @@ impl ClientSessionValue {
             if session.common.has_expired(now_s) {
                 return None
             }
-            return ClientSessionValue.Tls13(session.move())
+            return Some(ClientSessionValue.Tls13(session.move()))
         }
         let session = config.sessions.tls12_session(heap, server_name)?
         if session.common.has_expired(now_s) {
             return None
         }
-        ClientSessionValue.Tls12(session.move())
+        Some(ClientSessionValue.Tls12(session.move()))
     }
 }
 
@@ -365,11 +365,11 @@ pub fn process_alpn_protocol(
     common: &mut CommonState,
     selected: Option<&ProtocolName>,
 ) -> Result<(), Error> {
-    let selected = selected else { return () }
+    let selected = selected else { return Ok(()) }
     for offered in &common.offered_protocols {
         if offered.bytes == selected.bytes {
             common.alpn_protocol = Some(selected.clone(common.heap))
-            return ()
+            return Ok(())
         }
     }
     fail common.send_fatal_alert(
@@ -499,7 +499,7 @@ impl ExpectServerHello {
                     transcript.move(),
                     input.move(),
                 )?
-                ClientState.Tls12(state.move())
+                Ok(ClientState.Tls12(state.move()))
             },
         }
     }
@@ -614,13 +614,15 @@ impl ExpectServerHello {
             None => key_shares.move(),
         }
 
-        emit_client_hello_for_retry(
-            transcript_buffer.move(),
-            Some(hrr),
-            key_shares.move(),
-            next_suite,
-            input.move(),
-            common,
+        Ok(
+            emit_client_hello_for_retry(
+                transcript_buffer.move(),
+                Some(hrr),
+                key_shares.move(),
+                next_suite,
+                input.move(),
+                common,
+            ),
         )
     }
 }

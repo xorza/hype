@@ -70,6 +70,6 @@ impl Places {
         let place = u32.from(self.samplers.len())
         self.samplers.push(Sampler(options: *options, handle:))
         unsafe { driver.show_sampler(place, handle) }
-        place
+        Ok(place)
     }
 }

@@ -146,6 +146,7 @@ test "a file that another program holds for a moment is moved and removed" fn{Fs
         }
         assert(done == Ok(()))
     }
+    Ok(())
 }
 
 test "an open file says that it is gone" fn{Fs}(heap: Heap) -> Result<(), IoError> {

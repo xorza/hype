@@ -65,6 +65,7 @@ local fn intrinsic(
         fail reported
     }
     resolver.program.intrinsics.insert(def, Ok(intrinsic))
+    Ok(())
 }
 
 /// Whether the library has beside `intrinsic`, declared as its shape says, what no shape states.

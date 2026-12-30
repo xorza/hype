@@ -427,6 +427,7 @@ fn write_with_gaps(to: i32) -> Result<(), IoError> {
         windows.write(to, "a".as_bytes())?.drop()
         windows.write(to, &[])?.drop()
     }
+    Ok(())
 }
 
 test "a write of nothing is not the end of what a child writes" fn{
@@ -446,4 +447,5 @@ test "a write of nothing is not the end of what a child writes" fn{
         assert(read_pipe(pipe.from, &mut into)? == 0)
         windows.close(pipe.from)
     }
+    Ok(())
 }

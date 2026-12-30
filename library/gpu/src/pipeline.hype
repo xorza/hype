@@ -147,7 +147,7 @@ impl DrawPipeline {
             )
         }
         let handle = unsafe { device.driver.new_draw_pipeline(&options, &formats)? }
-        DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:)
+        Ok(DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:))
     }
 }
 

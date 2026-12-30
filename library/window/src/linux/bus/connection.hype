@@ -117,6 +117,7 @@ impl Connection {
             self.given = end + 1
             self.forget_given()
         }
+        Ok(())
     }
 
     fn forget_given(self: &mut Self) {
@@ -146,5 +147,6 @@ impl Connection {
             self.out.clear()
             self.sent = 0
         }
+        Ok(())
     }
 }

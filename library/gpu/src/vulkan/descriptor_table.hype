@@ -51,7 +51,7 @@ impl DescriptorTable {
             set: VkDescriptorSet(),
         )
         match unsafe { table.fill(calls) } {
-            Ok(_) => table,
+            Ok(_) => Ok(table),
             Err(error) => {
                 unsafe { table.end(calls) }
                 fail error

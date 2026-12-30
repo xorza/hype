@@ -130,7 +130,7 @@ impl Way {
     pub async fn left(self: Self) -> Result<Option<u64>, HttpError> {
         match self {
             .One(http) => http.left().await(),
-            .Two(http:, place:) => http.left(place),
+            .Two(http:, place:) => Ok(http.left(place)),
         }
     }
 
@@ -138,7 +138,7 @@ impl Way {
     pub async fn trailers(self: Self, heap: Heap) -> Result<Headers, HttpError> {
         match self {
             .One(http) => http.trailers(heap).await(),
-            .Two(http:, place:) => http.trailers(place),
+            .Two(http:, place:) => Ok(http.trailers(place)),
         }
     }
 

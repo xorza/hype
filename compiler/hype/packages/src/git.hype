@@ -167,9 +167,9 @@ impl Git {
         let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", revision.as_str()])?
         let id = Str.from_bytes(given.as_slice()) else ""
-        CommitId.new(id.trim()) else {
+        Ok(CommitId.new(id.trim()) else {
             fail ReleaseError.Git(String.from(self.heap, "`git rev-parse` prints no commit"))
-        }
+        })
     }
 
     /// Whether `commit` of a repository has `other` in its history, by way of a new repository at
@@ -198,6 +198,7 @@ impl Git {
 
     fn make{Processes}(self: &Self, scratch: &Str) -> Result<(), ReleaseError> {
         self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
+        Ok(())
     }
 
     /// The versions that a repository has a tag of, in no order: any other tag is passed over.
@@ -283,6 +284,7 @@ impl Git {
         args.push(repository.as_str())
         args.push_all(ALL)
         self.asked(scratch, args.as_slice())?.drop()
+        Ok(())
     }
 
     /// Reads the files `listed`.

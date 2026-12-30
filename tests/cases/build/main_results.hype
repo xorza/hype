@@ -12,7 +12,7 @@ Package(
 // status, and a `Result` of one.
 struct Silent {}
 
-fn main() -> Result<(), Silent> { }
+fn main() -> Result<(), Silent> { Ok(()) }
 //- kept/package.hon
 Package(
     name: "corpus.kept",
@@ -21,7 +21,7 @@ Package(
 @must_close
 struct Lock {}
 
-fn main() -> Result<u8, Lock> { 0 }
+fn main() -> Result<u8, Lock> { Ok(0) }
 //- number/package.hon
 Package(name: "corpus.number")
 //- number/src/main.hype
@@ -31,4 +31,4 @@ Package(
     name: "corpus.result",
 )
 //- result/src/main.hype
-fn main() -> Result<i32, i32> { 0 }
+fn main() -> Result<i32, i32> { Ok(0) }

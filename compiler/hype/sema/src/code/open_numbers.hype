@@ -294,7 +294,7 @@ impl Open {
                 break
             }
             if is_one(hir.tables.exprs[*expr]) {
-                return *expr
+                return Some(*expr)
             }
         }
         None

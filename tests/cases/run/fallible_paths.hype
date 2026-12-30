@@ -12,26 +12,26 @@ impl From<u8> for Failure {
 }
 
 fn converted(n: u8) -> Result<u8, Failure> {
-    parse(n)? + 1
+    Ok(parse(n)? + 1)
 }
 
 fn pick(n: u8) -> Option<u8> {
-    if n == 0 { None } else { n }
+    if n == 0 { None } else { Some(n) }
 }
 
 fn add(n: u8) -> Option<u8> {
-    pick(n)? + 1
+    Some(pick(n)? + 1)
 }
 
 fn parse(n: u8) -> Result<u8, u8> {
     if n == 0 {
         fail 11
     }
-    n
+    Ok(n)
 }
 
 fn twice(n: u8) -> Result<u8, u8> {
-    parse(n)? * 2
+    Ok(parse(n)? * 2)
 }
 
 fn read(calls: &mut u8) -> u8 {
@@ -50,20 +50,21 @@ fn total(n: u8) -> Result<Option<u32>, u8> {
         }
         Ok(u32.from(n) * 3)
     })?
-    Some(x)
+    Ok(Some(x))
 }
 
 fn wrapped(n: u8) -> Result<Option<u32>, u8> {
     if n == 0 {
-        return None
+        return Ok(None)
     }
-    Some(u32.from(n))
+    Ok(Some(u32.from(n)))
 }
 
 fn ok(stop: bool) -> Result<(), u8> {
     if stop {
-        return ()
+        return Ok(())
     }
+    Ok(())
 }
 
 fn away<T>(read: fn() -> T) -> T {

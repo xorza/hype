@@ -682,7 +682,7 @@ impl Check {
             if self.nodes[node].rows.iter().any(|row| before.holds(*row)) {
                 return Ok(None)
             }
-            return Some(Vec.new(self.heap))
+            return Ok(Some(Vec.new(self.heap)))
         }
         let Flat(ty:, kind:) = self.flats[pattern[0]]
         let rest = &pattern[1..]

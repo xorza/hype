@@ -80,7 +80,7 @@ impl Stages for Frames {
         loop {
             match self.phase {
                 .Magic => {
-                    let magic = self.held.number(input, read, 4) else { return Stop.MoreInput }
+                    let magic = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
                     let magic = u32.wrapping_from(magic)
                     self.phase = if magic == MAGIC {
                         Phase.HeadStart
@@ -91,7 +91,7 @@ impl Stages for Frames {
                     }
                 },
                 .SkippedHead => {
-                    let len = self.held.number(input, read, 4) else { return Stop.MoreInput }
+                    let len = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
                     self.phase = Phase.Skipped(len)
                 },
                 .Skipped(left) => {
@@ -99,19 +99,19 @@ impl Stages for Frames {
                     *read += usize.from(len)
                     self.phase = Phase.Skipped(left - len)
                     if left > len {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.phase = Phase.End
                 },
                 .HeadStart => {
                     if *read == input.len() {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.phase = Phase.Head(head_len(input[*read]))
                 },
                 .Head(len) => {
                     if !self.held.hold(input, read, len) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.set_frame(place)?
                     self.phase = Phase.BlockHead
@@ -119,9 +119,9 @@ impl Stages for Frames {
                 .BlockHead => {
                     // Asked for before the head is read, so that a block begins where all of it may stand.
                     if room.len() - place.at < self.room_min() {
-                        return Stop.MoreRoom
+                        return Ok(Stop.MoreRoom)
                     }
-                    let head = self.held.number(input, read, 3) else { return Stop.MoreInput }
+                    let head = self.held.number(input, read, 3) else { return Ok(Stop.MoreInput) }
                     let is_last = head & 1 == 1
                     let len = usize.from(head >> 3)
                     if len > self.frame.block_max {
@@ -142,13 +142,13 @@ impl Stages for Frames {
                     self.give(room, place, place.moved(to))
                     self.phase = Phase.Stored(left: left - len, is_last:)
                     if len < left {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.end_block(is_last, place)?
                 },
                 .Same(count:, is_last:) => {
                     if *read == input.len() {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let to = place.at + count
                     for byte in room[place.at..to].iter_mut() {
@@ -160,7 +160,7 @@ impl Stages for Frames {
                 },
                 .Packed(len:, is_last:) => {
                     if !self.held.hold(input, read, len) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let bytes = self.held.padded(len)
                     let next = self.memory.read(bytes, self.frame.block_max, room, *place) else {
@@ -170,13 +170,13 @@ impl Stages for Frames {
                     self.end_block(is_last, place)?
                 },
                 .Sum => {
-                    let sum = self.held.number(input, read, 4) else { return Stop.MoreInput }
+                    let sum = self.held.number(input, read, 4) else { return Ok(Stop.MoreInput) }
                     if sum != self.sum.get() & 0xffff_ffff {
                         fail UnpackError.WrongChecksum
                     }
                     self.phase = Phase.End
                 },
-                .End => return Stop.End,
+                .End => return Ok(Stop.End),
             }
         }
     }

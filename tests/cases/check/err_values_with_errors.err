@@ -478,9 +478,9 @@ fn h() { let x: Option<bool> = 256_u8 }
 src/numbers.hype:9:32: error: this number does not fit `u8`
 fn h() { let x: Option<bool> = 256_u8 }
                                ^^^^^^
-src/numbers.hype:10:24: error: this number does not fit `u8`
-fn i() -> Option<u8> { 256 }
-                       ^^^
+src/numbers.hype:10:29: error: this number does not fit `u8`
+fn i() -> Option<u8> { Some(256) }
+                            ^^^
 src/numbers.hype:11:26: error: expected `Option<bool>`, found `u8`
 fn j() -> Option<bool> { 256_u8 }
                          ^^^^^^

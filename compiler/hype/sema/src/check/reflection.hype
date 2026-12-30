@@ -370,7 +370,7 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Re
     match checker.body.hir.exprs[value] {
         .Literal(value) => {
             match checker.names.program.types.values[value] {
-                .Text(symbol) => { return FieldName(symbol:, at:, is_written: false) },
+                .Text(symbol) => { return Ok(FieldName(symbol:, at:, is_written: false)) },
                 _ => { },
             }
         },

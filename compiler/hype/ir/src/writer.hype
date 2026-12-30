@@ -738,7 +738,7 @@ fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64
     let twice = op.eval_int(ty, right, number)?
     let itself = op.eval_int(ty, given, given)?
     let back = BinOp.SubWrapping.eval_int(ty, right, given)?
-    [left, right, twice, itself, back, op.eval_int(ty, number, number)?]
+    Ok([left, right, twice, itself, back, op.eval_int(ty, number, number)?])
 }
 
 /// An operator, and before it the check of what is needed for it.

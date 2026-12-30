@@ -43,7 +43,7 @@ comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells wha
 
 fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
@@ -207,7 +207,7 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
         ran
     })
     ran?
-    0
+    Ok(0)
 }
 
 /// Says what the pointer did, with the keys that are held if any is.

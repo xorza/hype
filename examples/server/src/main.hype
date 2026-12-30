@@ -55,7 +55,7 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
     heap: Heap,
 ) -> Result<u8, StartError> {
     let server = Server.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let address = Address.local(server.port)
     let signals = Signals.listen()
@@ -78,7 +78,7 @@ async fn main{Clock, Env, Net, Out, Random, Signals, Tasks, Terminal}(
         }
         Log.info("ended", (requests: count.load()))
     }
-    0
+    Ok(0)
 }
 
 async fn answer{Clock, Log, Net, Random, Tasks}(heap: Heap, request: Request, number: u64) {
@@ -113,5 +113,5 @@ fn page{Log}(path: &Str) -> Option<&Str> {
         },
     }
     Log.debug("a page is found", (bytes: text.len()))
-    text
+    Some(text)
 }

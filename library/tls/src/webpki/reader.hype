@@ -49,6 +49,7 @@ impl Reader {
         if !self.at_end() {
             fail error
         }
+        Ok(())
     }
 }
 

@@ -161,7 +161,7 @@ impl PrivateKeyInfo {
             }
         }
         input.end(error.Error.TrailingData)?
-        PrivateKeyInfo(algorithm:, key:)
+        Ok(PrivateKeyInfo(algorithm:, key:))
     }
 }
 
@@ -173,7 +173,7 @@ fn read_spki(spki: &[u8]) -> Result<(algorithm: &[u8], key: &[u8]), error.Error>
     let algorithm = der.expect_tag(&mut input, der.SEQUENCE)?
     let key = der.bit_string_with_no_unused_bits(&mut input)?
     input.end(error.Error.TrailingData)?
-    (algorithm:, key:)
+    Ok((algorithm:, key:))
 }
 
 fn curve_of(algorithm: &[u8]) -> Option<ecdsa.Curve> {
@@ -231,7 +231,7 @@ fn read_ec_private_key(bytes: &[u8]) -> Result<(named: Option<&[u8]>, key: &[u8]
         let _ = der.expect_tag(&mut input, CONTEXT_SPECIFIC_CONSTRUCTED_1)?
     }
     input.end(error.Error.TrailingData)?
-    (named:, key:)
+    Ok((named:, key:))
 }
 
 /// The curve of an identifier with its tag, as it stands last in that of an algorithm.

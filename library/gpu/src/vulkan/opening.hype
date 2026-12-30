@@ -75,7 +75,7 @@ pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
         let (instance:, presents:) = open_instance(heap, &global)?
         let commands: InstanceCommands = load(loader.commands(heap, instance))?
         match open_on(heap, &loader, instance, commands, presents) {
-            Ok(device) => device.move(),
+            Ok(device) => Ok(device.move()),
             Err(error) => {
                 (commands.vkDestroyInstance)(instance, None)
                 fail error
@@ -86,7 +86,7 @@ pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
 
 fn load<T: Copy>(loaded: Result<T, LoadError>) -> Result<T, GpuError> {
     match loaded {
-        Ok(table) => table,
+        Ok(table) => Ok(table),
         Err(error) => fail GpuError.of_load(error),
     }
 }
@@ -129,7 +129,7 @@ unsafe fn open_instance(
         )
         mut instance = VkInstance()
         check((global.vkCreateInstance)(&info, None, &mut instance))?
-        (instance:, presents:)
+        Ok((instance:, presents:))
     }
 }
 
@@ -222,22 +222,24 @@ unsafe fn open_on(
                 (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
                 mut types = VkPhysicalDeviceMemoryProperties()
                 (commands.vkGetPhysicalDeviceMemoryProperties)(physical, &mut types)
-                VulkanDriver(
-                    heap:,
-                    instance:,
-                    instance_commands: commands,
-                    physical:,
-                    handle:,
-                    commands: device_table,
-                    family:,
-                    queue:,
-                    types:,
-                    presenting: shared.presenting,
-                    meshes: shared.meshes,
-                    rays: shared.rays,
-                    layout: shared.layout,
-                    timeline: shared.timeline,
-                    table: shared.table,
+                Ok(
+                    VulkanDriver(
+                        heap:,
+                        instance:,
+                        instance_commands: commands,
+                        physical:,
+                        handle:,
+                        commands: device_table,
+                        family:,
+                        queue:,
+                        types:,
+                        presenting: shared.presenting,
+                        meshes: shared.meshes,
+                        rays: shared.rays,
+                        layout: shared.layout,
+                        timeline: shared.timeline,
+                        table: shared.table,
+                    ),
                 )
             },
             Err(error) => {
@@ -322,7 +324,7 @@ unsafe fn open_handle(
     )
     mut handle = VkDevice()
     check(unsafe { (commands.vkCreateDevice)(physical, &info, None, &mut handle) })?
-    handle
+    Ok(handle)
 }
 
 /// What a device is given as it is opened, for all that uses it.
@@ -385,7 +387,7 @@ impl Shared {
                 rays:,
             )
             match shared.fill(commands, device) {
-                Ok(_) => shared,
+                Ok(_) => Ok(shared),
                 Err(error) => {
                     // The timeline is the last there is, so it is not there.
                     (commands.vkDestroyPipelineLayout)(device, shared.layout, None)

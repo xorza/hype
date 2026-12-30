@@ -193,13 +193,15 @@ impl Fields {
         let waits = expects(&headers)? && has_body
         let length = length_said(&headers)?
         headers.strip_framing()
-        Asked(
-            method:,
-            target: target.move(),
-            host: host.move(),
-            headers: headers.move(),
-            length:,
-            waits:,
+        Ok(
+            Asked(
+                method:,
+                target: target.move(),
+                host: host.move(),
+                headers: headers.move(),
+                length:,
+                waits:,
+            ),
         )
     }
 
@@ -251,7 +253,7 @@ impl Fields {
             fail HttpError.Malformed(Malformed.BadTrailer)
         }
         headers.strip_framing()
-        headers
+        Ok(headers.move())
     }
 }
 

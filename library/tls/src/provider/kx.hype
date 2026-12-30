@@ -79,7 +79,7 @@ impl KxGroup {
         }
         let key = ecdh.PrivateKey.generate{Random}(curve)
         let secret = agree(&key, peer_pub_key)?
-        (pub_key: Vec.from_slice(heap, key.public_key().as_bytes()), secret: secret.move())
+        Ok((pub_key: Vec.from_slice(heap, key.public_key().as_bytes()), secret: secret.move()))
     }
 
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
@@ -163,7 +163,7 @@ impl ActiveKeyExchange {
                 mut ciphertext = Array<u8, mlkem.CIPHERTEXT_SIZE>.filled(0)
                 ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
                 let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
-                joined(&post_quantum.decapsulate(&ciphertext), &classical)
+                Ok(joined(&post_quantum.decapsulate(&ciphertext), &classical))
             },
         }
     }
@@ -197,7 +197,7 @@ fn start_and_complete_hybrid{Random}(
     let secret = joined(&shared_key, &agreed)
     mut pub_key = Vec.from_slice(heap, &ciphertext)
     pub_key.push_all(classical.public_key().as_bytes())
-    (pub_key: pub_key.move(), secret: secret.move())
+    Ok((pub_key: pub_key.move(), secret: secret.move()))
 }
 
 fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
@@ -205,7 +205,7 @@ fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
         fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
     }
     let secret = key.ecdh(&peer) else { fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare) }
-    SecretBlock.from_slice(secret.as_bytes())
+    Ok(SecretBlock.from_slice(secret.as_bytes()))
 }
 
 /// The secret of both, that of ML-KEM first.

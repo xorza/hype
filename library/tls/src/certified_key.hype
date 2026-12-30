@@ -94,7 +94,7 @@ impl CertifiedKey {
                 fail KeyError.KeyMismatch
             }
         }
-        CertifiedKey(cert: cert.move(), key: key.move())
+        Ok(CertifiedKey(cert: cert.move(), key: key.move()))
     }
 }
 

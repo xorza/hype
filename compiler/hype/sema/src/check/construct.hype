@@ -250,7 +250,7 @@ local fn struct_fields(
     node: NodeId,
 ) -> Result<FieldsOf, Reported> {
     if !is_derived(checker.names.program, def) {
-        return FieldsOf.Struct(def:, args:)
+        return Ok(FieldsOf.Struct(def:, args:))
     }
     // One whose members are wrong is reported.
     adts.struct_fields(&mut checker.names, def)?.drop()
@@ -349,7 +349,7 @@ local fn field_position(
 ) -> Result<usize, Reported> {
     let position = field_found(checker, of, name)?
     if !name.is_written {
-        return position
+        return Ok(position)
     }
     let nth = position
     let program = &mut *checker.names.program
@@ -369,7 +369,7 @@ local fn field_position(
             if name.is_written {
                 program.note(name.at.file, name.at.span.start(), Meaning.Undeclared)
             }
-            return position
+            return Ok(position)
         },
     }
     note_use(program, owner, node, name.symbol, name.at)
@@ -403,7 +403,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<u
         },
     }
     if found is Some(found) {
-        return found
+        return Ok(found)
     }
     fail checker.names.error(SemaError.Check(CheckError.NoField(of: owner, name: symbol, at:)))
 }
@@ -437,7 +437,7 @@ fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result<u
     let FieldName(symbol:, at:, ..) = name
     if checker.names.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(field) {
-        return *field
+        return Ok(*field)
     }
     let of = FieldsOwner.Def(owner)
     fail checker.names.error(SemaError.Check(CheckError.NoField(of:, name: symbol, at:)))

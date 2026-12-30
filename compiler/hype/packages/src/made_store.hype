@@ -174,7 +174,7 @@ impl MadeStore {
         for entry in &self.entries()? {
             size += entry.size
         }
-        ByteSize(bytes: size)
+        Ok(ByteSize(bytes: size))
     }
 
     /// What the folders of all kinds hold, also those that another version of the compiler has.
@@ -201,7 +201,7 @@ impl MadeStore {
                 }
             }
         }
-        entries
+        Ok(entries.move())
     }
 
     /// The names of what a folder holds, none where another command took it away.
@@ -214,7 +214,7 @@ impl MadeStore {
             Err(.NotFound) => { },
             Err(cause) => fail cause,
         }
-        names
+        Ok(names.move())
     }
 
     fn set_used{Clock, Fs}(self: &Self, place: &Str) -> Result<(), IoError> {
@@ -288,7 +288,7 @@ fn listed{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
     for name in Fs.list(heap, folder)? {
         told.append("${name.move()?} ")
     }
-    told
+    Ok(told.move())
 }
 
 test "an entry is taken where it is whole and of its key" fn{Clock, Fs}(
@@ -333,7 +333,7 @@ fn used_after{Fs}(heap: Heap, store: &MadeStore, s: i64) -> Result<i64, IoError>
     with Clock = SetClock.at(s) {
         assert(store.take(MadeKind.Program, key) is Some(_))
     }
-    Fs.info(store.place(MadeKind.Program, key).as_str())?.modified.unix_s()
+    Ok(Fs.info(store.place(MadeKind.Program, key).as_str())?.modified.unix_s())
 }
 
 @when(test)

@@ -54,7 +54,7 @@ pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     }
     unsafe { CFRelease(session) }
     let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) }))
-    windows.move()
+    Ok(windows.move())
 }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
@@ -358,6 +358,7 @@ impl Windows for MacWindows {
             }
             (*state).listener = None
         }
+        Ok(())
     }
 
     fn stop(self: &mut Self) {

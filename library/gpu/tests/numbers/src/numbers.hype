@@ -35,6 +35,7 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     records_at_once(bench, &scale)?
     uses_memory_again(bench, &scale)?
     Out.print("buffers: ok")
+    Ok(())
 }
 
 /// 0, `by`, 2 × `by` and so on.
@@ -62,6 +63,7 @@ fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     uploaded.write(0, &[9, 9, 9, 9])
     uploaded.write(1, &[5, 6])
     same("an upload", bench.values(&uploaded, 4, 0)?.as_slice(), &[9, 5, 6, 9])
+    Ok(())
 }
 
 fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
@@ -98,6 +100,7 @@ fn computes{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError>
         *number += 1
     }
     same("a large dispatch", bench.values(&to, large - 1, 0)?.as_slice(), want.as_slice())
+    Ok(())
 }
 
 fn asks_the_gpu{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuError> {
@@ -126,6 +129,7 @@ fn asks_the_gpu{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), GpuEr
         want[at] = 0
     }
     same("a dispatch by the GPU", bench.values(&to, 200, 0)?.as_slice(), want.as_slice())
+    Ok(())
 }
 
 /// Each of 20 steps needs what the one before it wrote.
@@ -144,6 +148,7 @@ fn waits_in_turn{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuEr
         *number = stepped(*number, 20)
     }
     same("dispatches in turn", bench.values(&numbers, 4096, 0)?.as_slice(), want.as_slice())
+    Ok(())
 }
 
 /// What overlaps waits for all before it, and what comes after for all of it: what is waited for takes long, and what waits is
@@ -189,6 +194,7 @@ fn overlaps{Gpu}(bench: &Bench, step: &ComputePipeline) -> Result<(), GpuError> 
     same("one of two at once", bench.values(&first, 64, 0)?.as_slice(), wants[0].as_slice())
     same("the other", bench.values(&second, 64, 0)?.as_slice(), wants[1].as_slice())
     same("what is after both", bench.values(&last, 64, 0)?.as_slice(), wants[2].as_slice())
+    Ok(())
 }
 
 /// So many take the GPU long.
@@ -236,6 +242,7 @@ fn records_at_once{Gpu, Threads}(bench: &Bench, scale: &ComputePipeline) -> Resu
         }
     }
     same("threads", bench.values(&to, 8 * 64, 0)?.as_slice(), want.as_slice())
+    Ok(())
 }
 
 /// More rounds than may wait for the GPU, each with buffers of its own that are let go of before it runs.
@@ -271,4 +278,5 @@ fn uses_memory_again{Gpu}(bench: &Bench, scale: &ComputePipeline) -> Result<(), 
         mut commands = Commands.new(bench.device)?
         commands.give(&[1_u32]).drop()
     }
+    Ok(())
 }

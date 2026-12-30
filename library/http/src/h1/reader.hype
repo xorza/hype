@@ -216,19 +216,19 @@ impl Reader {
     ) -> Result<usize, HttpError> {
         loop {
             match self.next {
-                .Nothing => return 0,
+                .Nothing => return Ok(0),
                 .Answer(..) => panic("a body is read after its answer"),
                 .Failed(error) => fail error,
                 .Length(left) => {
                     let count = self.some(transport, into, left).await()?
                     self.next = next_of(Framing.Length(left - u64.from(count)))
-                    return count
+                    return Ok(count)
                 },
                 .Chunk(left) => {
                     let count = self.some(transport, into, left).await()?
                     let left = left - u64.from(count)
                     self.next = if left == 0 { Next.ChunkEnd } else { Next.Chunk(left) }
-                    return count
+                    return Ok(count)
                 },
                 .ChunkEnd => {
                     if !self.line(transport, BAD_CHUNK).await()?.is_empty() {
@@ -263,7 +263,7 @@ impl Reader {
                     if count == 0 && !into.is_empty() {
                         self.next = Next.Nothing
                     }
-                    return count
+                    return Ok(count)
                 },
             }
         }
@@ -318,7 +318,7 @@ impl Reader {
             let count = min(end - self.count, 4096)
             self.read(transport, &mut room[..usize.wrapping_from(count)]).await()?.drop()
         }
-        self.is_body_read()
+        Ok(self.is_body_read())
     }
 
     /// Passes over whatever comes until the connection ends, or for `bytes_max` bytes.
@@ -344,7 +344,7 @@ impl Reader {
         if count == 0 && !into.is_empty() {
             fail HttpError.CutOff
         }
-        count
+        Ok(count)
     }
 
     /// What has come, or comes next, and 0 where the connection has ended.
@@ -354,7 +354,7 @@ impl Reader {
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         if into.is_empty() {
-            return 0
+            return Ok(0)
         }
         let count = if self.input.is_empty() && into.len() >= self.input.capacity() {
             transport.read(into).await()?
@@ -366,7 +366,7 @@ impl Reader {
             self.input.take(into)
         }
         self.count += u64.from(count)
-        count
+        Ok(count)
     }
 
     /// The headers up to the empty line behind them.
@@ -380,7 +380,7 @@ impl Reader {
             let limits = self.limits
             let line = self.line(transport, HttpError.TooLong(Part.Headers)).await()?
             if line.is_empty() {
-                return headers
+                return Ok(headers.move())
             }
             push_line(&mut headers, line, folding)?
             if headers.len() > limits.header_count_max ||
@@ -414,7 +414,7 @@ impl Reader {
         }
         let line = self.input.line()
         self.count += u64.from(line.len() + LINE_END)
-        line
+        Ok(line)
     }
 }
 

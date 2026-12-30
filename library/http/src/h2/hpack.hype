@@ -192,7 +192,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
     mut number = usize.from(bytes[0]) & all_ones
     *bytes = &bytes[1..]
     if number < all_ones {
-        return number
+        return Ok(number)
     }
     // Three more bytes tell a number up to 2 million, and nothing here is as long.
     for nth in 0..3_usize {
@@ -203,7 +203,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
         *bytes = &bytes[1..]
         number += usize.from(byte & 0x7f) << (7 * nth)
         if byte & 0x80 == 0 {
-            return number
+            return Ok(number)
         }
     }
     fail BadHeaders.Broken

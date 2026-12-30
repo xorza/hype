@@ -23,7 +23,7 @@ fn load(text: &Str) -> Result<i32, Error> {
     if text.is_empty() {
         fail Error.Empty
     }
-    i32.parse(text)?
+    Ok(i32.parse(text)?)
 }
 
 // The depth is tested before it is counted down, so 0 is its last.

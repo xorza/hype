@@ -102,7 +102,7 @@ async fn serve{Clock, Net, Random, Tasks}(
     let text = read_all(heap, &tls).await()?
     tls.write("the answer".as_bytes()).await()?
     tls.finish().await()?
-    seen(heap, &tls, text.move())
+    Ok(seen(heap, &tls, text.move()))
 }
 
 async fn ask{Clock, Net, Random, Tasks}(
@@ -118,7 +118,7 @@ async fn ask{Clock, Net, Random, Tasks}(
     tls.write("the question".as_bytes()).await()?
     tls.finish().await()?
     let text = read_all(heap, &tls).await()?
-    seen(heap, &tls, text.move())
+    Ok(seen(heap, &tls, text.move()))
 }
 
 fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
@@ -137,7 +137,7 @@ fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
 
 async fn read_all{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<String, TlsError> {
     let all = read_bytes(heap, tls).await()?
-    String.from_bytes(all.move()) else { panic("no text") }
+    Ok(String.from_bytes(all.move()) else { panic("no text") })
 }
 
 async fn read_bytes{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<Vec<u8>, TlsError> {
@@ -146,7 +146,7 @@ async fn read_bytes{Clock, Net, Random}(heap: Heap, tls: &TlsStream) -> Result<V
     loop {
         let count = tls.read(&mut some).await()?
         if count == 0 {
-            return all
+            return Ok(all.move())
         }
         all.push_all(&some[..count])
     }

@@ -23,7 +23,7 @@ fn read(values: &[i64]) -> Result<i64, ReadError> {
     if values[0] < 0 {
         fail ReadError.Negative(values[0])
     }
-    values[0]
+    Ok(values[0])
 }
 
 fn apply(f: fn() -> Result<i64, ReadError>) -> Result<i64, ReadError> {
@@ -45,9 +45,9 @@ fn doubled(values: &[i64]) -> i64 {
             fail ReadError.Negative(-7)
         }
         if n == 8 {
-            return 80
+            return Ok(80)
         }
-        n * 2
+        Ok(n * 2)
     }) catch error { named(error.move()) }
     n + 1
 }
@@ -106,7 +106,13 @@ fn by_return(given: Option<i64>, n: i64) -> Result<i64, ReadError> {
         if given is Some(given) {
             return read(&[given])
         }
-        if n > 5 { fail ReadError.Empty } else if n > 4 { return 7 } else { read(&[n])? + 1 }
+        if n > 5 {
+            fail ReadError.Empty
+        } else if n > 4 {
+            return Ok(7)
+        } else {
+            Ok(read(&[n])? + 1)
+        }
     })
 }
 fn unit_by_return(given: Option<i64>, n: i64) -> Result<(), ReadError> {
@@ -115,13 +121,14 @@ fn unit_by_return(given: Option<i64>, n: i64) -> Result<(), ReadError> {
             return negative(given)
         }
         if n == 1 {
-            return ()
+            return Ok(())
         }
-        negative(n)?
+        negative(n)
     })
 }
 fn negative(n: i64) -> Result<(), ReadError> {
     read(&[n])?.drop()
+    Ok(())
 }
 
 fn main{Out}(heap: Heap) {
@@ -130,7 +137,7 @@ fn main{Out}(heap: Heap) {
     )
 
     // An error of another type is converted into the closure's.
-    let wrapped: Result<i64, Wrapped> = made(|| read(&[-9])? + 1)
+    let wrapped: Result<i64, Wrapped> = made(|| Ok(read(&[-9])? + 1))
     match wrapped.move() {
         Ok(value) => Out.print(value),
         Err(Wrapped(inner:)) => Out.print(named(inner.move())),
@@ -152,7 +159,7 @@ fn main{Out}(heap: Heap) {
             defer say("deferred")
             let n = read(values.as_slice())?
             say(held.as_str())
-            n
+            Ok(n)
         }) catch _ { 0 }
         Out.print(n)
     }

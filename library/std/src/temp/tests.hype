@@ -48,7 +48,7 @@ fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     Fs.make_folder("build/temp/outside")?
     write_text("build/temp/outside/kept", "")?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { folders.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }?
+    unsafe { folders.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }
 }
 
 test "a folder is there until it is closed, with all in it" fn{Fs}(
@@ -130,6 +130,7 @@ test "it is made where the system has such" fn{Fs}(heap: Heap) -> Result<(), IoE
             assert(place(heap, Set.To("/none/a")) == Err(IoError.NotFound))
             assert(place(heap, Set.NoText) == Err(IoError.NotUtf8))
         }
+        Ok(())
     }
 }
 
@@ -142,5 +143,6 @@ test "nobody else may look into it" fn{Fs}(heap: Heap) -> Result<(), IoError> {
         let mode = unsafe { files.permissions_of(work.path()) }
         work.close()
         assert(mode? == 0o700)
+        Ok(())
     }
 }

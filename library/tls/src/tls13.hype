@@ -112,7 +112,7 @@ fn into_tls13_unpadded_message(payload: &[u8]) -> Result<MessageSpan, Error> {
     if len > MAX_FRAGMENT_LEN {
         fail Error.PeerSentOversizedRecord
     }
-    MessageSpan(typ:, version: ProtocolVersion.Tls13, start: 0, end: len)
+    Ok(MessageSpan(typ:, version: ProtocolVersion.Tls13, start: 0, end: len))
 }
 
 /// `v` is a message payload, immediately post-decryption.  This function removes zero padding bytes, until a non-zero byte

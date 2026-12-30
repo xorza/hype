@@ -190,8 +190,8 @@ fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option<usize> {
         return None
     }
     match ast.node(value) {
-        .ComptimeFn(body:, ..) => ast.span(text, body).start(),
-        _ => at.start(),
+        .ComptimeFn(body:, ..) => Some(ast.span(text, body).start()),
+        _ => Some(at.start()),
     }
 }
 

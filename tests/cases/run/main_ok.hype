@@ -4,4 +4,6 @@ Package(
 )
 //- src/main.hype
 // A `Result` of nothing.
-fn main() -> Result<(), i32> { }
+fn main() -> Result<(), i32> {
+    Ok(())
+}

@@ -145,18 +145,20 @@ pub fn handle_server_hello(
     mut sent_tls13_fake_ccs = sent_tls13_fake_ccs
     emit_fake_ccs(&mut sent_tls13_fake_ccs, common)
 
-    ClientState.ExpectEncryptedExtensions(
-        ExpectEncryptedExtensions(
-            hs: Handshake(
-                config:,
-                server_name: server_name.move(),
-                suite:,
-                transcript: transcript.move(),
-                key_schedule: key_schedule.move(),
-                verified_s: 0,
+    Ok(
+        ClientState.ExpectEncryptedExtensions(
+            ExpectEncryptedExtensions(
+                hs: Handshake(
+                    config:,
+                    server_name: server_name.move(),
+                    suite:,
+                    transcript: transcript.move(),
+                    key_schedule: key_schedule.move(),
+                    verified_s: 0,
+                ),
+                resuming: resuming.move(),
+                hello: hello.move(),
             ),
-            resuming: resuming.move(),
-            hello: hello.move(),
         ),
     )
 }
@@ -265,7 +267,7 @@ fn validate_encrypted_extensions(
             PeerMisbehaved.DisallowedEncryptedExtension,
         )
     }
-    return ()
+    return Ok(())
 }
 
 pub struct ExpectEncryptedExtensions {
@@ -300,12 +302,12 @@ impl ExpectEncryptedExtensions {
             common.handshake_kind = Some(HandshakeKind.Resumed)
             hs.verified_s = session.common.verified_s
             common.peer_certificates = Some(session.move().common.server_cert_chain.move())
-            return ClientState.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: None))
+            return Ok(ClientState.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: None)))
         }
         if common.handshake_kind is None {
             common.handshake_kind = Some(HandshakeKind.Full)
         }
-        ClientState.ExpectCertificateOrCertReq(ExpectCertificateOrCertReq(hs: hs.move()))
+        Ok(ClientState.ExpectCertificateOrCertReq(ExpectCertificateOrCertReq(hs: hs.move())))
     }
 }
 
@@ -361,8 +363,10 @@ impl Handshake {
         }
 
         let client_auth = ClientAuthDetails.resolve(hs.config, compatible.as_slice())
-        ClientState.ExpectCertificate(
-            ExpectCertificate(hs: hs.move(), client_auth: Some(client_auth.move())),
+        Ok(
+            ClientState.ExpectCertificate(
+                ExpectCertificate(hs: hs.move(), client_auth: Some(client_auth.move())),
+            ),
         )
     }
 }
@@ -392,14 +396,16 @@ impl ExpectCertificate {
         }
 
         let (chain:, ocsp:) = cert_chain.move().into_certificate_chain(common.heap)
-        ClientState.ExpectCertificateVerify(
-            ExpectCertificateVerify(
-                hs: hs.move(),
-                server_cert: ServerCertDetails(
-                    cert_chain: chain.move(),
-                    ocsp_response: ocsp.move(),
+        Ok(
+            ClientState.ExpectCertificateVerify(
+                ExpectCertificateVerify(
+                    hs: hs.move(),
+                    server_cert: ServerCertDetails(
+                        cert_chain: chain.move(),
+                        ocsp_response: ocsp.move(),
+                    ),
+                    client_auth: client_auth.move(),
                 ),
-                client_auth: client_auth.move(),
             ),
         )
     }
@@ -427,13 +433,15 @@ impl ExpectCertificateVerify {
         }
         let signed = construct_server_verify_message(&hs.transcript.current_hash())
         hs.transcript.add(encoded)
-        ClientState.AwaitVerdict(
-            AwaitVerdict(
-                hs: hs.move(),
-                server_cert: server_cert.move(),
-                client_auth: client_auth.move(),
-                cert_verify: cert_verify.move(),
-                signed:,
+        Ok(
+            ClientState.AwaitVerdict(
+                AwaitVerdict(
+                    hs: hs.move(),
+                    server_cert: server_cert.move(),
+                    client_auth: client_auth.move(),
+                    cert_verify: cert_verify.move(),
+                    signed:,
+                ),
             ),
         )
     }
@@ -475,7 +483,11 @@ impl AwaitVerdict {
             fail common.send_cert_verify_error_alert(error)
         }
         common.peer_certificates = Some(server_cert.cert_chain.move())
-        ClientState.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: client_auth.move()))
+        Ok(
+            ClientState.ExpectFinished(
+                ExpectFinished(hs: hs.move(), client_auth: client_auth.move()),
+            ),
+        )
     }
 }
 
@@ -548,9 +560,11 @@ impl ExpectFinished {
         common.start_traffic()
         let tickets = Tickets.new(config.heap, suite, resumption.move(), verified_s)
         let traffic = Traffic(key_schedule: key_schedule.move(), tickets: Some(tickets.move()))
-        ClientState.ExpectTraffic(
-            traffic: state.Traffic.Tls13(traffic.move()),
-            sessions: Sessions(config:, server_name: server_name.move()),
+        Ok(
+            ClientState.ExpectTraffic(
+                traffic: state.Traffic.Tls13(traffic.move()),
+                sessions: Sessions(config:, server_name: server_name.move()),
+            ),
         )
     }
 }

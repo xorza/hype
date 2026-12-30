@@ -84,11 +84,13 @@ async fn read{Clock, Net, Random, Tasks}(heap: Heap, answer: Answer) -> Result<R
     }
     let Answer(status:, headers:, body: left, ..) = answer.move()
     left.close()
-    Read(
-        status: status.code(),
-        headers: headers.move(),
-        body: body.move(),
-        trailers: trailers.move(),
+    Ok(
+        Read(
+            status: status.code(),
+            headers: headers.move(),
+            body: body.move(),
+            trailers: trailers.move(),
+        ),
     )
 }
 
@@ -1175,7 +1177,7 @@ async fn head_of_chunks{Clock, Net, Random, Tasks}(
     let trailers = exchange.body().trailers(heap).await()?
     assert(trailers.len() == 1)
     assert(trailers.get("sum") == Some("1"))
-    head
+    Ok(head.move())
 }
 
 /// Sends the headers of each answer with the next request.
@@ -1365,7 +1367,7 @@ async fn in_pieces{Clock, Net, Random, Tasks}(
         all.push_all(&into[..count])
     }
     assert(answer.body.read(into).await()? == 0)
-    all
+    Ok(all.move())
 }
 
 test "a packed body is read as it comes, and its connection used again" fn{Random, Tasks}(

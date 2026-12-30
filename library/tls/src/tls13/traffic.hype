@@ -52,7 +52,7 @@ impl Traffic {
             },
             _ => { fail inappropriate_message(m) },
         }
-        return ()
+        return Ok(())
     }
 
     fn handle_key_update(
@@ -69,7 +69,7 @@ impl Traffic {
 
         // Update our read-side keys.
         self.key_schedule.update_decrypter(common)
-        return ()
+        return Ok(())
     }
 
     pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) {

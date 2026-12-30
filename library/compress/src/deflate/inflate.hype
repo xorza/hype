@@ -153,7 +153,7 @@ impl Inflate {
             self.bits.read(input, read)
             match self.phase {
                 Phase.Block => {
-                    let head = self.bits.take(3) else { return Stop.MoreInput }
+                    let head = self.bits.take(3) else { return Ok(Stop.MoreInput) }
                     self.is_last = head & 1 == 1
                     self.phase = match head >> 1 {
                         0 => {
@@ -169,7 +169,7 @@ impl Inflate {
                     }
                 },
                 Phase.StoredHead => {
-                    let lens = self.bits.take(32) else { return Stop.MoreInput }
+                    let lens = self.bits.take(32) else { return Ok(Stop.MoreInput) }
                     if lens & 0xffff ^ lens >> 16 != 0xffff {
                         fail MALFORMED
                     }
@@ -183,7 +183,11 @@ impl Inflate {
                     self.bits.give_back(read)
                     let len = min(left, min(input.len() - *read, room.len() - *at))
                     if len == 0 {
-                        return if *read == input.len() { Stop.MoreInput } else { Stop.MoreRoom }
+                        return if *read == input.len() {
+                            Ok(Stop.MoreInput)
+                        } else {
+                            Ok(Stop.MoreRoom)
+                        }
                     }
                     (&mut room[*at..*at + len]).copy_from(&input[*read..*read + len])
                     *read += len
@@ -191,7 +195,7 @@ impl Inflate {
                     self.phase = Phase.Stored(left - len)
                 },
                 Phase.CodesHead => {
-                    let head = self.bits.take(14) else { return Stop.MoreInput }
+                    let head = self.bits.take(14) else { return Ok(Stop.MoreInput) }
                     self.tables.symbol_count = usize.from(head & 31) + 257
                     self.tables.distance_count = usize.from(head >> 5 & 31) + 1
                     if self.tables.symbol_count > 286 || self.tables.distance_count > 30 {
@@ -201,7 +205,7 @@ impl Inflate {
                     self.phase = Phase.LensOfLens(nth: 0, count: usize.from(head >> 10) + 4)
                 },
                 Phase.LensOfLens(nth:, count:) => {
-                    let len = self.bits.take(3) else { return Stop.MoreInput }
+                    let len = self.bits.take(3) else { return Ok(Stop.MoreInput) }
                     self.tables.lens[usize.from(LENS_ORDER[nth])] = u8.wrapping_from(len)
                     self.phase = Phase.LensOfLens(nth: nth + 1, count:)
                     if nth + 1 == count {
@@ -213,20 +217,20 @@ impl Inflate {
                 },
                 Phase.Lens(nth) => {
                     if self.add_lens(nth)? is Some(stop) {
-                        return stop
+                        return Ok(stop)
                     }
                 },
                 Phase.Symbols => {
                     if room.len() - *at < ROOM_MIN {
-                        return Stop.MoreRoom
+                        return Ok(Stop.MoreRoom)
                     }
                     if input.len() - *read >= INPUT_MIN {
                         self.hurry(input, read, room, at, place)?
                     } else if !self.go_one(room, at, place)? {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                 },
-                Phase.End => return Stop.End,
+                Phase.End => return Ok(Stop.End),
             }
         }
     }
@@ -244,12 +248,12 @@ impl Inflate {
                 fail MALFORMED
             }
             self.phase = Phase.Symbols
-            return None
+            return Ok(None)
         }
         let entry = tables.lens_code[usize.from(self.bits.low(LEN_BITS))]
         let len = entry & 0xff
         if len > self.bits.count {
-            return Some(Stop.MoreInput)
+            return Ok(Some(Stop.MoreInput))
         }
         if entry & SPECIAL != 0 {
             fail MALFORMED
@@ -263,7 +267,7 @@ impl Inflate {
             _ => (bits: 0, least: 1),
         }
         if len + bits > self.bits.count {
-            return Some(Stop.MoreInput)
+            return Ok(Some(Stop.MoreInput))
         }
         let more = self.bits.low(len + bits) >> len
         self.bits.drop_low(len + bits)
@@ -280,7 +284,7 @@ impl Inflate {
             tables.lens[at] = value
         }
         self.phase = Phase.Lens(nth + times)
-        None
+        Ok(None)
     }
 
     /// One symbol, where little is left of the input. False where that is not all of it.
@@ -303,14 +307,14 @@ impl Inflate {
         }
         used += len
         if used > bits.count {
-            return false
+            return Ok(false)
         }
         if entry & LITERAL != 0 {
             // Of two the first alone, as the bits of the second may not be there.
             room[*at] = u8.wrapping_from(entry >> 8)
             *at += 1
             self.bits.drop_low(used)
-            return true
+            return Ok(true)
         }
         if entry & SPECIAL != 0 {
             if entry & END == 0 {
@@ -318,7 +322,7 @@ impl Inflate {
             }
             self.bits.drop_low(used)
             self.phase = self.after_block()
-            return true
+            return Ok(true)
         }
         let len = value_of(entry, bits.word >> u64.from(used - (entry & 0xff)))
         let rest = bits.word >> u64.from(used)
@@ -330,7 +334,7 @@ impl Inflate {
         }
         used += skipped + (entry & 0xff)
         if used > bits.count {
-            return false
+            return Ok(false)
         }
         if entry & SPECIAL != 0 {
             fail MALFORMED
@@ -343,7 +347,7 @@ impl Inflate {
         }
         self.bits.drop_low(used)
         *at += len
-        true
+        Ok(true)
     }
 
     /// Symbols while there is much of the input and of the room, or up to the block's end.

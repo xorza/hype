@@ -111,7 +111,7 @@ impl Parts {
         if header.raw_len() / GROWTH_MAX > packed_len {
             fail ImageError.CutShort
         }
-        parts.move()
+        Ok(parts.move())
     }
 
     /// Takes one that says more of the picture. Where two say what the colors mean, the later here goes before the others, by [4.3](https://www.w3.org/TR/png-3/#4Concepts.ColourSpaces).

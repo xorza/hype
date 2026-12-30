@@ -62,7 +62,7 @@ impl Tls12State {
             .ExpectFinished(state) => state.move().handle_finished(common, &m)?,
             .AwaitVerdict(_) | .ExpectTraffic(_) | .Failed => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict> {
@@ -81,7 +81,7 @@ impl Tls12State {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     /// Forgets the session that this side went on with where the server has another secret for it, for the next connection to begin
@@ -190,23 +190,25 @@ pub fn handle_server_hello(
             verified_s:,
             resuming: true,
         )
-        return ending.move().next(must_issue_new_ticket)
+        return Ok(ending.move().next(must_issue_new_ticket))
     }
 
     common.handshake_kind = Some(HandshakeKind.Full)
-    Tls12State.ExpectCertificate(
-        ExpectCertificate(
-            hs: Handshake(
-                config:,
-                server_name: server_name.move(),
-                session_id: server_hello.session_id,
-                randoms:,
-                using_ems:,
-                transcript: transcript.move(),
-                suite:,
-                must_issue_new_ticket:,
+    Ok(
+        Tls12State.ExpectCertificate(
+            ExpectCertificate(
+                hs: Handshake(
+                    config:,
+                    server_name: server_name.move(),
+                    session_id: server_hello.session_id,
+                    randoms:,
+                    using_ems:,
+                    transcript: transcript.move(),
+                    suite:,
+                    must_issue_new_ticket:,
+                ),
+                may_send_cert_status: exts.certificate_status_request_ack is Some(_),
             ),
-            may_send_cert_status: exts.certificate_status_request_ack is Some(_),
         ),
     )
 }
@@ -225,14 +227,16 @@ impl ExpectCertificate {
             _ => { fail unexpected },
         }
         hs.transcript.add(encoded)
-        Tls12State.ExpectServerKx(
-            ExpectServerKx(
-                hs: hs.move(),
-                server_cert: ServerCertDetails(
-                    cert_chain: cert_chain.move(),
-                    ocsp_response: Vec.new(common.heap),
+        Ok(
+            Tls12State.ExpectServerKx(
+                ExpectServerKx(
+                    hs: hs.move(),
+                    server_cert: ServerCertDetails(
+                        cert_chain: cert_chain.move(),
+                        ocsp_response: Vec.new(common.heap),
+                    ),
+                    may_send_cert_status:,
                 ),
-                may_send_cert_status:,
             ),
         )
     }
@@ -258,11 +262,13 @@ impl ExpectServerKx {
             .Handshake(parsed: .CertificateStatus(status), encoded:) if may_send_cert_status => {
                 hs.transcript.add(encoded)
                 server_cert.ocsp_response = status.move().ocsp_response.bytes.move()
-                return Tls12State.ExpectServerKx(
-                    ExpectServerKx(
-                        hs: hs.move(),
-                        server_cert: server_cert.move(),
-                        may_send_cert_status: false,
+                return Ok(
+                    Tls12State.ExpectServerKx(
+                        ExpectServerKx(
+                            hs: hs.move(),
+                            server_cert: server_cert.move(),
+                            may_send_cert_status: false,
+                        ),
                     ),
                 )
             },
@@ -277,12 +283,14 @@ impl ExpectServerKx {
                 Error.InvalidMessage(InvalidMessage.MissingKeyExchange),
             )
         }
-        Tls12State.ExpectServerDone(
-            ExpectServerDone(
-                hs: hs.move(),
-                server_cert: server_cert.move(),
-                server_kx: kx.move(),
-                client_auth: None,
+        Ok(
+            Tls12State.ExpectServerDone(
+                ExpectServerDone(
+                    hs: hs.move(),
+                    server_cert: server_cert.move(),
+                    server_kx: kx.move(),
+                    client_auth: None,
+                ),
             ),
         )
     }
@@ -312,7 +320,7 @@ impl ExpectServerDone {
                 state.client_auth = Some(
                     ClientAuthDetails.resolve(state.hs.config, certreq.sigschemes.as_slice()),
                 )
-                return Tls12State.ExpectServerDone(state.move())
+                return Ok(Tls12State.ExpectServerDone(state.move()))
             },
             .Handshake(parsed: .ServerHelloDone, encoded:) => state.hs.transcript.add(*encoded),
             _ => { fail inappropriate_message(m) },
@@ -321,7 +329,7 @@ impl ExpectServerDone {
         if state.server_cert.cert_chain.is_empty() {
             fail Error.NoCertificatesPresented
         }
-        Tls12State.AwaitVerdict(state.move())
+        Ok(Tls12State.AwaitVerdict(state.move()))
     }
 
     fn awaited(self: &Self) -> AwaitedVerdict {
@@ -407,15 +415,17 @@ impl ExpectServerDone {
         // 6. Everything that this side has to say is there, so its keys are taken.
         let secrets = ConnectionSecrets.from_key_exchange(&secret, ems_seed, randoms, suite)
         emit_ccs_and_finished(common, &mut transcript, &secrets)
-        Ending(
-            config:,
-            server_name: server_name.move(),
-            session_id:,
-            transcript: transcript.move(),
-            secrets: secrets.move(),
-            verified_s:,
-            resuming: false,
-        ).next(must_issue_new_ticket)
+        Ok(
+            Ending(
+                config:,
+                server_name: server_name.move(),
+                session_id:,
+                transcript: transcript.move(),
+                secrets: secrets.move(),
+                verified_s:,
+                resuming: false,
+            ).next(must_issue_new_ticket),
+        )
     }
 }
 
@@ -438,7 +448,7 @@ fn verify_server_kx(
     verify_tls12_signature(message.as_slice(), end_entity, &server_kx.dss) catch error {
         fail common.send_cert_verify_error_alert(error)
     }
-    return ()
+    return Ok(())
 }
 
 /// The states at the end of a handshake, once there are keys, have this.
@@ -473,7 +483,7 @@ impl Ending {
             _ => { fail unexpected },
         }
         ending.transcript.add(encoded)
-        Tls12State.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move())))
+        Ok(Tls12State.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move()))))
     }
 
     /// Keeps the session for other connections by the same settings.
@@ -519,7 +529,7 @@ impl Ending {
 impl ExpectCcs {
     fn handle_ccs(self: Self, common: &mut CommonState, m: &Message) -> Result<Tls12State, Error> {
         receive_ccs(common, &self.ending.secrets, m)?
-        Tls12State.ExpectFinished(self.move())
+        Ok(Tls12State.ExpectFinished(self.move()))
     }
 
     fn handle_finished{Clock}(
@@ -535,6 +545,6 @@ impl ExpectCcs {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
         }
         common.start_traffic()
-        Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move()))
+        Ok(Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move())))
     }
 }

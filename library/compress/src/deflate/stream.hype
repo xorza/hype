@@ -97,7 +97,7 @@ impl Stages for Stream {
             match self.stage {
                 Stage.ZlibHead => {
                     if !self.held.hold(input, read, 2) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let head = u32.from(self.held.byte(0)) << 8 | u32.from(self.held.byte(1))
                     // Deflate with a history of 32 KiB at the most.
@@ -112,7 +112,7 @@ impl Stages for Stream {
                 },
                 Stage.GzipHead => {
                     if !self.held.hold(input, read, 4) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let flags = self.held.byte(3)
                     if self.held.number_at(0, 3) != MAGIC || flags & UNKNOWN != 0 {
@@ -123,7 +123,7 @@ impl Stages for Stream {
                 },
                 Stage.GzipTime(flags) => {
                     if !self.held.hold(input, read, 6) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.crc.add(self.held.first(6))
                     self.stage = Stage.GzipMore(flags)
@@ -144,7 +144,7 @@ impl Stages for Stream {
                 },
                 Stage.GzipExtraLen(flags) => {
                     if !self.held.hold(input, read, 2) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.crc.add(self.held.first(2))
                     self.stage = Stage.GzipExtra(
@@ -158,7 +158,7 @@ impl Stages for Stream {
                     *read += len
                     if len < left {
                         self.stage = Stage.GzipExtra(flags:, left: left - len)
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.stage = Stage.GzipMore(flags)
                 },
@@ -167,7 +167,7 @@ impl Stages for Stream {
                     let end = rest.position(&0) else {
                         self.crc.add(rest)
                         *read = input.len()
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.crc.add(&rest[..=end])
                     *read += end + 1
@@ -175,7 +175,7 @@ impl Stages for Stream {
                 },
                 Stage.GzipSum(flags) => {
                     if !self.held.hold(input, read, 2) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     if self.held.number_at(0, 2) != u64.from(self.crc.get() & 0xffff) {
                         fail UnpackError.WrongChecksum
@@ -209,7 +209,7 @@ impl Stages for Stream {
                     *place = place.moved(at)
                     let stop = stop?
                     if !(stop is Stop.End) {
-                        return stop
+                        return Ok(stop)
                     }
                     self.stage = match self.format {
                         Format.Raw => Stage.End,
@@ -219,7 +219,7 @@ impl Stages for Stream {
                 },
                 Stage.Adler => {
                     if !self.held.hold(input, read, 4) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     // Alone of all numbers here its highest byte comes first.
                     mut sum = 0_u32
@@ -233,7 +233,7 @@ impl Stages for Stream {
                 },
                 Stage.Crc => {
                     if !self.held.hold(input, read, 4) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     if self.held.number_at(0, 4) != u64.from(self.crc.get()) {
                         fail UnpackError.WrongChecksum
@@ -242,14 +242,14 @@ impl Stages for Stream {
                 },
                 Stage.Len => {
                     if !self.held.hold(input, read, 4) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     if self.held.number_at(0, 4) != u64.from(self.len) {
                         fail UnpackError.WrongChecksum
                     }
                     self.stage = Stage.End
                 },
-                Stage.End => return Stop.End,
+                Stage.End => return Ok(Stop.End),
             }
         }
     }

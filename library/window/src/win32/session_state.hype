@@ -202,6 +202,7 @@ impl State {
             }
             self.has_ole = true
         }
+        Ok(())
     }
 
     /// The screen takes the next picture of each window.

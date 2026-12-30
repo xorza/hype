@@ -154,7 +154,7 @@ impl Streams {
                     }
                     self.phase = Phase.Padding(count % 4)
                     if *read == input.len() {
-                        return if count % 4 == 0 { Stop.End } else { Stop.MoreInput }
+                        return if count % 4 == 0 { Ok(Stop.End) } else { Ok(Stop.MoreInput) }
                     }
                     if count % 4 != 0 {
                         fail MALFORMED
@@ -165,14 +165,14 @@ impl Streams {
                 },
                 .Head => {
                     if !self.held.hold(input, read, HEAD_LEN) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.set_stream()?
                     self.phase = Phase.BlockStart
                 },
                 .BlockStart => {
                     if *read == input.len() {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let first = input[*read]
                     let begin = self.position(*read)
@@ -188,14 +188,14 @@ impl Streams {
                 },
                 .BlockHead(len) => {
                     if !self.held.hold(input, read, len) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.set_block(len, self.position(*read))?
                     self.phase = Phase.ChunkStart
                 },
                 .ChunkStart => {
                     if *read == input.len() {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let kind = input[*read]
                     *read += 1
@@ -207,7 +207,7 @@ impl Streams {
                 },
                 .ChunkHead(kind:, len:) => {
                     if !self.held.hold(input, read, len) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     let count = usize.from(self.held.byte(0)) << 8 | usize.from(self.held.byte(1))
                     self.phase = if kind < 0x80 {
@@ -226,7 +226,7 @@ impl Streams {
                 },
                 .Stored(left) => {
                     if room.len() - place.at < self.room_min() {
-                        return Stop.MoreRoom
+                        return Ok(Stop.MoreRoom)
                     }
                     let len = min(min(left, PART), input.len() - *read)
                     let to = place.at + len
@@ -239,12 +239,12 @@ impl Streams {
                         Phase.ChunkStart
                     }
                     if len == 0 {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                 },
                 .Packed(len:, gives:) => {
                     if !self.held.hold(input, read, len) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     if !self.lzma.begin(self.held.padded(len)) {
                         fail MALFORMED
@@ -253,7 +253,7 @@ impl Streams {
                 },
                 .Unpacked(len:, left:) => {
                     if room.len() - place.at < self.room_min() {
-                        return Stop.MoreRoom
+                        return Ok(Stop.MoreRoom)
                     }
                     let bytes = self.held.padded(len)
                     let until = place.at + min(left, PART)
@@ -273,13 +273,13 @@ impl Streams {
                 },
                 .BlockEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + self.sum_kind.len()) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.end_block(zeros, place)?
                     self.phase = Phase.BlockStart
                 },
                 .IndexCount => {
-                    let count = self.index.next(input, read)? else { return Stop.MoreInput }
+                    let count = self.index.next(input, read)? else { return Ok(Stop.MoreInput) }
                     if count != self.were.count {
                         fail MALFORMED
                     }
@@ -291,7 +291,7 @@ impl Streams {
                     }
                 },
                 .IndexSizes => {
-                    let size = self.index.next(input, read)? else { return Stop.MoreInput }
+                    let size = self.index.next(input, read)? else { return Ok(Stop.MoreInput) }
                     if self.index.is_len {
                         self.said.add(self.index.packed_len, size)
                         self.index.left -= 1
@@ -305,7 +305,7 @@ impl Streams {
                 },
                 .IndexEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + 4) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     if self.held.number_at(0, zeros) != 0 ||
                             self.said.sizes.get() != self.were.sizes.get() {
@@ -322,11 +322,11 @@ impl Streams {
                 },
                 .Foot => {
                     if !self.held.hold(input, read, HEAD_LEN) {
-                        return Stop.MoreInput
+                        return Ok(Stop.MoreInput)
                     }
                     self.check_foot()?
                     self.phase = Phase.Padding(0)
-                    return Stop.End
+                    return Ok(Stop.End)
                 },
             }
         }
@@ -437,7 +437,7 @@ impl Streams {
             fail MALFORMED
         }
         if kind < 0x80 {
-            return Phase.ChunkHead(kind:, len: 2)
+            return Ok(Phase.ChunkHead(kind:, len: 2))
         }
         if kind >= 0xc0 {
             self.block.needs = Needs.Nothing
@@ -447,7 +447,7 @@ impl Streams {
         if kind >= 0xa0 {
             self.lzma.restart()
         }
-        Phase.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 })
+        Ok(Phase.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 }))
     }
 
     /// Moves to the place after what was written.
@@ -473,7 +473,7 @@ impl Streams {
         }
         let size = end - self.block.begin + u64.from(self.sum_kind.len())
         self.were.add(size, len)
-        Phase.BlockEnd(zeros_after(packed_len))
+        Ok(Phase.BlockEnd(zeros_after(packed_len)))
     }
 
     fn end_block(self: &Self, zeros: usize, place: &Place) -> Result<(), UnpackError> {
@@ -575,10 +575,10 @@ impl Index {
             *read += 1
             self.sum.add(&[byte])
             if self.number.add(byte)? is Some(number) {
-                return Some(number)
+                return Ok(Some(number))
             }
         }
-        None
+        Ok(None)
     }
 
     fn zeros(self: &Self, end: u64) -> usize {
@@ -596,7 +596,7 @@ fn number_in(bytes: &[u8], at: &mut usize) -> Result<u64, UnpackError> {
     while *at < bytes.len() {
         *at += 1
         if number.add(bytes[*at - 1])? is Some(number) {
-            return number
+            return Ok(number)
         }
     }
     fail MALFORMED

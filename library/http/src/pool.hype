@@ -117,7 +117,7 @@ impl Pool {
                         fail error
                     }
                     if is_open {
-                        return held
+                        return Ok(held.move())
                     }
                     held.end_for_good()
                 },
@@ -145,7 +145,7 @@ impl Pool {
                             state.end_trial(id)
                         }
                     })
-                    return Held(lease: made?, state: &self.state, place: 0, is_worn: false)
+                    return Ok(Held(lease: made?, state: &self.state, place: 0, is_worn: false))
                 },
             }
         }
@@ -243,10 +243,10 @@ impl Pool {
             Http.One(Connection.new(self.heap, transport.move(), End.Client(self.limits.message)))
         }
         let kept = Kept(origin: origin.copied(self.heap), http: http.move())
-        self.kept.put(kept.move()) catch kept {
+        Ok(self.kept.put(kept.move()) catch kept {
             kept.close()
             panic("each connection has a place")
-        }
+        })
     }
 
     async fn transport{Clock, Net, Random, Tasks}(
@@ -255,7 +255,7 @@ impl Pool {
     ) -> Result<Transport, HttpError> from inner(self) {
         let host = origin.host.as_str()
         if origin.scheme == Scheme.Http {
-            return Transport.Plain(self.tcp(host, origin.port).await()?)
+            return Ok(Transport.Plain(self.tcp(host, origin.port).await()?))
         }
         // What is no name of a server has no address either.
         let name = ServerName.parse(host) else { fail HttpError.Net(NetError.NameNotFound) }

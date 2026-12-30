@@ -73,7 +73,7 @@ fn some_units(
     loop {
         let len = read_units(into)?
         if len > 0 {
-            return len
+            return Ok(len)
         }
     }
 }

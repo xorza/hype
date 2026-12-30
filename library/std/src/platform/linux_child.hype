@@ -225,4 +225,5 @@ local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
 local unsafe fn kill(process: i64) -> Result<(), IoError> {
     let process = usize.wrapping_from(process)
     result(unsafe { syscall(KILL, process, SIGKILL, 0, 0, 0, 0) })?.drop()
+    Ok(())
 }

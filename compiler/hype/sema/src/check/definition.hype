@@ -283,7 +283,7 @@ fn body_head(
         },
         _, _ => { },
     }
-    signature catch _ { fail checker.names.assert_reported() }
+    Ok(signature catch _ { fail checker.names.assert_reported() })
 }
 
 /// Declares the parameters of a function, `written`, and holds each type of one that C calls to what

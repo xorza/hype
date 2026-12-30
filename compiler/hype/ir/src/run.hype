@@ -168,31 +168,28 @@ impl Running {
 
     fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result<u64, PanicKind> {
         match inst.op {
-            .Const(..) | .Slot(..) => 0,
+            .Const(..) | .Slot(..) => Ok(0),
             .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),
             .Float(op:, lhs:, rhs:) => {
-                op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs))
+                Ok(op.eval_float(float_ty(inst.class), self.of(lhs), self.of(rhs)))
             },
-            .FloatUnary(op:, value:) => op.eval_float(float_ty(inst.class), self.of(value)),
-            .MulAdd(a:, b:, c:) => mul_add(
-                float_ty(inst.class),
-                self.of(a),
-                self.of(b),
-                self.of(c),
+            .FloatUnary(op:, value:) => Ok(op.eval_float(float_ty(inst.class), self.of(value))),
+            .MulAdd(a:, b:, c:) => Ok(
+                mul_add(float_ty(inst.class), self.of(a), self.of(b), self.of(c)),
             ),
             .Count(op:, value:) => op.eval_int(U64, self.of(value)),
-            .RotateLeft(width:, value:, by:) => turned(width, self.of(value), by),
-            .SwapBytes(width:, value:) => swapped(width, self.of(value)),
-            .Compare(test) => bit(self.holds(test)),
-            .Extend(ty:, value:) => int.extend(ty, self.of(value)),
-            .Bits(value) => self.of(value),
+            .RotateLeft(width:, value:, by:) => Ok(turned(width, self.of(value), by)),
+            .SwapBytes(width:, value:) => Ok(swapped(width, self.of(value))),
+            .Compare(test) => Ok(bit(self.holds(test))),
+            .Extend(ty:, value:) => Ok(int.extend(ty, self.of(value))),
+            .Bits(value) => Ok(self.of(value)),
             .Load(access:, from:) => {
                 let start = self.place(from)
                 mut bits = 0_u64
                 for nth in 0..access.bytes() {
                     bits |= u64.from(self.frame[start + usize.from(nth)]) << 8 * nth
                 }
-                if access.int() is Some(ty) { int.extend(ty, bits) } else { bits }
+                if access.int() is Some(ty) { Ok(int.extend(ty, bits)) } else { Ok(bits) }
             },
             .Store(access:, to:, value:) => {
                 let start = self.place(to)
@@ -200,7 +197,7 @@ impl Running {
                 for nth in 0..access.bytes() {
                     self.frame[start + usize.from(nth)] = u8.wrapping_from(bits >> 8 * nth)
                 }
-                0
+                Ok(0)
             },
             .Copy(to:, from:, size:) => {
                 let (to:, from:) = (
@@ -210,11 +207,11 @@ impl Running {
                 for nth in 0..usize.from(size) {
                     self.frame[to + nth] = self.frame[from + nth]
                 }
-                0
+                Ok(0)
             },
             .Holds(test) => {
                 assert(self.holds(test))
-                0
+                Ok(0)
             },
             .Fresh(at:, size:) => {
                 let start = self.place(Address.of(at))
@@ -222,9 +219,9 @@ impl Running {
                 for nth in 0..usize.from(size) {
                     self.frame[start + nth] = 0xa5
                 }
-                0
+                Ok(0)
             },
-            .Check(test:, kind:) => if self.holds(test) { 0 } else { fail kind },
+            .Check(test:, kind:) => if self.holds(test) { Ok(0) } else { fail kind },
             .Call(callee:, args:) => {
                 let nth = self.calls.len()
                 mut given = Vec<u64>.new(heap)
@@ -233,17 +230,17 @@ impl Running {
                 }
                 self.calls.push(Called(callee:, args: given.move()))
                 self.shown.push_all(self.now.as_slice())
-                u64.from(nth)
+                Ok(u64.from(nth))
             },
-            .MulHigh(lhs:, rhs:) => self.of(lhs).mul_wide(self.of(rhs)).high,
+            .MulHigh(lhs:, rhs:) => Ok(self.of(lhs).mul_wide(self.of(rhs)).high),
             // Its halves are read off its operands.
-            .MulWide(..) => 0,
+            .MulWide(..) => Ok(0),
             .Given(call:, nth:) => match self.function.insts[call].op {
                 .MulWide(lhs:, rhs:) => {
                     let product = self.of(lhs).mul_wide(self.of(rhs))
-                    if nth == 0 { product.low } else { product.high }
+                    if nth == 0 { Ok(product.low) } else { Ok(product.high) }
                 },
-                _ => self.of(call),
+                _ => Ok(self.of(call)),
             },
             _ => panic("the tests write no other"),
         }

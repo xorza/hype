@@ -82,7 +82,7 @@ impl ServerConfig {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
         wipe(plain.as_mut_slice())
-        session.move() catch _ { return None }
+        Some(session.move() catch _ { return None })
     }
 
     /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.

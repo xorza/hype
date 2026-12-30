@@ -118,7 +118,7 @@ impl Field for Option<TokenId> {
 
     fn read(words: &mut Words) -> Self {
         match words.next_optional() {
-            Some(index) => TokenId.new(index),
+            Some(index) => Some(TokenId.new(index)),
             None => None,
         }
     }
@@ -138,7 +138,7 @@ impl Field for Option<NodeId> {
 
     fn read(words: &mut Words) -> Self {
         match words.next_optional() {
-            Some(index) => NodeId.new(index),
+            Some(index) => Some(NodeId.new(index)),
             None => None,
         }
     }

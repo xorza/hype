@@ -31,7 +31,7 @@ pub fn check_name_constraints(
 
         check_presented_id_conforms_to_constraints(GeneralName.DirectoryName, subtrees, budget)?
     }
-    constraints.end(Error.BadDer)?
+    constraints.end(Error.BadDer)
 }
 
 fn parse_subtrees(
@@ -39,9 +39,9 @@ fn parse_subtrees(
     subtrees_tag: u8,
 ) -> Result<Option<&[u8]>, Error> from inner(inner) {
     if !inner.peek(subtrees_tag) {
-        return None
+        return Ok(None)
     }
-    Some(der.expect_tag(inner, subtrees_tag)?)
+    Ok(Some(der.expect_tag(inner, subtrees_tag)?))
 }
 
 @derive(Copy)
@@ -144,6 +144,7 @@ fn check_presented_id_conforms_to_constraints(
             fail Error.NameConstraintViolation
         }
     }
+    Ok(())
 }
 
 @derive(Copy, Eq)
@@ -210,13 +211,13 @@ impl GeneralName {
     fn from_der(reader: &mut Reader) -> Result<GeneralName, Error> from inner(reader) {
         let der.Tagged(tag:, value:) = der.read_tag_and_get_value(reader)?
         if tag == DNS_NAME_TAG {
-            GeneralName.DnsName(value)
+            Ok(GeneralName.DnsName(value))
         } else if tag == DIRECTORY_NAME_TAG {
-            GeneralName.DirectoryName
+            Ok(GeneralName.DirectoryName)
         } else if tag == IP_ADDRESS_TAG {
-            GeneralName.IpAddress(value)
+            Ok(GeneralName.IpAddress(value))
         } else if tag == UNIFORM_RESOURCE_IDENTIFIER_TAG {
-            GeneralName.UniformResourceIdentifier
+            Ok(GeneralName.UniformResourceIdentifier)
         } else if [
             OTHER_NAME_TAG,
             RFC822_NAME_TAG,
@@ -226,7 +227,7 @@ impl GeneralName {
         ]
             .as_slice()
             .contains(&tag) {
-            GeneralName.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED))
+            Ok(GeneralName.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED)))
         } else {
             fail Error.BadDer
         }

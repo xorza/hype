@@ -113,7 +113,7 @@ impl Request {
             body.close()
             fail error
         }
-        Reply(body: body.move())
+        Ok(Reply(body: body.move()))
     }
 
     async fn reply{Clock, Net, Random, Tasks}(

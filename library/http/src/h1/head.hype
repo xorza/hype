@@ -56,7 +56,7 @@ impl Version {
         if major != 1 {
             fail Malformed.UnknownVersion
         }
-        if minor == 0 { Version.V10 } else { Version.V11 }
+        if minor == 0 { Ok(Version.V10) } else { Ok(Version.V11) }
     }
 }
 
@@ -71,7 +71,7 @@ impl StatusLine {
         if code < 100 || !is_value(&line[12..]) {
             fail Malformed.BadFirstLine
         }
-        StatusLine(version:, code: u16.wrapping_from(code))
+        Ok(StatusLine(version:, code: u16.wrapping_from(code)))
     }
 }
 
@@ -91,7 +91,7 @@ impl RequestLine {
         }
         let target = Str.from_bytes(target) else { unreachable() }
         if target.starts_with("/") || target == "*" && method == Method.Options {
-            return RequestLine(method:, target:, host: None, version:)
+            return Ok(RequestLine(method:, target:, host: None, version:))
         }
         // A whole address, which every server takes.
         let parts = target.split_once("://") else { fail Malformed.BadTarget }
@@ -103,18 +103,20 @@ impl RequestLine {
         if path.starts_with("?") {
             fail Malformed.BadTarget
         }
-        RequestLine(
-            method:,
-            // By RFC 9112, section 3.2.4.
-            target: if !path.is_empty() {
-                path
-            } else if method == Method.Options {
-                "*"
-            } else {
-                "/"
-            },
-            host: Some(&parts.after[..end]),
-            version:,
+        Ok(
+            RequestLine(
+                method:,
+                // By RFC 9112, section 3.2.4.
+                target: if !path.is_empty() {
+                    path
+                } else if method == Method.Options {
+                    "*"
+                } else {
+                    "/"
+                },
+                host: Some(&parts.after[..end]),
+                version:,
+            ),
         )
     }
 }
@@ -129,7 +131,7 @@ pub fn machine_of(
     if version == Version.V11 && headers.get("host") is None {
         fail Malformed.BadHost
     }
-    host_of(named, headers)? else { "" }
+    Ok(host_of(named, headers)? else { "" })
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
@@ -172,9 +174,9 @@ pub fn framing(headers: &Headers, version: Version) -> Result<Framing, Malformed
         if !coding.eq_ignoring_ascii_case("chunked") || codings.next() is Some(_) {
             fail Malformed.UnknownCoding
         }
-        return Framing.Chunks
+        return Ok(Framing.Chunks)
     }
-    Framing.Length(length_said(headers)? else { return Framing.Unsaid })
+    Ok(Framing.Length(length_said(headers)? else { return Ok(Framing.Unsaid) }))
 }
 
 /// The size that a line before a chunk states. What else it says, after a `;`, nobody uses.
@@ -188,7 +190,7 @@ pub fn chunk_size(line: &[u8]) -> Result<u64, Malformed> {
     if end < line.len() && !rest.starts_with(";".as_bytes()) || !is_value(rest) {
         fail Malformed.BadChunk
     }
-    size
+    Ok(size)
 }
 
 /// Writes the lines of the headers.

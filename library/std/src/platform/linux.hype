@@ -220,10 +220,12 @@ unsafe fn stat_by(folder: i32, path: &[u8], flags: usize) -> Result<Stat, IoErro
 /// Fails where the program may not do to what is at a path what `how` asks.
 local unsafe fn access(path: &Str, how: i32) -> Result<(), IoError> {
     unsafe { at_path(FACCESSAT, path, usize.from(how), 0, 0) }?.drop()
+    Ok(())
 }
 
 local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
     result(unsafe { syscall(FCHMOD, usize.from(file), usize.from(mode), 0, 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 local unsafe fn set_owner(file: i32, owner: u32, group: u32) -> Result<(), IoError> {
@@ -246,6 +248,7 @@ local unsafe fn groups(into: &mut [u32]) -> Result<usize, IoError> {
 local unsafe fn flush(file: i32) -> Result<(), IoError> {
     let file = usize.from(file)
     posix.whole(|| result(unsafe { syscall(FSYNC, file, 0, 0, 0, 0, 0) }))?.drop()
+    Ok(())
 }
 
 local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
@@ -253,6 +256,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     let times = [0, UTIME_OMIT, time.unix_s(), i64.from(time.ns())]
     let times: *Array<i64, 4> = &times
     result(unsafe { syscall(UTIMENSAT, usize.from(file), 0, times.address(), 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 @when(test)
@@ -272,6 +276,7 @@ local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
         let path = Str.from_bytes_unchecked(&whole.as_slice()[..len + 4])
         at_path(MKDIRAT, path, 0o700, 0, 0)
     }?.drop()
+    Ok(())
 }
 
 @when(test)
@@ -328,6 +333,7 @@ local fn entry_in(entries: &[u8]) -> RawEntry {
 local unsafe fn unlink_at(folder: i32, path: &[u8], what: Wanted) -> Result<(), IoError> {
     let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
     unsafe { below(folder, UNLINKAT, path, flags, 0, 0) }?.drop()
+    Ok(())
 }
 
 local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
@@ -337,14 +343,17 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     let path = posix.zero_ended(path.as_bytes())
     let path = path.as_slice().as_ptr().address()
     result(unsafe { syscall(SYMLINKAT, to, folder, path, 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(MKDIRAT, path, MODE_RUN, 0, 0)? }.drop()
+    Ok(())
 }
 
 local unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     unsafe { at_path(MKDIRAT, path, MODE_OWN, 0, 0)? }.drop()
+    Ok(())
 }
 
 local unsafe fn rename(from: &Str, to: &Str, flags: u32) -> Result<(), IoError> {
@@ -352,6 +361,7 @@ local unsafe fn rename(from: &Str, to: &Str, flags: u32) -> Result<(), IoError> 
     let to = to.as_slice().as_ptr().address()
     let folder = usize.wrapping_from(CURRENT)
     unsafe { at_path(RENAMEAT2, from, folder, to, usize.from(flags)) }?.drop()
+    Ok(())
 }
 
 /// The kernel says where an open file is by a link in `/proc`: of one that lost its name meanwhile, by that name and ` (deleted)`.
@@ -424,6 +434,7 @@ local unsafe fn poll(asked: &mut [u64], ns: Option<i64>) -> Result<(), IoError> 
         time_at = at.address()
     }
     posix.whole(|| result(unsafe { syscall(PPOLL, start, count, time_at, 0, 0, 0) }))?.drop()
+    Ok(())
 }
 
 local unsafe fn start() {
@@ -815,4 +826,5 @@ test "a file whose name is no text is listed beside the others and taken away wi
     assert(Fs.list(heap, "build/fs-bytes")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-bytes")?
     assert(Fs.info("build/fs-bytes") == Err(IoError.NotFound))
+    Ok(())
 }

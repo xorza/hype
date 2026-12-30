@@ -287,4 +287,5 @@ test "a file that is written meanwhile has its real path" fn{Fs, Threads}(
         is_done.store(true)
     })
     wrong.check()
+    Ok(())
 }

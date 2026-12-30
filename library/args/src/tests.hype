@@ -27,7 +27,7 @@ struct Count { n: u32 }
 impl Value for Count {
     fn read(_heap: Heap, text: &Str) -> Option<Count> {
         let n = u32.parse(text) catch _ { return None }
-        if n == 0 { None } else { Count(n:) }
+        if n == 0 { None } else { Some(Count(n:)) }
     }
 
     fn takes(out: &mut Writer) {
@@ -462,10 +462,12 @@ impl Out for World {
             fail IoError.NoSpace
         }
         self.text.lock(|all| all.append(printed(bytes)))
+        Ok(())
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.errors.lock(|all| all.append(printed(bytes)))
+        Ok(())
     }
 }
 
@@ -489,11 +491,11 @@ impl Env for World {
         if self.nth == STARTS.len() {
             fail ArgsError(index: 2)
         }
-        STARTS[self.nth]
+        Ok(STARTS[self.nth])
     }
 
     fn var(self: &Self, _name: &Str) -> Result<Option<&Str>, VarError> from static {
-        None
+        Ok(None)
     }
 
     fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {

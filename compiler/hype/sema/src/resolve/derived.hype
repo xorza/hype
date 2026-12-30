@@ -266,7 +266,7 @@ fn derived_field(
 /// what a loop goes through.
 pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Reported> {
     if resolver.node(node) == Node.Name {
-        return resolver.symbol(resolver.first_token(node))
+        return Ok(resolver.symbol(resolver.first_token(node)))
     }
     match reflected(resolver, node) {
         Some(Ok(.Text(text))) => Ok(text),

@@ -228,27 +228,27 @@ fn first_param(resolver: &mut Resolver, item: LangItem) -> Option<TyId> {
 fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<bool, Reported> {
     let param_count = resolver.program.lang_shapes.params(item).len()
     if resolver.program.defs.generics[def].len() != 1 + param_count {
-        return false
+        return Ok(false)
     }
     let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))
     if stated.is_empty() {
-        return resolver.program.members.items_of(def).is_empty()
+        return Ok(resolver.program.members.items_of(def).is_empty())
     }
     for declared in &stated {
         let name = resolver.program.lang_shapes.text(declared.name)
-        let name = resolver.program.symbols.find(name) else { return false }
-        let found = resolver.program.members.item(def, name) else { return false }
+        let name = resolver.program.symbols.find(name) else { return Ok(false) }
+        let found = resolver.program.members.item(def, name) else { return Ok(false) }
         if resolver.program.defs[found].kind != declared.kind() {
-            return false
+            return Ok(false)
         }
         let shape = declared.function else { continue }
         let signature = signature(resolver, found)?
         if !is_declared(resolver.program, found, signature, &shape, Within.Trait) {
-            return false
+            return Ok(false)
         }
     }
     if !LangOperator.is_trait(item) {
-        return true
+        return Ok(true)
     }
     // A number has an operator's trait with no impl, which would state any other item.
     let program = &*resolver.program
@@ -256,7 +256,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
         if !program.has_default(*found) {
             let name = program.name(*found)
             if !stated.iter().any(|known| program.lang_shapes.text(known.name) == name) {
-                return false
+                return Ok(false)
             }
         }
     }

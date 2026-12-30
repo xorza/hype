@@ -19,11 +19,11 @@ impl Number {
         self.number |= u64.from(byte & 0x7f) << self.bits
         self.bits += 7
         if byte >= 0x80 {
-            return None
+            return Ok(None)
         }
         let number = self.number
         *self = Number.new()
-        Some(number)
+        Ok(Some(number))
     }
 }
 

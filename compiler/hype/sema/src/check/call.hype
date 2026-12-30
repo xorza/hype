@@ -447,12 +447,12 @@ local fn type_named(
     let kind = match builtin {
         .Number(.Int(ty)) => {
             let args = integer_args(checker, ty)
-            return (before: BeforeDot.Ty(Owner.Integer), stated: args)
+            return Ok((before: BeforeDot.Ty(Owner.Integer), stated: args))
         },
         .Number(.Float(ty)) => TyKind.Float(ty),
         .Bool => TyKind.Bool,
         .Char => TyKind.Char,
-        .StrTy => return (before: BeforeDot.Ty(Owner.StrTy), stated: StatedArgs.Unstated),
+        .StrTy => return Ok((before: BeforeDot.Ty(Owner.StrTy), stated: StatedArgs.Unstated)),
         _ => fail nothing_after_dot(checker, base),
     }
     let ty = checker.names.intern(kind)

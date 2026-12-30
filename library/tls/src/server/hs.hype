@@ -62,7 +62,7 @@ impl ServerState {
             .ExpectFinished(state) => state.move().handle(common, &m)?,
             .ExpectTraffic(_) | .Tls12(_) | .Failed => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     /// What there is once both sides agreed on keys.
@@ -197,7 +197,7 @@ impl ExpectClientHello {
                     suite,
                     chosen.move(),
                 )?
-                ServerState.Tls12(state.move())
+                Ok(ServerState.Tls12(state.move()))
             },
         }
     }
@@ -247,7 +247,7 @@ impl ExpectClientHello {
                 Error.PeerIncompatible(PeerIncompatible.SignatureAlgorithmsExtensionRequired),
             )
         }
-        sni.move()
+        Ok(sni.move())
     }
 }
 
@@ -259,7 +259,7 @@ fn choose_version(
 ) -> Result<ProtocolVersion, PeerIncompatible> {
     if client_hello.extensions.supported_versions is Some(versions) {
         if versions.tls13 && highest == ProtocolVersion.Tls13 {
-            return ProtocolVersion.Tls13
+            return Ok(ProtocolVersion.Tls13)
         }
         if !versions.tls12 || is_retry {
             fail PeerIncompatible.Tls12NotOfferedOrEnabled
@@ -269,7 +269,7 @@ fn choose_version(
     } else if is_retry {
         fail PeerIncompatible.SupportedVersionsExtensionRequired
     }
-    ProtocolVersion.Tls12
+    Ok(ProtocolVersion.Tls12)
 }
 
 /// The ways to sign that the client takes, where one of its suites for `version` is signed so.
@@ -329,7 +329,7 @@ fn choose_suite_and_kx_group(
             .Tls12(suite) => key.choose_scheme(suite.sign()) is Some(_),
         }
         if suite.version() == version && is_usable {
-            return (suite:, group:)
+            return Ok((suite:, group:))
         }
     }
     fail PeerIncompatible.NoCipherSuitesInCommon
@@ -360,7 +360,7 @@ pub fn process_extensions(
     if !is_resumed && hello.extensions.server_name is Some(.SingleDnsName(_)) {
         extensions.server_name_ack = Some(())
     }
-    extensions
+    Ok(extensions.move())
 }
 
 /// The first of ours that is one of theirs.

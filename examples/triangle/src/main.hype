@@ -112,4 +112,5 @@ fn draw{Gpu}(
         pass.draw(&root, Draw(vertices: 3))
     })
     swapchain.present{Gpu}(commands.move())?
+    Ok(())
 }

@@ -46,7 +46,7 @@ pub fn fed(
         read += stepped.read
         if read == bytes.len() && (stepped.is_done || whole.len() == had) {
             if stepped.is_done {
-                return whole.move()
+                return Ok(whole.move())
             }
             fail UnpackError.CutShort
         }

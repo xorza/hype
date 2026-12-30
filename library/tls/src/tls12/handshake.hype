@@ -66,7 +66,7 @@ pub fn receive_ccs(
     // Note: msgs layer validates trivial contents of CCS.
     let decrypter = secrets.decrypter(common.side)
     common.record_layer.set_message_decrypter(MessageDecrypter.Tls12(decrypter.move()))
-    return ()
+    return Ok(())
 }
 
 /// Takes the message that ends the handshake of the other side.
@@ -87,7 +87,7 @@ pub fn receive_finished(
         fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
     }
     transcript.add(encoded)
-    return ()
+    return Ok(())
 }
 
 /// Everything has been set up: what comes are the bytes of a program.
@@ -96,5 +96,5 @@ pub fn receive_traffic(common: &mut CommonState, m: &Message) -> Result<(), Erro
         .ApplicationData(payload) => common.take_received_plaintext(*payload),
         _ => { fail inappropriate_message(m) },
     }
-    return ()
+    return Ok(())
 }

@@ -66,11 +66,13 @@ impl Chunk {
         let end = at + 8 + usize.from(len)
         mut crc = Crc32.new()
         crc.add(&bytes[at + 4..end])
-        Chunk(
-            at:,
-            kind: ChunkKind.of(&bytes[at + 4..at + 8]),
-            data: &bytes[at + 8..end],
-            is_whole: crc.get() == number(&bytes[end..end + 4]),
+        Ok(
+            Chunk(
+                at:,
+                kind: ChunkKind.of(&bytes[at + 4..at + 8]),
+                data: &bytes[at + 8..end],
+                is_whole: crc.get() == number(&bytes[end..end + 4]),
+            ),
         )
     }
 

@@ -242,7 +242,7 @@ fn settled{Clock, Env, Fs, Out, Processes}(
 ) -> Result<Settled, LoadError> {
     loop {
         match held(heap, root, choice.settle())? {
-            .Settled(chosen) => return chosen.move(),
+            .Settled(chosen) => return Ok(chosen.move()),
             .History(history) => {
                 let (later:, earlier:) = choice.asks_for(history)
                 let holds = releases.holds(later, earlier)?

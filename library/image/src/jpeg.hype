@@ -21,7 +21,7 @@ export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result<Image, I
     let (width:, height:) = turn.size_of(width, height)
     mut image = Image.new(width, height, channels, Samples.Bits8(upright.move()))
     image.color = color.move()
-    image.move()
+    Ok(image.move())
 }
 
 /// The file of a picture, of a quality from 1 to 100, any other of which is a panic. 75 is usual for the web, and from 90 on the colors are as fine as the brightness. Only a picture with an alpha that nothing

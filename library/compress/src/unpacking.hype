@@ -129,7 +129,7 @@ impl<S: Stages> Unpacking<S> {
                 .End => {
                     if read == bytes.len() {
                         it.room.truncate(it.place.at)
-                        return it.room.move()
+                        return Ok(it.room.move())
                     }
                     if read == from {
                         fail UnpackError.Malformed(it.read)
@@ -152,10 +152,12 @@ impl<S: Stages> Unpacking<S> {
                 self.make_room()
                 continue
             }
-            return Step(
-                read:,
-                bytes: &self.room.as_slice()[from..self.place.at],
-                is_done: self.state is .AtEnd,
+            return Ok(
+                Step(
+                    read:,
+                    bytes: &self.room.as_slice()[from..self.place.at],
+                    is_done: self.state is .AtEnd,
+                ),
             )
         }
     }

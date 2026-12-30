@@ -101,6 +101,7 @@ async unsafe fn ready(
         defer scheduler.unset(at)
         Source.ready(source, side).await()?
     }
+    Ok(())
 }
 
 impl Net for WorldNet {
@@ -769,7 +770,7 @@ async fn ask_byte{Net}(to: Address, byte: u8) -> Result<u8, NetError> {
     stream.write(&[byte]).await()?
     mut room = [0_u8]
     stream.read(&mut room).await()?.drop()
-    room[0]
+    Ok(room[0])
 }
 
 /// How often a message comes that is sent once.

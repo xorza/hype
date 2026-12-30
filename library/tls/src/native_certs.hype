@@ -203,4 +203,5 @@ fn write{Fs}(path: &Str, texts: &[&Str]) -> Result<(), IoError> {
     for text in texts {
         file.write{Fs}(text.as_bytes())?
     }
+    Ok(())
 }

@@ -32,7 +32,7 @@ local async unsafe fn accept(
         loop {
             *from = RawAddress.new()
             match calls.accept_from((*source).number, from) {
-                Ok(socket) => return open(socket, (*source).family)?,
+                Ok(socket) => return Ok(open(socket, (*source).family)?),
                 Err(failure) => wait(source, Side.Read, failure).await()?,
             }
         }
@@ -194,21 +194,24 @@ local async unsafe fn send(source: *mut Source, bytes: &[u8], to: Address) -> Re
 /// Waits after a call failed, until asking again may give something else.
 async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result<(), NetError> {
     match failure {
-        .NotYet => unsafe {
-            comptime if target.os == Os.Windows {
-                let poll = Polls.side(source, side)
-                let operation: *mut Operation = &mut (*poll).operation
-                if Operation.is_done(operation) {
-                    Operation.restart(operation, false)
-                    if windows.ask_ready((*source).number, side, poll) is Err(why) {
-                        Operation.restart(operation, true)
-                        fail NetError.from(why)
+        .NotYet => {
+            unsafe {
+                comptime if target.os == Os.Windows {
+                    let poll = Polls.side(source, side)
+                    let operation: *mut Operation = &mut (*poll).operation
+                    if Operation.is_done(operation) {
+                        Operation.restart(operation, false)
+                        if windows.ask_ready((*source).number, side, poll) is Err(why) {
+                            Operation.restart(operation, true)
+                            fail NetError.from(why)
+                        }
                     }
+                    Operation.wait(operation).await()?
+                } else {
+                    Source.ready(source, side).await()?
                 }
-                Operation.wait(operation).await()?
-            } else {
-                Source.ready(source, side).await()?
             }
+            Ok(())
         },
         .Again => Ok(()),
         .NoFamily | .Error(_) => fail NetError.from(failure),

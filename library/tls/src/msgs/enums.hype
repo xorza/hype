@@ -27,7 +27,7 @@ impl Codec for ClientCertificateType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        ClientCertificateType.of(u8.read(r)?)
+        Ok(ClientCertificateType.of(u8.read(r)?))
     }
 }
 
@@ -58,7 +58,7 @@ impl Codec for Compression {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        Compression.of(u8.read(r)?)
+        Ok(Compression.of(u8.read(r)?))
     }
 }
 
@@ -90,7 +90,7 @@ impl Codec for AlertLevel {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        AlertLevel.of(u8.read(r)?)
+        Ok(AlertLevel.of(u8.read(r)?))
     }
 }
 
@@ -147,7 +147,7 @@ impl Codec for ExtensionType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        ExtensionType.of(u16.read(r)?)
+        Ok(ExtensionType.of(u16.read(r)?))
     }
 }
 
@@ -171,7 +171,7 @@ impl Codec for ServerNameType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        ServerNameType.of(u8.read(r)?)
+        Ok(ServerNameType.of(u8.read(r)?))
     }
 }
 
@@ -198,7 +198,7 @@ impl Codec for NamedGroup {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        NamedGroup.of(u16.read(r)?)
+        Ok(NamedGroup.of(u16.read(r)?))
     }
 }
 
@@ -229,7 +229,7 @@ impl Codec for EcPointFormat {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        EcPointFormat.of(u8.read(r)?)
+        Ok(EcPointFormat.of(u8.read(r)?))
     }
 }
 
@@ -260,7 +260,7 @@ impl Codec for EcCurveType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        EcCurveType.of(u8.read(r)?)
+        Ok(EcCurveType.of(u8.read(r)?))
     }
 }
 
@@ -285,7 +285,7 @@ impl Codec for PskKeyExchangeMode {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        PskKeyExchangeMode.of(u8.read(r)?)
+        Ok(PskKeyExchangeMode.of(u8.read(r)?))
     }
 }
 
@@ -316,7 +316,7 @@ impl Codec for KeyUpdateRequest {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        KeyUpdateRequest.of(u8.read(r)?)
+        Ok(KeyUpdateRequest.of(u8.read(r)?))
     }
 }
 
@@ -340,6 +340,6 @@ impl Codec for CertificateStatusType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        CertificateStatusType.of(u8.read(r)?)
+        Ok(CertificateStatusType.of(u8.read(r)?))
     }
 }

@@ -47,7 +47,7 @@ impl Show for StartError {
 
 async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartError> {
     let server = Server.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let address = Address.local(server.port)
     let listener = Net.listen(address) catch error { fail StartError(address:, error:) }
@@ -58,7 +58,7 @@ async fn main{Env, Net, Out, Tasks, Terminal}(heap: Heap) -> Result<u8, StartErr
         stream.close{Net}()
     }).await()
     listener.close{Net}()
-    0
+    Ok(0)
 }
 
 // The next connection, or `None`, after which the server ends once those it has are done.

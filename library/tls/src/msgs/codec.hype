@@ -50,6 +50,7 @@ impl Reader {
         if self.any_left() {
             fail InvalidMessage.TrailingData
         }
+        Ok(())
     }
 
     /// Returns the number of bytes that are still able to be read.
@@ -89,7 +90,7 @@ impl Codec for u8 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(1) else { fail InvalidMessage.MissingData }
-        taken[0]
+        Ok(taken[0])
     }
 }
 
@@ -107,7 +108,7 @@ impl Codec for u16 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(2) else { fail InvalidMessage.MissingData }
-        (u16.from(taken[0]) << 8) | u16.from(taken[1])
+        Ok((u16.from(taken[0]) << 8) | u16.from(taken[1]))
     }
 }
 
@@ -123,7 +124,7 @@ impl Codec for U24 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let taken = r.take(3) else { fail InvalidMessage.MissingData }
-        U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2]))
+        Ok(U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2])))
     }
 }
 
@@ -138,7 +139,7 @@ impl Codec for u32 {
             fail InvalidMessage.MissingData
         }
         let high = u32.from(u16.read(r)?)
-        (high << 16) | u32.from(u16.read(r)?)
+        Ok((high << 16) | u32.from(u16.read(r)?))
     }
 }
 
@@ -160,7 +161,7 @@ impl Codec for u64 {
             fail InvalidMessage.MissingData
         }
         let high = u64.from(u32.read(r)?)
-        (high << 32) | u64.from(u32.read(r)?)
+        Ok((high << 32) | u64.from(u32.read(r)?))
     }
 }
 
@@ -180,7 +181,7 @@ impl<T: Codec + TlsListElement> Codec for Vec<T> {
         for item in TlsListIter<T>.new(r)? {
             ret.push(item.move()?)
         }
-        ret
+        Ok(ret.move())
     }
 }
 
@@ -272,22 +273,22 @@ impl ListLength {
                 if len == 0 {
                     fail empty_error
                 }
-                len
+                Ok(len)
             },
-            .U16 => usize.from(u16.read(r)?),
+            .U16 => Ok(usize.from(u16.read(r)?)),
             .NonZeroU16(empty_error) => {
                 let len = usize.from(u16.read(r)?)
                 if len == 0 {
                     fail empty_error
                 }
-                len
+                Ok(len)
             },
             .U24(max:, error:) => {
                 let len = usize.from(U24.read(r)?.value)
                 if len > max {
                     fail error
                 }
-                len
+                Ok(len)
             },
         }
     }

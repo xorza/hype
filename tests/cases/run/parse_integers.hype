@@ -80,7 +80,7 @@ comptime COMPUTED = u16.parse("8080") catch _ { 0 }
 fn port(line: &Str) -> Result<u16, Wrong> {
     let (before:, after:) = line.split_once('=') else { fail Wrong.NoValue }
     assert(before == "port")
-    u16.parse(after)?
+    Ok(u16.parse(after)?)
 }
 
 @derive(Show)
@@ -108,15 +108,15 @@ impl Parse for Side {
 
     fn parse(text: &Str) -> Result<Side, NoSide> {
         if text == "left" {
-            return Side.Left
+            return Ok(Side.Left)
         }
         if text == "right" {
-            return Side.Right
+            return Ok(Side.Right)
         }
         fail NoSide()
     }
 }
 
 fn either<T: Parse>(text: &Str) -> Result<T, T.Error> {
-    T.parse(text)?
+    T.parse(text)
 }

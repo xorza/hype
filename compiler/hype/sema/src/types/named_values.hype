@@ -52,7 +52,7 @@ pub fn computed_arg(
     ty: ValueTy,
     at: Location,
 ) -> Result<Option<ValueId>, Reported> {
-    let computed = value_of(program, def, at)? else { return None }
+    let computed = value_of(program, def, at)? else { return Ok(None) }
     Ok(as_arg(program, computed, ty))
 }
 

@@ -36,7 +36,7 @@ impl Clock {
                 fail i32.wrapping_from(GetLastError())
             }
             QueryPerformanceFrequency(&mut ticks_hz).drop()
-            Clock(timer:, ticks_hz:, is_set: false)
+            Ok(Clock(timer:, ticks_hz:, is_set: false))
         }
     }
 

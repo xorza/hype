@@ -290,7 +290,10 @@ test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let long = Duration.from_s(7_200)
     let result: Result<(), TimedOut> = world.run(async || {
-        Tasks.timeout(HOUR, async || Tasks.sleep(long).await() catch _ { fail TimedOut() }).await()
+        Tasks.timeout(HOUR, async || {
+            Tasks.sleep(long).await() catch _ { fail TimedOut() }
+            Ok(())
+        }).await()
     })
     assert(result is Err(TimedOut()))
     with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
@@ -312,7 +315,7 @@ test "what has no time goes on until it waits" fn{Random, Tasks}(heap: Heap) {
                             channel.try_send(1).drop()
                             taken += channel.receive().await() catch _ { fail TimedOut() }
                         }
-                        channel.receive().await() catch _ { fail TimedOut() }
+                        Ok(channel.receive().await() catch _ { fail TimedOut() })
                     }).await()
                     if cut is Err(_) {
                         late += 1

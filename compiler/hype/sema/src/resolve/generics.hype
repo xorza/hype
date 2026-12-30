@@ -308,10 +308,10 @@ fn value_param_ty(
         None
     }
     match builtin {
-        Some(.Number(.Int(ty))) if !is_lent => { return ValueTy.Int(ty) },
+        Some(.Number(.Int(ty))) if !is_lent => { return Ok(ValueTy.Int(ty)) },
         Some(.StrTy) if is_lent => {
             if of == ParamsOf.Fn {
-                return ValueTy.Text
+                return Ok(ValueTy.Text)
             }
             fail resolver.error(SemaError.Resolve(ResolveError.TextParam(at)))
         },

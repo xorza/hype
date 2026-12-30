@@ -43,7 +43,7 @@ fn parse(n: i64) -> Result<i64, ParseError> {
     if n > 100 {
         fail ParseError(at: n)
     }
-    n
+    Ok(n)
 }
 
 // `?` on both, the error converted through `From`.
@@ -56,7 +56,7 @@ fn checked_parse(n: i64) -> Result<i64, Error> {
         fail Error.Negative
     }
     let parsed = parse(n)?
-    parsed * 2
+    Ok(parsed * 2)
 }
 
 fn outcome(n: i64) -> i64 {

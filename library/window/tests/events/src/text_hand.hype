@@ -257,7 +257,7 @@ unsafe fn made(heap: Heap) -> Result<*mut TextHand, i32> {
                 number: 0,
             ),
         )
-        hand
+        Ok(hand)
     }
 }
 

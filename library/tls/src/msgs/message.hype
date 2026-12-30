@@ -27,7 +27,7 @@ impl Codec for AlertMessagePayload {
         let level = AlertLevel.read(r)?
         let description = AlertDescription.read(r)?
         r.expect_empty()?
-        AlertMessagePayload(level:, description:)
+        Ok(AlertMessagePayload(level:, description:))
     }
 }
 
@@ -66,7 +66,7 @@ impl Message {
             },
             _ => { fail InvalidMessage.InvalidContentType },
         }
-        Message(version: plain.version, payload: payload.move())
+        Ok(Message(version: plain.version, payload: payload.move()))
     }
 
     pub fn content_type(self: &Self) -> ContentType {
@@ -192,7 +192,7 @@ pub fn read_opaque_message_header(
     bytes: &[u8],
 ) -> Result<Option<OpaqueMessageHeader>, InvalidMessage> {
     if bytes.is_empty() {
-        return None
+        return Ok(None)
     }
     let typ = ContentType.of(bytes[0])
     // Don't accept any new content-types.
@@ -200,7 +200,7 @@ pub fn read_opaque_message_header(
         fail InvalidMessage.InvalidContentType
     }
     if bytes.len() < 3 {
-        return None
+        return Ok(None)
     }
     let version = ProtocolVersion.of(u16_at(bytes, 1))
     // Accept only versions 0x03XX for any XX.
@@ -208,7 +208,7 @@ pub fn read_opaque_message_header(
         fail InvalidMessage.UnknownProtocolVersion
     }
     if bytes.len() < HEADER_SIZE {
-        return None
+        return Ok(None)
     }
     let len = u16_at(bytes, 3)
     // Reject undersize messages
@@ -221,7 +221,7 @@ pub fn read_opaque_message_header(
     if len >= MAX_PAYLOAD {
         fail InvalidMessage.MessageTooLarge
     }
-    Some(OpaqueMessageHeader(typ:, version:, len: usize.from(len)))
+    Ok(Some(OpaqueMessageHeader(typ:, version:, len: usize.from(len))))
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> u16 {

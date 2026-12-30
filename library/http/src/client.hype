@@ -138,7 +138,7 @@ impl Client {
             stream.close()
             fail error
         }
-        Exchange(body: stream.move())
+        Ok(Exchange(body: stream.move()))
     }
 
     /// Closes the connections it keeps.
@@ -274,10 +274,10 @@ async fn ask{Clock, Net, Random, Tasks}(
             Err(error) => Err(error),
         }
         // Why a server closed the connection is told by what it said before that.
-        return way.answer().await() catch error {
+        return Ok(way.answer().await() catch error {
             written?
             fail error
-        }
+        })
     }
     way.ask(head, "".as_bytes()).await()?
     let refused = Channel<()>.new(heap, 0)
@@ -295,10 +295,10 @@ async fn ask{Clock, Net, Random, Tasks}(
             answer
         },
     ).await()
-    answer.move() catch error {
+    Ok(answer.move() catch error {
         // It was stopped as there is no answer, unless it failed by itself.
         fail if written is .Err(why) && !why.is_of_wait() { why } else { error }
-    }
+    })
 }
 
 /// Writes what is left of a body, and its end.

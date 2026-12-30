@@ -49,7 +49,7 @@ pub comptime DIGITS = fn(own: Heap) -> Array<u8, 4> {
 // A `Result` is a value too, and `?` gives its error.
 comptime PARSED = fn(heap: Heap) -> Result<usize, &Str> {
     let found = longest(heap, &["a", "four", "of"])?
-    found + 1
+    Ok(found + 1)
 }
 comptime NONE_LONGEST = fn(heap: Heap) -> Result<usize, &Str> { longest(heap, &[]) }
 

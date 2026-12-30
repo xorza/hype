@@ -154,14 +154,14 @@ impl Format {
     pub fn formatted(self: &Self, heap: Heap) -> Result<Formatted, Stop> {
         let mode = if self.check { FormatMode.Check } else { FormatMode.Write }
         if !self.stdin {
-            return Formatted.Package(folder: folder(&self.package), mode:)
+            return Ok(Formatted.Package(folder: folder(&self.package), mode:))
         }
         let beside = if self.check {
             "--check"
         } else if text(&self.package) is Some(package) {
             package
         } else {
-            return Formatted.Input
+            return Ok(Formatted.Input)
         }
         fail Stop.Wrong(
             error: UsageError.Other(String.from(heap, "`--stdin` goes without `${beside}`")),

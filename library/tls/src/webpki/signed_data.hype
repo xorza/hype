@@ -31,7 +31,7 @@ impl SignedData {
         let data = &all[..all.len() - input.rest().len()]
         let algorithm = der.expect_tag(input, der.SEQUENCE)?
         let signature = der.bit_string_with_no_unused_bits(input)?
-        SignedData(data:, value:, algorithm:, signature:)
+        Ok(SignedData(data:, value:, algorithm:, signature:))
     }
 }
 
@@ -74,7 +74,7 @@ pub fn verify_signed_data(
             }
             fail error
         }
-        return ()
+        return Ok(())
     }
     fail if invalid_for_public_key {
         Error.UnsupportedSignatureAlgorithmForPublicKey
@@ -100,4 +100,5 @@ pub fn verify_signature(
     if !signature_alg.verify_signature(key_value, msg, signature) {
         fail Error.InvalidSignatureForPublicKey
     }
+    Ok(())
 }

@@ -117,7 +117,7 @@ fn chained(heap: Heap) -> u8 {
 fn returned(heap: Heap, nth: i32) -> Option<u8> {
     mut v = Vec<u8>.new(heap)
     if nth == 0 {
-        return conv_of(&v)
+        return Some(conv_of(&v))
     }
     if nth == 1 {
         return pair_of(&v).b
@@ -184,7 +184,7 @@ fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
     v.push(1_u8)
-    x
+    Ok(x)
 }
 
 /// The error is of the type returned: 2.
@@ -192,7 +192,7 @@ fn passed_on(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u16>.new(heap)
     let x = tried(&v)?
     v.push(1_u16)
-    x
+    Ok(x)
 }
 
 fn code(of: Result<i32, Big>) -> i32 {

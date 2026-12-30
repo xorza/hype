@@ -115,7 +115,7 @@ pub fn len_of(bytes: &[u8]) -> Result<Option<usize>, Broken> {
 
 /// Reads a whole message.
 pub fn read(bytes: &[u8]) -> Result<Message, Broken> {
-    read_whole(bytes) else { fail Broken() }
+    Ok(read_whole(bytes) else { fail Broken() })
 }
 
 fn read_whole(bytes: &[u8]) -> Option<Message> {

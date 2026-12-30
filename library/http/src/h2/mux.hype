@@ -107,7 +107,7 @@ impl Mux {
                 fail HttpError.Net(NetError.Stopped)
             }
         }
-        self.session.look(|session| session.is_open())
+        Ok(self.session.look(|session| session.is_open()))
     }
 
     pub fn heard_at(self: &Self) -> Instant {
@@ -291,7 +291,7 @@ impl Mux {
             }
             let count = result?
             self.reading_pace.count(count)
-            return count
+            return Ok(count)
         }
     }
 
@@ -464,13 +464,13 @@ impl Mux {
         place: usize,
         put: fn(&mut Session) -> Result<R, HttpError>,
     ) -> Result<R, HttpError> {
-        self.write_by(put.move()).await() catch error {
+        Ok(self.write_by(put.move()).await() catch error {
             // What is of the wrong length was not put out.
             if error == HttpError.BodyLength {
                 fail error
             }
             fail self.gave_up_on(place, error)
-        }
+        })
     }
 
     /// Ends a message of which a write failed or was stopped, as nobody knows how much of it is on its way, and gives why.

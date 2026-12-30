@@ -53,6 +53,7 @@ async fn is_asked{Signals, Tasks}(stop: &StopRequest) -> bool {
 
 async fn waited{Signals}(stop: &StopRequest) -> Result<(), TimedOut> {
     stop.wait{Signals}().await() catch _ { fail TimedOut() }
+    Ok(())
 }
 
 async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &Str) -> u8 {

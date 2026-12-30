@@ -82,7 +82,7 @@ impl Body {
             let count = self.read(&mut bytes[length..]).await()?
             if count == 0 {
                 bytes.truncate(length)
-                return bytes
+                return Ok(bytes.move())
             }
             length += count
             if length > length_max {

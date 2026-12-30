@@ -13,9 +13,9 @@ impl SupportedCipherSuite {
     /// The one that `suite` names, where there is one.
     pub fn of(suite: CipherSuite) -> Option<SupportedCipherSuite> {
         if Tls13CipherSuite.of(suite) is Some(known) {
-            return SupportedCipherSuite.Tls13(known)
+            return Some(SupportedCipherSuite.Tls13(known))
         }
-        SupportedCipherSuite.Tls12(Tls12CipherSuite.of(suite)?)
+        Some(SupportedCipherSuite.Tls12(Tls12CipherSuite.of(suite)?))
     }
 
     pub fn version(self: Self) -> ProtocolVersion {

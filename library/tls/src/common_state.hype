@@ -156,7 +156,7 @@ impl CommonState {
                 Error.PeerMisbehaved(PeerMisbehaved.KeyEpochWithPendingFragment),
             )
         }
-        return ()
+        return Ok(())
     }
 
     /// The bytes of `payload` that were sealed, from its front: as many as there is room for.
@@ -169,7 +169,7 @@ impl CommonState {
             None => { },
         }
         if !self.may_send_application_data {
-            return 0
+            return Ok(0)
         }
         self.perhaps_write_key_update()
         let len = self.sendable_tls.apply_limit(payload.len())
@@ -186,7 +186,7 @@ impl CommonState {
                 .Nothing => { },
                 .RefreshOrClose => {
                     self.refresh_traffic_keys_pending = true
-                    return sent
+                    return Ok(sent)
                 },
                 .Refuse => fail self.worn_out(),
             }
@@ -199,7 +199,7 @@ impl CommonState {
             )
             sent = end
         }
-        len
+        Ok(len)
     }
 
     /// The key for sending is exhausted, so the connection closes to prevent a security failure.
@@ -262,7 +262,7 @@ impl CommonState {
         // this.
         if self.may_receive_application_data && alert.description == AlertDescription.CloseNotify {
             self.has_received_close_notify = true
-            return ()
+            return Ok(())
         }
 
         // Warnings are nonfatal for TLS1.2, but outlawed in TLS1.3 (except, for no good reason, user_cancelled).
@@ -271,7 +271,7 @@ impl CommonState {
             if self.is_tls13() && alert.description != AlertDescription.UserCanceled {
                 fail self.send_fatal_alert(AlertDescription.DecodeError, err)
             }
-            return ()
+            return Ok(())
         }
 
         fail err
@@ -318,8 +318,8 @@ impl CommonState {
     ) -> Result<bool, Error> {
         self.temper_counters.received_key_update_request()?
         match key_update_request {
-            .UpdateNotRequested => false,
-            .UpdateRequested => self.queued_key_update_message is None,
+            .UpdateNotRequested => Ok(false),
+            .UpdateRequested => Ok(self.queued_key_update_message is None),
             .Unknown(_) => {
                 fail self.send_fatal_alert(
                     AlertDescription.IllegalParameter,
@@ -344,18 +344,18 @@ impl CommonState {
     /// Whether `m` asks for another handshake by TLS 1.2, for which this side has told that there is none.
     pub fn refuses_renegotiation(self: &mut Self, m: &Message) -> Result<bool, Error> {
         if !self.may_receive_application_data || self.is_tls13() {
-            return false
+            return Ok(false)
         }
         let reject_ty = match self.side {
             .Client => HandshakeType.HelloRequest,
             .Server => HandshakeType.ClientHello,
         }
         if m.handshake_type() != Some(reject_ty) {
-            return false
+            return Ok(false)
         }
         self.temper_counters.received_renegotiation_request()?
         self.send_warning_alert(AlertDescription.NoRenegotiation)
-        true
+        Ok(true)
     }
 
     pub fn received_tls13_change_cipher_spec(self: &mut Self) -> Result<(), Error> {
@@ -421,7 +421,7 @@ fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result<(), Error> {
         fail Error.PeerMisbehaved(too_many)
     }
     *allowed -= 1
-    return ()
+    return Ok(())
 }
 
 /// Messages of a handshake that are sent together, in as few records as they fit in.

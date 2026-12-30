@@ -63,7 +63,7 @@ impl Tls12State {
             .ExpectFinished(state) => state.move().handle_finished(common, &m)?,
             .ExpectTraffic(_) | .Failed => unreachable(),
         }
-        return ()
+        return Ok(())
     }
 
     pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
@@ -200,9 +200,9 @@ pub fn handle_client_hello{Clock, Random}(
         send_ticket:,
     )
     if config.client_auth.as_ref() is Some(client_auth) {
-        Tls12State.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:))
+        Ok(Tls12State.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
     } else {
-        Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
+        Ok(Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
     }
 }
 
@@ -257,14 +257,16 @@ fn start_resumption(
     common.peer_certificates = client_cert_chain.move()
     common.handshake_kind = Some(HandshakeKind.Resumed)
     emit_ccs_and_finished(common, &mut transcript, &secrets)
-    Tls12State.ExpectCcs(
-        Ending(
-            config:,
-            transcript: transcript.move(),
-            secrets: secrets.move(),
-            sni: None,
-            resuming: true,
-            send_ticket: false,
+    Ok(
+        Tls12State.ExpectCcs(
+            Ending(
+                config:,
+                transcript: transcript.move(),
+                secrets: secrets.move(),
+                sni: None,
+                resuming: true,
+                send_ticket: false,
+            ),
         ),
     )
 }
@@ -294,14 +296,16 @@ fn server_hello(
     if client_hello.extensions.extended_master_secret_request is Some(_) {
         extensions.extended_master_secret_ack = Some(())
     }
-    HandshakePayload.ServerHello(
-        ServerHelloPayload(
-            legacy_version: ProtocolVersion.Tls12,
-            random:,
-            session_id:,
-            cipher_suite: suite.suite(),
-            compression_method: Compression.Null,
-            extensions: extensions.move(),
+    Ok(
+        HandshakePayload.ServerHello(
+            ServerHelloPayload(
+                legacy_version: ProtocolVersion.Tls12,
+                random:,
+                session_id:,
+                cipher_suite: suite.suite(),
+                compression_method: Compression.Null,
+                extensions: extensions.move(),
+            ),
         ),
     )
 }
@@ -330,7 +334,7 @@ fn emit_server_kx{Random}(
     )
     let skx = Payload(bytes: skx.get_encoding(common.heap))
     flight.add(transcript, &HandshakePayload.ServerKeyExchange(skx.move()))
-    kx
+    Ok(kx.move())
 }
 
 fn emit_certificate_req(
@@ -379,13 +383,15 @@ impl ExpectCertificate {
                 )
             }
             hs.transcript.take_messages().drop()
-            return Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
+            return Ok(Tls12State.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
         }
         client_auth.authorities.verify_client(common.heap, &cert_chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
-        Tls12State.ExpectClientKx(
-            ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move())),
+        Ok(
+            Tls12State.ExpectClientKx(
+                ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move())),
+            ),
         )
     }
 }
@@ -438,11 +444,16 @@ impl ExpectClientKx {
         )
         match client_cert.move() {
             Some(client_cert) => {
-                Tls12State.ExpectCertificateVerify(
-                    ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
+                Ok(
+                    Tls12State.ExpectCertificateVerify(
+                        ExpectCertificateVerify(
+                            ending: ending.move(),
+                            client_cert: client_cert.move(),
+                        ),
+                    ),
                 )
             },
-            None => Tls12State.ExpectCcs(ending.move()),
+            None => Ok(Tls12State.ExpectCcs(ending.move())),
         }
     }
 }
@@ -467,7 +478,7 @@ impl ExpectCertificateVerify {
         ) catch error { fail common.send_cert_verify_error_alert(error) }
         common.peer_certificates = Some(client_cert.move())
         ending.transcript.add(encoded)
-        Tls12State.ExpectCcs(ending.move())
+        Ok(Tls12State.ExpectCcs(ending.move()))
     }
 }
 
@@ -497,7 +508,7 @@ impl Ending {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)
         }
         common.start_traffic()
-        Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move()))
+        Ok(Tls12State.ExpectTraffic(Traffic.Tls12(ending.secrets.move())))
     }
 
     fn emit_ticket{Clock, Random}(self: &mut Self, common: &mut CommonState) {

@@ -217,7 +217,7 @@ fn substitution(
             lent
         }
         let lent = held_to(checker, lent, Expect.Ty(shown))
-        return piece(checker, kind, &[lent], node)
+        return Ok(piece(checker, kind, &[lent], node))
     }
     mut value = value
     // A text has no size to read it by, so it stays behind its last reference.
@@ -240,7 +240,7 @@ fn substitution(
         let value = convert(checker, Conversion.Exact, value, NumberType.Float(FloatType.F64), node)
         let precision = usize_constant(checker, usize.from(digits), node)
         let fill = filled(checker, fill, node)
-        return piece(checker, PieceKind.Fixed, &[value, width, fill, precision], node)
+        return Ok(piece(checker, PieceKind.Fixed, &[value, width, fill, precision], node))
     }
     let kind = if format.style is .Hex { PieceKind.Hex } else { kind }
     if format.style is .Hex && checker.kind(shown) is .Int(int) {
@@ -251,7 +251,7 @@ fn substitution(
     if kind.number(&checker.names.program.lang_shapes) is Some(number) {
         value = convert(checker, Conversion.Exact, value, number, node)
         let fill = filled(checker, fill, node)
-        return piece(checker, kind, &[value, width, fill], node)
+        return Ok(piece(checker, kind, &[value, width, fill], node))
     }
     Ok(piece(checker, kind, &[value, width], node))
 }
@@ -286,7 +286,7 @@ fn digit_count(text: &Str) -> usize {
 /// The number of the digits `text` starts with, or `None` where there are none or it is past
 /// 16 bits.
 fn count_of(text: &Str) -> Option<u16> {
-    u16.parse(&text[..digit_count(text)]) catch _ { return None }
+    Some(u16.parse(&text[..digit_count(text)]) catch _ { return None })
 }
 
 test "a format is a width, a precision and a base" {

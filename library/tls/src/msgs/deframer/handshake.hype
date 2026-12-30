@@ -131,7 +131,7 @@ impl HandshakeDeframer {
                 fail InvalidMessage.HandshakePayloadTooLarge
             }
         }
-        return ()
+        return Ok(())
     }
 
     /// Within `containing_buffer`, move `spans[index + 1]` to be contiguous with `spans[index]`.

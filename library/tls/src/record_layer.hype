@@ -84,10 +84,12 @@ impl RecordLayer {
         payload: &mut [u8],
     ) -> Result<Option<Opened>, Error> {
         let decrypter = self.message_decrypter.as_ref() else {
-            return Some(
-                Opened(
-                    want_close_before_decrypt: false,
-                    plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
+            return Ok(
+                Some(
+                    Opened(
+                        want_close_before_decrypt: false,
+                        plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
+                    ),
                 ),
             )
         }
@@ -104,13 +106,13 @@ impl RecordLayer {
         }
         let plaintext = opened catch error {
             if error is .DecryptError && self.doing_trial_decryption(encrypted_len) {
-                return None
+                return Ok(None)
             }
             fail error
         }
         self.read_seq += 1
         self.has_decrypted = true
-        Some(Opened(want_close_before_decrypt:, plaintext:))
+        Ok(Some(Opened(want_close_before_decrypt:, plaintext:)))
     }
 
     /// Writes the record of a TLS message to the end of `out`, encrypted once there is a key.

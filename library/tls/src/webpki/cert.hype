@@ -105,7 +105,7 @@ impl Cert {
             tagged.end(Error.TrailingData)?
         }
         tbs.end(Error.TrailingData)?
-        cert
+        Ok(cert)
     }
 }
 
@@ -122,7 +122,7 @@ fn version3(input: &mut Reader) -> Result<(), Error> {
         // v3
         fail Error.UnsupportedCertVersion
     }
-    tagged.end(Error.UnsupportedCertVersion)?
+    tagged.end(Error.UnsupportedCertVersion)
 }
 
 pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error> {
@@ -136,6 +136,7 @@ pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error
     //   Note: Non-conforming CAs may issue certificates with serial numbers that are negative or zero.  Certificate users
     //   SHOULD be prepared to gracefully handle such certificates.
     let _ = der.expect_tag(input, der.INTEGER)?
+    Ok(())
 }
 
 /// `cert` with the extension, where that is one that is known.
@@ -156,7 +157,7 @@ fn remember_cert_extension(
         der.expect_tag(&mut value, der.OCTET_STRING)?.drop()
         value.end(Error.BadDer)?
         cert.has_scts = true
-        return cert
+        return Ok(cert)
     }
 
     let id = extension.standard_id() else 0
@@ -176,7 +177,7 @@ fn remember_cert_extension(
         // Unsupported extension
         _ => {
             extension.unsupported(ext_policy)?
-            return cert
+            return Ok(cert)
         },
     }
     // The extension value has already been set, indicating that we encountered it more than once in our serialized data.
@@ -200,5 +201,5 @@ fn remember_cert_extension(
         31 => { cert.has_crl_distribution_points = true },
         _ => { cert.eku = Some(contents) },
     }
-    cert
+    Ok(cert)
 }

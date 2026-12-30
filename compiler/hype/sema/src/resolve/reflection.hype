@@ -309,7 +309,9 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result<usize,
     match resolver.program.types[ty] {
         .Adt(def:, ..) => {
             match of {
-                .Variant(nth:, ..) => { return variant_fields(resolver.program, ty, nth).len() },
+                .Variant(nth:, ..) => {
+                    return Ok(variant_fields(resolver.program, ty, nth).len())
+                },
                 _ => { },
             }
             if is_derived(resolver.program, def) {

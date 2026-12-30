@@ -28,4 +28,5 @@ fn main{Fs, Out}() -> Result<(), IoError> {
     Out.print(2_i64)
     assert(Fs.info(".")?.kind == FileKind.Folder)
     assert(Fs.info("corpus.no_such") is Err(.NotFound))
+    Ok(())
 }

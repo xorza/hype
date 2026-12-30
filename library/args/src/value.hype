@@ -60,7 +60,7 @@ export trait Value {
 
     /// What `texts` say, of which there are as many as `times` allows. An error is the one that says nothing.
     fn read_all(heap: Heap, texts: &[&Str]) -> Result<Self, usize> {
-        Self.read(heap, texts[0]) else { fail 0 }
+        Ok(Self.read(heap, texts[0]) else { fail 0 })
     }
 }
 
@@ -99,7 +99,7 @@ impl Value for bool {
     }
 
     fn read_all(_heap: Heap, _texts: &[&Str]) -> Result<bool, usize> {
-        true
+        Ok(true)
     }
 }
 
@@ -134,7 +134,7 @@ impl<T: Value> Value for Option<T> {
 
 impl<T: Value> Value for Vec<T> {
     fn read(heap: Heap, text: &Str) -> Option<Vec<T>> {
-        Self.read_all(heap, &[text]) catch _ { return None }
+        Some(Self.read_all(heap, &[text]) catch _ { return None })
     }
 
     fn takes(out: &mut Writer) {
@@ -168,7 +168,7 @@ impl<T: Value> Value for Vec<T> {
         for (at:, item: text) in texts.iter().enumerate() {
             values.push(T.read(heap, *text) else { fail at })
         }
-        values
+        Ok(values.move())
     }
 }
 
@@ -182,7 +182,7 @@ fn held_once<T: Value>() {
 
 impl Value for String {
     fn read(heap: Heap, text: &Str) -> Option<String> {
-        String.from(heap, text)
+        Some(String.from(heap, text))
     }
 
     fn takes(out: &mut Writer) {

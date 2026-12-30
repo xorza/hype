@@ -38,7 +38,7 @@ pub struct EndEntityCert { inner: Cert }
 impl EndEntityCert {
     /// Parse the ASN.1 DER-encoded X.509 encoding of the certificate `cert`.
     pub fn from_der(cert: &[u8]) -> Result<EndEntityCert, Error> {
-        EndEntityCert(inner: Cert.from_der(cert)?)
+        Ok(EndEntityCert(inner: Cert.from_der(cert)?))
     }
 
     /// Verifies that the end-entity certificate is valid for use against the specified Extended Key Usage (EKU).

@@ -19,7 +19,7 @@ export struct Session { pub windows: &mut dyn Windows }
 impl Session {
     /// Opens a window, which is seen once something was presented to it.
     export fn open(self: &mut Self, options: &WindowOptions) -> Result<Window, DesktopError> {
-        Window.new(self.windows.open(options)?)
+        Ok(Window.new(self.windows.open(options)?))
     }
 
     /// Calls `step` with each event, and waits where there is none, until `stop` was called or `step` fails. The system may
@@ -92,6 +92,7 @@ impl Windows for Told {
             let event = self.events.remove(0)
             turn(self, &event)
         }
+        Ok(())
     }
 
     fn stop(self: &mut Self) {

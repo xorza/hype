@@ -296,13 +296,13 @@ fn asked_in_bound(
     let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
-        return StatedBound(trait_ref:, stated: NO_STATED)
+        return Ok(StatedBound(trait_ref:, stated: NO_STATED))
     }
     let tys = resolver.program.types.lists.intern(tys.as_slice())
     let asked = StatedBound(trait_ref:, stated: Stated(items:, tys:))
     resolver.program.traits.has_stated = true
     resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
-    asked
+    Ok(asked)
 }
 
 /// Reports each trait that its own bounds lead back to, and each with more than [`SUPERTRAITS_MAX`]

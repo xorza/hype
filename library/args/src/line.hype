@@ -137,7 +137,7 @@ impl Reading {
         let arg = self.take()
         if arg == "--" {
             self.take_all(root)?
-            return Step.End
+            return Ok(Step.End)
         }
         if arg.strip_prefix("--") is Some(option) {
             return self.take_named(root, option)
@@ -149,7 +149,7 @@ impl Reading {
             return self.take_command(root, arg)
         }
         self.take_place(root)?
-        Step.More
+        Ok(Step.More)
     }
 
     /// `option` is without its `--`.
@@ -160,15 +160,15 @@ impl Reading {
             None => (name: option, start: None),
         }
         match name {
-            "help" => return Step.Help,
-            "version" => return Step.Version,
+            "help" => return Ok(Step.Help),
+            "version" => return Ok(Step.Version),
             _ => { },
         }
         for level in (0..=self.level()).rev() {
             for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if part.name.as_str() == name {
                     self.take_option(level, at, part, start)?
-                    return Step.More
+                    return Ok(Step.More)
                 }
             }
         }
@@ -198,7 +198,7 @@ impl Reading {
             let letter = letter_at(arg, at)
             at += letter.len()
             if letter == "h" {
-                return Step.Help
+                return Ok(Step.Help)
             }
             let (level:, part: nth) = self.short(root, letter) else {
                 // What follows may be its value, and says nothing.
@@ -226,14 +226,14 @@ impl Reading {
                 break
             }
         }
-        if wrong.move() is Some(error) { fail error.move() } else { Step.More }
+        if wrong.move() is Some(error) { fail error.move() } else { Ok(Step.More) }
     }
 
     fn short(self: &Self, root: &Shape, letter: &Str) -> Option<(level: usize, part: usize)> {
         for level in (0..=self.level()).rev() {
             for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
                 if part.told.short.as_str() == letter {
-                    return (level:, part: at)
+                    return Some((level:, part: at))
                 }
             }
         }
@@ -276,7 +276,7 @@ impl Reading {
     fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result<Step, UsageError> {
         if name != "help" {
             self.go_to(root, name)?
-            return Step.More
+            return Ok(Step.More)
         }
         // What is asked about may lie deeper: `help remote add`.
         while !self.is_done() {
@@ -285,7 +285,7 @@ impl Reading {
                 self.go_to(root, name)?
             }
         }
-        Step.Help
+        Ok(Step.Help)
     }
 
     fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result<(), UsageError> {
@@ -297,7 +297,7 @@ impl Reading {
             if command.name.as_str() == name {
                 self.line.commands.push(at)
                 self.line.command.append(" ${name}")
-                return ()
+                return Ok(())
             }
         }
         mut known = Vec<&Str>.new(self.heap)
@@ -337,6 +337,7 @@ impl Reading {
                 self.take_place(root)?
             }
         }
+        Ok(())
     }
 
     /// Gives the argument that was read last, from its byte `start` on, to a part.
@@ -351,6 +352,7 @@ impl Reading {
             fail UsageError.Repeated(self.own(part))
         }
         self.line.given.push(Given(level:, part: nth, arg: self.at - 1, start:))
+        Ok(())
     }
 
     fn is_given(self: &Self, level: usize, part: usize) -> bool {
@@ -366,11 +368,11 @@ impl Reading {
                 .iter()
                 .enumerate() {
                 if part.is_required && !self.is_given(level, at) {
-                    return UsageError.Missing(self.own(part))
+                    return Some(UsageError.Missing(self.own(part)))
                 }
             }
         }
-        if self.shape(root).commands.is_empty() { None } else { UsageError.NoCommand }
+        if self.shape(root).commands.is_empty() { None } else { Some(UsageError.NoCommand) }
     }
 }
 

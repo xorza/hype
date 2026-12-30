@@ -46,12 +46,12 @@ impl Show for Problem {
 
 fn main{Desktop, Env, Gpu, Out, Terminal}(heap: Heap) -> Result<u8, Problem> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let device = Gpu.open(heap)?
     defer device.close{Gpu}()
     Desktop.run(heap, |session| turn(session, &device, asked.crossed))?
-    0
+    Ok(0)
 }
 
 /// Draws both until one is closed.
@@ -94,5 +94,5 @@ fn filled(
     mut commands = Commands.new(device)?
     let target = ColorTarget(picture: swapchain.picture(), load: Load.Clear(color))
     commands.draw_pass(&Targets(colors: &[target]), |_pass| { })
-    commands.move()
+    Ok(commands.move())
 }

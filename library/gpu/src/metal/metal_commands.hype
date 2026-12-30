@@ -359,6 +359,7 @@ impl MetalCommands {
         if mem.replace(&mut self.error, None) is Some(error) {
             fail error
         }
+        Ok(())
     }
 
     pub fn fail_by(self: &mut Self, error: GpuError) {

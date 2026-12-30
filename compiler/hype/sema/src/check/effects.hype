@@ -113,7 +113,7 @@ local fn in_force(
                 let at = checker.names.at(node)
                 note_effect_use(checker.names.program, function, effect_def, at)
                 ask(checker, effect_def, callee, node, true)
-                return found
+                return Ok(found)
             }
         }
     }
@@ -154,7 +154,9 @@ fn effect_value(
     let user = match in_force(checker, effect_def, callee, node)?.source {
         .Passed(binding) => {
             capture(checker, binding, node)
-            return checker.push(Expr.Binding(binding), checker.body.hir.bindings[binding].ty, node)
+            return Ok(
+                checker.push(Expr.Binding(binding), checker.body.hir.bindings[binding].ty, node),
+            )
         },
         .Kept(_) => UnpassedUser.Implementation,
         .Nothing => UnpassedUser.OfC,

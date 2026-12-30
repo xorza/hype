@@ -109,9 +109,9 @@ fn case_q(n: i32) { n + 1 }
 src/main.hype:79:29: error: expected `i64`, found `i32`
 fn case_r(n: i32) -> i64 { -n }
                             ^
-src/main.hype:82:40: error: expected `i64`, found `i32`
-fn case_v(n: i32) -> Option<i64> { 1 + n }
-                                       ^
+src/main.hype:82:45: error: expected `i64`, found `i32`
+fn case_v(n: i32) -> Option<i64> { Some(1 + n) }
+                                            ^
 src/main.hype:83:40: error: expected `u8`, found `i32`
 fn case_w(n: i32) -> u8 { (loop { }) + n }
                                        ^

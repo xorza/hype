@@ -297,7 +297,7 @@ fn read_as(
     mut rd = Reader.init(heap, bytes)
     let message = HandshakePayload.read_version(&mut rd, version)?
     rd.expect_empty()?
-    message
+    Ok(message.move())
 }
 
 test "a hash of messages stands in no message" fn(heap: Heap) {

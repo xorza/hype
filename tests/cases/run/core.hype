@@ -17,7 +17,7 @@ fn answer(text: &Str) -> Result<i32, u8> {
     if text.is_empty() {
         fail 7_u8
     }
-    -12
+    Ok(-12)
 }
 
 /// The bytes a text is once it is written.

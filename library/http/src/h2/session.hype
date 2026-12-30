@@ -1058,7 +1058,7 @@ impl Session {
                 is_silent
             },
             .Unknown(is_silent) => is_silent,
-            .Nothing if bytes.is_empty() => return 0,
+            .Nothing if bytes.is_empty() => return Ok(0),
             .Nothing => fail HttpError.BodyLength,
             .All | .Stopped => panic("a message starts before its body"),
         }
@@ -1069,7 +1069,7 @@ impl Session {
             stream.rest = Rest.Length(left: left - u64.from(count), is_silent:)
         }
         if is_silent || count == 0 {
-            return count
+            return Ok(count)
         }
         let id = stream.id
         let is_over = stream.rest is .Length(left: 0, ..)
@@ -1087,7 +1087,7 @@ impl Session {
             self.out.push_all(&bytes[done..done + next])
             done += next
         }
-        count
+        Ok(count)
     }
 
     /// Puts out the end of a message.
@@ -1252,15 +1252,15 @@ fn take_piece(
     stream.put(data) catch why { fail (code: Code.ProtocolError, why:) }
     if is_over {
         stream.end_body() catch why { fail (code: Code.ProtocolError, why:) }
-        return None
+        return Ok(None)
     }
-    stream.inbound.give_back(size - data.len())
+    Ok(stream.inbound.give_back(size - data.len()))
 }
 
 /// The payload of a frame without what fills it up.
 fn without_padding(header: FrameHeader, payload: &[u8]) -> Result<&[u8], Code> {
     if !header.has(PADDED) {
-        return payload
+        return Ok(payload)
     }
     if payload.is_empty() {
         fail Code.FrameSizeError
@@ -1269,5 +1269,5 @@ fn without_padding(header: FrameHeader, payload: &[u8]) -> Result<&[u8], Code> {
     if count >= payload.len() {
         fail Code.ProtocolError
     }
-    &payload[1..payload.len() - count]
+    Ok(&payload[1..payload.len() - count])
 }

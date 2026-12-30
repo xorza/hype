@@ -121,7 +121,7 @@ fn texture(bench: &Bench, change: fn(&mut TextureOptions)) -> Result<Texture, Gp
         is_drawn_to: true,
     )
     change(&mut options)
-    Texture.new(bench.device, options)?
+    Texture.new(bench.device, options)
 }
 
 fn pipeline(
@@ -139,7 +139,7 @@ fn pipeline(
         colors:,
     )
     change(&mut options)
-    DrawPipeline.new(bench.device, options)?
+    DrawPipeline.new(bench.device, options)
 }
 
 fn clear{Gpu}(bench: &Bench, target: ColorTarget) -> Result<(), GpuError> {

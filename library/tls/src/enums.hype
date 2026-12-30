@@ -99,7 +99,7 @@ impl Codec for AlertDescription {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        AlertDescription.of(u8.read(r)?)
+        Ok(AlertDescription.of(u8.read(r)?))
     }
 }
 
@@ -165,7 +165,7 @@ impl Codec for HandshakeType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        HandshakeType.of(u8.read(r)?)
+        Ok(HandshakeType.of(u8.read(r)?))
     }
 }
 
@@ -201,7 +201,7 @@ impl Codec for ContentType {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        ContentType.of(u8.read(r)?)
+        Ok(ContentType.of(u8.read(r)?))
     }
 }
 
@@ -244,7 +244,7 @@ impl Codec for ProtocolVersion {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        ProtocolVersion.of(u16.read(r)?)
+        Ok(ProtocolVersion.of(u16.read(r)?))
     }
 }
 
@@ -295,7 +295,7 @@ impl Codec for CipherSuite {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        CipherSuite.of(u16.read(r)?)
+        Ok(CipherSuite.of(u16.read(r)?))
     }
 }
 
@@ -345,7 +345,7 @@ impl Codec for SignatureScheme {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        SignatureScheme.of(u16.read(r)?)
+        Ok(SignatureScheme.of(u16.read(r)?))
     }
 }
 

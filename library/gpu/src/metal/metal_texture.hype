@@ -65,7 +65,7 @@ pub unsafe fn new_image(
             metal.MTLHazardTrackingModeUntracked,
         )
         (set.setUsage_.call)(info, set.setUsage_.name, usage)
-        ImageHandle(number: metal_handles.new(driver.heap, Image(options: info, texture: Id())))
+        Ok(ImageHandle(number: metal_handles.new(driver.heap, Image(options: info, texture: Id()))))
     }
 }
 
@@ -91,6 +91,7 @@ pub unsafe fn place_image(
             fail GpuError.OutOfMemory
         }
     }
+    Ok(())
 }
 
 pub unsafe fn end_image(driver: &MetalDriver, image: ImageHandle) {
@@ -190,6 +191,6 @@ pub unsafe fn new_sampler(
         if sampler.number == 0 {
             fail GpuError.OutOfMemory
         }
-        SamplerHandle(number: number_of_object(sampler))
+        Ok(SamplerHandle(number: number_of_object(sampler)))
     }
 }

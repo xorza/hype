@@ -118,7 +118,7 @@ impl Cache {
             let folder = join(self.heap, self.root.as_str(), kind.folder())
             size += size_of(self.heap, folder.as_str(), 0)?
         }
-        ByteSize(bytes: size)
+        Ok(ByteSize(bytes: size))
     }
 
     /// What a repository holds whose hash is `hash`, where it is here.
@@ -307,14 +307,14 @@ fn library_contents(heap: Heap) -> Vec<ContentFile> {
 fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
     let names = match Fs.list(heap, folder) {
         Ok(names) => names.move(),
-        Err(.NotFound) => return Vec.new(heap),
+        Err(.NotFound) => return Ok(Vec.new(heap)),
         Err(cause) => fail LoadError.Io(path: String.from(heap, folder), cause:),
     }
     mut kept = Vec<String>.new(heap)
     for name in names.move() {
         kept.push(name.move() catch _ { continue })
     }
-    kept
+    Ok(kept.move())
 }
 
 /// The room of a file, or of all that a folder holds.
@@ -324,17 +324,17 @@ fn size_of{Fs}(heap: Heap, path: &Str, depth: usize) -> Result<u64, LoadError> {
     }
     let info = match Fs.info(path) {
         Ok(info) => info,
-        Err(.NotFound) => return 0,
+        Err(.NotFound) => return Ok(0),
         Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
     }
     if info.kind != FileKind.Folder {
-        return ByteSize.on_disk(info.size).bytes
+        return Ok(ByteSize.on_disk(info.size).bytes)
     }
     mut size = 0_u64
     for name in list(heap, path)? {
         size += size_of(heap, join(heap, path, name.as_str()).as_str(), depth + 1)?
     }
-    size
+    Ok(size)
 }
 
 comptime YES: &Str = "yes"

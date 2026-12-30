@@ -30,7 +30,7 @@ fn load(part: i64, say: Option<&fn(i64)>) -> Result<i64, Broken> {
     if part > 1 {
         fail Broken(part:, say:)
     }
-    part
+    Ok(part)
 }
 
 fn main{Out}() -> Result<(), Broken> {
@@ -38,6 +38,7 @@ fn main{Out}() -> Result<(), Broken> {
     Out.print(load(1, None)?)
     kept(|x| Out.print(x))
     Out.print(load(2, None)?)
+    Ok(())
 }
 
 fn kept{Out}(say: &fn(i64)) {

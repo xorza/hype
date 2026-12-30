@@ -77,7 +77,7 @@ impl DropTarget {
                 release((*target).as_object()).drop()
                 fail result
             }
-            target
+            Ok(target)
         }
     }
 

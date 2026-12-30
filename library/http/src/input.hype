@@ -78,14 +78,14 @@ impl Input {
                 if self.scanned == 0 || bytes[self.scanned - 1] != CR {
                     fail LineError.BareEnd
                 }
-                return true
+                return Ok(true)
             }
             self.scanned += 1
         }
         if bytes.len() == self.room.len() {
             fail LineError.TooLong
         }
-        false
+        Ok(false)
     }
 
     /// The line that `has_line` found, without its end.

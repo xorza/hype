@@ -124,7 +124,7 @@ fn covered(
     }
     if word == Mutability.Mutable && !has_brackets {
         let name = parser.name()?
-        return parser.finish(word_at, Node.MutBind(name))
+        return Some(parser.finish(word_at, Node.MutBind(name)))
     }
     Some(naming_by(parser, Naming.Covered(word), read))
 }

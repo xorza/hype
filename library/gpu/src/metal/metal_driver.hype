@@ -184,16 +184,19 @@ impl MetalDriver {
             }
             self.list_state = indirect_draws.new_state(self)
         }
+        Ok(())
     }
 
     unsafe fn shared(self: &Self, size: usize) -> Result<SharedBuffer, GpuError> {
         let asked = &self.methods.resource
         unsafe {
             let buffer = metal_memory.new_buffer(self, size, 0)?
-            SharedBuffer(
-                buffer:,
-                address: (asked.gpuAddress.call)(buffer, asked.gpuAddress.name),
-                mapped: Some((asked.contents.call)(buffer, asked.contents.name)),
+            Ok(
+                SharedBuffer(
+                    buffer:,
+                    address: (asked.gpuAddress.call)(buffer, asked.gpuAddress.name),
+                    mapped: Some((asked.contents.call)(buffer, asked.contents.name)),
+                ),
             )
         }
     }
@@ -518,7 +521,9 @@ impl Driver for MetalDriver {
         unsafe { metal_commands.end_recorder(self, recorder.pool) }
     }
 
-    unsafe fn begin(self: &Self, _commands: CommandsHandle) -> Result<(), GpuError> { }
+    unsafe fn begin(self: &Self, _commands: CommandsHandle) -> Result<(), GpuError> {
+        Ok(())
+    }
 
     unsafe fn begin_part(
         self: &Self,
@@ -527,6 +532,7 @@ impl Driver for MetalDriver {
         part: PassPart,
     ) -> Result<(), GpuError> {
         unsafe { commands_at(commands).begin_part(self, part) }
+        Ok(())
     }
 
     unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result<(), GpuError> {
@@ -889,7 +895,7 @@ impl Driver for MetalDriver {
         let presenter: Box<dyn Presenter> = Box.new(self.heap, unsafe {
             MetalPresenter.open(device, self, window.move(), range)?
         })
-        presenter.move()
+        Ok(presenter.move())
     }
 }
 

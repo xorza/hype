@@ -126,14 +126,16 @@ main.defaults(world: &World, player: &Player, id: u32) -> Result<i32, Error>
         Field hp: i32
           Binding p: Player
 main.deferred() -> Result<(), Error>
-  Variant Ok: Result<(), Error>
-    value: Block: ()
-      Defer: ()
-        Call report_n: ()
-          Literal 1: i32
+  Block: Result<(), Error>
+    Defer: ()
+      Call report_n: ()
+        Literal 1: i32
+    value: Variant Ok: Result<(), Error>
+      value: Literal (): ()
 main.empty() -> Result<(), Error>
-  Variant Ok: Result<(), Error>
-    value: Block: ()
+  Block: Result<(), Error>
+    value: Variant Ok: Result<(), Error>
+      value: Literal (): ()
 main.first(s: &S) -> Option<S.Item>
   Block: Option<S.Item>
     value: Variant Some: Option<S.Item>

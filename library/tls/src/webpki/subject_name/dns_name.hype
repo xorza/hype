@@ -23,7 +23,7 @@ pub fn verify_dns_names(reference: DnsName, subject_alt_name: Option<&[u8]>) -> 
             fail error
         }
         if matches {
-            return ()
+            return Ok(())
         }
     }
     fail Error.CertNotValidForName
@@ -169,7 +169,7 @@ local fn presented_id_matches_reference_id(
             presented_dns_id.len() > reference_dns_id.len() {
         if reference_dns_id.is_empty() {
             // An empty constraint matches everything.
-            return true
+            return Ok(true)
         }
 
         // If the reference ID starts with a dot then skip the prefix of the presented ID and start the comparison at the
@@ -195,7 +195,7 @@ local fn presented_id_matches_reference_id(
         //
         let longer = presented_dns_id.len() - reference_dns_id.len()
         if !reference.peek(DOT) && presented_dns_id[longer - 1] != DOT {
-            return false
+            return Ok(false)
         }
         presented = Reader.new(&presented_dns_id[longer..])
     }
@@ -211,7 +211,7 @@ local fn presented_id_matches_reference_id(
         presented = Reader.new(&presented.rest()[1..])
         loop {
             if reference.read_byte() is None {
-                return false
+                return Ok(false)
             }
             if reference.peek(DOT) {
                 break
@@ -220,10 +220,10 @@ local fn presented_id_matches_reference_id(
     }
 
     loop {
-        let presented_byte = presented.read_byte() else { return false }
-        let reference_byte = reference.read_byte() else { return false }
+        let presented_byte = presented.read_byte() else { return Ok(false) }
+        let reference_byte = reference.read_byte() else { return Ok(false) }
         if ascii_lower(presented_byte) != ascii_lower(reference_byte) {
-            return false
+            return Ok(false)
         }
 
         if presented.at_end() {
@@ -238,16 +238,16 @@ local fn presented_id_matches_reference_id(
     // Allow a relative presented DNS ID to match an absolute reference DNS ID, unless we're matching a name constraint.
     if !reference.at_end() {
         if !(reference_dns_id_role is .NameConstraint(_)) {
-            let last = reference.read_byte() else { return false }
+            let last = reference.read_byte() else { return Ok(false) }
             if last != DOT {
-                return false
+                return Ok(false)
             }
         }
         if !reference.at_end() {
-            return false
+            return Ok(false)
         }
     }
-    true
+    Ok(true)
 }
 
 comptime DOT = 0x2e_u8

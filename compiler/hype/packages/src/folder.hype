@@ -146,7 +146,7 @@ fn real_path{Fs}(heap: Heap, folder: &Str, written: &Str) -> Result<String, IoEr
         at = String.from(heap, path.parent(at.as_str()) else at.as_str())
         is_real = true
     }
-    if is_real { at } else { Fs.real_path(heap, at.as_str())? }
+    if is_real { Ok(at.move()) } else { Fs.real_path(heap, at.as_str()) }
 }
 
 /// A path without its `.` parts, nor a name and the `..` after it.

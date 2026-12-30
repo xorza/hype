@@ -368,7 +368,7 @@ fn pattern_adt(
         match checker.kind(ty) {
             .Adt(def: of, ..) => {
                 if of == def {
-                    return (named: ty, matched: ty)
+                    return Ok((named: ty, matched: ty))
                 }
             },
             _ => { },
@@ -504,7 +504,7 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
                     fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
                 }
                 let variant = variant_named(checker, def, name)?
-                return Constructor.Variant(def:, variant:, written: owner_written)
+                return Ok(Constructor.Variant(def:, variant:, written: owner_written))
             }
         },
         _ => fail checker.names.expected(Expected.Ty, callee),
@@ -546,7 +546,7 @@ local fn variant_named(
         .map(|found| *found)
     if found is Some(variant) {
         checker.names.used_variant(def, variant, at)
-        return variant
+        return Ok(variant)
     }
     if checker.names.is_cursor(name) {
         checker.names.program.offer(CursorSlot.Variant(def)).drop()

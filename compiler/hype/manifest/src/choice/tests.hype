@@ -168,7 +168,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
     }
     loop {
         match choice.settle()? {
-            .Settled(chosen) => return chosen.move(),
+            .Settled(chosen) => return Ok(chosen.move()),
             .History(history) => {
                 let (later:, earlier:) = choice.asks_for(history)
                 let later = first_char(heap, later.origin.at)

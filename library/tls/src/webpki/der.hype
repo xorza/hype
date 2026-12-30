@@ -30,7 +30,7 @@ pub fn nested(
     error: Error,
 ) -> Result<Reader, Error> from inner(input) {
     let value = expect_tag(input, tag) catch _ { fail error }
-    Reader.new(value)
+    Ok(Reader.new(value))
 }
 
 pub fn expect_tag(input: &mut Reader, tag: u8) -> Result<&[u8], Error> from inner(input) {
@@ -38,7 +38,7 @@ pub fn expect_tag(input: &mut Reader, tag: u8) -> Result<&[u8], Error> from inne
     if tag != actual_tag {
         fail Error.BadDer
     }
-    value
+    Ok(value)
 }
 
 /// What is asked for of a value whose length is at most two bytes, which every one here is.
@@ -76,7 +76,7 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result<Tagged, Error> from 
     }
 
     let value = input.read_bytes(length) else { fail Error.BadDer }
-    Tagged(tag:, value:)
+    Ok(Tagged(tag:, value:))
 }
 
 /// A sequence of what is in `contents`: rustls' `wrap_in_sequence`.
@@ -96,7 +96,7 @@ pub fn sequence(heap: Heap, contents: &[u8]) -> Vec<u8> {
 }
 
 pub fn byte(input: &mut Reader) -> Result<u8, Error> {
-    input.read_byte() else { fail Error.BadDer }
+    Ok(input.read_byte() else { fail Error.BadDer })
 }
 
 /// No value here is as long: not a certificate, nor a part of one.
@@ -130,7 +130,7 @@ pub fn bit_string_with_no_unused_bits(
     if unused_bits_at_end != 0 {
         fail Error.BadDer
     }
-    value.read_bytes_to_end()
+    Ok(value.read_bytes_to_end())
 }
 
 /// A number of one byte.
@@ -139,14 +139,14 @@ pub fn read_u8(input: &mut Reader) -> Result<u8, Error> {
     if value.len() != 1 {
         fail Error.BadDer
     }
-    value[0]
+    Ok(value[0])
 }
 
 /// Like mozilla::pkix, we accept the nonconformant explicit encoding of the default value (false) for compatibility with
 /// real-world certificates.
 pub fn read_bool(input: &mut Reader) -> Result<bool, Error> {
     if !input.peek(BOOLEAN) {
-        return false
+        return Ok(false)
     }
     mut value = nested(input, BOOLEAN, Error.TrailingData)?
     let is_set = match value.read_byte() {
@@ -155,7 +155,7 @@ pub fn read_bool(input: &mut Reader) -> Result<bool, Error> {
         _ => fail Error.BadDer,
     }
     value.end(Error.TrailingData)?
-    is_set
+    Ok(is_set)
 }
 
 fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(input) {
@@ -167,18 +167,18 @@ fn nonnegative_integer(input: &mut Reader) -> Result<&[u8], Error> from inner(in
     if value[0] == 0 {
         // The number is zero.
         if rest.is_empty() {
-            return value
+            return Ok(value)
         }
         // Negative value encoded with a leading zero.
         if rest[0] & 0x80 == 0x80 {
-            return rest
+            return Ok(rest)
         }
         fail Error.BadDer
     }
     if value[0] & 0x80 != 0 {
         fail Error.BadDer
     }
-    value
+    Ok(value)
 }
 
 test "a tag and a length are written in one way alone" {

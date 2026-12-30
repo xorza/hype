@@ -16,56 +16,56 @@ impl Shape for Sq {
     }
 }
 fn view(b: &Array<u8, 4>) -> Option<&[u8]> {
-    b
+    Some(b)
 }
 fn view2(b: &mut Array<u8, 4>, w: bool) -> Option<&mut [u8]> {
     if w {
-        return b
+        return Some(b)
     }
     None
 }
 fn shown(x: &i32) -> Result<&dyn Show, i32> {
-    x
+    Ok(x)
 }
 fn unmark(x: &(dyn Shape + Sync)) -> Option<&dyn Shape> {
-    x
+    Some(x)
 }
 fn shape(heap: Heap, n: i32) -> Result<Box<dyn Shape>, i32> {
     if n < 0 {
         fail n
     }
-    Box.new(heap, Sq(side: n))
+    Ok(Box.new(heap, Sq(side: n)))
 }
 fn adder(heap: Heap, by: i32) -> Option<Box<fn(i32) -> i32>> {
-    Box.new(heap, move |n| n + by)
+    Some(Box.new(heap, move |n| n + by))
 }
 fn twice(x: &Array<i32, 2>) -> Option<Option<&[i32]>> {
     Some(Some(&x[0..]))
 }
 fn shared(x: &mut i32) -> Option<&i32> {
-    x
+    Some(x)
 }
 fn sum() -> Option<i64> {
-    (1 + 2)
+    (Some(1 + 2))
 }
 fn arr(n: bool) -> Option<&[i32]> {
-    if n { &[1, 2] } else { &[] }
+    if n { Some(&[1, 2]) } else { Some(&[]) }
 }
 fn arms(b: &Array<u8, 4>, n: i32) -> Option<&[u8]> {
     match n {
-        0 => b,
-        1 => &b[1..],
+        0 => Some(b),
+        1 => Some(&b[1..]),
         _ => None,
     }
 }
 fn inner(b: Option<&Array<u8, 4>>) -> Option<&[u8]> {
-    b?
+    Some(b?)
 }
 fn item<I: Iterator<Item = i32>>(it: &mut I) -> Option<i32> {
-    it.next()?
+    it.next()
 }
 fn first<I: Iterator>(it: I, n: I.Item) -> Option<I.Item> {
-    n
+    Some(n.move())
 }
 fn main{Out}(heap: Heap) {
     let bytes = [1_u8, 2, 3, 4]

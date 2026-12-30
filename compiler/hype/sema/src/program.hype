@@ -857,7 +857,7 @@ impl Program {
             _ => panic("another item is of no library"),
         }
         let source = &self.sources.files()[file]
-        source.slice(ast.tokens().span(source.text(), library))
+        Some(source.slice(ast.tokens().span(source.text(), library)))
     }
 
     /// Whether a call of the function `def` gives it arguments past its parameters.

@@ -101,13 +101,15 @@ impl Swapchain {
         window: Surface,
         range: ColorRange,
     ) -> Result<Swapchain, GpuError> {
-        Swapchain(
-            device:,
-            presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? },
-            done_at: Array.filled(0),
-            nth: 0,
-            drawn: None,
-            unseen: None,
+        Ok(
+            Swapchain(
+                device:,
+                presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? },
+                done_at: Array.filled(0),
+                nth: 0,
+                drawn: None,
+                unseen: None,
+            ),
         )
     }
 
@@ -144,6 +146,7 @@ impl Swapchain {
         if is_seen {
             self.presenter.present(submitted)?
         }
+        Ok(())
     }
 
     pub fn end(self: Self) {
@@ -172,5 +175,6 @@ impl Swapchain {
         if self.unseen.as_mut() is Some(texture) {
             texture.set_frame(frame)
         }
+        Ok(())
     }
 }

@@ -347,10 +347,10 @@ impl Connection {
             ).await(),
         ).await()?
         match heard {
-            Err(.Net(.TimedOut)) => true,
+            Err(.Net(.TimedOut)) => Ok(true),
             // Of the other end that says nothing.
             Err(.Net(.Stopped)) => fail HttpError.Net(NetError.Stopped),
-            _ => false,
+            _ => Ok(false),
         }
     }
 

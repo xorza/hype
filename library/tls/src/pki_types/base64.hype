@@ -92,7 +92,7 @@ fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result
         _ => fail Error.InvalidTrailingPadding,
     }
     write(buffer, output, output_offset, last)?
-    output_offset + last
+    Ok(output_offset + last)
 }
 
 /// The first `count` bytes of the 48 bits of `buffer`.
@@ -103,6 +103,7 @@ fn write(buffer: u64, output: &mut [u8], at: usize, count: usize) -> Result<(), 
     for i in 0..count {
         output[at + i] = u8.wrapping_from(buffer >> (40 - 8 * u64.from(i)))
     }
+    Ok(())
 }
 
 @derive(Copy, Eq)

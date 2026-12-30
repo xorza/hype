@@ -22,6 +22,6 @@ impl Rect {
     pub fn parse(text: &Str) -> Result<Rect, ParseError> {
         let sides = text.split_once("x") else { fail ParseError.NotANumber(text.len()) }
         let width = i64.parse(sides.before)?
-        Rect(width:, height: i64.parse(sides.after)?)
+        Ok(Rect(width:, height: i64.parse(sides.after)?))
     }
 }

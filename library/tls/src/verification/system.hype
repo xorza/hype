@@ -68,4 +68,5 @@ pub fn verify_server_cert(
         }
         fail error
     }
+    Ok(())
 }

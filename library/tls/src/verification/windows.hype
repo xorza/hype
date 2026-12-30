@@ -201,7 +201,7 @@ pub fn verify_certificate(
 
     let error = cert_chain.verify_chain_policy(server.as_slice())?
     if error == 0 {
-        return ()
+        return Ok(())
     }
     fail if error == CERT_E_CN_NO_MATCH || error == CERT_E_INVALID_NAME {
         CertificateError.NotValidForName
@@ -336,7 +336,7 @@ impl CertEngine {
         )
         mut engine: Option<*mut u8> = None
         done(unsafe { CertCreateCertificateChainEngine(&config, &mut engine) })?
-        CertEngine(at: engine else { fail last_error() })
+        Ok(CertEngine(at: engine else { fail last_error() }))
     }
 }
 
@@ -361,7 +361,7 @@ impl CertificateStore {
                 0,
             )
         }
-        CertificateStore(at: at else { fail last_error() })
+        Ok(CertificateStore(at: at else { fail last_error() }))
     }
 
     /// Adds the provided certificate to the store.
@@ -384,7 +384,7 @@ impl CertificateStore {
         if is_added == 0 {
             fail CertificateError.BadEncoding
         }
-        Certificate(at: at else { fail CertificateError.BadEncoding })
+        Ok(Certificate(at: at else { fail CertificateError.BadEncoding }))
     }
 
     fn new_chain_in(
@@ -442,7 +442,7 @@ impl CertificateStore {
         })?
         // Windows will internally map the chain's status to an error when
         // a chain policy is verified, so we only check for errors there.
-        CertChain(at: chain else { fail last_error() })
+        Ok(CertChain(at: chain else { fail last_error() }))
     }
 }
 
@@ -457,6 +457,7 @@ fn done(is_done: i32) -> Result<(), CertificateError> {
     if is_done == 0 {
         fail last_error()
     }
+    Ok(())
 }
 
 fn last_error() -> CertificateError {

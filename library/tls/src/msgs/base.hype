@@ -36,7 +36,7 @@ impl Codec for Payload {
     }
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
-        Payload(bytes: Vec.from_slice(r.heap, r.rest()))
+        Ok(Payload(bytes: Vec.from_slice(r.heap, r.rest())))
     }
 }
 
@@ -67,7 +67,7 @@ impl<C: Cardinality> Codec for PayloadU24<C> {
             fail InvalidMessage.IllegalEmptyList
         }
         mut sub = r.sub(len)?
-        PayloadU24(bytes: Vec.from_slice(r.heap, sub.rest()))
+        Ok(PayloadU24(bytes: Vec.from_slice(r.heap, sub.rest())))
     }
 }
 
@@ -98,7 +98,7 @@ impl<C: Cardinality> Codec for PayloadU16<C> {
             fail InvalidMessage.IllegalEmptyValue
         }
         mut sub = r.sub(len)?
-        PayloadU16(bytes: Vec.from_slice(r.heap, sub.rest()))
+        Ok(PayloadU16(bytes: Vec.from_slice(r.heap, sub.rest())))
     }
 }
 
@@ -133,7 +133,7 @@ impl<C: Cardinality> Codec for PayloadU8<C> {
             fail InvalidMessage.IllegalEmptyValue
         }
         mut sub = r.sub(len)?
-        PayloadU8(bytes: Vec.from_slice(r.heap, sub.rest()))
+        Ok(PayloadU8(bytes: Vec.from_slice(r.heap, sub.rest())))
     }
 }
 

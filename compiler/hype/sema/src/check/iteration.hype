@@ -186,20 +186,20 @@ local fn for_(
 fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver, Reported> {
     match checker.kind(ty) {
         .Error => fail checker.names.assert_reported(),
-        .NeverTy => return LoopOver.Unmade,
+        .NeverTy => return Ok(LoopOver.Unmade),
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
                     range_bound(checker, args) is Some(bound) {
                 let bound = known_or_assoc(checker, bound, iterable)
                 match checker.kind(bound) {
-                    .Int(int) => return LoopOver.Range(ty: int, limits:),
+                    .Int(int) => return Ok(LoopOver.Range(ty: int, limits:)),
                     .Error => fail checker.names.assert_reported(),
                     // A number, whose type is asked for here, whatever states it after this.
                     .Infer(..) => {
                         not_known(checker, bound, iterable).drop()
                         fail checker.names.assert_reported()
                     },
-                    .NeverTy => return LoopOver.Unmade,
+                    .NeverTy => return Ok(LoopOver.Unmade),
                     _ => { },
                 }
             }
@@ -207,7 +207,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver
         .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
                 .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    return LoopOver.Items(elem:, borrow: Borrow.of(mutability))
+                    return Ok(LoopOver.Items(elem:, borrow: Borrow.of(mutability)))
                 },
                 _ => { },
             }
@@ -215,10 +215,10 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result<LoopOver
         _ => { },
     }
     if implements(checker, ty, LangItem.Iterator) {
-        return LoopOver.Iterator
+        return Ok(LoopOver.Iterator)
     }
     if implements(checker, ty, LangItem.IntoIterator) {
-        return LoopOver.IntoIterator
+        return Ok(LoopOver.IntoIterator)
     }
     if is_open_assoc(checker, ty) {
         not_known(checker, ty, iterable).drop()

@@ -89,7 +89,7 @@ local fn fallible(checker: &mut Checker, ty: TyId) -> Option<Fallible> {
 /// What the function or the closure being checked returns, as far as it is known.
 fn returned(checker: &mut Checker) -> Option<TyId> {
     let ret = checker.flow.ret?
-    resolved(checker, ret)
+    Some(resolved(checker, ret))
 }
 
 /// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
@@ -224,10 +224,10 @@ fn exit_result(
     if returned(checker) is Some(ty) {
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
         if fallible(checker, ty) is Some(ret) && ret.kind == kind {
-            let left_with = ret.error else { return ret }
+            let left_with = ret.error else { return Some(ret) }
             let left_with = resolved(checker, left_with)
             if !checker.names.program.types.facts(left_with).holds_infer {
-                return ret
+                return Some(ret)
             }
             // Taken from this exit, it would be the order of a closure's lines that decides it.
             open = Some(left_with)

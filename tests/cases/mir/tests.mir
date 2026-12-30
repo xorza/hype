@@ -54,12 +54,8 @@ bb1:
     return
 main."second"
     _0: Result<(), i64>
-    _1: ()
 bb0:
-    StorageLive(_1)
-    _1 = ()
-    _0 = Result<(), i64>.Ok(value: _1)
-    StorageDead(_1)
+    _0 = Result<(), i64>.Ok(value: ())
     return
 main."second".start
     _0: u8

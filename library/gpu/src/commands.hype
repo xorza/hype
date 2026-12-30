@@ -111,14 +111,16 @@ impl Commands {
             unsafe { device.put_back(recorder.move()) }
             fail error
         }
-        Commands(
-            device:,
-            recording: Recording.new(recorder.move(), commands),
-            ticket: device.begin(),
-            is_submitted: false,
-            frame: None,
-            order: Order.InTurn,
-            parts: Vec.new(device.heap),
+        Ok(
+            Commands(
+                device:,
+                recording: Recording.new(recorder.move(), commands),
+                ticket: device.begin(),
+                is_submitted: false,
+                frame: None,
+                order: Order.InTurn,
+                parts: Vec.new(device.heap),
+            ),
         )
     }
 
@@ -523,7 +525,7 @@ impl Commands {
         while commands.parts.pop() is Some(part) {
             device.retire(Garbage.Recorder(part.move()))
         }
-        number
+        Ok(number)
     }
 }
 

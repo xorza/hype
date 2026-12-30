@@ -120,7 +120,7 @@ impl BinOp {
             .Ge => return Ok(bit(a >= b)),
         }
         let fitting = value else { fail PanicKind.Overflow }
-        int.bits(ty, fitting) else { fail PanicKind.Overflow }
+        Ok(int.bits(ty, fitting) else { fail PanicKind.Overflow })
     }
 
     /// The operator on two floats of the type `ty`, each as its bits, by IEEE 754: nothing
@@ -202,7 +202,7 @@ fn shift_count(ty: IntType, by: int.Number) -> Result<u64, PanicKind> {
     if by.is_negative() || by.size() >= ty.bits() {
         fail PanicKind.Overflow
     }
-    by.size()
+    Ok(by.size())
 }
 
 fn shifted_right(ty: IntType, bits: u64, count: u64) -> u64 {

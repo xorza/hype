@@ -131,7 +131,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
     if !fits {
         fail ParseError.OutOfRange
     }
-    value
+    Ok(value)
 }
 
 /// The bits of the `f16` nearest to the number that is the whole of `text`, as `parse` reads it.
@@ -141,7 +141,7 @@ export fn parse_f16_bits(text: &Str) -> Result<u16, ParseError> {
     }
     let (is_negative:, start:) = sign_of(text)
     let sign = if is_negative { 1_u16 << 15 } else { 0 }
-    u16.from(decimal.read(text, start, &decimal.F16)?) | sign
+    Ok(u16.from(decimal.read(text, start, &decimal.F16)?) | sign)
 }
 
 /// Whether a number begins with a `-`, and where it does past its sign.
@@ -161,10 +161,10 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
         f16_of(parse_f16_bits(text)?)
     } else if T.name == "f32" {
         let sign = if is_negative { 1_u32 << 31 } else { 0 }
-        float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
+        Ok(float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign))
     } else if T.name == "f64" {
         let sign = if is_negative { 1_u64 << 63 } else { 0 }
-        float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
+        Ok(float.f64_of(decimal.read(text, start, &decimal.F64)? | sign))
     } else {
         let is_signed = T.checked_from(-1_i64) is Some(_)
         if is_negative && !is_signed {
@@ -172,14 +172,14 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
         }
         let magnitude = digits_from(text, start, 10)?
         if !is_negative {
-            return T.checked_from(magnitude) else { fail ParseError.OutOfRange }
+            return Ok(T.checked_from(magnitude) else { fail ParseError.OutOfRange })
         }
         // The smallest `i64` has no positive one of its size.
         if magnitude > 1_u64 << 63 {
             fail ParseError.OutOfRange
         }
         let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
-        T.checked_from(value) else { fail ParseError.OutOfRange }
+        Ok(T.checked_from(value) else { fail ParseError.OutOfRange })
     }
 }
 

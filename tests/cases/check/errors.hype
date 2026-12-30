@@ -21,13 +21,13 @@ struct Weapon { damage: i32 }
 
 impl World {
     fn find(self: &Self, id: u32) -> Option<Player> {
-        if id == 0 { None } else { Player(hp: self.hp) }
+        if id == 0 { None } else { Some(Player(hp: self.hp)) }
     }
 }
 
 impl Player {
     fn weapon(self: &Self) -> Option<Weapon> {
-        if self.hp > 0 { Weapon(damage: self.hp) } else { None }
+        if self.hp > 0 { Some(Weapon(damage: self.hp)) } else { None }
     }
 }
 
@@ -43,36 +43,39 @@ fn report(e: &Error) { }
 
 fn report_n(n: i32) { }
 
-fn empty() -> Result<(), Error> { }
-fn deferred() -> Result<(), Error> { defer report_n(1) }
+fn empty() -> Result<(), Error> { Ok(()) }
+fn deferred() -> Result<(), Error> {
+    defer report_n(1)
+    Ok(())
+}
 
 // A value wrapped, and an error returned with `fail`.
 fn parse(empty: bool) -> Result<i32, Error> {
     if empty { fail Error.Empty }
-    42
+    Ok(42)
 }
 
 fn parse_int(text: u32) -> Result<i32, ParseError> {
     if text == 0 { fail ParseError(at: 0) }
-    7
+    Ok(7)
 }
 
 // `?` on an `Option`, twice, and on a `Result` whose error is converted through `From`.
 fn damage(world: &World, id: u32) -> Option<i32> {
     let dmg = world.find(id)?.weapon()?.damage
-    dmg
+    Some(dmg)
 }
 
 fn converted(text: u32) -> Result<i32, Error> {
     let n = parse_int(text)?
-    n
+    Ok(n)
 }
 
 // `else` with a default value and with an exit, `catch` naming the error, and `is`.
 fn defaults(world: &World, player: &Player, id: u32) -> Result<i32, Error> {
     let w = player.weapon() else Weapon(damage: 1)
     let p = world.find(id) else { fail Error.NotFound }
-    w.damage + p.hp
+    Ok(w.damage + p.hp)
 }
 
 fn loads(path: bool) {
@@ -90,7 +93,7 @@ fn shows(world: &World, id: u32) {
 // `?` on a value the function owns, given away.
 fn owned(p: Option<Player>) -> Option<i32> {
     let x = p.move()?
-    x.hp
+    Some(x.hp)
 }
 
 // A value of a parameter's type wrapped, and of an associated type.
@@ -99,9 +102,9 @@ trait Source {
     fn first(self: &Self) -> Self.Item
 }
 
-fn some<T>(x: T) -> Option<T> { x }
+fn some<T>(x: T) -> Option<T> { Some(x.move()) }
 
-fn first<S: Source>(s: &S) -> Option<S.Item> { s.first() }
+fn first<S: Source>(s: &S) -> Option<S.Item> { Some(s.first()) }
 
 // A value of the result's type returned as it is; the outer `None`, the inner, and an
 // `Option<i32>` wrapped; `fail` for the outer error, and an `Ok` of the inner type wrapped.
@@ -115,7 +118,7 @@ fn nested(n: i32, o: Option<i32>) -> Option<Option<i32>> {
     } else if n == 2 {
         Some(Some(1))
     } else {
-        o
+        Some(o.move())
     }
 }
 
@@ -134,13 +137,13 @@ fn lets(o: Option<(a: i32, b: i32)>, r: Result<i32, bool>, empty: bool) -> i32 {
 // Wrapped where only what a pointer, a `fn` or a nested type is of tells it from the whole.
 fn cast<T, U>(p: *T) -> *U { cast(p) }
 
-fn part(p: *u8) -> Option<*i32> { cast(p) }
+fn part(p: *u8) -> Option<*i32> { Some(cast(p)) }
 
-fn outer(r: Result<Never, bool>) -> Result<Result<Never, bool>, bool> { r.move() }
+fn outer(r: Result<Never, bool>) -> Result<Result<Never, bool>, bool> { Ok(r.move()) }
 
 fn none_of<T>() -> &fn(T) -> T { none_of() }
 
-fn held() -> Option<&fn(i32) -> i32> { none_of() }
+fn held() -> Option<&fn(i32) -> i32> { Some(none_of()) }
 
 @lang(sync)
 trait Sync { }
@@ -150,8 +153,8 @@ trait Shape {
 }
 
 // What the result holds is coerced, and wrapped then: a slice, a `dyn`, and one of fewer marks.
-fn view(b: &Array<u8, 4>) -> Option<&[u8]> { b }
-fn shown<T: Shape>(x: &T) -> Result<&dyn Shape, i32> { x }
-fn unmarked(x: &(dyn Shape + Sync)) -> Option<&dyn Shape> { x }
-fn lent(x: &mut i32) -> Option<&i32> { x }
-fn pointed(x: &mut i32) -> Option<*mut i32> { x }
+fn view(b: &Array<u8, 4>) -> Option<&[u8]> { Some(b) }
+fn shown<T: Shape>(x: &T) -> Result<&dyn Shape, i32> { Ok(x) }
+fn unmarked(x: &(dyn Shape + Sync)) -> Option<&dyn Shape> { Some(x) }
+fn lent(x: &mut i32) -> Option<&i32> { Some(x) }
+fn pointed(x: &mut i32) -> Option<*mut i32> { Some(x) }

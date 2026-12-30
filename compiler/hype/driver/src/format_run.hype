@@ -50,6 +50,7 @@ fn push(
         file.move()
     }
     files.push(file.move()).drop()
+    Ok(())
 }
 
 /// Formats the files of the packages of `folder`, and gives whether all is well: no file has an

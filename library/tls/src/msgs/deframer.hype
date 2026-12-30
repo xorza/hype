@@ -9,14 +9,14 @@ use msgs.message.{HEADER_SIZE, MessageSpan, OpaqueMessageHeader, read_opaque_mes
 /// The record that starts at `at` of `buf`, or `None` where not all of it was received: rustls' `DeframerIter`.
 pub fn next_record(buf: &[u8], at: usize) -> Result<Option<MessageSpan>, InvalidMessage> {
     let OpaqueMessageHeader(typ:, version:, len:) = read_opaque_message_header(&buf[at..])? else {
-        return None
+        return Ok(None)
     }
     let start = at + HEADER_SIZE
     let end = start + len
     if end > buf.len() {
-        return None
+        return Ok(None)
     }
-    Some(MessageSpan(typ:, version:, start:, end:))
+    Ok(Some(MessageSpan(typ:, version:, start:, end:)))
 }
 
 test "a record is none before all of it was received" {

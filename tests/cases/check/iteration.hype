@@ -29,7 +29,7 @@ impl Iterator for Countdown {
     fn next(self: &mut Self) -> Option<u32> {
         if self.left == 0 { return None }
         self.left -= 1
-        self.left
+        Some(self.left)
     }
 }
 

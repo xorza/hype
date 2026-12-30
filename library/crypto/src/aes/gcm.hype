@@ -219,6 +219,7 @@ impl Aead for AesGcm {
             wipe(text)
             fail OpenError()
         }
+        Ok(())
     }
 }
 

@@ -195,6 +195,7 @@ impl WidePath {
             self.make_whole()?
             self.mark()?
         }
+        Ok(())
     }
 
     fn make_whole(self: &mut Self) -> Result<(), IoError> {
@@ -211,6 +212,7 @@ impl WidePath {
         }
         whole.len = usize.from(len)
         *self = whole.move()
+        Ok(())
     }
 
     fn mark(self: &mut Self) -> Result<(), IoError> {
@@ -229,6 +231,7 @@ impl WidePath {
             marked.push(*unit)
         }
         *self = marked.move()
+        Ok(())
     }
 
     local fn as_units(self: &Self) -> &[u16] {
@@ -349,6 +352,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
             fail error(last_error())
         }
     }
+    Ok(())
 }
 
 /// A link of the system's own. It is of one kind for a file and of another for a folder, so what it leads to is looked at, and one to nothing is
@@ -378,6 +382,7 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
             fail path.error(code, Wanted.Folder)
         }
     }
+    Ok(())
 }
 
 unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
@@ -568,6 +573,7 @@ local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
             }
         }
     }
+    Ok(())
 }
 
 /// The rights to a folder that is its owner's, the system's and an administrator's alone, and to all that is made in it, as
@@ -1062,6 +1068,7 @@ test "a folder is listed and taken away by each path it has" fn{Fs}(
     assert(Fs.list(heap, drive)? == Fs.list(heap, ".")?)
     Fs.remove_all(heap, paths[4].as_str())?
     assert(Fs.info("build/fs-listed") == Err(IoError.NotFound))
+    Ok(())
 }
 
 @when(test)
@@ -1237,4 +1244,5 @@ test "a name with half of a pair in it is listed as no text and taken away with 
     assert(Fs.list(heap, "build/fs-half")?.as_slice() == names.as_slice())
     Fs.remove_all(heap, "build/fs-half")?
     assert(Fs.info("build/fs-half") == Err(IoError.NotFound))
+    Ok(())
 }

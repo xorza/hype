@@ -284,4 +284,5 @@ test "a file that another program wrote is left as it is" fn{Clock, Fs}(
         told.as_str() ==
             "build/written-since: error: another program wrote the file, which is left as it is\n",
     )
+    Ok(())
 }

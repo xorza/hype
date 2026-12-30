@@ -225,7 +225,7 @@ struct VariantSlots<T, comptime N: usize> { comptime for v in T.variants {
 } }
 
 fn field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
-    T.decode(from) catch error { fail error.in_field(from.heap(), name) }
+    Ok(T.decode(from) catch error { fail error.in_field(from.heap(), name) })
 }
 
 fn next_field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
@@ -741,5 +741,5 @@ fn each_of_array<T: Decode, S: Source, comptime N: usize>(
 }
 
 fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {
-    T.decode(from) catch error { fail error.in_item(from.heap(), nth) }
+    Ok(T.decode(from) catch error { fail error.in_item(from.heap(), nth) })
 }

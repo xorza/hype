@@ -32,7 +32,7 @@ comptime ABOUT: About = About(
 
 fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let device = Gpu.open(heap)?
     defer device.close{Gpu}()
@@ -53,5 +53,5 @@ fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     }
     Gpu.wait(&device)?
     Out.print("the GPU gives back what it has to")
-    0
+    Ok(0)
 }

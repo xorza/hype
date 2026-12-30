@@ -41,7 +41,7 @@ struct Variables { nth: usize }
 
 impl Env for Variables {
     fn args(self: &Self) -> Result<&[&Str], ArgsError> {
-        &[]
+        Ok(&[])
     }
 
     fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
@@ -54,9 +54,9 @@ impl Env for Variables {
             _ => panic("nobody asks for `${name}`"),
         }
         match value {
-            "-" => None,
+            "-" => Ok(None),
             "?" => fail VarError(),
-            _ => Some(value),
+            _ => Ok(Some(value)),
         }
     }
 

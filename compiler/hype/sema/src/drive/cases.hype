@@ -33,7 +33,7 @@ pub fn cases_ty(program: &Program) -> Option<TyId> {
 /// How many cases the test `def` states, where it does. One that states no number from 1 on is reported.
 pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Reported> {
     let file = program.def_file(def)
-    let marker = marker_of(program, def) else { return None }
+    let marker = marker_of(program, def) else { return Ok(None) }
     let wrong = SemaError.Marker(MarkerError.CasesForm(program.node_location(file, marker)))
     let stated = match program.sources
         .ast(file)
@@ -45,7 +45,7 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result<Option<u32>, Re
     let module = program.defs[def].module
     let count = value_arg(&mut Resolver.new(program, module), stated, ValueTy.Int(U32))?
     match program.types.values[count] {
-        .Int(bits:, ..) if bits > 0 => Some(u32.from(bits)),
+        .Int(bits:, ..) if bits > 0 => Ok(Some(u32.from(bits))),
         _ => fail program.report(wrong),
     }
 }

@@ -90,7 +90,7 @@ impl Iterator for Counter {
             return None
         }
         self.left -= 1
-        self.left
+        Some(self.left)
     }
 }
 

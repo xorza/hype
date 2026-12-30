@@ -307,7 +307,7 @@ impl Framer {
     /// holds is known.
     fn layout_of(self: &mut Self, ty: TyId) -> Result<Layout, NoRoom> {
         self.settle(ty)?
-        layout(self.program, ty) else { fail self.too_large() }
+        Ok(layout(self.program, ty) else { fail self.too_large() })
     }
 
     fn too_large(self: &mut Self) -> NoRoom {

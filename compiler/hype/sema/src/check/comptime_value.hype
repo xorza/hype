@@ -83,13 +83,13 @@ pub fn value_of(
     at: Location,
 ) -> Result<Option<Comptime>, Reported> {
     if program.defs[def].kind != DefKind.TypeName {
-        return Some(comptime_of(program, def, at, &[])?)
+        return Ok(Some(comptime_of(program, def, at, &[])?))
     }
     let module = program.defs[def].module
     if is_wrong_type_name(&mut Resolver.new(program, module), def) {
         fail program.assert_reported()
     }
-    None
+    Ok(None)
 }
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked
@@ -145,12 +145,12 @@ pub fn compute(
             match returned.move() {
                 Ok(.Value(value)) => {
                     let value = ComptimeValue.Value(program.types.values.intern(value))
-                    return Comptime(ty:, value:)
+                    return Ok(Comptime(ty:, value:))
                 },
                 Ok(.Text(text)) => {
                     let text = Value.Text(program.symbols.intern(text.as_str()))
                     let value = ComptimeValue.Value(program.types.values.intern(text))
-                    return Comptime(ty:, value:)
+                    return Ok(Comptime(ty:, value:))
                 },
                 Ok(.Constant(value:, blocks:, kept:)) => {
                     let moved = kept.iter().position(|ty| !is_copy(program, *ty, NO_RUN))
@@ -162,7 +162,7 @@ pub fn compute(
                         }
                         let global = program.data.push(Some(def), ty, &value)
                         let value = ComptimeValue.Global(global)
-                        return Comptime(ty:, value:)
+                        return Ok(Comptime(ty:, value:))
                     }
                 },
                 Err(.Reference) => SemaError.Comptime(ComptimeError.ComptimeRefers(def)),

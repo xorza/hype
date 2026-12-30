@@ -138,7 +138,7 @@ fn corners_of_a_cube(heap: Heap) -> Vec<Corner> {
 /// How far each pixel of a picture of `size` is.
 fn depths_of(device: &Device, size: Pixels) -> Result<Texture, GpuError> {
     let options = TextureOptions(label: "depths", format: Format.Depth32, size:, is_drawn_to: true)
-    Texture.new(device, options)?
+    Texture.new(device, options)
 }
 
 /// What stays from one frame to the next.
@@ -183,5 +183,6 @@ impl Scene {
             }
         })
         swapchain.present{Gpu}(commands.move())?
+        Ok(())
     }
 }

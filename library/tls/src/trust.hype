@@ -49,7 +49,7 @@ impl Trust {
     /// its list is read here.
     export fn system{Fs}(heap: Heap) -> Result<Trust, TrustError> {
         if system.IS_ASKED {
-            return Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap)))
+            return Ok(Trust(judge: Judge.System(heap:, extra_roots: Vec.new(heap))))
         }
         let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
         mut authorities = Authorities.new(heap)
@@ -65,7 +65,7 @@ impl Trust {
                 TrustError.NoAuthorities
             }
         }
-        Trust.of(authorities.move())
+        Ok(Trust.of(authorities.move()))
     }
 
     /// Trusts the authority of a certificate too, given as DER.
@@ -75,6 +75,7 @@ impl Trust {
             .System(heap:, extra_roots:) => {
                 check_extra(certificate)?
                 extra_roots.push(Vec.from_slice(*heap, certificate))
+                Ok(())
             },
         }
     }
@@ -92,6 +93,7 @@ impl Trust {
                 for certificate in certificates.move() {
                     extra_roots.push(certificate.move())
                 }
+                Ok(())
             },
         }
     }
@@ -166,6 +168,7 @@ impl Show for TrustError {
 /// The system would tell of one that it cannot read only as it is asked about another.
 fn check_extra(certificate: &[u8]) -> Result<(), AddError> {
     anchor_of(certificate)?.drop()
+    Ok(())
 }
 
 /// The certificate of an authority whose key nobody can read.

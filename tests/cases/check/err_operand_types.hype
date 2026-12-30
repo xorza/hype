@@ -18,7 +18,7 @@ fn away<T>(read: fn() -> T) -> T { read() }
 fn id<T>(x: T) -> T { x }
 
 fn case_a(n: u8) {
-    let a = away(|| { if n == 0 { Some(1_u8) } else { 2 } })
+    let a = away(|| { if n == 0 { Some(1_u8) } else { Some(2) } })
     let b = away(|| { if n == 0 { 2 } else { Some(1_u8) } })
     let c: u8 = 5.count_ones()
     let d = 5.count_ones()
@@ -81,8 +81,8 @@ fn case_p(n: i32) { 1 + 1 }
 fn case_q(n: i32) { n + 1 }
 fn case_r(n: i32) -> i64 { -n }
 fn case_t(n: i32) -> i64 { -(1 + 2) }
-fn case_u(n: i32) -> Option<i64> { -(1 + 2) }
-fn case_v(n: i32) -> Option<i64> { 1 + n }
+fn case_u(n: i32) -> Option<i64> { Some(-(1 + 2)) }
+fn case_v(n: i32) -> Option<i64> { Some(1 + n) }
 fn case_w(n: i32) -> u8 { (loop { }) + n }
 fn case_x(n: i32) -> u8 { (loop { }) + 1 }
 fn case_y(n: i32) -> i32 { n + loop { } }

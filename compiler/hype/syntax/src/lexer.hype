@@ -684,13 +684,13 @@ impl Mark {
 }
 
 fn one(kind: TokenKind) -> Option<Mark> {
-    Mark(kind:, len: 1)
+    Some(Mark(kind:, len: 1))
 }
 
 fn two(kind: TokenKind) -> Option<Mark> {
-    Mark(kind:, len: 2)
+    Some(Mark(kind:, len: 2))
 }
 
 fn three(kind: TokenKind) -> Option<Mark> {
-    Mark(kind:, len: 3)
+    Some(Mark(kind:, len: 3))
 }

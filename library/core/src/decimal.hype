@@ -22,11 +22,11 @@ pub comptime F64 = Format(mantissa_bits: 53, exponent_min: -1074, infinite: 0x7f
 pub fn read(text: &Str, start: usize, format: &Format) -> Result<u64, ParseError> {
     let name = &text[start..]
     if name == "inf" {
-        return format.infinite
+        return Ok(format.infinite)
     }
     // The highest bit of its fraction, by which it signals nothing.
     if name == "NaN" {
-        return format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2)
+        return Ok(format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2))
     }
     let number = Decimal.read(text.as_bytes(), start)?
     number.nearest(format)
@@ -100,7 +100,7 @@ impl Decimal {
         if at < text.len() {
             fail ParseError.NotANumber(at)
         }
-        number
+        Ok(number.move())
     }
 
     /// Takes the next digit, a zero before the first other one aside.
@@ -120,7 +120,7 @@ impl Decimal {
     fn nearest(self: &Self, format: &Format) -> Result<u64, ParseError> {
         // Below `10^-324`, less than half the smallest `f64`; or from `10^309` on.
         if self.count == 0 || self.point <= -324 {
-            return 0
+            return Ok(0)
         }
         if self.point > 309 {
             fail ParseError.OutOfRange
@@ -155,7 +155,7 @@ impl Decimal {
         // The smallest floats have fewer bits.
         let most = bits - format.exponent_min
         if most < 0 {
-            return 0
+            return Ok(0)
         }
         let len = if most < format.mantissa_bits { most } else { format.mantissa_bits }
         mut mantissa = 0_u64
@@ -180,14 +180,14 @@ impl Decimal {
         if found >= format.infinite {
             fail ParseError.OutOfRange
         }
-        found
+        Ok(found)
     }
 }
 
 /// The digit at `at` of `text`, where one is.
 fn digit_at(text: &[u8], at: usize) -> Option<u8> {
     let byte = *text.get(at)?
-    if byte >= 0x30 && byte <= 0x39 { byte - 0x30 } else { None }
+    if byte >= 0x30 && byte <= 0x39 { Some(byte - 0x30) } else { None }
 }
 
 fn is_at(text: &[u8], at: usize, byte: u8) -> bool {

@@ -276,7 +276,7 @@ impl Iterator for Lent {
             return None
         }
         self.at += 1
-        self.at - 1
+        Some(self.at - 1)
     }
 }
 

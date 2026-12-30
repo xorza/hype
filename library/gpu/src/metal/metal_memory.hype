@@ -27,20 +27,22 @@ pub unsafe fn new_block(
                 }
                 let buffer = new_buffer(driver, usize.from(size), options)?
                 let resource = &driver.methods.resource
-                BlockHandles(
-                    memory: MemoryHandle(),
-                    buffer: BufferHandle(number: number_of_object(buffer)),
-                    address: (resource.gpuAddress.call)(buffer, resource.gpuAddress.name),
-                    mapped: if memory == Memory.Gpu {
-                        None
-                    } else {
-                        Some((resource.contents.call)(buffer, resource.contents.name))
-                    },
+                Ok(
+                    BlockHandles(
+                        memory: MemoryHandle(),
+                        buffer: BufferHandle(number: number_of_object(buffer)),
+                        address: (resource.gpuAddress.call)(buffer, resource.gpuAddress.name),
+                        mapped: if memory == Memory.Gpu {
+                            None
+                        } else {
+                            Some((resource.contents.call)(buffer, resource.contents.name))
+                        },
+                    ),
                 )
             },
             .Images(_) => {
                 let heap = new_heap(driver, usize.from(size))?
-                BlockHandles(memory: MemoryHandle(number: number_of_object(heap)))
+                Ok(BlockHandles(memory: MemoryHandle(number: number_of_object(heap))))
             },
         }
     }
@@ -99,7 +101,7 @@ pub unsafe fn keep(driver: &MetalDriver, allocation: Id) -> Result<Id, GpuError>
         (queue.addAllocation_.call)(*set, queue.addAllocation_.name, allocation)
         (queue.commit.call)(*set, queue.commit.name)
     })
-    allocation
+    Ok(allocation)
 }
 
 /// Gives it back, once nothing uses it.

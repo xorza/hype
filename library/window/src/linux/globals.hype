@@ -97,6 +97,7 @@ impl Globals {
         if self.wm_base is None {
             fail DesktopError.Lacks(Need.XdgWmBase)
         }
+        Ok(())
     }
 
     pub unsafe fn end(self: &Self) {

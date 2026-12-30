@@ -102,7 +102,7 @@ impl ConnectionCore<State> {
         self.state.handle_verdict(&mut self.common_state, verdict) catch error {
             fail self.failed(error)
         }
-        return ()
+        return Ok(())
     }
 }
 
@@ -116,7 +116,7 @@ impl<S: Handler> ConnectionCore<S> {
         if self.error is Some(e) {
             fail e
         }
-        return ()
+        return Ok(())
     }
 
     /// The connection takes nothing more, and gives `error` each time.
@@ -144,7 +144,7 @@ impl<S: Handler> ConnectionCore<S> {
             }
             deframer_buffer.discard(buffer_progress.take_discard())
             if !found {
-                return ()
+                return Ok(())
             }
         }
         if self.common_state.has_received_close_notify {
@@ -153,7 +153,7 @@ impl<S: Handler> ConnectionCore<S> {
             // This is data that has already been accepted in `read_tls`.
             deframer_buffer.discard(deframer_buffer.filled().len())
         }
-        return ()
+        return Ok(())
     }
 
     /// Whether there was a message, which was handled.
@@ -162,10 +162,10 @@ impl<S: Handler> ConnectionCore<S> {
         buffer: &mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result<bool, Error> {
-        let span = self.deframe(buffer, buffer_progress)? else { return false }
+        let span = self.deframe(buffer, buffer_progress)? else { return Ok(false) }
         let MessageSpan(typ:, version:, start:, end:) = span
         self.process_msg(&InboundPlainMessage(typ:, version:, payload: &buffer[start..end]))?
-        true
+        Ok(true)
     }
 
     /// Pull a message out of the deframer and send any messages that need to be sent as a result.
@@ -175,7 +175,7 @@ impl<S: Handler> ConnectionCore<S> {
         buffer_progress: &mut BufferProgress,
     ) -> Result<Option<MessageSpan>, Error> {
         if self.hs_deframer.has_message_ready() {
-            self.take_handshake_message(buffer_progress)
+            Ok(self.take_handshake_message(buffer_progress))
         } else {
             self.process_more_input(buffer, buffer_progress)
         }
@@ -213,7 +213,7 @@ impl<S: Handler> ConnectionCore<S> {
                         Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge),
                     )
                 }
-                return None
+                return Ok(None)
             }
             at = record.end
             let message = if self.is_allowed_in_the_clear(&record) {
@@ -264,7 +264,7 @@ impl<S: Handler> ConnectionCore<S> {
             // do an end-run around the handshake deframer for all non-handshake messages, as it needs to be aligned
             if message.typ != ContentType.Handshake {
                 buffer_progress.add_discard(processed)
-                return Some(message)
+                return Ok(Some(message))
             }
 
             self.hs_deframer.input_message(
@@ -282,7 +282,7 @@ impl<S: Handler> ConnectionCore<S> {
             if self.hs_deframer.has_message_ready() {
                 // trial decryption finishes with the first handshake message after it started.
                 self.common_state.record_layer.finish_trial_decryption()
-                return self.take_handshake_message(buffer_progress)
+                return Ok(self.take_handshake_message(buffer_progress))
             }
         }
     }
@@ -318,17 +318,19 @@ impl<S: Handler> ConnectionCore<S> {
             record.version,
             &mut buffer[record.start..record.end],
         ) catch e { fail self.handle_deframe_error(e) }
-        let opened = opened else { return None }
+        let opened = opened else { return Ok(None) }
         if opened.want_close_before_decrypt {
             self.common_state.send_close_notify(Error.EncryptError)
         }
         let text = opened.plaintext
-        Some(
-            MessageSpan(
-                typ: text.typ,
-                version: text.version,
-                start: record.start + text.start,
-                end: record.start + text.end,
+        Ok(
+            Some(
+                MessageSpan(
+                    typ: text.typ,
+                    version: text.version,
+                    start: record.start + text.start,
+                    end: record.start + text.end,
+                ),
             ),
         )
     }
@@ -377,7 +379,7 @@ impl<S: Handler> ConnectionCore<S> {
 
         // For TLS1.2, outside of the handshake, send rejection alerts for renegotiation requests.  These can occur any time.
         if common.refuses_renegotiation(&msg)? {
-            return ()
+            return Ok(())
         }
 
         let handled = self.state.handle(common, msg.move())
@@ -401,13 +403,13 @@ impl<S: Handler> ConnectionCore<S> {
         }
         let count = self.common_state.received_plaintext.read(into)
         if count > 0 {
-            return ReadOutcome.Read(count)
+            return Ok(ReadOutcome.Read(count))
         }
         processed?
         if self.common_state.has_received_close_notify {
-            ReadOutcome.Finished
+            Ok(ReadOutcome.Finished)
         } else {
-            ReadOutcome.NeedsMore(self.is_in_handshake_message())
+            Ok(ReadOutcome.NeedsMore(self.is_in_handshake_message()))
         }
     }
 
@@ -431,7 +433,7 @@ impl<S: Handler> ConnectionCore<S> {
             },
             .Tls12(_) => { fail Error.ExporterUnavailable },
         }
-        return ()
+        return Ok(())
     }
 
     /// Seals as many bytes of `payload` as there is room for, from its front, and gives their count.
@@ -441,11 +443,11 @@ impl<S: Handler> ConnectionCore<S> {
         loop {
             len += self.common_state.buffer_plaintext(&payload[len..])?
             if !self.common_state.refresh_traffic_keys_pending {
-                return len
+                return Ok(len)
             }
             self.refresh_traffic_keys()?
             if len == payload.len() {
-                return len
+                return Ok(len)
             }
         }
     }
@@ -458,7 +460,7 @@ impl<S: Handler> ConnectionCore<S> {
         self.common_state.refresh_traffic_keys_pending = false
         if self.state.traffic() is Some(.Tls13(traffic)) {
             traffic.send_key_update_request(&mut self.common_state)
-            return ()
+            return Ok(())
         }
         fail Error.HandshakeNotComplete
     }

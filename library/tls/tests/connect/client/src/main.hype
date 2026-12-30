@@ -100,7 +100,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let output = talk(heap, &stream, input).await()?
     Out.print("${stream.handshake_kind()} ${protocol}\n${output}")
-    return ()
+    return Ok(())
 }
 
 async fn talk{Clock, Net, Random, Tasks}(
@@ -127,7 +127,7 @@ async fn read_all{Clock, Net, Random}(heap: Heap, stream: &TlsStream) -> Result<
     loop {
         let count = stream.read{Clock, Net, Random}(&mut room).await()?
         if count == 0 {
-            return String.from_bytes(output.move()) else { panic("no text came") }
+            return Ok(String.from_bytes(output.move()) else { panic("no text came") })
         }
         output.push_all(&room[..count])
     }

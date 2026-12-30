@@ -231,7 +231,7 @@ impl Choice {
         for (key: name, value: nodes) in &self.names {
             match self.latest(name.as_str(), nodes.as_slice())? {
                 .Node(node) => latest.push(node),
-                .History(history) => return Step.History(history),
+                .History(history) => return Ok(Step.History(history)),
             }
         }
         mut names = Map<String, Taken>.new(heap)
@@ -285,7 +285,7 @@ impl Choice {
         mut best = nodes[0]
         for node in &nodes[1..] {
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Latest.History(history) }
+            let is_later = self.is_later(history) else { return Ok(Latest.History(history)) }
             if !is_later {
                 best = *node
             }
@@ -296,7 +296,7 @@ impl Choice {
                 continue
             }
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Latest.History(history) }
+            let is_later = self.is_later(history) else { return Ok(Latest.History(history)) }
             if !is_later {
                 fail Conflict.NoLatest(
                     name: String.from(self.heap, name),

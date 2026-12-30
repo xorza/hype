@@ -96,7 +96,7 @@ fn prepare_ty(
         fail program.assert_reported()
     }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
-        return ()
+        return Ok(())
     }
     let said = &program.told.errors()[errors..]
     let is_said = said.iter().any(|error| match *error {
@@ -107,6 +107,7 @@ fn prepare_ty(
         let at = program.def_location(def)
         program.report(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:))).drop()
     }
+    Ok(())
 }
 
 fn prepare_operand(

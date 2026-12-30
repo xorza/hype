@@ -25,26 +25,26 @@ fn low(n: i32) -> Result<i32, Low> {
     if n > 1 {
         fail Low(n:)
     }
-    n
+    Ok(n)
 }
 
 fn high(n: i32) -> Result<i32, High> {
     if n > 0 {
         fail High(n:)
     }
-    n
+    Ok(n)
 }
 
 fn both(n: i32) -> Result<i32, High> {
     run(|| {
         let first = low(n)?
-        first + high(n)?
+        Ok(first + high(n)?)
     })
 }
 
 // The closure around another takes what its place states too, for the one inside it.
 fn nested(n: i32) -> Result<i32, High> {
-    let given: Result<i32, High> = made(|| run(|| low(n)? + high(n)?))
+    let given: Result<i32, High> = made(|| run(|| Ok(low(n)? + high(n)?)))
     given
 }
 

@@ -110,7 +110,7 @@ impl CompleteClientHelloHandling {
             if self.is_retry {
                 fail common.misbehaved(illegal, PeerMisbehaved.RefusedToFollowHelloRetryRequest)
             }
-            return self.move().ask_again(common, client_hello, encoded, early_data_requested)
+            return Ok(self.move().ask_again(common, client_hello, encoded, early_data_requested))
         }
 
         mut resuming = self.find_session(common, client_hello, parsed, encoded)?
@@ -202,9 +202,9 @@ impl CompleteClientHelloHandling {
             sends_tickets:,
         )
         if asked is Some(client_auth) {
-            ServerState.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:))
+            Ok(ServerState.ExpectCertificate(ExpectCertificate(hs: hs.move(), client_auth:)))
         } else {
-            ServerState.ExpectFinished(ExpectFinished(hs: hs.move()))
+            Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
         }
     }
 
@@ -266,7 +266,7 @@ impl CompleteClientHelloHandling {
         encoded: &[u8],
     ) -> Result<Option<Resuming>, Error> {
         let exts = &client_hello.extensions
-        let psk_offer = exts.preshared_key_offer.as_ref() else { return None }
+        let psk_offer = exts.preshared_key_offer.as_ref() else { return Ok(None) }
 
         // "A client MUST provide a "psk_key_exchange_modes" extension if it offers a "pre_shared_key" extension. If clients offer
         // "pre_shared_key" without a "psk_key_exchange_modes" extension, servers MUST abort the handshake." - RFC8446 4.2.9
@@ -311,11 +311,11 @@ impl CompleteClientHelloHandling {
                 )
             }
             if !self.config.may_resume(common.heap, &session) {
-                return None
+                return Ok(None)
             }
-            return Some(Resuming(index: u16.from(i), session: session.move()))
+            return Ok(Some(Resuming(index: u16.from(i), session: session.move())))
         }
-        None
+        Ok(None)
     }
 }
 
@@ -357,10 +357,12 @@ fn emit_server_hello{Random}(
         },
         None => KeySchedulePreHandshake.new(suite),
     }
-    pre_handshake
-        .move()
-        .into_handshake(shared_secret)
-        .derive_server_handshake_secrets(&transcript.current_hash(), common)
+    Ok(
+        pre_handshake
+            .move()
+            .into_handshake(shared_secret)
+            .derive_server_handshake_secrets(&transcript.current_hash(), common),
+    )
 }
 
 fn emit_fake_ccs(common: &mut CommonState) {
@@ -377,7 +379,7 @@ fn emit_encrypted_extensions(
 ) -> Result<(), Error> {
     let extensions = process_extensions(common, hello, is_resumed)?
     flight.add(transcript, &HandshakePayload.EncryptedExtensions(extensions.move()))
-    return ()
+    return Ok(())
 }
 
 fn emit_certificate_req(
@@ -421,7 +423,7 @@ fn emit_certificate_and_verify{Random}(
         scheme,
         &message,
     ) catch error { fail common.send_fatal_alert(AlertDescription.InternalError, error) }
-    return ()
+    return Ok(())
 }
 
 fn emit_finished(
@@ -454,10 +456,12 @@ impl ExpectAndSkipRejectedEarlyData {
         // "The server then ignores early data by skipping all records with an external content type of "application_data" (indicating
         // that they are encrypted), up to the configured max_early_data_size." (RFC8446, 4.2.10)
         if &m.payload is .ApplicationData(skip_data) && skip_data.len() <= skip_data_left {
-            return ServerState.ExpectAndSkipRejectedEarlyData(
-                ExpectAndSkipRejectedEarlyData(
-                    skip_data_left: skip_data_left - skip_data.len(),
-                    next: next.move(),
+            return Ok(
+                ServerState.ExpectAndSkipRejectedEarlyData(
+                    ExpectAndSkipRejectedEarlyData(
+                        skip_data_left: skip_data_left - skip_data.len(),
+                        next: next.move(),
+                    ),
                 ),
             )
         }
@@ -500,7 +504,7 @@ impl ExpectCertificate {
         let (chain:, ..) = certp.move().into_certificate_chain(common.heap)
         if chain.is_empty() {
             if client_auth.need == ClientCertificate.Optional {
-                return ServerState.ExpectFinished(ExpectFinished(hs: hs.move()))
+                return Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
             }
             fail common.send_fatal_alert(
                 AlertDescription.CertificateRequired,
@@ -510,8 +514,10 @@ impl ExpectCertificate {
         client_auth.authorities.verify_client(common.heap, &chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
-        ServerState.ExpectCertificateVerify(
-            ExpectCertificateVerify(hs: hs.move(), client_cert: chain.move()),
+        Ok(
+            ServerState.ExpectCertificateVerify(
+                ExpectCertificateVerify(hs: hs.move(), client_cert: chain.move()),
+            ),
         )
     }
 }
@@ -534,7 +540,7 @@ impl ExpectCertificateVerify {
         ) catch error { fail common.send_cert_verify_error_alert(error) }
         common.peer_certificates = Some(client_cert.move())
         hs.transcript.add(encoded)
-        ServerState.ExpectFinished(ExpectFinished(hs: hs.move()))
+        Ok(ServerState.ExpectFinished(ExpectFinished(hs: hs.move())))
     }
 }
 
@@ -574,8 +580,10 @@ impl ExpectFinished {
 
         // Application data may now flow, even if we have client auth enabled.
         common.start_traffic()
-        ServerState.ExpectTraffic(
-            state.Traffic.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None)),
+        Ok(
+            ServerState.ExpectTraffic(
+                state.Traffic.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None)),
+            ),
         )
     }
 }

@@ -101,4 +101,5 @@ fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
         Err(e) => Out.print(e),
     }
     say(Fs.make_folder("folders/\0"))
+    Ok(())
 }

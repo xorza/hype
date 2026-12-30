@@ -70,7 +70,7 @@ impl List {
 
 async fn main{Env, Out, Screens, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return Ok(stop.tell{Out, Terminal}(heap))
     }
     let choices = asked.choices.as_slice()
     if choices.is_empty() {

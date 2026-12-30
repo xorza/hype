@@ -60,19 +60,23 @@ pub unsafe fn set_option(
     let level = usize.from(level)
     let option = usize.from(option)
     result(unsafe { syscall(SETSOCKOPT, socket, level, option, at.address(), 4, 0) })?.drop()
+    Ok(())
 }
 
 pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(named(BIND, socket, to))?.drop() }
+    Ok(())
 }
 
 pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result<(), Failure> {
     let most = usize.from(waiting_max)
     result(unsafe { syscall(LISTEN, socket, most, 0, 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(named(CONNECT, socket, to))?.drop() }
+    Ok(())
 }
 
 pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
@@ -90,10 +94,12 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
 
 pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(asked(GETSOCKNAME, socket, into))?.drop() }
+    Ok(())
 }
 
 pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe { result(asked(GETPEERNAME, socket, into))?.drop() }
+    Ok(())
 }
 
 pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
@@ -127,6 +133,7 @@ pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
 
 pub unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     result(unsafe { syscall(SHUTDOWN, socket, 1, 0, 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 pub unsafe fn receive_from(

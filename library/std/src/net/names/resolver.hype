@@ -50,7 +50,7 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
         }
         let told = read_file(heap, "/etc/resolv.conf")?
         let servers = servers.parse(heap, text_of(heap, &told).as_str(), |name| unsafe {
-            linux.link_of(name)?
+            linux.link_of(name)
         })?
         look_up(heap, &servers, &SystemExchange.new(heap), name).await()
     }

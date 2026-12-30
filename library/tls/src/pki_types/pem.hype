@@ -81,7 +81,7 @@ impl SliceIter {
         }
         let der_len = der_len catch _ { fail Error.Base64Decode }
         der.truncate(der_len)
-        Section(kind:, der: der.move())
+        Ok(Section(kind:, der: der.move()))
     }
 }
 
@@ -110,7 +110,7 @@ fn label_of(line: &[u8]) -> Option<&[u8]> {
     if trailer != 5 {
         return None
     }
-    &line[BEGIN.len()..pos]
+    Some(&line[BEGIN.len()..pos])
 }
 
 fn is_end(label: &[u8], line: &[u8]) -> bool {

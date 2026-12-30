@@ -43,7 +43,7 @@ impl Loader {
             .Windows => unsafe { system_library.find("vulkan-1.dll\0", "vkGetInstanceProcAddr\0") },
         }
         let address = found else { fail LoadError.NoVulkan }
-        Loader(instance_command: unsafe { as_function(address) })
+        Ok(Loader(instance_command: unsafe { as_function(address) }))
     }
 
     /// A table of what `instance` is asked, which was made with the extension of the table, or the
@@ -71,7 +71,7 @@ export unsafe fn device_commands<T: CommandTable>(
 /// A struct whose fields are functions, each of the type that the function of its name has.
 export trait CommandTable {
     fn load(heap: Heap, command: &fn(*u8) -> Option<*u8>) -> Result<Self, LoadError> from static {
-        Self(comptime for f in Self.fields { f.name: function(heap, f.name, command)? })
+        Ok(Self(comptime for f in Self.fields { f.name: function(heap, f.name, command)? }))
     }
 }
 

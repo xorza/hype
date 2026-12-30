@@ -96,7 +96,7 @@ impl Iterator for OfKind {
             let at = self.at
             self.at += 1
             if self.parts[at].kind == self.kind {
-                return (at:, part: &self.parts[at])
+                return Some((at:, part: &self.parts[at]))
             }
         }
         None

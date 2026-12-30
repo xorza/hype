@@ -183,7 +183,7 @@ fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Reported>
     if checker.names.program.types.args_facts(args).holds_infer {
         fail checker.names.assert_reported()
     }
-    args
+    Ok(args)
 }
 
 /// Notes that the name `binding`, which is declared here, is of a type not known yet, where it is. One that is made

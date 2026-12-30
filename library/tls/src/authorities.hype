@@ -38,6 +38,7 @@ impl Authorities {
     /// Adds the authority of a certificate, given as DER.
     export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
         self.roots.add(&anchor_of(certificate)?)
+        Ok(())
     }
 
     /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
@@ -50,6 +51,7 @@ impl Authorities {
         for anchor in &anchors {
             self.roots.add(anchor)
         }
+        Ok(())
     }
 
     /// How many there are.
@@ -81,9 +83,9 @@ impl Authorities {
 
 /// What is trusted of an authority whose certificate this is, in DER.
 pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
-    anchor_from_trusted_cert(certificate) catch error {
+    Ok(anchor_from_trusted_cert(certificate) catch error {
         fail AddError.Certificate(CertificateError.of(error))
-    }
+    })
 }
 
 /// The certificates of a text of PEM, each in DER, of which nothing was read yet.
@@ -98,7 +100,7 @@ pub fn certificates_of(heap: Heap, text: &[u8]) -> Result<Vec<Vec<u8>>, AddError
     if certificates.is_empty() {
         fail AddError.NoCertificate
     }
-    certificates
+    Ok(certificates.move())
 }
 
 impl Show for AddError {

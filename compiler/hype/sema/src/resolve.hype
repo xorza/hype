@@ -725,7 +725,7 @@ impl Resolver {
         if self.scope.in_header && self.scope.kept is None && names_value(self.program, ty) {
             fail TooEarly.Value
         }
-        ty
+        Ok(ty)
     }
 
     /// Reads by `read`, where `scope` stands, a type that is kept wherever it is named: the default of
@@ -891,7 +891,7 @@ impl Resolver {
             if !is_own {
                 let named = self.name_of_item(token)?
                 if root == node && named is .Module(module) {
-                    return module
+                    return Ok(module)
                 }
             }
         }

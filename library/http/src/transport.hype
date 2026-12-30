@@ -49,7 +49,7 @@ impl Transport {
             &PROTOCOLS,
             time,
         ).await()?
-        Transport.Tls(stream.move())
+        Ok(Transport.Tls(stream.move()))
     }
 
     /// Agrees with the client that `tcp` leads to on what they speak over. `tcp` is closed where that fails, or takes longer than
@@ -61,7 +61,7 @@ impl Transport {
         time: Duration,
     ) -> Result<Transport, HttpError> from (tcp, over) {
         let config = match over {
-            .Tcp => return Transport.Plain(tcp.move()),
+            .Tcp => return Ok(Transport.Plain(tcp.move())),
             .Tls(config) => config,
         }
         let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
@@ -71,7 +71,7 @@ impl Transport {
             &PROTOCOLS,
             time,
         ).await()?
-        Transport.Tls(stream.move())
+        Ok(Transport.Tls(stream.move()))
     }
 
     /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
@@ -88,8 +88,8 @@ impl Transport {
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         match self {
-            .Plain(stream) => stream.read{Net}(into).await()?,
-            .Tls(stream) => stream.read{Clock, Net, Random}(into).await()?,
+            .Plain(stream) => Ok(stream.read{Net}(into).await()?),
+            .Tls(stream) => Ok(stream.read{Clock, Net, Random}(into).await()?),
         }
     }
 
@@ -113,8 +113,8 @@ impl Transport {
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
     pub async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, HttpError> {
         match self {
-            .Plain(stream) => stream.write_some{Net}(bytes).await()?,
-            .Tls(stream) => stream.write_some{Net}(bytes).await()?,
+            .Plain(stream) => Ok(stream.write_some{Net}(bytes).await()?),
+            .Tls(stream) => Ok(stream.write_some{Net}(bytes).await()?),
         }
     }
 
@@ -150,6 +150,7 @@ impl Transport {
             .Plain(stream) => stream.finish{Net}()?,
             .Tls(stream) => stream.finish{Net}().await()?,
         }
+        Ok(())
     }
 
     pub fn peer(self: &Self) -> Option<Address> {

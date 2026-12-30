@@ -60,6 +60,7 @@ test "files are written, moved and taken away" async fn{Clock, Fs, Tasks, Watche
     expect(heap, &mut watch, "+build/watch/files/C -build/watch/files/c ").await()
     Fs.list(heap, "build/watch/files")?.drop()
     expect_nothing(heap, &mut watch).await()
+    Ok(())
 }
 
 test "folders are watched as they come, and no more once they are gone" async fn{
@@ -98,6 +99,7 @@ test "folders are watched as they come, and no more once they are gone" async fn
     expect_nothing(heap, &mut watch).await()
     Fs.rename("build/watch/folders/out/e/c", "build/watch/folders/in/a/c")?
     expect(heap, &mut watch, "+build/watch/folders/in/a/c +build/watch/folders/in/a/c/d ").await()
+    Ok(())
 }
 
 test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Watches}(
@@ -124,6 +126,7 @@ test "a file is told of whatever is in its place" async fn{Clock, Fs, Tasks, Wat
     expect(heap, &mut watch, String.from(heap, "-${path} ").as_str()).await()
     write_text("build/watch/one/a", "")?
     expect(heap, &mut watch, String.from(heap, "+${path} ").as_str()).await()
+    Ok(())
 }
 
 test "more than the system keeps is found by looking at all" async fn{Clock, Fs, Tasks, Watches}(
@@ -142,6 +145,7 @@ test "more than the system keeps is found by looking at all" async fn{Clock, Fs,
     }
     write_text("build/watch/many/c", "")?
     expect(heap, &mut watch, "~build/watch/many/a +build/watch/many/c ").await()
+    Ok(())
 }
 
 test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
@@ -154,6 +158,7 @@ test "a folder that is taken away is gone" async fn{Clock, Fs, Tasks, Watches}(
     Fs.remove_all(heap, "build/watch/gone")?
     expect(heap, &mut watch, "-build/watch/gone/a ").await()
     expect(heap, &mut watch, "the folder that was watched is gone").await()
+    Ok(())
 }
 
 /// Has nobody read a folder, or has it be read again.
@@ -210,6 +215,7 @@ test "a folder that cannot be read is told of, and again once it can" async fn{
     expect(heap, &mut watch, wanted).await()
     write_text("build/watch/shut/in/a", "1")?
     expect(heap, &mut watch, "~build/watch/shut/in/a ").await()
+    Ok(())
 }
 
 // macOS makes no such file.
@@ -231,6 +237,7 @@ test "a name that is no text is told of its folder, and the rest goes on" async 
     write_text("build/watch/odd/a", "1")?
     Fs.make_folder("build/watch/odd/b")?
     expect(heap, &mut watch, "~build/watch/odd/a +build/watch/odd/b ").await()
+    Ok(())
 }
 
 test "what is not there or tells nothing is not watched" async fn{Tasks, Watches}(heap: Heap) {

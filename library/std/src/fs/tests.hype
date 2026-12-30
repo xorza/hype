@@ -47,6 +47,7 @@ test "of two that move a folder to one place, one is told that it is taken" fn{F
         }
         Fs.remove_all(heap, "build/fs-race")?
     }
+    Ok(())
 }
 
 test "two threads give files that have to be closed" fn{Fs, Threads}(
@@ -132,6 +133,7 @@ test "a file and a folder are moved and taken away" fn{Fs}(heap: Heap) -> Result
     Fs.remove_all(heap, "build/fs-test")?
     assert(Fs.info("build/fs-test") == Err(IoError.NotFound))
     assert(Fs.remove_all(heap, "build/fs-test") == none)
+    Ok(())
 }
 
 @when(test)
@@ -274,6 +276,7 @@ test "a link goes, and what it leads to stays" fn{Fs}(heap: Heap) -> Result<(), 
     assert(read_whole(heap, "build/fs-link/outside/kept")?.as_str() == "1")
     Fs.remove_all(heap, "build/fs-link//")?
     assert(Fs.info("build/fs-link") == Err(IoError.NotFound))
+    Ok(())
 }
 
 // What an open folder tells of an entry is what its path does, and so it is when it is read again.
@@ -416,6 +419,7 @@ test "a file says the time that it is given" fn{Fs}(heap: Heap) -> Result<(), Io
     let reader = File.open("build/fs-times/a", OpenMode.Read)?
     defer reader.close()
     assert(reader.read_text(heap)?.as_str() == "text")
+    Ok(())
 }
 
 // The whole is told of by the first that stays, whichever that is.
@@ -475,6 +479,7 @@ test "a wide and a deep tree is taken away" fn{Fs}(heap: Heap) -> Result<(), IoE
     }
     Fs.remove_all(heap, "build/fs-tree")?
     assert(Fs.info("build/fs-tree") == Err(IoError.NotFound))
+    Ok(())
 }
 
 // Each folder is put into the next, as no path to the last is taken: 100 names of 200 bytes.
@@ -490,6 +495,7 @@ test "a tree deeper than a path is long is taken away" fn{Fs}(heap: Heap) -> Res
     }
     Fs.remove_all(heap, "build/fs-deep")?
     assert(Fs.info("build/fs-deep") == Err(IoError.NotFound))
+    Ok(())
 }
 
 // Windows has other calls of a path from 248 units on, and of one of 260.
@@ -568,6 +574,7 @@ test "a path no system has is told so by each" fn{Fs}(heap: Heap) -> Result<(), 
     assert(Fs.remove("build/a\0b") == invalid)
     // No name is no folder's, nor the one the program runs in.
     assert(Fs.list(heap, "") == Err(IoError.NotFound))
+    Ok(())
 }
 
 @when(test)

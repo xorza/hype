@@ -52,14 +52,14 @@ fn after(start: &[u8], at: usize, mark: &[u8]) -> Result<usize, BuildId> {
     if &start[at..end] != mark {
         fail BuildId.Unknown
     }
-    end
+    Ok(end)
 }
 
 fn word(start: &[u8], at: usize) -> Result<usize, BuildId> {
     if start.len() < at + 4 {
         fail BuildId.Past(at + 4)
     }
-    usize.from(u32_at(start, at))
+    Ok(usize.from(u32_at(start, at)))
 }
 
 fn in_elf(start: &[u8]) -> Result<usize, BuildId> {

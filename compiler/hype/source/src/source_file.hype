@@ -84,13 +84,15 @@ impl SourceFile {
                 line_starts.push(at + 1)
             }
         }
-        SourceFile(
-            name: name.move(),
-            text: text.move(),
-            line_starts: line_starts.move(),
-            blocks: Once.new(),
-            digest: Once.new(),
-            heap:,
+        Ok(
+            SourceFile(
+                name: name.move(),
+                text: text.move(),
+                line_starts: line_starts.move(),
+                blocks: Once.new(),
+                digest: Once.new(),
+                heap:,
+            ),
         )
     }
 

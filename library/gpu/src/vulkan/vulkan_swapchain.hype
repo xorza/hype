@@ -191,7 +191,7 @@ impl Presenter for VulkanSwapchain {
         let sync = FrameSync(available: self.slots[self.frame.nth].available.handle)
         let submitted = self.device.submit(None, &sync)?
         self.current_mut().done_at = submitted
-        Some(submitted)
+        Ok(Some(submitted))
     }
 
     fn end(self: &mut Self) {
@@ -227,22 +227,24 @@ impl VulkanSwapchain {
         unsafe {
             let surface = new_surface(&of, &presenting, &window)?
             match of_surface(&of, &presenting, surface, range) {
-                Ok(found) => VulkanSwapchain(
-                    device:,
-                    of:,
-                    presenting:,
-                    window: window.move(),
-                    surface:,
-                    format: found.format,
-                    pace: found.pace,
-                    alpha: found.alpha,
-                    chain: None,
-                    retired: Vec.new(device.heap),
-                    slots: found.slots,
-                    frame: Frame(number: 0, nth: 0),
-                    released: 0,
-                    acquired: None,
-                    is_stale: false,
+                Ok(found) => Ok(
+                    VulkanSwapchain(
+                        device:,
+                        of:,
+                        presenting:,
+                        window: window.move(),
+                        surface:,
+                        format: found.format,
+                        pace: found.pace,
+                        alpha: found.alpha,
+                        chain: None,
+                        retired: Vec.new(device.heap),
+                        slots: found.slots,
+                        frame: Frame(number: 0, nth: 0),
+                        released: 0,
+                        acquired: None,
+                        is_stale: false,
+                    ),
                 ),
                 Err(error) => {
                     (presenting.surface.vkDestroySurfaceKHR)(of.instance, surface, None)
@@ -310,7 +312,7 @@ impl VulkanSwapchain {
             image.is_presented = false
             self.slots[nth].releases = releases
         }
-        true
+        Ok(true)
     }
 
     /// Puts a chain of `size` in the place of the one that is there, which ends once nothing uses it. Whether there is one to be drawn to now:
@@ -339,7 +341,7 @@ impl VulkanSwapchain {
         }
         self.chain = Some(unsafe { self.new_chain(size, &can, extent, old) }?)
         self.is_stale = false
-        true
+        Ok(true)
     }
 
     unsafe fn new_chain(
@@ -392,7 +394,7 @@ impl VulkanSwapchain {
                 presented: 0,
             )
             match self.fill(&mut chain, extent) {
-                Ok(_) => chain.move(),
+                Ok(_) => Ok(chain.move()),
                 Err(error) => {
                     self.end_chain(chain.move())
                     fail error
@@ -481,6 +483,7 @@ impl VulkanSwapchain {
                 )?
             }
         }
+        Ok(())
     }
 
     /// Ends each earlier chain that nothing uses any more, and waits for the oldest while there are `count_max` or more.
@@ -501,6 +504,7 @@ impl VulkanSwapchain {
             }
             unsafe { self.end_chain(chain.move()) }
         }
+        Ok(())
     }
 
     /// Of one whose pictures are neither drawn to nor shown.
@@ -559,7 +563,7 @@ impl VulkanSwapchain {
                 return Ok(false)
             }
         }
-        true
+        Ok(true)
     }
 }
 
@@ -581,7 +585,7 @@ unsafe fn new_surface(
         _ => fail GpuError.CannotPresent(Lack.Surface),
     }
     check(code)?
-    surface
+    Ok(surface)
 }
 
 /// How pictures are presented to a surface.
@@ -639,11 +643,13 @@ unsafe fn of_surface(
                 fail error
             },
         }
-        OfSurface(
-            format:,
-            pace:,
-            alpha: opaque,
-            slots: [Slot(available: first, releases: 0), Slot(available: second, releases: 0)],
+        Ok(
+            OfSurface(
+                format:,
+                pace:,
+                alpha: opaque,
+                slots: [Slot(available: first, releases: 0), Slot(available: second, releases: 0)],
+            ),
         )
     }
 }

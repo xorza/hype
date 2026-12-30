@@ -46,8 +46,8 @@ local fn item_args(
 ) -> Result<ArgsId, Reported> {
     let params = checker.names.program.defs.generics[def]
     match written {
-        .Unstated => if params.is_empty() { return NO_ARGS } else { },
-        .Own(args) => return args,
+        .Unstated => if params.is_empty() { return Ok(NO_ARGS) } else { },
+        .Own(args) => return Ok(args),
         .First(..) => { },
     }
     let mark = checker.walk.arg_stack.len()
@@ -106,7 +106,7 @@ local fn method_args(
         }
     }
     if owned == params.end() - params.start() && written is None {
-        return owner_args
+        return Ok(owner_args)
     }
     let mark = checker.walk.arg_stack.len()
     for nth in 0..owned {

@@ -111,7 +111,7 @@ impl Tls12MessageDecrypter {
         if end - start > MAX_FRAGMENT_LEN {
             fail Error.PeerSentOversizedRecord
         }
-        MessageSpan(typ:, version:, start:, end:)
+        Ok(MessageSpan(typ:, version:, start:, end:))
     }
 }
 

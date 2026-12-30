@@ -102,7 +102,7 @@ impl Conversion {
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> {
     match from, to {
         .Int(from), .Int(to) => {
-            int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow }
+            Ok(int.bits(to, int.value(from, bits)) else { fail PanicKind.Overflow })
         },
         .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
         .Float(from), .Int(to) => float_to_int(float_of(from, bits), to),
@@ -120,15 +120,15 @@ fn int_to_float(value: Number, to: FloatType) -> Result<u64, PanicKind> {
         // Each of those that fit is an `f64` exactly.
         .F16 => {
             let size = f64.from(value.size())
-            float_to_float(if value.is_negative() { -size } else { size }, to)?
+            float_to_float(if value.is_negative() { -size } else { size }, to)
         },
         .F32 => {
             let size = f32.from(value.size())
-            u64.from(f32_bits(if value.is_negative() { -size } else { size }))
+            Ok(u64.from(f32_bits(if value.is_negative() { -size } else { size })))
         },
         .F64 => {
             let size = f64.from(value.size())
-            f64_bits(if value.is_negative() { -size } else { size })
+            Ok(f64_bits(if value.is_negative() { -size } else { size }))
         },
     }
 }
@@ -157,7 +157,7 @@ fn float_to_float(value: f64, to: FloatType) -> Result<u64, PanicKind> {
 /// NaN and on a number the type does not hold.
 fn float_to_int(value: f64, to: IntType) -> Result<u64, PanicKind> {
     let size = u64.checked_from(value.abs()) else { fail PanicKind.Overflow }
-    int.bits(to, Number.new(value < 0.0, size)) else { fail PanicKind.Overflow }
+    Ok(int.bits(to, Number.new(value < 0.0, size)) else { fail PanicKind.Overflow })
 }
 
 @when(test)

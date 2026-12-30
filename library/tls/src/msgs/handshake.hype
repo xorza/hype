@@ -39,10 +39,10 @@ impl<T: Codec> Slot for Option<T> {
 
     fn read_once(self: &mut Self, r: &mut Reader) -> Result<bool, InvalidMessage> {
         if self is Some(_) {
-            return false
+            return Ok(false)
         }
         *self = Some(T.read(r)?)
-        true
+        Ok(true)
     }
 }
 
@@ -66,11 +66,11 @@ pub trait ExtensionStruct {
                         fail InvalidMessage.DuplicateExtension(typ.number())
                     }
                     ext_body.expect_empty()?
-                    return (typ:, known: true)
+                    return Ok((typ:, known: true))
                 }
             }
         }
-        (typ:, known: false)
+        Ok((typ:, known: false))
     }
 
     /// Encodes one extension, if it is there.
@@ -160,7 +160,7 @@ impl Codec for HelloRandom {
         let bytes = r.take(32) else { fail InvalidMessage.MissingData }
         mut opaque = Array<u8, 32>.filled(0)
         opaque.as_mut_slice().copy_from(bytes)
-        HelloRandom(bytes: opaque)
+        Ok(HelloRandom(bytes: opaque))
     }
 }
 
@@ -206,7 +206,7 @@ impl Codec for SessionId {
 
         mut out = Array<u8, 32>.filled(0)
         (&mut out[..len]).copy_from(bytes)
-        SessionId(data: out, len:)
+        Ok(SessionId(data: out, len:))
     }
 }
 
@@ -251,7 +251,7 @@ impl Codec for SupportedEcPointFormats {
             }
         }
 
-        SupportedEcPointFormats(uncompressed:)
+        Ok(SupportedEcPointFormats(uncompressed:))
     }
 }
 
@@ -362,7 +362,7 @@ impl Codec for SingleProtocolName {
         let name = ProtocolName.read(&mut sub)?
 
         sub.expect_empty()?
-        SingleProtocolName(name: name.move())
+        Ok(SingleProtocolName(name: name.move()))
     }
 }
 
@@ -383,7 +383,7 @@ impl Codec for KeyShareEntry {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let group = NamedGroup.read(r)?
-        KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?)
+        Ok(KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?))
     }
 }
 
@@ -402,7 +402,7 @@ impl Codec for PresharedKeyIdentity {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let identity = PayloadU16<NonEmpty>.read(r)?
-        PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?)
+        Ok(PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?))
     }
 }
 
@@ -443,7 +443,12 @@ impl Codec for PresharedKeyOffer {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let identities = Vec<PresharedKeyIdentity>.read(r)?
-        PresharedKeyOffer(identities: identities.move(), binders: Vec<PresharedKeyBinder>.read(r)?)
+        Ok(
+            PresharedKeyOffer(
+                identities: identities.move(),
+                binders: Vec<PresharedKeyBinder>.read(r)?,
+            ),
+        )
     }
 }
 
@@ -464,9 +469,11 @@ impl Codec for OcspCertificateStatusRequest {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let responder_ids = Vec<ResponderId>.read(r)?
-        OcspCertificateStatusRequest(
-            responder_ids: responder_ids.move(),
-            extensions: PayloadU16<MaybeEmpty>.read(r)?,
+        Ok(
+            OcspCertificateStatusRequest(
+                responder_ids: responder_ids.move(),
+                extensions: PayloadU16<MaybeEmpty>.read(r)?,
+            ),
         )
     }
 }
@@ -491,9 +498,9 @@ impl Codec for CertificateStatusRequest {
         let typ = CertificateStatusType.read(r)?
 
         if typ is .Ocsp {
-            return CertificateStatusRequest.Ocsp(OcspCertificateStatusRequest.read(r)?)
+            return Ok(CertificateStatusRequest.Ocsp(OcspCertificateStatusRequest.read(r)?))
         }
-        CertificateStatusRequest.Unknown(typ:, payload: Payload.read(r)?)
+        Ok(CertificateStatusRequest.Unknown(typ:, payload: Payload.read(r)?))
     }
 }
 
@@ -535,7 +542,7 @@ impl Codec for PskKeyExchangeModes {
             }
         }
 
-        PskKeyExchangeModes(psk_dhe:, psk:)
+        Ok(PskKeyExchangeModes(psk_dhe:, psk:))
     }
 }
 
@@ -577,7 +584,7 @@ impl Codec for SupportedProtocolVersions {
             }
         }
 
-        SupportedProtocolVersions(tls13:, tls12:)
+        Ok(SupportedProtocolVersions(tls13:, tls12:))
     }
 }
 
@@ -638,22 +645,22 @@ pub struct ClientExtensions {
 impl ExtensionStruct for ClientExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "server_name" => ExtensionType.ServerName,
-            "certificate_status_request" => ExtensionType.StatusRequest,
-            "named_groups" => ExtensionType.EllipticCurves,
-            "ec_point_formats" => ExtensionType.EcPointFormats,
-            "signature_schemes" => ExtensionType.SignatureAlgorithms,
-            "protocols" => ExtensionType.AlProtocolNegotiation,
-            "extended_master_secret_request" => ExtensionType.ExtendedMasterSecret,
-            "session_ticket" => ExtensionType.SessionTicket,
-            "preshared_key_offer" => ExtensionType.PreSharedKey,
-            "early_data_request" => ExtensionType.EarlyData,
-            "supported_versions" => ExtensionType.SupportedVersions,
-            "cookie" => ExtensionType.Cookie,
-            "preshared_key_modes" => ExtensionType.PskKeyExchangeModes,
-            "certificate_authority_names" => ExtensionType.CertificateAuthorities,
-            "key_shares" => ExtensionType.KeyShare,
-            "renegotiation_info" => ExtensionType.RenegotiationInfo,
+            "server_name" => Some(ExtensionType.ServerName),
+            "certificate_status_request" => Some(ExtensionType.StatusRequest),
+            "named_groups" => Some(ExtensionType.EllipticCurves),
+            "ec_point_formats" => Some(ExtensionType.EcPointFormats),
+            "signature_schemes" => Some(ExtensionType.SignatureAlgorithms),
+            "protocols" => Some(ExtensionType.AlProtocolNegotiation),
+            "extended_master_secret_request" => Some(ExtensionType.ExtendedMasterSecret),
+            "session_ticket" => Some(ExtensionType.SessionTicket),
+            "preshared_key_offer" => Some(ExtensionType.PreSharedKey),
+            "early_data_request" => Some(ExtensionType.EarlyData),
+            "supported_versions" => Some(ExtensionType.SupportedVersions),
+            "cookie" => Some(ExtensionType.Cookie),
+            "preshared_key_modes" => Some(ExtensionType.PskKeyExchangeModes),
+            "certificate_authority_names" => Some(ExtensionType.CertificateAuthorities),
+            "key_shares" => Some(ExtensionType.KeyShare),
+            "renegotiation_info" => Some(ExtensionType.RenegotiationInfo),
             _ => return None,
         }
     }
@@ -730,7 +737,7 @@ impl Codec for ClientExtensions {
 
         // extensions length can be absent if no extensions
         if !r.any_left() {
-            return out
+            return Ok(out.move())
         }
 
         mut checker = DuplicateExtensionChecker.new(r.heap)
@@ -750,7 +757,7 @@ impl Codec for ClientExtensions {
             }
         }
 
-        out
+        Ok(out.move())
     }
 }
 
@@ -766,9 +773,9 @@ impl Codec for ClientSessionTicket {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if r.left() == 0 {
-            return ClientSessionTicket.Request
+            return Ok(ClientSessionTicket.Request)
         }
-        ClientSessionTicket.Offer(Payload.read(r)?)
+        Ok(ClientSessionTicket.Offer(Payload.read(r)?))
     }
 }
 
@@ -812,17 +819,17 @@ pub struct ServerExtensions {
 impl ExtensionStruct for ServerExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "ec_point_formats" => ExtensionType.EcPointFormats,
-            "server_name_ack" => ExtensionType.ServerName,
-            "session_ticket_ack" => ExtensionType.SessionTicket,
-            "renegotiation_info" => ExtensionType.RenegotiationInfo,
-            "selected_protocol" => ExtensionType.AlProtocolNegotiation,
-            "key_share" => ExtensionType.KeyShare,
-            "preshared_key" => ExtensionType.PreSharedKey,
-            "extended_master_secret_ack" => ExtensionType.ExtendedMasterSecret,
-            "certificate_status_request_ack" => ExtensionType.StatusRequest,
-            "selected_version" => ExtensionType.SupportedVersions,
-            "early_data_ack" => ExtensionType.EarlyData,
+            "ec_point_formats" => Some(ExtensionType.EcPointFormats),
+            "server_name_ack" => Some(ExtensionType.ServerName),
+            "session_ticket_ack" => Some(ExtensionType.SessionTicket),
+            "renegotiation_info" => Some(ExtensionType.RenegotiationInfo),
+            "selected_protocol" => Some(ExtensionType.AlProtocolNegotiation),
+            "key_share" => Some(ExtensionType.KeyShare),
+            "preshared_key" => Some(ExtensionType.PreSharedKey),
+            "extended_master_secret_ack" => Some(ExtensionType.ExtendedMasterSecret),
+            "certificate_status_request_ack" => Some(ExtensionType.StatusRequest),
+            "selected_version" => Some(ExtensionType.SupportedVersions),
+            "early_data_ack" => Some(ExtensionType.EarlyData),
             _ => return None,
         }
     }
@@ -867,7 +874,7 @@ impl Codec for ServerExtensions {
         }
 
         out.unknown_extensions = checker.seen.move()
-        out
+        Ok(out.move())
     }
 }
 
@@ -913,13 +920,15 @@ impl Codec for ClientHelloPayload {
         let extensions = ClientExtensions.read(r)?
         r.expect_empty()?
 
-        ClientHelloPayload(
-            client_version:,
-            random:,
-            session_id:,
-            cipher_suites: cipher_suites.move(),
-            compression_methods: compression_methods.move(),
-            extensions: extensions.move(),
+        Ok(
+            ClientHelloPayload(
+                client_version:,
+                random:,
+                session_id:,
+                cipher_suites: cipher_suites.move(),
+                compression_methods: compression_methods.move(),
+                extensions: extensions.move(),
+            ),
         )
     }
 }
@@ -939,9 +948,9 @@ pub struct HelloRetryRequestExtensions {
 impl ExtensionStruct for HelloRetryRequestExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "key_share" => ExtensionType.KeyShare,
-            "cookie" => ExtensionType.Cookie,
-            "supported_versions" => ExtensionType.SupportedVersions,
+            "key_share" => Some(ExtensionType.KeyShare),
+            "cookie" => Some(ExtensionType.Cookie),
+            "supported_versions" => Some(ExtensionType.SupportedVersions),
             _ => return None,
         }
     }
@@ -968,7 +977,7 @@ impl Codec for HelloRetryRequestExtensions {
             }
         }
 
-        out
+        Ok(out.move())
     }
 }
 
@@ -999,11 +1008,13 @@ impl Codec for HelloRetryRequest {
             fail InvalidMessage.UnsupportedCompression
         }
 
-        HelloRetryRequest(
-            legacy_version: ProtocolVersion.Unknown(0),
-            session_id:,
-            cipher_suite:,
-            extensions: HelloRetryRequestExtensions.read(r)?,
+        Ok(
+            HelloRetryRequest(
+                legacy_version: ProtocolVersion.Unknown(0),
+                session_id:,
+                cipher_suite:,
+                extensions: HelloRetryRequestExtensions.read(r)?,
+            ),
         )
     }
 }
@@ -1044,13 +1055,15 @@ impl Codec for ServerHelloPayload {
         }
         r.expect_empty()?
 
-        ServerHelloPayload(
-            legacy_version: ProtocolVersion.Unknown(0),
-            random: ZERO_RANDOM,
-            session_id:,
-            cipher_suite: suite,
-            compression_method: compression,
-            extensions: extensions.move(),
+        Ok(
+            ServerHelloPayload(
+                legacy_version: ProtocolVersion.Unknown(0),
+                random: ZERO_RANDOM,
+                session_id:,
+                cipher_suite: suite,
+                compression_method: compression,
+                extensions: extensions.move(),
+            ),
         )
     }
 }
@@ -1089,7 +1102,7 @@ pub struct CertificateExtensions { pub status: Option<CertificateStatus> }
 impl ExtensionStruct for CertificateExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "status" => ExtensionType.StatusRequest,
+            "status" => Some(ExtensionType.StatusRequest),
             _ => return None,
         }
     }
@@ -1112,7 +1125,7 @@ impl Codec for CertificateExtensions {
             }
         }
 
-        out
+        Ok(out.move())
     }
 }
 
@@ -1126,7 +1139,7 @@ impl Codec for CertificateEntry {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let cert = CertificateDer.read(r)?
-        CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?)
+        Ok(CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?))
     }
 }
 
@@ -1146,7 +1159,12 @@ impl Codec for CertificatePayloadTls13 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let context = PayloadU8<MaybeEmpty>.read(r)?
-        CertificatePayloadTls13(context: context.move(), entries: Vec<CertificateEntry>.read(r)?)
+        Ok(
+            CertificatePayloadTls13(
+                context: context.move(),
+                entries: Vec<CertificateEntry>.read(r)?,
+            ),
+        )
     }
 }
 
@@ -1201,7 +1219,7 @@ impl Codec for ServerEcdhParams {
         }
 
         let named_group = NamedGroup.read(r)?
-        ServerEcdhParams(named_group:, public: PayloadU8<NonEmpty>.read(r)?)
+        Ok(ServerEcdhParams(named_group:, public: PayloadU8<NonEmpty>.read(r)?))
     }
 }
 
@@ -1215,7 +1233,7 @@ impl Codec for ServerKeyExchange {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let params = ServerEcdhParams.read(r)?
-        ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?)
+        Ok(ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?))
     }
 }
 
@@ -1243,10 +1261,12 @@ impl Codec for CertificateRequestPayload {
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let certtypes = Vec<ClientCertificateType>.read(r)?
         let sigschemes = Vec<SignatureScheme>.read(r)?
-        CertificateRequestPayload(
-            certtypes: certtypes.move(),
-            sigschemes: sigschemes.move(),
-            canames: Vec<DistinguishedName>.read(r)?,
+        Ok(
+            CertificateRequestPayload(
+                certtypes: certtypes.move(),
+                sigschemes: sigschemes.move(),
+                canames: Vec<DistinguishedName>.read(r)?,
+            ),
         )
     }
 }
@@ -1263,8 +1283,8 @@ pub struct CertificateRequestExtensions {
 impl ExtensionStruct for CertificateRequestExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "signature_algorithms" => ExtensionType.SignatureAlgorithms,
-            "authority_names" => ExtensionType.CertificateAuthorities,
+            "signature_algorithms" => Some(ExtensionType.SignatureAlgorithms),
+            "authority_names" => Some(ExtensionType.CertificateAuthorities),
             _ => return None,
         }
     }
@@ -1289,7 +1309,7 @@ impl Codec for CertificateRequestExtensions {
             }
         }
 
-        out
+        Ok(out.move())
     }
 }
 
@@ -1306,9 +1326,11 @@ impl Codec for CertificateRequestPayloadTls13 {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let context = PayloadU8<MaybeEmpty>.read(r)?
-        CertificateRequestPayloadTls13(
-            context: context.move(),
-            extensions: CertificateRequestExtensions.read(r)?,
+        Ok(
+            CertificateRequestPayloadTls13(
+                context: context.move(),
+                extensions: CertificateRequestExtensions.read(r)?,
+            ),
         )
     }
 }
@@ -1324,7 +1346,7 @@ impl Codec for NewSessionTicketPayload {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let lifetime_hint = u32.read(r)?
-        NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?)
+        Ok(NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?))
     }
 }
 
@@ -1334,7 +1356,7 @@ pub struct NewSessionTicketExtensions { pub max_early_data_size: Option<u32> }
 impl ExtensionStruct for NewSessionTicketExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
         match field {
-            "max_early_data_size" => ExtensionType.EarlyData,
+            "max_early_data_size" => Some(ExtensionType.EarlyData),
             _ => return None,
         }
     }
@@ -1359,7 +1381,7 @@ impl Codec for NewSessionTicketExtensions {
             }
         }
 
-        out
+        Ok(out.move())
     }
 }
 
@@ -1392,12 +1414,14 @@ impl Codec for NewSessionTicketPayloadTls13 {
             }
         }
 
-        NewSessionTicketPayloadTls13(
-            lifetime:,
-            age_add:,
-            nonce: nonce.move(),
-            ticket: ticket.move(),
-            extensions: NewSessionTicketExtensions.read(r)?,
+        Ok(
+            NewSessionTicketPayloadTls13(
+                lifetime:,
+                age_add:,
+                nonce: nonce.move(),
+                ticket: ticket.move(),
+                extensions: NewSessionTicketExtensions.read(r)?,
+            ),
         )
     }
 }
@@ -1418,7 +1442,7 @@ impl Codec for CertificateStatus {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         if CertificateStatusType.read(r)? is .Ocsp {
-            return CertificateStatus(ocsp_response: PayloadU24<NonEmpty>.read(r)?)
+            return Ok(CertificateStatus(ocsp_response: PayloadU24<NonEmpty>.read(r)?))
         }
         fail InvalidMessage.InvalidCertificateStatusType
     }
@@ -1452,7 +1476,7 @@ impl Codec for DigitallySignedStruct {
 
     fn read(r: &mut Reader) -> Result<Self, InvalidMessage> {
         let scheme = SignatureScheme.read(r)?
-        DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?)
+        Ok(DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?))
     }
 }
 
@@ -1587,7 +1611,7 @@ impl HandshakePayload {
         }
 
         sub.expect_empty()?
-        payload
+        Ok(payload.move())
     }
 
     pub fn encoding_for_binder_signing(self: &Self, heap: Heap) -> Vec<u8> {
@@ -1662,6 +1686,7 @@ impl DuplicateExtensionChecker {
         if !self.seen.insert(u) {
             fail InvalidMessage.DuplicateExtension(u)
         }
+        Ok(())
     }
 }
 

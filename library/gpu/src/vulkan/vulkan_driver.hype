@@ -91,7 +91,7 @@ impl Driver for VulkanDriver {
         check(unsafe {
             (self.commands.vkGetSemaphoreCounterValue)(self.handle, self.timeline, &mut now)
         })?
-        now
+        Ok(now)
     }
 
     fn wait(self: &Self, submitted: u64) -> Result<(), GpuError> {
@@ -145,7 +145,7 @@ impl Driver for VulkanDriver {
     }
 
     unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result<ImageHandle, GpuError> {
-        ImageHandle(number: unsafe { vulkan_image.new_image(self, options)? }.handle)
+        Ok(ImageHandle(number: unsafe { vulkan_image.new_image(self, options)? }.handle))
     }
 
     unsafe fn image_needs(self: &Self, image: ImageHandle) -> ImageNeeds {
@@ -186,7 +186,7 @@ impl Driver for VulkanDriver {
     }
 
     unsafe fn new_view(self: &Self, texture: &Texture) -> Result<ViewHandle, GpuError> {
-        ViewHandle(number: unsafe { vulkan_image.new_whole_view(self, texture)? }.handle)
+        Ok(ViewHandle(number: unsafe { vulkan_image.new_whole_view(self, texture)? }.handle))
     }
 
     unsafe fn new_flat_view(
@@ -211,7 +211,7 @@ impl Driver for VulkanDriver {
                 range,
             )?
         }
-        ViewHandle(number: view.handle)
+        Ok(ViewHandle(number: view.handle))
     }
 
     unsafe fn end_view(self: &Self, view: ViewHandle) {
@@ -241,7 +241,7 @@ impl Driver for VulkanDriver {
         let info = sampler_info(options)
         mut sampler = VkSampler()
         check(unsafe { (self.commands.vkCreateSampler)(self.handle, &info, None, &mut sampler) })?
-        SamplerHandle(number: sampler.handle)
+        Ok(SamplerHandle(number: sampler.handle))
     }
 
     unsafe fn end_sampler(self: &Self, sampler: SamplerHandle) {
@@ -290,8 +290,12 @@ impl Driver for VulkanDriver {
         options: &DrawPipelineOptions,
         formats: &Formats,
     ) -> Result<PipelineHandle, GpuError> {
-        PipelineHandle(
-            number: unsafe { vulkan_pipeline.new_draw_pipeline(self, options, formats)? }.handle,
+        Ok(
+            PipelineHandle(
+                number: unsafe {
+                    vulkan_pipeline.new_draw_pipeline(self, options, formats)?
+                }.handle,
+            ),
         )
     }
 
@@ -299,8 +303,10 @@ impl Driver for VulkanDriver {
         self: &Self,
         shader: Shader,
     ) -> Result<PipelineHandle, GpuError> {
-        PipelineHandle(
-            number: unsafe { vulkan_pipeline.new_compute_pipeline(self, shader)? }.handle,
+        Ok(
+            PipelineHandle(
+                number: unsafe { vulkan_pipeline.new_compute_pipeline(self, shader)? }.handle,
+            ),
         )
     }
 
@@ -332,10 +338,12 @@ impl Driver for VulkanDriver {
             unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }
             fail error
         }
-        RecorderHandles(
-            pool: pool.handle,
-            whole: CommandsHandle(number: whole[0].handle),
-            part: CommandsHandle(number: part[0].handle),
+        Ok(
+            RecorderHandles(
+                pool: pool.handle,
+                whole: CommandsHandle(number: whole[0].handle),
+                part: CommandsHandle(number: part[0].handle),
+            ),
         )
     }
 
@@ -678,7 +686,7 @@ impl VulkanDriver {
         let info = vulkan.VkCommandPoolCreateInfo(queueFamilyIndex: self.family)
         mut pool = VkCommandPool()
         check(unsafe { (self.commands.vkCreateCommandPool)(self.handle, &info, None, &mut pool) })?
-        pool
+        Ok(pool)
     }
 
     pub fn fill_buffers(
@@ -703,7 +711,7 @@ impl VulkanDriver {
         check(unsafe {
             (self.commands.vkCreateSemaphore)(self.handle, &info, None, &mut semaphore)
         })?
-        semaphore
+        Ok(semaphore)
     }
 
     unsafe fn set_indices(self: &Self, commands: CommandsHandle, indices: Indices) {

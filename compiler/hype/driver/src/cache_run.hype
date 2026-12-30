@@ -38,4 +38,5 @@ pub fn cache{Clock, Env, Fs, Out}(
         )
         print_all{Out}(heap, told.as_str())?
     }
+    Ok(())
 }

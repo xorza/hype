@@ -92,16 +92,18 @@ impl Device {
     }
 
     pub fn open(heap: Heap) -> Result<Device, GpuError> {
-        Device(
-            heap:,
-            driver: system.open(heap)?,
-            queue: Mutex.new(Queue(submitted: 0, failure: None)),
-            prelude: Mutex.new(None),
-            tickets: Mutex.new(Tickets.new(heap)),
-            recorders: Mutex.new(Vec.new(heap)),
-            places: Mutex.new(Places.new(heap)),
-            memory: Mutex.new(Pools.new(heap)),
-            frames: Atomic.new(0),
+        Ok(
+            Device(
+                heap:,
+                driver: system.open(heap)?,
+                queue: Mutex.new(Queue(submitted: 0, failure: None)),
+                prelude: Mutex.new(None),
+                tickets: Mutex.new(Tickets.new(heap)),
+                recorders: Mutex.new(Vec.new(heap)),
+                places: Mutex.new(Places.new(heap)),
+                memory: Mutex.new(Pools.new(heap)),
+                frames: Atomic.new(0),
+            ),
         )
     }
 
@@ -147,6 +149,7 @@ impl Device {
                 unsafe { self.free(garbage.move()) }
             }
         })
+        Ok(())
     }
 
     unsafe fn free(self: &Self, garbage: Garbage) {
@@ -178,7 +181,7 @@ impl Device {
     pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result<BufferPlace, GpuError> {
         let (place:, block:) = self.take_memory(Kind.Buffers(memory), size)?
         let BlockHandles(buffer:, address:, mapped:, ..) = block
-        BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset())
+        Ok(BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset()))
     }
 
     /// Finds a place for `image`, which is there from then on.
@@ -191,7 +194,7 @@ impl Device {
             unsafe { self.free_memory(place) }
             fail error
         }
-        place
+        Ok(place)
     }
 
     /// What rays are sent against, or through, of `shape` at most.
@@ -205,7 +208,7 @@ impl Device {
         let RayNeeds(size:, align:, kind:, ..) = unsafe { self.driver.ray_needs(shape) }
         let (place:, block:) = self.take_memory(kind, size_aligned(size, align))?
         match unsafe { self.driver.new_rays(shape, size, &block, place.offset_aligned(align)) } {
-            Ok(handle) => (handle:, place:),
+            Ok(handle) => Ok((handle:, place:)),
             Err(error) => {
                 unsafe { self.free_memory(place) }
                 fail error
@@ -288,9 +291,9 @@ impl Device {
             }
             self.make_room(*wait)?
         }
-        add() else {
+        Ok(add() else {
             panic("there are ${TEXTURES_MAX} textures, and no more fit: `${label}` is one too many")
-        }
+        })
     }
 
     pub fn sampler(self: &Self, options: &SamplerOptions) -> Result<u32, GpuError> {
@@ -317,7 +320,7 @@ impl Device {
             unsafe { self.put_back(recorder.move()) }
             fail error
         }
-        Prelude(recorder: recorder.move(), ticket: self.begin())
+        Ok(Prelude(recorder: recorder.move(), ticket: self.begin()))
     }
 
     pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
@@ -411,8 +414,8 @@ impl Device {
     pub fn take_recorder(self: &Self) -> Result<Recorder, GpuError> {
         let kept = self.recorders.lock(|recorders| recorders.pop())
         match kept.move() {
-            Some(recorder) => recorder.move(),
-            None => Recorder.new(self, self.driver.new_recorder()?),
+            Some(recorder) => Ok(recorder.move()),
+            None => Ok(Recorder.new(self, self.driver.new_recorder()?)),
         }
     }
 

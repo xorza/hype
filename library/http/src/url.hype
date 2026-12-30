@@ -80,7 +80,7 @@ impl Url {
         let scheme = Scheme.of(scheme) else { fail UrlError.UnknownScheme }
         let origin = parse_origin(heap, scheme, parts.authority else { fail UrlError.BadHost })?
         let target = target_of(heap, parts.path, parts.query, parts.fragment)?
-        Url(origin: origin.move(), target: target.move())
+        Ok(Url(origin: origin.move(), target: target.move()))
     }
 
     /// The `Url` that `reference` is in a document at this one, `../a`, `/a?b` or a whole one, with each `.` and `..` of its path
@@ -120,7 +120,7 @@ impl Url {
             without_dots(heap, path.as_str())
         }
         let target = target_of(heap, path.as_str(), query, parts.fragment)?
-        Url(origin: origin.move(), target: target.move())
+        Ok(Url(origin: origin.move(), target: target.move()))
     }
 
     /// The same, in memory of its own.
@@ -238,7 +238,7 @@ fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result<Origin, U
         .Address(ip) => String.from(heap, ip),
         .Name(name) => name.to_ascii_lower(heap),
     }
-    Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?)
+    Ok(Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?))
 }
 
 /// A machine as it stands in a `Url`, and in the header `host`.
@@ -267,13 +267,13 @@ impl Machine {
             } else {
                 Some(after.strip_prefix(":") else { fail UrlError.BadHost })
             }
-            return Machine(host: Host.Address(ip), port:)
+            return Ok(Machine(host: Host.Address(ip), port:))
         }
         let (before:, after:) = split_at_first(authority, ":")
         if before.is_empty() || before.len() > HOST_LENGTH_MAX || !HOST.has_all(before.as_bytes()) {
             fail UrlError.BadHost
         }
-        Machine(host: Host.Name(before), port: after)
+        Ok(Machine(host: Host.Name(before), port: after))
     }
 
     /// Whether the port is one, or there is none.
@@ -284,15 +284,15 @@ impl Machine {
 
 /// The port that a text names, or the scheme's own where there is none, or an empty one, as the RFC lets it be.
 fn parse_port(scheme: Scheme, text: Option<&Str>) -> Result<u16, UrlError> {
-    let text = text else { return scheme.port() }
+    let text = text else { return Ok(scheme.port()) }
     if text.is_empty() {
-        return scheme.port()
+        return Ok(scheme.port())
     }
     let port = decimal(text.as_bytes()) else { fail UrlError.BadPort }
     if port == 0 {
         fail UrlError.BadPort
     }
-    u16.checked_from(port) else { fail UrlError.BadPort }
+    Ok(u16.checked_from(port) else { fail UrlError.BadPort })
 }
 
 /// What a request asks a server for, once each part has only what may stand there.
@@ -313,7 +313,7 @@ fn target_of(
     if query is Some(query) {
         target.append("?${query}")
     }
-    target
+    Ok(target.move())
 }
 
 fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {

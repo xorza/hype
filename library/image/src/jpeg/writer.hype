@@ -100,7 +100,7 @@ pub fn write_file(heap: Heap, image: &Image, quality: u8) -> Result<Vec<u8>, Unw
     )
     file = put_blocks(file.move(), &blocks, codes.as_slice())
     file.push_all(&[0xff, 0xd9])
-    file.move()
+    Ok(file.move())
 }
 
 fn put_segment(file: &mut Vec<u8>, marker: u8, parts: &[&[u8]]) {
@@ -128,6 +128,7 @@ fn put_profile(file: &mut Vec<u8>, icc: &[u8]) -> Result<(), UnwritableError> {
             &["ICC_PROFILE\0".as_bytes(), &[u8.from(nth + 1), u8.from(count)], part],
         )
     }
+    Ok(())
 }
 
 fn is_opaque(image: &Image) -> bool {

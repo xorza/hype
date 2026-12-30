@@ -294,7 +294,7 @@ impl Parser {
 
     pub fn name(self: &mut Self) -> Option<TokenId> {
         if self.at(TokenKind.Ident) {
-            return self.bump()
+            return Some(self.bump())
         }
         self.expected(Expected.Token(TokenKind.Ident))
         None

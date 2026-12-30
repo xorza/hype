@@ -201,7 +201,7 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefI
         }
     }
     if found is Some((item:, ..)) {
-        return item
+        return Ok(item)
     }
     let at = resolver.at_token(name)
     fail resolver.error(SemaError.Trait(TraitError.StatedUnknown(trait_def: def, at:)))

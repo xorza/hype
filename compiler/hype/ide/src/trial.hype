@@ -54,7 +54,7 @@ impl Trial {
                 let file = file else { return None }
                 check_file(after, file, || false).drop()
                 if told_count(after, name.as_str(), message.as_str()) >= *count {
-                    return String.from(after.heap, "it would still be wrong: ${message}")
+                    return Some(String.from(after.heap, "it would still be wrong: ${message}"))
                 }
                 // What is wrong elsewhere may be so by an error that was hidden, and be nothing of what is written.
                 let wrong = standing.error_in_written(after, file)?

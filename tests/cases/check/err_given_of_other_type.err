@@ -19,9 +19,9 @@ fn f(b: Box<Array<Crate, 2>>) { sliced(b) }
 src/main.hype:20:38: error: expected `Box<[Crate], Heap>`, found `Box<Array<i32, 2>, Heap>`
 fn g(b: Box<Array<i32, 2>>) { sliced(b) }
                                      ^
-src/main.hype:22:39: error: this is behind a reference, and what is not copyable is not moved out of one
-fn i(held: &Holds) -> Option<Crate> { held.crate }
-                                      ^^^^^^^^^^
+src/main.hype:22:44: error: this is behind a reference, and what is not copyable is not moved out of one
+fn i(held: &Holds) -> Option<Crate> { Some(held.crate) }
+                                           ^^^^^^^^^^
 src/main.hype:23:37: error: expected `Option<i32>`, found `Crate`
 fn j(held: &Holds) -> Option<i32> { held.crate }
                                     ^^^^^^^^^^

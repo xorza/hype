@@ -21,8 +21,8 @@ fn d(b: Box<Crate>) { shown(b) }
 fn e(b: Box<Holds>) { shown(b) }
 fn f(b: Box<Array<Crate, 2>>) { sliced(b) }
 fn g(b: Box<Array<i32, 2>>) { sliced(b) }
-fn h(held: Crate) -> Option<Crate> { held }
-fn i(held: &Holds) -> Option<Crate> { held.crate }
+fn h(held: Crate) -> Option<Crate> { Some(held.move()) }
+fn i(held: &Holds) -> Option<Crate> { Some(held.crate) }
 fn j(held: &Holds) -> Option<i32> { held.crate }
 fn k(held: Crate) { mut n = 1_i32
     n = held }

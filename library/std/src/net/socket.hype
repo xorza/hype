@@ -47,7 +47,7 @@ local unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
         } else {
             first
         }
-        given?
+        Ok(given?)
     }
 }
 
@@ -102,7 +102,7 @@ local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
             let why = NetError.from(failure)
             fail if is_no_path(why) { NetError.BadPath } else { why }
         }
-        open(socket, Family.Unix)?
+        Ok(open(socket, Family.Unix)?)
     }
 }
 
@@ -186,6 +186,7 @@ local fn no_connection(error: NetError) -> NetError {
 /// Starts what may wait, where it enters no socket first.
 local async fn begin() -> Result<(), NetError> {
     unsafe { task.begin(task_of_system().await()).await()? }
+    Ok(())
 }
 
 /// The task that asks, which waits for what the system tells.
@@ -203,6 +204,7 @@ async fn task_of_system() -> *mut Task {
 local async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetError> {
     task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
+    Ok(())
 }
 
 /// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
@@ -228,7 +230,10 @@ local unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
         // Nobody is there to be told: macOS says so where the other end is closed, and each where it
         // was cut off.
         Err(.Error(.Reset)) => Ok(()),
-        ended => ended?,
+        ended => {
+            ended?
+            Ok(())
+        },
     }
 }
 
@@ -237,7 +242,10 @@ local unsafe fn keep_alive(source: *mut Source, keep: Option<KeepAlive>) -> Resu
     match unsafe { calls.keep_alive((*source).number, keep) } {
         // Nobody is there to be asked, by which Windows says that the time is up.
         Err(.Error(.Reset | .TimedOut)) => Ok(()),
-        set => set?,
+        set => {
+            set?
+            Ok(())
+        },
     }
 }
 

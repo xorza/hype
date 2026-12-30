@@ -6,7 +6,7 @@ Package(name: "corpus.err_other_languages")
 enum Mode { Off, On(n: i32) }
 enum Single { Only(n: i32) }
 
-fn find(n: i32) -> Option<i32> { n }
+fn find(n: i32) -> Option<i32> { Some(n) }
 
 // A reader takes the `else` of a `let` for the way out where the pattern does not match.
 fn lets(mode: Mode) -> i32 {
@@ -26,7 +26,7 @@ fn takes(single: Option<Single>, pair: Option<(x: i32, y: i32)>) -> i32 {
 
 fn save(n: i32) -> Result<(), Mode> {
     if n == 0 { return }
-    if n == 1 { return () }
+    if n == 1 { return Ok(()) }
     fail Mode.Off
 }
 
@@ -36,7 +36,7 @@ fn number() -> Result<i32, Mode> { return }
 
 fn deferred() -> Result<(), Mode> {
     defer save(2)?
-    ()
+    Ok(())
 }
 
 fn takes_text(text: &Str) { }

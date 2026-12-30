@@ -11,6 +11,7 @@ use core.io_error.IoError
 
 fn bad{Fs}() -> Result<(), IoError> {
     let f = File.open{Fs}("a.txt", OpenMode.Read)?
+    Ok(())
 }
 
 fn main{Fs}() { bad() catch _ { } }

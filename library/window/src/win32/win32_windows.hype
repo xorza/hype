@@ -50,7 +50,7 @@ comptime MESSAGES_MAX = 256_u32
 
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     let windows: Box<dyn Windows> = Box.new(heap, new_session(heap)?)
-    windows.move()
+    Ok(windows.move())
 }
 
 fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
@@ -106,7 +106,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
             ),
         )
         set_state(own, Some(state))
-        Win32Windows(state:)
+        Ok(Win32Windows(state:))
     }
 }
 
@@ -142,6 +142,7 @@ unsafe fn wait(state: *mut State) -> Result<(), DesktopError> {
             DispatchMessageW(&message).drop()
         }
     }
+    Ok(())
 }
 
 /// Who has the state, and ends it.
@@ -273,7 +274,7 @@ impl Windows for Win32Windows {
                     },
                 }
             }
-            id
+            Ok(id)
         }
     }
 

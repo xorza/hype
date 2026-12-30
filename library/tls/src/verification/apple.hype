@@ -163,7 +163,7 @@ pub fn verify_certificate(
 
     mut error: Option<*mut u8> = None
     if unsafe { SecTrustEvaluateWithError(trust.at, &mut error) } {
-        return ()
+        return Ok(())
     }
     let error = Object.made(error)
     let code = i32.wrapping_from(unsafe { CFErrorGetCode(error.at) })
@@ -186,6 +186,7 @@ fn done(status: i32) -> Result<(), CertificateError> {
     if status != 0 {
         fail CertificateError.System(status)
     }
+    Ok(())
 }
 
 /// An object of the system that is ours to release.
@@ -206,7 +207,7 @@ impl Object {
         let at = unsafe { SecCertificateCreateWithData(None, data.at) } else {
             fail CertificateError.BadEncoding
         }
-        Object(at:)
+        Ok(Object(at:))
     }
 
     /// The array keeps what is in it.

@@ -167,7 +167,7 @@ impl Point for P384Point {
 
         mut out = KeyBytes.new()
         out.append(&self.x.mul(&self.z.invert()).bytes())
-        out
+        Some(out)
     }
 
     fn add(self: &Self, other: &P384Point) -> P384Point {
