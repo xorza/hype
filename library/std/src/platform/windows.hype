@@ -22,7 +22,7 @@ use platform.contract.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_si
 use platform.{kernel32, windows_folder, windows_start}
 use platform.utf16.{Units, push_utf8}
 use platform.windows_command.{WideText, is_batch}
-use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go, is_gone}
+use platform.windows_moment.{ERROR_SHARING_VIOLATION, Moment, is_about_to_go, is_open_file_gone}
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
@@ -693,8 +693,8 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
             if len == 0 {
                 let code = last_error()
-                // One that lost its name meanwhile has none, or one in a folder of the disk's own.
-                if is_about_to_go(code) || is_gone(code) || error(code) == IoError.NotFound {
+                // One that lost its name meanwhile has none, or one in a folder of the disk's own, which nobody may look into.
+                if error(code) == IoError.NotFound || is_open_file_gone(handle(file)) {
                     continue
                 }
                 fail error(code)
