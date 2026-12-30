@@ -12,7 +12,7 @@ use check.effects.{operation, operation_on_reference, pass_effects}
 use check.expect.{BeforeDot, Change, Expect, MethodName, Reach, StatedArgs, Use, WrittenArgs}
 use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
-use check.generic_args.{declared, forget_args, item_args}
+use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
 use check.name.{module_before_dot, named_before_dot}
 use check.named_effects.hold_to_named
@@ -564,6 +564,8 @@ fn method_call(
         Err(reported) => Err(reported),
     }) catch _ {
         forget_args(checker, instance)
+        let receiver = checker.ty(receiver)
+        forget_ty(checker, receiver)
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -585,6 +587,8 @@ fn method_call(
             }
             checker.push(Expr.Ref(borrow:, place:), this, base)
         },
+        // How it takes one is not known.
+        .Error => receiver,
         _ => {
             let value = through_references(checker, receiver)
             taken(checker, value)

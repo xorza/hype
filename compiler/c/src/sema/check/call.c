@@ -249,6 +249,9 @@ static bool read_written(Checker *c, const Node *callee, const Function *f, Gene
     return callee->kind != N_GENERIC || read_arguments(c, callee, f->name, g, f->impl_count,
                                                        g.count - f->impl_count - f->effects.direct);
 }
+bool held_to_none(const Function *f) {
+    return !f->result.name || f->unread_signature || wrong_value_type(f->generics);
+}
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
     if (f->trait && f->trait->lang == LI_DESTROY) {
@@ -274,7 +277,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         c->function->invalid = true;
         return failed_call(c, n);
     }
-    if (!f->result.name || f->unread_signature) {
+    if (held_to_none(f)) {
         read_written(c, callee, f, g);
         return failed_call(c, n);
     }
@@ -358,7 +361,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             if (pattern.kind == UNKNOWN ||
                 (unknown && depends_on_arguments(pattern) && expected.open) ||
                 (expected.kind == INFER_TYPE && resolve_type(c->arena, expected).kind == UNKNOWN)) {
-                *tail = check_argument(c, a, unknown_type(), INVALID_HINT);
+                *tail = check_argument(c, a, unknown_type(), INVALID_GIVEN);
             } else if (box.kind == FUNCTION_TYPE &&
                        (expected.kind == UNKNOWN || expected.kind == INFER_TYPE) &&
                        same_type(pattern, held)) {
@@ -368,8 +371,12 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             }
             if ((*tail)->type.kind == UNKNOWN) {
                 if (pattern.kind != UNKNOWN && depends_on_arguments(pattern)) {
-                    // What it would have stated is asked of no other argument.
-                    abandon_inference(expected);
+                    // What it would have stated is asked of no other argument. What it was held to
+                    // let go of that, but for a number, which may need a type for the two to be
+                    // one.
+                    if (!unbound_number(resolve_type(c->arena, expected))) {
+                        abandon_inference(expected);
+                    }
                     valid_arguments = false;
                 }
             } else {
@@ -380,7 +387,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                 }
             }
         } else if (mode == FIXED_ARITY) {
-            *tail = check_argument(c, a, unknown_type(), INVALID_HINT);
+            *tail = check_argument(c, a, unknown_type(), INVALID_GIVEN);
         } else {
             *tail = check_argument(c, a, unknown_type(), GIVEN);
             check_variadic(c, *tail);
@@ -485,18 +492,21 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         const Token *named = token_of(f->node, R_NAME);
         note_use(c->module, at, f->module, named, token_text(f->module->syntax, named));
     }
-    const bool held = !is_effect(f->trait) || hold_operation(c, n, f, false);
-    if (!f->result.name || f->unread_signature) {
+    if (held_to_none(f)) {
         if (base) {
             (void)called_on_owner(c, n, f, base, site);
             read_written(c, required(n, R_CALLEE), f, fresh_arguments(c->arena, f->generics));
         }
         return failed_call(c, n);
     }
-    if (base) {
-        if (!has_receiver(f) && !held) {
+    if (is_effect(f->trait)) {
+        // An operation with no `self` is none, which is told of there.
+        if (!has_receiver(f)) {
             return failed_call(c, n);
         }
+        (void)hold_operation(c, n, f, false);
+    }
+    if (base) {
         if (!has_receiver(f)) {
             const Node *written = required(n, R_CALLEE);
             const Generics g = fresh_arguments(c->arena, f->generics);
@@ -517,7 +527,10 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
         const Type self = f->params[0].type;
         Type owner = without_reference(base->type);
         site.owner = owner;
-        if (owner.kind == DYN_TYPE && !reference(self)) {
+        if (self.kind == UNKNOWN) {
+            // What it takes is told of there.
+            c->function->invalid = true;
+        } else if (owner.kind == DYN_TYPE && !reference(self)) {
             dyn_value(c, base->node, owner);
             base->type = owner;
             c->function->invalid = true;
@@ -883,7 +896,7 @@ static Expr *call_value(Checker *c, const Node *n, const Node *callee) {
         fn = borrow(c, callee, deref(c, callee, fn), MUT_REF);
         fn->value.reserved = true;
     } else if (type.kind == FUNCTION_TYPE && is_place(fn)) {
-        fn = make_expr(c, callee, TAKE, type, fn);
+        fn = given(c, fn, type, RETURNED);
     }
     Expr *e = make_expr(c, n, CALL_FN, f->result, fn);
     e->value.callee = f;
@@ -903,21 +916,21 @@ Expr *check_call(Checker *c, const Node *n, Type want) {
     while (callee->kind == N_PAREN) {
         callee = required(callee, R_INNER);
     }
-    // What a field holds is called in parentheses, and what follows a dot with none is a method.
-    const bool grouped = required(n, R_CALLEE)->kind == N_PAREN;
+    // What stands in parentheses is a value: what a field holds is called so, and what follows a
+    // dot with none is a method.
+    if (required(n, R_CALLEE)->kind == N_PAREN) {
+        return call_value(c, n, callee);
+    }
     const Node *generic = NULL;
     if (callee->kind == N_GENERIC) {
         const Node *base = required(callee, R_BASE);
-        if (grouped || stands_for_value(c, base)) {
+        if (stands_for_value(c, base)) {
             return call_value(c, n, callee);
         }
         generic = callee;
         callee = base;
     }
     if (callee->kind == N_FIELD) {
-        if (grouped) {
-            return call_value(c, n, callee);
-        }
         Expr *result = method_call(c, n, callee, want);
         if (result) {
             return result;

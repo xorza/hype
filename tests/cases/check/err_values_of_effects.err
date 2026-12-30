@@ -1,0 +1,219 @@
+src/beside_closures.hype:12:6: error: expected `bool`, found a closure
+    (run || fs.size())
+     ^^^
+src/beside_closures.hype:12:6: error: nothing here states the argument of `T`: a call states it in `< >`
+    (run || fs.size())
+     ^^^
+src/beside_closures.hype:12:6: error: expected `i64`, found `bool`
+    (run || fs.size())
+     ^^^^^^^^^^^^^^^^
+src/beside_closures.hype:12:13: error: `a` does not declare `Fs`, which `Fs.size` uses
+    (run || fs.size())
+            ^^^^^^^^^
+src/beside_closures.hype:12:13: error: expected `bool`, found `i64`
+    (run || fs.size())
+            ^^^^^^^^^
+src/beside_closures.hype:16:5: error: expected `bool`, found a closure
+    run || 5_i64
+    ^^^
+src/beside_closures.hype:16:5: error: nothing here states the argument of `T`: a call states it in `< >`
+    run || 5_i64
+    ^^^
+src/beside_closures.hype:16:5: error: expected `i64`, found `bool`
+    run || 5_i64
+    ^^^^^^^^^^^^
+src/beside_closures.hype:16:12: error: expected `bool`, found `i64`
+    run || 5_i64
+           ^^^^^
+src/beside_closures.hype:20:5: error: expected `bool`, found a closure
+    plain || 5_i64
+    ^^^^^
+src/beside_closures.hype:20:5: error: expected `i64`, found `bool`
+    plain || 5_i64
+    ^^^^^^^^^^^^^^
+src/beside_closures.hype:20:14: error: expected `bool`, found `i64`
+    plain || 5_i64
+             ^^^^^
+src/beside_closures.hype:24:5: error: expected `i64`, found `bool`
+    p || fs.size()
+    ^^^^^^^^^^^^^^
+src/beside_closures.hype:24:10: error: `d` does not declare `Fs`, which `Fs.size` uses
+    p || fs.size()
+         ^^^^^^^^^
+src/beside_closures.hype:24:10: error: expected `bool`, found `i64`
+    p || fs.size()
+         ^^^^^^^^^
+src/beside_closures.hype:28:5: error: expected `bool`, found a closure
+    run || fs.size()
+    ^^^
+src/beside_closures.hype:28:5: error: nothing here states the argument of `T`: a call states it in `< >`
+    run || fs.size()
+    ^^^
+src/beside_closures.hype:28:12: error: `e` does not declare `Fs`, which `Fs.size` uses
+    run || fs.size()
+           ^^^^^^^^^
+src/beside_closures.hype:28:12: error: expected `bool`, found `i64`
+    run || fs.size()
+           ^^^^^^^^^
+src/beside_closures.hype:32:5: error: `missing` is not declared
+    missing || fs.size()
+    ^^^^^^^
+src/beside_closures.hype:32:16: error: `f` does not declare `Fs`, which `Fs.size` uses
+    missing || fs.size()
+               ^^^^^^^^^
+src/beside_closures.hype:32:16: error: expected `bool`, found `i64`
+    missing || fs.size()
+               ^^^^^^^^^
+src/beside_closures.hype:36:5: error: `missing` is not declared
+    missing || 5_i64
+    ^^^^^^^
+src/beside_closures.hype:36:5: error: expected `i64`, found `bool`
+    missing || 5_i64
+    ^^^^^^^^^^^^^^^^
+src/beside_closures.hype:36:16: error: expected `bool`, found `i64`
+    missing || 5_i64
+               ^^^^^
+src/beside_closures.hype:40:5: error: `missing` is not declared
+    missing || 5_i64
+    ^^^^^^^
+src/beside_closures.hype:40:16: error: expected `bool`, found `i64`
+    missing || 5_i64
+               ^^^^^
+src/compared.hype:6:13: error: `f` is not declared
+    let f = f == fs
+            ^
+src/compared.hype:10:22: error: `g` is not declared
+    let f: &dyn Fs = g
+                     ^
+src/in_parentheses.hype:14:6: error: `a` does not declare `Clock`, which `stamp` uses
+    (stamp)()
+     ^^^^^
+src/in_parentheses.hype:18:6: error: `b` does not declare `Clock`, which `two` uses
+    (two)(1)
+     ^^^
+src/in_parentheses.hype:22:5: error: expected 0 arguments, found 1
+    (stamp)(1)
+    ^^^^^^^^^^
+src/in_parentheses.hype:22:6: error: `d` does not declare `Clock`, which `stamp` uses
+    (stamp)(1)
+     ^^^^^
+src/in_parentheses.hype:25:15: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime S = (stamp)()
+              ^^^^^
+src/in_parentheses.hype:32:6: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+    (u)()
+     ^
+src/in_parentheses.hype:40:5: error: expected `bool`, found `i64`
+    (stamp)()
+    ^^^^^^^^^
+src/of_functions.hype:12:15: error: expected `i64`, found `extern fn() -> i64`
+    unsafe { (time) }
+              ^^^^
+src/of_functions.hype:16:14: error: expected `i64`, found `extern fn() -> i64`
+    unsafe { time }
+             ^^^^
+src/of_functions.hype:20:5: error: `a3` does not declare `Clock`, which `stamp` uses
+    stamp
+    ^^^^^
+src/of_functions.hype:20:5: error: expected `i64`, found a closure
+    stamp
+    ^^^^^
+src/of_functions.hype:24:6: error: `a4` does not declare `Clock`, which `stamp` uses
+    (stamp)
+     ^^^^^
+src/of_functions.hype:24:6: error: expected `i64`, found a closure
+    (stamp)
+     ^^^^^
+src/of_functions.hype:27:19: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime START = (stamp)
+                  ^^^^^
+src/of_functions.hype:28:19: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime START2 = stamp
+                  ^^^^^
+src/of_functions.hype:29:15: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime S3 = stamp()
+              ^^^^^^^
+src/of_functions.hype:30:16: error: `stamp` uses `Clock`, and what is computed as the program is compiled has no effects
+comptime S4 = (stamp)()
+               ^^^^^
+src/of_operations.hype:10:10: error: `d` does not declare `Fs`, which `u` uses
+    p || u()
+         ^^^
+src/of_operations.hype:10:10: error: expected `bool`, found `i64`
+    p || u()
+         ^^^
+src/of_operations.hype:14:19: error: `g` does not declare `Fs`, which `u` uses
+    let a: bool = u()
+                  ^^^
+src/of_operations.hype:14:19: error: expected `bool`, found `i64`
+    let a: bool = u()
+                  ^^^
+src/of_operations.hype:18:5: error: `h` does not declare `Fs`, which `u` uses
+    u()
+    ^^^
+src/of_operations.hype:18:5: error: this value is not used: `.drop()` discards it
+    u()
+    ^^^
+src/of_operations.hype:19:5: error: `h` does not declare `Fs`, which `u` uses
+    u().nope()
+    ^^^
+src/of_operations.hype:19:9: error: `i64` has no method `nope`
+    u().nope()
+        ^^^^
+src/of_operations.hype:23:19: error: `i` does not declare `Fs`, which `Fs.size` uses
+    let a: bool = Fs.size()
+                  ^^^^^^^^^
+src/of_operations.hype:23:19: error: expected `bool`, found `i64`
+    let a: bool = Fs.size()
+                  ^^^^^^^^^
+src/of_operations.hype:24:5: error: `i` does not declare `Fs`, which `Fs.size` uses
+    Fs.size()
+    ^^^^^^^^^
+src/of_operations.hype:24:5: error: this value is not used: `.drop()` discards it
+    Fs.size()
+    ^^^^^^^^^
+src/of_operations.hype:28:5: error: `j` does not declare `Fs`, which `Fs.size` uses
+    fs.size().nope()
+    ^^^^^^^^^
+src/of_operations.hype:28:15: error: `i64` has no method `nope`
+    fs.size().nope()
+              ^^^^
+src/of_operations.hype:29:19: error: `j` does not declare `Fs`, which `Fs.size` uses
+    let a: bool = fs.size()
+                  ^^^^^^^^^
+src/of_operations.hype:29:19: error: expected `bool`, found `i64`
+    let a: bool = fs.size()
+                  ^^^^^^^^^
+src/taken.hype:18:13: error: `a` does not declare `Clock`, which `stamp` uses
+    let f = stamp
+            ^^^^^
+src/taken.hype:19:5: error: expected 0 arguments, found 1
+    f(1)
+    ^^^^
+src/taken.hype:20:19: error: expected `bool`, found `i64`
+    let g: bool = f()
+                  ^^^
+src/taken.hype:24:11: error: `b` does not declare `Clock`, which `stamp` uses
+    takes(stamp)
+          ^^^^^
+src/taken.hype:28:11: error: expected `fn(i32) -> i64`, found `fn{dyn Clock}() -> i64`
+    wrong(stamp)
+          ^^^^^
+src/taken.hype:32:28: error: expected `fn() -> bool`, found `fn{dyn Clock}() -> i64`
+    let f: &fn() -> bool = stamp
+                           ^^^^^
+src/taken.hype:36:13: error: `e` does not declare `Clock`, which `id` uses
+    let f = id
+            ^^
+src/taken.hype:41:6: error: `g` does not declare `Clock`, which `id` uses
+    (id)(1)
+     ^^
+src/taken.hype:42:6: error: `g` does not declare `Clock`, which `id` uses
+    (id)(1_i32, 2)
+     ^^
+src/taken.hype:46:6: error: `h` does not declare `Clock`, which `id` uses
+    (id)(1_i32)
+     ^^
+src/taken.hype:50:5: error: `stamp` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+    stamp.nope()
+    ^^^^^

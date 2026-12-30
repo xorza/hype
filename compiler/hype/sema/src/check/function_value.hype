@@ -128,8 +128,7 @@ local fn function_value(
         EnvBy.Place,
         Capture.ByRef,
     )
-    let is_whole = !is_misread(checker.names.program, def)
-    if !is_whole {
+    if is_misread(checker.names.program, def) {
         // What is wrong with it may be why nothing states one.
         forget_args(checker, generics)
     }
@@ -154,9 +153,7 @@ local fn function_value(
     let frame = checker.walk.closure_frames.pop() else unreachable()
     checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)
-    if is_whole {
-        oblige(checker, def, generics, node)
-    }
+    oblige(checker, def, generics, node)
     let call = Expr.Call(callee: def, generics:, args:)
     let root = checker.push(call, found.ret, node)
     closure_value(checker, node, taken, frame.move(), params, root)
@@ -181,10 +178,8 @@ fn extern_fn_value(
     }
     for nth in 0..checker.names.program.types.effects[signature.effects].len() {
         let used = checker.names.program.types.effects[signature.effects][nth]
-        if hold_in_force(checker, used.def, EffectCallee.Function(def), node) is Err(_) {
-            forget_args(checker, generics)
-            return checker.error_expr(node)
-        }
+        // What the function is stays known where the effect is not in force.
+        hold_in_force(checker, used.def, EffectCallee.Function(def), node).drop()
     }
     let ty = extern_ty(checker, signature, generics)
     checker.push(Expr.Function(def), ty, node)

@@ -1,0 +1,127 @@
+src/given.hype:9:26: error: `Missing` is not declared
+fn n1<T: Named>(x: T) -> Missing {
+                         ^^^^^^^
+src/given.hype:17:20: error: `Missing` is not declared
+fn n3<T: Named>(x: Missing) -> T {
+                   ^^^^^^^
+src/given.hype:21:13: error: `Missing` is not declared
+fn n4<T>(x: Missing) -> T {
+            ^^^^^^^
+src/given.hype:25:10: error: `Missing` is not declared
+fn n5(x: Missing) -> i32 {
+         ^^^^^^^
+src/given.hype:29:18: error: `Missing` is not declared
+fn n6(x: i32) -> Missing {
+                 ^^^^^^^
+src/given.hype:34:9: error: `i32` does not implement `Named`
+    one(n1)
+        ^^
+src/given.hype:9:10: note: required by this bound
+fn n1<T: Named>(x: T) -> Missing {
+         ^^^^^
+src/given.hype:35:9: error: `i32` does not implement `Named`
+    one(n2)
+        ^^
+src/given.hype:13:10: note: required by this bound
+fn n2<T: Named>(x: T) -> i32 {
+         ^^^^^
+src/given.hype:36:9: error: `i32` does not implement `Named`
+    one(n3)
+        ^^
+src/given.hype:17:10: note: required by this bound
+fn n3<T: Named>(x: Missing) -> T {
+         ^^^^^
+src/given.hype:40:9: error: expected `fn(i32, i32) -> i32`, found `fn(_) -> {error}`
+    two(n1)
+        ^^
+src/given.hype:41:9: error: expected `fn(i32, i32) -> i32`, found `fn(_) -> i32`
+    two(n2)
+        ^^
+src/given.hype:42:9: error: expected `fn(i32, i32) -> i32`, found `fn({error}) -> _`
+    two(n3)
+        ^^
+src/given.hype:43:9: error: expected `fn(i32, i32) -> i32`, found `fn({error}) -> _`
+    two(n4)
+        ^^
+src/given.hype:44:9: error: expected `fn(i32, i32) -> i32`, found `fn({error}) -> i32`
+    two(n5)
+        ^^
+src/given.hype:45:9: error: expected `fn(i32, i32) -> i32`, found `fn(i32) -> {error}`
+    two(n6)
+        ^^
+src/given.hype:50:5: error: the result refers to this value, which ends with the call
+    f
+    ^
+src/given.hype:50:5: note: a value in no place ends with its statement
+    f
+    ^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
+src/given.hype:55:5: error: expected `&fn(i32) -> i32`, found a closure
+    f
+    ^
+src/given.hype:60:12: error: expected `&fn(i32) -> i32`, found a closure
+    return f
+           ^
+src/given.hype:71:7: error: expected `&mut [i32]`, found `&Array<i32, 2>`
+    e(&v, |n| *n *= 2)
+      ^^
+src/given.hype:72:8: error: expected `&mut [_]`, found `&Array<i32, 2>`
+    e2(&v, |n| *n *= 2)
+       ^^
+src/given.hype:73:12: error: nothing before this states its type: write it where the value is made
+    e3(|n| *n *= 2, &v)
+           ^^
+src/held.hype:7:26: error: `Missing` is not declared
+fn n1<T: Named>(x: T) -> Missing {
+                         ^^^^^^^
+src/held.hype:15:20: error: `Missing` is not declared
+fn n3<T: Named>(x: Missing) -> T {
+                   ^^^^^^^
+src/held.hype:16:5: error: expected `T`, found an integer
+    1
+    ^
+src/held.hype:19:26: error: `Missing` is not declared
+fn n4<T: Named>(x: T, y: Missing) -> T {
+                         ^^^^^^^
+src/held.hype:20:5: error: expected `T`, found `i32`
+    x.name()
+    ^^^^^^^^
+src/held.hype:24:9: error: `i32` does not implement `Named`
+    one(n1)
+        ^^
+src/held.hype:7:10: note: required by this bound
+fn n1<T: Named>(x: T) -> Missing {
+         ^^^^^
+src/held.hype:28:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> i32`
+    one(n2)
+        ^^
+src/held.hype:32:9: error: `i32` does not implement `Named`
+    one(n3)
+        ^^
+src/held.hype:15:10: note: required by this bound
+fn n3<T: Named>(x: Missing) -> T {
+         ^^^^^
+src/held.hype:36:9: error: expected `fn(i32) -> i32`, found `fn(_, {error}) -> _`
+    one(n4)
+        ^^
+src/stated.hype:5:26: error: `Missing` is not declared
+fn n1<T: Named>(x: T) -> Missing {
+                         ^^^^^^^
+src/stated.hype:9:26: error: `Missing` is not declared
+fn n3<T: Named>(x: T, y: Missing) -> T {
+                         ^^^^^^^
+src/stated.hype:10:5: error: expected `T`, found `i32`
+    x.name()
+    ^^^^^^^^
+src/stated.hype:14:5: error: expected `T`, found `i32`
+    x.name()
+    ^^^^^^^^
+src/stated.hype:20:8: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    n4(1)
+       ^
+src/stated.hype:27:13: error: `i32` does not implement `Named`
+    let d = n4<i32>
+            ^^^^^^^
+src/stated.hype:13:10: note: required by this bound
+fn n4<T: Named>(x: T) -> T {
+         ^^^^^

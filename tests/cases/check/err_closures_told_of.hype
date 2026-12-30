@@ -1,0 +1,367 @@
+//- package.hon
+Package(name: "corpus.err_closures_told_of", has_unsafe: true)
+//- src/main.hype
+// A closure that does what it may not is of its type, and is taken as it was to be. Each capture it
+// changes is told of, but by a name of a pattern, or through a field, that is told of itself.
+fn main() { }
+//- src/by_patterns.hype
+enum Shape { Circle(player: Player), Empty }
+
+struct Player { hp: i32 }
+
+fn call(f: &fn()) {
+    f()
+}
+
+fn a(s: &mut Shape) {
+    call(|| match s {
+        .Circle(_) => { },
+        other => { },
+    })
+}
+
+fn b(s: &mut Shape) {
+    call(|| match s {
+        other => { },
+    })
+}
+
+fn c(s: &mut Shape, t: &mut Shape) {
+    call(|| match s, t {
+        .Circle(x), .Circle(p) => { p.hp += 1 },
+        _, _ => { },
+    })
+}
+
+fn d(s: &mut Shape, t: &mut Shape) {
+    call(|| match s, t {
+        .Circle(x), .Circle(p) => { },
+        _, _ => { },
+    })
+}
+
+fn e(s: &mut Shape, t: &mut Shape) {
+    call(|| match s, t {
+        x, y => { },
+    })
+}
+
+fn f(pair: &&mut (a: Player, b: Player)) {
+    call(|| {
+        let (a:, b:) = pair
+        a.hp += b.hp
+    })
+}
+
+fn g(pair: &&mut (a: Player, b: Player)) {
+    let (a:, b:) = pair
+    a.hp += b.hp
+}
+
+fn h(pair: &mut (a: Player, b: Player)) {
+    call(|| {
+        let p = pair
+        let q = p.a.hp
+    })
+}
+//- src/unused.hype
+struct P { hp: i32 }
+
+fn unit(f: ()) { }
+
+fn run(f: &fn()) {
+    f()
+}
+
+fn store(p: P) {
+    p.drop()
+}
+
+fn each(f: &mut fn(&P)) { }
+
+fn a() {
+    unit(|| { })
+    run(|| unit(|| { }))
+    run(|| unit(move || { }))
+    (|| { })
+    || { }
+    (1_i32)
+    (|| run(|| { }))
+}
+
+fn b(o: P) {
+    each(move |p| (o.move()))
+}
+
+fn b2(o: P) {
+    each(move |p| o.move())
+}
+
+fn b3(o: P) {
+    each(move |p| { o.move() })
+}
+
+fn b4(o: P) {
+    each(move |p| (1_i32))
+}
+
+fn b5(o: P) {
+    each(move |q| (o.drop()))
+}
+//- src/given_away.hype
+struct P { hp: i32 }
+
+struct H { p: P }
+
+fn run(f: &fn()) {
+    f()
+}
+
+fn once(f: fn()) {
+    f()
+}
+
+fn a(r: &H) {
+    r.p.move()
+}
+
+fn b(r: &H) {
+    let x: i32 = r.p.move()
+}
+
+fn c(o: P) {
+    run(|| {
+        let x: i32 = o.move()
+    })
+}
+
+fn d(o: P) {
+    once(|| {
+        let x: i32 = o.move()
+    })
+}
+
+fn e(o: P) {
+    once(|| { o.move() })
+}
+
+fn f(o: P) {
+    o.move()
+    o.move()
+}
+
+fn g(r: &P) {
+    let x: i32 = (*r).move()
+}
+
+fn h(r: &P) {
+    (*r).move()
+}
+//- src/through_references.hype
+enum Shape { Circle(player: Player), Empty }
+
+struct Player { hp: i32 }
+
+fn call(f: &fn()) {
+    f()
+}
+
+fn a(s: &mut Shape) {
+    call(|| match s {
+        .Circle(_) => { },
+        Empty => { },
+    })
+}
+
+fn b(s: &mut Shape) {
+    match s {
+        .Circle(_) => { },
+        Empty => { },
+    }
+}
+
+fn c(pair: &&mut (a: Player, b: Player)) {
+    call(|| {
+        let (a:, b:) = pair
+        a.hp += b.hp
+    })
+}
+
+fn d(pair: &&mut (a: Player, b: Player)) {
+    call(|| match &mut pair.b {
+        p => { p.hp += 1 },
+    })
+}
+
+fn e(pair: &&mut (a: Player, b: Player)) {
+    call(|| {
+        let p = &mut pair.b
+    })
+}
+
+fn f(pair: &&mut (a: Player, b: Player)) {
+    call(|| { pair.b.hp += 1 })
+}
+
+fn g(s: &&mut Shape, t: &mut Shape) {
+    call(|| match s, t {
+        .Circle(p), _ => { p.hp += 1 },
+        _, _ => { },
+    })
+}
+
+fn h(s: &&mut Shape) {
+    call(|| match s {
+        .Circle(p) => { p.hp += 1 },
+        _ => { },
+    })
+}
+
+fn i(s: &&mut Shape) {
+    call(|| {
+        if s is .Circle(p) {
+            p.hp += 1
+        }
+    })
+}
+
+fn j(x: i32) {
+    call(|| { x += 1 })
+}
+//- src/by_wrong_patterns.hype
+struct Player { hp: i32 }
+
+fn call(f: &fn()) {
+    f()
+}
+
+fn a(pair: &mut (ax: Player, b: Player)) {
+    call(|| {
+        let (a:, b:) = pair
+        b.hp += 1
+    })
+}
+
+fn b(pair: &mut (ax: Player, b: Player)) {
+    call(|| {
+        let (b:) = pair
+        b.hp += 1
+    })
+}
+
+fn c(pair: &mut (ax: Player, b: Player)) {
+    call(|| {
+        let (b:, ax:, c:) = pair
+        b.hp += 1
+    })
+}
+
+fn d(pair: &mut (ax: Player, b: Player)) {
+    call(|| match pair {
+        (b:, ax: Missing(_)) => { b.hp += 1 },
+    })
+}
+//- src/of_wrong_places.hype
+struct Player { hp: i32 }
+
+fn call(f: &fn()) {
+    f()
+}
+
+fn a(pair: &mut Player) {
+    call(|| { pair.hq += 1 })
+}
+
+fn b(pair: &mut Player) {
+    call(|| { pair.hq.a = 1 })
+}
+
+fn c(pair: &mut Player) {
+    call(|| {
+        let a = &mut pair.hq
+    })
+}
+
+fn d(pair: &mut Player) {
+    call(|| { pair[0] = 1 })
+}
+
+fn e() {
+    mut x = nope
+    call(|| { x += 1 })
+}
+
+fn f(x: &mut Missing) {
+    call(|| { x.a += 1 })
+}
+
+fn g(x: &mut Missing) {
+    call(|| { *x = 1 })
+}
+
+struct W { a: Missing }
+
+fn h(x: &mut W) {
+    call(|| { x.a = 1 })
+}
+
+fn i(x: &mut W) {
+    call(|| { x.a.b = 1 })
+}
+
+fn j(x: &mut W) {
+    call(|| {
+        let y = &mut x.a
+    })
+}
+
+fn k(x: Missing) {
+    call(|| { x = 1 })
+}
+//- src/called_once.hype
+use core.box.Box
+
+struct Later<T> { f: fn() -> T }
+
+impl<T> Later<T> {
+    fn now(self: &Self) -> T {
+        (self.f)()
+    }
+    fn once(self: Self) -> T {
+        (self.f)()
+    }
+}
+
+struct L { f: fn() -> i32, g: Box<fn() -> i32> }
+
+fn a(l: &L) -> i32 {
+    (l.f)()
+}
+
+fn b(l: L) -> i32 {
+    (l.f)()
+}
+
+fn c(l: L) -> i32 {
+    (l.f)() + (l.f)()
+}
+
+fn d(l: &[fn() -> i32]) -> i32 {
+    (l[0])()
+}
+
+fn e(f: fn() -> i32) -> i32 {
+    f() + f()
+}
+
+fn f(f: &fn() -> i32) -> i32 {
+    f() + f()
+}
+
+fn g(l: *L) -> i32 {
+    ((*l).f)()
+}
+
+fn h(l: &L) -> i32 {
+    (l.g)()
+}

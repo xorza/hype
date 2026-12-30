@@ -107,7 +107,7 @@ Expr *unary_expr(Checker *c, const Node *n, Type want, Expect expect) {
         const bool run = place->type.kind == ARRAY_TYPE || place->type.kind == SLICE_TYPE;
         const bool sliced =
             hint_type.kind != SLICE_TYPE ||
-            (run && place->type.kind != UNKNOWN &&
+            (run && (op == V_REF_MUT || want.kind != MUT_REF) &&
              (element_of(place->type)->kind != NEVER || element_of(hint_type)->kind == NEVER) &&
              could_be(*element_of(hint_type), *element_of(place->type)));
         place = hold_to(c, operand, place, sliced ? hint_type : unknown_type(), usage);

@@ -632,6 +632,8 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Type want, Expect expect) {
     }
     if (n->kind == N_AWAIT) {
         n = required(n, R_VALUE);
+    } else if (n->kind == N_UNSAFE) {
+        n = required(n, R_BODY);
     }
     const Node *at = e->kind == TAKE ? e->node : n;
     if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {

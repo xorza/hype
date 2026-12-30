@@ -241,7 +241,13 @@ local fn operation_on_reference(
     node: NodeId,
 ) -> Result<(), Reported> {
     sees_operation(checker, def, name)?
-    hold_in_force(checker, effect_def, EffectCallee.Function(def), node)
+    // One with no `self` is no operation, and is reported.
+    if !signature(&mut checker.names, def)?.has_receiver {
+        fail checker.names.assert_reported()
+    }
+    // What the call gives is known whether the effect is in force or not.
+    hold_in_force(checker, effect_def, EffectCallee.Function(def), node).drop()
+    Ok(())
 }
 
 /// Pushes to the arguments of a call of `def` at `node`, whose generic arguments are
@@ -343,6 +349,10 @@ fn operation_receiver(
     let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
+    // One with parameters of its own, or with no `self`, is no operation, and is reported.
+    if checker.names.program.defs.generics[def].len() != 1 || !signature.has_receiver {
+        fail checker.names.assert_reported()
+    }
     let passed = effect_value(checker, effect_def, EffectCallee.Operation(def), node) catch _ {
         // What the call gives is known without the implementation.
         let args = [Arg.Ty(checker.error)]
@@ -351,10 +361,6 @@ fn operation_receiver(
     }
     let implementation = checker.ty(passed)
     let implementation = checker.names.program.pointee(implementation)
-    // One with parameters of its own, or with no `self`, is no operation, and is reported.
-    if checker.names.program.defs.generics[def].len() != 1 || !signature.has_receiver {
-        fail checker.names.assert_reported()
-    }
     let instance = [Arg.Ty(implementation)]
     let instance = checker.names.program.types.args.intern(&instance)
     let this = checker.names.program.types.lists[signature.params][0]
@@ -429,7 +435,7 @@ local fn with_(
     let passed = enter_effect(checker, effect_def, ty, token)
     let_hidden(checker, passed, lent, value_node)
     let stmts = checker.take_list(mark)
-    let tail = checker.infer_expr(body, expect)
+    let tail = checker.expr(body, expect)
     checker.walk.in_force.truncate(outer)
     let ty = checker.ty(tail)
     let tail = Some(tail)

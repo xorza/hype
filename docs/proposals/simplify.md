@@ -91,11 +91,6 @@ Each batch changes both compilers, the shared cases, `hype fmt` and the grammars
 
 ## Found
 
-- Of a changed copy the two compilers tell a few things apart yet, each by one token of a case:
-  - `err_effect_references`: `(run|| fs.size())`, `let f =` before a line, `fn{dyn Fsx}(…) from Fs`, `self: &Selfx` in an operation.
-  - `err_effects`: `fn unknown{Missing}(selfx: &Self)` and `(self: Self)`, `unsafe { (time) }` and `comptime START = (stamp)`, where a function's name is in parentheses.
-  - `err_beside_wrong_effects`: `effect Log { fn note(selfx: &Never, x: i32) }`; `err_generics`: `comptime N: usizex`, and `shared(7, ())`; `err_values_with_errors`: `fn take(r: Rowx<u8>)`.
-
 ## Wrong today, whatever is decided
 
 - `.hon` is "a value as it stands in Hype", and leaves the enum of a variant out, which Hype refuses until item 10 lands.

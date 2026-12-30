@@ -1,0 +1,90 @@
+src/by_value.hype:2:8: error: an operation of an effect takes `self` by reference, as the implementation is there for the next one
+    fn end(self: Self)
+       ^^^
+src/by_value.hype:6:14: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
+fn ended(s: &dyn Ends) {
+             ^^^^^^^^
+src/by_value.hype:11:13: error: an operation of `Ends` changes its implementation, so nothing refers to one beside the effect
+    let a = Ends
+            ^^^^
+src/called.hype:2:8: error: an operation of an effect takes `self`
+    fn size(selfx: &Self) -> i64
+       ^^^^
+src/called.hype:14:8: error: an operation of an effect takes `self`
+    fn note(selfx: &Never, x: i32)
+       ^^^^
+src/called.hype:28:15: error: expected `i64`, found `extern fn() -> i64`
+    unsafe { (time) }
+              ^^^^
+src/called.hype:32:14: error: expected `i64`, found `extern fn() -> i64`
+    unsafe { time }
+             ^^^^
+src/called.hype:36:18: error: expected `i64`, found `extern fn() -> i64`
+    let a: i64 = time
+                 ^^^^
+src/called.hype:37:6: error: expected `i64`, found `extern fn() -> i64`
+    (time)
+     ^^^^
+src/called.hype:43:26: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn sized<comptime N: Missing>(selfx: &Self) { }
+                         ^^^^^^^
+src/called.hype:45:18: error: `Missing` is not declared
+    fn sized3<T: Missing>(selfx: &Self) { }
+                 ^^^^^^^
+src/called.hype:46:23: error: `Missing` is not declared
+    fn sized4(selfx: &Missing) { }
+                      ^^^^^^^
+src/called.hype:52:7: error: `sized2` takes no `self`: it is called on the type, and on no value
+    s.sized2()
+      ^^^^^^
+src/called.hype:44:8: note: declared here
+    fn sized2<comptime N: usize>(selfx: &Self) { }
+       ^^^^^^
+src/called.hype:53:7: error: `sized3` takes no `self`: it is called on the type, and on no value
+    s.sized3()
+      ^^^^^^
+src/called.hype:45:8: note: declared here
+    fn sized3<T: Missing>(selfx: &Self) { }
+       ^^^^^^
+src/called.hype:54:7: error: `sized4` takes no `self`: it is called on the type, and on no value
+    s.sized4()
+      ^^^^^^
+src/called.hype:46:8: note: declared here
+    fn sized4(selfx: &Missing) { }
+       ^^^^^^
+src/of_wrong_self.hype:2:20: error: `Selfx` is not declared
+    fn size(self: &Selfx) -> i64
+                   ^^^^^
+src/of_wrong_self.hype:6:5: error: `a` does not declare `E`, which `E.size` uses
+    e.size()
+    ^^^^^^^^
+src/of_wrong_self.hype:14:16: error: `Missing` is not declared
+    fn unknown{Missing}(selfx: &Self)
+               ^^^^^^^
+src/of_wrong_self.hype:14:16: error: an operation of an effect declares no effect
+    fn unknown{Missing}(selfx: &Self)
+               ^^^^^^^
+src/of_wrong_self.hype:15:8: error: `u2` is the language's name, and a program cannot declare it
+    fn u2{Missing}(self: Self)
+       ^^
+src/of_wrong_self.hype:16:8: error: `u3` is the language's name, and a program cannot declare it
+    fn u3(self: Self)
+       ^^
+src/of_wrong_self.hype:20:8: error: an operation of an effect takes `self`
+    fn note(selfx: &Never, x: i32)
+       ^^^^
+src/read_first.hype:5:17: error: `Fsx` is not declared
+fn t(f: &fn{dyn Fsx}(i64) -> &dyn Fs from Fs) { }
+                ^^^
+src/read_first.hype:7:17: error: `Fsx` is not declared
+fn u(f: &fn{dyn Fsx}(i64) -> &dyn Fs from Fsx) { }
+                ^^^
+src/read_first.hype:9:13: error: `Fsx` is not declared
+fn v(f: &fn{Fsx}(i64) -> &dyn Fs from Fs) { }
+            ^^^
+src/read_first.hype:9:13: error: the effect of a `fn` type is a `dyn`, `fn{dyn Fsx}()`, as its code is reached through a table
+fn v(f: &fn{Fsx}(i64) -> &dyn Fs from Fs) { }
+            ^^^
+src/read_first.hype:11:6: error: `Fsx` is not declared
+fn w{Fsx}() -> &dyn Fs from Fs {
+     ^^^

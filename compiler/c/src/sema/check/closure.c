@@ -46,13 +46,16 @@ struct EnvQuestion {
     EnvQuestion *next;
 };
 
-// The first name of a pattern that is a `&mut` to a part of what is matched.
+// The first name of a pattern that is a `&mut` to a part of what is matched. One that is told of
+// lends nothing.
 static const Expr *lent_mut(Arena *arena, const Expr *pattern) {
+    const Type matched = resolve_type(arena, pattern->type);
+    if (matched.kind == UNKNOWN) {
+        return NULL;
+    }
     if (pattern->kind == BOUND) {
         const Type held = resolve_type(arena, pattern->value.binding->type);
-        const bool lends =
-            held.kind == MUT_REF && !same_type(held, resolve_type(arena, pattern->type));
-        return lends ? pattern : NULL;
+        return held.kind == MUT_REF && !same_type(held, matched) ? pattern : NULL;
     }
     for (const Expr *part = pattern->first; part; part = part->next) {
         const Expr *name = lent_mut(arena, part);
@@ -97,6 +100,11 @@ static void collect_matched(Captures *captures, const Expr *e) {
         collect(captures, part, READ_CAPTURE, part);
     }
 }
+// Whether a borrow is a `&mut`, which one of a wrong type is by what is written.
+static bool lends_mut(const Expr *e) {
+    return e->type.kind == MUT_REF || (e->type.kind == UNKNOWN && e->node->kind == N_UNARY &&
+                                       tag_of(e->node, R_OP) == V_REF_MUT);
+}
 static void collect(Captures *captures, const Expr *e, AccessMode access, const Expr *place) {
     if (e->kind == BINDING && e->value.binding->function != captures->function) {
         for (Capture *it = captures->first; it; it = it->next) {
@@ -128,13 +136,16 @@ static void collect(Captures *captures, const Expr *e, AccessMode access, const 
         collect_matched(captures, e);
         return;
     }
+    // What a pointer leads to changes, and the pointer is read. So is a `&`, through which nothing
+    // changes, which is told, and what has no such field, which is no place that changes.
+    const bool read =
+        (e->kind == DEREF && (pointer(e->first->type) || e->first->type.kind == UNKNOWN ||
+                              (e->first->type.kind == SHARED_REF && access == CHANGE_CAPTURE))) ||
+        (e->kind == PROJECT && !e->value.member);
     AccessMode first = READ_CAPTURE;
-    if (e->kind == DEREF && (pointer(e->first->type) || e->first->type.kind == UNKNOWN)) {
-        // What a pointer leads to changes, and the pointer is read.
-        first = READ_CAPTURE;
-    } else if (e->kind == PROJECT || e->kind == INDEX || e->kind == SLICE || e->kind == DEREF) {
+    if (!read && (e->kind == PROJECT || e->kind == INDEX || e->kind == SLICE || e->kind == DEREF)) {
         first = access;
-    } else if ((e->kind == BORROW && e->type.kind == MUT_REF) ||
+    } else if ((e->kind == BORROW && lends_mut(e)) ||
                (e->kind == BINARY && e->value.op >= V_ASSIGN)) {
         first = CHANGE_CAPTURE;
     } else if (e->kind == TAKE) {
@@ -180,7 +191,8 @@ static void moved_once(Checker *c, const Node *at, const Binding *b) {
 }
 bool owns_captured(const Function *f) {
     // Known once its body is checked: one still open is what it gives away says.
-    return by_value(f) && (!f->params[0].type.name || !reference(f->params[0].type) || f->open_env);
+    return by_value(f) && !f->called_again &&
+           (!f->params[0].type.name || !reference(f->params[0].type) || f->open_env);
 }
 void cannot_give(Checker *c, const Node *at, const Binding *b) {
     assert(!owns_captured(c->function));
@@ -295,20 +307,18 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
             value =
                 make_expr(c, it->use->node, BORROW, reference_to(arena, access, b->type), value);
         }
-        if (it->access == MOVE_CAPTURE) {
-            if (!moves) {
-                moved_capture(c, it->place->node, b);
-            } else if (reference(want) && without_reference(want).kind == FUNCTION_TYPE) {
-                moved_once(c, it->place->node, b);
-            }
+        // One that does what it may not is taken as it was to be, as that is told.
+        if (it->access == MOVE_CAPTURE && !moves) {
+            moved_capture(c, it->place->node, b);
+        } else if (it->access == MOVE_CAPTURE && f->called_again) {
+            moved_once(c, it->place->node, b);
+        } else if (it->access == MOVE_CAPTURE) {
             passing = FUNCTION_TYPE;
+        } else if (it->access == CHANGE_CAPTURE && f->called_again && want.kind == SHARED_REF) {
+            check_error(c, at,
+                        combine(arena, "the closure changes `", b->name,
+                                "`, and is taken as `&fn`, which changes nothing: `&mut fn` does"));
         } else if (it->access == CHANGE_CAPTURE && passing == SHARED_REF) {
-            if (want.kind == SHARED_REF && element_of(want)->kind == FUNCTION_TYPE) {
-                check_error(
-                    c, at,
-                    combine(arena, "the closure changes `", b->name,
-                            "`, and is taken as `&fn`, which changes nothing: `&mut fn` does"));
-            }
             passing = MUT_REF;
         }
         Member *m = &r->members[i];
@@ -381,7 +391,7 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
         abandon_inference(taken);
         return;
     }
-    Type actual = signature_type(c->arena, named, NULL);
+    Function actual = *named;
     if (named->generics.count) {
         Generics g = fresh_arguments(c->arena, named->generics);
         for (size_t i = 0; i < g.count; ++i) {
@@ -395,9 +405,15 @@ static void other_function(Checker *c, const Node *at, Function *named, const Fu
             abandon_inference(taken);
             return;
         }
-        actual = substitute_function(c->arena, g, actual);
+        // A part that holds an error leaves the others to be told of.
+        actual.result = substitute(c->arena, g, named->result);
+        actual.params = NEW(c->arena, Binding, named->arity);
+        for (size_t i = 0; i < named->arity; ++i) {
+            actual.params[i] = named->params[i];
+            actual.params[i].type = substitute(c->arena, g, named->params[i].type);
+        }
     }
-    type_mismatch(c, at, taken, actual);
+    type_mismatch(c, at, taken, signature_type(c->arena, &actual, NULL));
     abandon_inference(taken);
 }
 
@@ -549,6 +565,15 @@ static bool equate_misread(Checker *c, Type taken, Type own) {
     }
     return same;
 }
+// `body`, where `named` is another function than `target` takes, which is told of.
+static Expr *other_body(Checker *c, Expr *body, Function *named, Generics args,
+                        const Function *target) {
+    other_function(c, c->function->node, named, target);
+    abandon_arguments(args);
+    c->function->invalid = true;
+    c->function->told_wrong = true;
+    return body;
+}
 // The call of `named` that a closure made of it is, with `args`, of which what the closure takes
 // and gives states the rest.
 static Expr *named_body(Checker *c, Function *named, Generics args, const Function *target) {
@@ -564,8 +589,18 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     }
     infer(args, named->result, f->result);
     infer_stated(c, n, args, true);
-    if (!pass_effects(c, n, named, args, tail) || !infer_missing(c, n, args)) {
+    const Type result = substitute(c->arena, args, named->result);
+    if (target && f->result.kind != UNKNOWN && !could_be(f->result, result)) {
+        return other_body(c, body, named, args, target);
+    }
+    const bool passed = pass_effects(c, n, named, args, tail);
+    if (!passed) {
+        // An effect that is not in force may be why nothing states one.
+        abandon_arguments(args);
+    }
+    if (!passed || !infer_missing(c, n, args)) {
         f->invalid = true;
+        body->type = result;
         return body;
     }
     abandon_misread(named, args);
@@ -590,11 +625,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
         is_given = actual.given_count && actual.given[0] < region_count(actual.result);
     }
     if (target && (!matches || (!is_given && !permitted_sources(named, target)))) {
-        other_function(c, n, named, target);
-        abandon_arguments(args);
-        f->invalid = true;
-        f->told_wrong = true;
-        return body;
+        return other_body(c, body, named, args, target);
     }
     if (!open_arguments(args)) {
         (void)check_bounds(c, n, named, args);
@@ -885,7 +916,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                         "`unsafe` block");
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
-        if (!named->result.name || named->unread_signature) {
+        if (held_to_none(named)) {
             return make_expr(c, n, CLOSURE, unknown_type(), NULL);
         }
         // Where no `fn` is taken, all that is known of its type is what it writes.
@@ -914,16 +945,18 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     const size_t before = c->syntax->error_count;
     Function *root = c->function->enclosing ? c->function->enclosing : c->function;
     Function *f = NEW(c->arena, Function, 1);
-    *f = (Function){.module = c->module,
-                    .package = c->function->package,
-                    .enclosing = root,
-                    .waits = waits,
-                    .node = n,
-                    .name = root->name,
-                    .generics = c->generics,
-                    .owner = c->function->owner,
-                    .result = target ? target->result : unknown_type(),
-                    .misread_result = misplaced || (target && states_nothing(c, target->result))};
+    *f =
+        (Function){.module = c->module,
+                   .package = c->function->package,
+                   .enclosing = root,
+                   .waits = waits,
+                   .called_again = reference(want) && without_reference(want).kind == FUNCTION_TYPE,
+                   .node = n,
+                   .name = root->name,
+                   .generics = c->generics,
+                   .owner = c->function->owner,
+                   .result = target ? target->result : unknown_type(),
+                   .misread_result = misplaced || (target && states_nothing(c, target->result))};
     Checker inner = *c;
     inner.function = f;
     inner.frame = NULL;
@@ -1036,9 +1069,14 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     }
     const size_t prior = c->syntax->error_count;
     Expr *closure = environment(c, f, want, NULL);
-    if (prior != c->syntax->error_count) {
+    if (record_of(closure->type)->captured_types > TYPE_LIMIT) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown_type(), NULL);
+    }
+    if (prior != c->syntax->error_count) {
+        // Its type is known whatever it may not capture.
+        f->invalid = true;
+        c->function->invalid = true;
     }
     if (misplaced || !valid_params) {
         // What it is made of is still a part of the body around it.

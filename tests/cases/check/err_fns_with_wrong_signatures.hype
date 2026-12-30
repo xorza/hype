@@ -1,0 +1,148 @@
+//- package.hon
+Package(name: "corpus.err_fns_with_wrong_signatures", has_unsafe: true)
+//- src/main.hype
+// A function whose signature is wrong is held to its bounds, and to how many arguments the `fn` it
+// is given as takes.
+fn main() { }
+//- src/given.hype
+trait Named {
+    fn name(self: &Self) -> i32
+}
+
+fn one(f: &fn(i32) -> i32) { }
+
+fn two(f: &fn(i32, i32) -> i32) { }
+
+fn n1<T: Named>(x: T) -> Missing {
+    x.name()
+}
+
+fn n2<T: Named>(x: T) -> i32 {
+    x.name()
+}
+
+fn n3<T: Named>(x: Missing) -> T {
+    x.name()
+}
+
+fn n4<T>(x: Missing) -> T {
+    x.name()
+}
+
+fn n5(x: Missing) -> i32 {
+    1
+}
+
+fn n6(x: i32) -> Missing {
+    1
+}
+
+fn a() {
+    one(n1)
+    one(n2)
+    one(n3)
+    one(n4)
+    one(n5)
+    one(n6)
+    two(n1)
+    two(n2)
+    two(n3)
+    two(n4)
+    two(n5)
+    two(n6)
+}
+
+fn b() -> fn(i32) -> i32 {
+    let f = |x: i32| x
+    f
+}
+
+fn c() -> &fn(i32) -> i32 {
+    let f = |x: i32| x
+    f
+}
+
+fn d() -> &fn(i32) -> i32 {
+    let f = |x: i32| x
+    return f
+}
+
+fn e(v: &mut [i32], f: fn(&mut i32)) { }
+
+fn e2<T>(v: &mut [T], f: fn(&mut T)) { }
+
+fn e3<T>(f: fn(&mut T), v: &mut [T]) { }
+
+fn g() {
+    mut v = [1_i32, 2]
+    e(&v, |n| *n *= 2)
+    e2(&v, |n| *n *= 2)
+    e3(|n| *n *= 2, &v)
+}
+//- src/stated.hype
+trait Named {
+    fn name(self: &Self) -> i32
+}
+
+fn n1<T: Named>(x: T) -> Missing {
+    x.name()
+}
+
+fn n3<T: Named>(x: T, y: Missing) -> T {
+    x.name()
+}
+
+fn n4<T: Named>(x: T) -> T {
+    x.name()
+}
+
+fn a() {
+    n1(1)
+    n3(1, 2)
+    n4(1)
+}
+
+fn b() {
+    let a = n1
+    let b = n1<i32>
+    let c = n3<i32>
+    let d = n4<i32>
+}
+//- src/held.hype
+trait Named {
+    fn name(self: &Self) -> i32
+}
+
+fn one(f: &fn(i32) -> i32) { }
+
+fn n1<T: Named>(x: T) -> Missing {
+    x.name()
+}
+
+fn n2<T: Named>(x: T, y: T) -> i32 {
+    x.name()
+}
+
+fn n3<T: Named>(x: Missing) -> T {
+    1
+}
+
+fn n4<T: Named>(x: T, y: Missing) -> T {
+    x.name()
+}
+
+fn a() {
+    one(n1)
+}
+
+fn b() {
+    one(n2)
+}
+
+fn c() {
+    one(n3)
+}
+
+fn d() {
+    one(n4)
+}

@@ -1,0 +1,18 @@
+src/ends.hype:16:31: error: expected `i64`, found `()`
+    with Fs = Disk(base: 1) { u() }
+                              ^^^
+src/ends.hype:20:29: error: expected `i64`, found `()`
+    with Fs = Disk(base: 1) {
+                            ^
+src/ends.hype:26:29: error: expected `i64`, found `()`
+    with Fs = Disk(base: 1) { }
+                            ^^^
+src/ends.hype:30:12: error: expected `i64`, found `()`
+    unsafe {
+           ^
+src/ends.hype:37:9: error: `missing` is not declared
+        missing = 1
+        ^^^^^^^
+src/ends.hype:38:9: error: `missing` is not declared
+        missing()
+        ^^^^^^^

@@ -1,0 +1,96 @@
+src/called.hype:1:18: error: a value parameter is of an integer type, or a `&Str` of a function
+fn t<comptime N: Missing>() { }
+                 ^^^^^^^
+src/called.hype:3:18: error: a value parameter is of an integer type, or a `&Str` of a function
+fn u<comptime N: Missing>(a: i32) -> i32 {
+                 ^^^^^^^
+src/called.hype:13:26: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn sized<comptime N: Missing>(self: &Self) { }
+                         ^^^^^^^
+src/called.hype:14:27: error: `Missing` is not declared
+    fn wr(self: &Self, a: Missing) { }
+                          ^^^^^^^
+src/called.hype:15:23: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn un<comptime N: Missing>(a: i32) { }
+                      ^^^^^^^
+src/called.hype:34:5: error: nothing here states the argument of `A`: a call states it in `< >`
+    P.new().sized()
+    ^
+src/called.hype:35:5: error: expected 1 argument, found 0
+    P.new().wr()
+    ^^^^^^^^^^^^
+src/called.hype:36:5: error: nothing here states the argument of `A`: a call states it in `< >`
+    P.new().nope()
+    ^
+src/called.hype:36:13: error: `P` has no method `nope`
+    P.new().nope()
+            ^^^^
+src/called.hype:37:5: error: nothing here states the argument of `A`: a call states it in `< >`
+    P.new().un()
+    ^
+src/of_owner.hype:1:18: error: a value parameter is of an integer type, or a `&Str` of a function
+fn t<comptime N: Missing>(a: i32, a: i32) { }
+                 ^^^^^^^
+src/of_owner.hype:1:35: error: `a` is already declared
+fn t<comptime N: Missing>(a: i32, a: i32) { }
+                                  ^
+src/of_owner.hype:1:27: note: the first is here
+fn t<comptime N: Missing>(a: i32, a: i32) { }
+                          ^
+src/of_owner.hype:3:22: error: a value parameter is of an integer type, or a `&Str` of a function
+struct B<comptime N: Missing> { a: Array<u8, N> }
+                     ^^^^^^^
+src/of_owner.hype:5:18: error: a value parameter is of an integer type, or a `&Str` of a function
+impl<comptime N: Missing> B<N> {
+                 ^^^^^^^
+src/of_trait.hype:2:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn a<comptime N: nope>(self: &Self)
+                     ^^^^
+src/of_trait.hype:4:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn c<comptime N: nope>(x: i32)
+                     ^^^^
+src/of_trait.hype:6:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn e<comptime N: nope>(x: i32)
+                     ^^^^
+src/of_trait.hype:11:8: error: `a` is not of the shape its trait declares, with the impl's arguments put in
+    fn a<comptime N: u8>(self: Self) { }
+       ^
+src/of_trait.hype:2:8: note: declared here
+    fn a<comptime N: nope>(self: &Self)
+       ^
+src/of_trait.hype:12:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn b<comptime N: nope>(self: Self) { }
+                     ^^^^
+src/of_trait.hype:13:8: error: `c` is not of the shape its trait declares, with the impl's arguments put in
+    fn c<comptime N: u8>(x: bool) { }
+       ^
+src/of_trait.hype:4:8: note: declared here
+    fn c<comptime N: nope>(x: i32)
+       ^
+src/of_trait.hype:14:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn d<comptime N: nope>(x: i32) { }
+                     ^^^^
+src/of_trait.hype:15:8: error: `e` is not of the shape its trait declares, with the impl's arguments put in
+    fn e<comptime N: u8>(x: i32, y: i32) { }
+       ^
+src/of_trait.hype:6:8: note: declared here
+    fn e<comptime N: nope>(x: i32)
+       ^
+src/of_trait.hype:16:8: error: `f` is not of the shape its trait declares, with the impl's arguments put in
+    fn f<comptime N: nope, comptime M: u16>(x: i32) { }
+       ^
+src/of_trait.hype:7:8: note: declared here
+    fn f<comptime N: u8, comptime M: u8>(x: i32)
+       ^
+src/of_trait.hype:16:22: error: a value parameter is of an integer type, or a `&Str` of a function
+    fn f<comptime N: nope, comptime M: u16>(x: i32) { }
+                     ^^^^
+src/stated.hype:1:27: error: a value parameter is of an integer type, or a `&Str` of a function
+struct Buffer<comptime N: usizex> { used: usize }
+                          ^^^^^^
+src/stated.hype:3:23: error: a value parameter is of an integer type, or a `&Str` of a function
+struct B2<comptime N: bool> { used: usize }
+                      ^^^^
+src/stated.hype:19:18: error: a value parameter is of an integer type, or a `&Str` of a function
+fn t<comptime N: Nope>() { }
+                 ^^^^

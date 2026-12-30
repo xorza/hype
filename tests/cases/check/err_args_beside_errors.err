@@ -1,0 +1,93 @@
+src/numbers.hype:4:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    shared(7, ())
+           ^
+src/numbers.hype:4:15: error: expected an integer, found `()`
+    shared(7, ())
+              ^^
+src/numbers.hype:8:16: error: expected `()`, found an integer
+    shared((), 7)
+               ^
+src/numbers.hype:12:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    shared(7, true)
+           ^
+src/numbers.hype:12:15: error: expected an integer, found `bool`
+    shared(7, true)
+              ^^^^
+src/numbers.hype:16:5: error: expected 2 arguments, found 1
+    shared(7)
+    ^^^^^^^^^
+src/numbers.hype:20:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    shared(7, 8)
+           ^
+src/numbers.hype:24:18: error: expected `u8`, found `bool`
+    shared(1_u8, true)
+                 ^^^^
+src/numbers.hype:30:11: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    three(7, (), 1)
+          ^
+src/numbers.hype:30:14: error: expected an integer, found `()`
+    three(7, (), 1)
+             ^^
+src/numbers.hype:34:17: error: expected `Option<_>`, found `()`
+    three(None, (), None)
+                ^^
+src/numbers.hype:38:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a = [7, ()]
+             ^
+src/numbers.hype:38:17: error: expected an integer, found `()`
+    let a = [7, ()]
+                ^^
+src/numbers.hype:42:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    shared(7, 1.0)
+           ^
+src/numbers.hype:42:15: error: expected an integer, found a float
+    shared(7, 1.0)
+              ^^^
+src/numbers.hype:46:12: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    shared(7, &x)
+           ^
+src/numbers.hype:46:15: error: expected an integer, found `&i32`
+    shared(7, &x)
+              ^^
+src/numbers.hype:50:18: error: expected `Option<_>`, found `bool`
+    shared(None, true)
+                 ^^^^
+src/numbers.hype:54:18: error: expected `Option<_>`, found an integer
+    shared(None, 1)
+                 ^
+src/of_wrong_params.hype:3:12: error: `Rowx` is not declared
+fn take(r: Rowx<u8>) { }
+           ^^^^
+src/of_wrong_params.hype:5:13: error: `Rowx` is not declared
+fn take2(r: Rowx) { }
+            ^^^^
+src/of_wrong_params.hype:7:17: error: `Missing` is not declared
+fn take3(r: Row<Missing>) { }
+                ^^^^^^^
+src/of_wrong_params.hype:9:16: error: `Missing` is not declared
+fn take4<T>(r: Missing, t: T) { }
+               ^^^^^^^
+src/of_wrong_params.hype:15:10: error: `Row<_>` is not copyable: `.move()` gives it away
+    take(row)
+         ^^^
+src/of_wrong_params.hype:20:11: error: `Row<_>` is not copyable: `.move()` gives it away
+    take2(row)
+          ^^^
+src/of_wrong_params.hype:25:11: error: `Row<_>` is not copyable: `.move()` gives it away
+    take3(row)
+          ^^^
+src/of_wrong_params.hype:30:11: error: `Row<_>` is not copyable: `.move()` gives it away
+    take4(row, 1)
+          ^^^
+src/of_wrong_params.hype:34:10: error: `No` is not copyable: `.move()` gives it away
+    take(n)
+         ^
+src/of_wrong_params.hype:38:11: error: `No` is not copyable: `.move()` gives it away
+    take4(n, 1_u8)
+          ^
+src/of_wrong_params.hype:42:11: error: `Row<u8>` is not copyable: `.move()` gives it away
+    take3(n)
+          ^
+src/of_wrong_params.hype:47:5: error: `missing` is not declared
+    missing(row)
+    ^^^^^^^

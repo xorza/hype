@@ -153,16 +153,20 @@ static bool read_uses(Checker *c, const Node *uses, UsesOf of, Effects *effects)
 void read_effects(Checker *c, Function *f) {
     const Node *n = f->node;
     const Node *uses = child(n, R_EFFECTS);
-    if (is_effect(f->trait)) {
-        check_operation(c, f);
-    }
-    if (!uses) {
+    if (operation(f)) {
+        if (uses) {
+            check_error(c, uses, "an operation of an effect declares no effect");
+            Effects unused = {0};
+            if (!read_uses(c, uses, OF_FUNCTION, &unused)) {
+                f->unread_signature = true;
+            }
+        }
+        if (f->trait) {
+            check_operation(c, f);
+        }
         return;
     }
-    if (operation(f)) {
-        check_error(c, uses, "an operation of an effect declares no effect");
-        Effects unused = {0};
-        (void)read_uses(c, uses, OF_FUNCTION, &unused);
+    if (!uses) {
         return;
     }
     const UsesOf of = n->kind == N_FN_TYPE ? OF_FN_TYPE : c_function(f) ? OF_EXTERNAL : OF_FUNCTION;
@@ -416,7 +420,11 @@ static Expr *implementation(Checker *c, const Node *n, const Trait *effect, cons
         note_effect_use(caller, effect->item, span_of(n));
         return binding(c, n, b);
     }
-    if (caller->constant) {
+    const Function *body = caller;
+    while (body->enclosing) {
+        body = body->enclosing;
+    }
+    if (body->constant) {
         const char *prefix = combine(c->arena, callee, " uses `", "");
         check_error(c, n,
                     combine(c->arena, prefix, name,
@@ -492,10 +500,10 @@ Expr *effect_value(Checker *c, const Node *at, Trait *trait) {
 Expr *effect_receiver(Checker *c, const Node *n, Function *f) {
     signature(c->checked, f);
     // Of one with a wrong signature nothing says what a call of it uses.
-    if (f->unread_signature) {
+    if (f->unread_signature || !has_receiver(f)) {
         return NULL;
     }
-    if (!f->arity || f->params[0].type.kind == UNKNOWN) {
+    if (f->params[0].type.kind == UNKNOWN) {
         (void)hold_operation(c, n, f, true);
         return NULL;
     }

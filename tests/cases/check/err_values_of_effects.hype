@@ -1,0 +1,216 @@
+//- package.hon
+Package(name: "corpus.err_values_of_effects", has_unsafe: true)
+//- src/main.hype
+// A value that uses an effect which is not in force is of its type all the same, so what else is
+// wrong with it is told.
+fn main() { }
+//- src/beside_closures.hype
+effect Fs {
+    fn size(self: &Self) -> i64
+}
+
+fn run<T>(f: &mut fn() -> T) -> T {
+    f()
+}
+
+fn plain() { }
+
+fn a(fs: &dyn Fs) -> i64 {
+    (run || fs.size())
+}
+
+fn b() -> i64 {
+    run || 5_i64
+}
+
+fn c() -> i64 {
+    plain || 5_i64
+}
+
+fn d(p: bool, fs: &dyn Fs) -> i64 {
+    p || fs.size()
+}
+
+fn e(fs: &dyn Fs) -> bool {
+    run || fs.size()
+}
+
+fn f(fs: &dyn Fs) -> bool {
+    missing || fs.size()
+}
+
+fn g() -> i64 {
+    missing || 5_i64
+}
+
+fn h() -> bool {
+    missing || 5_i64
+}
+//- src/compared.hype
+effect Fs {
+    fn size(self: &Self) -> i64
+}
+
+fn a(fs: &dyn Fs) {
+    let f = f == fs
+}
+
+fn b(fs: &dyn Fs) {
+    let f: &dyn Fs = g
+}
+//- src/of_functions.hype
+effect Clock {
+    fn now(self: &Self) -> i64
+}
+
+unsafe extern fn time() -> i64
+
+fn stamp{Clock}() -> i64 {
+    Clock.now()
+}
+
+fn a() -> i64 {
+    unsafe { (time) }
+}
+
+fn a2() -> i64 {
+    unsafe { time }
+}
+
+fn a3() -> i64 {
+    stamp
+}
+
+fn a4() -> i64 {
+    (stamp)
+}
+
+comptime START = (stamp)
+comptime START2 = stamp
+comptime S3 = stamp()
+comptime S4 = (stamp)()
+//- src/of_operations.hype
+effect Fs {
+    fn size(self: &Self) -> i64
+}
+
+fn u{Fs}() -> i64 {
+    1
+}
+
+fn d(p: bool) -> bool {
+    p || u()
+}
+
+fn g() {
+    let a: bool = u()
+}
+
+fn h() {
+    u()
+    u().nope()
+}
+
+fn i() {
+    let a: bool = Fs.size()
+    Fs.size()
+}
+
+fn j(fs: &dyn Fs) {
+    fs.size().nope()
+    let a: bool = fs.size()
+}
+//- src/in_parentheses.hype
+effect Clock {
+    fn now(self: &Self) -> i64
+}
+
+fn stamp{Clock}() -> i64 {
+    Clock.now()
+}
+
+fn two{Clock}(a: i64) -> i64 {
+    Clock.now()
+}
+
+fn a() -> i64 {
+    (stamp)()
+}
+
+fn b() -> i64 {
+    (two)(1)
+}
+
+fn d() -> bool {
+    (stamp)(1)
+}
+
+comptime S = (stamp)()
+
+unsafe fn u() -> i32 {
+    1
+}
+
+fn e() {
+    (u)()
+}
+
+fn f{Clock}() -> i64 {
+    (stamp)()
+}
+
+fn g{Clock}() -> bool {
+    (stamp)()
+}
+//- src/taken.hype
+effect Clock {
+    fn now(self: &Self) -> i64
+}
+
+fn stamp{Clock}() -> i64 {
+    Clock.now()
+}
+
+fn id<T>{Clock}(a: T) -> T {
+    a
+}
+
+fn takes(f: &fn() -> i64) { }
+
+fn wrong(f: &fn(i32) -> i64) { }
+
+fn a() {
+    let f = stamp
+    f(1)
+    let g: bool = f()
+}
+
+fn b() {
+    takes(stamp)
+}
+
+fn c() {
+    wrong(stamp)
+}
+
+fn d() {
+    let f: &fn() -> bool = stamp
+}
+
+fn e() {
+    let f = id
+    let a: bool = f(1_i32)
+}
+
+fn g() {
+    (id)(1)
+    (id)(1_i32, 2)
+}
+
+fn h() -> bool {
+    (id)(1_i32)
+}
+
+fn i() {
+    stamp.nope()
+}

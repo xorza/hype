@@ -1,0 +1,111 @@
+//- package.hon
+Package(name: "corpus.err_wrong_value_params", has_unsafe: true)
+//- src/main.hype
+// A value parameter of a wrong type says nothing of what is stated for it, nor of what a call gives
+// beside it.
+fn main() { }
+//- src/stated.hype
+struct Buffer<comptime N: usizex> { used: usize }
+
+struct B2<comptime N: bool> { used: usize }
+
+fn a(b: &Buffer<4>) { }
+
+fn b(b: &Buffer<CAP>) { }
+
+fn c(b: &Buffer<true>) { }
+
+fn d(b: &Buffer<i32>) { }
+
+fn e(b: &B2<4>) { }
+
+fn f(b: &B2<CAP>) { }
+
+fn g(b: &Buffer<Missing>) { }
+
+fn t<comptime N: Nope>() { }
+
+fn h() {
+    t<CAP>()
+    t<true>()
+    t<i32>()
+}
+//- src/called.hype
+fn t<comptime N: Missing>() { }
+
+fn u<comptime N: Missing>(a: i32) -> i32 {
+    1
+}
+
+struct P<A> { a: A }
+
+impl<A> P<A> {
+    fn new() -> P<A> {
+        P.new()
+    }
+    fn sized<comptime N: Missing>(self: &Self) { }
+    fn wr(self: &Self, a: Missing) { }
+    fn un<comptime N: Missing>(a: i32) { }
+}
+
+fn a(p: P<u8>, q: P<u8>) {
+    t(1)
+    t<4>(1)
+    u()
+    u(true)
+    u<1>(q)
+    let a: bool = u<1>(1)
+    p.sized(1)
+    p.sized(p)
+    p.sized()
+    P.un(1, 2)
+    P<u8>.un(true)
+    p.un()
+}
+
+fn b() {
+    P.new().sized()
+    P.new().wr()
+    P.new().nope()
+    P.new().un()
+}
+//- src/of_owner.hype
+fn t<comptime N: Missing>(a: i32, a: i32) { }
+
+struct B<comptime N: Missing> { a: Array<u8, N> }
+
+impl<comptime N: Missing> B<N> {
+    fn new() -> i32 {
+        1
+    }
+    fn at(self: &Self) -> i32 {
+        1
+    }
+}
+
+fn a(b: &B<4>) {
+    B.new()
+    B<4>.new(1)
+    b.at(1)
+    b.at()
+    let c = t
+    let d: &fn() = t
+}
+//- src/of_trait.hype
+trait T {
+    fn a<comptime N: nope>(self: &Self)
+    fn b<comptime N: u8>(self: &Self)
+    fn c<comptime N: nope>(x: i32)
+    fn d<comptime N: u8>(x: i32) -> i32
+    fn e<comptime N: nope>(x: i32)
+    fn f<comptime N: u8, comptime M: u8>(x: i32)
+}
+
+impl T for i32 {
+    fn a<comptime N: u8>(self: Self) { }
+    fn b<comptime N: nope>(self: Self) { }
+    fn c<comptime N: u8>(x: bool) { }
+    fn d<comptime N: nope>(x: i32) { }
+    fn e<comptime N: u8>(x: i32, y: i32) { }
+    fn f<comptime N: nope, comptime M: u16>(x: i32) { }
+}

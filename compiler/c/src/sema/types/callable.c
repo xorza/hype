@@ -171,7 +171,7 @@ Type function_type(Checker *c, const Node *n) {
     read_effects(c, f);
     effect_parameters(c, f);
     ThreadMarks marks = LOCAL_ONLY;
-    if (!thread_marks(c, n, &marks) || !named_sources(c, f)) {
+    if (!thread_marks(c, n, &marks) || f->unread_signature || !named_sources(c, f)) {
         return unknown_type();
     }
     if (has_read(c->checked, REFERENCES_READ)) {

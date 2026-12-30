@@ -1,0 +1,110 @@
+//- package.hon
+Package(name: "corpus.err_args_beside_errors", has_unsafe: true)
+//- src/main.hype
+// An argument beside one that is told of says no more of a type parameter than that one did.
+fn main() { }
+//- src/numbers.hype
+fn shared<T>(a: T, b: T) { }
+
+fn d() {
+    shared(7, ())
+}
+
+fn e() {
+    shared((), 7)
+}
+
+fn f() {
+    shared(7, true)
+}
+
+fn g() {
+    shared(7)
+}
+
+fn h() {
+    shared(7, 8)
+}
+
+fn i() {
+    shared(1_u8, true)
+}
+
+fn three<T>(a: T, b: T, c: T) { }
+
+fn j() {
+    three(7, (), 1)
+}
+
+fn k() {
+    three(None, (), None)
+}
+
+fn l() {
+    let a = [7, ()]
+}
+
+fn m() {
+    shared(7, 1.0)
+}
+
+fn n(x: i32) {
+    shared(7, &x)
+}
+
+fn o() {
+    shared(None, true)
+}
+
+fn p() {
+    shared(None, 1)
+}
+//- src/of_wrong_params.hype
+struct Row<T> { a: Option<T> }
+
+fn take(r: Rowx<u8>) { }
+
+fn take2(r: Rowx) { }
+
+fn take3(r: Row<Missing>) { }
+
+fn take4<T>(r: Missing, t: T) { }
+
+struct No { a: i32 }
+
+fn h() {
+    let row = Row(a: None)
+    take(row)
+}
+
+fn i() {
+    let row = Row(a: None)
+    take2(row)
+}
+
+fn j() {
+    let row = Row(a: None)
+    take3(row)
+}
+
+fn k() {
+    let row = Row(a: None)
+    take4(row, 1)
+}
+
+fn l(n: No) {
+    take(n)
+}
+
+fn m(n: No) {
+    take4(n, 1_u8)
+}
+
+fn n(n: Row<u8>) {
+    take3(n)
+}
+
+fn o() {
+    let row = Row(a: None)
+    missing(row)
+}

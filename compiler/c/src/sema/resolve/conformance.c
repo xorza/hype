@@ -450,6 +450,11 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
             return false;
         }
     }
+    if (wrong_value_type(f->generics)) {
+        // What it takes and gives is not known with the type of each value parameter.
+        f->unheld = true;
+        return true;
+    }
     const Type result = substitute(arena, g, decl->result);
     f->unheld = result.kind == UNKNOWN;
     for (size_t i = 0; i < f->arity; ++i) {

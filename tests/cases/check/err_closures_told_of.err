@@ -1,0 +1,225 @@
+src/by_patterns.hype:12:9: error: `&mut Shape` is not copyable, and is taken out only of a value given with `.move()`
+        other => { },
+        ^^^^^
+src/by_patterns.hype:18:9: error: `&mut Shape` is not copyable, and is taken out only of a value given with `.move()`
+        other => { },
+        ^^^^^
+src/by_patterns.hype:24:17: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        .Circle(x), .Circle(p) => { p.hp += 1 },
+                ^
+src/by_patterns.hype:24:29: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        .Circle(x), .Circle(p) => { p.hp += 1 },
+                            ^
+src/by_patterns.hype:31:17: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        .Circle(x), .Circle(p) => { },
+                ^
+src/by_patterns.hype:31:29: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        .Circle(x), .Circle(p) => { },
+                            ^
+src/by_patterns.hype:38:9: error: `&mut Shape` is not copyable, and is taken out only of a value given with `.move()`
+        x, y => { },
+        ^
+src/by_patterns.hype:38:12: error: `&mut Shape` is not copyable, and is taken out only of a value given with `.move()`
+        x, y => { },
+           ^
+src/by_patterns.hype:45:9: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        a.hp += b.hp
+        ^^^^
+src/by_patterns.hype:51:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    a.hp += b.hp
+    ^^^^
+src/by_patterns.hype:56:17: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        let p = pair
+                ^^^^
+src/by_wrong_patterns.hype:9:13: error: the field `ax` is missing
+        let (a:, b:) = pair
+            ^^^^^^^^
+src/by_wrong_patterns.hype:9:14: error: `(ax: Player, b: Player)` has no field `a`
+        let (a:, b:) = pair
+             ^
+src/by_wrong_patterns.hype:16:13: error: the field `ax` is missing
+        let (b:) = pair
+            ^^^^
+src/by_wrong_patterns.hype:23:23: error: `(ax: Player, b: Player)` has no field `c`
+        let (b:, ax:, c:) = pair
+                      ^
+src/by_wrong_patterns.hype:30:10: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        (b:, ax: Missing(_)) => { b.hp += 1 },
+         ^
+src/by_wrong_patterns.hype:30:18: error: `Missing` is not declared
+        (b:, ax: Missing(_)) => { b.hp += 1 },
+                 ^^^^^^^
+src/called_once.hype:7:10: error: this is behind a reference, and what is not copyable is not moved out of one
+        (self.f)()
+         ^^^^^^
+src/called_once.hype:17:6: error: this is behind a reference, and what is not copyable is not moved out of one
+    (l.f)()
+     ^^^
+src/called_once.hype:25:16: error: `l.f` was moved, and holds no value here
+    (l.f)() + (l.f)()
+               ^^^
+src/called_once.hype:25:6: note: moved here
+    (l.f)() + (l.f)()
+     ^^^
+src/called_once.hype:28:10: error: `fn() -> i32` has no size of its own, and an array's values each have one: it holds references to such values
+fn d(l: &[fn() -> i32]) -> i32 {
+         ^^^^^^^^^^^^^
+src/called_once.hype:29:6: error: this is a value of an array, and what is not copyable is not moved out of one
+    (l[0])()
+     ^^^^
+src/called_once.hype:33:11: error: `f` was moved, and holds no value here
+    f() + f()
+          ^
+src/called_once.hype:33:5: note: moved here
+    f() + f()
+    ^
+src/called_once.hype:41:6: error: this is behind a pointer, and what is not copyable is not moved out of one
+    ((*l).f)()
+     ^^^^^^
+src/called_once.hype:41:7: error: what a pointer points to is read and written in an `unsafe` block
+    ((*l).f)()
+      ^
+src/given_away.hype:14:5: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+    r.p.move()
+    ^^^
+src/given_away.hype:18:18: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+    let x: i32 = r.p.move()
+                 ^^^
+src/given_away.hype:23:22: error: the closure captures `o` by reference, and nothing is moved out of one: `move` captures it by value
+        let x: i32 = o.move()
+                     ^
+src/given_away.hype:29:22: error: the closure captures `o` by reference, and nothing is moved out of one: `move` captures it by value
+        let x: i32 = o.move()
+                     ^
+src/given_away.hype:34:15: error: the closure captures `o` by reference, and nothing is moved out of one: `move` captures it by value
+    once(|| { o.move() })
+              ^
+src/given_away.hype:38:5: error: this value is not used: `.drop()` discards it
+    o.move()
+    ^
+src/given_away.hype:39:5: error: this value is not used: `.drop()` discards it
+    o.move()
+    ^
+src/given_away.hype:43:19: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+    let x: i32 = (*r).move()
+                  ^^
+src/given_away.hype:47:6: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+    (*r).move()
+     ^^
+src/of_wrong_places.hype:8:20: error: `Player` has no field `hq`
+    call(|| { pair.hq += 1 })
+                   ^^
+src/of_wrong_places.hype:12:20: error: `Player` has no field `hq`
+    call(|| { pair.hq.a = 1 })
+                   ^^
+src/of_wrong_places.hype:17:27: error: `Player` has no field `hq`
+        let a = &mut pair.hq
+                          ^^
+src/of_wrong_places.hype:22:15: error: `Player` does not implement `Index<{integer}>`
+    call(|| { pair[0] = 1 })
+              ^^^^^^^
+src/of_wrong_places.hype:26:13: error: `nope` is not declared
+    mut x = nope
+            ^^^^
+src/of_wrong_places.hype:27:15: error: the closure changes `x`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| { x += 1 })
+              ^
+src/of_wrong_places.hype:30:14: error: `Missing` is not declared
+fn f(x: &mut Missing) {
+             ^^^^^^^
+src/of_wrong_places.hype:34:14: error: `Missing` is not declared
+fn g(x: &mut Missing) {
+             ^^^^^^^
+src/of_wrong_places.hype:38:15: error: `Missing` is not declared
+struct W { a: Missing }
+              ^^^^^^^
+src/of_wrong_places.hype:41:15: error: the closure changes `x`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| { x.a = 1 })
+              ^^^
+src/of_wrong_places.hype:50:22: error: the closure changes `x`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+        let y = &mut x.a
+                     ^^^
+src/of_wrong_places.hype:54:9: error: `Missing` is not declared
+fn k(x: Missing) {
+        ^^^^^^^
+src/of_wrong_places.hype:55:15: error: `x` is not declared `mut`
+    call(|| { x = 1 })
+              ^
+src/of_wrong_places.hype:54:6: note: declared here
+fn k(x: Missing) {
+     ^
+src/of_wrong_places.hype:55:15: error: the closure changes `x`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| { x = 1 })
+              ^
+src/through_references.hype:12:9: error: a pattern binds `Empty` to any value: a variant is `.Empty`, and a name for a value starts with a small letter
+        Empty => { },
+        ^^^^^
+src/through_references.hype:19:9: error: a pattern binds `Empty` to any value: a variant is `.Empty`, and a name for a value starts with a small letter
+        Empty => { },
+        ^^^^^
+src/through_references.hype:26:9: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        a.hp += b.hp
+        ^^^^
+src/through_references.hype:31:24: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    call(|| match &mut pair.b {
+                       ^^^^^^
+src/through_references.hype:38:22: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        let p = &mut pair.b
+                     ^^^^^^
+src/through_references.hype:43:15: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    call(|| { pair.b.hp += 1 })
+              ^^^^^^^^^
+src/through_references.hype:48:28: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        .Circle(p), _ => { p.hp += 1 },
+                           ^^^^
+src/through_references.hype:55:25: error: this is behind a `&`, and only a `&mut` changes what it refers to
+        .Circle(p) => { p.hp += 1 },
+                        ^^^^
+src/through_references.hype:63:13: error: this is behind a `&`, and only a `&mut` changes what it refers to
+            p.hp += 1
+            ^^^^
+src/through_references.hype:69:15: error: `x` is not declared `mut`
+    call(|| { x += 1 })
+              ^
+src/through_references.hype:68:6: note: declared here
+fn j(x: i32) {
+     ^
+src/through_references.hype:69:15: error: the closure changes `x`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+    call(|| { x += 1 })
+              ^
+src/unused.hype:16:10: error: expected `()`, found a closure
+    unit(|| { })
+         ^^^^^^
+src/unused.hype:17:17: error: expected `()`, found a closure
+    run(|| unit(|| { }))
+                ^^^^^^
+src/unused.hype:18:17: error: expected `()`, found a closure
+    run(|| unit(move || { }))
+                ^^^^^^^^^^^
+src/unused.hype:19:6: error: this value is not used: `.drop()` discards it
+    (|| { })
+     ^^^^^^
+src/unused.hype:20:5: error: this value is not used: `.drop()` discards it
+    || { }
+    ^^^^^^
+src/unused.hype:21:6: error: this value is not used: `.drop()` discards it
+    (1_i32)
+     ^^^^^
+src/unused.hype:22:6: error: this value is not used: `.drop()` discards it
+    (|| run(|| { }))
+     ^^^^^^^^^^^^^^
+src/unused.hype:26:20: error: the closure moves `o` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    each(move |p| (o.move()))
+                   ^
+src/unused.hype:30:19: error: the closure moves `o` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    each(move |p| o.move())
+                  ^
+src/unused.hype:34:21: error: the closure moves `o` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    each(move |p| { o.move() })
+                    ^
+src/unused.hype:38:20: error: this value is not used: `.drop()` discards it
+    each(move |p| (1_i32))
+                   ^^^^^
+src/unused.hype:42:20: error: the closure moves `o` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+    each(move |q| (o.drop()))
+                   ^

@@ -244,6 +244,9 @@ Function *associated_item(const Checked *checked, Type type, const char *name);
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g);
 Function *method_named(const Checked *checked, Type type, const char *name);
 bool has_receiver(const Function *f);
+// Whether what names `f` is held to nothing, for what is told of its declaration: a value parameter
+// of a wrong type leaves what each call states unknown.
+bool held_to_none(const Function *f);
 // What the result of `f` depends on: what `from` names, held to the types by `held_sources`, which
 // asks the structs whether they hold a reference.
 bool named_sources(Checker *c, Function *f);

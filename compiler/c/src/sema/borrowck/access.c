@@ -122,7 +122,7 @@ void ended_value(const Loans *loans, const Instruction *loan, Escape escape, con
     const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
     const Expr *of = loan->at->first;
-    const char *name = !result && loan->at->kind == OWN ? "this value" : lent_name(loans, loan);
+    const char *name = loan->at->kind == OWN ? "this value" : lent_name(loans, loan);
     const char *text =
         escape == OUTLIVES_CONSTANT
             ? combine(loans->arena, name,

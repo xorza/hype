@@ -1,0 +1,46 @@
+//- package.hon
+Package(name: "corpus.err_blocks_without_value", has_unsafe: true)
+//- src/main.hype
+// A block that gives nothing where a value is taken is told of at its braces.
+fn main() { }
+//- src/ends.hype
+effect Fs {
+    fn size(self: &Self) -> i64
+}
+
+struct Disk { base: i64 }
+
+impl Fs for Disk {
+    fn size(self: &Self) -> i64 {
+        1
+    }
+}
+
+fn u() { }
+
+fn a() -> i64 {
+    with Fs = Disk(base: 1) { u() }
+}
+
+fn b() -> i64 {
+    with Fs = Disk(base: 1) {
+        let a = 1_i32
+    }
+}
+
+fn c() -> i64 {
+    with Fs = Disk(base: 1) { }
+}
+
+fn d() -> i64 {
+    unsafe {
+        let a = 1_i32
+    }
+}
+
+fn e() -> i64 {
+    with Fs = Disk(base: 1) {
+        missing = 1
+        missing()
+    }
+}

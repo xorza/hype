@@ -631,7 +631,8 @@ void settle_argument_uses(Checker *c) {
 }
 bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out) {
     if (p->node->kind == N_VALUE_PARAM) {
-        return read_generic_value(c, n, p->value_type, out);
+        // Nothing is held to a type that is told of as wrong.
+        return !p->invalid_bound && read_generic_value(c, n, p->value_type, out);
     }
     const bool outer = c->indirect;
     c->indirect = outer || p->unsized || !p->by_value;

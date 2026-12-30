@@ -1,0 +1,115 @@
+//- package.hon
+Package(name: "corpus.err_operations_without_self", has_unsafe: true)
+//- src/main.hype
+// An operation with no `self`, or with one of a wrong type, is told of where it is declared, and
+// what calls it is held to nothing.
+fn main() { }
+//- src/read_first.hype
+effect Fs {
+    fn size(self: &Self) -> i64
+}
+
+fn t(f: &fn{dyn Fsx}(i64) -> &dyn Fs from Fs) { }
+
+fn u(f: &fn{dyn Fsx}(i64) -> &dyn Fs from Fsx) { }
+
+fn v(f: &fn{Fsx}(i64) -> &dyn Fs from Fs) { }
+
+fn w{Fsx}() -> &dyn Fs from Fs {
+    Fs
+}
+//- src/of_wrong_self.hype
+effect E {
+    fn size(self: &Selfx) -> i64
+}
+
+fn a(e: &dyn E) -> i64 {
+    e.size()
+}
+
+fn b{E}() -> i64 {
+    E.size()
+}
+
+effect F {
+    fn unknown{Missing}(selfx: &Self)
+    fn u2{Missing}(self: Self)
+    fn u3(self: Self)
+}
+
+effect Log {
+    fn note(selfx: &Never, x: i32)
+}
+
+fn h{Log}() {
+    Log.note(true)
+}
+//- src/called.hype
+effect Fs {
+    fn size(selfx: &Self) -> i64
+}
+
+fn a(fs: &dyn Fs) -> i64 {
+    fs.size()
+}
+
+fn b{Fs}() -> i64 {
+    Fs.size()
+}
+
+effect Log {
+    fn note(selfx: &Never, x: i32)
+}
+
+fn f{Log}() {
+    Log.note(true)
+}
+
+fn g(l: &dyn Log) {
+    l.note(true)
+}
+
+unsafe extern fn time() -> i64
+
+fn external() -> i64 {
+    unsafe { (time) }
+}
+
+fn external2() -> i64 {
+    unsafe { time }
+}
+
+fn external3() -> i64 {
+    let a: i64 = time
+    (time)
+}
+
+struct S { a: i32 }
+
+impl S {
+    fn sized<comptime N: Missing>(selfx: &Self) { }
+    fn sized2<comptime N: usize>(selfx: &Self) { }
+    fn sized3<T: Missing>(selfx: &Self) { }
+    fn sized4(selfx: &Missing) { }
+}
+
+fn h(s: S) {
+    s.sized()
+    s.sized<1>()
+    s.sized2()
+    s.sized3()
+    s.sized4()
+}
+//- src/by_value.hype
+effect Ends {
+    fn end(self: Self)
+    fn look(self: &Self)
+}
+
+fn ended(s: &dyn Ends) {
+    s.look()
+}
+
+fn ends{Ends}() {
+    let a = Ends
+}

@@ -237,6 +237,8 @@ struct Function {
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
     bool waits;
+    // Of a closure, whether what takes it calls it again, so that it gives nothing it holds away.
+    bool called_again;
     // Of a closure that is lent its captures: whether what it gives away of them may be no copy.
     bool open_env;
     // Of a closure whose place states a wrong type for what it returns.
